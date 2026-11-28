@@ -6,6 +6,7 @@ import { useIngredientDetail } from "../api/use-inventory";
 import { inventoryErrorMessage } from "../lib/errors";
 import { KIND_LABEL, toIngredientRow } from "../lib/ingredients";
 import { formatUnitCost, unitLabel } from "../lib/units";
+import { BatchRecipeSection } from "./batch-recipe-section";
 import { CostSection, RenameSection, RetireSection, UnitsSection } from "./ingredient-sections";
 import { NoCostBadge } from "./ingredient-table";
 
@@ -59,6 +60,9 @@ function IngredientDetailBody({ detail }: { detail: InventoryIngredientDetailRes
       {!row.retired && <RenameSection key={row.name} row={row} />}
       {!row.retired && <UnitsSection key={unitsKey} row={row} />}
       {row.kind === "RAW" && <CostSection row={row} history={detail.cost_history ?? []} />}
+      {row.kind === "PREPARED" && !row.retired && (
+        <BatchRecipeSection key={JSON.stringify(detail.batch_recipe ?? null)} row={row} recipe={detail.batch_recipe ?? null} />
+      )}
       {!row.retired && <RetireSection row={row} />}
     </>
   );

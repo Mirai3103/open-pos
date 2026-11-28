@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { InventoryRecipeResponse } from "@/api/generated/models";
-import { indexIngredients, toIngredientRows } from "./ingredients";
-import { addLine, checkDraft, draftFromRecipe, draftLineCost, isDraftValid, removeLine, updateLine, type DraftLine } from "./recipe-draft";
+import { costLookup, indexIngredients, toIngredientRows } from "./ingredients";
+import { addLine, batchPreviewCost, checkDraft, draftFromRecipe, draftLineCost, isDraftValid, removeLine, updateLine, type DraftLine } from "./recipe-draft";
 
 const rows = toIngredientRows([
   {
@@ -77,5 +77,38 @@ describe("checkDraft", () => {
     expect(draftLineCost(line("2", "own:tbsp"), "base", byId)).toBe(1.5);
     expect(draftLineCost(line("40", "sys:ml", "base"), "base", byId)).toBeNull();
     expect(draftLineCost(line(""), "base", byId)).toBeNull();
+  });
+});
+
+describe("batchPreviewCost", () => {
+  const raws = toIngredientRows([
+    { id: "milk", name: "Sữa đặc", kind: "RAW", stock_unit: "g", retired: false, units: [], cost_per_stock_unit: 0.05 },
+    { id: "sugar", name: "Đường", kind: "RAW", stock_unit: "g", retired: false, units: [], cost_per_stock_unit: 0.02 },
+    { id: "free", name: "Nước", kind: "RAW", stock_unit: "ml", retired: false, units: [] },
+  ]);
+  const rawById = indexIngredients(raws);
+  const costOf = costLookup(raws);
+  const milk: DraftLine = { ingredientId: "milk", quantity: "100", unitKey: "sys:g" };
+  const sugar: DraftLine = { ingredientId: "sugar", quantity: "50", unitKey: "sys:g" };
+
+  it("costs a valid draft with a valid yield", () => {
+    // (100 x 0.05 + 50 x 0.02) / 200 = 0.03
+    expect(batchPreviewCost(checkDraft([milk, sugar], "batch", rawById), 200, costOf)).toBe(0.03);
+  });
+
+  it("has no cost when a line is invalid and would be dropped", () => {
+    const empty: DraftLine = { ingredientId: "sugar", quantity: "", unitKey: "sys:g" };
+    expect(batchPreviewCost(checkDraft([milk, empty], "batch", rawById), 200, costOf)).toBeNull();
+  });
+
+  it("has no cost without a positive yield", () => {
+    const check = checkDraft([milk], "batch", rawById);
+    expect(batchPreviewCost(check, 0, costOf)).toBeNull();
+    expect(batchPreviewCost(check, -5, costOf)).toBeNull();
+  });
+
+  it("has no cost when a line's Ingredient has no cost", () => {
+    const water: DraftLine = { ingredientId: "free", quantity: "30", unitKey: "sys:ml" };
+    expect(batchPreviewCost(checkDraft([milk, water], "batch", rawById), 200, costOf)).toBeNull();
   });
 });

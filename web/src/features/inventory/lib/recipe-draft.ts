@@ -1,5 +1,5 @@
 import type { InventoryRecipeLineInput, InventoryRecipeResponse } from "@/api/generated/models";
-import type { StockLine } from "./compose";
+import { batchUnitCost, type CostOf, type StockLine } from "./compose";
 import { optionsFor, type IngredientRow } from "./ingredients";
 import { parseDecimal, round2, round3, systemUnitKey, toStockQuantity, unitKeyOf } from "./units";
 
@@ -107,4 +107,14 @@ export function draftLineCost(line: DraftLine, mode: RecipeMode, byId: ReadonlyM
   const resolved = resolveLine(line, mode, byId);
   if (!resolved.ok || resolved.value.ingredient.costPerStockUnit === null) return null;
   return round2(resolved.value.stockQty * resolved.value.ingredient.costPerStockUnit);
+}
+
+/**
+ * The batch's cost per Stock Unit for the live preview (spec §3.2): only a
+ * fully valid draft with a positive yield has one. A dropped invalid line must
+ * never make the cost look complete, so anything else is null.
+ */
+export function batchPreviewCost(check: DraftCheck, yieldValue: number, costOf: CostOf): number | null {
+  if (!isDraftValid(check) || yieldValue <= 0) return null;
+  return batchUnitCost(check.stockLines, yieldValue, costOf);
 }
