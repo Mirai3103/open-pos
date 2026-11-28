@@ -4,12 +4,15 @@ import { useSessionStore } from "@/stores/use-session-store";
 import { fetchSessionState } from "@/features/auth/api/use-auth";
 import { getGetCatalogMenuSellableQueryKey } from "@/api/generated/endpoints/catalog/catalog";
 import { isMenuStaleError } from "./menu-staleness";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
+import { isFeatureDisabledError } from "@/features/store-features/lib/store-features";
 
 /**
  * A 403 is ambiguous: internal/auth/middleware.go returns it both for a locked
  * session and for a missing role. Only the server can tell them apart, so ask.
  */
 async function resolveForbidden(error: unknown): Promise<void> {
+  if (isFeatureDisabledError(error)) return;
   if (!(error instanceof ApiError) || error.status !== 403) return;
   try {
     const state = await fetchSessionState();
@@ -23,11 +26,24 @@ async function resolveForbidden(error: unknown): Promise<void> {
   }
 }
 
+/** A client that missed a switch-off hides the extension on its next call (spec §8.1). */
+function refreshFeaturesOnDisabled(error: unknown): void {
+  if (isFeatureDisabledError(error)) {
+    void queryClient.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
+  }
+}
+
 export const queryClient: QueryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: (error) => void resolveForbidden(error) }),
+  queryCache: new QueryCache({
+    onError: (error) => {
+      void resolveForbidden(error);
+      refreshFeaturesOnDisabled(error);
+    },
+  }),
   mutationCache: new MutationCache({
     onError: (error) => {
       void resolveForbidden(error);
+      refreshFeaturesOnDisabled(error);
       // A refusal for an unavailable or retired entry means this terminal's
       // menu is stale; refresh it now rather than at the next poll.
       if (isMenuStaleError(error)) {

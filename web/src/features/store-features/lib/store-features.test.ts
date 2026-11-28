@@ -1,0 +1,51 @@
+import { describe, expect, it } from "bun:test";
+import { ApiError } from "@/lib/unwrap";
+import {
+  INVENTORY_FEATURE,
+  STORE_FEATURES,
+  canAdministerFeatures,
+  enabledFeatureKeys,
+  gateDecision,
+  isFeatureDisabledError,
+  isFeatureOn,
+} from "./store-features";
+
+describe("store features", () => {
+  it("treats a missing or unknown key as off, as the server does", () => {
+    expect(isFeatureOn(undefined, INVENTORY_FEATURE)).toBe(false);
+    expect(isFeatureOn({}, INVENTORY_FEATURE)).toBe(false);
+    expect(isFeatureOn({ inventory: false }, INVENTORY_FEATURE)).toBe(false);
+    expect(isFeatureOn({ inventory: true }, INVENTORY_FEATURE)).toBe(true);
+  });
+
+  it("lists the keys that are on, sorted", () => {
+    expect(enabledFeatureKeys({ loyalty: true, inventory: true, other: false })).toEqual(["inventory", "loyalty"]);
+    expect(enabledFeatureKeys(undefined)).toEqual([]);
+  });
+
+  it("recognises FEATURE_DISABLED and nothing else", () => {
+    expect(isFeatureDisabledError(new ApiError(403, "FEATURE_DISABLED", "off"))).toBe(true);
+    expect(isFeatureDisabledError(new ApiError(403, "FORBIDDEN", "no"))).toBe(false);
+    expect(isFeatureDisabledError(new Error("boom"))).toBe(false);
+  });
+
+  it("waits for the map, then allows or redirects", () => {
+    expect(gateDecision(undefined, INVENTORY_FEATURE)).toBe("wait");
+    expect(gateDecision({ inventory: true }, INVENTORY_FEATURE)).toBe("allow");
+    expect(gateDecision({ inventory: false }, INVENTORY_FEATURE)).toBe("redirect");
+    expect(gateDecision({}, INVENTORY_FEATURE)).toBe("redirect");
+  });
+
+  it("lets only features.administer change a switch", () => {
+    expect(canAdministerFeatures(["features.administer"])).toBe(true);
+    expect(canAdministerFeatures(["inventory.administer", "sales.operate"])).toBe(false);
+  });
+
+  it("describes the inventory switch with the spec copy", () => {
+    const inventory = STORE_FEATURES.find((f) => f.key === INVENTORY_FEATURE);
+    expect(inventory?.label).toBe("Quản lý kho & giá vốn");
+    expect(inventory?.hint).toBe(
+      "Áp dụng cho toàn cửa hàng. Khi tắt: ngừng ghi tiêu hao, ẩn các màn hình kho; dữ liệu vẫn được giữ.",
+    );
+  });
+});
