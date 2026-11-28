@@ -4,6 +4,7 @@ import { useIngredients } from "../api/use-inventory";
 import { inventoryErrorMessage } from "../lib/errors";
 import { filterIngredients } from "../lib/ingredients";
 import { CreateIngredientModal } from "./create-ingredient-modal";
+import { IngredientSheet } from "./ingredient-sheet";
 import { IngredientTable } from "./ingredient-table";
 
 type CreateState = { open: false } | { open: true; key: number };
@@ -14,6 +15,7 @@ export function IngredientsView(): ReactElement {
   const [query, setQuery] = useState("");
   const [showRetired, setShowRetired] = useState(false);
   const [create, setCreate] = useState<CreateState>({ open: false });
+  const [openId, setOpenId] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -57,10 +59,13 @@ export function IngredientsView(): ReactElement {
       ) : isPending ? (
         <p className="p-8 text-center text-sm text-slate-500">Đang tải…</p>
       ) : (
-        <IngredientTable rows={filterIngredients(rows, query, showRetired)} />
+        <IngredientTable rows={filterIngredients(rows, query, showRetired)} onOpen={(row) => setOpenId(row.id)} />
       )}
 
-      {create.open && <CreateIngredientModal key={create.key} onClose={() => setCreate({ open: false })} />}
+      {create.open && (
+        <CreateIngredientModal key={create.key} onClose={() => setCreate({ open: false })} onCreated={(row) => setOpenId(row.id)} />
+      )}
+      <IngredientSheet ingredientId={openId} onClose={() => setOpenId(null)} />
     </div>
   );
 }
