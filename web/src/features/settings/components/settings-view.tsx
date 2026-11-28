@@ -1,11 +1,15 @@
 import type { ReactElement, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { Info, Monitor, Moon, Palette, Sun, Volume2 } from "lucide-react";
+import { Info, Monitor, Moon, Palette, Store, Sun, Volume2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { StoreFeaturesSection } from "@/features/store-features/components/store-features-section";
+import { canAdministerFeatures } from "@/features/store-features/lib/store-features";
 import { playNewOrderChime, playTapChirp } from "@/lib/sound";
+import { cn } from "@/lib/utils";
 import { usePreferencesStore, ZOOM_LEVELS } from "@/stores/use-preferences-store";
+import { useSessionStore } from "@/stores/use-session-store";
 
 const THEMES = [
   { value: "light", label: "Sáng", icon: Sun },
@@ -13,20 +17,26 @@ const THEMES = [
   { value: "system", label: "Theo hệ thống", icon: Monitor },
 ] as const;
 
-/** Per-device preferences: every signed-in staff member may open it. */
+/**
+ * Per-device preferences, which every signed-in staff member may open, and,
+ * for a Manager, the store-wide Store Feature switches (spec §8.1).
+ */
 export function SettingsView(): ReactElement {
   const { theme, setTheme } = useTheme();
   const { soundEnabled, newOrderChime, zoom, setSoundEnabled, setNewOrderChime, setZoom } = usePreferencesStore();
+  const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
 
   return (
     <div className="h-full overflow-y-auto bg-slate-50 dark:bg-background">
       <div className="mx-auto w-full max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8">
         <div>
           <h1 className="text-xl font-bold text-foreground">Cài đặt</h1>
-          <p className="text-sm text-muted-foreground">Các tùy chọn chỉ áp dụng cho máy này.</p>
+          <p className="text-sm text-muted-foreground">
+            Mục “Máy này” chỉ áp dụng cho máy đang dùng. Mục “Toàn cửa hàng” áp dụng cho mọi máy trong quán.
+          </p>
         </div>
 
-        <Section icon={<Palette className="h-4 w-4" />} title="Giao diện">
+        <Section icon={<Palette className="h-4 w-4" />} title="Giao diện" scope="device">
           <Row label="Chế độ màu">
             <Segmented
               options={THEMES.map((t) => ({ value: t.value, label: t.label, icon: <t.icon className="h-4 w-4" /> }))}
@@ -43,7 +53,7 @@ export function SettingsView(): ReactElement {
           </Row>
         </Section>
 
-        <Section icon={<Volume2 className="h-4 w-4" />} title="Âm thanh">
+        <Section icon={<Volume2 className="h-4 w-4" />} title="Âm thanh" scope="device">
           <Row label="Âm phản hồi khi bấm" hint="Tiếng bấm phím, báo thành công và báo lỗi.">
             <Switch
               checked={soundEnabled}
@@ -66,7 +76,13 @@ export function SettingsView(): ReactElement {
           </Row>
         </Section>
 
-        <Section icon={<Info className="h-4 w-4" />} title="Thông tin">
+        {canAdministerStore && (
+          <Section icon={<Store className="h-4 w-4" />} title="Tính năng cửa hàng" scope="store">
+            <StoreFeaturesSection />
+          </Section>
+        )}
+
+        <Section icon={<Info className="h-4 w-4" />} title="Thông tin" scope="device">
           <Row label="Phiên bản">
             <span className="font-mono text-sm text-foreground">{import.meta.env.VITE_APP_BUILD ?? "dev"}</span>
           </Row>
@@ -102,13 +118,33 @@ function ServerStatus(): ReactElement {
   );
 }
 
-function Section({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }): ReactElement {
+function Section({
+  icon,
+  title,
+  scope,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  scope: "device" | "store";
+  children: ReactNode;
+}): ReactElement {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           {icon}
           {title}
+          <span
+            className={cn(
+              "ml-auto rounded-full border px-2 py-0.5 text-2xs font-bold",
+              scope === "store"
+                ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
+                : "border-slate-200 bg-slate-50 text-slate-600 dark:border-border dark:bg-muted dark:text-muted-foreground",
+            )}
+          >
+            {scope === "store" ? "Toàn cửa hàng" : "Máy này"}
+          </span>
         </CardTitle>
       </CardHeader>
       <CardContent className="divide-y divide-border">{children}</CardContent>
