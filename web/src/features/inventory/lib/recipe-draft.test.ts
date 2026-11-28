@@ -1,0 +1,81 @@
+import { describe, expect, it } from "bun:test";
+import type { InventoryRecipeResponse } from "@/api/generated/models";
+import { indexIngredients, toIngredientRows } from "./ingredients";
+import { addLine, checkDraft, draftFromRecipe, draftLineCost, isDraftValid, removeLine, updateLine, type DraftLine } from "./recipe-draft";
+
+const rows = toIngredientRows([
+  {
+    id: "milk",
+    name: "Sữa đặc",
+    kind: "RAW",
+    stock_unit: "g",
+    retired: false,
+    units: [{ id: "tbsp", name: "muỗng", stock_quantity: 15 }],
+    cost_per_stock_unit: 0.05,
+  },
+  { id: "base", name: "Cốt cà phê", kind: "PREPARED", stock_unit: "ml", retired: false, units: [] },
+]);
+const byId = indexIngredients(rows);
+
+describe("draft lines", () => {
+  it("loads a stored Recipe in its entered units", () => {
+    const recipe: InventoryRecipeResponse = {
+      lines: [
+        { ingredient_id: "milk", quantity: 2, ingredient_unit_id: "tbsp" },
+        { ingredient_id: "base", quantity: 40, unit_code: "ml" },
+      ],
+    };
+    expect(draftFromRecipe(recipe)).toEqual([
+      { ingredientId: "milk", quantity: "2", unitKey: "own:tbsp" },
+      { ingredientId: "base", quantity: "40", unitKey: "sys:ml" },
+    ]);
+    expect(draftFromRecipe(null)).toEqual([]);
+  });
+
+  it("adds an Ingredient once, in its Stock Unit", () => {
+    const one = addLine([], rows[0]!);
+    expect(one).toEqual([{ ingredientId: "milk", quantity: "", unitKey: "sys:g" }]);
+    expect(addLine(one, rows[0]!)).toBe(one);
+    expect(updateLine(one, "milk", { quantity: "3" })[0]?.quantity).toBe("3");
+    expect(removeLine(one, "milk")).toEqual([]);
+  });
+});
+
+describe("checkDraft", () => {
+  const line = (quantity: string, unitKey = "sys:g", ingredientId = "milk"): DraftLine => ({ ingredientId, quantity, unitKey });
+
+  it("normalizes valid lines to Stock Units and builds the request lines", () => {
+    const check = checkDraft([line("2", "own:tbsp"), line("0,5", "sys:kg")].slice(0, 1), "base", byId);
+    expect(isDraftValid(check)).toBe(true);
+    expect(check.inputs).toEqual([{ ingredient_id: "milk", quantity: 2, unit: { ingredient_unit_id: "tbsp" } }]);
+    expect(check.stockLines).toEqual([{ ingredientId: "milk", stockQty: 30 }]);
+    const kg = checkDraft([line("0,5", "sys:kg")], "base", byId);
+    expect(kg.stockLines).toEqual([{ ingredientId: "milk", stockQty: 500 }]);
+  });
+
+  it("needs positive quantities for a base Recipe and non-zero ones for an Option", () => {
+    expect(checkDraft([line("0")], "base", byId).errors.milk).toBe("Số lượng phải lớn hơn 0.");
+    expect(checkDraft([line("-5")], "base", byId).errors.milk).toBe("Số lượng phải lớn hơn 0.");
+    expect(isDraftValid(checkDraft([line("-5")], "delta", byId))).toBe(true);
+    expect(checkDraft([line("0")], "delta", byId).errors.milk).toBe("Số lượng phải khác 0 (số âm để bớt).");
+    expect(checkDraft([line("")], "base", byId).errors.milk).toBe("Nhập số lượng.");
+    expect(checkDraft([line("100001")], "base", byId).errors.milk).toBe("Số lượng tối đa 100.000.");
+  });
+
+  it("refuses a unit that does not convert, a prepared line in a Batch Recipe, and a vanished Ingredient", () => {
+    expect(checkDraft([line("5", "sys:ml")], "base", byId).errors.milk).toBe("Đơn vị không quy đổi được.");
+    expect(checkDraft([line("5", "sys:ml", "base")], "batch", byId).errors.base).toBe("Mẻ chế biến chỉ dùng nguyên liệu thô.");
+    expect(checkDraft([line("5", "sys:g", "gone")], "base", byId).errors.gone).toBe("Nguyên liệu không còn tồn tại.");
+  });
+
+  it("limits a Recipe to 50 lines", () => {
+    const many = Array.from({ length: 51 }, (_, i) => line("1", "sys:g", `x${i}`));
+    expect(checkDraft(many, "base", byId).formError).toBe("Tối đa 50 nguyên liệu.");
+  });
+
+  it("costs a line live, or not at all when the Ingredient has no cost", () => {
+    expect(draftLineCost(line("2", "own:tbsp"), "base", byId)).toBe(1.5);
+    expect(draftLineCost(line("40", "sys:ml", "base"), "base", byId)).toBeNull();
+    expect(draftLineCost(line(""), "base", byId)).toBeNull();
+  });
+});
