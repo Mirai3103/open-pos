@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useQueryClient, type Query } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient, type Query } from "@tanstack/react-query";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
   getGetInventoryRecipesOwnerKindOwnerIdQueryOptions,
@@ -14,13 +14,16 @@ import {
   useGetInventoryIngredients,
   useGetInventoryIngredientsIngredientId,
   useGetInventoryRecipesOwnerKindOwnerId,
+  useGetInventoryReportsGrossProfit,
 } from "@/api/generated/endpoints/inventory/inventory";
 import type {
   GetInventoryCostingMenu200,
   GetInventoryIngredients200,
   GetInventoryIngredientsIngredientId200,
   GetInventoryRecipesOwnerKindOwnerId200,
+  GetInventoryReportsGrossProfit200,
   InventoryIngredientDetailResponse,
+  InventoryGrossProfitResponse,
   InventoryIngredientUnitInput,
   InventoryMenuCostingResponse,
   InventoryRecipeLineInput,
@@ -33,6 +36,7 @@ import { queryClient } from "@/lib/query-client";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
 import { unwrap, unwrapNullable, type ApiError } from "@/lib/unwrap";
 import { inventoryErrorMessage } from "../lib/errors";
+import { reportParams, type ReportRange } from "../lib/report-range";
 import { toIngredientRow, toIngredientRows, type CreateIngredientForm, type IngredientRow } from "../lib/ingredients";
 import type { RecipeOwnerKind } from "../lib/recipe-draft";
 
@@ -95,6 +99,23 @@ export function useRecipe(target: { ownerKind: RecipeOwnerKind; ownerId: string 
 /** One Recipe on demand, for "Sao chép từ size …". */
 export async function fetchRecipe(ownerKind: RecipeOwnerKind, ownerId: string): Promise<InventoryRecipeResponse> {
   return unwrap(await queryClient.fetchQuery(getGetInventoryRecipesOwnerKindOwnerIdQueryOptions(ownerKind, ownerId, { query: { staleTime: 0, gcTime: 0 } })));
+}
+
+const selectReport = (res: GetInventoryReportsGrossProfit200): InventoryGrossProfitResponse => unwrap(res);
+
+/** GET /inventory/reports/gross-profit (spec §7.2). The previous period stays on screen while the next loads. */
+export function useGrossProfit(range: ReportRange | null) {
+  const query = useGetInventoryReportsGrossProfit<InventoryGrossProfitResponse, ApiError>(
+    range ? reportParams(range) : { from: "", to: "" },
+    { query: { enabled: range !== null, select: selectReport, placeholderData: keepPreviousData } },
+  );
+  return {
+    report: query.data ?? null,
+    isPending: query.isPending,
+    isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: () => void query.refetch(),
+  };
 }
 
 export type InventoryResult<T> = { ok: true; value: T } | { ok: false; message: string };
