@@ -1,0 +1,118 @@
+import type { InventoryUnitRef } from "@/api/generated/models";
+
+export type StockUnit = "g" | "ml" | "piece";
+
+export const STOCK_UNITS: readonly StockUnit[] = ["g", "ml", "piece"];
+
+interface SystemUnitDef {
+  code: string;
+  base: StockUnit;
+  factor: number;
+  label: string;
+}
+
+/** Mirrors internal/inventory/units.go. The server stays authoritative. */
+export const SYSTEM_UNITS: readonly SystemUnitDef[] = [
+  { code: "g", base: "g", factor: 1, label: "g" },
+  { code: "kg", base: "g", factor: 1000, label: "kg" },
+  { code: "ml", base: "ml", factor: 1, label: "ml" },
+  { code: "l", base: "ml", factor: 1000, label: "l" },
+  { code: "piece", base: "piece", factor: 1, label: "cái" },
+];
+
+export function unitLabel(code: string): string {
+  return SYSTEM_UNITS.find((u) => u.code === code)?.label ?? code;
+}
+
+/** One Ingredient Unit: a named number of Stock Units. */
+export interface OwnUnit {
+  id: string;
+  name: string;
+  stockQuantity: number;
+}
+
+/** A unit a quantity of one Ingredient may be entered in. */
+export interface UnitOption {
+  key: string;
+  label: string;
+  /** Stock Units in one of this unit. */
+  factor: number;
+  ref: InventoryUnitRef;
+}
+
+export function systemUnitKey(code: string): string {
+  return `sys:${code}`;
+}
+
+export function ownUnitKey(id: string): string {
+  return `own:${id}`;
+}
+
+const qtyFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
+const unitCostFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+
+export function formatQty(n: number): string {
+  return qtyFormat.format(n);
+}
+
+/** A cost per Stock Unit, such as "65,79 ₫". Totals use formatVND instead. */
+export function formatUnitCost(n: number): string {
+  return `${unitCostFormat.format(n)} ₫`;
+}
+
+/**
+ * Same-dimension system units, then the Ingredient's own units (spec §3.1).
+ * Nothing else is ever offered, so the picker cannot produce UNIT_NOT_CONVERTIBLE.
+ */
+export function unitOptionsFor(stockUnit: string, units: readonly OwnUnit[]): UnitOption[] {
+  const system: UnitOption[] = SYSTEM_UNITS.filter((u) => u.base === stockUnit).map((u) => ({
+    key: systemUnitKey(u.code),
+    label: u.label,
+    factor: u.factor,
+    ref: { unit_code: u.code },
+  }));
+  const own: UnitOption[] = units.map((u) => ({
+    key: ownUnitKey(u.id),
+    label: `${u.name} (${formatQty(u.stockQuantity)} ${unitLabel(stockUnit)})`,
+    factor: u.stockQuantity,
+    ref: { ingredient_unit_id: u.id },
+  }));
+  return [...system, ...own];
+}
+
+/** The option key of a stored line or cost entry. */
+export function unitKeyOf(ref: { unit_code?: string | null; ingredient_unit_id?: string | null }): string {
+  if (ref.ingredient_unit_id) return ownUnitKey(ref.ingredient_unit_id);
+  return systemUnitKey(ref.unit_code ?? "");
+}
+
+/** Half away from zero, as Go's math.Round. */
+function roundTo(v: number, places: number): number {
+  const p = 10 ** places;
+  return (Math.sign(v) * Math.round(Math.abs(v) * p)) / p;
+}
+
+export const round2 = (v: number): number => roundTo(v, 2);
+export const round3 = (v: number): number => roundTo(v, 3);
+export const round4 = (v: number): number => roundTo(v, 4);
+
+/** Rounds twice like the server: the entered quantity to 3 decimals, then the product. */
+export function toStockQuantity(quantity: number, factor: number): number {
+  return round3(round3(quantity) * factor);
+}
+
+/** "0,5" or "0.5". Thousands separators are not accepted in quantities. */
+export function parseDecimal(input: string): number | null {
+  const s = input.replace(/\s/g, "").replace(",", ".");
+  if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** A whole, non-negative VND amount; "." "," spaces and "₫" are separators. */
+export function parseAmount(input: string): number | null {
+  const s = input.replace(/[\s.,₫ ]/g, "");
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) ? n : null;
+}
