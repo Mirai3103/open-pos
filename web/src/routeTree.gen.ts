@@ -24,6 +24,7 @@ import { Route as AppManageIndexRouteImport } from './routes/_app/manage/index'
 import { Route as AppManageAvailabilityRouteImport } from './routes/_app/manage/availability'
 import { Route as AppManageCatalogRouteImport } from './routes/_app/manage/catalog'
 import { Route as AppManageIngredientsRouteImport } from './routes/_app/manage/ingredients'
+import { Route as AppManageRecipesRouteImport } from './routes/_app/manage/recipes'
 import { Route as AppManageStaffRouteImport } from './routes/_app/manage/staff'
 
 const AppRoute = AppRouteImport.update({
@@ -100,6 +101,11 @@ const AppManageIngredientsRoute = AppManageIngredientsRouteImport.update({
   path: '/ingredients',
   getParentRoute: () => AppManageRoute,
 } as any)
+const AppManageRecipesRoute = AppManageRecipesRouteImport.update({
+  id: '/recipes',
+  path: '/recipes',
+  getParentRoute: () => AppManageRoute,
+} as any)
 const AppManageStaffRoute = AppManageStaffRouteImport.update({
   id: '/staff',
   path: '/staff',
@@ -120,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/manage/availability': typeof AppManageAvailabilityRoute
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
+  '/manage/recipes': typeof AppManageRecipesRoute
   '/manage/staff': typeof AppManageStaffRoute
   '/manage/': typeof AppManageIndexRoute
 }
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/manage/availability': typeof AppManageAvailabilityRoute
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
+  '/manage/recipes': typeof AppManageRecipesRoute
   '/manage/staff': typeof AppManageStaffRoute
   '/manage': typeof AppManageIndexRoute
 }
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/_app/manage/availability': typeof AppManageAvailabilityRoute
   '/_app/manage/catalog': typeof AppManageCatalogRoute
   '/_app/manage/ingredients': typeof AppManageIngredientsRoute
+  '/_app/manage/recipes': typeof AppManageRecipesRoute
   '/_app/manage/staff': typeof AppManageStaffRoute
   '/_app/manage/': typeof AppManageIndexRoute
 }
@@ -174,6 +183,7 @@ export interface FileRouteTypes {
     | '/manage/availability'
     | '/manage/catalog'
     | '/manage/ingredients'
+    | '/manage/recipes'
     | '/manage/staff'
     | '/manage/'
   fileRoutesByTo: FileRoutesByTo
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
     | '/manage/availability'
     | '/manage/catalog'
     | '/manage/ingredients'
+    | '/manage/recipes'
     | '/manage/staff'
     | '/manage'
   id:
@@ -208,6 +219,7 @@ export interface FileRouteTypes {
     | '/_app/manage/availability'
     | '/_app/manage/catalog'
     | '/_app/manage/ingredients'
+    | '/_app/manage/recipes'
     | '/_app/manage/staff'
     | '/_app/manage/'
   fileRoutesById: FileRoutesById
@@ -325,6 +337,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppManageIngredientsRouteImport
       parentRoute: typeof AppManageRoute
     }
+    '/_app/manage/recipes': {
+      id: '/_app/manage/recipes'
+      path: '/recipes'
+      fullPath: '/manage/recipes'
+      preLoaderRoute: typeof AppManageRecipesRouteImport
+      parentRoute: typeof AppManageRoute
+    }
     '/_app/manage/staff': {
       id: '/_app/manage/staff'
       path: '/staff'
@@ -339,6 +358,7 @@ interface AppManageRouteChildren {
   AppManageAvailabilityRoute: typeof AppManageAvailabilityRoute
   AppManageCatalogRoute: typeof AppManageCatalogRoute
   AppManageIngredientsRoute: typeof AppManageIngredientsRoute
+  AppManageRecipesRoute: typeof AppManageRecipesRoute
   AppManageStaffRoute: typeof AppManageStaffRoute
   AppManageIndexRoute: typeof AppManageIndexRoute
 }
@@ -347,6 +367,7 @@ const AppManageRouteChildren: AppManageRouteChildren = {
   AppManageAvailabilityRoute: AppManageAvailabilityRoute,
   AppManageCatalogRoute: AppManageCatalogRoute,
   AppManageIngredientsRoute: AppManageIngredientsRoute,
+  AppManageRecipesRoute: AppManageRecipesRoute,
   AppManageStaffRoute: AppManageStaffRoute,
   AppManageIndexRoute: AppManageIndexRoute,
 }

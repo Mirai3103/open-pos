@@ -9,14 +9,17 @@ import {
   putInventoryIngredientsIngredientIdBatchRecipe,
   putInventoryIngredientsIngredientIdUnits,
   putInventoryRecipesOwnerKindOwnerId,
+  useGetInventoryCostingMenu,
   useGetInventoryIngredients,
   useGetInventoryIngredientsIngredientId,
 } from "@/api/generated/endpoints/inventory/inventory";
 import type {
+  GetInventoryCostingMenu200,
   GetInventoryIngredients200,
   GetInventoryIngredientsIngredientId200,
   InventoryIngredientDetailResponse,
   InventoryIngredientUnitInput,
+  InventoryMenuCostingResponse,
   InventoryRecipeLineInput,
   InventoryUnitRef,
 } from "@/api/generated/models";
@@ -53,6 +56,19 @@ export function useIngredientDetail(id: string | null) {
     query: { enabled: id !== null, select: selectDetail },
   });
   return { detail: query.data ?? null, isPending: query.isPending, error: query.data ? null : query.error };
+}
+
+const selectCosting = (res: GetInventoryCostingMenu200): InventoryMenuCostingResponse => unwrap(res);
+
+/** GET /inventory/costing/menu (spec §7.1). Needs inventory.view_costs. */
+export function useMenuCosting() {
+  const query = useGetInventoryCostingMenu<InventoryMenuCostingResponse, ApiError>({ query: { select: selectCosting } });
+  return {
+    costing: query.data ?? null,
+    isPending: query.isPending,
+    error: query.data ? null : query.error,
+    refetch: () => void query.refetch(),
+  };
 }
 
 export type InventoryResult<T> = { ok: true; value: T } | { ok: false; message: string };
