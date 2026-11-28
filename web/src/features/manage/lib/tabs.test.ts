@@ -36,3 +36,21 @@ describe("planned tabs", () => {
     expect(visiblePlannedTabs(["catalog.manage_availability", "sales.operate", "sales_shift.operate"])).toEqual([]);
   });
 });
+
+describe("feature-gated tabs", () => {
+  const INVENTORY = ["inventory.administer", "inventory.view_costs"];
+
+  it("hides Nguyên liệu while the inventory Store Feature is off", () => {
+    expect(permittedTabs([...MANAGER, ...INVENTORY]).map((t) => t.to)).not.toContain("/manage/ingredients");
+    expect(permittedTabs([...MANAGER, ...INVENTORY], ["inventory"]).map((t) => t.label)).toContain("Nguyên liệu");
+  });
+
+  it("needs the capability as well as the feature", () => {
+    expect(permittedTabs(MANAGER, ["inventory"]).map((t) => t.to)).not.toContain("/manage/ingredients");
+  });
+
+  it("never lets the Manage index or the nav depend on a gated tab", () => {
+    expect(firstPermittedTab(INVENTORY)).toBeNull();
+    expect(MANAGE_CAPABILITIES).not.toContain("inventory.administer");
+  });
+});

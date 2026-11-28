@@ -1,0 +1,154 @@
+import { useCallback, useMemo } from "react";
+import { useQueryClient, type Query } from "@tanstack/react-query";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
+import {
+  patchInventoryIngredientsIngredientIdName,
+  postInventoryIngredients,
+  postInventoryIngredientsIngredientIdCosts,
+  postInventoryIngredientsIngredientIdRetirement,
+  putInventoryIngredientsIngredientIdBatchRecipe,
+  putInventoryIngredientsIngredientIdUnits,
+  putInventoryRecipesOwnerKindOwnerId,
+  useGetInventoryIngredients,
+  useGetInventoryIngredientsIngredientId,
+} from "@/api/generated/endpoints/inventory/inventory";
+import type {
+  GetInventoryIngredients200,
+  GetInventoryIngredientsIngredientId200,
+  InventoryIngredientDetailResponse,
+  InventoryIngredientUnitInput,
+  InventoryRecipeLineInput,
+  InventoryUnitRef,
+} from "@/api/generated/models";
+import { isFeatureDisabledError } from "@/features/store-features/lib/store-features";
+import { newRequestId } from "@/lib/command";
+import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
+import { unwrap, unwrapNullable, type ApiError } from "@/lib/unwrap";
+import { inventoryErrorMessage } from "../lib/errors";
+import { toIngredientRow, toIngredientRows, type CreateIngredientForm, type IngredientRow } from "../lib/ingredients";
+import type { RecipeOwnerKind } from "../lib/recipe-draft";
+
+/** Every inventory read's query key starts with its path. */
+const isInventoryQuery = (query: Query): boolean => {
+  const head = query.queryKey[0];
+  return typeof head === "string" && head.startsWith("/inventory");
+};
+
+const selectRows = (res: GetInventoryIngredients200): IngredientRow[] => toIngredientRows(unwrapNullable(res));
+
+export function useIngredients() {
+  const query = useGetInventoryIngredients<IngredientRow[], ApiError>({ query: { select: selectRows } });
+  return {
+    rows: query.data ?? [],
+    isPending: query.isPending,
+    error: query.data ? null : query.error,
+    refetch: () => void query.refetch(),
+  };
+}
+
+const selectDetail = (res: GetInventoryIngredientsIngredientId200): InventoryIngredientDetailResponse => unwrap(res);
+
+export function useIngredientDetail(id: string | null) {
+  const query = useGetInventoryIngredientsIngredientId<InventoryIngredientDetailResponse, ApiError>(id ?? "", {
+    query: { enabled: id !== null, select: selectDetail },
+  });
+  return { detail: query.data ?? null, isPending: query.isPending, error: query.data ? null : query.error };
+}
+
+export type InventoryResult<T> = { ok: true; value: T } | { ok: false; message: string };
+
+export interface RecordCostInput {
+  amountVnd: number;
+  quantity: number;
+  unit: InventoryUnitRef;
+}
+
+/**
+ * Every inventory mutation: a fresh request_id, no Manager PIN (spec §6.1),
+ * and a refetch of every inventory read whether it worked or not. A
+ * FEATURE_DISABLED refusal also refreshes the Store Feature switch, so the
+ * screen closes itself (spec §8.1).
+ */
+export function useInventoryCommands() {
+  const client = useQueryClient();
+
+  const run = useCallback(
+    async <T>(send: () => Promise<T>): Promise<InventoryResult<T>> => {
+      try {
+        const value = await send();
+        playSuccessChirp();
+        return { ok: true, value };
+      } catch (error) {
+        playErrorBuzz();
+        if (isFeatureDisabledError(error)) void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
+        return { ok: false, message: inventoryErrorMessage(error) };
+      } finally {
+        await client.invalidateQueries({ predicate: isInventoryQuery });
+      }
+    },
+    [client],
+  );
+
+  return useMemo(
+    () => ({
+      createIngredient: (form: CreateIngredientForm) =>
+        run(async () =>
+          toIngredientRow(
+            unwrap(
+              await postInventoryIngredients({
+                request_id: newRequestId(),
+                name: form.name,
+                kind: form.kind,
+                stock_unit: form.stockUnit,
+              }),
+            ),
+          ),
+        ),
+
+      rename: (id: string, name: string) =>
+        run(async () => {
+          unwrapNullable(await patchInventoryIngredientsIngredientIdName(id, { request_id: newRequestId(), name }));
+        }),
+
+      retire: (id: string) =>
+        run(async () => {
+          unwrapNullable(await postInventoryIngredientsIngredientIdRetirement(id, { request_id: newRequestId() }));
+        }),
+
+      setUnits: (id: string, units: InventoryIngredientUnitInput[]) =>
+        run(async () => {
+          unwrapNullable(await putInventoryIngredientsIngredientIdUnits(id, { request_id: newRequestId(), units }));
+        }),
+
+      recordCost: (id: string, input: RecordCostInput) =>
+        run(async () => {
+          unwrapNullable(
+            await postInventoryIngredientsIngredientIdCosts(id, {
+              request_id: newRequestId(),
+              amount_vnd: input.amountVnd,
+              quantity: input.quantity,
+              unit: input.unit,
+            }),
+          );
+        }),
+
+      setBatchRecipe: (id: string, yieldQuantity: number, lines: InventoryRecipeLineInput[]) =>
+        run(async () => {
+          unwrapNullable(
+            await putInventoryIngredientsIngredientIdBatchRecipe(id, {
+              request_id: newRequestId(),
+              yield_quantity: yieldQuantity,
+              lines,
+            }),
+          );
+        }),
+
+      /** An empty list deletes the Recipe (spec §6.2). */
+      setRecipe: (ownerKind: RecipeOwnerKind, ownerId: string, lines: InventoryRecipeLineInput[]) =>
+        run(async () => {
+          unwrapNullable(await putInventoryRecipesOwnerKindOwnerId(ownerKind, ownerId, { request_id: newRequestId(), lines }));
+        }),
+    }),
+    [run],
+  );
+}
