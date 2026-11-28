@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useQueryClient, type Query } from "@tanstack/react-query";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
+  getGetInventoryRecipesOwnerKindOwnerIdQueryOptions,
   patchInventoryIngredientsIngredientIdName,
   postInventoryIngredients,
   postInventoryIngredientsIngredientIdCosts,
@@ -12,19 +13,23 @@ import {
   useGetInventoryCostingMenu,
   useGetInventoryIngredients,
   useGetInventoryIngredientsIngredientId,
+  useGetInventoryRecipesOwnerKindOwnerId,
 } from "@/api/generated/endpoints/inventory/inventory";
 import type {
   GetInventoryCostingMenu200,
   GetInventoryIngredients200,
   GetInventoryIngredientsIngredientId200,
+  GetInventoryRecipesOwnerKindOwnerId200,
   InventoryIngredientDetailResponse,
   InventoryIngredientUnitInput,
   InventoryMenuCostingResponse,
   InventoryRecipeLineInput,
+  InventoryRecipeResponse,
   InventoryUnitRef,
 } from "@/api/generated/models";
 import { isFeatureDisabledError } from "@/features/store-features/lib/store-features";
 import { newRequestId } from "@/lib/command";
+import { queryClient } from "@/lib/query-client";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
 import { unwrap, unwrapNullable, type ApiError } from "@/lib/unwrap";
 import { inventoryErrorMessage } from "../lib/errors";
@@ -69,6 +74,27 @@ export function useMenuCosting() {
     error: query.data ? null : query.error,
     refetch: () => void query.refetch(),
   };
+}
+
+const selectRecipe = (res: GetInventoryRecipesOwnerKindOwnerId200): InventoryRecipeResponse => unwrap(res);
+
+/**
+ * GET /inventory/recipes/:owner_kind/:owner_id. A missing Recipe reads as no
+ * lines. The result is not kept once the editor closes (gcTime 0), so the next
+ * open never starts from a Recipe that was saved or cleared in the meantime.
+ */
+export function useRecipe(target: { ownerKind: RecipeOwnerKind; ownerId: string } | null) {
+  const query = useGetInventoryRecipesOwnerKindOwnerId<InventoryRecipeResponse, ApiError>(
+    target?.ownerKind ?? "menu-item",
+    target?.ownerId ?? "",
+    { query: { enabled: target !== null, select: selectRecipe, gcTime: 0 } },
+  );
+  return { recipe: query.data ?? null, isPending: query.isPending, error: query.data ? null : query.error };
+}
+
+/** One Recipe on demand, for "Sao chép từ size …". */
+export async function fetchRecipe(ownerKind: RecipeOwnerKind, ownerId: string): Promise<InventoryRecipeResponse> {
+  return unwrap(await queryClient.fetchQuery(getGetInventoryRecipesOwnerKindOwnerIdQueryOptions(ownerKind, ownerId, { query: { staleTime: 0, gcTime: 0 } })));
 }
 
 export type InventoryResult<T> = { ok: true; value: T } | { ok: false; message: string };

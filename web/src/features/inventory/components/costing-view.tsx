@@ -1,15 +1,30 @@
 import { useState, type ReactElement } from "react";
 import { Search } from "lucide-react";
-import { useMenuCosting } from "../api/use-inventory";
-import { filterCosting, summarizeCosting, toCostingCategories, toOptionGroups, toPreparedRows } from "../lib/costing";
+import { FormAlert } from "@/features/staff/components/toggle-enabled-dialog";
+import { useInventoryCommands, useMenuCosting } from "../api/use-inventory";
+import {
+  filterCosting,
+  summarizeCosting,
+  targetForOption,
+  targetForRow,
+  toCostingCategories,
+  toOptionGroups,
+  toPreparedRows,
+  type CostingItem,
+  type RecipeTarget,
+} from "../lib/costing";
 import { inventoryErrorMessage } from "../lib/errors";
 import { CostingSummaryBar, CostingTable } from "./costing-table";
 import { OptionCostingTable, PreparedCostingList } from "./option-costing";
+import { RecipeSheet } from "./recipe-sheet";
 
 /** Giá vốn thực đơn: current cost of the menu from current Recipes and costs (spec §7.1). */
 export function CostingView(): ReactElement {
   const { costing, isPending, error, refetch } = useMenuCosting();
+  const { setRecipe } = useInventoryCommands();
   const [query, setQuery] = useState("");
+  const [target, setTarget] = useState<RecipeTarget | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   if (error) {
     return (
@@ -26,6 +41,13 @@ export function CostingView(): ReactElement {
   const categories = toCostingCategories(costing.items);
   const groups = toOptionGroups(costing.options);
 
+  /** Spec §3.4: the ignored item-level Recipe is deleted by sending no lines. */
+  const clearIgnored = async (item: CostingItem) => {
+    setActionError(null);
+    const result = await setRecipe("menu-item", item.menuItemId, []);
+    if (!result.ok) setActionError(result.message);
+  };
+
   return (
     <div className="space-y-6">
       <CostingSummaryBar summary={summarizeCosting(categories, groups)} />
@@ -39,9 +61,15 @@ export function CostingView(): ReactElement {
           className="w-full bg-transparent text-sm outline-none"
         />
       </label>
-      <CostingTable categories={filterCosting(categories, query)} />
-      <OptionCostingTable groups={groups} />
+      <FormAlert message={actionError} />
+      <CostingTable
+        categories={filterCosting(categories, query)}
+        onEdit={(item, row) => setTarget(targetForRow(item, row))}
+        onClearIgnored={(item) => void clearIgnored(item)}
+      />
+      <OptionCostingTable groups={groups} onEdit={(o) => setTarget(targetForOption(o))} />
       <PreparedCostingList rows={toPreparedRows(costing.prepared_ingredients)} />
+      <RecipeSheet target={target} onClose={() => setTarget(null)} />
     </div>
   );
 }
