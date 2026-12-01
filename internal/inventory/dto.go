@@ -192,3 +192,36 @@ type ReceiptResponse struct {
 	TotalVND   *int64                `json:"total_vnd"`
 	Lines      []ReceiptLineResponse `json:"lines"`
 }
+
+// RecordProductionCommand records a Batch Production of a prepared Ingredient.
+type RecordProductionCommand struct {
+	RequestID    uuid.UUID `json:"request_id"`
+	IngredientID uuid.UUID `json:"ingredient_id"`
+	Batches      float64   `json:"batches"`
+}
+
+// ProductionLineResponse is one raw input a production took, snapshotted in
+// Stock Units with the input's name at recording.
+type ProductionLineResponse struct {
+	IngredientID   uuid.UUID `json:"ingredient_id"`
+	IngredientName string    `json:"ingredient_name"`
+	StockUnit      string    `json:"stock_unit"`
+	StockQuantity  float64   `json:"stock_quantity"`
+}
+
+// ProductionResponse is one Batch Production. It carries no cost: a Barista
+// receives it.
+type ProductionResponse struct {
+	ID                 uuid.UUID                `json:"id"`
+	IngredientID       uuid.UUID                `json:"ingredient_id"`
+	IngredientName     string                   `json:"ingredient_name"`
+	StockUnit          string                   `json:"stock_unit"`
+	Batches            float64                  `json:"batches"`
+	YieldStockQuantity float64                  `json:"yield_stock_quantity"`
+	RecordedAt         time.Time                `json:"recorded_at"`
+	ActorName          string                   `json:"actor_name"`
+	Voided             bool                     `json:"voided"`
+	VoidedAt           *time.Time               `json:"voided_at"`
+	VoidReason         *string                  `json:"void_reason"`
+	Lines              []ProductionLineResponse `json:"lines"`
+}

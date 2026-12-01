@@ -34,14 +34,20 @@ func NewRunner(db *sql.DB, queries *sqlc.Queries) *Runner {
 	return command.NewRunner(db, queries, policy)
 }
 
-// executeMutation runs an Inventory mutation; every one needs
-// inventory.administer.
+// executeMutation runs an Inventory mutation that needs inventory.administer.
 func executeMutation[T any](ctx context.Context, r *Runner, actor Actor, requestID uuid.UUID,
 	op string, fingerprint any, fn func(MutationContext) (int, T, AuditRecord, error),
 ) (int, T, error) {
+	return executeMutationWith(ctx, r, actor, requestID, CapAdminister, op, fingerprint, fn)
+}
+
+// executeMutationWith runs an Inventory mutation that needs one capability.
+func executeMutationWith[T any](ctx context.Context, r *Runner, actor Actor, requestID uuid.UUID,
+	required, op string, fingerprint any, fn func(MutationContext) (int, T, AuditRecord, error),
+) (int, T, error) {
 	return command.ExecuteMutation(ctx, r, actor, command.MutationSpec{
 		RequestID: requestID, Operation: op, Fingerprint: fingerprint,
-		Required: []string{CapAdminister},
+		Required: []string{required},
 	}, fn)
 }
 
