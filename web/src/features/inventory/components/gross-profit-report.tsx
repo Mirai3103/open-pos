@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 import type { FeaturesInterval } from "@/api/generated/models";
 import { Chip, INPUT_CLASS } from "@/features/catalog/components/form-bits";
@@ -188,8 +188,20 @@ export function RangePicker({ preset, customFrom, customTo, error, onPreset, onC
   );
 }
 
+/** Re-renders just after local midnight, so a report left open moves its presets to the new day. */
+function useMidnightRollover(): void {
+  const [day, setDay] = useState(() => dateKey(currentDate()));
+  useEffect(() => {
+    const now = currentDate();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const id = setTimeout(() => setDay(dateKey(currentDate())), next.getTime() - now.getTime() + 1000);
+    return () => clearTimeout(id);
+  }, [day]);
+}
+
 /** Báo cáo lãi gộp (spec §7.2, §8.2). */
 export function GrossProfitReport(): ReactElement {
+  useMidnightRollover();
   const [preset, setPreset] = useState<RangePreset>("today");
   const [custom, setCustom] = useState(() => {
     const today = dateKey(new Date());

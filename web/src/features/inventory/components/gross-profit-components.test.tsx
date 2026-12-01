@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { formatVND } from "@/lib/utils";
-import { EMPTY_FIGURES, fillDays, rangeForPreset, type DayPoint } from "../lib/report-range";
+import { EMPTY_FIGURES, fillDays, rangeForDates, rangeForPreset, type DayPoint } from "../lib/report-range";
 import { barGeometry, tickEvery } from "../lib/bar-geometry";
 import { GrossProfitChart } from "./gross-profit-chart";
 import { GrossProfitKpis, RangePicker, ReportItemsTable, ReportWarnings } from "./gross-profit-report";
@@ -45,6 +45,15 @@ describe("GrossProfitChart", () => {
     const html = renderToString(<GrossProfitChart days={days} />);
     expect(html).toContain("Lãi gộp theo ngày");
     expect(html).toContain(`24/11: lãi gộp ${formatVND(38000)}`);
+    expect(html).toContain("Xem bảng theo ngày");
+    expect(html.match(/tabindex="0"/g)?.length).toBe(7);
+  });
+
+  it("drops the day bars out of the tab order past two months; the day table covers them", () => {
+    const year = rangeForDates("2026-01-01", "2026-12-31");
+    if (!year.ok) throw new Error(year.error);
+    const html = renderToString(<GrossProfitChart days={fillDays(year.range, [])} />);
+    expect(html).not.toContain('tabindex="0"');
     expect(html).toContain("Xem bảng theo ngày");
   });
 });

@@ -171,5 +171,5 @@ export function toReportItems(items: InventoryGrossProfitItem[] | null | undefin
     .sort((a, b) => b.figures.grossProfitVnd - a.figures.grossProfitVnd);
 }
 
-/** The current moment, read when called so a report left open past midnight rolls over to the new day. */
+/** The current moment, read on every render; GrossProfitReport re-renders at midnight so its presets roll over. */
 export const currentDate = (): Date => new Date();

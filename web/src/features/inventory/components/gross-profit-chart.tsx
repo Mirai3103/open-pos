@@ -10,9 +10,16 @@ function tooltipAlign(i: number, n: number): string {
   return "left-1/2 -translate-x-1/2";
 }
 
+/**
+ * Up to two months each day is a tab stop. Past that a keyboard user would tab
+ * through hundreds of bars; "Xem bảng theo ngày" below lists the same figures.
+ */
+export const MAX_FOCUSABLE_DAYS = 62;
+
 export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
   const { zeroPct, bars } = barGeometry(days);
   const step = tickEvery(days.length);
+  const focusable = days.length <= MAX_FOCUSABLE_DAYS;
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs dark:border-border">
       <h3 className="text-sm font-bold text-slate-900 dark:text-foreground">Lãi gộp theo ngày</h3>
@@ -27,7 +34,7 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
             return (
               <div
                 key={d.date}
-                tabIndex={0}
+                tabIndex={focusable ? 0 : undefined}
                 aria-label={`${d.label}: lãi gộp ${formatVND(f.grossProfitVnd)}, doanh thu ${formatVND(f.revenueVnd)}, giá vốn ${formatVND(f.costVnd)}`}
                 className="group relative h-full flex-1 outline-none hover:bg-slate-100/70 focus-visible:bg-slate-100 dark:hover:bg-muted/40 dark:focus-visible:bg-muted/60"
               >
