@@ -355,32 +355,77 @@ type Querier interface {
 	InventoryGetRecipe(ctx context.Context, arg InventoryGetRecipeParams) (InventoryGetRecipeRow, error)
 	InventoryGetSizeForRecipe(ctx context.Context, id uuid.UUID) (InventoryGetSizeForRecipeRow, error)
 	InventoryIngredientUnitInUse(ctx context.Context, id uuid.UUID) (bool, error)
+	// recorded_at is explicit: for a SET it is the new baseline instant, and the
+	// command reads Current Stock at that same instant.
+	InventoryInsertAdjustment(ctx context.Context, arg InventoryInsertAdjustmentParams) (InventoryStockAdjustment, error)
 	InventoryInsertConsumption(ctx context.Context, arg InventoryInsertConsumptionParams) (uuid.UUID, error)
 	InventoryInsertConsumptionLine(ctx context.Context, arg InventoryInsertConsumptionLineParams) error
+	// receipt_line_id is NULL for a standalone price entry (INV-1) and set when the
+	// row is written by a Stock Receipt line. recorded_at is explicit so a Receipt's
+	// cost rows share its timestamp.
 	InventoryInsertIngredientCost(ctx context.Context, arg InventoryInsertIngredientCostParams) (InventoryIngredientCost, error)
 	InventoryInsertIngredientUnit(ctx context.Context, arg InventoryInsertIngredientUnitParams) (InventoryIngredientUnit, error)
+	InventoryInsertProduction(ctx context.Context, arg InventoryInsertProductionParams) (InventoryBatchProduction, error)
+	InventoryInsertProductionLine(ctx context.Context, arg InventoryInsertProductionLineParams) error
+	// Stock ledger (INV-2). Quantities are Stock Units.
+	InventoryInsertReceipt(ctx context.Context, arg InventoryInsertReceiptParams) (InventoryStockReceipt, error)
+	InventoryInsertReceiptLine(ctx context.Context, arg InventoryInsertReceiptLineParams) (InventoryStockReceiptLine, error)
 	InventoryInsertRecipe(ctx context.Context, arg InventoryInsertRecipeParams) (uuid.UUID, error)
 	InventoryInsertRecipeLine(ctx context.Context, arg InventoryInsertRecipeLineParams) error
+	// Latest ledger movement per Ingredient, over the same sources as
+	// InventoryStockAsOf plus SET adjustments. Ingredients with none are omitted.
+	InventoryLastMovementAt(ctx context.Context, ingredientIds []uuid.UUID) ([]InventoryLastMovementAtRow, error)
 	// Every recipe line with what it needs to be normalized to Stock Units in Go:
 	// a system unit's factor or an Ingredient Unit's stock quantity.
 	InventoryListBookLines(ctx context.Context) ([]InventoryListBookLinesRow, error)
+	// Latest cost per Ingredient, ignoring rows whose Receipt is voided.
 	InventoryListCurrentCosts(ctx context.Context) ([]InventoryListCurrentCostsRow, error)
+	// ACTIVE sales consumption of one Ingredient per local day. The local day is the
+	// UTC date of (recorded_at + tz_offset_minutes), so +420 gives Vietnam time.
+	// Consumption is taken within [from_at, to_at).
+	InventoryListDailyConsumption(ctx context.Context, arg InventoryListDailyConsumptionParams) ([]InventoryListDailyConsumptionRow, error)
 	// Read-only join into Core tables (spec §7.2 read-model exception).
 	InventoryListGrossProfitUnits(ctx context.Context, arg InventoryListGrossProfitUnitsParams) ([]InventoryListGrossProfitUnitsRow, error)
-	InventoryListIngredientCosts(ctx context.Context, ingredientID uuid.UUID) ([]InventoryIngredientCost, error)
+	// Cost history. receipt_id is NULL for a standalone entry; voided is true when
+	// the row came from a voided Receipt (shown struck through, not used for costing).
+	InventoryListIngredientCosts(ctx context.Context, ingredientID uuid.UUID) ([]InventoryListIngredientCostsRow, error)
 	InventoryListIngredientUnits(ctx context.Context, ingredientIds []uuid.UUID) ([]InventoryIngredientUnit, error)
 	InventoryListIngredients(ctx context.Context) ([]InventoryIngredient, error)
 	// Read-only join into catalog tables (spec §7.1 read-model exception).
 	InventoryListMenuForCosting(ctx context.Context) ([]InventoryListMenuForCostingRow, error)
 	InventoryListOptionsForCosting(ctx context.Context) ([]InventoryListOptionsForCostingRow, error)
+	InventoryListProductionLines(ctx context.Context, productionIds []uuid.UUID) ([]InventoryBatchProductionLine, error)
+	InventoryListProductions(ctx context.Context, arg InventoryListProductionsParams) ([]InventoryListProductionsRow, error)
+	InventoryListReceiptLines(ctx context.Context, receiptIds []uuid.UUID) ([]InventoryListReceiptLinesRow, error)
+	InventoryListReceipts(ctx context.Context, arg InventoryListReceiptsParams) ([]InventoryStockReceipt, error)
 	InventoryListRecipeLines(ctx context.Context, recipeID uuid.UUID) ([]InventoryListRecipeLinesRow, error)
+	// Stock card entries for one Ingredient with at in [from_at, to_at), oldest first.
+	// quantity is signed: + adds stock, - removes it (PRODUCTION_OUT, a negative
+	// ADJUSTMENT_DELTA); for ADJUSTMENT_SET it is the target quantity, not a change.
+	// Voided Receipts and Productions are included with voided = true; callers
+	// list them struck through and do not count them.
+	// detail is display text, never NULL: the void reason when voided, else
+	//   RECEIPT: the receipt note; PRODUCTION_OUT: the produced Ingredient's name;
+	//   PRODUCTION_IN: the batch count; ADJUSTMENT_*: "REASON" or "REASON: note".
+	// Sales are not entries here; see InventoryListDailyConsumption.
+	InventoryListStockEntries(ctx context.Context, arg InventoryListStockEntriesParams) ([]InventoryListStockEntriesRow, error)
 	InventoryListUnitComps(ctx context.Context, preparationUnitIds []uuid.UUID) ([]InventoryListUnitCompsRow, error)
 	InventoryLockIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error)
+	InventoryLockProduction(ctx context.Context, id uuid.UUID) (InventoryBatchProduction, error)
+	InventoryLockReceipt(ctx context.Context, id uuid.UUID) (InventoryStockReceipt, error)
 	InventoryRenameIngredient(ctx context.Context, arg InventoryRenameIngredientParams) (InventoryIngredient, error)
 	InventoryRetireIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error)
+	// Current Stock at `until` for each Ingredient: base (latest SET before `until`,
+	// else the earliest manual entry before it) plus the signed moves after it.
+	// base_at is NULL when the Ingredient has no stock history before `until`.
+	// Sales (manual = false) never start a baseline; they only count once one exists.
+	// The baseline instant. Its own CTE so sqlc types base_at as nullable.
+	InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOfParams) ([]InventoryStockAsOfRow, error)
 	InventoryUpdateIngredientUnit(ctx context.Context, arg InventoryUpdateIngredientUnitParams) (InventoryIngredientUnit, error)
 	InventoryUpdateRecipeYield(ctx context.Context, arg InventoryUpdateRecipeYieldParams) error
 	InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) error
+	InventoryVoidProduction(ctx context.Context, arg InventoryVoidProductionParams) (InventoryBatchProduction, error)
+	InventoryVoidReceipt(ctx context.Context, arg InventoryVoidReceiptParams) (InventoryStockReceipt, error)
 	ListActiveIdentities(ctx context.Context) ([]ListActiveIdentitiesRow, error)
 	// The queue's active alerts, oldest first. The Waste join matches only
 	// WASTE alerts, so waste_id resolves through the Waste fact for WASTE and

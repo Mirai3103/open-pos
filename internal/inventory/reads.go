@@ -95,7 +95,12 @@ func (r *Reads) GetIngredient(ctx context.Context, actor Actor, id uuid.UUID) (I
 				return out, fmt.Errorf("list ingredient costs: %w", err)
 			}
 			for _, h := range history {
-				out.CostHistory = append(out.CostHistory, toCostEntry(h))
+				out.CostHistory = append(out.CostHistory, toCostEntry(sqlc.InventoryIngredientCost{
+					ID: h.ID, IngredientID: h.IngredientID, AmountVnd: h.AmountVnd, Quantity: h.Quantity,
+					UnitCode: h.UnitCode, IngredientUnitID: h.IngredientUnitID,
+					CostPerStockUnit: h.CostPerStockUnit, ActorStaffIdentityID: h.ActorStaffIdentityID,
+					RecordedAt: h.RecordedAt, ReceiptLineID: h.ReceiptLineID,
+				}))
 			}
 		}
 		if row.Kind == KindPrepared {

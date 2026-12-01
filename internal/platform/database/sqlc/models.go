@@ -143,6 +143,26 @@ type IdempotencyKey struct {
 	CreatedAt    time.Time       `json:"created_at"`
 }
 
+type InventoryBatchProduction struct {
+	ID                      uuid.UUID      `json:"id"`
+	IngredientID            uuid.UUID      `json:"ingredient_id"`
+	Batches                 float64        `json:"batches"`
+	YieldStockQuantity      float64        `json:"yield_stock_quantity"`
+	ActorStaffIdentityID    uuid.UUID      `json:"actor_staff_identity_id"`
+	RecordedAt              time.Time      `json:"recorded_at"`
+	VoidedAt                sql.NullTime   `json:"voided_at"`
+	VoidedByStaffIdentityID uuid.NullUUID  `json:"voided_by_staff_identity_id"`
+	VoidReason              sql.NullString `json:"void_reason"`
+}
+
+type InventoryBatchProductionLine struct {
+	ID             uuid.UUID `json:"id"`
+	ProductionID   uuid.UUID `json:"production_id"`
+	IngredientID   uuid.UUID `json:"ingredient_id"`
+	IngredientName string    `json:"ingredient_name"`
+	StockQuantity  float64   `json:"stock_quantity"`
+}
+
 type InventoryConsumption struct {
 	ID                uuid.UUID     `json:"id"`
 	PreparationUnitID uuid.UUID     `json:"preparation_unit_id"`
@@ -187,6 +207,7 @@ type InventoryIngredientCost struct {
 	CostPerStockUnit     float64        `json:"cost_per_stock_unit"`
 	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
 	RecordedAt           time.Time      `json:"recorded_at"`
+	ReceiptLineID        uuid.NullUUID  `json:"receipt_line_id"`
 }
 
 type InventoryIngredientUnit struct {
@@ -214,6 +235,45 @@ type InventoryRecipeLine struct {
 	Quantity         float64        `json:"quantity"`
 	UnitCode         sql.NullString `json:"unit_code"`
 	IngredientUnitID uuid.NullUUID  `json:"ingredient_unit_id"`
+	Position         int32          `json:"position"`
+}
+
+type InventoryStockAdjustment struct {
+	ID                   uuid.UUID       `json:"id"`
+	IngredientID         uuid.UUID       `json:"ingredient_id"`
+	Mode                 string          `json:"mode"`
+	Quantity             float64         `json:"quantity"`
+	UnitCode             sql.NullString  `json:"unit_code"`
+	IngredientUnitID     uuid.NullUUID   `json:"ingredient_unit_id"`
+	StockDelta           sql.NullFloat64 `json:"stock_delta"`
+	TargetStockQuantity  sql.NullFloat64 `json:"target_stock_quantity"`
+	StockBefore          sql.NullFloat64 `json:"stock_before"`
+	Reason               string          `json:"reason"`
+	Note                 sql.NullString  `json:"note"`
+	ActorStaffIdentityID uuid.UUID       `json:"actor_staff_identity_id"`
+	RecordedAt           time.Time       `json:"recorded_at"`
+}
+
+type InventoryStockReceipt struct {
+	ID                      uuid.UUID      `json:"id"`
+	Note                    sql.NullString `json:"note"`
+	OccurredAt              time.Time      `json:"occurred_at"`
+	ActorStaffIdentityID    uuid.UUID      `json:"actor_staff_identity_id"`
+	RecordedAt              time.Time      `json:"recorded_at"`
+	VoidedAt                sql.NullTime   `json:"voided_at"`
+	VoidedByStaffIdentityID uuid.NullUUID  `json:"voided_by_staff_identity_id"`
+	VoidReason              sql.NullString `json:"void_reason"`
+}
+
+type InventoryStockReceiptLine struct {
+	ID               uuid.UUID      `json:"id"`
+	ReceiptID        uuid.UUID      `json:"receipt_id"`
+	IngredientID     uuid.UUID      `json:"ingredient_id"`
+	Quantity         float64        `json:"quantity"`
+	UnitCode         sql.NullString `json:"unit_code"`
+	IngredientUnitID uuid.NullUUID  `json:"ingredient_unit_id"`
+	StockQuantity    float64        `json:"stock_quantity"`
+	AmountVnd        int64          `json:"amount_vnd"`
 	Position         int32          `json:"position"`
 }
 

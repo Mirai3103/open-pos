@@ -44,23 +44,38 @@ DELETE FROM inventory_ingredient_units WHERE id = $1 AND ingredient_id = $2;
 
 -- name: InventoryIngredientUnitInUse :one
 SELECT (EXISTS (SELECT 1 FROM inventory_recipe_lines WHERE ingredient_unit_id = sqlc.arg(id)::uuid)
-     OR EXISTS (SELECT 1 FROM inventory_ingredient_costs WHERE ingredient_unit_id = sqlc.arg(id)::uuid))::boolean AS in_use;
+     OR EXISTS (SELECT 1 FROM inventory_ingredient_costs WHERE ingredient_unit_id = sqlc.arg(id)::uuid)
+     OR EXISTS (SELECT 1 FROM inventory_stock_receipt_lines WHERE ingredient_unit_id = sqlc.arg(id)::uuid)
+     OR EXISTS (SELECT 1 FROM inventory_stock_adjustments WHERE ingredient_unit_id = sqlc.arg(id)::uuid))::boolean AS in_use;
 
 -- name: InventoryInsertIngredientCost :one
+-- receipt_line_id is NULL for a standalone price entry (INV-1) and set when the
+-- row is written by a Stock Receipt line. recorded_at is explicit so a Receipt's
+-- cost rows share its timestamp.
 INSERT INTO inventory_ingredient_costs (ingredient_id, amount_vnd, quantity, unit_code,
                                         ingredient_unit_id, cost_per_stock_unit,
-                                        actor_staff_identity_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+                                        actor_staff_identity_id, receipt_line_id, recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: InventoryListIngredientCosts :many
-SELECT * FROM inventory_ingredient_costs WHERE ingredient_id = $1
-ORDER BY recorded_at DESC, id DESC;
+-- Cost history. receipt_id is NULL for a standalone entry; voided is true when
+-- the row came from a voided Receipt (shown struck through, not used for costing).
+SELECT c.*, l.receipt_id, (r.voided_at IS NOT NULL)::boolean AS voided
+FROM inventory_ingredient_costs c
+LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
+LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+WHERE c.ingredient_id = $1
+ORDER BY c.recorded_at DESC, c.id DESC;
 
 -- name: InventoryListCurrentCosts :many
-SELECT DISTINCT ON (ingredient_id) ingredient_id, cost_per_stock_unit
-FROM inventory_ingredient_costs
-ORDER BY ingredient_id, recorded_at DESC, id DESC;
+-- Latest cost per Ingredient, ignoring rows whose Receipt is voided.
+SELECT DISTINCT ON (c.ingredient_id) c.ingredient_id, c.cost_per_stock_unit
+FROM inventory_ingredient_costs c
+LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
+LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+WHERE r.voided_at IS NULL
+ORDER BY c.ingredient_id, c.recorded_at DESC, c.id DESC;
 
 -- name: InventoryFindRecipe :one
 SELECT id FROM inventory_recipes
@@ -187,3 +202,226 @@ ORDER BY c.recorded_at;
 -- name: InventoryListUnitComps :many
 SELECT preparation_unit_id, amount_vnd FROM charge_adjustments
 WHERE kind = 'COMP' AND preparation_unit_id = ANY(sqlc.arg(preparation_unit_ids)::uuid[]);
+
+-- Stock ledger (INV-2). Quantities are Stock Units.
+
+-- name: InventoryInsertReceipt :one
+INSERT INTO inventory_stock_receipts (note, occurred_at, actor_staff_identity_id, recorded_at)
+VALUES ($1, $2, $3, $4)
+RETURNING *;
+
+-- name: InventoryInsertReceiptLine :one
+INSERT INTO inventory_stock_receipt_lines (receipt_id, ingredient_id, quantity, unit_code,
+                                           ingredient_unit_id, stock_quantity, amount_vnd, position)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING *;
+
+-- name: InventoryLockReceipt :one
+SELECT * FROM inventory_stock_receipts WHERE id = $1 FOR UPDATE;
+
+-- name: InventoryVoidReceipt :one
+UPDATE inventory_stock_receipts
+SET voided_at = $2, voided_by_staff_identity_id = $3, void_reason = $4
+WHERE id = $1 AND voided_at IS NULL
+RETURNING *;
+
+-- name: InventoryListReceipts :many
+SELECT * FROM inventory_stock_receipts
+WHERE occurred_at >= sqlc.arg(from_at)::timestamptz
+  AND occurred_at < sqlc.arg(to_at)::timestamptz
+ORDER BY occurred_at DESC, id DESC;
+
+-- name: InventoryListReceiptLines :many
+SELECT l.*, i.name AS ingredient_name, i.stock_unit_code, iu.name AS ingredient_unit_name
+FROM inventory_stock_receipt_lines l
+JOIN inventory_ingredients i ON i.id = l.ingredient_id
+LEFT JOIN inventory_ingredient_units iu ON iu.id = l.ingredient_unit_id
+WHERE l.receipt_id = ANY(sqlc.arg(receipt_ids)::uuid[])
+ORDER BY l.receipt_id, l.position;
+
+-- name: InventoryInsertProduction :one
+INSERT INTO inventory_batch_productions (ingredient_id, batches, yield_stock_quantity,
+                                         actor_staff_identity_id, recorded_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
+
+-- name: InventoryInsertProductionLine :exec
+INSERT INTO inventory_batch_production_lines (production_id, ingredient_id, ingredient_name,
+                                              stock_quantity)
+VALUES ($1, $2, $3, $4);
+
+-- name: InventoryLockProduction :one
+SELECT * FROM inventory_batch_productions WHERE id = $1 FOR UPDATE;
+
+-- name: InventoryVoidProduction :one
+UPDATE inventory_batch_productions
+SET voided_at = $2, voided_by_staff_identity_id = $3, void_reason = $4
+WHERE id = $1 AND voided_at IS NULL
+RETURNING *;
+
+-- name: InventoryListProductions :many
+SELECT p.*, i.name AS ingredient_name, s.display_name AS actor_name
+FROM inventory_batch_productions p
+JOIN inventory_ingredients i ON i.id = p.ingredient_id
+JOIN staff_identities s ON s.id = p.actor_staff_identity_id
+WHERE p.recorded_at >= sqlc.arg(from_at)::timestamptz
+  AND p.recorded_at < sqlc.arg(to_at)::timestamptz
+ORDER BY p.recorded_at DESC, p.id DESC;
+
+-- name: InventoryListProductionLines :many
+SELECT * FROM inventory_batch_production_lines
+WHERE production_id = ANY(sqlc.arg(production_ids)::uuid[])
+ORDER BY production_id, ingredient_name, id;
+
+-- name: InventoryInsertAdjustment :one
+-- recorded_at is explicit: for a SET it is the new baseline instant, and the
+-- command reads Current Stock at that same instant.
+INSERT INTO inventory_stock_adjustments (ingredient_id, mode, quantity, unit_code,
+                                         ingredient_unit_id, stock_delta, target_stock_quantity,
+                                         stock_before, reason, note, actor_staff_identity_id,
+                                         recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING *;
+
+-- name: InventoryStockAsOf :many
+-- Current Stock at `until` for each Ingredient: base (latest SET before `until`,
+-- else the earliest manual entry before it) plus the signed moves after it.
+-- base_at is NULL when the Ingredient has no stock history before `until`.
+-- Sales (manual = false) never start a baseline; they only count once one exists.
+WITH ids AS (SELECT unnest(sqlc.arg(ingredient_ids)::uuid[]) AS ingredient_id),
+moves AS (
+  SELECT l.ingredient_id, r.occurred_at AS at, l.stock_quantity AS qty, true AS manual
+    FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+   WHERE r.voided_at IS NULL
+  UNION ALL
+  SELECT p.ingredient_id, p.recorded_at, p.yield_stock_quantity, true
+    FROM inventory_batch_productions p WHERE p.voided_at IS NULL
+  UNION ALL
+  SELECT pl.ingredient_id, p.recorded_at, -pl.stock_quantity, true
+    FROM inventory_batch_production_lines pl JOIN inventory_batch_productions p ON p.id = pl.production_id
+   WHERE p.voided_at IS NULL
+  UNION ALL
+  SELECT a.ingredient_id, a.recorded_at, a.stock_delta, true
+    FROM inventory_stock_adjustments a WHERE a.mode = 'DELTA'
+  UNION ALL
+  SELECT cl.ingredient_id, c.recorded_at, -cl.quantity, false
+    FROM inventory_consumption_lines cl JOIN inventory_consumptions c ON c.id = cl.consumption_id
+   WHERE c.status = 'ACTIVE'
+),
+sets AS (
+  SELECT DISTINCT ON (a.ingredient_id) a.ingredient_id, a.recorded_at AS at, a.target_stock_quantity
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'SET' AND a.recorded_at < sqlc.arg(until)::timestamptz
+   ORDER BY a.ingredient_id, a.recorded_at DESC, a.id DESC
+),
+firsts AS (
+  SELECT ingredient_id, min(at)::timestamptz AS at FROM moves
+   WHERE manual AND at < sqlc.arg(until)::timestamptz GROUP BY ingredient_id
+),
+-- The baseline instant. Its own CTE so sqlc types base_at as nullable.
+bases AS (
+  SELECT ids.ingredient_id, coalesce(s.at, f.at)::timestamptz AS at
+    FROM ids
+    LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
+    LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
+)
+SELECT ids.ingredient_id::uuid AS ingredient_id,
+       b.at AS base_at,  -- NULL: no stock
+       (s.at IS NOT NULL)::boolean AS base_is_set,
+       s.target_stock_quantity AS base_quantity,
+       coalesce(sum(m.qty) FILTER (WHERE
+           m.at < sqlc.arg(until)::timestamptz AND
+           ((s.at IS NOT NULL AND m.at > s.at) OR (s.at IS NULL AND f.at IS NOT NULL AND m.at >= f.at))), 0)::numeric AS moved
+FROM ids
+LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
+LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
+LEFT JOIN bases b ON b.ingredient_id = ids.ingredient_id
+LEFT JOIN moves m ON m.ingredient_id = ids.ingredient_id
+GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at;
+
+-- name: InventoryListStockEntries :many
+-- Stock card entries for one Ingredient with at in [from_at, to_at), oldest first.
+-- quantity is signed: + adds stock, - removes it (PRODUCTION_OUT, a negative
+-- ADJUSTMENT_DELTA); for ADJUSTMENT_SET it is the target quantity, not a change.
+-- Voided Receipts and Productions are included with voided = true; callers
+-- list them struck through and do not count them.
+-- detail is display text, never NULL: the void reason when voided, else
+--   RECEIPT: the receipt note; PRODUCTION_OUT: the produced Ingredient's name;
+--   PRODUCTION_IN: the batch count; ADJUSTMENT_*: "REASON" or "REASON: note".
+-- Sales are not entries here; see InventoryListDailyConsumption.
+SELECT e.at, e.kind, e.ref_id, e.quantity, e.voided, e.detail
+FROM (
+  SELECT r.occurred_at AS at, 'RECEIPT'::text AS kind, r.id AS ref_id,
+         l.stock_quantity AS quantity, (r.voided_at IS NOT NULL)::boolean AS voided,
+         coalesce(r.void_reason, r.note, '')::text AS detail
+    FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+   WHERE l.ingredient_id = sqlc.arg(ingredient_id)
+  UNION ALL
+  SELECT p.recorded_at, 'PRODUCTION_OUT'::text, p.id,
+         -pl.stock_quantity, (p.voided_at IS NOT NULL)::boolean,
+         coalesce(p.void_reason, pi.name, '')::text
+    FROM inventory_batch_production_lines pl
+    JOIN inventory_batch_productions p ON p.id = pl.production_id
+    JOIN inventory_ingredients pi ON pi.id = p.ingredient_id
+   WHERE pl.ingredient_id = sqlc.arg(ingredient_id)
+  UNION ALL
+  SELECT p.recorded_at, 'PRODUCTION_IN'::text, p.id,
+         p.yield_stock_quantity, (p.voided_at IS NOT NULL)::boolean,
+         coalesce(p.void_reason, p.batches::text, '')::text
+    FROM inventory_batch_productions p
+   WHERE p.ingredient_id = sqlc.arg(ingredient_id)
+  UNION ALL
+  SELECT a.recorded_at, 'ADJUSTMENT_DELTA'::text, a.id,
+         a.stock_delta, false,
+         (a.reason || coalesce(': ' || btrim(a.note), ''))::text
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'DELTA' AND a.ingredient_id = sqlc.arg(ingredient_id)
+  UNION ALL
+  SELECT a.recorded_at, 'ADJUSTMENT_SET'::text, a.id,
+         a.target_stock_quantity, false,
+         (a.reason || coalesce(': ' || btrim(a.note), ''))::text
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'SET' AND a.ingredient_id = sqlc.arg(ingredient_id)
+) e
+WHERE e.at >= sqlc.arg(from_at)::timestamptz AND e.at < sqlc.arg(to_at)::timestamptz
+ORDER BY e.at, e.kind, e.ref_id;
+
+-- name: InventoryListDailyConsumption :many
+-- ACTIVE sales consumption of one Ingredient per local day. The local day is the
+-- UTC date of (recorded_at + tz_offset_minutes), so +420 gives Vietnam time.
+-- Consumption is taken within [from_at, to_at).
+SELECT ((c.recorded_at AT TIME ZONE 'UTC') + make_interval(mins => sqlc.arg(tz_offset_minutes)::int))::date AS day,
+       coalesce(sum(cl.quantity), 0)::numeric AS quantity
+FROM inventory_consumption_lines cl
+JOIN inventory_consumptions c ON c.id = cl.consumption_id
+WHERE cl.ingredient_id = sqlc.arg(ingredient_id)
+  AND c.status = 'ACTIVE'
+  AND c.recorded_at >= sqlc.arg(from_at)::timestamptz
+  AND c.recorded_at < sqlc.arg(to_at)::timestamptz
+GROUP BY 1
+ORDER BY 1;
+
+-- name: InventoryLastMovementAt :many
+-- Latest ledger movement per Ingredient, over the same sources as
+-- InventoryStockAsOf plus SET adjustments. Ingredients with none are omitted.
+WITH moves AS (
+  SELECT l.ingredient_id, r.occurred_at AS at
+    FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+   WHERE r.voided_at IS NULL
+  UNION ALL
+  SELECT p.ingredient_id, p.recorded_at FROM inventory_batch_productions p WHERE p.voided_at IS NULL
+  UNION ALL
+  SELECT pl.ingredient_id, p.recorded_at
+    FROM inventory_batch_production_lines pl JOIN inventory_batch_productions p ON p.id = pl.production_id
+   WHERE p.voided_at IS NULL
+  UNION ALL
+  SELECT a.ingredient_id, a.recorded_at FROM inventory_stock_adjustments a
+  UNION ALL
+  SELECT cl.ingredient_id, c.recorded_at
+    FROM inventory_consumption_lines cl JOIN inventory_consumptions c ON c.id = cl.consumption_id
+   WHERE c.status = 'ACTIVE'
+)
+SELECT m.ingredient_id, max(m.at)::timestamptz AS at
+FROM moves m
+WHERE m.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+GROUP BY m.ingredient_id;

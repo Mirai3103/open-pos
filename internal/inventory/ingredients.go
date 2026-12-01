@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -314,6 +315,7 @@ func (c *Commands) RecordCost(ctx context.Context, actor Actor, cmd RecordCostCo
 				IngredientID: ing.ID, AmountVnd: cmd.AmountVND, Quantity: qty,
 				UnitCode: nullString(cmd.Unit.UnitCode), IngredientUnitID: nullUUID(cmd.Unit.IngredientUnitID),
 				CostPerStockUnit: perStock, ActorStaffIdentityID: mc.Actor.StaffID,
+				RecordedAt: time.Now(),
 			})
 			if err != nil {
 				return fail(fmt.Errorf("insert ingredient cost: %w", err))
