@@ -778,36 +778,54 @@ func (q *Queries) InventoryListCurrentCosts(ctx context.Context) ([]InventoryLis
 }
 
 const inventoryListDailyConsumption = `-- name: InventoryListDailyConsumption :many
-SELECT ((c.recorded_at AT TIME ZONE 'UTC') + make_interval(mins => $1::int))::date AS day,
-       coalesce(sum(cl.quantity), 0)::numeric AS quantity
-FROM inventory_consumption_lines cl
-JOIN inventory_consumptions c ON c.id = cl.consumption_id
-WHERE cl.ingredient_id = $2
-  AND c.status = 'ACTIVE'
-  AND c.recorded_at >= $3::timestamptz
-  AND c.recorded_at < $4::timestamptz
-GROUP BY 1
-ORDER BY 1
+WITH sales AS (
+  SELECT ((c.recorded_at AT TIME ZONE 'UTC') + make_interval(mins => $1::int))::date AS day,
+         ((SELECT count(*) FROM unnest($2::timestamptz[]) AS b(at) WHERE b.at < c.recorded_at)
+          + CASE WHEN $3::timestamptz IS NOT NULL
+                  AND c.recorded_at >= $3::timestamptz THEN 1 ELSE 0 END)::int AS segment,
+         cl.quantity AS quantity
+    FROM inventory_consumption_lines cl
+    JOIN inventory_consumptions c ON c.id = cl.consumption_id
+   WHERE cl.ingredient_id = $4
+     AND c.status = 'ACTIVE'
+     AND c.recorded_at >= $5::timestamptz
+     AND c.recorded_at < $6::timestamptz
+)
+SELECT day, segment, coalesce(sum(quantity), 0)::numeric AS quantity
+FROM sales
+GROUP BY day, segment
+ORDER BY day, segment
 `
 
 type InventoryListDailyConsumptionParams struct {
-	TzOffsetMinutes int32     `json:"tz_offset_minutes"`
-	IngredientID    uuid.UUID `json:"ingredient_id"`
-	FromAt          time.Time `json:"from_at"`
-	ToAt            time.Time `json:"to_at"`
+	TzOffsetMinutes int32        `json:"tz_offset_minutes"`
+	SetBoundaries   []time.Time  `json:"set_boundaries"`
+	FirstBoundary   sql.NullTime `json:"first_boundary"`
+	IngredientID    uuid.UUID    `json:"ingredient_id"`
+	FromAt          time.Time    `json:"from_at"`
+	ToAt            time.Time    `json:"to_at"`
 }
 
 type InventoryListDailyConsumptionRow struct {
 	Day      time.Time `json:"day"`
+	Segment  int32     `json:"segment"`
 	Quantity float64   `json:"quantity"`
 }
 
-// ACTIVE sales consumption of one Ingredient per local day. The local day is the
-// UTC date of (recorded_at + tz_offset_minutes), so +420 gives Vietnam time.
-// Consumption is taken within [from_at, to_at).
+// ACTIVE sales consumption of one Ingredient per local day and per segment of
+// the period. The local day is the UTC date of (recorded_at + tz_offset_minutes),
+// so +420 gives Vietnam time. Consumption is taken within [from_at, to_at).
+// The segments are cut at the Stock Baselines inside the period (spec §3.1):
+// segment = the number of cuts a sale is past. A sale at exactly a SET instant
+// is before it (entries count only when at > SET.at), so a SET cut is passed
+// when b < at; a sale at exactly the first-entry baseline is after it
+// (at >= first.at), so that cut is passed when at >= first_boundary.
+// Callers pass the first-entry cut ordered before a SET cut at the same instant.
 func (q *Queries) InventoryListDailyConsumption(ctx context.Context, arg InventoryListDailyConsumptionParams) ([]InventoryListDailyConsumptionRow, error) {
 	rows, err := q.db.QueryContext(ctx, inventoryListDailyConsumption,
 		arg.TzOffsetMinutes,
+		pq.Array(arg.SetBoundaries),
+		arg.FirstBoundary,
 		arg.IngredientID,
 		arg.FromAt,
 		arg.ToAt,
@@ -819,7 +837,7 @@ func (q *Queries) InventoryListDailyConsumption(ctx context.Context, arg Invento
 	items := []InventoryListDailyConsumptionRow{}
 	for rows.Next() {
 		var i InventoryListDailyConsumptionRow
-		if err := rows.Scan(&i.Day, &i.Quantity); err != nil {
+		if err := rows.Scan(&i.Day, &i.Segment, &i.Quantity); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

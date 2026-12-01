@@ -113,6 +113,41 @@ func TestStockFeatureGap(t *testing.T) {
 	assert.False(t, findStockRow(t, res, env.Ing.Tea.ID).FeatureGap)
 }
 
+// localDay returns the instants of local midnight today and the window
+// yesterday 00:00 to tomorrow 00:00 at the given UTC offset.
+func localDay(tz int) (todayMidnight, from, to time.Time) {
+	nowLocal := time.Now().UTC().Add(time.Duration(tz) * time.Minute)
+	todayMidnight = time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, time.UTC).
+		Add(-time.Duration(tz) * time.Minute)
+	return todayMidnight, todayMidnight.Add(-24 * time.Hour), todayMidnight.Add(24 * time.Hour)
+}
+
+func salesPieces(card inventory.StockCardResponse) []inventory.StockCardEntry {
+	var out []inventory.StockCardEntry
+	for _, e := range card.Entries {
+		if e.Kind == inventory.EntrySalesDay {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// requireClosingMatches asserts the last entry's running balance is Closing,
+// which is Current Stock at the end of the period.
+func requireClosingMatches(t *testing.T, card inventory.StockCardResponse, id uuid.UUID, to time.Time, want float64) {
+	t.Helper()
+	require.NotNil(t, card.Closing)
+	assert.Equal(t, want, *card.Closing)
+	loaded, err := inventory.LoadStock(context.Background(), queries(), []uuid.UUID{id}, to)
+	require.NoError(t, err)
+	require.NotNil(t, loaded[id].Quantity)
+	assert.Equal(t, *loaded[id].Quantity, *card.Closing)
+	require.NotEmpty(t, card.Entries)
+	last := card.Entries[len(card.Entries)-1]
+	require.NotNil(t, last.Balance)
+	assert.Equal(t, *card.Closing, *last.Balance, "the last running balance is Closing")
+}
+
 func TestStockCard(t *testing.T) {
 	ctx := context.Background()
 	env := newInvEnv(t)
@@ -120,17 +155,11 @@ func TestStockCard(t *testing.T) {
 	defer env.SetFeature(t, false)
 	milk := env.Ing.Condensed
 	const tz = 420
+	_, from, to := localDay(tz)
 
-	nowLocal := time.Now().UTC().Add(tz * time.Minute)
-	todayMidnight := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, time.UTC).Add(-tz * time.Minute)
-	from, to := todayMidnight.Add(-24*time.Hour), todayMidnight.Add(24*time.Hour)
-
-	// The receipt is yesterday, the sale today, the adjustment now.
-	boughtAt := from.Add(time.Hour)
-	_, receipt, err := env.Commands.RecordReceipt(ctx, env.Manager, inventory.RecordReceiptCommand{
-		RequestID: uuid.New(), OccurredAt: &boughtAt,
-		Lines: []inventory.ReceiptLineInput{receiptLine(milk.ID, 1, inventory.UnitRef{IngredientUnitID: &env.Ing.Can}, 25000)}})
-	require.NoError(t, err)
+	// The plan's scenario: a receipt, two coffees sold, then an adjustment.
+	receipt := recordReceipt(t, env.Commands, env.Manager,
+		receiptLine(milk.ID, 1, inventory.UnitRef{IngredientUnitID: &env.Ing.Can}, 25000))
 	env.Submit(t, env.Menu.CoffeeID, nil, nil, 2)
 	delta := adjust(t, env.Commands, env.Manager, milk.ID, inventory.ModeDelta, -10, "g", inventory.ReasonDamaged)
 
@@ -144,47 +173,40 @@ func TestStockCard(t *testing.T) {
 
 	require.Len(t, card.Entries, 3)
 	kinds := []string{card.Entries[0].Kind, card.Entries[1].Kind, card.Entries[2].Kind}
-	assert.Equal(t, []string{"RECEIPT", "SALES_DAY", "ADJUSTMENT_DELTA"}, kinds)
+	assert.Equal(t, []string{"RECEIPT", "ADJUSTMENT_DELTA", "SALES_DAY"}, kinds)
 	for i := 1; i < len(card.Entries); i++ {
 		assert.False(t, card.Entries[i].At.Before(card.Entries[i-1].At), "entries in time order")
 	}
 
-	rec, sales, adj := card.Entries[0], card.Entries[1], card.Entries[2]
+	rec, adj, sales := card.Entries[0], card.Entries[1], card.Entries[2]
 	assert.Equal(t, receipt.ID, rec.RefID)
 	assert.Equal(t, 380.0, rec.Quantity)
 	require.NotNil(t, rec.ActorName)
 	require.NotNil(t, rec.Balance)
 	assert.Equal(t, 380.0, *rec.Balance)
 
-	assert.Equal(t, -60.0, sales.Quantity)
-	assert.True(t, sales.At.Equal(todayMidnight), "a sales day is at its local midnight: %s vs %s", sales.At, todayMidnight)
-	assert.Nil(t, sales.ActorName)
-	assert.Nil(t, sales.Note)
-	require.NotNil(t, sales.Balance)
-	assert.Equal(t, 320.0, *sales.Balance)
-
 	assert.Equal(t, delta.ID, adj.RefID)
 	assert.Equal(t, -10.0, adj.Quantity)
 	require.NotNil(t, adj.Note)
 	assert.Equal(t, inventory.ReasonDamaged, *adj.Note)
 	require.NotNil(t, adj.Balance)
-	assert.Equal(t, 310.0, *adj.Balance)
+	assert.Equal(t, 370.0, *adj.Balance)
 
-	require.NotNil(t, card.Closing)
-	assert.Equal(t, 310.0, *card.Closing)
-	loaded, err := inventory.LoadStock(ctx, queries(), []uuid.UUID{milk.ID}, to)
-	require.NoError(t, err)
-	assert.Equal(t, *loaded[milk.ID].Quantity, *card.Closing)
+	assert.Equal(t, -60.0, sales.Quantity)
+	assert.Nil(t, sales.ActorName)
+	assert.Nil(t, sales.Note)
+	require.NotNil(t, sales.Balance)
+	assert.Equal(t, 310.0, *sales.Balance)
+	requireClosingMatches(t, card, milk.ID, to, 310)
 
 	// A window starting after the receipt opens with the stock then.
 	later, err := newReads().StockCard(ctx, env.Manager, milk.ID,
-		inventory.StockCardQuery{From: todayMidnight, To: to, TZOffsetMinutes: tz})
+		inventory.StockCardQuery{From: receipt.OccurredAt.Add(time.Microsecond), To: to, TZOffsetMinutes: tz})
 	require.NoError(t, err)
 	require.NotNil(t, later.Opening)
 	assert.Equal(t, 380.0, *later.Opening)
 	require.Len(t, later.Entries, 2)
-	require.NotNil(t, later.Closing)
-	assert.Equal(t, 310.0, *later.Closing)
+	requireClosingMatches(t, later, milk.ID, to, 310)
 
 	// Period rules and unknown Ingredient.
 	_, err = newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: to, To: from})
@@ -193,6 +215,94 @@ func TestStockCard(t *testing.T) {
 	require.ErrorIs(t, err, inventory.ErrInvalidPeriod)
 	_, err = newReads().StockCard(ctx, env.Manager, uuid.New(), inventory.StockCardQuery{From: from, To: to})
 	require.ErrorIs(t, err, inventory.ErrIngredientNotFound)
+}
+
+func TestStockCardStocktakeDaySplitsSales(t *testing.T) {
+	ctx := context.Background()
+	env := newInvEnv(t)
+	env.SetFeature(t, true)
+	defer env.SetFeature(t, false)
+	milk := env.Ing.Condensed
+	const tz = 420
+	_, from, to := localDay(tz)
+
+	adjust(t, env.Commands, env.Manager, milk.ID, inventory.ModeSet, 400, "g", inventory.ReasonOpening)
+	env.Submit(t, env.Menu.CoffeeID, nil, nil, 1)
+	stocktake := adjust(t, env.Commands, env.Manager, milk.ID, inventory.ModeSet, 200, "g", inventory.ReasonOpening)
+	env.Submit(t, env.Menu.CoffeeID, nil, nil, 2)
+
+	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: tz})
+	require.NoError(t, err)
+	kinds := make([]string, len(card.Entries))
+	for i, e := range card.Entries {
+		kinds[i] = e.Kind
+	}
+	require.Equal(t, []string{"ADJUSTMENT_SET", "SALES_DAY", "ADJUSTMENT_SET", "SALES_DAY"}, kinds)
+	assert.Equal(t, -30.0, card.Entries[1].Quantity)
+	assert.Equal(t, 370.0, *card.Entries[1].Balance)
+	assert.True(t, card.Entries[1].At.Before(stocktake.RecordedAt), "the first piece ends just before the SET")
+	assert.Equal(t, 200.0, *card.Entries[2].Balance)
+	assert.Equal(t, -60.0, card.Entries[3].Quantity)
+	assert.True(t, card.Entries[3].At.After(stocktake.RecordedAt))
+	requireClosingMatches(t, card, milk.ID, to, 140)
+}
+
+func TestStockCardSaleBeforeFirstEntryIsListedNotCounted(t *testing.T) {
+	ctx := context.Background()
+	env := newInvEnv(t)
+	env.SetFeature(t, true)
+	defer env.SetFeature(t, false)
+	milk := env.Ing.Condensed
+	const tz = 420
+	_, from, to := localDay(tz)
+
+	env.Submit(t, env.Menu.CoffeeID, nil, nil, 1) // before any stock: not counted
+	receipt := recordReceipt(t, env.Commands, env.Manager,
+		receiptLine(milk.ID, 1, inventory.UnitRef{IngredientUnitID: &env.Ing.Can}, 25000))
+	env.Submit(t, env.Menu.CoffeeID, nil, nil, 1)
+
+	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: tz})
+	require.NoError(t, err)
+	require.Len(t, card.Entries, 3)
+	assert.Equal(t, "SALES_DAY", card.Entries[0].Kind)
+	assert.Equal(t, -30.0, card.Entries[0].Quantity)
+	assert.Nil(t, card.Entries[0].Balance)
+	assert.True(t, card.Entries[0].At.Before(receipt.OccurredAt))
+	assert.Equal(t, "RECEIPT", card.Entries[1].Kind)
+	assert.Equal(t, 380.0, *card.Entries[1].Balance)
+	assert.Equal(t, "SALES_DAY", card.Entries[2].Kind)
+	assert.Equal(t, -30.0, card.Entries[2].Quantity)
+	assert.Equal(t, 350.0, *card.Entries[2].Balance)
+	requireClosingMatches(t, card, milk.ID, to, 350)
+}
+
+func TestStockCardFromMidDay(t *testing.T) {
+	ctx := context.Background()
+	env := newInvEnv(t)
+	env.SetFeature(t, true)
+	defer env.SetFeature(t, false)
+	milk := env.Ing.Condensed
+	const tz = 420
+	_, _, to := localDay(tz)
+	from := time.Now().Add(-90 * time.Minute) // not a local midnight
+
+	recordReceipt(t, env.Commands, env.Manager,
+		receiptLine(milk.ID, 1, inventory.UnitRef{IngredientUnitID: &env.Ing.Can}, 25000))
+	env.Submit(t, env.Menu.CoffeeID, nil, nil, 2)
+
+	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: tz})
+	require.NoError(t, err)
+	for _, e := range card.Entries {
+		assert.False(t, e.At.Before(from), "no entry before from: %s %s", e.Kind, e.At)
+	}
+	pieces := salesPieces(card)
+	require.NotEmpty(t, pieces)
+	total := 0.0
+	for _, p := range pieces {
+		total += p.Quantity
+	}
+	assert.Equal(t, -60.0, total, "the sales count")
+	requireClosingMatches(t, card, milk.ID, to, 320)
 }
 
 func TestStockCardVoidedAndProduction(t *testing.T) {

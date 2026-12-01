@@ -180,14 +180,64 @@ func salesDayAt(day time.Time, tzOffsetMinutes int) time.Time {
 	return midnightUTC.Add(-time.Duration(tzOffsetMinutes) * time.Minute)
 }
 
-// buildStockCard merges ledger entries and sales days in time order and
-// computes each running balance. A sales day counts only while a baseline is
-// in effect and it lies after that baseline (spec §3.1); otherwise it is
-// listed with the balance unchanged. It returns the running closing balance.
+// cardCut is a point where a stock card's sales are split: the instant of a
+// SET, or the first-entry baseline of an Ingredient with no stock at From.
+type cardCut struct {
+	at    time.Time
+	first bool
+}
+
+// cardCuts finds the cuts inside a period (spec §3.1): every SET, and, when the
+// Ingredient has no stock at From, the first non-voided entry unless that is
+// itself a SET. It returns them sorted (a first-entry cut before a SET at the
+// same instant), the SET instants and first-entry instant as the sales query
+// takes them, and the instant of the first non-voided entry (nil when
+// the Ingredient already has stock at From or nothing counts in the period).
+func cardCuts(opening StockLevel, ledger []sqlc.InventoryListStockEntriesRow,
+) (cuts []cardCut, sets []time.Time, first *time.Time, firstEntry *time.Time) {
+	var earliest *sqlc.InventoryListStockEntriesRow
+	for i, e := range ledger {
+		if e.Voided {
+			continue
+		}
+		if e.Kind == EntryAdjustmentSet {
+			sets = append(sets, e.At)
+			cuts = append(cuts, cardCut{at: e.At})
+		}
+		if earliest == nil || e.At.Before(earliest.At) {
+			earliest = &ledger[i]
+		}
+	}
+	if opening.BaseAt == nil && earliest != nil {
+		at := earliest.At
+		firstEntry = &at
+		if earliest.Kind != EntryAdjustmentSet {
+			first = &at
+			cuts = append(cuts, cardCut{at: at, first: true})
+		}
+	}
+	sort.SliceStable(cuts, func(i, j int) bool {
+		if !cuts[i].at.Equal(cuts[j].at) {
+			return cuts[i].at.Before(cuts[j].at)
+		}
+		return cuts[i].first && !cuts[j].first
+	})
+	return cuts, sets, first, firstEntry
+}
+
+// buildStockCard merges ledger entries and sales pieces in time order and
+// computes each running balance. A sales piece is one local day's sales within
+// one segment between cuts (cardCuts), placed at the end of that segment, so it
+// follows the ledger entries it shares a segment with and precedes the next
+// cut. Every piece counts, except those before the first stock entry of an
+// Ingredient with no stock at from: they are listed with the balance unchanged.
+// It returns the running closing balance.
 func buildStockCard(opening StockLevel, ledger []sqlc.InventoryListStockEntriesRow,
-	days []sqlc.InventoryListDailyConsumptionRow, tzOffsetMinutes int,
+	sales []sqlc.InventoryListDailyConsumptionRow, tzOffsetMinutes int, from, to time.Time,
 ) ([]StockCardEntry, *float64) {
-	entries := make([]StockCardEntry, 0, len(ledger)+len(days))
+	cuts, _, _, firstEntry := cardCuts(opening, ledger)
+	entries := make([]StockCardEntry, 0, len(ledger)+len(sales))
+	uncounted := map[int]bool{}
 	for _, e := range ledger {
 		entry := StockCardEntry{
 			At: e.At, Kind: e.Kind, RefID: e.RefID, Quantity: cleanZero(Round3(e.Quantity)), Voided: e.Voided,
@@ -202,48 +252,58 @@ func buildStockCard(opening StockLevel, ledger []sqlc.InventoryListStockEntriesR
 		}
 		entries = append(entries, entry)
 	}
-	for _, d := range days {
+	for _, d := range sales {
 		qty := cleanZero(-Round3(d.Quantity))
 		if qty == 0 {
 			continue
 		}
-		entries = append(entries, StockCardEntry{
-			At: salesDayAt(d.Day, tzOffsetMinutes), Kind: EntrySalesDay, Quantity: qty,
-		})
-	}
-	// Stable, so ledger entries keep their query order and precede a sales day at the same instant.
-	sort.SliceStable(entries, func(i, j int) bool { return entries[i].At.Before(entries[j].At) })
-
-	baseAt, baseIsSet := opening.BaseAt, opening.BaseIsSet
-	counted := make([]StockEntry, len(entries))
-	for i, e := range entries {
-		se := StockEntry{
-			At: e.At, Kind: e.Kind, RefID: e.RefID, Quantity: e.Quantity, Voided: e.Voided,
-			IsSet: e.Kind == EntryAdjustmentSet,
-		}
-		if e.Kind == EntrySalesDay {
-			se.Voided = baseAt == nil || (baseIsSet && !e.At.After(*baseAt)) || (!baseIsSet && e.At.Before(*baseAt))
-		} else if !e.Voided {
-			switch {
-			case se.IsSet:
-				at := e.At
-				baseAt, baseIsSet = &at, true
-			case baseAt == nil:
-				at := e.At
-				baseAt, baseIsSet = &at, false
+		end := salesDayAt(d.Day, tzOffsetMinutes).Add(24 * time.Hour)
+		var upper *time.Time
+		if k := int(d.Segment); k < len(cuts) {
+			upper = &cuts[k].at
+			if upper.Before(end) {
+				end = *upper
 			}
 		}
-		counted[i] = se
+		if to.Before(end) {
+			end = to
+		}
+		at := end.Add(-time.Microsecond)
+		if at.Before(from) {
+			// Only a sale exactly at a SET at from: the SET replaces it.
+			continue
+		}
+		if opening.BaseAt == nil && (firstEntry == nil || (upper != nil && !upper.After(*firstEntry))) {
+			uncounted[len(entries)] = true
+		}
+		entries = append(entries, StockCardEntry{At: at, Kind: EntrySalesDay, Quantity: qty})
+	}
+	// Stable, so a ledger entry precedes a sales piece at the same instant. The
+	// permutation is tracked to carry the uncounted flags.
+	order := make([]int, len(entries))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool { return entries[order[i]].At.Before(entries[order[j]].At) })
+	sorted := make([]StockCardEntry, len(entries))
+	counted := make([]StockEntry, len(entries))
+	for i, src := range order {
+		e := entries[src]
+		sorted[i] = e
+		counted[i] = StockEntry{
+			At: e.At, Kind: e.Kind, RefID: e.RefID, Quantity: e.Quantity,
+			Voided: e.Voided || uncounted[src], IsSet: e.Kind == EntryAdjustmentSet,
+		}
 	}
 	balances, closing := RunningBalance(opening.Quantity, counted)
-	for i := range entries {
-		entries[i].Balance = balances[i]
+	for i := range sorted {
+		sorted[i].Balance = balances[i]
 	}
 	if closing != nil {
 		v := cleanZero(*closing)
 		closing = &v
 	}
-	return entries, closing
+	return sorted, closing
 }
 
 // StockCard returns one Ingredient's stock card for [From, To): opening stock,
@@ -251,7 +311,7 @@ func buildStockCard(opening StockLevel, ledger []sqlc.InventoryListStockEntriesR
 // Stock at To from LoadStock, so it stays right when a sales day straddles a
 // baseline and the running balance cannot say so exactly.
 func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, query StockCardQuery) (StockCardResponse, error) {
-	if err := ValidateGrossProfitQuery(GrossProfitQuery(query)); err != nil {
+	if err := validatePeriod(query.From, query.To, query.TZOffsetMinutes); err != nil {
 		return StockCardResponse{}, err
 	}
 	return executeRead(ctx, r.runner, actor, CapAdminister, func(rc ReadContext) (StockCardResponse, error) {
@@ -281,13 +341,19 @@ func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, query 
 		if err != nil {
 			return StockCardResponse{}, fmt.Errorf("list stock entries: %w", err)
 		}
-		days, err := q.InventoryListDailyConsumption(ctx, sqlc.InventoryListDailyConsumptionParams{
+		_, sets, first, _ := cardCuts(opening[id], ledger)
+		params := sqlc.InventoryListDailyConsumptionParams{
 			IngredientID: id, FromAt: query.From, ToAt: query.To, TzOffsetMinutes: int32(query.TZOffsetMinutes),
-		})
+			SetBoundaries: sets,
+		}
+		if first != nil {
+			params.FirstBoundary = sql.NullTime{Time: *first, Valid: true}
+		}
+		days, err := q.InventoryListDailyConsumption(ctx, params)
 		if err != nil {
 			return StockCardResponse{}, fmt.Errorf("list daily consumption: %w", err)
 		}
-		entries, _ := buildStockCard(opening[id], ledger, days, query.TZOffsetMinutes)
+		entries, _ := buildStockCard(opening[id], ledger, days, query.TZOffsetMinutes, query.From, query.To)
 		return StockCardResponse{
 			IngredientID: id, Name: base.Name, StockUnit: base.StockUnit, Units: base.Units,
 			Opening: opening[id].Quantity, Closing: closing[id].Quantity, Entries: entries,
@@ -296,7 +362,7 @@ func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, query 
 }
 
 func validateListQuery(query ListQuery) error {
-	return ValidateGrossProfitQuery(GrossProfitQuery{From: query.From, To: query.To})
+	return validatePeriod(query.From, query.To, 0)
 }
 
 // ListReceipts returns Stock Receipts by occurred_at, newest first, with

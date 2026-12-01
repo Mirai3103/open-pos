@@ -74,57 +74,115 @@ func cardLedger(at time.Time, kind string, qty float64) sqlc.InventoryListStockE
 	return sqlc.InventoryListStockEntriesRow{At: at, Kind: kind, RefID: uuid.New(), Quantity: qty, Detail: "x", ActorName: "Quản lý"}
 }
 
-func TestBuildStockCardSalesCountOnlyAfterBaseline(t *testing.T) {
-	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	midnight := day.Add(-7 * time.Hour) // local midnight at UTC+7
-	sales := []sqlc.InventoryListDailyConsumptionRow{{Day: day, Quantity: 60}}
+func piece(day time.Time, segment int32, qty float64) sqlc.InventoryListDailyConsumptionRow {
+	return sqlc.InventoryListDailyConsumptionRow{Day: day, Segment: segment, Quantity: qty}
+}
 
-	// No stock yet: the sale is listed but moves nothing, and the balance stays unknown.
-	entries, closing := buildStockCard(StockLevel{}, nil, sales, 420)
+// 2026-12-01 at UTC+7: the local day runs 2026-11-30T17:00Z to 2026-12-01T17:00Z.
+var (
+	cardDay      = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	cardMidnight = cardDay.Add(-7 * time.Hour)
+	cardNextDay  = cardMidnight.Add(24 * time.Hour)
+	cardTo       = cardNextDay.Add(24 * time.Hour)
+)
+
+func TestBuildStockCardNoStockListsButDoesNotCountSales(t *testing.T) {
+	entries, closing := buildStockCard(StockLevel{}, nil, []sqlc.InventoryListDailyConsumptionRow{piece(cardDay, 0, 60)}, 420, cardMidnight, cardTo)
 	require.Len(t, entries, 1)
 	assert.Equal(t, EntrySalesDay, entries[0].Kind)
-	assert.True(t, entries[0].At.Equal(midnight))
+	assert.True(t, entries[0].At.Equal(cardNextDay.Add(-time.Microsecond)), "a piece ends with its local day")
 	assert.Equal(t, -60.0, entries[0].Quantity)
 	assert.Nil(t, entries[0].Balance)
 	assert.Nil(t, entries[0].ActorName)
 	assert.Nil(t, closing)
+}
 
-	// A receipt after local midnight starts the baseline after the sales day.
-	late := midnight.Add(2 * time.Hour)
-	entries, closing = buildStockCard(StockLevel{}, []sqlc.InventoryListStockEntriesRow{cardLedger(late, EntryReceipt, 100)}, sales, 420)
-	require.Len(t, entries, 2)
+func TestBuildStockCardSplitsAtFirstEntryBaseline(t *testing.T) {
+	receiptAt := cardMidnight.Add(9 * time.Hour)
+	ledger := []sqlc.InventoryListStockEntriesRow{cardLedger(receiptAt, EntryReceipt, 100)}
+	sales := []sqlc.InventoryListDailyConsumptionRow{piece(cardDay, 0, 20), piece(cardDay, 1, 60)}
+
+	entries, closing := buildStockCard(StockLevel{}, ledger, sales, 420, cardMidnight, cardTo)
+	require.Len(t, entries, 3)
 	assert.Equal(t, EntrySalesDay, entries[0].Kind)
-	assert.Nil(t, entries[0].Balance)
-	require.NotNil(t, entries[1].Balance)
+	assert.True(t, entries[0].At.Equal(receiptAt.Add(-time.Microsecond)), "the piece before the first entry ends just before it")
+	assert.Nil(t, entries[0].Balance, "listed, not counted")
+	assert.Equal(t, EntryReceipt, entries[1].Kind)
 	assert.Equal(t, 100.0, *entries[1].Balance)
-	require.NotNil(t, closing)
-	assert.Equal(t, 100.0, *closing)
-
-	// A baseline before midnight lets the sales day count.
-	early := midnight.Add(-2 * time.Hour)
-	entries, closing = buildStockCard(StockLevel{}, []sqlc.InventoryListStockEntriesRow{cardLedger(early, EntryReceipt, 100)}, sales, 420)
-	require.Len(t, entries, 2)
-	require.NotNil(t, entries[1].Balance)
-	assert.Equal(t, 40.0, *entries[1].Balance)
+	assert.Equal(t, EntrySalesDay, entries[2].Kind)
+	assert.Equal(t, -60.0, entries[2].Quantity)
+	assert.Equal(t, 40.0, *entries[2].Balance)
 	require.NotNil(t, closing)
 	assert.Equal(t, 40.0, *closing)
+}
 
-	// A SET after the sales day (same local day) resets the balance.
-	set := midnight.Add(5 * time.Hour)
-	entries, closing = buildStockCard(
-		StockLevel{BaseAt: &early, Quantity: ptr(100)},
-		[]sqlc.InventoryListStockEntriesRow{cardLedger(set, EntryAdjustmentSet, 90)}, sales, 420)
-	require.Len(t, entries, 2)
+func TestBuildStockCardSplitsStocktakeDay(t *testing.T) {
+	early := cardMidnight.Add(-48 * time.Hour)
+	setAt := cardMidnight.Add(15 * time.Hour)
+	ledger := []sqlc.InventoryListStockEntriesRow{cardLedger(setAt, EntryAdjustmentSet, 90)}
+	sales := []sqlc.InventoryListDailyConsumptionRow{piece(cardDay, 0, 30), piece(cardDay, 1, 10)}
+
+	entries, closing := buildStockCard(StockLevel{BaseAt: &early, Quantity: ptr(100)}, ledger, sales, 420, cardMidnight, cardTo)
+	require.Len(t, entries, 3)
 	assert.Equal(t, EntrySalesDay, entries[0].Kind)
-	assert.Equal(t, 40.0, *entries[0].Balance)
+	assert.True(t, entries[0].At.Equal(setAt.Add(-time.Microsecond)))
+	assert.Equal(t, 70.0, *entries[0].Balance)
+	assert.Equal(t, EntryAdjustmentSet, entries[1].Kind)
 	assert.Equal(t, 90.0, *entries[1].Balance)
-	assert.Equal(t, 90.0, *closing)
+	assert.True(t, entries[2].At.Equal(cardNextDay.Add(-time.Microsecond)))
+	assert.Equal(t, 80.0, *entries[2].Balance)
+	assert.Equal(t, 80.0, *closing)
+}
 
-	// An opening SET baseline at or after the day's midnight keeps the sale out.
-	entries, _ = buildStockCard(StockLevel{BaseAt: &late, BaseIsSet: true, Quantity: ptr(50)}, nil, sales, 420)
+func TestBuildStockCardFirstEntryIsSet(t *testing.T) {
+	setAt := cardMidnight.Add(15 * time.Hour)
+	ledger := []sqlc.InventoryListStockEntriesRow{cardLedger(setAt, EntryAdjustmentSet, 90)}
+	sales := []sqlc.InventoryListDailyConsumptionRow{piece(cardDay, 0, 30), piece(cardDay, 1, 10)}
+
+	cuts, sets, first, firstEntry := cardCuts(StockLevel{}, ledger)
+	require.Len(t, cuts, 1)
+	assert.Equal(t, []time.Time{setAt}, sets)
+	assert.Nil(t, first, "a SET is its own cut")
+	require.NotNil(t, firstEntry)
+
+	entries, closing := buildStockCard(StockLevel{}, ledger, sales, 420, cardMidnight, cardTo)
+	require.Len(t, entries, 3)
+	assert.Nil(t, entries[0].Balance, "sales before the first-ever SET are not counted")
+	assert.Equal(t, 90.0, *entries[1].Balance)
+	assert.Equal(t, 80.0, *entries[2].Balance)
+	assert.Equal(t, 80.0, *closing)
+}
+
+func TestBuildStockCardNeverPlacesAnEntryBeforeFrom(t *testing.T) {
+	from := cardMidnight.Add(10 * time.Hour)
+	// The day's midnight is before from; the piece still ends with the day.
+	entries, _ := buildStockCard(StockLevel{BaseAt: &cardMidnight, Quantity: ptr(100)}, nil,
+		[]sqlc.InventoryListDailyConsumptionRow{piece(cardDay, 0, 30)}, 420, from, cardTo)
 	require.Len(t, entries, 1)
-	require.NotNil(t, entries[0].Balance)
-	assert.Equal(t, 50.0, *entries[0].Balance)
+	assert.False(t, entries[0].At.Before(from))
+	assert.Equal(t, 70.0, *entries[0].Balance)
+
+	// A sale exactly at a SET at from belongs before the SET, which replaces it.
+	set := cardLedger(from, EntryAdjustmentSet, 50)
+	entries, closing := buildStockCard(StockLevel{BaseAt: &cardMidnight, Quantity: ptr(100)}, []sqlc.InventoryListStockEntriesRow{set},
+		[]sqlc.InventoryListDailyConsumptionRow{piece(cardDay, 0, 5)}, 420, from, cardTo)
+	require.Len(t, entries, 1)
+	assert.Equal(t, 50.0, *closing)
+}
+
+func TestCardCutsFirstEntryCutOrdersBeforeSetAtTheSameInstant(t *testing.T) {
+	at := cardMidnight.Add(time.Hour)
+	// A DELTA sorts before a SET at the same instant, so it is the first entry.
+	ledger := []sqlc.InventoryListStockEntriesRow{
+		cardLedger(at, EntryAdjustmentDelta, 5),
+		cardLedger(at, EntryAdjustmentSet, 10),
+	}
+	cuts, sets, first, _ := cardCuts(StockLevel{}, ledger)
+	require.Len(t, cuts, 2)
+	assert.True(t, cuts[0].first)
+	assert.False(t, cuts[1].first)
+	assert.Equal(t, []time.Time{at}, sets)
+	require.NotNil(t, first)
 }
 
 func ptr(v float64) *float64 { return &v }

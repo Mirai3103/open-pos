@@ -397,19 +397,32 @@ WHERE e.at >= sqlc.arg(from_at)::timestamptz AND e.at < sqlc.arg(to_at)::timesta
 ORDER BY e.at, e.kind, e.ref_id;
 
 -- name: InventoryListDailyConsumption :many
--- ACTIVE sales consumption of one Ingredient per local day. The local day is the
--- UTC date of (recorded_at + tz_offset_minutes), so +420 gives Vietnam time.
--- Consumption is taken within [from_at, to_at).
-SELECT ((c.recorded_at AT TIME ZONE 'UTC') + make_interval(mins => sqlc.arg(tz_offset_minutes)::int))::date AS day,
-       coalesce(sum(cl.quantity), 0)::numeric AS quantity
-FROM inventory_consumption_lines cl
-JOIN inventory_consumptions c ON c.id = cl.consumption_id
-WHERE cl.ingredient_id = sqlc.arg(ingredient_id)
-  AND c.status = 'ACTIVE'
-  AND c.recorded_at >= sqlc.arg(from_at)::timestamptz
-  AND c.recorded_at < sqlc.arg(to_at)::timestamptz
-GROUP BY 1
-ORDER BY 1;
+-- ACTIVE sales consumption of one Ingredient per local day and per segment of
+-- the period. The local day is the UTC date of (recorded_at + tz_offset_minutes),
+-- so +420 gives Vietnam time. Consumption is taken within [from_at, to_at).
+-- The segments are cut at the Stock Baselines inside the period (spec §3.1):
+-- segment = the number of cuts a sale is past. A sale at exactly a SET instant
+-- is before it (entries count only when at > SET.at), so a SET cut is passed
+-- when b < at; a sale at exactly the first-entry baseline is after it
+-- (at >= first.at), so that cut is passed when at >= first_boundary.
+-- Callers pass the first-entry cut ordered before a SET cut at the same instant.
+WITH sales AS (
+  SELECT ((c.recorded_at AT TIME ZONE 'UTC') + make_interval(mins => sqlc.arg(tz_offset_minutes)::int))::date AS day,
+         ((SELECT count(*) FROM unnest(sqlc.arg(set_boundaries)::timestamptz[]) AS b(at) WHERE b.at < c.recorded_at)
+          + CASE WHEN sqlc.narg(first_boundary)::timestamptz IS NOT NULL
+                  AND c.recorded_at >= sqlc.narg(first_boundary)::timestamptz THEN 1 ELSE 0 END)::int AS segment,
+         cl.quantity AS quantity
+    FROM inventory_consumption_lines cl
+    JOIN inventory_consumptions c ON c.id = cl.consumption_id
+   WHERE cl.ingredient_id = sqlc.arg(ingredient_id)
+     AND c.status = 'ACTIVE'
+     AND c.recorded_at >= sqlc.arg(from_at)::timestamptz
+     AND c.recorded_at < sqlc.arg(to_at)::timestamptz
+)
+SELECT day, segment, coalesce(sum(quantity), 0)::numeric AS quantity
+FROM sales
+GROUP BY day, segment
+ORDER BY day, segment;
 
 -- name: InventoryLastMovementAt :many
 -- Latest ledger movement per Ingredient, over the same sources as
