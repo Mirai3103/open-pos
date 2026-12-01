@@ -5,6 +5,7 @@ package inventory_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -227,4 +228,40 @@ func TestReceiptUnitInUse(t *testing.T) {
 	_, _, err = c.SetIngredientUnits(ctx, manager, inventory.SetIngredientUnitsCommand{
 		RequestID: uuid.New(), IngredientID: milk.ID, Units: []inventory.IngredientUnitInput{}})
 	assert.ErrorIs(t, err, inventory.ErrIngredientUnitInUse)
+}
+
+// TestReceiptAmountsNeedViewCosts pins that a caller holding administer but not
+// view_costs gets no amounts back from RecordReceipt or VoidReceipt, while a
+// Manager does. No stock role has that pair, so the Barista role is widened for
+// the duration of the test.
+func TestReceiptAmountsNeedViewCosts(t *testing.T) {
+	ctx := context.Background()
+	original := auth.RoleCapabilities[auth.RoleBarista]
+	auth.RoleCapabilities[auth.RoleBarista] = append(slices.Clone(original), inventory.CapAdminister)
+	t.Cleanup(func() { auth.RoleCapabilities[auth.RoleBarista] = original })
+
+	c := newCommands()
+	manager := seedActor(t, auth.RoleManager)
+	barista := seedActor(t, auth.RoleBarista)
+	raw := createIngredient(t, c, manager, uniqueName("Đường"), inventory.KindRaw, "g")
+
+	_, res, err := c.RecordReceipt(ctx, barista, inventory.RecordReceiptCommand{
+		RequestID: uuid.New(), Lines: []inventory.ReceiptLineInput{receiptLine(raw.ID, 1, code("kg"), 20000)}})
+	require.NoError(t, err)
+	require.Len(t, res.Lines, 1)
+	assert.Nil(t, res.TotalVND)
+	assert.Nil(t, res.Lines[0].AmountVND)
+	assert.Equal(t, 1000.0, res.Lines[0].StockQuantity)
+
+	_, voided, err := c.VoidReceipt(ctx, barista, inventory.VoidCommand{
+		RequestID: uuid.New(), ID: res.ID, Reason: "Nhập nhầm"})
+	require.NoError(t, err)
+	assert.True(t, voided.Voided)
+	assert.Nil(t, voided.TotalVND)
+	require.Len(t, voided.Lines, 1)
+	assert.Nil(t, voided.Lines[0].AmountVND)
+
+	managed := recordReceipt(t, c, manager, receiptLine(raw.ID, 1, code("kg"), 20000))
+	require.NotNil(t, managed.TotalVND)
+	require.NotNil(t, managed.Lines[0].AmountVND)
 }

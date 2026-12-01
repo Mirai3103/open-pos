@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -53,7 +54,12 @@ func (c *Commands) RecordReceipt(ctx context.Context, actor Actor, cmd RecordRec
 	if err != nil {
 		return 0, ReceiptResponse{}, err
 	}
-	fp := map[string]any{"occurred_at": cmd.OccurredAt, "note": note, "lines": lines}
+	var occurredAt *time.Time
+	if cmd.OccurredAt != nil {
+		utc := cmd.OccurredAt.UTC()
+		occurredAt = &utc
+	}
+	fp := map[string]any{"occurred_at": occurredAt, "note": note, "lines": lines}
 	return executeMutation(ctx, c.runner, actor, cmd.RequestID, OpRecordReceipt, fp,
 		func(mc MutationContext) (int, ReceiptResponse, AuditRecord, error) {
 			q := mc.Queries
@@ -62,6 +68,10 @@ func (c *Commands) RecordReceipt(ctx context.Context, actor Actor, cmd RecordRec
 			}
 			now := time.Now()
 			occurred, err := ValidateOccurredAt(cmd.OccurredAt, now)
+			if err != nil {
+				return fail(err)
+			}
+			withAmounts, err := actorCanViewCosts(ctx, q, mc.Actor)
 			if err != nil {
 				return fail(err)
 			}
@@ -126,7 +136,7 @@ func (c *Commands) RecordReceipt(ctx context.Context, actor Actor, cmd RecordRec
 				}
 				total += l.AmountVND
 			}
-			out, err := loadReceipts(ctx, q, []sqlc.InventoryStockReceipt{receipt}, true)
+			out, err := loadReceipts(ctx, q, []sqlc.InventoryStockReceipt{receipt}, withAmounts)
 			if err != nil {
 				return fail(err)
 			}
@@ -150,6 +160,11 @@ func (c *Commands) VoidReceipt(ctx context.Context, actor Actor, cmd VoidCommand
 			fail := func(err error) (int, ReceiptResponse, AuditRecord, error) {
 				return 0, ReceiptResponse{}, AuditRecord{}, err
 			}
+			now := time.Now()
+			withAmounts, err := actorCanViewCosts(ctx, q, mc.Actor)
+			if err != nil {
+				return fail(err)
+			}
 			locked, err := q.InventoryLockReceipt(ctx, cmd.ID)
 			if errors.Is(err, sql.ErrNoRows) {
 				return fail(fmt.Errorf("%w: %s", ErrReceiptNotFound, cmd.ID))
@@ -161,7 +176,7 @@ func (c *Commands) VoidReceipt(ctx context.Context, actor Actor, cmd VoidCommand
 				return fail(fmt.Errorf("%w: %s", ErrAlreadyVoided, cmd.ID))
 			}
 			row, err := q.InventoryVoidReceipt(ctx, sqlc.InventoryVoidReceiptParams{
-				ID: cmd.ID, VoidedAt: sql.NullTime{Time: time.Now(), Valid: true},
+				ID: cmd.ID, VoidedAt: sql.NullTime{Time: now, Valid: true},
 				VoidedByStaffIdentityID: uuid.NullUUID{UUID: mc.Actor.StaffID, Valid: true},
 				VoidReason:              nullString(reason),
 			})
@@ -171,13 +186,24 @@ func (c *Commands) VoidReceipt(ctx context.Context, actor Actor, cmd VoidCommand
 			if err != nil {
 				return fail(fmt.Errorf("void receipt: %w", err))
 			}
-			out, err := loadReceipts(ctx, q, []sqlc.InventoryStockReceipt{row}, true)
+			out, err := loadReceipts(ctx, q, []sqlc.InventoryStockReceipt{row}, withAmounts)
 			if err != nil {
 				return fail(err)
 			}
 			return http.StatusOK, out[0], AuditRecord{EventType: EventReceiptVoided, Details: map[string]any{
 				"receipt_id": row.ID, "reason": *reason}}, nil
 		})
+}
+
+// actorCanViewCosts reports whether the actor currently holds view_costs, read
+// in the mutation transaction the same way the command pipeline derives
+// capabilities. The route gate is administer; amounts need view_costs too.
+func actorCanViewCosts(ctx context.Context, q *sqlc.Queries, actor Actor) (bool, error) {
+	roles, err := q.GetSessionRoles(ctx, actor.StaffID)
+	if err != nil {
+		return false, fmt.Errorf("load actor roles: %w", err)
+	}
+	return canViewCosts(auth.DeriveCapabilities(roles)), nil
 }
 
 // loadReceipts builds receipt responses, in the order of rows, with their
@@ -191,12 +217,14 @@ func loadReceipts(ctx context.Context, q *sqlc.Queries, rows []sqlc.InventorySto
 		return out, nil
 	}
 	receiptIDs := make([]uuid.UUID, len(rows))
-	staffIDs := make([]uuid.UUID, 0, len(rows))
+	staffSet := make(map[uuid.UUID]struct{}, len(rows))
 	for i, r := range rows {
 		receiptIDs[i] = r.ID
-		if !slices.Contains(staffIDs, r.ActorStaffIdentityID) {
-			staffIDs = append(staffIDs, r.ActorStaffIdentityID)
-		}
+		staffSet[r.ActorStaffIdentityID] = struct{}{}
+	}
+	staffIDs := make([]uuid.UUID, 0, len(staffSet))
+	for id := range staffSet {
+		staffIDs = append(staffIDs, id)
 	}
 	lineRows, err := q.InventoryListReceiptLines(ctx, receiptIDs)
 	if err != nil {
