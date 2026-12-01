@@ -5,7 +5,7 @@ import { fetchSessionState } from "@/features/auth/api/use-auth";
 import { getGetCatalogMenuSellableQueryKey } from "@/api/generated/endpoints/catalog/catalog";
 import { isMenuStaleError } from "./menu-staleness";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
-import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/features/store-features/lib/store-features";
+import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "./feature-disabled";
 
 /**
  * A 403 is ambiguous: internal/auth/middleware.go returns it both for a locked

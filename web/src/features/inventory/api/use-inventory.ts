@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { keepPreviousData, useQueryClient, type Query } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
   getGetInventoryRecipesOwnerKindOwnerIdQueryOptions,
@@ -30,7 +30,7 @@ import type {
   InventoryRecipeResponse,
   InventoryUnitRef,
 } from "@/api/generated/models";
-import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/features/store-features/lib/store-features";
+import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/lib/feature-disabled";
 import { newRequestId } from "@/lib/command";
 import { queryClient } from "@/lib/query-client";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
@@ -126,36 +126,48 @@ export interface RecordCostInput {
   unit: InventoryUnitRef;
 }
 
+export type Schedule = (fn: () => void, ms: number) => void;
+
+const scheduleTimeout: Schedule = (fn, ms) => {
+  setTimeout(fn, ms);
+};
+
 /**
- * Every inventory mutation: a fresh request_id, no Manager PIN (spec §6.1),
- * and a refetch of every inventory read whether it worked or not. A
- * FEATURE_DISABLED refusal also refreshes the Store Feature switch, so the
- * screen closes itself once the refusal has been read (spec §8.1).
+ * One inventory mutation, then a refetch of every inventory read whether it
+ * worked or not. A FEATURE_DISABLED refusal is returned at once instead: every
+ * inventory read would be refused too, and waiting for those refusals (and
+ * their retry) would hold back the message on screen. The Store Feature
+ * switch is refreshed one notice window later, so the screen closes itself
+ * once the refusal has been read (spec §8.1).
  */
+export async function runInventoryCommand<T>(
+  client: QueryClient,
+  send: () => Promise<T>,
+  schedule: Schedule = scheduleTimeout,
+): Promise<InventoryResult<T>> {
+  let result: InventoryResult<T>;
+  let refreshReads = true;
+  try {
+    const value = await send();
+    playSuccessChirp();
+    result = { ok: true, value };
+  } catch (error) {
+    playErrorBuzz();
+    if (isFeatureDisabledError(error)) {
+      refreshReads = false;
+      schedule(() => void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() }), FEATURE_DISABLED_NOTICE_MS);
+    }
+    result = { ok: false, message: inventoryErrorMessage(error) };
+  }
+  if (refreshReads) await client.invalidateQueries({ predicate: isInventoryQuery });
+  return result;
+}
+
+/** Every inventory mutation: a fresh request_id and no Manager PIN (spec §6.1), sent through runInventoryCommand. */
 export function useInventoryCommands() {
   const client = useQueryClient();
 
-  const run = useCallback(
-    async <T>(send: () => Promise<T>): Promise<InventoryResult<T>> => {
-      try {
-        const value = await send();
-        playSuccessChirp();
-        return { ok: true, value };
-      } catch (error) {
-        playErrorBuzz();
-        if (isFeatureDisabledError(error)) {
-          // Let the open screen paint the refusal before the refetch closes it.
-          setTimeout(() => {
-            void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
-          }, FEATURE_DISABLED_NOTICE_MS);
-        }
-        return { ok: false, message: inventoryErrorMessage(error) };
-      } finally {
-        await client.invalidateQueries({ predicate: isInventoryQuery });
-      }
-    },
-    [client],
-  );
+  const run = useCallback(<T>(send: () => Promise<T>): Promise<InventoryResult<T>> => runInventoryCommand(client, send), [client]);
 
   return useMemo(
     () => ({
