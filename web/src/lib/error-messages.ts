@@ -84,6 +84,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   CATALOG_CODE_CONFLICT: "Mã món này đã được dùng cho một món khác.",
   INVALID_IMAGE: "Ảnh không hợp lệ. Chỉ nhận JPEG, PNG hoặc WebP.",
   IMAGE_TOO_LARGE: "Ảnh quá lớn. Dung lượng tối đa là 1 MB.",
+  FEATURE_DISABLED: "Tính năng này đang tắt cho toàn cửa hàng.",
+  FEATURE_NOT_FOUND: "Không tìm thấy tính năng cửa hàng.",
 };
 
 const NETWORK_MESSAGE = "Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.";

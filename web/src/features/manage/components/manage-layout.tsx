@@ -2,6 +2,8 @@ import type { ReactElement, ReactNode } from "react";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
+import { enabledFeatureKeys } from "@/features/store-features/lib/store-features";
 import { useSessionStore } from "@/stores/use-session-store";
 import { PLANNED_TAB_HINT, permittedTabs, visiblePlannedTabs } from "../lib/tabs";
 
@@ -16,7 +18,8 @@ const TAB_BASE =
 export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement {
   const capabilities = useSessionStore((s) => s.capabilities);
   const navigate = useNavigate();
-  const tabs = permittedTabs(capabilities);
+  const { map: features } = useStoreFeatures();
+  const tabs = permittedTabs(capabilities, enabledFeatureKeys(features));
   const planned = visiblePlannedTabs(capabilities);
   const canSell = capabilities.includes("sales.operate");
 

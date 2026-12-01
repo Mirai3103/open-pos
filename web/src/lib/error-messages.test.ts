@@ -54,6 +54,11 @@ describe("messageForError", () => {
       expect(messageForError(new ApiError(409, code, code))).toBe(message);
     }
   });
+
+  it("maps Store Feature codes", () => {
+    expect(messageForError(new ApiError(403, "FEATURE_DISABLED", "off"))).toBe("Tính năng này đang tắt cho toàn cửa hàng.");
+    expect(messageForError(new ApiError(404, "FEATURE_NOT_FOUND", "x"))).toBe("Không tìm thấy tính năng cửa hàng.");
+  });
 });
 
 describe("commit and payment error codes", () => {

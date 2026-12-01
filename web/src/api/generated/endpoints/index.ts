@@ -1,5 +1,7 @@
 export * from './auth/auth';
 export * from './catalog/catalog';
+export * from './features/features';
+export * from './inventory/inventory';
 export * from './preparation/preparation';
 export * from './sales/sales';
 export * from './shifts/shifts';
