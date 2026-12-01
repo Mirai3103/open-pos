@@ -103,10 +103,7 @@ async function resetDatabaseAndMedia(): Promise<void> {
     // and every switch PUT answers FEATURE_NOT_FOUND. Restore the migration
     // defaults here, and keep this list in step with those migrations.
     await sql.unsafe(`INSERT INTO store_features (key, enabled) VALUES ('inventory', false)
-        ON CONFLICT (key) DO UPDATE
-            SET enabled = false,
-                updated_at = now(),
-                updated_by_staff_identity_id = NULL;
+        ON CONFLICT (key) DO NOTHING;
         INSERT INTO inventory_units (code, dimension, base_code, factor_to_base) VALUES
             ('g', 'MASS', 'g', 1), ('ml', 'VOLUME', 'ml', 1), ('piece', 'COUNT', 'piece', 1),
             ('kg', 'MASS', 'g', 1000), ('l', 'VOLUME', 'ml', 1000)
