@@ -265,6 +265,17 @@ func toCostEntry(row sqlc.InventoryIngredientCost) CostEntryResponse {
 	return out
 }
 
+// costPerStockUnit derives the cost of one Stock Unit from an amount paid for
+// stockQty Stock Units, rounded to 4 decimals and range-checked.
+func costPerStockUnit(amount int64, stockQty float64) (float64, error) {
+	perStock := Round4(float64(amount) / stockQty)
+	if perStock <= 0 || perStock > MaxCostPerStockUnit {
+		return 0, fmt.Errorf("%w: cost per Stock Unit %v is outside 0.0001 to %v",
+			ErrInvalidAmount, perStock, MaxCostPerStockUnit)
+	}
+	return perStock, nil
+}
+
 // RecordCost appends a purchase-price entry to a raw Ingredient and derives
 // its cost per Stock Unit.
 func (c *Commands) RecordCost(ctx context.Context, actor Actor, cmd RecordCostCommand,
@@ -306,10 +317,9 @@ func (c *Commands) RecordCost(ctx context.Context, actor Actor, cmd RecordCostCo
 				return fail(fmt.Errorf("%w: %v of that unit is not between 0.001 and %v Stock Units",
 					ErrInvalidQuantity, qty, MaxStockQuantity))
 			}
-			perStock := Round4(float64(cmd.AmountVND) / stockQty)
-			if perStock <= 0 || perStock > MaxCostPerStockUnit {
-				return fail(fmt.Errorf("%w: cost per Stock Unit %v is outside 0.0001 to %v",
-					ErrInvalidAmount, perStock, MaxCostPerStockUnit))
+			perStock, err := costPerStockUnit(cmd.AmountVND, stockQty)
+			if err != nil {
+				return fail(err)
 			}
 			row, err := q.InventoryInsertIngredientCost(ctx, sqlc.InventoryInsertIngredientCostParams{
 				IngredientID: ing.ID, AmountVnd: cmd.AmountVND, Quantity: qty,

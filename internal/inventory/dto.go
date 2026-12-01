@@ -81,6 +81,10 @@ type CostEntryResponse struct {
 	IngredientUnitID *uuid.UUID `json:"ingredient_unit_id"`
 	CostPerStockUnit float64    `json:"cost_per_stock_unit"`
 	RecordedAt       time.Time  `json:"recorded_at"`
+	// ReceiptID is set when the entry came from a Stock Receipt line.
+	ReceiptID *uuid.UUID `json:"receipt_id"`
+	// Voided is true when that receipt was voided: the entry no longer counts.
+	Voided bool `json:"voided"`
 }
 
 // RecipeLineInput is one Recipe line as entered.
@@ -135,4 +139,56 @@ type IngredientDetailResponse struct {
 	IngredientResponse
 	CostHistory []CostEntryResponse `json:"cost_history"`
 	BatchRecipe *RecipeResponse     `json:"batch_recipe"`
+}
+
+// ReceiptLineInput is one purchased Ingredient: AmountVND paid for Quantity of Unit.
+type ReceiptLineInput struct {
+	IngredientID uuid.UUID `json:"ingredient_id"`
+	Quantity     float64   `json:"quantity"`
+	Unit         UnitRef   `json:"unit"`
+	AmountVND    int64     `json:"amount_vnd"`
+}
+
+// RecordReceiptCommand records a Stock Receipt. OccurredAt is the date bought
+// (default now, at most 7 days back).
+type RecordReceiptCommand struct {
+	RequestID  uuid.UUID          `json:"request_id"`
+	OccurredAt *time.Time         `json:"occurred_at"`
+	Note       *string            `json:"note"`
+	Lines      []ReceiptLineInput `json:"lines"`
+}
+
+// VoidCommand voids a Stock Receipt or Batch Production. ID comes from the route.
+type VoidCommand struct {
+	RequestID uuid.UUID `json:"request_id"`
+	ID        uuid.UUID `json:"-"`
+	Reason    string    `json:"reason"`
+}
+
+// ReceiptLineResponse is one receipt line. AmountVND is nil without view_costs.
+type ReceiptLineResponse struct {
+	ID                 uuid.UUID  `json:"id"`
+	IngredientID       uuid.UUID  `json:"ingredient_id"`
+	IngredientName     string     `json:"ingredient_name"`
+	StockUnit          string     `json:"stock_unit"`
+	Quantity           float64    `json:"quantity"`
+	UnitCode           *string    `json:"unit_code"`
+	IngredientUnitID   *uuid.UUID `json:"ingredient_unit_id"`
+	IngredientUnitName *string    `json:"ingredient_unit_name"`
+	StockQuantity      float64    `json:"stock_quantity"`
+	AmountVND          *int64     `json:"amount_vnd"`
+}
+
+// ReceiptResponse is one Stock Receipt. TotalVND is nil without view_costs.
+type ReceiptResponse struct {
+	ID         uuid.UUID             `json:"id"`
+	Note       *string               `json:"note"`
+	OccurredAt time.Time             `json:"occurred_at"`
+	RecordedAt time.Time             `json:"recorded_at"`
+	ActorName  string                `json:"actor_name"`
+	Voided     bool                  `json:"voided"`
+	VoidedAt   *time.Time            `json:"voided_at"`
+	VoidReason *string               `json:"void_reason"`
+	TotalVND   *int64                `json:"total_vnd"`
+	Lines      []ReceiptLineResponse `json:"lines"`
 }

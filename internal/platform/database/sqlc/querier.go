@@ -399,6 +399,7 @@ type Querier interface {
 	InventoryListReceiptLines(ctx context.Context, receiptIds []uuid.UUID) ([]InventoryListReceiptLinesRow, error)
 	InventoryListReceipts(ctx context.Context, arg InventoryListReceiptsParams) ([]InventoryStockReceipt, error)
 	InventoryListRecipeLines(ctx context.Context, recipeID uuid.UUID) ([]InventoryListRecipeLinesRow, error)
+	InventoryListStaffNames(ctx context.Context, ids []uuid.UUID) ([]InventoryListStaffNamesRow, error)
 	// Stock card entries for one Ingredient with at in [from_at, to_at), oldest first.
 	// quantity is signed: + adds stock, - removes it (PRODUCTION_OUT, a negative
 	// ADJUSTMENT_DELTA); for ADJUSTMENT_SET it is the target quantity, not a change.

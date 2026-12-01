@@ -1391,6 +1391,38 @@ func (q *Queries) InventoryListRecipeLines(ctx context.Context, recipeID uuid.UU
 	return items, nil
 }
 
+const inventoryListStaffNames = `-- name: InventoryListStaffNames :many
+SELECT id, display_name FROM staff_identities WHERE id = ANY($1::uuid[])
+`
+
+type InventoryListStaffNamesRow struct {
+	ID          uuid.UUID `json:"id"`
+	DisplayName string    `json:"display_name"`
+}
+
+func (q *Queries) InventoryListStaffNames(ctx context.Context, ids []uuid.UUID) ([]InventoryListStaffNamesRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListStaffNames, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryListStaffNamesRow{}
+	for rows.Next() {
+		var i InventoryListStaffNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inventoryListStockEntries = `-- name: InventoryListStockEntries :many
 SELECT e.at, e.kind, e.ref_id, e.quantity, e.voided, e.detail
 FROM (

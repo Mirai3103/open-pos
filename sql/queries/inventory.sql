@@ -239,6 +239,9 @@ LEFT JOIN inventory_ingredient_units iu ON iu.id = l.ingredient_unit_id
 WHERE l.receipt_id = ANY(sqlc.arg(receipt_ids)::uuid[])
 ORDER BY l.receipt_id, l.position;
 
+-- name: InventoryListStaffNames :many
+SELECT id, display_name FROM staff_identities WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: InventoryInsertProduction :one
 INSERT INTO inventory_batch_productions (ingredient_id, batches, yield_stock_quantity,
                                          actor_staff_identity_id, recorded_at)
