@@ -242,6 +242,9 @@ clears the flag. The stock screen shows a banner when any row has it (§7.1).
 `000020_add_inventory_stock.sql`. Quantities `NUMERIC(14,3)` in Stock Units,
 as in INV-1.
 
+A `CHECK` that evaluates to `NULL` passes, so every check below that needs a
+column present says `IS NOT NULL` explicitly.
+
 ```sql
 CREATE TABLE IF NOT EXISTS inventory_stock_receipts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -257,7 +260,7 @@ CREATE TABLE IF NOT EXISTS inventory_stock_receipts (
     CONSTRAINT inventory_receipt_void_valid CHECK (
         (voided_at IS NULL AND voided_by_staff_identity_id IS NULL AND void_reason IS NULL) OR
         (voided_at IS NOT NULL AND voided_by_staff_identity_id IS NOT NULL
-         AND length(btrim(void_reason)) BETWEEN 1 AND 200))
+         AND void_reason IS NOT NULL AND length(btrim(void_reason)) BETWEEN 1 AND 200))
 );
 CREATE INDEX IF NOT EXISTS inventory_receipt_occurred_index ON inventory_stock_receipts (occurred_at DESC);
 
@@ -297,7 +300,7 @@ CREATE TABLE IF NOT EXISTS inventory_batch_productions (
     CONSTRAINT inventory_production_void_valid CHECK (
         (voided_at IS NULL AND voided_by_staff_identity_id IS NULL AND void_reason IS NULL) OR
         (voided_at IS NOT NULL AND voided_by_staff_identity_id IS NOT NULL
-         AND length(btrim(void_reason)) BETWEEN 1 AND 200))
+         AND void_reason IS NOT NULL AND length(btrim(void_reason)) BETWEEN 1 AND 200))
 );
 CREATE INDEX IF NOT EXISTS inventory_production_ingredient_index ON inventory_batch_productions (ingredient_id);
 CREATE INDEX IF NOT EXISTS inventory_production_recorded_index ON inventory_batch_productions (recorded_at DESC);
@@ -327,13 +330,13 @@ CREATE TABLE IF NOT EXISTS inventory_stock_adjustments (
     actor_staff_identity_id UUID NOT NULL REFERENCES staff_identities(id) ON DELETE RESTRICT,
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT inventory_adjustment_mode_valid CHECK (
-        (mode = 'DELTA' AND quantity <> 0 AND stock_delta <> 0
+        (mode = 'DELTA' AND quantity <> 0 AND stock_delta IS NOT NULL AND stock_delta <> 0
                         AND target_stock_quantity IS NULL AND stock_before IS NULL) OR
-        (mode = 'SET' AND quantity >= 0 AND target_stock_quantity >= 0)),
+        (mode = 'SET' AND quantity >= 0 AND target_stock_quantity IS NOT NULL AND target_stock_quantity >= 0)),
     CONSTRAINT inventory_adjustment_one_unit CHECK ((unit_code IS NULL) <> (ingredient_unit_id IS NULL)),
     CONSTRAINT inventory_adjustment_reason_valid CHECK (reason IN ('OPENING','DAMAGED','EXPIRED','CORRECTION','OTHER')),
     CONSTRAINT inventory_adjustment_note_required CHECK (
-        reason NOT IN ('CORRECTION','OTHER') OR length(btrim(note)) BETWEEN 1 AND 200)
+        reason NOT IN ('CORRECTION','OTHER') OR (note IS NOT NULL AND length(btrim(note)) BETWEEN 1 AND 200))
 );
 CREATE INDEX IF NOT EXISTS inventory_adjustment_ingredient_index ON inventory_stock_adjustments (ingredient_id, recorded_at DESC);
 
@@ -398,6 +401,12 @@ audit in the same transaction), as INV-1 does.
 | `GET /inventory/batch-options` | `record_batches` | Non-retired prepared Ingredients with a Batch Recipe: name, yield in Stock Unit and display unit, input lines (name, quantity), Current Stock. No costs |
 
 Periods are `[from, to)` RFC 3339 instants as in INV-1 §6.3.
+
+Stock card entry kinds read from the storeroom's side: `RECEIPT` (+),
+`PRODUCTION_IN` (+, the yield of the prepared Ingredient),
+`PRODUCTION_OUT` (−, a raw input taken by a production), `ADJUSTMENT_DELTA`
+(signed), `ADJUSTMENT_SET` (quantity is the target), and `SALES_DAY` (−, one
+per local day). Each entry carries the recording actor's name.
 
 ---
 
