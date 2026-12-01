@@ -72,6 +72,9 @@ func TestRecordProductionSnapshots(t *testing.T) {
 	assert.Equal(t, "g", res.Lines[0].StockUnit)
 	assert.Equal(t, 375.0, res.Lines[0].StockQuantity)
 
+	managerRes := f.record(t, f.Manager, f.Base.ID, 1)
+	assert.Equal(t, 1000.0, managerRes.YieldStockQuantity)
+
 	setBatchRecipe(t, f.C, f.Manager, f.Base.ID, 1000, 300, f.Powder.ID)
 
 	var qty, yield float64
@@ -96,6 +99,8 @@ func TestRecordProductionRejects(t *testing.T) {
 
 	bare := createIngredient(t, f.C, f.Manager, uniqueName("Chưa công thức"), inventory.KindPrepared, "ml")
 	require.ErrorIs(t, record(bare.ID, 1), inventory.ErrNoBatchRecipe)
+
+	require.ErrorIs(t, record(uuid.New(), 1), inventory.ErrIngredientNotFound)
 
 	require.ErrorIs(t, record(f.Base.ID, 0), inventory.ErrInvalidBatches)
 	require.ErrorIs(t, record(f.Base.ID, 101), inventory.ErrInvalidBatches)
@@ -164,4 +169,37 @@ func TestVoidProduction(t *testing.T) {
 		RequestID: uuid.New(), ID: res.ID, Reason: "  ",
 	})
 	require.ErrorIs(t, err, inventory.ErrInvalidNote)
+}
+
+func TestRecordProductionSkipsLinesThatRoundToZero(t *testing.T) {
+	f := newProductionFixture(t)
+	ctx := context.Background()
+	salt := createIngredient(t, f.C, f.Manager, uniqueName("Muối"), inventory.KindRaw, "g")
+	_, _, err := f.C.SetBatchRecipe(ctx, f.Manager, inventory.SetBatchRecipeCommand{
+		RequestID: uuid.New(), IngredientID: f.Base.ID, YieldQuantity: 1000,
+		Lines: []inventory.RecipeLineInput{line(f.Powder.ID, 250, "g"), line(salt.ID, 0.001, "g")},
+	})
+	require.NoError(t, err)
+
+	res := f.record(t, f.Barista, f.Base.ID, 0.002)
+	assert.Equal(t, 2.0, res.YieldStockQuantity)
+	require.Len(t, res.Lines, 1)
+	assert.Equal(t, f.Powder.ID, res.Lines[0].IngredientID)
+	assert.Equal(t, 0.5, res.Lines[0].StockQuantity)
+}
+
+func TestRecordProductionRejectsYieldThatRoundsToZero(t *testing.T) {
+	f := newProductionFixture(t)
+	tiny := createIngredient(t, f.C, f.Manager, uniqueName("Cốt nhỏ"), inventory.KindPrepared, "ml")
+	setBatchRecipe(t, f.C, f.Manager, tiny.ID, 0.001, 1, f.Powder.ID)
+
+	_, _, err := f.C.RecordProduction(context.Background(), f.Barista, inventory.RecordProductionCommand{
+		RequestID: uuid.New(), IngredientID: tiny.ID, Batches: 0.001,
+	})
+	require.ErrorIs(t, err, inventory.ErrInvalidBatches)
+
+	var n int
+	require.NoError(t, invTestDB.QueryRow(
+		`SELECT count(*) FROM inventory_batch_productions WHERE ingredient_id = $1`, tiny.ID).Scan(&n))
+	assert.Zero(t, n)
 }

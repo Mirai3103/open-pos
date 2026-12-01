@@ -47,19 +47,29 @@ func (c *Commands) RecordProduction(ctx context.Context, actor Actor, cmd Record
 			if !ok || len(batch.Lines) == 0 {
 				return fail(fmt.Errorf("%w: %s", ErrNoBatchRecipe, ing.ID))
 			}
+			yield := Round3(batch.Yield * batches)
+			if yield <= 0 {
+				return fail(fmt.Errorf("%w: the yield of %v batches rounds to zero", ErrInvalidBatches, batches))
+			}
 			production, err := q.InventoryInsertProduction(ctx, sqlc.InventoryInsertProductionParams{
 				IngredientID: ing.ID, Batches: batches,
-				YieldStockQuantity:   Round3(batch.Yield * batches),
+				YieldStockQuantity:   yield,
 				ActorStaffIdentityID: mc.Actor.StaffID, RecordedAt: now,
 			})
 			if err != nil {
 				return fail(fmt.Errorf("insert production: %w", err))
 			}
 			for _, l := range batch.Lines {
+				// A line that rounds to nothing deducts nothing and the table
+				// requires a positive quantity, so skip it, as Book.Compose does.
+				qty := Round3(l.StockQty * batches)
+				if qty <= 0 {
+					continue
+				}
 				if err := q.InventoryInsertProductionLine(ctx, sqlc.InventoryInsertProductionLineParams{
 					ProductionID: production.ID, IngredientID: l.IngredientID,
 					IngredientName: book.Ingredients[l.IngredientID].Name,
-					StockQuantity:  Round3(l.StockQty * batches),
+					StockQuantity:  qty,
 				}); err != nil {
 					return fail(fmt.Errorf("insert production line: %w", err))
 				}
