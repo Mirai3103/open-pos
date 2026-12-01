@@ -1,6 +1,6 @@
 # Design Specification: Stock Ledger (`internal/inventory`, INV-2)
 
-**Status:** approved (2026-12-01)
+**Status:** approved (2026-12-01); backend implemented
 **Builds on:** [INV-1, Ingredients, Recipes and Costing](2026-11-25-inv-1-ingredients-recipes-costing-design.md)
 **Package:** `internal/inventory` (extension), `web/src/features/inventory`, `web/src/features/kds`
 
@@ -501,7 +501,8 @@ New sentinels, mapped in `errors.go`:
 | `ErrInvalidBatches` | 400 | `INVALID_BATCHES` |
 | `ErrDuplicateReceiptIngredient` | 400 | `DUPLICATE_RECEIPT_INGREDIENT` |
 | `ErrTooManyReceiptLines` | 400 | `TOO_MANY_RECEIPT_LINES` |
-| `ErrInvalidAdjustment` (mode, reason, note) | 400 | `INVALID_ADJUSTMENT` |
+| `ErrInvalidAdjustment` (mode, reason) | 400 | `INVALID_ADJUSTMENT` |
+| `ErrInvalidNote` (receipt note, void reason, adjustment note) | 400 | `INVALID_NOTE` |
 | `ErrInvalidOccurredAt` | 400 | `INVALID_OCCURRED_AT` |
 | `ErrAlreadyVoided` | 409 | `ALREADY_VOIDED` |
 | `ErrReceiptNotFound`, `ErrProductionNotFound` | 404 | `RECEIPT_NOT_FOUND`, `PRODUCTION_NOT_FOUND` |

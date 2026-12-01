@@ -46,6 +46,12 @@ When `CONTEXT.md` and an implementation disagree, `CONTEXT.md` states the intent
 | **07** | Close and reconcile a Sales Shift | [spec](docs/superpowers/specs/2026-09-18-shift-closure-reconciliation-design.md) |
 | **08** | Recover a failed or abandoned checkout | [spec](docs/superpowers/specs/2026-10-02-phase-08-checkout-recovery-design.md) |
 
+Inventory Extension, outside the Core POS boundary:
+
+| Phase | Scope | Design |
+| :--- | :--- | :--- |
+| **INV-1** | Ingredients, Ingredient Units, Recipes, Batch Recipes, costing, Consumption Records | [spec](docs/superpowers/specs/2026-11-25-inv-1-ingredients-recipes-costing-design.md) |
+
 Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-09-15-postgres-template-integration-tests-design.md),
 [roadmap migration and closure](docs/superpowers/specs/2026-09-18-roadmap-migration-design.md).
 
@@ -93,6 +99,15 @@ criteria live in the ticket, not here.
 | **11** | Serve clients over LAN, single-binary packaging, frontend | none | [ticket](docs/backlog/phase-11-clients-over-lan-and-single-binary.md) |
 | **12** | Back up, restore, update, verify readiness | 10, 11 | [ticket](docs/backlog/phase-12-backup-restore-update-readiness.md) |
 | **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1 done** | none | [ticket](docs/backlog/backend-alignment.md) |
+
+The Inventory Extension continues in the table below. INV-2 is in progress: its
+backend is implemented; its web half is not.
+
+| Phase | Scope | Blocked by | Design |
+| :--- | :--- | :--- | :--- |
+| **INV-2** | Stock ledger: Stock Receipts, Batch Productions, Stock Adjustments, Current Stock, stock card (in progress) | none | [spec](docs/superpowers/specs/2026-12-01-inv-2-stock-ledger-design.md), [plan](docs/superpowers/plans/2026-12-01-inv-2-backend.md) |
+| **INV-3** | Stock counts and variance against Current Stock | INV-2 | not yet designed |
+| **INV-4** | Minimum levels, low-stock alerts, automatic Availability changes | INV-2 | not yet designed |
 
 Phase 11 is the one exception to "no approved Go design exists": its UI half has a
 design, and slices 1 through 6 of the sequence satisfy its Sign-in, Cashier, and

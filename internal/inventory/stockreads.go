@@ -343,6 +343,7 @@ func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, query 
 		}
 		_, sets, first, _ := cardCuts(opening[id], ledger)
 		params := sqlc.InventoryListDailyConsumptionParams{
+			//nolint:gosec // G115: validatePeriod bounds the offset to -720..840 minutes
 			IngredientID: id, FromAt: query.From, ToAt: query.To, TzOffsetMinutes: int32(query.TZOffsetMinutes),
 			SetBoundaries: sets,
 		}
