@@ -96,7 +96,7 @@ type StockEntry struct {
 func RunningBalance(opening *float64, entries []StockEntry) (balances []*float64, closing *float64) {
 	var cur *float64
 	if opening != nil {
-		v := Round3(*opening)
+		v := cleanZero(Round3(*opening))
 		cur = &v
 	}
 	balances = make([]*float64, len(entries))
@@ -104,14 +104,14 @@ func RunningBalance(opening *float64, entries []StockEntry) (balances []*float64
 		switch {
 		case e.Voided:
 		case e.IsSet:
-			v := Round3(e.Quantity)
+			v := cleanZero(Round3(e.Quantity))
 			cur = &v
 		default:
 			base := 0.0
 			if cur != nil {
 				base = *cur
 			}
-			v := Round3(base + e.Quantity)
+			v := cleanZero(Round3(base + e.Quantity))
 			cur = &v
 		}
 		if cur != nil {

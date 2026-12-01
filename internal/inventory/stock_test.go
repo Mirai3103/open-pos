@@ -1,6 +1,7 @@
 package inventory_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -158,4 +159,20 @@ func TestRunningBalanceDoesNotMutateOpening(t *testing.T) {
 	opening := f64Ptr(5)
 	inventory.RunningBalance(opening, []inventory.StockEntry{{Kind: "RECEIPT", Quantity: 3}})
 	assert.Equal(t, 5.0, *opening)
+}
+
+func TestRunningBalanceNeverReturnsNegativeZero(t *testing.T) {
+	entries := []inventory.StockEntry{
+		{Kind: "RECEIPT", Quantity: 5},
+		{Kind: "ADJUSTMENT_DELTA", Quantity: -5},
+		{Kind: "ADJUSTMENT_SET", Quantity: math.Copysign(0, -1), IsSet: true},
+		{Kind: "SALES_DAY", Quantity: -0.0004},
+	}
+	balances, closing := inventory.RunningBalance(f64Ptr(math.Copysign(0, -1)), entries)
+	for i, b := range balances {
+		require.NotNil(t, b, "entry %d", i)
+		assert.False(t, math.Signbit(*b), "entry %d must not be -0", i)
+	}
+	require.NotNil(t, closing)
+	assert.False(t, math.Signbit(*closing))
 }

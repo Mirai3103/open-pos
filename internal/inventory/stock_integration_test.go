@@ -231,3 +231,39 @@ func TestLoadStockDedupesAndCoversEveryId(t *testing.T) {
 	require.True(t, ok)
 	assert.Nil(t, level.Quantity)
 }
+
+func TestVoidProductionRevertsBothSides(t *testing.T) {
+	f := newProductionFixture(t)
+	ctx := context.Background()
+	powder, base := f.Powder, f.Base
+
+	adjust(t, f.C, f.Manager, powder.ID, inventory.ModeSet, 1000, "g", inventory.ReasonOpening)
+	adjust(t, f.C, f.Manager, base.ID, inventory.ModeSet, 0, "ml", inventory.ReasonOpening)
+	res := f.record(t, f.Manager, base.ID, 2)
+	requireStock(t, powder.ID, 500)
+	requireStock(t, base.ID, 2000)
+
+	_, _, err := f.C.VoidProduction(ctx, f.Manager, inventory.VoidCommand{
+		RequestID: uuid.New(), ID: res.ID, Reason: "bấm nhầm"})
+	require.NoError(t, err)
+	requireStock(t, powder.ID, 1000)
+	requireStock(t, base.ID, 0)
+}
+
+func TestVoidProductionAfterSetKeepsTheCheckpoint(t *testing.T) {
+	f := newProductionFixture(t)
+	ctx := context.Background()
+	powder, base := f.Powder, f.Base
+
+	adjust(t, f.C, f.Manager, powder.ID, inventory.ModeSet, 1000, "g", inventory.ReasonOpening)
+	adjust(t, f.C, f.Manager, base.ID, inventory.ModeSet, 0, "ml", inventory.ReasonOpening)
+	res := f.record(t, f.Manager, base.ID, 2)
+	adjust(t, f.C, f.Manager, base.ID, inventory.ModeSet, 1500, "ml", inventory.ReasonOpening) // counted after the batch
+	requireStock(t, base.ID, 1500)
+
+	_, _, err := f.C.VoidProduction(ctx, f.Manager, inventory.VoidCommand{
+		RequestID: uuid.New(), ID: res.ID, Reason: "bấm nhầm"})
+	require.NoError(t, err)
+	requireStock(t, base.ID, 1500)   // the SET is a checkpoint: the void changes nothing here
+	requireStock(t, powder.ID, 1000) // the raw input has no SET, so it reverts
+}

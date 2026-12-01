@@ -416,8 +416,13 @@ type Querier interface {
 	//   PRODUCTION_IN: the batch count; ADJUSTMENT_*: "REASON" or "REASON: note".
 	// actor_name is the recording staff member's display name.
 	// Sales are not entries here; see InventoryListDailyConsumption.
+	// At one instant a SET sorts after the other kinds: they are absorbed by it
+	// (entries count only when at > SET.at, spec §3.1).
 	InventoryListStockEntries(ctx context.Context, arg InventoryListStockEntriesParams) ([]InventoryListStockEntriesRow, error)
 	InventoryListUnitComps(ctx context.Context, preparationUnitIds []uuid.UUID) ([]InventoryListUnitCompsRow, error)
+	// FOR NO KEY UPDATE, not FOR UPDATE: a sale inserts consumption lines that
+	// reference the Ingredient (FK check = FOR KEY SHARE), which FOR UPDATE would
+	// block (and could deadlock). Inventory commands still serialize with each other.
 	InventoryLockIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error)
 	InventoryLockProduction(ctx context.Context, id uuid.UUID) (InventoryBatchProduction, error)
 	InventoryLockReceipt(ctx context.Context, id uuid.UUID) (InventoryStockReceipt, error)

@@ -4,6 +4,7 @@ package inventory_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/inventory"
 	"github.com/Mirai3103/open-pos/internal/platform/command"
+	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -443,4 +445,36 @@ func TestBatchOptionsHaveNoCosts(t *testing.T) {
 	cashier := seedActor(t, auth.RoleCashier)
 	_, err = newReads().BatchOptions(ctx, cashier)
 	require.ErrorIs(t, err, command.ErrForbidden)
+}
+
+// A receipt at exactly the instant of a SET is absorbed by it: the card must
+// list the SET last at that instant and agree with Current Stock.
+func TestStockCardSetAtTheSameInstantAsReceipt(t *testing.T) {
+	ctx := context.Background()
+	c := newCommands()
+	manager := seedActor(t, auth.RoleManager)
+	ing := createIngredient(t, c, manager, uniqueName("Hạt"), inventory.KindRaw, "g")
+
+	at := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
+	_, _, err := c.RecordReceipt(ctx, manager, inventory.RecordReceiptCommand{
+		RequestID: uuid.New(), OccurredAt: &at,
+		Lines: []inventory.ReceiptLineInput{receiptLine(ing.ID, 1, code("kg"), 60000)},
+	})
+	require.NoError(t, err)
+	_, err = queries().InventoryInsertAdjustment(ctx, sqlc.InventoryInsertAdjustmentParams{
+		IngredientID: ing.ID, Mode: inventory.ModeSet, Quantity: 300, UnitCode: sql.NullString{String: "g", Valid: true},
+		TargetStockQuantity: sql.NullFloat64{Float64: 300, Valid: true},
+		Reason:              inventory.ReasonOpening, ActorStaffIdentityID: manager.StaffID, RecordedAt: at,
+	})
+	require.NoError(t, err)
+
+	card, err := newReads().StockCard(ctx, manager, ing.ID,
+		inventory.StockCardQuery{From: at.Add(-time.Hour), To: at.Add(time.Hour), TZOffsetMinutes: 420})
+	require.NoError(t, err)
+	require.Len(t, card.Entries, 2)
+	assert.Equal(t, "RECEIPT", card.Entries[0].Kind)
+	assert.Equal(t, "ADJUSTMENT_SET", card.Entries[1].Kind)
+	require.NotNil(t, card.Closing)
+	assert.Equal(t, 300.0, *card.Closing)
+	requireStock(t, ing.ID, 300)
 }

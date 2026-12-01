@@ -9,7 +9,10 @@ RETURNING *;
 SELECT * FROM inventory_ingredients WHERE id = $1;
 
 -- name: InventoryLockIngredient :one
-SELECT * FROM inventory_ingredients WHERE id = $1 FOR UPDATE;
+-- FOR NO KEY UPDATE, not FOR UPDATE: a sale inserts consumption lines that
+-- reference the Ingredient (FK check = FOR KEY SHARE), which FOR UPDATE would
+-- block (and could deadlock). Inventory commands still serialize with each other.
+SELECT * FROM inventory_ingredients WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: InventoryRenameIngredient :one
 UPDATE inventory_ingredients SET name = $2 WHERE id = $1 RETURNING *;
@@ -296,20 +299,32 @@ moves AS (
   SELECT l.ingredient_id, r.occurred_at AS at, l.stock_quantity AS qty, true AS manual
     FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
    WHERE r.voided_at IS NULL
+     AND l.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+     AND r.occurred_at < sqlc.arg(until)::timestamptz
   UNION ALL
   SELECT p.ingredient_id, p.recorded_at, p.yield_stock_quantity, true
-    FROM inventory_batch_productions p WHERE p.voided_at IS NULL
+    FROM inventory_batch_productions p
+   WHERE p.voided_at IS NULL
+     AND p.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+     AND p.recorded_at < sqlc.arg(until)::timestamptz
   UNION ALL
   SELECT pl.ingredient_id, p.recorded_at, -pl.stock_quantity, true
     FROM inventory_batch_production_lines pl JOIN inventory_batch_productions p ON p.id = pl.production_id
    WHERE p.voided_at IS NULL
+     AND pl.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+     AND p.recorded_at < sqlc.arg(until)::timestamptz
   UNION ALL
   SELECT a.ingredient_id, a.recorded_at, a.stock_delta, true
-    FROM inventory_stock_adjustments a WHERE a.mode = 'DELTA'
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'DELTA'
+     AND a.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+     AND a.recorded_at < sqlc.arg(until)::timestamptz
   UNION ALL
   SELECT cl.ingredient_id, c.recorded_at, -cl.quantity, false
     FROM inventory_consumption_lines cl JOIN inventory_consumptions c ON c.id = cl.consumption_id
    WHERE c.status = 'ACTIVE'
+     AND cl.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
+     AND c.recorded_at < sqlc.arg(until)::timestamptz
 ),
 sets AS (
   SELECT DISTINCT ON (a.ingredient_id) a.ingredient_id, a.recorded_at AS at, a.target_stock_quantity
@@ -394,7 +409,9 @@ FROM (
 ) e
 JOIN staff_identities s ON s.id = e.actor_id
 WHERE e.at >= sqlc.arg(from_at)::timestamptz AND e.at < sqlc.arg(to_at)::timestamptz
-ORDER BY e.at, e.kind, e.ref_id;
+-- At one instant a SET sorts after the other kinds: they are absorbed by it
+-- (entries count only when at > SET.at, spec §3.1).
+ORDER BY e.at, (e.kind = 'ADJUSTMENT_SET'), e.kind, e.ref_id;
 
 -- name: InventoryListDailyConsumption :many
 -- ACTIVE sales consumption of one Ingredient per local day and per segment of

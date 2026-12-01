@@ -1483,7 +1483,7 @@ FROM (
 ) e
 JOIN staff_identities s ON s.id = e.actor_id
 WHERE e.at >= $2::timestamptz AND e.at < $3::timestamptz
-ORDER BY e.at, e.kind, e.ref_id
+ORDER BY e.at, (e.kind = 'ADJUSTMENT_SET'), e.kind, e.ref_id
 `
 
 type InventoryListStockEntriesParams struct {
@@ -1514,6 +1514,8 @@ type InventoryListStockEntriesRow struct {
 //
 // actor_name is the recording staff member's display name.
 // Sales are not entries here; see InventoryListDailyConsumption.
+// At one instant a SET sorts after the other kinds: they are absorbed by it
+// (entries count only when at > SET.at, spec §3.1).
 func (q *Queries) InventoryListStockEntries(ctx context.Context, arg InventoryListStockEntriesParams) ([]InventoryListStockEntriesRow, error) {
 	rows, err := q.db.QueryContext(ctx, inventoryListStockEntries, arg.IngredientID, arg.FromAt, arg.ToAt)
 	if err != nil {
@@ -1579,9 +1581,12 @@ func (q *Queries) InventoryListUnitComps(ctx context.Context, preparationUnitIds
 }
 
 const inventoryLockIngredient = `-- name: InventoryLockIngredient :one
-SELECT id, name, kind, stock_unit_code, retired_at, created_at FROM inventory_ingredients WHERE id = $1 FOR UPDATE
+SELECT id, name, kind, stock_unit_code, retired_at, created_at FROM inventory_ingredients WHERE id = $1 FOR NO KEY UPDATE
 `
 
+// FOR NO KEY UPDATE, not FOR UPDATE: a sale inserts consumption lines that
+// reference the Ingredient (FK check = FOR KEY SHARE), which FOR UPDATE would
+// block (and could deadlock). Inventory commands still serialize with each other.
 func (q *Queries) InventoryLockIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error) {
 	row := q.db.QueryRowContext(ctx, inventoryLockIngredient, id)
 	var i InventoryIngredient
@@ -1684,20 +1689,32 @@ moves AS (
   SELECT l.ingredient_id, r.occurred_at AS at, l.stock_quantity AS qty, true AS manual
     FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
    WHERE r.voided_at IS NULL
+     AND l.ingredient_id = ANY($2::uuid[])
+     AND r.occurred_at < $1::timestamptz
   UNION ALL
   SELECT p.ingredient_id, p.recorded_at, p.yield_stock_quantity, true
-    FROM inventory_batch_productions p WHERE p.voided_at IS NULL
+    FROM inventory_batch_productions p
+   WHERE p.voided_at IS NULL
+     AND p.ingredient_id = ANY($2::uuid[])
+     AND p.recorded_at < $1::timestamptz
   UNION ALL
   SELECT pl.ingredient_id, p.recorded_at, -pl.stock_quantity, true
     FROM inventory_batch_production_lines pl JOIN inventory_batch_productions p ON p.id = pl.production_id
    WHERE p.voided_at IS NULL
+     AND pl.ingredient_id = ANY($2::uuid[])
+     AND p.recorded_at < $1::timestamptz
   UNION ALL
   SELECT a.ingredient_id, a.recorded_at, a.stock_delta, true
-    FROM inventory_stock_adjustments a WHERE a.mode = 'DELTA'
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'DELTA'
+     AND a.ingredient_id = ANY($2::uuid[])
+     AND a.recorded_at < $1::timestamptz
   UNION ALL
   SELECT cl.ingredient_id, c.recorded_at, -cl.quantity, false
     FROM inventory_consumption_lines cl JOIN inventory_consumptions c ON c.id = cl.consumption_id
    WHERE c.status = 'ACTIVE'
+     AND cl.ingredient_id = ANY($2::uuid[])
+     AND c.recorded_at < $1::timestamptz
 ),
 sets AS (
   SELECT DISTINCT ON (a.ingredient_id) a.ingredient_id, a.recorded_at AS at, a.target_stock_quantity

@@ -186,3 +186,20 @@ func TestCardCutsFirstEntryCutOrdersBeforeSetAtTheSameInstant(t *testing.T) {
 }
 
 func ptr(v float64) *float64 { return &v }
+
+func TestBuildStockCardSetAbsorbsEntriesAtItsInstant(t *testing.T) {
+	at := cardMidnight.Add(time.Hour)
+	// The ledger query orders a SET after the other kinds at one instant, so a
+	// receipt at exactly the SET's instant is shown first and then replaced.
+	ledger := []sqlc.InventoryListStockEntriesRow{
+		cardLedger(at, EntryReceipt, 500),
+		cardLedger(at, EntryAdjustmentSet, 300),
+	}
+	entries, closing := buildStockCard(StockLevel{}, ledger, nil, 420, cardMidnight, cardTo)
+	require.Len(t, entries, 2)
+	assert.Equal(t, EntryReceipt, entries[0].Kind)
+	assert.Equal(t, EntryAdjustmentSet, entries[1].Kind)
+	assert.Equal(t, 300.0, *entries[1].Balance)
+	require.NotNil(t, closing)
+	assert.Equal(t, 300.0, *closing, "an entry at the SET instant is not counted after it")
+}
