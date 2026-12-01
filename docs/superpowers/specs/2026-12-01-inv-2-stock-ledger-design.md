@@ -405,8 +405,15 @@ Periods are `[from, to)` RFC 3339 instants as in INV-1 §6.3.
 Stock card entry kinds read from the storeroom's side: `RECEIPT` (+),
 `PRODUCTION_IN` (+, the yield of the prepared Ingredient),
 `PRODUCTION_OUT` (−, a raw input taken by a production), `ADJUSTMENT_DELTA`
-(signed), `ADJUSTMENT_SET` (quantity is the target), and `SALES_DAY` (−, one
-per local day). Each entry carries the recording actor's name.
+(signed), `ADJUSTMENT_SET` (quantity is the target), and `SALES_DAY` (−, the
+sales of one local day). Each entry carries the recording actor's name.
+
+A day's sales are split at the baselines that fall inside it (each `SET`, and
+the first entry when the period opens with no stock), so the running balance
+follows §3.1 exactly: one `SALES_DAY` per local day and segment, placed just
+before the end of its segment (the next baseline, local midnight or `to`). A
+segment before the first entry is listed but not counted. The last running
+balance therefore equals the stock at `to`.
 
 ---
 
