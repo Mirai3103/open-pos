@@ -28,6 +28,17 @@ describe("StoreFeaturesPanel", () => {
     ).not.toContain('aria-disabled="true"');
   });
 
+  it("offers a retry when the switches could not be loaded", () => {
+    const html = renderToString(<StoreFeaturesPanel features={undefined} busyKey={null} error={null} onToggle={noop} loadFailed onRetry={noop} />);
+    expect(html).toContain("Không tải được trạng thái tính năng cửa hàng.");
+    expect(html).toContain("Thử lại");
+    expect(html).not.toContain('role="switch"');
+    // A failed background refetch keeps the cached switches.
+    expect(renderToString(<StoreFeaturesPanel features={{ inventory: true }} busyKey={null} error={null} onToggle={noop} loadFailed />)).toContain(
+      'aria-checked="true"',
+    );
+  });
+
   it("shows a save error", () => {
     const html = renderToString(
       <StoreFeaturesPanel features={{ inventory: true }} busyKey={null} error="Bạn không có quyền thực hiện thao tác này." onToggle={noop} />,

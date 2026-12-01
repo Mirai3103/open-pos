@@ -20,12 +20,18 @@ const FEATURES_STALE_MS = 30_000;
 const selectMap = (res: GetFeatures200): FeatureMap => unwrapNullable(res) ?? {};
 
 /** GET /features: one cache shared by the tab bar, the route gate and Settings. */
-export function useStoreFeatures(): { map: FeatureMap | undefined; isPending: boolean } {
+export function useStoreFeatures(): { map: FeatureMap | undefined; isPending: boolean; loadFailed: boolean; refetch: () => void } {
   const authenticated = useSessionStore((s) => s.state === "authenticated");
   const query = useGetFeatures<FeatureMap, ApiError>({
     query: { select: selectMap, staleTime: FEATURES_STALE_MS, enabled: authenticated },
   });
-  return { map: query.data, isPending: query.isPending };
+  return {
+    map: query.data,
+    isPending: query.isPending,
+    // Only when nothing is cached: a failed background refetch keeps the last map.
+    loadFailed: query.data === undefined && query.isError,
+    refetch: () => void query.refetch(),
+  };
 }
 
 export function useFeatureEnabled(key: string): boolean {

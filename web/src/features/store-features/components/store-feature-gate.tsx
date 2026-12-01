@@ -3,15 +3,28 @@ import { Navigate } from "@tanstack/react-router";
 import { useStoreFeatures } from "../api/use-store-features";
 import { gateDecision } from "../lib/store-features";
 
+export const FEATURES_LOAD_ERROR = "Không tải được trạng thái tính năng cửa hàng.";
+
+export function FeaturesLoadError({ onRetry }: { onRetry: () => void }): ReactElement {
+  return (
+    <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+      {FEATURES_LOAD_ERROR}
+      <button type="button" onClick={onRetry} className="min-h-[48px] font-bold underline">
+        Thử lại
+      </button>
+    </div>
+  );
+}
+
 /**
  * Renders a gated screen only while its Store Feature is on. The route guard
  * covers navigation; this covers a switch-off noticed mid-session, when a
  * FEATURE_DISABLED response invalidates GET /features.
  */
 export function StoreFeatureGate({ featureKey, children }: { featureKey: string; children: ReactNode }): ReactElement | null {
-  const { map } = useStoreFeatures();
+  const { map, loadFailed, refetch } = useStoreFeatures();
   const decision = gateDecision(map, featureKey);
   if (decision === "redirect") return <Navigate to="/manage" />;
-  if (decision === "wait") return null;
+  if (decision === "wait") return loadFailed ? <FeaturesLoadError onRetry={refetch} /> : null;
   return <>{children}</>;
 }

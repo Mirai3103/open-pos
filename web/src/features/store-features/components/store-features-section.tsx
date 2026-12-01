@@ -2,6 +2,7 @@ import { useState, type ReactElement } from "react";
 import { Switch } from "@/components/ui/switch";
 import { BTN_DANGER, BTN_SECONDARY, FormAlert, ModalShell } from "@/features/staff/components/toggle-enabled-dialog";
 import { useSetStoreFeature, useStoreFeatures } from "../api/use-store-features";
+import { FeaturesLoadError } from "./store-feature-gate";
 import { STORE_FEATURES, isFeatureOn, type FeatureMap, type StoreFeatureDef } from "../lib/store-features";
 
 export interface StoreFeaturesPanelProps {
@@ -9,10 +10,14 @@ export interface StoreFeaturesPanelProps {
   busyKey: string | null;
   error: string | null;
   onToggle: (def: StoreFeatureDef, enabled: boolean) => void;
+  /** GET /features failed with nothing cached: the switches cannot show a state. */
+  loadFailed?: boolean;
+  onRetry?: () => void;
 }
 
 /** One row per Store Feature, in the Settings Row layout. */
-export function StoreFeaturesPanel({ features, busyKey, error, onToggle }: StoreFeaturesPanelProps): ReactElement {
+export function StoreFeaturesPanel({ features, busyKey, error, onToggle, loadFailed = false, onRetry }: StoreFeaturesPanelProps): ReactElement {
+  if (loadFailed && features === undefined) return <FeaturesLoadError onRetry={onRetry ?? (() => {})} />;
   return (
     <div className="divide-y divide-border">
       {STORE_FEATURES.map((def) => (
@@ -71,7 +76,7 @@ export function TurnOffPanel({ def, busy, onConfirm, onClose }: TurnOffPanelProp
 }
 
 export function StoreFeaturesSection(): ReactElement {
-  const { map } = useStoreFeatures();
+  const { map, loadFailed, refetch } = useStoreFeatures();
   const setFeature = useSetStoreFeature();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +98,8 @@ export function StoreFeaturesSection(): ReactElement {
         busyKey={busyKey}
         error={error}
         onToggle={(def, on) => (on ? void apply(def, true) : setConfirming(def))}
+        loadFailed={loadFailed}
+        onRetry={refetch}
       />
       {confirming && (
         <TurnOffPanel
