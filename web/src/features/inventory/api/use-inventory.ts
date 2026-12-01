@@ -30,7 +30,7 @@ import type {
   InventoryRecipeResponse,
   InventoryUnitRef,
 } from "@/api/generated/models";
-import { isFeatureDisabledError } from "@/features/store-features/lib/store-features";
+import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/features/store-features/lib/store-features";
 import { newRequestId } from "@/lib/command";
 import { queryClient } from "@/lib/query-client";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
@@ -130,7 +130,7 @@ export interface RecordCostInput {
  * Every inventory mutation: a fresh request_id, no Manager PIN (spec §6.1),
  * and a refetch of every inventory read whether it worked or not. A
  * FEATURE_DISABLED refusal also refreshes the Store Feature switch, so the
- * screen closes itself (spec §8.1).
+ * screen closes itself once the refusal has been read (spec §8.1).
  */
 export function useInventoryCommands() {
   const client = useQueryClient();
@@ -143,7 +143,12 @@ export function useInventoryCommands() {
         return { ok: true, value };
       } catch (error) {
         playErrorBuzz();
-        if (isFeatureDisabledError(error)) void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
+        if (isFeatureDisabledError(error)) {
+          // Let the open screen paint the refusal before the refetch closes it.
+          setTimeout(() => {
+            void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
+          }, FEATURE_DISABLED_NOTICE_MS);
+        }
         return { ok: false, message: inventoryErrorMessage(error) };
       } finally {
         await client.invalidateQueries({ predicate: isInventoryQuery });

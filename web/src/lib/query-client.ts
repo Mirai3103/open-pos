@@ -5,7 +5,7 @@ import { fetchSessionState } from "@/features/auth/api/use-auth";
 import { getGetCatalogMenuSellableQueryKey } from "@/api/generated/endpoints/catalog/catalog";
 import { isMenuStaleError } from "./menu-staleness";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
-import { isFeatureDisabledError } from "@/features/store-features/lib/store-features";
+import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/features/store-features/lib/store-features";
 
 /**
  * A 403 is ambiguous: internal/auth/middleware.go returns it both for a locked
@@ -26,11 +26,16 @@ async function resolveForbidden(error: unknown): Promise<void> {
   }
 }
 
-/** A client that missed a switch-off hides the extension on its next call (spec §8.1). */
+/**
+ * A client that missed a switch-off hides the extension on its next call
+ * (spec §8.1). The refetch waits one notice window so the refusal the screen
+ * just painted stays readable before the gate closes it.
+ */
 function refreshFeaturesOnDisabled(error: unknown): void {
-  if (isFeatureDisabledError(error)) {
+  if (!isFeatureDisabledError(error)) return;
+  setTimeout(() => {
     void queryClient.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
-  }
+  }, FEATURE_DISABLED_NOTICE_MS);
 }
 
 export const queryClient: QueryClient = new QueryClient({
