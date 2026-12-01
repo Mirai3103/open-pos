@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   formatQty,
+  isAmbiguousDecimal,
   formatUnitCost,
   ownUnitKey,
   parseAmount,
@@ -64,6 +65,23 @@ describe("parsing", () => {
     expect(parseDecimal("1,2,3")).toBeNull();
   });
 
+  it("refuses a dot before exactly three digits, which reads as thousands in vi-VN", () => {
+    // The amount beside it reads "25.000" as 25000; reading "1.000" as 1 would record a cost 1000x off.
+    expect(parseAmount("25.000")).toBe(25000);
+    expect(parseDecimal("1.000")).toBeNull();
+    expect(parseDecimal("12.500")).toBeNull();
+    expect(parseDecimal("-1.000")).toBeNull();
+    expect(isAmbiguousDecimal("1.000")).toBe(true);
+    expect(isAmbiguousDecimal(" 250.000 ")).toBe(true);
+    // A comma is the decimal mark; a leading zero or another digit count is never a thousands group.
+    expect(parseDecimal("1,500")).toBe(1.5);
+    expect(parseDecimal("0.500")).toBe(0.5);
+    expect(parseDecimal("1.25")).toBe(1.25);
+    expect(parseDecimal("1.2500")).toBe(1.25);
+    expect(parseDecimal("1000")).toBe(1000);
+    expect(isAmbiguousDecimal("1,000")).toBe(false);
+  });
+
   it("reads a whole VND amount with separators", () => {
     expect(parseAmount("25.000")).toBe(25000);
     expect(parseAmount("25 000 ₫")).toBe(25000);
@@ -81,8 +99,15 @@ describe("parsing", () => {
 
 describe("formatting", () => {
   it("formats quantities and unit costs the Vietnamese way", () => {
-    expect(formatQty(1234.5)).toBe("1.234,5");
+    expect(formatQty(1234.5)).toBe("1234,5");
+    expect(formatQty(1000)).toBe("1000");
     expect(formatQty(0.125)).toBe("0,125");
     expect(formatUnitCost(65.7895)).toBe("65,79 ₫");
+  });
+
+  it("formats quantities so they read back unchanged", () => {
+    for (const n of [1000, 1.125, 380, 0.5, -5, -1.125, 1234567.891]) {
+      expect(parseDecimal(formatQty(n))).toBe(n);
+    }
   });
 });

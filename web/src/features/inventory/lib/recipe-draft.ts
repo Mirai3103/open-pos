@@ -1,7 +1,18 @@
 import type { InventoryRecipeLineInput, InventoryRecipeResponse } from "@/api/generated/models";
 import { batchUnitCost, type CostOf, type StockLine } from "./compose";
 import { optionsFor, type IngredientRow } from "./ingredients";
-import { parseDecimal, round2, round3, systemUnitKey, toStockQuantity, unitKeyOf } from "./units";
+import {
+  AMBIGUOUS_QUANTITY_ERROR,
+  MAX_STOCK_QUANTITY,
+  formatQty,
+  isAmbiguousDecimal,
+  parseDecimal,
+  round2,
+  round3,
+  systemUnitKey,
+  toStockQuantity,
+  unitKeyOf,
+} from "./units";
 
 /** base: an item or Size Recipe; delta: a Modifier Option; batch: a Batch Recipe. */
 export type RecipeMode = "base" | "delta" | "batch";
@@ -22,7 +33,7 @@ export interface DraftLine {
 export function draftFromRecipe(res: InventoryRecipeResponse | null | undefined): DraftLine[] {
   return (res?.lines ?? []).map((l) => ({
     ingredientId: l.ingredient_id ?? "",
-    quantity: typeof l.quantity === "number" ? String(l.quantity) : "",
+    quantity: typeof l.quantity === "number" ? formatQty(l.quantity) : "",
     unitKey: unitKeyOf(l),
   }));
 }
@@ -55,18 +66,21 @@ function resolveLine(
   if (!ingredient) return { ok: false, error: "Nguyên liệu không còn tồn tại." };
   if (mode === "batch" && ingredient.kind !== "RAW") return { ok: false, error: "Mẻ chế biến chỉ dùng nguyên liệu thô." };
   const parsed = parseDecimal(line.quantity);
-  if (parsed === null) return { ok: false, error: "Nhập số lượng." };
+  if (parsed === null) return { ok: false, error: isAmbiguousDecimal(line.quantity) ? AMBIGUOUS_QUANTITY_ERROR : "Nhập số lượng." };
   const quantity = round3(parsed);
   if (mode === "delta" && quantity === 0) return { ok: false, error: "Số lượng phải khác 0 (số âm để bớt)." };
   if (mode !== "delta" && quantity <= 0) return { ok: false, error: "Số lượng phải lớn hơn 0." };
-  if (Math.abs(quantity) > MAX_LINE_QUANTITY) return { ok: false, error: "Số lượng tối đa 100.000." };
+  if (Math.abs(quantity) > MAX_LINE_QUANTITY) return { ok: false, error: "Số lượng tối đa 100000." };
   const unit = optionsFor(ingredient).find((o) => o.key === line.unitKey);
   if (!unit) return { ok: false, error: "Đơn vị không quy đổi được." };
+  const stockQty = toStockQuantity(quantity, unit.factor);
+  // prevalidateLines: |quantity| x factor must stay within MaxStockQuantity.
+  if (Math.abs(quantity) * unit.factor > MAX_STOCK_QUANTITY) return { ok: false, error: "Số lượng quá lớn với đơn vị này." };
   return {
     ok: true,
     value: {
       ingredient,
-      stockQty: toStockQuantity(quantity, unit.factor),
+      stockQty,
       input: { ingredient_id: ingredient.id, quantity, unit: unit.ref },
     },
   };
@@ -96,6 +110,14 @@ export function checkDraft(lines: readonly DraftLine[], mode: RecipeMode, byId: 
   }
   if (lines.length > MAX_RECIPE_LINES) check.formError = `Tối đa ${MAX_RECIPE_LINES} nguyên liệu.`;
   return check;
+}
+
+/** SetBatchRecipe: a Batch Recipe with lines needs a yield in (0, MaxStockQuantity]. */
+export function batchYieldError(text: string, value: number): string | null {
+  if (isAmbiguousDecimal(text)) return AMBIGUOUS_QUANTITY_ERROR;
+  if (value <= 0) return "Sản lượng mẻ phải lớn hơn 0.";
+  if (value > MAX_STOCK_QUANTITY) return `Sản lượng mẻ tối đa ${formatQty(MAX_STOCK_QUANTITY)}.`;
+  return null;
 }
 
 export function isDraftValid(check: DraftCheck): boolean {

@@ -48,7 +48,12 @@ export function ownUnitKey(id: string): string {
   return `own:${id}`;
 }
 
-const qtyFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
+/**
+ * No thousands grouping: in vi-VN "1.000" would read as one thousand here but
+ * parseDecimal reads a dot as the decimal point. Quantities never show a
+ * grouping dot, so what is displayed can be typed back unchanged.
+ */
+const qtyFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3, useGrouping: false });
 const unitCostFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 
 export function formatQty(n: number): string {
@@ -96,13 +101,31 @@ export const round2 = (v: number): number => roundTo(v, 2);
 export const round3 = (v: number): number => roundTo(v, 3);
 export const round4 = (v: number): number => roundTo(v, 4);
 
+/** Server bounds (internal/inventory/domain.go). */
+export const MAX_STOCK_QUANTITY = 10_000_000_000;
+export const MAX_COST_PER_STOCK_UNIT = 100_000_000;
+
 /** Rounds twice like the server: the entered quantity to 3 decimals, then the product. */
 export function toStockQuantity(quantity: number, factor: number): number {
   return round3(round3(quantity) * factor);
 }
 
-/** "0,5" or "0.5". Thousands separators are not accepted in quantities. */
+/**
+ * "1.000" or "12.500": a dot before exactly three digits. In vi-VN, as in every
+ * VND amount on screen, that dot groups thousands; read as a decimal point it
+ * silently scales a cost by 1000, so the input is refused. A comma is always
+ * the decimal mark ("1,500" is one and a half), and a leading zero ("0.500")
+ * is never a thousands group.
+ */
+export function isAmbiguousDecimal(input: string): boolean {
+  return /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(input.replace(/\s/g, ""));
+}
+
+export const AMBIGUOUS_QUANTITY_ERROR = "Không rõ là số nghìn hay số lẻ: viết 1000 cho một nghìn, 1,5 cho một phẩy năm.";
+
+/** "0,5" or "0.5". Thousands separators are not accepted in quantities, and "1.000" is refused as ambiguous. Saved values come back through formatQty. */
 export function parseDecimal(input: string): number | null {
+  if (isAmbiguousDecimal(input)) return null;
   const s = input.replace(/\s/g, "").replace(",", ".");
   if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
   const n = Number(s);

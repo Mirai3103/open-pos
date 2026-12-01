@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { InventoryRecipeResponse } from "@/api/generated/models";
 import { costLookup, indexIngredients, toIngredientRows } from "./ingredients";
-import { addLine, batchPreviewCost, checkDraft, draftFromRecipe, draftLineCost, isDraftValid, removeLine, updateLine, type DraftLine } from "./recipe-draft";
+import { AMBIGUOUS_QUANTITY_ERROR } from "./units";
+import { addLine, batchPreviewCost, batchYieldError, checkDraft, draftFromRecipe, draftLineCost, isDraftValid, removeLine, updateLine, type DraftLine } from "./recipe-draft";
 
 const rows = toIngredientRows([
   {
@@ -10,7 +11,10 @@ const rows = toIngredientRows([
     kind: "RAW",
     stock_unit: "g",
     retired: false,
-    units: [{ id: "tbsp", name: "muỗng", stock_quantity: 15 }],
+    units: [
+      { id: "tbsp", name: "muỗng", stock_quantity: 15 },
+      { id: "silo", name: "silo", stock_quantity: 1_000_000 },
+    ],
     cost_per_stock_unit: 0.05,
   },
   { id: "base", name: "Cốt cà phê", kind: "PREPARED", stock_unit: "ml", retired: false, units: [] },
@@ -30,6 +34,8 @@ describe("draft lines", () => {
       { ingredientId: "base", quantity: "40", unitKey: "sys:ml" },
     ]);
     expect(draftFromRecipe(null)).toEqual([]);
+    // A saved 1.125 must not come back as "1.125", which the editor would refuse as ambiguous.
+    expect(draftFromRecipe({ lines: [{ ingredient_id: "milk", quantity: 1.125, unit_code: "kg" }] })[0]?.quantity).toBe("1,125");
   });
 
   it("adds an Ingredient once, in its Stock Unit", () => {
@@ -59,7 +65,14 @@ describe("checkDraft", () => {
     expect(isDraftValid(checkDraft([line("-5")], "delta", byId))).toBe(true);
     expect(checkDraft([line("0")], "delta", byId).errors.milk).toBe("Số lượng phải khác 0 (số âm để bớt).");
     expect(checkDraft([line("")], "base", byId).errors.milk).toBe("Nhập số lượng.");
-    expect(checkDraft([line("100001")], "base", byId).errors.milk).toBe("Số lượng tối đa 100.000.");
+    expect(checkDraft([line("100001")], "base", byId).errors.milk).toBe("Số lượng tối đa 100000.");
+    expect(checkDraft([line("1.000")], "base", byId).errors.milk).toBe(AMBIGUOUS_QUANTITY_ERROR);
+  });
+
+  it("refuses a line whose Stock Units would pass the server's MaxStockQuantity", () => {
+    expect(isDraftValid(checkDraft([line("10000", "own:silo")], "base", byId))).toBe(true);
+    expect(checkDraft([line("10001", "own:silo")], "base", byId).errors.milk).toBe("Số lượng quá lớn với đơn vị này.");
+    expect(checkDraft([line("-10001", "own:silo")], "delta", byId).errors.milk).toBe("Số lượng quá lớn với đơn vị này.");
   });
 
   it("refuses a unit that does not convert, a prepared line in a Batch Recipe, and a vanished Ingredient", () => {
@@ -110,5 +123,14 @@ describe("batchPreviewCost", () => {
   it("has no cost when a line's Ingredient has no cost", () => {
     const water: DraftLine = { ingredientId: "free", quantity: "30", unitKey: "sys:ml" };
     expect(batchPreviewCost(checkDraft([milk, water], "batch", rawById), 200, costOf)).toBeNull();
+  });
+});
+
+describe("batchYieldError", () => {
+  it("needs a yield above 0 and within MaxStockQuantity, written unambiguously", () => {
+    expect(batchYieldError("1000", 1000)).toBeNull();
+    expect(batchYieldError("0", 0)).toBe("Sản lượng mẻ phải lớn hơn 0.");
+    expect(batchYieldError("1.000", 0)).toBe(AMBIGUOUS_QUANTITY_ERROR);
+    expect(batchYieldError("10000000001", 10_000_000_001)).toBe("Sản lượng mẻ tối đa 10000000000.");
   });
 });

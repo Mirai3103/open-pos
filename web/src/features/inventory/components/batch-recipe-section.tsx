@@ -5,8 +5,8 @@ import { BTN_PRIMARY, FormAlert } from "@/features/staff/components/toggle-enabl
 import { cn } from "@/lib/utils";
 import { useIngredients, useInventoryCommands } from "../api/use-inventory";
 import { costLookup, indexIngredients, type IngredientRow } from "../lib/ingredients";
-import { batchPreviewCost, checkDraft, draftFromRecipe, isDraftValid, type DraftLine } from "../lib/recipe-draft";
-import { formatUnitCost, parseDecimal, round3, unitLabel } from "../lib/units";
+import { batchPreviewCost, batchYieldError, checkDraft, draftFromRecipe, isDraftValid, type DraftLine } from "../lib/recipe-draft";
+import { formatQty, formatUnitCost, parseDecimal, round3, unitLabel } from "../lib/units";
 import { SheetSection } from "./ingredient-sections";
 import { RecipeLinesEditor } from "./recipe-lines-editor";
 
@@ -25,7 +25,7 @@ export function BatchRecipeSection({ row, recipe }: { row: IngredientRow; recipe
   const { rows: ingredients, isPending } = useIngredients();
   const { setBatchRecipe } = useInventoryCommands();
   const [lines, setLines] = useState<DraftLine[]>(() => draftFromRecipe(recipe));
-  const [yieldText, setYieldText] = useState(() => (typeof recipe?.yield_quantity === "number" ? String(recipe.yield_quantity) : ""));
+  const [yieldText, setYieldText] = useState(() => (typeof recipe?.yield_quantity === "number" ? formatQty(recipe.yield_quantity) : ""));
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function BatchRecipeSection({ row, recipe }: { row: IngredientRow; recipe
   const check = checkDraft(lines, "batch", indexIngredients(ingredients));
   const yieldQty = parseDecimal(yieldText);
   const yieldValue = yieldQty === null ? 0 : round3(yieldQty);
-  const yieldError = lines.length > 0 && yieldValue <= 0 ? "Sản lượng mẻ phải lớn hơn 0." : null;
+  const yieldError = lines.length > 0 ? batchYieldError(yieldText, yieldValue) : null;
   const unitCost = batchPreviewCost(check, yieldValue, costLookup(ingredients));
   const stock = unitLabel(row.stockUnit);
 
