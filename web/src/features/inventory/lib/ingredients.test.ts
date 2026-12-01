@@ -1,8 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import type { InventoryCostEntryResponse, InventoryIngredientResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
+import { AMBIGUOUS_QUANTITY_ERROR } from "./units";
 import {
+  checkCostEntry,
   checkIngredientName,
+  defaultCostUnitKey,
+  effectiveUnitKey,
   costEntryLabel,
   costLookup,
   costPerUnit,
@@ -89,5 +93,50 @@ describe("ingredient rows", () => {
     const system: InventoryCostEntryResponse = { amount_vnd: 180000, quantity: 2, unit_code: "kg" };
     expect(costEntryLabel(own, row)).toBe(`${formatVND(25000)} cho 1 lon`);
     expect(costEntryLabel(system, row)).toBe(`${formatVND(180000)} cho 2 kg`);
+  });
+});
+
+describe("checkCostEntry (RecordCost, spec §8.2)", () => {
+  const milkRow = rows[0]!;
+  const entry = (amount: string, quantity: string, unitKey = "own:can") => checkCostEntry(milkRow, { amount, quantity, unitKey });
+
+  it("previews the cost per Stock Unit the server will record", () => {
+    const ok = entry("25000", "1");
+    expect(ok.ok && ok.costPerStockUnit).toBe(65.7895);
+    expect(ok.ok && ok.unit.ref).toEqual({ ingredient_unit_id: "can" });
+    const kg = entry("25.000", "1,5", "sys:kg");
+    expect(kg.ok && kg.quantity).toBe(1.5);
+  });
+
+  it("asks for input until both fields are filled in", () => {
+    expect(entry("", "1")).toEqual({ ok: false, error: null });
+    expect(entry("25000", " ")).toEqual({ ok: false, error: null });
+  });
+
+  it("refuses a quantity written as 1.000 instead of recording a cost 1000x off", () => {
+    expect(entry("25.000", "1.000", "sys:kg")).toEqual({ ok: false, error: AMBIGUOUS_QUANTITY_ERROR });
+  });
+
+  it("refuses what the server would refuse", () => {
+    expect(entry("abc", "1")).toEqual({ ok: false, error: "Số tiền phải là số nguyên dương." });
+    expect(entry("25000", "0")).toEqual({ ok: false, error: "Số lượng phải lớn hơn 0." });
+    expect(entry("25000", "1", "own:gone")).toEqual({ ok: false, error: "Chọn đơn vị." });
+    // 1 ₫ for 100 000 kg rounds to 0 per g: INVALID_AMOUNT on the server.
+    expect(entry("1", "100000", "sys:kg")).toEqual({ ok: false, error: "Giá vốn mỗi g gần bằng 0: kiểm tra lại số tiền và số lượng." });
+    expect(entry("200000000", "1", "sys:g")).toEqual({
+      ok: false,
+      error: `Giá vốn mỗi g vượt quá ${formatVND(100_000_000)}: kiểm tra lại số tiền và số lượng.`,
+    });
+    expect(entry("25000", "20000000", "sys:kg")).toEqual({ ok: false, error: "Số lượng quá lớn: tối đa 10000000000 g." });
+  });
+});
+
+describe("cost form unit", () => {
+  it("starts on the primary unit and falls back to it once the selected unit is deleted", () => {
+    const milkRow = rows[0]!;
+    expect(defaultCostUnitKey(milkRow)).toBe("own:can");
+    expect(defaultCostUnitKey(rows[1]!)).toBe("sys:ml");
+    expect(effectiveUnitKey(milkRow, "own:tbsp")).toBe("own:tbsp");
+    expect(effectiveUnitKey({ ...milkRow, units: milkRow.units.filter((u) => u.id !== "tbsp") }, "own:tbsp")).toBe("own:can");
   });
 });

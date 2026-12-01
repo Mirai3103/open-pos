@@ -1,8 +1,26 @@
 import type { InventoryCostEntryResponse, InventoryIngredientResponse } from "@/api/generated/models";
 import { matchesSearch } from "@/lib/search";
 import { formatVND } from "@/lib/utils";
-import type { CostOf } from "./compose";
-import { formatQty, round2, unitLabel, unitOptionsFor, type OwnUnit, type StockUnit, type UnitOption } from "./units";
+import { entryUnitCost, type CostOf } from "./compose";
+import {
+  AMBIGUOUS_QUANTITY_ERROR,
+  MAX_COST_PER_STOCK_UNIT,
+  MAX_STOCK_QUANTITY,
+  formatQty,
+  isAmbiguousDecimal,
+  ownUnitKey,
+  parseAmount,
+  parseDecimal,
+  round2,
+  round3,
+  systemUnitKey,
+  toStockQuantity,
+  unitLabel,
+  unitOptionsFor,
+  type OwnUnit,
+  type StockUnit,
+  type UnitOption,
+} from "./units";
 
 export type IngredientKind = "RAW" | "PREPARED";
 
@@ -53,6 +71,46 @@ export function costPerUnit(row: IngredientRow, unit: OwnUnit): number | null {
 
 export function optionsFor(row: IngredientRow): UnitOption[] {
   return unitOptionsFor(row.stockUnit, row.units);
+}
+
+/** The cost form's starting unit: the primary unit, else the Stock Unit. */
+export function defaultCostUnitKey(row: IngredientRow): string {
+  const primary = primaryUnit(row);
+  return primary ? ownUnitKey(primary.id) : systemUnitKey(row.stockUnit);
+}
+
+/** The selected unit while it still exists; after a units save removed it, the default unit. */
+export function effectiveUnitKey(row: IngredientRow, unitKey: string): string {
+  return optionsFor(row).some((o) => o.key === unitKey) ? unitKey : defaultCostUnitKey(row);
+}
+
+export type CostEntryCheck =
+  | { ok: true; amountVnd: number; quantity: number; unit: UnitOption; costPerStockUnit: number }
+  /** error is null while the form is not filled in yet. */
+  | { ok: false; error: string | null };
+
+/** "Giá nhập: [amount] cho [qty] [unit]", checked as RecordCost will check it (spec §8.2). */
+export function checkCostEntry(row: IngredientRow, form: { amount: string; quantity: string; unitKey: string }): CostEntryCheck {
+  if (form.amount.trim() === "" || form.quantity.trim() === "") return { ok: false, error: null };
+  const amountVnd = parseAmount(form.amount);
+  if (amountVnd === null || amountVnd <= 0) return { ok: false, error: "Số tiền phải là số nguyên dương." };
+  if (isAmbiguousDecimal(form.quantity)) return { ok: false, error: AMBIGUOUS_QUANTITY_ERROR };
+  const parsed = parseDecimal(form.quantity);
+  const quantity = parsed === null ? 0 : round3(parsed);
+  if (quantity <= 0) return { ok: false, error: "Số lượng phải lớn hơn 0." };
+  const unit = optionsFor(row).find((o) => o.key === form.unitKey);
+  if (!unit) return { ok: false, error: "Chọn đơn vị." };
+  const stock = unitLabel(row.stockUnit);
+  if (quantity > MAX_STOCK_QUANTITY || toStockQuantity(quantity, unit.factor) > MAX_STOCK_QUANTITY) {
+    return { ok: false, error: `Số lượng quá lớn: tối đa ${formatQty(MAX_STOCK_QUANTITY)} ${stock}.` };
+  }
+  const costPerStockUnit = entryUnitCost(amountVnd, quantity, unit.factor);
+  if (costPerStockUnit === null) return { ok: false, error: "Số lượng phải lớn hơn 0." };
+  if (costPerStockUnit <= 0) return { ok: false, error: `Giá vốn mỗi ${stock} gần bằng 0: kiểm tra lại số tiền và số lượng.` };
+  if (costPerStockUnit > MAX_COST_PER_STOCK_UNIT) {
+    return { ok: false, error: `Giá vốn mỗi ${stock} vượt quá ${formatVND(MAX_COST_PER_STOCK_UNIT)}: kiểm tra lại số tiền và số lượng.` };
+  }
+  return { ok: true, amountVnd, quantity, unit, costPerStockUnit };
 }
 
 export function indexIngredients(rows: readonly IngredientRow[]): Map<string, IngredientRow> {

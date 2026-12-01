@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import type { InventoryCostEntryResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { toIngredientRow } from "../lib/ingredients";
-import { formatUnitCost } from "../lib/units";
+import { AMBIGUOUS_QUANTITY_ERROR, formatUnitCost } from "../lib/units";
 import { CostFormPanel, CostHistory, RetirePanel, UnitsEditorPanel } from "./ingredient-sections";
 
 const noop = () => {};
@@ -55,6 +55,18 @@ describe("CostFormPanel", () => {
     const html = renderToString(<CostFormPanel {...props} amount="" quantity="1" unitKey="sys:g" />);
     expect(html).toContain("Nhập số tiền và số lượng để tính giá vốn.");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Ghi giá nhập/);
+  });
+
+  it("refuses 1.000 as a quantity instead of previewing a cost 1000x off", () => {
+    const html = renderToString(<CostFormPanel {...props} amount="25.000" quantity="1.000" unitKey="sys:kg" />);
+    expect(html).toContain(AMBIGUOUS_QUANTITY_ERROR);
+    expect(html).not.toContain("≈");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Ghi giá nhập/);
+  });
+
+  it("shows units without a thousands dot, so a label can be typed back", () => {
+    const bag = toIngredientRow({ id: "sugar", name: "Đường", kind: "RAW", stock_unit: "g", retired: false, units: [{ id: "bag", name: "bao", stock_quantity: 1000 }] });
+    expect(renderToString(<CostFormPanel {...props} row={bag} amount="" quantity="1" unitKey="own:bag" />)).toContain("bao (1000 g)");
   });
 });
 

@@ -5,10 +5,18 @@ import { INPUT_CLASS } from "@/features/catalog/components/form-bits";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FormAlert, ModalShell } from "@/features/staff/components/toggle-enabled-dialog";
 import { cn, formatDateTime } from "@/lib/utils";
 import { useInventoryCommands } from "../api/use-inventory";
-import { entryUnitCost } from "../lib/compose";
-import { MAX_INGREDIENT_NAME, checkIngredientName, costEntryLabel, optionsFor, primaryUnit, type IngredientRow } from "../lib/ingredients";
+import {
+  MAX_INGREDIENT_NAME,
+  checkCostEntry,
+  checkIngredientName,
+  costEntryLabel,
+  defaultCostUnitKey,
+  effectiveUnitKey,
+  optionsFor,
+  type IngredientRow,
+} from "../lib/ingredients";
 import { MAX_UNIT_NAME, checkUnitDrafts, newUnitDraft, unitDraftsFrom, type UnitDraft } from "../lib/unit-drafts";
-import { formatUnitCost, ownUnitKey, parseAmount, parseDecimal, round3, systemUnitKey, unitLabel } from "../lib/units";
+import { formatUnitCost, unitLabel } from "../lib/units";
 
 export function SheetSection({ title, hint, children }: { title: string; hint?: string; children: ReactNode }): ReactElement {
   return (
@@ -189,10 +197,7 @@ export interface CostFormPanelProps extends CostForm {
 /** "Giá nhập: [amount] cho [qty] [unit]" (spec §8.2). */
 export function CostFormPanel({ row, amount, quantity, unitKey, busy, error, onChange, onSubmit }: CostFormPanelProps): ReactElement {
   const options = optionsFor(row);
-  const unit = options.find((o) => o.key === unitKey);
-  const amountVnd = parseAmount(amount);
-  const qty = parseDecimal(quantity);
-  const preview = amountVnd !== null && qty !== null && unit ? entryUnitCost(amountVnd, qty, unit.factor) : null;
+  const check = checkCostEntry(row, { amount, quantity, unitKey });
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700 dark:text-foreground">
@@ -221,11 +226,17 @@ export function CostFormPanel({ row, amount, quantity, unitKey, busy, error, onC
           ))}
         </select>
       </div>
-      <p className="text-xs text-slate-500 dark:text-muted-foreground">
-        {preview === null ? "Nhập số tiền và số lượng để tính giá vốn." : `≈ ${formatUnitCost(preview)}/${unitLabel(row.stockUnit)}`}
-      </p>
+      {check.ok ? (
+        <p className="text-xs text-slate-500 dark:text-muted-foreground">{`≈ ${formatUnitCost(check.costPerStockUnit)}/${unitLabel(row.stockUnit)}`}</p>
+      ) : check.error === null ? (
+        <p className="text-xs text-slate-500 dark:text-muted-foreground">Nhập số tiền và số lượng để tính giá vốn.</p>
+      ) : (
+        <p role="alert" className="text-xs font-semibold text-rose-600">
+          {check.error}
+        </p>
+      )}
       <FormAlert message={error} />
-      <button type="button" disabled={busy || preview === null} onClick={onSubmit} className={BTN_PRIMARY}>
+      <button type="button" disabled={busy || !check.ok} onClick={onSubmit} className={BTN_PRIMARY}>
         {busy ? "Đang ghi…" : "Ghi giá nhập"}
       </button>
     </div>
@@ -254,30 +265,21 @@ export function CostHistory({ entries, row }: { entries: InventoryCostEntryRespo
 
 export function CostSection({ row, history }: { row: IngredientRow; history: InventoryCostEntryResponse[] }): ReactElement {
   const { recordCost } = useInventoryCommands();
-  const primary = primaryUnit(row);
-  const [form, setForm] = useState<CostForm>({
-    amount: "",
-    quantity: "1",
-    unitKey: primary ? ownUnitKey(primary.id) : systemUnitKey(row.stockUnit),
-  });
+  const [state, setForm] = useState<CostForm>(() => ({ amount: "", quantity: "1", unitKey: defaultCostUnitKey(row) }));
+  // A units save can delete the selected unit; fall back rather than keep a key the picker no longer offers.
+  const form: CostForm = { ...state, unitKey: effectiveUnitKey(row, state.unitKey) };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
-    const amountVnd = parseAmount(form.amount);
-    const quantity = parseDecimal(form.quantity);
-    const unit = optionsFor(row).find((o) => o.key === form.unitKey);
-    if (amountVnd === null || amountVnd <= 0) {
-      setError("Số tiền phải là số nguyên dương.");
-      return;
-    }
-    if (quantity === null || quantity <= 0 || !unit) {
-      setError("Số lượng phải lớn hơn 0.");
+    const check = checkCostEntry(row, form);
+    if (!check.ok) {
+      setError(check.error ?? "Nhập số tiền và số lượng để tính giá vốn.");
       return;
     }
     setBusy(true);
     setError(null);
-    const result = await recordCost(row.id, { amountVnd, quantity: round3(quantity), unit: unit.ref });
+    const result = await recordCost(row.id, { amountVnd: check.amountVnd, quantity: check.quantity, unit: check.unit.ref });
     setBusy(false);
     if (result.ok) setForm((f) => ({ ...f, amount: "" }));
     else setError(result.message);
