@@ -27,7 +27,7 @@
 - Capability `inventory.record_batches` goes to `RoleBarista` and `RoleManager`. All other new mutations and reads need `inventory.administer`; amounts and stock value need `inventory.view_costs` as well.
 - Migration: `000020_add_inventory_stock.sql`. Every new sqlc query name starts with `Inventory`. A query uses `$n` or `sqlc.arg`, never both.
 - Quantities round with `Round3`, costs per Stock Unit with `Round4`, before every write.
-- Every command takes one `now := time.Now()` at the start of its body and writes it explicitly to `recorded_at`; it does not rely on `DEFAULT now()`, so `occurred_at <= recorded_at` holds.
+- Every command takes one `now := time.Now()` in its body, right after it takes its Ingredient lock(s), and writes it explicitly to `recorded_at`; it does not rely on `DEFAULT now()`, so `occurred_at <= recorded_at` holds. Taking it after the locks makes timestamp order match lock order, so an entry waiting on a lock cannot be stamped before a `SET` that committed first.
 - Run integration tests with `TEST_DATABASE_URL` set as in the Makefile (`make docker-up` first).
 - Commit after every task. Commit messages carry no `Co-Authored-By` trailer.
 
