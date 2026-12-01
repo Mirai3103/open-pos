@@ -142,17 +142,19 @@ func loadProductions(ctx context.Context, q *sqlc.Queries, rows []sqlc.Inventory
 	}
 	productionIDs := make([]uuid.UUID, len(rows))
 	staffSet := make(map[uuid.UUID]struct{}, len(rows))
-	ingredients := make(map[uuid.UUID]sqlc.InventoryIngredient, len(rows))
 	for i, r := range rows {
 		productionIDs[i] = r.ID
 		staffSet[r.ActorStaffIdentityID] = struct{}{}
-		if _, seen := ingredients[r.IngredientID]; !seen {
-			ing, err := q.InventoryGetIngredient(ctx, r.IngredientID)
-			if err != nil {
-				return nil, fmt.Errorf("get produced ingredient: %w", err)
-			}
-			ingredients[r.IngredientID] = ing
-		}
+	}
+	// One query for every Ingredient name and Stock Unit, so a list of
+	// productions costs the same number of queries as one production.
+	allIngredients, err := q.InventoryListIngredients(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list ingredients: %w", err)
+	}
+	ingredients := make(map[uuid.UUID]sqlc.InventoryIngredient, len(allIngredients))
+	for _, ing := range allIngredients {
+		ingredients[ing.ID] = ing
 	}
 	staffIDs := make([]uuid.UUID, 0, len(staffSet))
 	for id := range staffSet {
@@ -170,23 +172,11 @@ func loadProductions(ctx context.Context, q *sqlc.Queries, rows []sqlc.Inventory
 	for _, n := range names {
 		actorName[n.ID] = n.DisplayName
 	}
-	// Each input line shows the Stock Unit of the Ingredient it names.
-	unitOf := make(map[uuid.UUID]string, len(lineRows))
-	for _, l := range lineRows {
-		if _, seen := unitOf[l.IngredientID]; seen {
-			continue
-		}
-		ing, err := q.InventoryGetIngredient(ctx, l.IngredientID)
-		if err != nil {
-			return nil, fmt.Errorf("get input ingredient: %w", err)
-		}
-		unitOf[l.IngredientID] = ing.StockUnitCode
-	}
 	byProduction := make(map[uuid.UUID][]ProductionLineResponse, len(rows))
 	for _, l := range lineRows {
 		byProduction[l.ProductionID] = append(byProduction[l.ProductionID], ProductionLineResponse{
 			IngredientID: l.IngredientID, IngredientName: l.IngredientName,
-			StockUnit: unitOf[l.IngredientID], StockQuantity: l.StockQuantity,
+			StockUnit: ingredients[l.IngredientID].StockUnitCode, StockQuantity: l.StockQuantity,
 		})
 	}
 	for _, r := range rows {

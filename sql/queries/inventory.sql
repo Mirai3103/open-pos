@@ -351,18 +351,21 @@ GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at;
 -- detail is display text, never NULL: the void reason when voided, else
 --   RECEIPT: the receipt note; PRODUCTION_OUT: the produced Ingredient's name;
 --   PRODUCTION_IN: the batch count; ADJUSTMENT_*: "REASON" or "REASON: note".
+-- actor_name is the recording staff member's display name.
 -- Sales are not entries here; see InventoryListDailyConsumption.
-SELECT e.at, e.kind, e.ref_id, e.quantity, e.voided, e.detail
+SELECT e.at, e.kind, e.ref_id, e.quantity, e.voided, e.detail, s.display_name AS actor_name
 FROM (
   SELECT r.occurred_at AS at, 'RECEIPT'::text AS kind, r.id AS ref_id,
          l.stock_quantity AS quantity, (r.voided_at IS NOT NULL)::boolean AS voided,
-         coalesce(r.void_reason, r.note, '')::text AS detail
+         coalesce(r.void_reason, r.note, '')::text AS detail,
+         r.actor_staff_identity_id AS actor_id
     FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
    WHERE l.ingredient_id = sqlc.arg(ingredient_id)
   UNION ALL
   SELECT p.recorded_at, 'PRODUCTION_OUT'::text, p.id,
          -pl.stock_quantity, (p.voided_at IS NOT NULL)::boolean,
-         coalesce(p.void_reason, pi.name, '')::text
+         coalesce(p.void_reason, pi.name, '')::text,
+         p.actor_staff_identity_id
     FROM inventory_batch_production_lines pl
     JOIN inventory_batch_productions p ON p.id = pl.production_id
     JOIN inventory_ingredients pi ON pi.id = p.ingredient_id
@@ -370,22 +373,26 @@ FROM (
   UNION ALL
   SELECT p.recorded_at, 'PRODUCTION_IN'::text, p.id,
          p.yield_stock_quantity, (p.voided_at IS NOT NULL)::boolean,
-         coalesce(p.void_reason, p.batches::text, '')::text
+         coalesce(p.void_reason, p.batches::text, '')::text,
+         p.actor_staff_identity_id
     FROM inventory_batch_productions p
    WHERE p.ingredient_id = sqlc.arg(ingredient_id)
   UNION ALL
   SELECT a.recorded_at, 'ADJUSTMENT_DELTA'::text, a.id,
          a.stock_delta, false,
-         (a.reason || coalesce(': ' || btrim(a.note), ''))::text
+         (a.reason || coalesce(': ' || btrim(a.note), ''))::text,
+         a.actor_staff_identity_id
     FROM inventory_stock_adjustments a
    WHERE a.mode = 'DELTA' AND a.ingredient_id = sqlc.arg(ingredient_id)
   UNION ALL
   SELECT a.recorded_at, 'ADJUSTMENT_SET'::text, a.id,
          a.target_stock_quantity, false,
-         (a.reason || coalesce(': ' || btrim(a.note), ''))::text
+         (a.reason || coalesce(': ' || btrim(a.note), ''))::text,
+         a.actor_staff_identity_id
     FROM inventory_stock_adjustments a
    WHERE a.mode = 'SET' AND a.ingredient_id = sqlc.arg(ingredient_id)
 ) e
+JOIN staff_identities s ON s.id = e.actor_id
 WHERE e.at >= sqlc.arg(from_at)::timestamptz AND e.at < sqlc.arg(to_at)::timestamptz
 ORDER BY e.at, e.kind, e.ref_id;
 

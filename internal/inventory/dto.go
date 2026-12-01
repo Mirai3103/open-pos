@@ -257,3 +257,79 @@ type AdjustmentResponse struct {
 	Note                *string    `json:"note"`
 	RecordedAt          time.Time  `json:"recorded_at"`
 }
+
+// StockRow is one Ingredient's Current Stock. Quantity is nil when it has no
+// stock entry yet. ValueVND is nil without view_costs, and unless the quantity
+// is positive and the Ingredient has a cost.
+type StockRow struct {
+	IngredientID   uuid.UUID                `json:"ingredient_id"`
+	Name           string                   `json:"name"`
+	Kind           string                   `json:"kind"`
+	StockUnit      string                   `json:"stock_unit"`
+	Retired        bool                     `json:"retired"`
+	Quantity       *float64                 `json:"quantity"`
+	Negative       bool                     `json:"negative"`
+	LastMovementAt *time.Time               `json:"last_movement_at"`
+	FeatureGap     bool                     `json:"feature_gap"`
+	Units          []IngredientUnitResponse `json:"units"`
+	ValueVND       *float64                 `json:"value_vnd"`
+}
+
+// StockResponse is every Ingredient's stock. TotalValueVND is nil without view_costs.
+type StockResponse struct {
+	Rows          []StockRow `json:"rows"`
+	TotalValueVND *float64   `json:"total_value_vnd"`
+}
+
+// StockCardQuery is the stock card period [From, To) and the client's UTC
+// offset, used only to bucket sales days.
+type StockCardQuery struct {
+	From            time.Time
+	To              time.Time
+	TZOffsetMinutes int
+}
+
+// StockCardEntry is one line of a stock card. Quantity is signed; for an
+// ADJUSTMENT_SET it is the counted target. Balance is the running stock after
+// the entry, nil while the Ingredient has no stock. ActorName is nil for
+// SALES_DAY.
+type StockCardEntry struct {
+	At        time.Time `json:"at"`
+	Kind      string    `json:"kind"`
+	RefID     uuid.UUID `json:"ref_id"`
+	Quantity  float64   `json:"quantity"`
+	Voided    bool      `json:"voided"`
+	Balance   *float64  `json:"balance"`
+	Note      *string   `json:"note"`
+	ActorName *string   `json:"actor_name"`
+}
+
+// StockCardResponse is one Ingredient's stock card. Closing is Current Stock at
+// the end of the period and is authoritative over the entries' running balance.
+type StockCardResponse struct {
+	IngredientID uuid.UUID                `json:"ingredient_id"`
+	Name         string                   `json:"name"`
+	StockUnit    string                   `json:"stock_unit"`
+	Units        []IngredientUnitResponse `json:"units"`
+	Opening      *float64                 `json:"opening"`
+	Closing      *float64                 `json:"closing"`
+	Entries      []StockCardEntry         `json:"entries"`
+}
+
+// ListQuery is a period [From, To) for the receipt and production lists.
+type ListQuery struct {
+	From time.Time
+	To   time.Time
+}
+
+// BatchOption is one prepared Ingredient a Barista can produce. It carries no
+// cost or amount. Lines are the inputs of one batch, in Stock Units.
+type BatchOption struct {
+	IngredientID       uuid.UUID                `json:"ingredient_id"`
+	Name               string                   `json:"name"`
+	StockUnit          string                   `json:"stock_unit"`
+	Units              []IngredientUnitResponse `json:"units"`
+	YieldStockQuantity float64                  `json:"yield_stock_quantity"`
+	Lines              []ProductionLineResponse `json:"lines"`
+	Stock              *float64                 `json:"stock"`
+}

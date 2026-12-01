@@ -408,6 +408,7 @@ type Querier interface {
 	// detail is display text, never NULL: the void reason when voided, else
 	//   RECEIPT: the receipt note; PRODUCTION_OUT: the produced Ingredient's name;
 	//   PRODUCTION_IN: the batch count; ADJUSTMENT_*: "REASON" or "REASON: note".
+	// actor_name is the recording staff member's display name.
 	// Sales are not entries here; see InventoryListDailyConsumption.
 	InventoryListStockEntries(ctx context.Context, arg InventoryListStockEntriesParams) ([]InventoryListStockEntriesRow, error)
 	InventoryListUnitComps(ctx context.Context, preparationUnitIds []uuid.UUID) ([]InventoryListUnitCompsRow, error)
