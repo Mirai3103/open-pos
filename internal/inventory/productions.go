@@ -28,11 +28,12 @@ func (c *Commands) RecordProduction(ctx context.Context, actor Actor, cmd Record
 			fail := func(err error) (int, ProductionResponse, AuditRecord, error) {
 				return 0, ProductionResponse{}, AuditRecord{}, err
 			}
-			now := time.Now()
 			ing, err := lockIngredient(ctx, q, cmd.IngredientID)
 			if err != nil {
 				return fail(err)
 			}
+			// now is taken after the lock so timestamp order matches lock order.
+			now := time.Now()
 			if ing.Kind != KindPrepared {
 				return fail(ErrBatchRecipeOnRaw)
 			}

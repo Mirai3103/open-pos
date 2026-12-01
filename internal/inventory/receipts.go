@@ -66,11 +66,6 @@ func (c *Commands) RecordReceipt(ctx context.Context, actor Actor, cmd RecordRec
 			fail := func(err error) (int, ReceiptResponse, AuditRecord, error) {
 				return 0, ReceiptResponse{}, AuditRecord{}, err
 			}
-			now := time.Now()
-			occurred, err := ValidateOccurredAt(cmd.OccurredAt, now)
-			if err != nil {
-				return fail(err)
-			}
 			withAmounts, err := actorCanViewCosts(ctx, q, mc.Actor)
 			if err != nil {
 				return fail(err)
@@ -88,6 +83,12 @@ func (c *Commands) RecordReceipt(ctx context.Context, actor Actor, cmd RecordRec
 					return fail(err)
 				}
 				locked[id] = ing
+			}
+			// now is taken after the locks so timestamp order matches lock order.
+			now := time.Now()
+			occurred, err := ValidateOccurredAt(cmd.OccurredAt, now)
+			if err != nil {
+				return fail(err)
 			}
 			receipt, err := q.InventoryInsertReceipt(ctx, sqlc.InventoryInsertReceiptParams{
 				Note: nullString(note), OccurredAt: occurred,

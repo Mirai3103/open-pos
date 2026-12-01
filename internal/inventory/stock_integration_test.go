@@ -66,7 +66,12 @@ func TestStockFormula(t *testing.T) {
 	env.WasteAndRemake(t, wasted[0].ID)
 	requireStock(t, milk.ID, 670)
 
-	adjust(t, env.Commands, env.Manager, milk.ID, inventory.ModeDelta, -10, "g", inventory.ReasonDamaged)
+	delta := adjust(t, env.Commands, env.Manager, milk.ID, inventory.ModeDelta, -10, "g", inventory.ReasonDamaged)
+	require.NotNil(t, delta.StockDelta)
+	assert.Equal(t, -10.0, *delta.StockDelta)
+	require.NotNil(t, delta.StockAfter)
+	assert.Equal(t, 660.0, *delta.StockAfter)
+	assert.Nil(t, delta.StockBefore)
 	requireStock(t, milk.ID, 660)
 
 	_, _, err := env.Commands.VoidReceipt(context.Background(), env.Manager, inventory.VoidCommand{

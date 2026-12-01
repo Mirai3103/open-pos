@@ -61,13 +61,14 @@ func (c *Commands) RecordAdjustment(ctx context.Context, actor Actor, cmd Record
 			fail := func(err error) (int, AdjustmentResponse, AuditRecord, error) {
 				return 0, AdjustmentResponse{}, AuditRecord{}, err
 			}
-			// Microsecond precision is what the column stores, so the instant the
-			// SET reads at is exactly the instant it is recorded at.
-			now := time.Now().Truncate(time.Microsecond)
 			ing, err := lockIngredient(ctx, q, cmd.IngredientID)
 			if err != nil {
 				return fail(err)
 			}
+			// now is taken after the lock so timestamp order matches lock order.
+			// Microsecond precision is what the column stores, so the instant a
+			// SET reads at is exactly the instant it is recorded at.
+			now := time.Now().Truncate(time.Microsecond)
 			factor, err := resolveFactor(ctx, q, ing, cmd.Unit)
 			if err != nil {
 				return fail(err)
