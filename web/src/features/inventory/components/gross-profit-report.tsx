@@ -4,7 +4,7 @@ import type { FeaturesInterval } from "@/api/generated/models";
 import { Chip, INPUT_CLASS } from "@/features/catalog/components/form-bits";
 import { cn, formatVND } from "@/lib/utils";
 import { useGrossProfit } from "../api/use-inventory";
-import { formatPct } from "../lib/costing";
+import { bareSizeName, formatPct } from "../lib/costing";
 import { inventoryErrorMessage } from "../lib/errors";
 import {
   RANGE_PRESETS,
@@ -133,7 +133,7 @@ function ItemRows({ item }: { item: ReportItemRow }): ReactElement {
       </tr>
       {item.sizes.map((s) => (
         <tr key={s.name} className="text-xs">
-          <td className="py-2 pr-4 pl-8 text-slate-600 dark:text-muted-foreground">{`Size ${s.name}`}</td>
+          <td className="py-2 pr-4 pl-8 text-slate-600 dark:text-muted-foreground">{`Size ${bareSizeName(s.name)}`}</td>
           <FigureCells f={s.figures} />
         </tr>
       ))}

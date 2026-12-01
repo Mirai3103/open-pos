@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { cn, formatVND } from "@/lib/utils";
-import { formatPct, statusBadge, type CostingCategory, type CostingItem, type CostingRow, type CostingSummary, type StatusBadge } from "../lib/costing";
+import { bareSizeName, formatPct, statusBadge, type CostingCategory, type CostingItem, type CostingRow, type CostingSummary, type StatusBadge } from "../lib/costing";
 
 export const IGNORED_RECIPE_NOTE = "Món đã có size nên công thức cũ của món bị bỏ qua. Sao chép sang từng size rồi xoá.";
 
@@ -127,7 +127,7 @@ function ItemRows({
         <CostingRowView
           key={row.key}
           row={row}
-          label={row.sizeName ? `Size ${row.sizeName}` : item.itemName}
+          label={row.sizeName ? `Size ${bareSizeName(row.sizeName)}` : item.itemName}
           indent={sized}
           onEdit={onEdit ? () => onEdit(item, row) : undefined}
         />

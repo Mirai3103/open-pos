@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { InventoryItemCosting, InventoryOptionCosting } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import {
+  bareSizeName,
   filterCosting,
   formatPct,
   formatSignedVND,
@@ -86,6 +87,17 @@ describe("recipe targets", () => {
     ]);
   });
 
+  it("names a copy source once for Sizes whose name already starts with 'Size'", () => {
+    const seeded = [
+      { menu_item_id: "cf", item_name: "Cà phê đen đá", category_id: "c1", category_name: "Cà phê", size_id: "s", size_name: "Size S", price_vnd: 25000, cost_vnd: 8000, margin_vnd: 17000, margin_pct: 68, cost_status: "COMPLETE", item_recipe_ignored: false },
+      { menu_item_id: "cf", item_name: "Cà phê đen đá", category_id: "c1", category_name: "Cà phê", size_id: "l", size_name: "Size L", price_vnd: 35000, cost_vnd: 0, margin_vnd: 35000, margin_pct: 100, cost_status: "NONE", item_recipe_ignored: false },
+    ] as unknown as InventoryItemCosting[];
+    const item = toCostingCategories(seeded)[0]!.items[0]!;
+    expect(targetForRow(item, item.rows[1]!).copySources).toEqual([
+      { label: "Sao chép từ size S", ownerKind: "size", ownerId: "s" },
+    ]);
+  });
+
   it("edits an Option as a delta", () => {
     expect(targetForOption(toOptionGroups(options)[0]!.options[0]!)).toMatchObject({
       ownerKind: "modifier-option",
@@ -106,5 +118,13 @@ describe("number formatting", () => {
     expect(formatPct(null)).toBe("—");
     expect(formatSignedVND(1200)).toBe(`+${formatVND(1200)}`);
     expect(formatSignedVND(-120)).toBe(formatVND(-120));
+  });
+});
+
+describe("size display names", () => {
+  it("never doubles a 'Size' prefix", () => {
+    expect(bareSizeName("Size S")).toBe("S");
+    expect(bareSizeName("size xl")).toBe("xl");
+    expect(bareSizeName("M")).toBe("M");
   });
 });

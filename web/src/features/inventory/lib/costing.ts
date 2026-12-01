@@ -220,6 +220,14 @@ export interface RecipeTarget {
 }
 
 /**
+ * A Size's own name without a leading "Size ". Seeded Sizes are already named
+ * "Size S", so prefixing one again would read "Size Size S" (spec §7.1).
+ */
+export function bareSizeName(sizeName: string): string {
+  return sizeName.replace(/^size\s+/i, "");
+}
+
+/**
  * The "Sao chép từ size …" sources (spec §8.2): sibling Sizes that already
  * have a Recipe, plus the item's ignored Recipe so it can be moved to its
  * Sizes (spec §3.4).
@@ -227,7 +235,7 @@ export interface RecipeTarget {
 export function targetForRow(item: CostingItem, row: CostingRow): RecipeTarget {
   const copySources: CopySource[] = item.rows
     .filter((r) => r.ownerId !== row.ownerId && r.ownerKind === "size" && r.status !== "NONE")
-    .map((r) => ({ label: `Sao chép từ size ${r.sizeName ?? ""}`, ownerKind: "size" as const, ownerId: r.ownerId }));
+    .map((r) => ({ label: `Sao chép từ size ${bareSizeName(r.sizeName ?? "")}`, ownerKind: "size" as const, ownerId: r.ownerId }));
   if (row.ownerKind === "size" && item.itemRecipeIgnored) {
     copySources.push({ label: "Sao chép từ công thức cũ của món", ownerKind: "menu-item", ownerId: item.menuItemId });
   }
