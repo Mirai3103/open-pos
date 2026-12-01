@@ -34,6 +34,17 @@ var (
 	ErrDuplicateIngredientName   = errors.New("an active ingredient already has this name")
 	ErrDuplicateUnitName         = errors.New("the ingredient already has a unit with this name")
 
+	ErrNoBatchRecipe              = errors.New("prepared ingredient has no batch recipe")
+	ErrInvalidBatches             = errors.New("batches must be positive and at most 100")
+	ErrDuplicateReceiptIngredient = errors.New("ingredient appears twice in one receipt")
+	ErrTooManyReceiptLines        = errors.New("too many receipt lines")
+	ErrInvalidAdjustment          = errors.New("invalid stock adjustment mode or reason")
+	ErrInvalidOccurredAt          = errors.New("occurred_at is outside the allowed window")
+	ErrAlreadyVoided              = errors.New("record is already voided")
+	ErrReceiptNotFound            = errors.New("receipt not found")
+	ErrProductionNotFound         = errors.New("production not found")
+	ErrInvalidNote                = errors.New("invalid note")
+
 	ErrRequestConflict = command.ErrRequestConflict
 	ErrForbidden       = command.ErrForbidden
 	ErrUnauthorized    = command.ErrUnauthorized
