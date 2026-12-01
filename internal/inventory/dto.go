@@ -225,3 +225,35 @@ type ProductionResponse struct {
 	VoidReason         *string                  `json:"void_reason"`
 	Lines              []ProductionLineResponse `json:"lines"`
 }
+
+// RecordAdjustmentCommand records a Stock Adjustment. IngredientID comes from
+// the route. DELTA takes a signed non-zero Quantity; SET takes the counted
+// Quantity (>= 0).
+type RecordAdjustmentCommand struct {
+	RequestID    uuid.UUID `json:"request_id"`
+	IngredientID uuid.UUID `json:"-"`
+	Mode         string    `json:"mode"`
+	Quantity     float64   `json:"quantity"`
+	Unit         UnitRef   `json:"unit"`
+	Reason       string    `json:"reason"`
+	Note         *string   `json:"note"`
+}
+
+// AdjustmentResponse is one Stock Adjustment. StockBefore and StockDelta of a
+// SET are null when the Ingredient had no stock yet. StockAfter is Current
+// Stock right after the adjustment.
+type AdjustmentResponse struct {
+	ID                  uuid.UUID  `json:"id"`
+	IngredientID        uuid.UUID  `json:"ingredient_id"`
+	Mode                string     `json:"mode"`
+	Quantity            float64    `json:"quantity"`
+	UnitCode            *string    `json:"unit_code"`
+	IngredientUnitID    *uuid.UUID `json:"ingredient_unit_id"`
+	StockDelta          *float64   `json:"stock_delta"`
+	TargetStockQuantity *float64   `json:"target_stock_quantity"`
+	StockBefore         *float64   `json:"stock_before"`
+	StockAfter          *float64   `json:"stock_after"`
+	Reason              string     `json:"reason"`
+	Note                *string    `json:"note"`
+	RecordedAt          time.Time  `json:"recorded_at"`
+}
