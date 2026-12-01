@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { Search } from "lucide-react";
-import { FormAlert } from "@/features/staff/components/toggle-enabled-dialog";
+import { useSessionStore } from "@/stores/use-session-store";
 import { useInventoryCommands, useMenuCosting } from "../api/use-inventory";
 import {
   filterCosting,
@@ -16,7 +16,7 @@ import {
 import { inventoryErrorMessage } from "../lib/errors";
 import { CostingSummaryBar, CostingTable } from "./costing-table";
 import { OptionCostingTable, PreparedCostingList } from "./option-costing";
-import { RecipeSheet } from "./recipe-sheet";
+import { ConfirmDeleteRecipePanel, RecipeSheet } from "./recipe-sheet";
 
 /** Giá vốn thực đơn: current cost of the menu from current Recipes and costs (spec §7.1). */
 export function CostingView(): ReactElement {
@@ -24,7 +24,11 @@ export function CostingView(): ReactElement {
   const { setRecipe } = useInventoryCommands();
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<RecipeTarget | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [clearing, setClearing] = useState<CostingItem | null>(null);
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
+  // GET/PUT /inventory/recipes and GET /inventory/ingredients need inventory.administer; the tab itself only needs view_costs.
+  const canEdit = useSessionStore((s) => s.capabilities.includes("inventory.administer"));
 
   if (error) {
     return (
@@ -43,9 +47,12 @@ export function CostingView(): ReactElement {
 
   /** Spec §3.4: the ignored item-level Recipe is deleted by sending no lines. */
   const clearIgnored = async (item: CostingItem) => {
-    setActionError(null);
+    setClearBusy(true);
+    setClearError(null);
     const result = await setRecipe("menu-item", item.menuItemId, []);
-    if (!result.ok) setActionError(result.message);
+    setClearBusy(false);
+    if (result.ok) setClearing(null);
+    else setClearError(result.message);
   };
 
   return (
@@ -61,15 +68,23 @@ export function CostingView(): ReactElement {
           className="w-full bg-transparent text-sm outline-none"
         />
       </label>
-      <FormAlert message={actionError} />
       <CostingTable
         categories={filterCosting(categories, query)}
-        onEdit={(item, row) => setTarget(targetForRow(item, row))}
-        onClearIgnored={(item) => void clearIgnored(item)}
+        onEdit={canEdit ? (item, row) => setTarget(targetForRow(item, row)) : undefined}
+        onClearIgnored={canEdit ? (item) => { setClearError(null); setClearing(item); } : undefined}
       />
-      <OptionCostingTable groups={groups} onEdit={(o) => setTarget(targetForOption(o))} />
+      <OptionCostingTable groups={groups} onEdit={canEdit ? (o) => setTarget(targetForOption(o)) : undefined} />
       <PreparedCostingList rows={toPreparedRows(costing.prepared_ingredients)} />
-      <RecipeSheet target={target} onClose={() => setTarget(null)} />
+      {canEdit && <RecipeSheet target={target} onClose={() => setTarget(null)} />}
+      {canEdit && clearing && (
+        <ConfirmDeleteRecipePanel
+          name={clearing.itemName}
+          busy={clearBusy}
+          error={clearError}
+          onConfirm={() => void clearIgnored(clearing)}
+          onClose={() => setClearing(null)}
+        />
+      )}
     </div>
   );
 }

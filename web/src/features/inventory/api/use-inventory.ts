@@ -71,7 +71,7 @@ const selectCosting = (res: GetInventoryCostingMenu200): InventoryMenuCostingRes
 
 /** GET /inventory/costing/menu (spec §7.1). Needs inventory.view_costs. */
 export function useMenuCosting() {
-  const query = useGetInventoryCostingMenu<InventoryMenuCostingResponse, ApiError>({ query: { select: selectCosting } });
+  const query = useGetInventoryCostingMenu<InventoryMenuCostingResponse, ApiError>({ query: { select: selectCosting, staleTime: 0 } });
   return {
     costing: query.data ?? null,
     isPending: query.isPending,

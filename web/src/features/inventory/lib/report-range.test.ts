@@ -90,10 +90,10 @@ describe("warnings", () => {
   it("names units sold without a Recipe or without costs", () => {
     expect(completenessWarning({ ...EMPTY_FIGURES, units: 10 })).toBeNull();
     expect(completenessWarning({ ...EMPTY_FIGURES, units: 10, unitsCostNone: 2, unitsCostPartial: 1 })).toBe(
-      "Trong 10 phần đã bán: 2 phần chưa có công thức, 1 phần thiếu giá nguyên liệu. Giá vốn và lãi gộp đang thấp hơn thực tế.",
+      "Trong 10 phần đã bán: 2 phần chưa có công thức, 1 phần thiếu giá nguyên liệu. Giá vốn đang thấp hơn và lãi gộp đang cao hơn thực tế.",
     );
     expect(completenessWarning({ ...EMPTY_FIGURES, units: 4, unitsCostPartial: 4 })).toBe(
-      "Trong 4 phần đã bán: 4 phần thiếu giá nguyên liệu. Giá vốn và lãi gộp đang thấp hơn thực tế.",
+      "Trong 4 phần đã bán: 4 phần thiếu giá nguyên liệu. Giá vốn đang thấp hơn và lãi gộp đang cao hơn thực tế.",
     );
   });
 

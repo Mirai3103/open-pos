@@ -30,7 +30,7 @@ export function CreateIngredientPanel({ form, error, busy, onChange, onSubmit, o
       titleId="create-ingredient-title"
       icon={Wheat}
       title="Thêm nguyên liệu"
-      subtitle="Đơn vị kho không đổi được sau khi nguyên liệu đã được dùng."
+      subtitle="Đơn vị kho không đổi được sau khi tạo."
       busy={busy}
       onClose={onClose}
       onSave={onSubmit}

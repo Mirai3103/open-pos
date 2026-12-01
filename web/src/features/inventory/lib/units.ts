@@ -109,10 +109,15 @@ export function parseDecimal(input: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** A whole, non-negative VND amount; "." "," spaces and "₫" are separators. */
+/**
+ * A whole, non-negative VND amount: plain digits, or digits grouped in 3-digit blocks
+ * with ".", "," or spaces. A trailing "₫" is ignored. Anything else (e.g. "25,5") is rejected
+ * rather than silently read as a different price.
+ */
 export function parseAmount(input: string): number | null {
-  const s = input.replace(/[\s.,₫ ]/g, "");
-  if (!/^\d+$/.test(s)) return null;
+  const t = input.replace(/₫/g, "").trim();
+  if (!/^\d+$/.test(t) && !/^\d{1,3}([.,\s  ]\d{3})+$/.test(t)) return null;
+  const s = t.replace(/\D/g, "");
   const n = Number(s);
   return Number.isSafeInteger(n) ? n : null;
 }

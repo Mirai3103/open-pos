@@ -70,6 +70,12 @@ describe("parsing", () => {
     expect(parseAmount("")).toBeNull();
     expect(parseAmount("-5")).toBeNull();
     expect(parseAmount("1,5k")).toBeNull();
+    expect(parseAmount("25000")).toBe(25000);
+    expect(parseAmount("25,000")).toBe(25000);
+    expect(parseAmount("1 250 000")).toBe(1250000);
+    expect(parseAmount("25,5")).toBeNull();
+    expect(parseAmount("2.5.0")).toBeNull();
+    expect(parseAmount("abc")).toBeNull();
   });
 });
 

@@ -140,7 +140,7 @@ export function completenessWarning(f: Figures): string | null {
   if (f.unitsCostNone > 0) parts.push(`${f.unitsCostNone} phần chưa có công thức`);
   if (f.unitsCostPartial > 0) parts.push(`${f.unitsCostPartial} phần thiếu giá nguyên liệu`);
   if (parts.length === 0) return null;
-  return `Trong ${f.units} phần đã bán: ${parts.join(", ")}. Giá vốn và lãi gộp đang thấp hơn thực tế.`;
+  return `Trong ${f.units} phần đã bán: ${parts.join(", ")}. Giá vốn đang thấp hơn và lãi gộp đang cao hơn thực tế.`;
 }
 
 /** Spec §7.2: units sold while the switch was off have no record. */
