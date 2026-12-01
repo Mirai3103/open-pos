@@ -27,6 +27,7 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	gate := features.RequireEnabled(s.Runner.Queries(), FeatureKey)
 	admin := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapAdminister)}
+	batches := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapRecordBatches)}
 	costs := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapViewCosts)}
 
 	v1.GET("/inventory/units", s.handleListUnits, admin...)
@@ -42,4 +43,15 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.PUT("/inventory/recipes/:owner_kind/:owner_id", s.handleSetRecipe, admin...)
 	v1.GET("/inventory/costing/menu", s.handleMenuCosting, costs...)
 	v1.GET("/inventory/reports/gross-profit", s.handleGrossProfit, costs...)
+
+	v1.POST("/inventory/receipts", s.handleRecordReceipt, admin...)
+	v1.POST("/inventory/receipts/:receipt_id/void", s.handleVoidReceipt, admin...)
+	v1.GET("/inventory/receipts", s.handleListReceipts, admin...)
+	v1.POST("/inventory/batch-productions", s.handleRecordProduction, batches...)
+	v1.POST("/inventory/batch-productions/:production_id/void", s.handleVoidProduction, admin...)
+	v1.GET("/inventory/batch-productions", s.handleListProductions, admin...)
+	v1.GET("/inventory/batch-options", s.handleBatchOptions, batches...)
+	v1.POST("/inventory/ingredients/:ingredient_id/adjustments", s.handleRecordAdjustment, admin...)
+	v1.GET("/inventory/stock", s.handleStock, admin...)
+	v1.GET("/inventory/ingredients/:ingredient_id/stock-card", s.handleStockCard, admin...)
 }
