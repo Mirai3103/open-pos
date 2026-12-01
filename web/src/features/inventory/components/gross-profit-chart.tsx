@@ -17,7 +17,9 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs dark:border-border">
       <h3 className="text-sm font-bold text-slate-900 dark:text-foreground">Lãi gộp theo ngày</h3>
       <div className="relative h-48">
-        <div aria-hidden className="absolute inset-x-0 border-t border-slate-300 dark:border-border" style={{ top: `${zeroPct}%` }} />
+        {/* The zero line is the axis every bar reads against, so it keeps a
+            visible tone in dark mode instead of the near-background border. */}
+        <div aria-hidden className="absolute inset-x-0 border-t border-slate-300 dark:border-slate-600" style={{ top: `${zeroPct}%` }} />
         <div className={cn("relative flex h-full", days.length <= 62 && "gap-[2px]")}>
           {days.map((d, i) => {
             const bar = bars[i];
