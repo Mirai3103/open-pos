@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// Domain sentinels. errors.go's HTTP mapping is added in Task 6.
+// Domain sentinels, mapped to HTTP below.
 var (
 	ErrIngredientNotFound        = errors.New("ingredient not found")
 	ErrIngredientUnitNotFound    = errors.New("ingredient unit not found")
@@ -33,6 +33,17 @@ var (
 	ErrItemHasSizes              = errors.New("menu item has sizes; set a recipe per size")
 	ErrDuplicateIngredientName   = errors.New("an active ingredient already has this name")
 	ErrDuplicateUnitName         = errors.New("the ingredient already has a unit with this name")
+
+	ErrNoBatchRecipe              = errors.New("prepared ingredient has no batch recipe")
+	ErrInvalidBatches             = errors.New("batches must be positive and at most 100")
+	ErrDuplicateReceiptIngredient = errors.New("ingredient appears twice in one receipt")
+	ErrTooManyReceiptLines        = errors.New("too many receipt lines")
+	ErrInvalidAdjustment          = errors.New("invalid stock adjustment mode or reason")
+	ErrInvalidOccurredAt          = errors.New("occurred_at is outside the allowed window")
+	ErrAlreadyVoided              = errors.New("record is already voided")
+	ErrReceiptNotFound            = errors.New("receipt not found")
+	ErrProductionNotFound         = errors.New("production not found")
+	ErrInvalidNote                = errors.New("invalid note")
 
 	ErrRequestConflict = command.ErrRequestConflict
 	ErrForbidden       = command.ErrForbidden
@@ -68,6 +79,10 @@ var httpErrors = response.ErrorMapper{
 	{Target: ErrIngredientUnitNotFound, Spec: response.ErrorSpec{Status: http.StatusNotFound, Code: "INGREDIENT_UNIT_NOT_FOUND"}},
 	{Target: ErrRecipeOwnerNotFound, Spec: response.ErrorSpec{Status: http.StatusNotFound, Code: "RECIPE_OWNER_NOT_FOUND"}},
 	{Target: ErrIngredientRetired, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "INGREDIENT_RETIRED"}},
+	{Target: ErrReceiptNotFound, Spec: response.ErrorSpec{Status: http.StatusNotFound, Code: "RECEIPT_NOT_FOUND"}},
+	{Target: ErrProductionNotFound, Spec: response.ErrorSpec{Status: http.StatusNotFound, Code: "PRODUCTION_NOT_FOUND"}},
+	{Target: ErrNoBatchRecipe, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "NO_BATCH_RECIPE"}},
+	{Target: ErrAlreadyVoided, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "ALREADY_VOIDED"}},
 	{Target: ErrIngredientUnitInUse, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "INGREDIENT_UNIT_IN_USE"}},
 	{Target: ErrDuplicateIngredientName, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "DUPLICATE_INGREDIENT_NAME", Message: ErrDuplicateIngredientName.Error()}},
 	{Target: ErrDuplicateUnitName, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "DUPLICATE_UNIT_NAME", Message: ErrDuplicateUnitName.Error()}},
@@ -84,6 +99,12 @@ var httpErrors = response.ErrorMapper{
 	badRequest(ErrTooManyLines, "TOO_MANY_LINES"),
 	badRequest(ErrDuplicateRecipeIngredient, "DUPLICATE_RECIPE_INGREDIENT"),
 	badRequest(ErrItemHasSizes, "ITEM_HAS_SIZES"),
+	badRequest(ErrInvalidBatches, "INVALID_BATCHES"),
+	badRequest(ErrDuplicateReceiptIngredient, "DUPLICATE_RECEIPT_INGREDIENT"),
+	badRequest(ErrTooManyReceiptLines, "TOO_MANY_RECEIPT_LINES"),
+	badRequest(ErrInvalidAdjustment, "INVALID_ADJUSTMENT"),
+	badRequest(ErrInvalidOccurredAt, "INVALID_OCCURRED_AT"),
+	badRequest(ErrInvalidNote, "INVALID_NOTE"),
 	{Target: ErrRequestConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "REQUEST_CONFLICT"}},
 	{Target: ErrForbidden, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "FORBIDDEN"}},
 	{Target: ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},

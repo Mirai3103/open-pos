@@ -1052,6 +1052,56 @@ definitions:
       request_id:
         type: string
     type: object
+  inventory.AdjustmentResponse:
+    properties:
+      id:
+        type: string
+      ingredient_id:
+        type: string
+      ingredient_unit_id:
+        type: string
+      mode:
+        type: string
+      note:
+        type: string
+      quantity:
+        type: number
+      reason:
+        type: string
+      recorded_at:
+        type: string
+      stock_after:
+        type: number
+      stock_before:
+        type: number
+      stock_delta:
+        type: number
+      target_stock_quantity:
+        type: number
+      unit_code:
+        type: string
+    type: object
+  inventory.BatchOption:
+    properties:
+      ingredient_id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/inventory.ProductionLineResponse'
+        type: array
+      name:
+        type: string
+      stock:
+        type: number
+      stock_unit:
+        type: string
+      units:
+        items:
+          $ref: '#/definitions/inventory.IngredientUnitResponse'
+        type: array
+      yield_stock_quantity:
+        type: number
+    type: object
   inventory.CostEntryResponse:
     properties:
       amount_vnd:
@@ -1066,10 +1116,17 @@ definitions:
         type: string
       quantity:
         type: number
+      receipt_id:
+        description: ReceiptID is set when the entry came from a Stock Receipt line.
+        type: string
       recorded_at:
         type: string
       unit_code:
         type: string
+      voided:
+        description: 'Voided is true when that receipt was voided: the entry no longer
+          counts.'
+        type: boolean
     type: object
   inventory.CreateIngredientCommand:
     properties:
@@ -1285,6 +1342,105 @@ definitions:
       stock_unit:
         type: string
     type: object
+  inventory.ProductionLineResponse:
+    properties:
+      ingredient_id:
+        type: string
+      ingredient_name:
+        type: string
+      stock_quantity:
+        type: number
+      stock_unit:
+        type: string
+    type: object
+  inventory.ProductionResponse:
+    properties:
+      actor_name:
+        type: string
+      batches:
+        type: number
+      id:
+        type: string
+      ingredient_id:
+        type: string
+      ingredient_name:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/inventory.ProductionLineResponse'
+        type: array
+      recorded_at:
+        type: string
+      stock_unit:
+        type: string
+      void_reason:
+        type: string
+      voided:
+        type: boolean
+      voided_at:
+        type: string
+      yield_stock_quantity:
+        type: number
+    type: object
+  inventory.ReceiptLineInput:
+    properties:
+      amount_vnd:
+        type: integer
+      ingredient_id:
+        type: string
+      quantity:
+        type: number
+      unit:
+        $ref: '#/definitions/inventory.UnitRef'
+    type: object
+  inventory.ReceiptLineResponse:
+    properties:
+      amount_vnd:
+        type: integer
+      id:
+        type: string
+      ingredient_id:
+        type: string
+      ingredient_name:
+        type: string
+      ingredient_unit_id:
+        type: string
+      ingredient_unit_name:
+        type: string
+      quantity:
+        type: number
+      stock_quantity:
+        type: number
+      stock_unit:
+        type: string
+      unit_code:
+        type: string
+    type: object
+  inventory.ReceiptResponse:
+    properties:
+      actor_name:
+        type: string
+      id:
+        type: string
+      lines:
+        items:
+          $ref: '#/definitions/inventory.ReceiptLineResponse'
+        type: array
+      note:
+        type: string
+      occurred_at:
+        type: string
+      recorded_at:
+        type: string
+      total_vnd:
+        type: integer
+      void_reason:
+        type: string
+      voided:
+        type: boolean
+      voided_at:
+        type: string
+    type: object
   inventory.RecipeLineInput:
     properties:
       ingredient_id:
@@ -1326,6 +1482,21 @@ definitions:
       yield_quantity:
         type: number
     type: object
+  inventory.RecordAdjustmentCommand:
+    properties:
+      mode:
+        type: string
+      note:
+        type: string
+      quantity:
+        type: number
+      reason:
+        type: string
+      request_id:
+        type: string
+      unit:
+        $ref: '#/definitions/inventory.UnitRef'
+    type: object
   inventory.RecordCostCommand:
     properties:
       amount_vnd:
@@ -1336,6 +1507,28 @@ definitions:
         type: string
       unit:
         $ref: '#/definitions/inventory.UnitRef'
+    type: object
+  inventory.RecordProductionCommand:
+    properties:
+      batches:
+        type: number
+      ingredient_id:
+        type: string
+      request_id:
+        type: string
+    type: object
+  inventory.RecordReceiptCommand:
+    properties:
+      lines:
+        items:
+          $ref: '#/definitions/inventory.ReceiptLineInput'
+        type: array
+      note:
+        type: string
+      occurred_at:
+        type: string
+      request_id:
+        type: string
     type: object
   inventory.RenameIngredientCommand:
     properties:
@@ -1378,6 +1571,82 @@ definitions:
       request_id:
         type: string
     type: object
+  inventory.StockCardEntry:
+    properties:
+      actor_name:
+        type: string
+      at:
+        type: string
+      balance:
+        type: number
+      kind:
+        type: string
+      note:
+        type: string
+      quantity:
+        type: number
+      ref_id:
+        type: string
+      voided:
+        type: boolean
+    type: object
+  inventory.StockCardResponse:
+    properties:
+      closing:
+        type: number
+      entries:
+        items:
+          $ref: '#/definitions/inventory.StockCardEntry'
+        type: array
+      ingredient_id:
+        type: string
+      name:
+        type: string
+      opening:
+        type: number
+      stock_unit:
+        type: string
+      units:
+        items:
+          $ref: '#/definitions/inventory.IngredientUnitResponse'
+        type: array
+    type: object
+  inventory.StockResponse:
+    properties:
+      rows:
+        items:
+          $ref: '#/definitions/inventory.StockRow'
+        type: array
+      total_value_vnd:
+        type: number
+    type: object
+  inventory.StockRow:
+    properties:
+      feature_gap:
+        type: boolean
+      ingredient_id:
+        type: string
+      kind:
+        type: string
+      last_movement_at:
+        type: string
+      name:
+        type: string
+      negative:
+        type: boolean
+      quantity:
+        type: number
+      retired:
+        type: boolean
+      stock_unit:
+        type: string
+      units:
+        items:
+          $ref: '#/definitions/inventory.IngredientUnitResponse'
+        type: array
+      value_vnd:
+        type: number
+    type: object
   inventory.SystemUnit:
     properties:
       base_code:
@@ -1394,6 +1663,13 @@ definitions:
       ingredient_unit_id:
         type: string
       unit_code:
+        type: string
+    type: object
+  inventory.VoidCommand:
+    properties:
+      reason:
+        type: string
+      request_id:
         type: string
     type: object
   preparation.AcknowledgeAlertCommand:
@@ -5703,6 +5979,168 @@ paths:
       summary: Set a Store Feature
       tags:
       - features
+  /inventory/batch-options:
+    get:
+      description: Prepared Ingredients with a Batch Recipe. Carries no cost or amount.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/inventory.BatchOption'
+                  type: array
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: List Batch Production options
+      tags:
+      - inventory
+  /inventory/batch-productions:
+    get:
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/inventory.ProductionResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: List Batch Productions
+      tags:
+      - inventory
+    post:
+      consumes:
+      - application/json
+      description: Takes the Batch Recipe inputs out of stock and adds the prepared
+        Ingredient's yield. Allowed for a Barista.
+      parameters:
+      - description: Production
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/inventory.RecordProductionCommand'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.ProductionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Record a Batch Production
+      tags:
+      - inventory
+  /inventory/batch-productions/{production_id}/void:
+    post:
+      consumes:
+      - application/json
+      description: Voids the whole production once, with a required reason. Its yield
+        and inputs stop counting in stock.
+      parameters:
+      - description: Production ID
+        in: path
+        name: production_id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/inventory.VoidCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.ProductionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Void a Batch Production
+      tags:
+      - inventory
   /inventory/costing/menu:
     get:
       produces:
@@ -5813,6 +6251,53 @@ paths:
       security:
       - BearerAuth: []
       summary: Get an Ingredient
+      tags:
+      - inventory
+  /inventory/ingredients/{ingredient_id}/adjustments:
+    post:
+      consumes:
+      - application/json
+      description: A DELTA moves stock by a signed amount; a SET states the counted
+        quantity and becomes the new Stock Baseline.
+      parameters:
+      - description: Ingredient ID
+        in: path
+        name: ingredient_id
+        required: true
+        type: string
+      - description: Adjustment
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/inventory.RecordAdjustmentCommand'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.AdjustmentResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Record a Stock Adjustment
       tags:
       - inventory
   /inventory/ingredients/{ingredient_id}/batch-recipe:
@@ -5947,6 +6432,59 @@ paths:
       summary: Retire an Ingredient
       tags:
       - inventory
+  /inventory/ingredients/{ingredient_id}/stock-card:
+    get:
+      description: Opening, entries with running balance and closing stock of one
+        Ingredient in [from, to).
+      parameters:
+      - description: Ingredient ID
+        in: path
+        name: ingredient_id
+        required: true
+        type: string
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset for sales-day buckets
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.StockCardResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Stock card
+      tags:
+      - inventory
   /inventory/ingredients/{ingredient_id}/units:
     put:
       consumes:
@@ -5978,6 +6516,141 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace an Ingredient's units
+      tags:
+      - inventory
+  /inventory/receipts:
+    get:
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/inventory.ReceiptResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: List Stock Receipts
+      tags:
+      - inventory
+    post:
+      consumes:
+      - application/json
+      description: Adds stock for each line and appends the Ingredient's newest cost.
+      parameters:
+      - description: Receipt
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/inventory.RecordReceiptCommand'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.ReceiptResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Record a Stock Receipt
+      tags:
+      - inventory
+  /inventory/receipts/{receipt_id}/void:
+    post:
+      consumes:
+      - application/json
+      description: Voids the whole receipt once, with a required reason. Its lines
+        stop counting in stock.
+      parameters:
+      - description: Receipt ID
+        in: path
+        name: receipt_id
+        required: true
+        type: string
+      - description: Reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/inventory.VoidCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.ReceiptResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Void a Stock Receipt
       tags:
       - inventory
   /inventory/recipes/{owner_kind}/{owner_id}:
@@ -6085,6 +6758,31 @@ paths:
       security:
       - BearerAuth: []
       summary: Gross-profit report
+      tags:
+      - inventory
+  /inventory/stock:
+    get:
+      description: Every Ingredient's Current Stock; values are present only with
+        inventory.view_costs.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.StockResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Current Stock
       tags:
       - inventory
   /inventory/units:

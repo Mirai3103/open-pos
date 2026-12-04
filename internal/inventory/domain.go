@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -14,6 +15,8 @@ const FeatureKey = "inventory"
 const (
 	CapAdminister = "inventory.administer"
 	CapViewCosts  = "inventory.view_costs"
+
+	CapRecordBatches = "inventory.record_batches"
 )
 
 // Ingredient kinds.
@@ -46,6 +49,12 @@ const (
 	OpRecordCost         = "inventory.record_cost"
 	OpSetBatchRecipe     = "inventory.set_batch_recipe"
 	OpSetRecipe          = "inventory.set_recipe"
+
+	OpRecordReceipt    = "inventory.record_receipt"
+	OpVoidReceipt      = "inventory.void_receipt"
+	OpRecordProduction = "inventory.record_production"
+	OpVoidProduction   = "inventory.void_production"
+	OpRecordAdjustment = "inventory.record_adjustment"
 )
 
 // Audit events.
@@ -58,6 +67,27 @@ const (
 	EventBatchRecipeSet      = "INVENTORY_BATCH_RECIPE_SET"
 	EventRecipeSet           = "INVENTORY_RECIPE_SET"
 	EventAuthorizationDenied = "inventory.authorization_denied"
+
+	EventReceiptRecorded       = "INVENTORY_RECEIPT_RECORDED"
+	EventReceiptVoided         = "INVENTORY_RECEIPT_VOIDED"
+	EventBatchProduced         = "INVENTORY_BATCH_PRODUCED"
+	EventBatchProductionVoided = "INVENTORY_BATCH_PRODUCTION_VOIDED"
+	EventStockAdjusted         = "INVENTORY_STOCK_ADJUSTED"
+)
+
+// Stock adjustment modes.
+const (
+	ModeDelta = "DELTA"
+	ModeSet   = "SET"
+)
+
+// Stock adjustment reasons.
+const (
+	ReasonOpening    = "OPENING"
+	ReasonDamaged    = "DAMAGED"
+	ReasonExpired    = "EXPIRED"
+	ReasonCorrection = "CORRECTION"
+	ReasonOther      = "OTHER"
 )
 
 // Limits.
@@ -65,6 +95,10 @@ const (
 	MaxIngredientNameLength = 120
 	MaxUnitNameLength       = 40
 	MaxRecipeLines          = 50
+	MaxReceiptLines         = 50
+	MaxNoteLength           = 200
+	MaxBatches              = 100.0
+	MaxReceiptBackdate      = 7 * 24 * time.Hour
 
 	// Numeric bounds. They keep every value Inventory computes inside the
 	// NUMERIC(14,x) columns it is stored in, so recording a sale can not

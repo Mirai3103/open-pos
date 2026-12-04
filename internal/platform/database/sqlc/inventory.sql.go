@@ -212,7 +212,9 @@ func (q *Queries) InventoryGetSizeForRecipe(ctx context.Context, id uuid.UUID) (
 
 const inventoryIngredientUnitInUse = `-- name: InventoryIngredientUnitInUse :one
 SELECT (EXISTS (SELECT 1 FROM inventory_recipe_lines WHERE ingredient_unit_id = $1::uuid)
-     OR EXISTS (SELECT 1 FROM inventory_ingredient_costs WHERE ingredient_unit_id = $1::uuid))::boolean AS in_use
+     OR EXISTS (SELECT 1 FROM inventory_ingredient_costs WHERE ingredient_unit_id = $1::uuid)
+     OR EXISTS (SELECT 1 FROM inventory_stock_receipt_lines WHERE ingredient_unit_id = $1::uuid)
+     OR EXISTS (SELECT 1 FROM inventory_stock_adjustments WHERE ingredient_unit_id = $1::uuid))::boolean AS in_use
 `
 
 func (q *Queries) InventoryIngredientUnitInUse(ctx context.Context, id uuid.UUID) (bool, error) {
@@ -220,6 +222,66 @@ func (q *Queries) InventoryIngredientUnitInUse(ctx context.Context, id uuid.UUID
 	var in_use bool
 	err := row.Scan(&in_use)
 	return in_use, err
+}
+
+const inventoryInsertAdjustment = `-- name: InventoryInsertAdjustment :one
+INSERT INTO inventory_stock_adjustments (ingredient_id, mode, quantity, unit_code,
+                                         ingredient_unit_id, stock_delta, target_stock_quantity,
+                                         stock_before, reason, note, actor_staff_identity_id,
+                                         recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, ingredient_id, mode, quantity, unit_code, ingredient_unit_id, stock_delta, target_stock_quantity, stock_before, reason, note, actor_staff_identity_id, recorded_at
+`
+
+type InventoryInsertAdjustmentParams struct {
+	IngredientID         uuid.UUID       `json:"ingredient_id"`
+	Mode                 string          `json:"mode"`
+	Quantity             float64         `json:"quantity"`
+	UnitCode             sql.NullString  `json:"unit_code"`
+	IngredientUnitID     uuid.NullUUID   `json:"ingredient_unit_id"`
+	StockDelta           sql.NullFloat64 `json:"stock_delta"`
+	TargetStockQuantity  sql.NullFloat64 `json:"target_stock_quantity"`
+	StockBefore          sql.NullFloat64 `json:"stock_before"`
+	Reason               string          `json:"reason"`
+	Note                 sql.NullString  `json:"note"`
+	ActorStaffIdentityID uuid.UUID       `json:"actor_staff_identity_id"`
+	RecordedAt           time.Time       `json:"recorded_at"`
+}
+
+// recorded_at is explicit: for a SET it is the new baseline instant, and the
+// command reads Current Stock at that same instant.
+func (q *Queries) InventoryInsertAdjustment(ctx context.Context, arg InventoryInsertAdjustmentParams) (InventoryStockAdjustment, error) {
+	row := q.db.QueryRowContext(ctx, inventoryInsertAdjustment,
+		arg.IngredientID,
+		arg.Mode,
+		arg.Quantity,
+		arg.UnitCode,
+		arg.IngredientUnitID,
+		arg.StockDelta,
+		arg.TargetStockQuantity,
+		arg.StockBefore,
+		arg.Reason,
+		arg.Note,
+		arg.ActorStaffIdentityID,
+		arg.RecordedAt,
+	)
+	var i InventoryStockAdjustment
+	err := row.Scan(
+		&i.ID,
+		&i.IngredientID,
+		&i.Mode,
+		&i.Quantity,
+		&i.UnitCode,
+		&i.IngredientUnitID,
+		&i.StockDelta,
+		&i.TargetStockQuantity,
+		&i.StockBefore,
+		&i.Reason,
+		&i.Note,
+		&i.ActorStaffIdentityID,
+		&i.RecordedAt,
+	)
+	return i, err
 }
 
 const inventoryInsertConsumption = `-- name: InventoryInsertConsumption :one
@@ -293,9 +355,9 @@ func (q *Queries) InventoryInsertConsumptionLine(ctx context.Context, arg Invent
 const inventoryInsertIngredientCost = `-- name: InventoryInsertIngredientCost :one
 INSERT INTO inventory_ingredient_costs (ingredient_id, amount_vnd, quantity, unit_code,
                                         ingredient_unit_id, cost_per_stock_unit,
-                                        actor_staff_identity_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, ingredient_id, amount_vnd, quantity, unit_code, ingredient_unit_id, cost_per_stock_unit, actor_staff_identity_id, recorded_at
+                                        actor_staff_identity_id, receipt_line_id, recorded_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, ingredient_id, amount_vnd, quantity, unit_code, ingredient_unit_id, cost_per_stock_unit, actor_staff_identity_id, recorded_at, receipt_line_id
 `
 
 type InventoryInsertIngredientCostParams struct {
@@ -306,8 +368,13 @@ type InventoryInsertIngredientCostParams struct {
 	IngredientUnitID     uuid.NullUUID  `json:"ingredient_unit_id"`
 	CostPerStockUnit     float64        `json:"cost_per_stock_unit"`
 	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
+	ReceiptLineID        uuid.NullUUID  `json:"receipt_line_id"`
+	RecordedAt           time.Time      `json:"recorded_at"`
 }
 
+// receipt_line_id is NULL for a standalone price entry (INV-1) and set when the
+// row is written by a Stock Receipt line. recorded_at is explicit so a Receipt's
+// cost rows share its timestamp.
 func (q *Queries) InventoryInsertIngredientCost(ctx context.Context, arg InventoryInsertIngredientCostParams) (InventoryIngredientCost, error) {
 	row := q.db.QueryRowContext(ctx, inventoryInsertIngredientCost,
 		arg.IngredientID,
@@ -317,6 +384,8 @@ func (q *Queries) InventoryInsertIngredientCost(ctx context.Context, arg Invento
 		arg.IngredientUnitID,
 		arg.CostPerStockUnit,
 		arg.ActorStaffIdentityID,
+		arg.ReceiptLineID,
+		arg.RecordedAt,
 	)
 	var i InventoryIngredientCost
 	err := row.Scan(
@@ -329,6 +398,7 @@ func (q *Queries) InventoryInsertIngredientCost(ctx context.Context, arg Invento
 		&i.CostPerStockUnit,
 		&i.ActorStaffIdentityID,
 		&i.RecordedAt,
+		&i.ReceiptLineID,
 	)
 	return i, err
 }
@@ -353,6 +423,147 @@ func (q *Queries) InventoryInsertIngredientUnit(ctx context.Context, arg Invento
 		&i.IngredientID,
 		&i.Name,
 		&i.StockQuantity,
+	)
+	return i, err
+}
+
+const inventoryInsertProduction = `-- name: InventoryInsertProduction :one
+INSERT INTO inventory_batch_productions (ingredient_id, batches, yield_stock_quantity,
+                                         actor_staff_identity_id, recorded_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, ingredient_id, batches, yield_stock_quantity, actor_staff_identity_id, recorded_at, voided_at, voided_by_staff_identity_id, void_reason
+`
+
+type InventoryInsertProductionParams struct {
+	IngredientID         uuid.UUID `json:"ingredient_id"`
+	Batches              float64   `json:"batches"`
+	YieldStockQuantity   float64   `json:"yield_stock_quantity"`
+	ActorStaffIdentityID uuid.UUID `json:"actor_staff_identity_id"`
+	RecordedAt           time.Time `json:"recorded_at"`
+}
+
+func (q *Queries) InventoryInsertProduction(ctx context.Context, arg InventoryInsertProductionParams) (InventoryBatchProduction, error) {
+	row := q.db.QueryRowContext(ctx, inventoryInsertProduction,
+		arg.IngredientID,
+		arg.Batches,
+		arg.YieldStockQuantity,
+		arg.ActorStaffIdentityID,
+		arg.RecordedAt,
+	)
+	var i InventoryBatchProduction
+	err := row.Scan(
+		&i.ID,
+		&i.IngredientID,
+		&i.Batches,
+		&i.YieldStockQuantity,
+		&i.ActorStaffIdentityID,
+		&i.RecordedAt,
+		&i.VoidedAt,
+		&i.VoidedByStaffIdentityID,
+		&i.VoidReason,
+	)
+	return i, err
+}
+
+const inventoryInsertProductionLine = `-- name: InventoryInsertProductionLine :exec
+INSERT INTO inventory_batch_production_lines (production_id, ingredient_id, ingredient_name,
+                                              stock_quantity)
+VALUES ($1, $2, $3, $4)
+`
+
+type InventoryInsertProductionLineParams struct {
+	ProductionID   uuid.UUID `json:"production_id"`
+	IngredientID   uuid.UUID `json:"ingredient_id"`
+	IngredientName string    `json:"ingredient_name"`
+	StockQuantity  float64   `json:"stock_quantity"`
+}
+
+func (q *Queries) InventoryInsertProductionLine(ctx context.Context, arg InventoryInsertProductionLineParams) error {
+	_, err := q.db.ExecContext(ctx, inventoryInsertProductionLine,
+		arg.ProductionID,
+		arg.IngredientID,
+		arg.IngredientName,
+		arg.StockQuantity,
+	)
+	return err
+}
+
+const inventoryInsertReceipt = `-- name: InventoryInsertReceipt :one
+
+INSERT INTO inventory_stock_receipts (note, occurred_at, actor_staff_identity_id, recorded_at)
+VALUES ($1, $2, $3, $4)
+RETURNING id, note, occurred_at, actor_staff_identity_id, recorded_at, voided_at, voided_by_staff_identity_id, void_reason
+`
+
+type InventoryInsertReceiptParams struct {
+	Note                 sql.NullString `json:"note"`
+	OccurredAt           time.Time      `json:"occurred_at"`
+	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
+	RecordedAt           time.Time      `json:"recorded_at"`
+}
+
+// Stock ledger (INV-2). Quantities are Stock Units.
+func (q *Queries) InventoryInsertReceipt(ctx context.Context, arg InventoryInsertReceiptParams) (InventoryStockReceipt, error) {
+	row := q.db.QueryRowContext(ctx, inventoryInsertReceipt,
+		arg.Note,
+		arg.OccurredAt,
+		arg.ActorStaffIdentityID,
+		arg.RecordedAt,
+	)
+	var i InventoryStockReceipt
+	err := row.Scan(
+		&i.ID,
+		&i.Note,
+		&i.OccurredAt,
+		&i.ActorStaffIdentityID,
+		&i.RecordedAt,
+		&i.VoidedAt,
+		&i.VoidedByStaffIdentityID,
+		&i.VoidReason,
+	)
+	return i, err
+}
+
+const inventoryInsertReceiptLine = `-- name: InventoryInsertReceiptLine :one
+INSERT INTO inventory_stock_receipt_lines (receipt_id, ingredient_id, quantity, unit_code,
+                                           ingredient_unit_id, stock_quantity, amount_vnd, position)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, receipt_id, ingredient_id, quantity, unit_code, ingredient_unit_id, stock_quantity, amount_vnd, position
+`
+
+type InventoryInsertReceiptLineParams struct {
+	ReceiptID        uuid.UUID      `json:"receipt_id"`
+	IngredientID     uuid.UUID      `json:"ingredient_id"`
+	Quantity         float64        `json:"quantity"`
+	UnitCode         sql.NullString `json:"unit_code"`
+	IngredientUnitID uuid.NullUUID  `json:"ingredient_unit_id"`
+	StockQuantity    float64        `json:"stock_quantity"`
+	AmountVnd        int64          `json:"amount_vnd"`
+	Position         int32          `json:"position"`
+}
+
+func (q *Queries) InventoryInsertReceiptLine(ctx context.Context, arg InventoryInsertReceiptLineParams) (InventoryStockReceiptLine, error) {
+	row := q.db.QueryRowContext(ctx, inventoryInsertReceiptLine,
+		arg.ReceiptID,
+		arg.IngredientID,
+		arg.Quantity,
+		arg.UnitCode,
+		arg.IngredientUnitID,
+		arg.StockQuantity,
+		arg.AmountVnd,
+		arg.Position,
+	)
+	var i InventoryStockReceiptLine
+	err := row.Scan(
+		&i.ID,
+		&i.ReceiptID,
+		&i.IngredientID,
+		&i.Quantity,
+		&i.UnitCode,
+		&i.IngredientUnitID,
+		&i.StockQuantity,
+		&i.AmountVnd,
+		&i.Position,
 	)
 	return i, err
 }
@@ -412,6 +623,60 @@ func (q *Queries) InventoryInsertRecipeLine(ctx context.Context, arg InventoryIn
 		arg.Position,
 	)
 	return err
+}
+
+const inventoryLastMovementAt = `-- name: InventoryLastMovementAt :many
+WITH moves AS (
+  SELECT l.ingredient_id, r.occurred_at AS at
+    FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+   WHERE r.voided_at IS NULL
+  UNION ALL
+  SELECT p.ingredient_id, p.recorded_at FROM inventory_batch_productions p WHERE p.voided_at IS NULL
+  UNION ALL
+  SELECT pl.ingredient_id, p.recorded_at
+    FROM inventory_batch_production_lines pl JOIN inventory_batch_productions p ON p.id = pl.production_id
+   WHERE p.voided_at IS NULL
+  UNION ALL
+  SELECT a.ingredient_id, a.recorded_at FROM inventory_stock_adjustments a
+  UNION ALL
+  SELECT cl.ingredient_id, c.recorded_at
+    FROM inventory_consumption_lines cl JOIN inventory_consumptions c ON c.id = cl.consumption_id
+   WHERE c.status = 'ACTIVE'
+)
+SELECT m.ingredient_id, max(m.at)::timestamptz AS at
+FROM moves m
+WHERE m.ingredient_id = ANY($1::uuid[])
+GROUP BY m.ingredient_id
+`
+
+type InventoryLastMovementAtRow struct {
+	IngredientID uuid.UUID `json:"ingredient_id"`
+	At           time.Time `json:"at"`
+}
+
+// Latest ledger movement per Ingredient, over the same sources as
+// InventoryStockAsOf plus SET adjustments. Ingredients with none are omitted.
+func (q *Queries) InventoryLastMovementAt(ctx context.Context, ingredientIds []uuid.UUID) ([]InventoryLastMovementAtRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryLastMovementAt, pq.Array(ingredientIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryLastMovementAtRow{}
+	for rows.Next() {
+		var i InventoryLastMovementAtRow
+		if err := rows.Scan(&i.IngredientID, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const inventoryListBookLines = `-- name: InventoryListBookLines :many
@@ -475,9 +740,12 @@ func (q *Queries) InventoryListBookLines(ctx context.Context) ([]InventoryListBo
 }
 
 const inventoryListCurrentCosts = `-- name: InventoryListCurrentCosts :many
-SELECT DISTINCT ON (ingredient_id) ingredient_id, cost_per_stock_unit
-FROM inventory_ingredient_costs
-ORDER BY ingredient_id, recorded_at DESC, id DESC
+SELECT DISTINCT ON (c.ingredient_id) c.ingredient_id, c.cost_per_stock_unit
+FROM inventory_ingredient_costs c
+LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
+LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+WHERE r.voided_at IS NULL
+ORDER BY c.ingredient_id, c.recorded_at DESC, c.id DESC
 `
 
 type InventoryListCurrentCostsRow struct {
@@ -485,6 +753,7 @@ type InventoryListCurrentCostsRow struct {
 	CostPerStockUnit float64   `json:"cost_per_stock_unit"`
 }
 
+// Latest cost per Ingredient, ignoring rows whose Receipt is voided.
 func (q *Queries) InventoryListCurrentCosts(ctx context.Context) ([]InventoryListCurrentCostsRow, error) {
 	rows, err := q.db.QueryContext(ctx, inventoryListCurrentCosts)
 	if err != nil {
@@ -495,6 +764,80 @@ func (q *Queries) InventoryListCurrentCosts(ctx context.Context) ([]InventoryLis
 	for rows.Next() {
 		var i InventoryListCurrentCostsRow
 		if err := rows.Scan(&i.IngredientID, &i.CostPerStockUnit); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inventoryListDailyConsumption = `-- name: InventoryListDailyConsumption :many
+WITH sales AS (
+  SELECT ((c.recorded_at AT TIME ZONE 'UTC') + make_interval(mins => $1::int))::date AS day,
+         ((SELECT count(*) FROM unnest($2::timestamptz[]) AS b(at) WHERE b.at < c.recorded_at)
+          + CASE WHEN $3::timestamptz IS NOT NULL
+                  AND c.recorded_at >= $3::timestamptz THEN 1 ELSE 0 END)::int AS segment,
+         cl.quantity AS quantity
+    FROM inventory_consumption_lines cl
+    JOIN inventory_consumptions c ON c.id = cl.consumption_id
+   WHERE cl.ingredient_id = $4
+     AND c.status = 'ACTIVE'
+     AND c.recorded_at >= $5::timestamptz
+     AND c.recorded_at < $6::timestamptz
+)
+SELECT day, segment, coalesce(sum(quantity), 0)::numeric AS quantity
+FROM sales
+GROUP BY day, segment
+ORDER BY day, segment
+`
+
+type InventoryListDailyConsumptionParams struct {
+	TzOffsetMinutes int32        `json:"tz_offset_minutes"`
+	SetBoundaries   []time.Time  `json:"set_boundaries"`
+	FirstBoundary   sql.NullTime `json:"first_boundary"`
+	IngredientID    uuid.UUID    `json:"ingredient_id"`
+	FromAt          time.Time    `json:"from_at"`
+	ToAt            time.Time    `json:"to_at"`
+}
+
+type InventoryListDailyConsumptionRow struct {
+	Day      time.Time `json:"day"`
+	Segment  int32     `json:"segment"`
+	Quantity float64   `json:"quantity"`
+}
+
+// ACTIVE sales consumption of one Ingredient per local day and per segment of
+// the period. The local day is the UTC date of (recorded_at + tz_offset_minutes),
+// so +420 gives Vietnam time. Consumption is taken within [from_at, to_at).
+// The segments are cut at the Stock Baselines inside the period (spec §3.1):
+// segment = the number of cuts a sale is past. A sale at exactly a SET instant
+// is before it (entries count only when at > SET.at), so a SET cut is passed
+// when b < at; a sale at exactly the first-entry baseline is after it
+// (at >= first.at), so that cut is passed when at >= first_boundary.
+// Callers pass the first-entry cut ordered before a SET cut at the same instant.
+func (q *Queries) InventoryListDailyConsumption(ctx context.Context, arg InventoryListDailyConsumptionParams) ([]InventoryListDailyConsumptionRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListDailyConsumption,
+		arg.TzOffsetMinutes,
+		pq.Array(arg.SetBoundaries),
+		arg.FirstBoundary,
+		arg.IngredientID,
+		arg.FromAt,
+		arg.ToAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryListDailyConsumptionRow{}
+	for rows.Next() {
+		var i InventoryListDailyConsumptionRow
+		if err := rows.Scan(&i.Day, &i.Segment, &i.Quantity); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -576,19 +919,40 @@ func (q *Queries) InventoryListGrossProfitUnits(ctx context.Context, arg Invento
 }
 
 const inventoryListIngredientCosts = `-- name: InventoryListIngredientCosts :many
-SELECT id, ingredient_id, amount_vnd, quantity, unit_code, ingredient_unit_id, cost_per_stock_unit, actor_staff_identity_id, recorded_at FROM inventory_ingredient_costs WHERE ingredient_id = $1
-ORDER BY recorded_at DESC, id DESC
+SELECT c.id, c.ingredient_id, c.amount_vnd, c.quantity, c.unit_code, c.ingredient_unit_id, c.cost_per_stock_unit, c.actor_staff_identity_id, c.recorded_at, c.receipt_line_id, l.receipt_id, (r.voided_at IS NOT NULL)::boolean AS voided
+FROM inventory_ingredient_costs c
+LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
+LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+WHERE c.ingredient_id = $1
+ORDER BY c.recorded_at DESC, c.id DESC
 `
 
-func (q *Queries) InventoryListIngredientCosts(ctx context.Context, ingredientID uuid.UUID) ([]InventoryIngredientCost, error) {
+type InventoryListIngredientCostsRow struct {
+	ID                   uuid.UUID      `json:"id"`
+	IngredientID         uuid.UUID      `json:"ingredient_id"`
+	AmountVnd            int64          `json:"amount_vnd"`
+	Quantity             float64        `json:"quantity"`
+	UnitCode             sql.NullString `json:"unit_code"`
+	IngredientUnitID     uuid.NullUUID  `json:"ingredient_unit_id"`
+	CostPerStockUnit     float64        `json:"cost_per_stock_unit"`
+	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
+	RecordedAt           time.Time      `json:"recorded_at"`
+	ReceiptLineID        uuid.NullUUID  `json:"receipt_line_id"`
+	ReceiptID            uuid.NullUUID  `json:"receipt_id"`
+	Voided               bool           `json:"voided"`
+}
+
+// Cost history. receipt_id is NULL for a standalone entry; voided is true when
+// the row came from a voided Receipt (shown struck through, not used for costing).
+func (q *Queries) InventoryListIngredientCosts(ctx context.Context, ingredientID uuid.UUID) ([]InventoryListIngredientCostsRow, error) {
 	rows, err := q.db.QueryContext(ctx, inventoryListIngredientCosts, ingredientID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []InventoryIngredientCost{}
+	items := []InventoryListIngredientCostsRow{}
 	for rows.Next() {
-		var i InventoryIngredientCost
+		var i InventoryListIngredientCostsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.IngredientID,
@@ -599,6 +963,9 @@ func (q *Queries) InventoryListIngredientCosts(ctx context.Context, ingredientID
 			&i.CostPerStockUnit,
 			&i.ActorStaffIdentityID,
 			&i.RecordedAt,
+			&i.ReceiptLineID,
+			&i.ReceiptID,
+			&i.Voided,
 		); err != nil {
 			return nil, err
 		}
@@ -783,6 +1150,209 @@ func (q *Queries) InventoryListOptionsForCosting(ctx context.Context) ([]Invento
 	return items, nil
 }
 
+const inventoryListProductionLines = `-- name: InventoryListProductionLines :many
+SELECT id, production_id, ingredient_id, ingredient_name, stock_quantity FROM inventory_batch_production_lines
+WHERE production_id = ANY($1::uuid[])
+ORDER BY production_id, ingredient_name, id
+`
+
+func (q *Queries) InventoryListProductionLines(ctx context.Context, productionIds []uuid.UUID) ([]InventoryBatchProductionLine, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListProductionLines, pq.Array(productionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryBatchProductionLine{}
+	for rows.Next() {
+		var i InventoryBatchProductionLine
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProductionID,
+			&i.IngredientID,
+			&i.IngredientName,
+			&i.StockQuantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inventoryListProductions = `-- name: InventoryListProductions :many
+SELECT p.id, p.ingredient_id, p.batches, p.yield_stock_quantity, p.actor_staff_identity_id, p.recorded_at, p.voided_at, p.voided_by_staff_identity_id, p.void_reason, i.name AS ingredient_name, s.display_name AS actor_name
+FROM inventory_batch_productions p
+JOIN inventory_ingredients i ON i.id = p.ingredient_id
+JOIN staff_identities s ON s.id = p.actor_staff_identity_id
+WHERE p.recorded_at >= $1::timestamptz
+  AND p.recorded_at < $2::timestamptz
+ORDER BY p.recorded_at DESC, p.id DESC
+`
+
+type InventoryListProductionsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type InventoryListProductionsRow struct {
+	ID                      uuid.UUID      `json:"id"`
+	IngredientID            uuid.UUID      `json:"ingredient_id"`
+	Batches                 float64        `json:"batches"`
+	YieldStockQuantity      float64        `json:"yield_stock_quantity"`
+	ActorStaffIdentityID    uuid.UUID      `json:"actor_staff_identity_id"`
+	RecordedAt              time.Time      `json:"recorded_at"`
+	VoidedAt                sql.NullTime   `json:"voided_at"`
+	VoidedByStaffIdentityID uuid.NullUUID  `json:"voided_by_staff_identity_id"`
+	VoidReason              sql.NullString `json:"void_reason"`
+	IngredientName          string         `json:"ingredient_name"`
+	ActorName               string         `json:"actor_name"`
+}
+
+func (q *Queries) InventoryListProductions(ctx context.Context, arg InventoryListProductionsParams) ([]InventoryListProductionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListProductions, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryListProductionsRow{}
+	for rows.Next() {
+		var i InventoryListProductionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IngredientID,
+			&i.Batches,
+			&i.YieldStockQuantity,
+			&i.ActorStaffIdentityID,
+			&i.RecordedAt,
+			&i.VoidedAt,
+			&i.VoidedByStaffIdentityID,
+			&i.VoidReason,
+			&i.IngredientName,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inventoryListReceiptLines = `-- name: InventoryListReceiptLines :many
+SELECT l.id, l.receipt_id, l.ingredient_id, l.quantity, l.unit_code, l.ingredient_unit_id, l.stock_quantity, l.amount_vnd, l.position, i.name AS ingredient_name, i.stock_unit_code, iu.name AS ingredient_unit_name
+FROM inventory_stock_receipt_lines l
+JOIN inventory_ingredients i ON i.id = l.ingredient_id
+LEFT JOIN inventory_ingredient_units iu ON iu.id = l.ingredient_unit_id
+WHERE l.receipt_id = ANY($1::uuid[])
+ORDER BY l.receipt_id, l.position
+`
+
+type InventoryListReceiptLinesRow struct {
+	ID                 uuid.UUID      `json:"id"`
+	ReceiptID          uuid.UUID      `json:"receipt_id"`
+	IngredientID       uuid.UUID      `json:"ingredient_id"`
+	Quantity           float64        `json:"quantity"`
+	UnitCode           sql.NullString `json:"unit_code"`
+	IngredientUnitID   uuid.NullUUID  `json:"ingredient_unit_id"`
+	StockQuantity      float64        `json:"stock_quantity"`
+	AmountVnd          int64          `json:"amount_vnd"`
+	Position           int32          `json:"position"`
+	IngredientName     string         `json:"ingredient_name"`
+	StockUnitCode      string         `json:"stock_unit_code"`
+	IngredientUnitName sql.NullString `json:"ingredient_unit_name"`
+}
+
+func (q *Queries) InventoryListReceiptLines(ctx context.Context, receiptIds []uuid.UUID) ([]InventoryListReceiptLinesRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListReceiptLines, pq.Array(receiptIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryListReceiptLinesRow{}
+	for rows.Next() {
+		var i InventoryListReceiptLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReceiptID,
+			&i.IngredientID,
+			&i.Quantity,
+			&i.UnitCode,
+			&i.IngredientUnitID,
+			&i.StockQuantity,
+			&i.AmountVnd,
+			&i.Position,
+			&i.IngredientName,
+			&i.StockUnitCode,
+			&i.IngredientUnitName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inventoryListReceipts = `-- name: InventoryListReceipts :many
+SELECT id, note, occurred_at, actor_staff_identity_id, recorded_at, voided_at, voided_by_staff_identity_id, void_reason FROM inventory_stock_receipts
+WHERE occurred_at >= $1::timestamptz
+  AND occurred_at < $2::timestamptz
+ORDER BY occurred_at DESC, id DESC
+`
+
+type InventoryListReceiptsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+func (q *Queries) InventoryListReceipts(ctx context.Context, arg InventoryListReceiptsParams) ([]InventoryStockReceipt, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListReceipts, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryStockReceipt{}
+	for rows.Next() {
+		var i InventoryStockReceipt
+		if err := rows.Scan(
+			&i.ID,
+			&i.Note,
+			&i.OccurredAt,
+			&i.ActorStaffIdentityID,
+			&i.RecordedAt,
+			&i.VoidedAt,
+			&i.VoidedByStaffIdentityID,
+			&i.VoidReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inventoryListRecipeLines = `-- name: InventoryListRecipeLines :many
 SELECT l.ingredient_id, l.quantity, l.unit_code, l.ingredient_unit_id, l.position,
        i.name AS ingredient_name, i.kind AS ingredient_kind, i.stock_unit_code,
@@ -839,6 +1409,144 @@ func (q *Queries) InventoryListRecipeLines(ctx context.Context, recipeID uuid.UU
 	return items, nil
 }
 
+const inventoryListStaffNames = `-- name: InventoryListStaffNames :many
+SELECT id, display_name FROM staff_identities WHERE id = ANY($1::uuid[])
+`
+
+type InventoryListStaffNamesRow struct {
+	ID          uuid.UUID `json:"id"`
+	DisplayName string    `json:"display_name"`
+}
+
+func (q *Queries) InventoryListStaffNames(ctx context.Context, ids []uuid.UUID) ([]InventoryListStaffNamesRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListStaffNames, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryListStaffNamesRow{}
+	for rows.Next() {
+		var i InventoryListStaffNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inventoryListStockEntries = `-- name: InventoryListStockEntries :many
+SELECT e.at, e.kind, e.ref_id, e.quantity, e.voided, e.detail, s.display_name AS actor_name
+FROM (
+  SELECT r.occurred_at AS at, 'RECEIPT'::text AS kind, r.id AS ref_id,
+         l.stock_quantity AS quantity, (r.voided_at IS NOT NULL)::boolean AS voided,
+         coalesce(r.void_reason, r.note, '')::text AS detail,
+         r.actor_staff_identity_id AS actor_id
+    FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+   WHERE l.ingredient_id = $1
+  UNION ALL
+  SELECT p.recorded_at, 'PRODUCTION_OUT'::text, p.id,
+         -pl.stock_quantity, (p.voided_at IS NOT NULL)::boolean,
+         coalesce(p.void_reason, pi.name, '')::text,
+         p.actor_staff_identity_id
+    FROM inventory_batch_production_lines pl
+    JOIN inventory_batch_productions p ON p.id = pl.production_id
+    JOIN inventory_ingredients pi ON pi.id = p.ingredient_id
+   WHERE pl.ingredient_id = $1
+  UNION ALL
+  SELECT p.recorded_at, 'PRODUCTION_IN'::text, p.id,
+         p.yield_stock_quantity, (p.voided_at IS NOT NULL)::boolean,
+         coalesce(p.void_reason, p.batches::text, '')::text,
+         p.actor_staff_identity_id
+    FROM inventory_batch_productions p
+   WHERE p.ingredient_id = $1
+  UNION ALL
+  SELECT a.recorded_at, 'ADJUSTMENT_DELTA'::text, a.id,
+         a.stock_delta, false,
+         (a.reason || coalesce(': ' || btrim(a.note), ''))::text,
+         a.actor_staff_identity_id
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'DELTA' AND a.ingredient_id = $1
+  UNION ALL
+  SELECT a.recorded_at, 'ADJUSTMENT_SET'::text, a.id,
+         a.target_stock_quantity, false,
+         (a.reason || coalesce(': ' || btrim(a.note), ''))::text,
+         a.actor_staff_identity_id
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'SET' AND a.ingredient_id = $1
+) e
+JOIN staff_identities s ON s.id = e.actor_id
+WHERE e.at >= $2::timestamptz AND e.at < $3::timestamptz
+ORDER BY e.at, (e.kind = 'ADJUSTMENT_SET'), e.kind, e.ref_id
+`
+
+type InventoryListStockEntriesParams struct {
+	IngredientID uuid.UUID `json:"ingredient_id"`
+	FromAt       time.Time `json:"from_at"`
+	ToAt         time.Time `json:"to_at"`
+}
+
+type InventoryListStockEntriesRow struct {
+	At        time.Time `json:"at"`
+	Kind      string    `json:"kind"`
+	RefID     uuid.UUID `json:"ref_id"`
+	Quantity  float64   `json:"quantity"`
+	Voided    bool      `json:"voided"`
+	Detail    string    `json:"detail"`
+	ActorName string    `json:"actor_name"`
+}
+
+// Stock card entries for one Ingredient with at in [from_at, to_at), oldest first.
+// quantity is signed: + adds stock, - removes it (PRODUCTION_OUT, a negative
+// ADJUSTMENT_DELTA); for ADJUSTMENT_SET it is the target quantity, not a change.
+// Voided Receipts and Productions are included with voided = true; callers
+// list them struck through and do not count them.
+// detail is display text, never NULL: the void reason when voided, else
+//
+//	RECEIPT: the receipt note; PRODUCTION_OUT: the produced Ingredient's name;
+//	PRODUCTION_IN: the batch count; ADJUSTMENT_*: "REASON" or "REASON: note".
+//
+// actor_name is the recording staff member's display name.
+// Sales are not entries here; see InventoryListDailyConsumption.
+// At one instant a SET sorts after the other kinds: they are absorbed by it
+// (entries count only when at > SET.at, spec §3.1).
+func (q *Queries) InventoryListStockEntries(ctx context.Context, arg InventoryListStockEntriesParams) ([]InventoryListStockEntriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryListStockEntries, arg.IngredientID, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryListStockEntriesRow{}
+	for rows.Next() {
+		var i InventoryListStockEntriesRow
+		if err := rows.Scan(
+			&i.At,
+			&i.Kind,
+			&i.RefID,
+			&i.Quantity,
+			&i.Voided,
+			&i.Detail,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inventoryListUnitComps = `-- name: InventoryListUnitComps :many
 SELECT preparation_unit_id, amount_vnd FROM charge_adjustments
 WHERE kind = 'COMP' AND preparation_unit_id = ANY($1::uuid[])
@@ -873,9 +1581,12 @@ func (q *Queries) InventoryListUnitComps(ctx context.Context, preparationUnitIds
 }
 
 const inventoryLockIngredient = `-- name: InventoryLockIngredient :one
-SELECT id, name, kind, stock_unit_code, retired_at, created_at FROM inventory_ingredients WHERE id = $1 FOR UPDATE
+SELECT id, name, kind, stock_unit_code, retired_at, created_at FROM inventory_ingredients WHERE id = $1 FOR NO KEY UPDATE
 `
 
+// FOR NO KEY UPDATE, not FOR UPDATE: a sale inserts consumption lines that
+// reference the Ingredient (FK check = FOR KEY SHARE), which FOR UPDATE would
+// block (and could deadlock). Inventory commands still serialize with each other.
 func (q *Queries) InventoryLockIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error) {
 	row := q.db.QueryRowContext(ctx, inventoryLockIngredient, id)
 	var i InventoryIngredient
@@ -886,6 +1597,47 @@ func (q *Queries) InventoryLockIngredient(ctx context.Context, id uuid.UUID) (In
 		&i.StockUnitCode,
 		&i.RetiredAt,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const inventoryLockProduction = `-- name: InventoryLockProduction :one
+SELECT id, ingredient_id, batches, yield_stock_quantity, actor_staff_identity_id, recorded_at, voided_at, voided_by_staff_identity_id, void_reason FROM inventory_batch_productions WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) InventoryLockProduction(ctx context.Context, id uuid.UUID) (InventoryBatchProduction, error) {
+	row := q.db.QueryRowContext(ctx, inventoryLockProduction, id)
+	var i InventoryBatchProduction
+	err := row.Scan(
+		&i.ID,
+		&i.IngredientID,
+		&i.Batches,
+		&i.YieldStockQuantity,
+		&i.ActorStaffIdentityID,
+		&i.RecordedAt,
+		&i.VoidedAt,
+		&i.VoidedByStaffIdentityID,
+		&i.VoidReason,
+	)
+	return i, err
+}
+
+const inventoryLockReceipt = `-- name: InventoryLockReceipt :one
+SELECT id, note, occurred_at, actor_staff_identity_id, recorded_at, voided_at, voided_by_staff_identity_id, void_reason FROM inventory_stock_receipts WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) InventoryLockReceipt(ctx context.Context, id uuid.UUID) (InventoryStockReceipt, error) {
+	row := q.db.QueryRowContext(ctx, inventoryLockReceipt, id)
+	var i InventoryStockReceipt
+	err := row.Scan(
+		&i.ID,
+		&i.Note,
+		&i.OccurredAt,
+		&i.ActorStaffIdentityID,
+		&i.RecordedAt,
+		&i.VoidedAt,
+		&i.VoidedByStaffIdentityID,
+		&i.VoidReason,
 	)
 	return i, err
 }
@@ -929,6 +1681,117 @@ func (q *Queries) InventoryRetireIngredient(ctx context.Context, id uuid.UUID) (
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const inventoryStockAsOf = `-- name: InventoryStockAsOf :many
+WITH ids AS (SELECT unnest($2::uuid[]) AS ingredient_id),
+moves AS (
+  SELECT l.ingredient_id, r.occurred_at AS at, l.stock_quantity AS qty, true AS manual
+    FROM inventory_stock_receipt_lines l JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+   WHERE r.voided_at IS NULL
+     AND l.ingredient_id = ANY($2::uuid[])
+     AND r.occurred_at < $1::timestamptz
+  UNION ALL
+  SELECT p.ingredient_id, p.recorded_at, p.yield_stock_quantity, true
+    FROM inventory_batch_productions p
+   WHERE p.voided_at IS NULL
+     AND p.ingredient_id = ANY($2::uuid[])
+     AND p.recorded_at < $1::timestamptz
+  UNION ALL
+  SELECT pl.ingredient_id, p.recorded_at, -pl.stock_quantity, true
+    FROM inventory_batch_production_lines pl JOIN inventory_batch_productions p ON p.id = pl.production_id
+   WHERE p.voided_at IS NULL
+     AND pl.ingredient_id = ANY($2::uuid[])
+     AND p.recorded_at < $1::timestamptz
+  UNION ALL
+  SELECT a.ingredient_id, a.recorded_at, a.stock_delta, true
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'DELTA'
+     AND a.ingredient_id = ANY($2::uuid[])
+     AND a.recorded_at < $1::timestamptz
+  UNION ALL
+  SELECT cl.ingredient_id, c.recorded_at, -cl.quantity, false
+    FROM inventory_consumption_lines cl JOIN inventory_consumptions c ON c.id = cl.consumption_id
+   WHERE c.status = 'ACTIVE'
+     AND cl.ingredient_id = ANY($2::uuid[])
+     AND c.recorded_at < $1::timestamptz
+),
+sets AS (
+  SELECT DISTINCT ON (a.ingredient_id) a.ingredient_id, a.recorded_at AS at, a.target_stock_quantity
+    FROM inventory_stock_adjustments a
+   WHERE a.mode = 'SET' AND a.recorded_at < $1::timestamptz
+   ORDER BY a.ingredient_id, a.recorded_at DESC, a.id DESC
+),
+firsts AS (
+  SELECT ingredient_id, min(at)::timestamptz AS at FROM moves
+   WHERE manual AND at < $1::timestamptz GROUP BY ingredient_id
+),
+bases AS (
+  SELECT ids.ingredient_id, coalesce(s.at, f.at)::timestamptz AS at
+    FROM ids
+    LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
+    LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
+)
+SELECT ids.ingredient_id::uuid AS ingredient_id,
+       b.at AS base_at,  -- NULL: no stock
+       (s.at IS NOT NULL)::boolean AS base_is_set,
+       s.target_stock_quantity AS base_quantity,
+       coalesce(sum(m.qty) FILTER (WHERE
+           m.at < $1::timestamptz AND
+           ((s.at IS NOT NULL AND m.at > s.at) OR (s.at IS NULL AND f.at IS NOT NULL AND m.at >= f.at))), 0)::numeric AS moved
+FROM ids
+LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
+LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
+LEFT JOIN bases b ON b.ingredient_id = ids.ingredient_id
+LEFT JOIN moves m ON m.ingredient_id = ids.ingredient_id
+GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at
+`
+
+type InventoryStockAsOfParams struct {
+	Until         time.Time   `json:"until"`
+	IngredientIds []uuid.UUID `json:"ingredient_ids"`
+}
+
+type InventoryStockAsOfRow struct {
+	IngredientID uuid.UUID       `json:"ingredient_id"`
+	BaseAt       sql.NullTime    `json:"base_at"`
+	BaseIsSet    bool            `json:"base_is_set"`
+	BaseQuantity sql.NullFloat64 `json:"base_quantity"`
+	Moved        float64         `json:"moved"`
+}
+
+// Current Stock at `until` for each Ingredient: base (latest SET before `until`,
+// else the earliest manual entry before it) plus the signed moves after it.
+// base_at is NULL when the Ingredient has no stock history before `until`.
+// Sales (manual = false) never start a baseline; they only count once one exists.
+// The baseline instant. Its own CTE so sqlc types base_at as nullable.
+func (q *Queries) InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOfParams) ([]InventoryStockAsOfRow, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryStockAsOf, arg.Until, pq.Array(arg.IngredientIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InventoryStockAsOfRow{}
+	for rows.Next() {
+		var i InventoryStockAsOfRow
+		if err := rows.Scan(
+			&i.IngredientID,
+			&i.BaseAt,
+			&i.BaseIsSet,
+			&i.BaseQuantity,
+			&i.Moved,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const inventoryUpdateIngredientUnit = `-- name: InventoryUpdateIngredientUnit :one
@@ -990,4 +1853,75 @@ type InventoryVoidConsumptionsParams struct {
 func (q *Queries) InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) error {
 	_, err := q.db.ExecContext(ctx, inventoryVoidConsumptions, arg.VoidedAt, pq.Array(arg.PreparationUnitIds))
 	return err
+}
+
+const inventoryVoidProduction = `-- name: InventoryVoidProduction :one
+UPDATE inventory_batch_productions
+SET voided_at = $2, voided_by_staff_identity_id = $3, void_reason = $4
+WHERE id = $1 AND voided_at IS NULL
+RETURNING id, ingredient_id, batches, yield_stock_quantity, actor_staff_identity_id, recorded_at, voided_at, voided_by_staff_identity_id, void_reason
+`
+
+type InventoryVoidProductionParams struct {
+	ID                      uuid.UUID      `json:"id"`
+	VoidedAt                sql.NullTime   `json:"voided_at"`
+	VoidedByStaffIdentityID uuid.NullUUID  `json:"voided_by_staff_identity_id"`
+	VoidReason              sql.NullString `json:"void_reason"`
+}
+
+func (q *Queries) InventoryVoidProduction(ctx context.Context, arg InventoryVoidProductionParams) (InventoryBatchProduction, error) {
+	row := q.db.QueryRowContext(ctx, inventoryVoidProduction,
+		arg.ID,
+		arg.VoidedAt,
+		arg.VoidedByStaffIdentityID,
+		arg.VoidReason,
+	)
+	var i InventoryBatchProduction
+	err := row.Scan(
+		&i.ID,
+		&i.IngredientID,
+		&i.Batches,
+		&i.YieldStockQuantity,
+		&i.ActorStaffIdentityID,
+		&i.RecordedAt,
+		&i.VoidedAt,
+		&i.VoidedByStaffIdentityID,
+		&i.VoidReason,
+	)
+	return i, err
+}
+
+const inventoryVoidReceipt = `-- name: InventoryVoidReceipt :one
+UPDATE inventory_stock_receipts
+SET voided_at = $2, voided_by_staff_identity_id = $3, void_reason = $4
+WHERE id = $1 AND voided_at IS NULL
+RETURNING id, note, occurred_at, actor_staff_identity_id, recorded_at, voided_at, voided_by_staff_identity_id, void_reason
+`
+
+type InventoryVoidReceiptParams struct {
+	ID                      uuid.UUID      `json:"id"`
+	VoidedAt                sql.NullTime   `json:"voided_at"`
+	VoidedByStaffIdentityID uuid.NullUUID  `json:"voided_by_staff_identity_id"`
+	VoidReason              sql.NullString `json:"void_reason"`
+}
+
+func (q *Queries) InventoryVoidReceipt(ctx context.Context, arg InventoryVoidReceiptParams) (InventoryStockReceipt, error) {
+	row := q.db.QueryRowContext(ctx, inventoryVoidReceipt,
+		arg.ID,
+		arg.VoidedAt,
+		arg.VoidedByStaffIdentityID,
+		arg.VoidReason,
+	)
+	var i InventoryStockReceipt
+	err := row.Scan(
+		&i.ID,
+		&i.Note,
+		&i.OccurredAt,
+		&i.ActorStaffIdentityID,
+		&i.RecordedAt,
+		&i.VoidedAt,
+		&i.VoidedByStaffIdentityID,
+		&i.VoidReason,
+	)
+	return i, err
 }

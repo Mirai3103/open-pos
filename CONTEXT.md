@@ -353,3 +353,34 @@ The immutable statement of which Ingredients one Preparation Unit consumed and
 what they cost when the unit was created; it is voided, not deleted, when the
 unit is cancelled.
 _Avoid_: Stock movement, Order Item cost, recalculated cost
+
+**Stock Receipt**:
+One purchase of raw Ingredients, recorded by a Manager, listing for each
+Ingredient the quantity received and the amount paid; each line also sets that
+Ingredient's newest Ingredient Cost. It is voided, not deleted, when entered by
+mistake.
+_Avoid_: Purchase order, invoice, delivery
+
+**Batch Production**:
+The making of a number of batches of a prepared Ingredient, which takes the raw
+Ingredients of its Batch Recipe out of stock and puts the yield in, as the
+Batch Recipe stood at that moment.
+_Avoid_: Batch Recipe, production order
+
+**Stock Adjustment**:
+A Manager's correction of one Ingredient's stock, with a reason, for things no
+other record explains: the opening balance, breakage, expiry, a mistake.
+_Avoid_: Stock count, variance, waste
+
+**Current Stock**:
+The quantity of an Ingredient the records say is on hand: the latest confirmed
+amount ("tồn đúng là"), plus Stock Receipts and Batch Production yields, minus
+Batch Production inputs and active Consumption Records since then, plus any
+Stock Adjustments since then. It may be negative.
+_Avoid_: Counted stock, actual stock
+
+**Stock Baseline**:
+The point from which an Ingredient's Current Stock is counted: its latest
+Stock Adjustment that states the correct amount, or, before any such
+adjustment, its first stock entry of any kind.
+_Avoid_: Stock count, opening stock

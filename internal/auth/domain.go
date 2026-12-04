@@ -59,6 +59,7 @@ var RoleCapabilities = map[string][]string{
 		"features.administer",
 		"inventory.administer",
 		"inventory.view_costs",
+		"inventory.record_batches",
 	},
 	RoleCashier: {
 		"catalog.view_prices",
@@ -69,6 +70,7 @@ var RoleCapabilities = map[string][]string{
 	RoleBarista: {
 		"catalog.manage_availability",
 		"preparation.operate",
+		"inventory.record_batches",
 	},
 }
 

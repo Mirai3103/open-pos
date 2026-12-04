@@ -45,12 +45,15 @@ func TestDeriveCapabilities(t *testing.T) {
 	baristaCaps := DeriveCapabilities([]string{RoleBarista})
 	assert.Contains(t, baristaCaps, "preparation.operate")
 	assert.NotContains(t, baristaCaps, "sales.operate")
+	assert.Contains(t, baristaCaps, "inventory.record_batches")
+	assert.NotContains(t, baristaCaps, "inventory.administer")
 
 	// Manager
 	managerCaps := DeriveCapabilities([]string{RoleManager})
 	assert.Contains(t, managerCaps, "staff.administer")
 	assert.Contains(t, managerCaps, "sales.operate")
 	assert.Contains(t, managerCaps, "preparation.operate")
+	assert.Contains(t, managerCaps, "inventory.record_batches")
 
 	// Combined multi-role deduplication
 	combined := DeriveCapabilities([]string{RoleCashier, RoleBarista})

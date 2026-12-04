@@ -171,13 +171,18 @@ func aggregateGrossProfit(units []reportUnit, loc *time.Location) (GrossProfitFi
 
 // ValidateGrossProfitQuery checks the period and offset.
 func ValidateGrossProfitQuery(q GrossProfitQuery) error {
-	if !q.From.Before(q.To) {
+	return validatePeriod(q.From, q.To, q.TZOffsetMinutes)
+}
+
+// validatePeriod checks a report period [from, to) and the client's UTC offset.
+func validatePeriod(from, to time.Time, tzOffsetMinutes int) error {
+	if !from.Before(to) {
 		return fmt.Errorf("%w: from must be before to", ErrInvalidPeriod)
 	}
-	if q.To.Sub(q.From) > MaxReportDays*24*time.Hour {
+	if to.Sub(from) > MaxReportDays*24*time.Hour {
 		return fmt.Errorf("%w: at most %d days", ErrInvalidPeriod, MaxReportDays)
 	}
-	if q.TZOffsetMinutes < -720 || q.TZOffsetMinutes > 840 {
+	if tzOffsetMinutes < -720 || tzOffsetMinutes > 840 {
 		return fmt.Errorf("%w: tz_offset_minutes out of range", ErrInvalidPeriod)
 	}
 	return nil
