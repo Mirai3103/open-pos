@@ -91,7 +91,7 @@ export function QueueColumn({
       <div className="flex-1 min-h-0 overflow-y-auto pt-3 pr-1 space-y-3.5">
         {tickets.length === 0 ? (
           <div className="h-48 rounded-2xl border-2 border-dashed border-border flex flex-col items-center justify-center p-6 text-center space-y-2 select-none my-auto">
-            <div className="w-10 h-10 rounded-xl bg-muted text-muted-foreground/60 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-muted text-muted-foreground flex items-center justify-center">
               <EmptyIcon className="w-5 h-5" />
             </div>
             <h4 className="text-xs font-bold text-foreground">
