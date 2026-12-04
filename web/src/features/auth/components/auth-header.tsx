@@ -46,7 +46,9 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
         </div>
 
         <div className="hidden items-center gap-2 border-l border-border pl-3 md:flex">
-          <BrandLogo variant="mark" className="size-7" />
+          <span aria-hidden="true" className="flex shrink-0">
+            <BrandLogo variant="mark" className="size-7" />
+          </span>
           <span className="text-xs font-semibold text-foreground">{BRAND_NAME}</span>
           <span className="text-2xs font-medium text-muted-foreground">· Chi nhánh Tây Hồ</span>
         </div>

@@ -65,7 +65,9 @@ export function PosHeader() {
         </Button>
 
         <Link to="/" className="flex items-center gap-2.5 font-bold text-foreground">
-          <BrandLogo variant="mark" className="size-9" />
+          <span aria-hidden="true" className="flex shrink-0">
+            <BrandLogo variant="mark" className="size-9" />
+          </span>
           <div className="flex flex-col">
             <span className="text-base font-bold leading-tight tracking-tight">{BRAND_NAME}</span>
             <span className="text-3xs font-medium text-muted-foreground">Quầy bán hàng</span>
@@ -100,7 +102,9 @@ export function PosHeader() {
         <SheetContent side="left" className="w-72 p-0">
           <SheetHeader className="border-b border-border px-5 py-4">
             <SheetTitle className="flex items-center gap-2.5 font-bold">
-              <BrandLogo variant="mark" className="size-8" />
+              <span aria-hidden="true" className="flex shrink-0">
+                <BrandLogo variant="mark" className="size-8" />
+              </span>
               <span>{BRAND_NAME}</span>
             </SheetTitle>
           </SheetHeader>

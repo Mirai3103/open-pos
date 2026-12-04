@@ -77,7 +77,7 @@ export function WorkspacePicker() {
 
           {/* Header */}
           <div className="mb-6 flex flex-col items-center text-center">
-            <BrandLogo variant="full" className="size-24" />
+            <BrandLogo variant="full" className="mb-3 size-24" />
             <h1 className="font-display text-3xl font-semibold text-foreground">
               Chào {displayName ?? "bạn"}!
             </h1>

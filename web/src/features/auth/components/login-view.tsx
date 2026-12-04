@@ -81,7 +81,9 @@ export function LoginView() {
 
           {/* Standard Auth Header */}
           <div className="mb-4 flex flex-col items-center text-center">
-            <BrandLogo variant="full" className="size-28" />
+            <span aria-hidden="true" className="flex shrink-0">
+              <BrandLogo variant="full" className="mb-3 size-28" />
+            </span>
             <h1 className="sr-only" id="auth-title">{BRAND_NAME}</h1>
             <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm" id="auth-subtitle">
               Đăng nhập ca làm việc hoặc mở khóa phiên trạm

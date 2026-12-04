@@ -68,7 +68,7 @@ export function LockOverlay() {
 
         {/* Header */}
         <div className="mb-4 flex flex-col items-center text-center">
-          <BrandLogo variant="full" className="size-24" />
+          <BrandLogo variant="full" className="mb-3 size-24" />
           <h2 className="font-display text-3xl font-semibold text-foreground">Khóa phiên trạm</h2>
           <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm">
             {displayName ?? "Nhân viên"}
