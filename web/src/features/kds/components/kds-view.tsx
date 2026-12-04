@@ -146,7 +146,7 @@ export function KdsView(): ReactElement {
 
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-2 px-3.5 h-10 rounded-xl bg-card border border-border text-xs text-muted-foreground shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-warning"></span>
+            <span className="w-2 h-2 rounded-full bg-muted-foreground"></span>
             <span>Đang chờ chế biến: <strong className="font-mono text-foreground font-bold">{units.length}</strong> món</span>
           </div>
         </div>

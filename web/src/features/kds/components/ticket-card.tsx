@@ -122,7 +122,7 @@ export function TicketCard({
             Đơn #{ticket.serviceNumber}
           </span>
           {ticket.tableNames.length > 0 ? (
-            <span className="text-info bg-info-soft border border-info/30 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+            <span className="bg-muted text-foreground border border-border px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
               <Table2 className="w-3.5 h-3.5" />
               {ticket.tableNames.join(", ")}
             </span>
@@ -216,7 +216,7 @@ export function TicketCard({
                   disabled={busy}
                   title="Hoàn tác thao tác gần nhất (cần Quản lý duyệt)"
                   aria-label="Hoàn tác thao tác"
-                  className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl border border-border bg-muted hover:bg-accent hover:text-foreground text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl border border-border bg-muted hover:bg-border hover:text-foreground text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   <Undo2 className="h-4 w-4" />
                 </button>
@@ -235,7 +235,7 @@ export function TicketCard({
           className={cn(
             "min-h-[48px] h-12 flex-1 rounded-xl font-bold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 transition cursor-pointer",
             column === "READY"
-              ? "bg-foreground text-background hover:bg-foreground/90 active:scale-[0.98]"
+              ? "bg-success text-success-foreground hover:bg-success/90 active:scale-[0.98]"
               : "bg-primary text-primary-foreground hover:bg-primary-hover active:scale-[0.98]",
           )}
         >

@@ -175,7 +175,7 @@ export function TablesView() {
         >
           <AlertTriangle className="h-5 w-5 text-warning flex-shrink-0" />
           <span className="flex-1 font-medium">Chưa có ca bán hàng mở. Cần mở ca để nhận khách tại bàn.</span>
-          <Button render={<Link to="/shift" />} variant="outline" className="h-12 min-h-[48px] rounded-xl border-warning/30 hover:bg-warning/10 font-bold">
+          <Button render={<Link to="/shift" />} variant="outline" className="h-12 min-h-[48px] rounded-xl border-warning/30 hover:bg-warning/10 text-foreground font-bold">
             Mở ca làm việc
           </Button>
         </div>
