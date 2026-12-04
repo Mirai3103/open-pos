@@ -96,7 +96,7 @@ export function DineInPanel(props: DineInPanelProps) {
 
       <div className="border-t border-border bg-card p-4 flex items-baseline justify-between shrink-0">
         <span className="text-sm font-bold">Còn phải thu</span>
-        <span className="font-mono text-2xl font-bold text-warning tabular-nums">{formatVND(owed)}</span>
+        <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>{formatVND(owed)}</span>
       </div>
 
       <DineInActions

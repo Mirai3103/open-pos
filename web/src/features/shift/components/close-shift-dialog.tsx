@@ -256,7 +256,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
                         value={notes[dimKey] || ""}
                         onChange={(e) => setNotes({ ...notes, [dimKey]: e.target.value })}
                         placeholder="Mô tả nguyên nhân chênh lệch (bắt buộc)..."
-                        className="h-8 text-xs border-warning/30 focus-visible:ring-warning"
+                        className="h-8 text-xs border-warning/60 focus-visible:border-warning focus-visible:ring-warning/50"
                         autoFocus
                       />
                     ) : (
