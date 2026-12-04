@@ -1,72 +1,126 @@
 ---
-name: Crisp Emerald POS
-colors:
-  surface: '#f8fafc'
-  surface-dim: '#f1f5f9'
-  surface-bright: '#ffffff'
-  surface-container-lowest: '#ffffff'
-  surface-container-low: '#f8fafc'
-  surface-container: '#f1f5f9'
-  surface-container-high: '#e2e8f0'
-  surface-container-highest: '#cbd5e1'
-  on-surface: '#0f172a'
-  on-surface-variant: '#475569'
-  inverse-surface: '#1e293b'
-  inverse-on-surface: '#f8fafc'
-  outline: '#cbd5e1'
-  outline-variant: '#e2e8f0'
-  surface-tint: '#059669'
-  primary: '#059669'
-  on-primary: '#ffffff'
-  primary-container: '#ecfdf5'
-  on-primary-container: '#065f46'
-  inverse-primary: '#6ee7b7'
-  secondary: '#4f46e5'
-  on-secondary: '#ffffff'
-  secondary-container: '#eef2ff'
-  on-secondary-container: '#3730a3'
-  tertiary: '#d97706'
-  on-tertiary: '#ffffff'
-  tertiary-container: '#fffbeb'
-  on-tertiary-container: '#92400e'
-  error: '#dc2626'
-  on-error: '#ffffff'
-  error-container: '#fef2f2'
-  on-error-container: '#991b1b'
-  background: '#f8fafc'
-  on-background: '#0f172a'
-  surface-variant: '#e2e8f0'
+name: The MAY Coffee POS
+colors-light:
+  background: '#f7f2ea'
+  foreground: '#2b1810'
+  card: '#fffdf9'
+  card-foreground: '#2b1810'
+  popover: '#fffdf9'
+  popover-foreground: '#2b1810'
+  primary: '#6b3a1e'
+  primary-foreground: '#fffaf2'
+  primary-hover: '#4a2310'
+  primary-soft: '#f3e6d8'
+  secondary: '#efe2d0'
+  secondary-foreground: '#4a2310'
+  muted: '#efe7dc'
+  muted-foreground: '#6f5a4b'
+  accent: '#efe2d0'
+  accent-foreground: '#4a2310'
+  destructive: '#b42318'
+  destructive-foreground: '#ffffff'
+  destructive-soft: '#fbe9e7'
+  success: '#2a7348'
+  success-foreground: '#ffffff'
+  success-soft: '#e5f1e8'
+  warning: '#8f5d12'
+  warning-foreground: '#ffffff'
+  warning-soft: '#fbf0dc'
+  info: '#376785'
+  info-foreground: '#ffffff'
+  info-soft: '#e4eef4'
+  border: '#e2d6c6'
+  input: '#d8c9b6'
+  ring: '#8c4f24'
+  brand: '#4a2310'
+  scrim: '#1a110c'
+  sidebar: '#f7f2ea'
+  sidebar-foreground: '#2b1810'
+  sidebar-primary: '#6b3a1e'
+  sidebar-primary-foreground: '#fffaf2'
+  sidebar-accent: '#efe2d0'
+  sidebar-accent-foreground: '#4a2310'
+  sidebar-border: '#e2d6c6'
+  sidebar-ring: '#8c4f24'
+colors-dark:
+  background: '#1a110c'
+  foreground: '#f3e9dc'
+  card: '#241811'
+  card-foreground: '#f3e9dc'
+  popover: '#241811'
+  popover-foreground: '#f3e9dc'
+  primary: '#d9a66b'
+  primary-foreground: '#1a110c'
+  primary-hover: '#e6bb88'
+  primary-soft: '#3a2818'
+  secondary: '#33241a'
+  secondary-foreground: '#f3e9dc'
+  muted: '#2e2017'
+  muted-foreground: '#b9a593'
+  accent: '#33241a'
+  accent-foreground: '#f3e9dc'
+  destructive: '#f07167'
+  destructive-foreground: '#1a110c'
+  destructive-soft: '#3a1714'
+  success: '#6fbf8a'
+  success-foreground: '#1a110c'
+  success-soft: '#1d2e22'
+  warning: '#e0a84a'
+  warning-foreground: '#1a110c'
+  warning-soft: '#33260f'
+  info: '#7fb1d1'
+  info-foreground: '#1a110c'
+  info-soft: '#16252f'
+  border: '#3a2a1f'
+  input: '#443225'
+  ring: '#d9a66b'
+  brand: '#f3e9dc'
+  scrim: '#1a110c'
+  sidebar: '#241811'
+  sidebar-foreground: '#f3e9dc'
+  sidebar-primary: '#d9a66b'
+  sidebar-primary-foreground: '#1a110c'
+  sidebar-accent: '#33241a'
+  sidebar-accent-foreground: '#f3e9dc'
+  sidebar-border: '#3a2a1f'
+  sidebar-ring: '#d9a66b'
 typography:
+  display-xl:
+    fontFamily: Cormorant Garamond
+    fontSize: 32px
+    fontWeight: '600'
+    lineHeight: 38px
+    letterSpacing: -0.01em
   headline-xl:
-    fontFamily: Outfit
+    fontFamily: Be Vietnam Pro
     fontSize: 32px
     fontWeight: '700'
     lineHeight: 40px
     letterSpacing: -0.02em
   headline-lg:
-    fontFamily: Outfit
+    fontFamily: Be Vietnam Pro
     fontSize: 24px
     fontWeight: '700'
     lineHeight: 32px
     letterSpacing: -0.015em
   headline-sm:
-    fontFamily: Outfit
+    fontFamily: Be Vietnam Pro
     fontSize: 18px
     fontWeight: '600'
     lineHeight: 26px
     letterSpacing: -0.01em
   body-lg:
-    fontFamily: Outfit
+    fontFamily: Be Vietnam Pro
     fontSize: 16px
     fontWeight: '500'
     lineHeight: 24px
   body-md:
-    fontFamily: Outfit
+    fontFamily: Be Vietnam Pro
     fontSize: 14px
     fontWeight: '400'
     lineHeight: 22px
   body-sm:
-    fontFamily: Outfit
+    fontFamily: Be Vietnam Pro
     fontSize: 12px
     fontWeight: '400'
     lineHeight: 18px
@@ -105,10 +159,13 @@ spacing:
   space-xl: 1.5rem
 ---
 
-# Design System: Cafe POS Cashier Terminal (Crisp Emerald Edition)
+# Design System: The MAY Coffee POS
+
+> Supersedes the "Crisp Emerald" edition. The HTML mockups in `pages/` and `index.html` still show the emerald palette and are kept as historical layout references only.
+
 **Skill:** stitch-design-taste  
-**Target File:** `design-system/pos-cafe/index.html`  
-**Reference Architecture:** Clean Light Mode POS Touchscreen Terminal  
+**Source of truth for tokens:** `web/src/index.css` (`:root` for light, `.dark` for dark)  
+**Reference Architecture:** Light and dark POS touchscreen terminal  
 
 ---
 
@@ -123,57 +180,111 @@ spacing:
 
 ---
 
-## 1. Visual Theme & Atmosphere
+## Visual Theme & Atmosphere
 
-The interface embodies a **Crisp Light Modern Cafe POS** system tailored specifically for high-velocity coffee shop operations in Vietnam. It balances ergonomic operational utility with modern Nordic warmth:
-- **Clarity Under Glare:** Sunlight-readable bright palette with high-contrast Slate-900 typography on crisp white and slate-50 backgrounds, eliminating screen fatigue during 8-hour cashier shifts.
+The interface is the till of **The MAY Coffee**, a high-velocity coffee shop in Vietnam. It balances ergonomic operational utility with the warmth of a coffee house:
+- **Cream and Roast:** The light theme sets espresso ink (`#2b1810`) on cream (`#f7f2ea`) and warm paper cards (`#fffdf9`); the dark theme inverts to cream text (`#f3e9dc`) on espresso (`#1a110c`). Both stay readable under glare and through 8-hour cashier shifts.
 - **Physical Tactile Feedback:** Every button and card depresses slightly on tap (`translateY(1px)` or `active:scale-[0.98]`), backed by real-time Web Audio API sound synthesis (gentle click chirps and cash register chimes).
 - **Extreme Speed & Low Friction:** Pre-selected smart defaults (Size M, 100% sugar, 100% ice) allow one-touch order submission. Vietnamese acronym search (`cfsd` for *Cà phê sữa đá*, `bx` for *Bạc xỉu*, `tdcs` for *Trà đào cam sả*) enables finding items in under 2 seconds.
 
 ---
 
-## 2. Color Palette & Roles
+## Brand
 
-### Base & Surfaces
-- **Canvas Base (`#f8fafc` - Slate-50):** Background surface for the entire terminal shell.
-- **Pure Surface (`#ffffff`):** Card surfaces, order bill paper container, modal dialog background.
-- **Surface Accent / Substrate (`#f1f5f9` - Slate-100):** Inactive category pills, image placeholder wells, table card headers.
-- **Structural Lines (`#e2e8f0` - Slate-200):** Crisp 1px structural dividing lines across panels and tables.
+**Brief:** coffee brown for warmth, cream for lightness; minimal and elegant. The brand lives in the roast-brown `primary`, the cream surfaces and the logo; everything else stays quiet.
 
-### Typography & Depth
-- **Charcoal Ink (`#0f172a` - Slate-900):** Primary headings, product names, monetary totals. Never pure black.
-- **Muted Steel (`#64748b` - Slate-500):** Category names, modifier tags, subtitle indicators.
-- **Whisper Slate (`#94a3b8` - Slate-400):** Placeholder text, shortcut badges, inactive icons.
+**Logo anatomy** (one flat shape, single colour):
+- **Ring:** an open circle framing the wordmark.
+- **"The":** small lettering above the name.
+- **"MAY":** the name, with the tail of the **Y** drawn as a falling coffee drop.
+- **"COFFEE":** small spaced capitals below the name.
 
-### Accents & Operational Status
-- **Emerald Signal (`#059669` / `#10b981`):** Primary operational accent for monetary grand totals, quick cash tender buttons, checkout commitment, and successful order toasts.
-- **Indigo Dine-In (`#4f46e5` / `#6366f1`):** Dine-in mode, active table indicator, occupied table cards, round counter tags.
-- **Amber Warning (`#d97706` / `#f59e0b`):** Billing hold status, pending settlement alerts, table payment wait indicators.
-- **Rose Destructive (`#dc2626` / `#ef4444`):** Cart item removal, order cancellation, void confirmation.
+The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `web/src/components/brand/brand-logo.tsx`. Its accessible name is `BRAND_NAME` from `web/src/lib/brand.ts`; the literal `The MAY Coffee` appears only there and in `web/index.html`. Size it through `className` (e.g. `size-9`).
+
+| Variant | Contains | Use for |
+|---|---|---|
+| `full` | Ring, "The", "MAY", "COFFEE" | Sign-in, lock screen, workspace picker, receipts |
+| `mark` | Ring and "MAY" (no small lettering) | Headers, favicon, anything under ~48px |
+
+- Always single colour via `currentColor`; the default colour is `text-brand`.
+- Never textured: no mask, filter, gradient, pattern, `<text>` element or remote font.
+- Never recoloured outside `brand`, `foreground` or `primary-foreground` (the last only when the logo sits on a `primary` fill).
+- The lucide `Coffee` icon is content (menu item placeholder, catalog nav, category icons), never a stand-in for the logo.
+
+---
+
+## Colour roles
+
+Every colour in the app comes from a semantic token. Values below are the light / dark pairs from `web/src/index.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour.)
+
+| Token | Light | Dark |
+|---|---|---|
+| `primary` | `#6b3a1e` | `#d9a66b` |
+| `primary-foreground` | `#fffaf2` | `#1a110c` |
+| `primary-hover` | `#4a2310` | `#e6bb88` |
+| `primary-soft` | `#f3e6d8` | `#3a2818` |
+| `brand` | `#4a2310` | `#f3e9dc` |
+| `scrim` | `#1a110c` | `#1a110c` |
+| `success` / `success-soft` / `success-foreground` | `#2a7348` / `#e5f1e8` / `#ffffff` | `#6fbf8a` / `#1d2e22` / `#1a110c` |
+| `warning` / `warning-soft` / `warning-foreground` | `#8f5d12` / `#fbf0dc` / `#ffffff` | `#e0a84a` / `#33260f` / `#1a110c` |
+| `info` / `info-soft` / `info-foreground` | `#376785` / `#e4eef4` / `#ffffff` | `#7fb1d1` / `#16252f` / `#1a110c` |
+| `destructive` / `destructive-soft` / `destructive-foreground` | `#b42318` / `#fbe9e7` / `#ffffff` | `#f07167` / `#3a1714` / `#1a110c` |
+
+Map by **role**, never by colour name. When to use each:
+
+- **Brand (main actions):** `bg-primary hover:bg-primary-hover text-primary-foreground` on the primary action of a screen (checkout, save, add).
+- **Brand (soft):** selected tiles, brand icon tiles, pressed toggles, dashed "add" buttons and focus use `bg-primary-soft`, `hover:bg-primary-soft`, `border-primary/30` (selected: `border-primary`), `text-primary`, `ring-primary/20`, `focus:border-ring focus:ring-ring/30`.
+- **Logo:** `text-brand` (see Brand).
+- **Decoration:** a card's top accent bar is `bg-primary`.
+- **Success:** paid, success, in stock, available, money amounts and "Mặc định" tags use `text-success`, `bg-success-soft`, `border-success/30`, `bg-success text-success-foreground`.
+- **Warning:** holds, pending settlement and low stock use `text-warning`, `bg-warning-soft`, `border-warning/30`, `bg-warning text-warning-foreground`.
+- **Error / void / unavailable:** `text-destructive`, `bg-destructive-soft`, `border-destructive/30`, `bg-destructive text-destructive-foreground`.
+- **Information:** dine-in, occupied tables, round counters and neutral notices use `text-info`, `bg-info-soft`, `border-info/30`, `bg-info text-info-foreground`.
+- **Text:** `text-foreground` for headings, product names and totals.
+- **Secondary text:** `text-muted-foreground` for subtitles, captions and icons; `text-muted-foreground/60` for decorative, low-emphasis icons.
+- **Surface:** `bg-card` for cards, bill paper and dialogs; `bg-background` for the page.
+- **Secondary surface:** `bg-muted` (hover `hover:bg-muted`) for inactive pills, image wells and table card headers.
+- **Border:** `border-border`; inputs use `border-input`.
+- **Inverse:** an active pill or segmented control is `bg-foreground text-background` (a counter inside it: `bg-background/15 text-background`).
+- **Scrim:** modal overlays are `bg-scrim/40..60` or `bg-scrim/80`. `scrim` is espresso in both themes, so overlays never turn cream in dark mode.
+- **Text on fill:** text on any coloured fill uses that fill's `*-foreground`.
+- **Dark mode:** tokens switch themselves. Do not add `dark:` variants that restate the light mapping; keep a `dark:` variant only where the role genuinely changes, and then only with tokens.
+- **Opacity modifiers** work on every token (`bg-success/80`, `border-primary/30`).
 
 ### Banned Colors
 - AI purple/violet neon gradients are strictly forbidden.
-- Pure black (`#000000`) is strictly forbidden (always use Slate-900 `#0f172a`).
+- Pure black (`#000000`) is strictly forbidden: text uses `foreground` (`#2b1810` light), overlays use `scrim` (`#1a110c`).
 - Oversaturated accents (> 80% saturation) that induce eye fatigue.
 
 ---
 
-## 3. Typography Architecture
+## Rules
 
-The typographic hierarchy strictly segregates operational text from financial/numerical metrics:
-
-- **Primary UI & Headings:** `Outfit`, sans-serif (Weights: 500, 600, 700).
-  - Clean geometry, open counters, tall x-height ensuring crisp readability for Vietnamese diacritics (`ẩ`, `ễ`, `ớ`, `ự`, `đ`).
-  - Leading: tight on headlines (`1.15`), comfortable on descriptions (`1.4`).
-- **Financial, Numerical & Metric Readouts:** `JetBrains Mono`, monospace (Weights: 500, 600, 700).
-  - All currency values formatted in whole Vietnamese Dong with dot thousand-separators (e.g., `35.000 đ`, `105.000 đ`).
-  - Real-time digital clock (`HH:mm:ss`), table session timers (`01:24:10`), keyboard shortcuts (`[F1]`, `[Enter]`).
-  - Strict tabular figures prevent visual jitter when totals update during multi-item ordering.
-- **Banned Fonts:** `Inter` is banned for creative character; generic system serifs (`Times New Roman`, `Georgia`) are banned.
+- No raw Tailwind palette classes (`emerald-500`, `slate-200`, `bg-white`…) in `web/src`; `src/lib/no-raw-palette.test.ts` enforces it.
+- Every text/background pair reaches 4.5:1 in both themes; `src/lib/theme-contrast.test.ts` enforces it.
 
 ---
 
-## 4. Screen Layout & Zoning (1024px+ POS Landscape Standard)
+## Typography roles
+
+The typographic hierarchy strictly segregates operational text from financial/numerical metrics and keeps the display face rare:
+
+- **All UI text:** `Be Vietnam Pro` (`font-sans`; `--font-heading` is also Be Vietnam Pro), weights 400 to 800.
+  - Designed for Vietnamese, so diacritics (`ẩ`, `ễ`, `ớ`, `ự`, `đ`) stay crisp at small sizes.
+  - Leading: tight on headlines (`1.15`), comfortable on descriptions (`1.4`).
+- **Money and codes:** `JetBrains Mono` (`font-mono`), weights 400 to 700.
+  - All currency values formatted in whole Vietnamese Dong with dot thousand-separators (e.g., `35.000 đ`, `105.000 đ`).
+  - Real-time digital clock (`HH:mm:ss`), table session timers (`01:24:10`), order and item codes, keyboard shortcuts (`[F1]`, `[Enter]`).
+  - Strict tabular figures prevent visual jitter when totals update during multi-item ordering.
+- **Display:** `Cormorant Garamond` (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
+  - the store name and greeting on sign-in, lock and workspace picker;
+  - page-level titles: the top-level `h1` of management pages (catalog, inventory, staff, settings, store features, manage).
+  - Never in POS order panes, KDS tickets, dialogs, cards or buttons.
+- **Banned Fonts:** `Inter` is banned for lack of character; Cinzel is never loaded. Generic system serifs (`Times New Roman`, `Georgia`) appear only as fallbacks in the `font-display` stack, never as chosen faces.
+
+---
+
+## Screen Layout & Zoning (1024px+ POS Landscape Standard)
 
 The viewport is locked to a 100dvh desktop/tablet workspace divided into three functional zones:
 
@@ -197,62 +308,64 @@ The viewport is locked to a 100dvh desktop/tablet workspace divided into three f
 +-------------------------------------------------------------------------------+
 ```
 
+The top bar's Brand slot carries `<BrandLogo variant="mark">`.
+
 ---
 
-## 5. Component Behaviors & Specifications
+## Component Behaviors & Specifications
 
-### 5.1 Product Cards
-- **Geometry:** `rounded-2xl`, border `1px solid #e2e8f0`, background `#ffffff`, `min-h-[210px]`.
+### Product Cards
+- **Geometry:** `rounded-2xl`, `border border-border`, `bg-card`, `min-h-[210px]`.
 - **Top Media Container (`h-28 sm:h-32`):**
   - Integrated with Placewaifu mock images (`https://placewaifu.com/image/300/200?id=X`).
   - Hover zoom effect (`group-hover:scale-105` in 300ms).
-  - Offline fallback: smooth auto-hide of broken `img` and display of category Lucide icon on slate-100 bed.
+  - Offline fallback: smooth auto-hide of broken `img` and display of category Lucide icon on a `bg-muted` bed.
   - Floating badge (e.g., "Bán chạy", "Món hot") anchored with glassmorphism `backdrop-blur-xs`.
   - Size indicator badge (`3 cỡ`) anchored bottom-right on media.
-- **Card Body:** Product name (line-clamp-1), category subtitle, large VND price in JetBrains Mono, emerald quick-add button.
+- **Card Body:** Product name (line-clamp-1), category subtitle, large VND price in JetBrains Mono, `bg-primary` quick-add button.
 - **Touch Ergonomics:** Entire card surface is clickable with immediate tactile depression (`active:scale-[0.98]`).
 
-### 5.2 Category Filter Pills
+### Category Filter Pills
 - **Geometry:** Horizontal scrolling flex rail, pill height minimum `48px`, padding `px-4`.
 - **States:**
-  - Inactive: `#ffffff` background, `border border-slate-200`, text `slate-700`.
-  - Active: Emerald gradient fill `#059669`, text `#ffffff`, shadow-xs.
+  - Inactive: `bg-card`, `border border-border`, `text-foreground`.
+  - Active: `bg-primary text-primary-foreground`, shadow-xs.
   - Count badge indicates total items per category.
 
-### 5.3 Modifier Popover Modal
+### Modifier Popover Modal
 - **Smart Defaults:** Pre-selects Size M, 100% Sugar, 100% Ice. Cashier can immediately press `Enter` or `Space` to add uncustomized drinks in under 1 second.
-- **Touch Chips:** All radio chips (Size, Sugar, Ice, Toppings) have `>= 48px` touch target height.
+- **Touch Chips:** All radio chips (Size, Sugar, Ice, Toppings) have `>= 48px` touch target height; the selected chip is `bg-primary-soft border-primary text-primary`.
 - **Quick Preparation Tags:** Chips for common bar requests (`[Ít sữa]`, `[Pha đậm]`, `[Để đá riêng]`) + freeform notes.
 - **Live Footer:** Displays real-time recalculated price with large commit button.
 
-### 5.4 Order Bill & Cart Management
-- **Thermal Manifest Aesthetics:** Clean white column structured like an authentic thermal receipt roll.
+### Order Bill & Cart Management
+- **Thermal Manifest Aesthetics:** Clean `bg-card` column structured like an authentic thermal receipt roll.
 - **Quantity Steppers:** Circular `[-]` and `[+]` buttons with `min-w-[48px] min-h-[48px]` touch targets.
 - **Item Summary:** Lists size, custom sugar/ice percentages, toppings surcharge, and round tags for dine-in.
 
-### 5.5 Quick Cash & VietQR Settlement Flow
+### Quick Cash & VietQR Settlement Flow
 - **Dynamic Cash Denominations:** Automatically calculated based on grand total:
   - Exact total button: `[Đúng tiền: XX.000 đ]`
   - Rounded up button: nearest 10.000 or 50.000 note
   - Higher standard notes: 100k, 200k, 500k
-- **Live Change Due Container:** Prominent emerald readout container displaying change owed in extra-bold monospace.
+- **Live Change Due Container:** Prominent `bg-success-soft text-success` readout displaying change owed in extra-bold monospace.
 - **VietQR Transfer Generator:** Dynamic MB Bank QR code with embedded bill amount and syntax `POS<number>`, fallback SVG pattern.
-- **1-Tap Commit CTA:** Minimum `56px` height, full width, emerald background, triggers audio cash chime and auto-increments order sequence.
+- **1-Tap Commit CTA:** Minimum `56px` height, full width, `bg-primary hover:bg-primary-hover text-primary-foreground`, triggers audio cash chime and auto-increments order sequence.
 
-### 5.6 Dine-In Floor Plan & Table Management
+### Dine-In Floor Plan & Table Management
 - **Table Card Visual States:**
-  - Available (*Trống*): White card, dashed border, "+ Chọn bàn" prompt.
-  - Occupied (*Đang phục vụ*): Indigo header, live dining duration timer, item count, running bill total.
-  - Billing (*Chờ thanh toán*): Amber border, pulsing status badge, direct "Thanh toán" shortcut.
+  - Available (*Trống*): `bg-card`, dashed border, "+ Chọn bàn" prompt.
+  - Occupied (*Đang phục vụ*): `bg-info-soft text-info` header, live dining duration timer, item count, running bill total.
+  - Billing (*Chờ thanh toán*): `border-warning` border, pulsing status badge, direct "Thanh toán" shortcut.
 - **Multi-Round Ordering:** Adding drinks to an occupied table marks them as "Lượt 2" (Round 2) with "Gửi bếp thêm món" action.
 
-### 5.7 K80 Thermal Receipt Modal
-- **Format:** 80mm continuous thermal paper layout with dashed cut lines, store header, order metadata, itemized grid, financial breakdown, QR code verification.
+### K80 Thermal Receipt Modal
+- **Format:** 80mm continuous thermal paper layout with dashed cut lines, store header (`<BrandLogo variant="full">`), order metadata, itemized grid, financial breakdown, QR code verification.
 - **Print Optimization:** Dedicated `@media print` stylesheet strips the entire web application UI, printing strictly the receipt container.
 
 ---
 
-## 6. Interaction & Motion Rules
+## Interaction & Motion Rules
 
 - **Spring-like Dialog Transitions:** Modals enter with `fade-in zoom-in-95 duration-150` for instant responsiveness without sluggishness.
 - **Hardware Acceleration:** Animations strictly utilize `transform` and `opacity`. Never animate `top`, `left`, `width`, or `height`.
@@ -270,7 +383,7 @@ The viewport is locked to a 100dvh desktop/tablet workspace divided into three f
 
 ---
 
-## 7. Anti-Patterns & Strict Exclusions
+## Anti-Patterns & Strict Exclusions
 
 - **NO Emojis:** Prohibited across all UI text, labels, badges, and alerts. Use SVG icons (Lucide) exclusively.
 - **NO Em-Dashes:** Banned across the entire codebase and documentation. Use hyphens (-), colons, or parentheses.

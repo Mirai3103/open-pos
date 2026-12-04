@@ -10,12 +10,15 @@
 @import "@fontsource/jetbrains-mono/500.css";
 @import "@fontsource/jetbrains-mono/600.css";
 @import "@fontsource/jetbrains-mono/700.css";
+@import "@fontsource/cormorant-garamond/500.css";
+@import "@fontsource/cormorant-garamond/600.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-heading: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   --text-3xs: 0.6875rem;
@@ -25,10 +28,10 @@
 
   --spacing-touch: 3rem;
 
-  /* Card elevations from design-system/pos-cafe (Crisp Emerald). */
-  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06);
-  --shadow-card-hover: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-  --shadow-modal: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 10px 10px -5px rgb(0 0 0 / 0.04);
+  /* Card elevations (The MAY Coffee): shadows tinted with espresso ink. */
+  --shadow-card: 0 1px 3px 0 rgb(43 24 16 / 0.07), 0 1px 2px -1px rgb(43 24 16 / 0.07);
+  --shadow-card-hover: 0 4px 6px -1px rgb(43 24 16 / 0.08), 0 2px 4px -2px rgb(43 24 16 / 0.06);
+  --shadow-modal: 0 20px 25px -5px rgb(43 24 16 / 0.12), 0 10px 10px -5px rgb(43 24 16 / 0.05);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -38,6 +41,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -46,9 +51,21 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft: var(--info-soft);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-scrim: var(--scrim);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -67,67 +84,97 @@
   --radius-3xl: calc(var(--radius) * 2.2);
 }
 
+/* The MAY Coffee: cream and roast. Values are checked by src/lib/theme-contrast.test.ts. */
 :root {
-  --background: oklch(0.985 0.005 240);       /* #f8fafc slate-50 */
-  --foreground: oklch(0.18 0.02 240);          /* #0f172a slate-900 */
-  --card: oklch(1 0 0);                        /* #ffffff white */
-  --card-foreground: oklch(0.18 0.02 240);     /* #0f172a slate-900 */
-  --popover: oklch(1 0 0);                     /* #ffffff */
-  --popover-foreground: oklch(0.18 0.02 240);
-  --primary: oklch(0.58 0.16 160);             /* #059669 emerald-600 */
-  --primary-foreground: oklch(1 0 0);          /* #ffffff */
-  --secondary: oklch(0.48 0.20 270);           /* #4f46e5 indigo-600 */
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.95 0.008 240);             /* #f1f5f9 slate-100 */
-  --muted-foreground: oklch(0.42 0.02 240);    /* #475569 slate-600 for 4.5:1+ contrast */
-  --accent: oklch(0.65 0.16 75);               /* #d97706 amber-600 */
-  --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.55 0.22 25);          /* #dc2626 red-600 */
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.86 0.012 240);             /* crisp card/well separation */
-  --input: oklch(0.84 0.014 240);
-  --ring: oklch(0.58 0.16 160);                /* emerald-600 focus ring */
+  --background: #f7f2ea;
+  --foreground: #2b1810;
+  --card: #fffdf9;
+  --card-foreground: #2b1810;
+  --popover: #fffdf9;
+  --popover-foreground: #2b1810;
+  --primary: #6b3a1e;
+  --primary-foreground: #fffaf2;
+  --primary-hover: #4a2310;
+  --primary-soft: #f3e6d8;
+  --secondary: #efe2d0;
+  --secondary-foreground: #4a2310;
+  --muted: #efe7dc;
+  --muted-foreground: #6f5a4b;
+  --accent: #efe2d0;
+  --accent-foreground: #4a2310;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fbe9e7;
+  --success: #2a7348;
+  --success-foreground: #ffffff;
+  --success-soft: #e5f1e8;
+  --warning: #8f5d12;
+  --warning-foreground: #ffffff;
+  --warning-soft: #fbf0dc;
+  --info: #376785;
+  --info-foreground: #ffffff;
+  --info-soft: #e4eef4;
+  --border: #e2d6c6;
+  --input: #d8c9b6;
+  --ring: #8c4f24;
+  --brand: #4a2310;
+  --scrim: #1a110c;
   --radius: 0.75rem;
 
-  --sidebar: oklch(0.985 0.005 240);
-  --sidebar-foreground: oklch(0.18 0.02 240);
-  --sidebar-primary: oklch(0.58 0.16 160);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.95 0.01 240);
-  --sidebar-accent-foreground: oklch(0.18 0.02 240);
-  --sidebar-border: oklch(0.88 0.01 240);
-  --sidebar-ring: oklch(0.58 0.16 160);
+  --sidebar: #f7f2ea;
+  --sidebar-foreground: #2b1810;
+  --sidebar-primary: #6b3a1e;
+  --sidebar-primary-foreground: #fffaf2;
+  --sidebar-accent: #efe2d0;
+  --sidebar-accent-foreground: #4a2310;
+  --sidebar-border: #e2d6c6;
+  --sidebar-ring: #8c4f24;
 }
 
+/* The MAY Coffee: espresso. */
 .dark {
-  --background: oklch(0.18 0.02 240);          /* #0f172a slate-900 */
-  --foreground: oklch(0.985 0.005 240);        /* #f8fafc slate-50 */
-  --card: oklch(0.24 0.02 240);                /* #1e293b slate-800 */
-  --card-foreground: oklch(0.985 0.005 240);
-  --popover: oklch(0.24 0.02 240);
-  --popover-foreground: oklch(0.985 0.005 240);
-  --primary: oklch(0.68 0.16 160);             /* #10b981 emerald-500 */
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.60 0.18 270);           /* indigo-400 */
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.28 0.02 240);               /* #334155 slate-700 */
-  --muted-foreground: oklch(0.70 0.02 240);    /* #94a3b8 slate-400 */
-  --accent: oklch(0.72 0.16 75);               /* #f59e0b amber-500 */
-  --accent-foreground: oklch(0.18 0.02 240);
-  --destructive: oklch(0.62 0.22 25);
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.32 0.02 240);              /* slate-700 */
-  --input: oklch(0.32 0.02 240);
-  --ring: oklch(0.68 0.16 160);
+  --background: #1a110c;
+  --foreground: #f3e9dc;
+  --card: #241811;
+  --card-foreground: #f3e9dc;
+  --popover: #241811;
+  --popover-foreground: #f3e9dc;
+  --primary: #d9a66b;
+  --primary-foreground: #1a110c;
+  --primary-hover: #e6bb88;
+  --primary-soft: #3a2818;
+  --secondary: #33241a;
+  --secondary-foreground: #f3e9dc;
+  --muted: #2e2017;
+  --muted-foreground: #b9a593;
+  --accent: #33241a;
+  --accent-foreground: #f3e9dc;
+  --destructive: #f07167;
+  --destructive-foreground: #1a110c;
+  --destructive-soft: #3a1714;
+  --success: #6fbf8a;
+  --success-foreground: #1a110c;
+  --success-soft: #1d2e22;
+  --warning: #e0a84a;
+  --warning-foreground: #1a110c;
+  --warning-soft: #33260f;
+  --info: #7fb1d1;
+  --info-foreground: #1a110c;
+  --info-soft: #16252f;
+  --border: #3a2a1f;
+  --input: #443225;
+  --ring: #d9a66b;
+  --brand: #f3e9dc;
+  --scrim: #1a110c;
 
-  --sidebar: oklch(0.24 0.02 240);
-  --sidebar-foreground: oklch(0.985 0.005 240);
-  --sidebar-primary: oklch(0.68 0.16 160);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.28 0.02 240);
-  --sidebar-accent-foreground: oklch(0.985 0.005 240);
-  --sidebar-border: oklch(0.32 0.02 240);
-  --sidebar-ring: oklch(0.68 0.16 160);
+  --sidebar: #241811;
+  --sidebar-foreground: #f3e9dc;
+  --sidebar-primary: #d9a66b;
+  --sidebar-primary-foreground: #1a110c;
+  --sidebar-accent: #33241a;
+  --sidebar-accent-foreground: #f3e9dc;
+  --sidebar-border: #3a2a1f;
+  --sidebar-ring: #d9a66b;
 }
 
 @layer base {
