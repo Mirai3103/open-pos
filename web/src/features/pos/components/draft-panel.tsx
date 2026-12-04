@@ -106,7 +106,7 @@ export function DraftPanel({
         </div>
         <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
           <span className="text-sm font-bold text-foreground">Tổng cộng</span>
-          <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+          <span className="font-mono text-2xl font-bold text-success tabular-nums">
             {formatVND(subtotal)}
           </span>
         </div>
@@ -152,7 +152,7 @@ export function DraftPanel({
           type="button"
           onClick={onCheckout}
           disabled={!canCheckout}
-          className="min-h-[52px] h-13 w-full rounded-xl bg-primary hover:bg-primary/90 text-sm font-bold text-primary-foreground shadow-xs disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center select-none active:scale-[0.98] transition"
+          className="min-h-[52px] h-13 w-full rounded-xl bg-primary hover:bg-primary-hover text-sm font-bold text-primary-foreground shadow-xs disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center select-none active:scale-[0.98] transition"
         >
           <span>Thanh toán (F9)</span>
         </button>

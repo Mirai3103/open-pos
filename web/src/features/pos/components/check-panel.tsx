@@ -9,6 +9,7 @@ import {
   type PosPhase,
 } from "../lib/phase";
 import { latestPaymentChangeDue } from "../lib/payment";
+import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
 import { CheckPanelActions } from "./check-panel-actions";
 
@@ -85,7 +86,7 @@ export function CheckPanel({
                 {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
               </span>
               {heading && (
-                <span className="rounded-md bg-success-soft text-success border border-success/30 px-2 py-0.5 text-2xs font-bold">
+                <span className={`rounded-md px-2 py-0.5 text-2xs font-bold ${PHASE_CHIP_TONES[phase]}`}>
                   {heading.badge}
                 </span>
               )}
@@ -179,7 +180,7 @@ export function CheckPanel({
             </div>
             <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
               <span className="text-sm font-bold text-foreground">Tiền thối</span>
-              <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+              <span className="font-mono text-2xl font-bold text-success tabular-nums">
                 {formatVND(changeGiven)}
               </span>
             </div>
@@ -187,7 +188,7 @@ export function CheckPanel({
         ) : (
           <div className="flex items-baseline justify-between pt-1">
             <span className="text-sm font-bold text-foreground">Còn phải thu</span>
-            <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+            <span className="font-mono text-2xl font-bold text-warning tabular-nums">
               {formatVND(check?.balance_vnd ?? 0)}
             </span>
           </div>

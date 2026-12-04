@@ -1,20 +1,11 @@
-import type { PosPhase } from "../lib/phase";
 import {
   PENDING_PHASE_LABELS,
+  PHASE_CHIP_TONES,
   formatAge,
   minutesSince,
   type PendingOrder,
 } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
-
-const CHIP_TONES: Record<PosPhase, string> = {
-  READY_TO_CLOSE: "bg-success-soft text-success",
-  AWAITING_SUBMIT: "bg-warning-soft text-warning",
-  IN_PREPARATION: "bg-primary/10 text-primary",
-  AWAITING_PAYMENT: "bg-muted text-foreground",
-  DRAFTING: "bg-muted text-muted-foreground",
-  NO_SESSION: "bg-muted text-muted-foreground",
-};
 
 export interface PendingOrderRowProps {
   order: PendingOrder;
@@ -42,7 +33,7 @@ export function PendingOrderRow({ order, isActive, nowMs, onSelect }: PendingOrd
         <span className="text-sm font-bold text-foreground truncate">
           {order.tableLabel ? `${order.tableLabel} · #${order.serviceNumber}` : `#${order.serviceNumber}`}
         </span>
-        <span className={`rounded-md px-2 py-0.5 text-2xs font-bold ${CHIP_TONES[order.phase]}`}>
+        <span className={`rounded-md px-2 py-0.5 text-2xs font-bold ${PHASE_CHIP_TONES[order.phase]}`}>
           {PENDING_PHASE_LABELS[order.phase]}
         </span>
       </div>

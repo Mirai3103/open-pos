@@ -42,7 +42,7 @@ export function PosTerminalView() {
                   <span className="text-2xs text-muted-foreground uppercase">{p.category}</span>
                   <h4 className="text-sm font-semibold text-foreground mt-0.5">{p.name}</h4>
                 </div>
-                <div className="text-sm font-bold font-mono text-primary mt-2">
+                <div className="text-sm font-bold font-mono text-success mt-2">
                   {formatVND(p.price)}
                 </div>
               </Card>

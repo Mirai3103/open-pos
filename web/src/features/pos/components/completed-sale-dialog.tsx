@@ -80,7 +80,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
         <div className="border-t border-border p-4 space-y-1.5 shrink-0">
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-bold text-foreground">Tổng cộng</span>
-            <span className="font-mono text-xl font-bold text-primary tabular-nums">
+            <span className="font-mono text-xl font-bold text-success tabular-nums">
               {formatVND(totals.chargeVnd)}
             </span>
           </div>

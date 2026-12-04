@@ -190,7 +190,7 @@ export function ItemPickerBody({
                     >
                       <span className="truncate pr-1">{opt.name}</span>
                       {surcharge > 0 && (
-                        <span className="font-mono font-semibold text-primary shrink-0">
+                        <span className="font-mono font-semibold text-success shrink-0">
                           +{formatVND(surcharge)}
                         </span>
                       )}
@@ -261,7 +261,7 @@ export function ItemPickerBody({
           type="button"
           disabled={!isValid || isSubmitting}
           onClick={handleConfirm}
-          className="min-h-[48px] h-12 flex-1 rounded-xl bg-primary hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground text-primary-foreground font-bold text-sm shadow-xs transition-all active:scale-[0.98] flex items-center justify-between px-5 select-none"
+          className="min-h-[48px] h-12 flex-1 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground text-primary-foreground font-bold text-sm shadow-xs transition-all active:scale-[0.98] flex items-center justify-between px-5 select-none"
         >
           <span>{confirmLabel}</span>
           <span className="font-mono text-base font-bold tabular-nums">

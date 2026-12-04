@@ -135,7 +135,7 @@ export function PaymentDialog({
         {isPaid ? (
           /* Result screen: the cashier counts the change off this number. */
           <div className="p-6 space-y-4 text-center">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-success-soft text-success flex items-center justify-center">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <p className="text-sm font-bold text-foreground">Đã thu tiền</p>
@@ -143,7 +143,7 @@ export function PaymentDialog({
               <p className="text-xs uppercase tracking-wider text-muted-foreground">
                 Tiền thối
               </p>
-              <p className="font-mono text-4xl font-bold text-primary tabular-nums">
+              <p className="font-mono text-4xl font-bold text-success tabular-nums">
                 {formatVND(changeDueVnd)}
               </p>
             </div>
@@ -156,7 +156,7 @@ export function PaymentDialog({
               <p className="text-xs uppercase tracking-wider text-muted-foreground">
                 Tổng cộng
               </p>
-              <p className="font-mono text-3xl font-bold text-primary tabular-nums">
+              <p className="font-mono text-3xl font-bold text-success tabular-nums">
                 {formatVND(totalVnd)}
               </p>
             </div>
@@ -213,7 +213,7 @@ export function PaymentDialog({
               ) : (
                 <>
                   <span className="text-sm font-bold text-foreground">Tiền thối</span>
-                  <span className="font-mono text-xl font-bold text-primary tabular-nums">
+                  <span className="font-mono text-xl font-bold text-success tabular-nums">
                     {formatVND(previewChange)}
                   </span>
                 </>

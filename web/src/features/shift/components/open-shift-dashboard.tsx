@@ -166,9 +166,9 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
 
             <DenominationCalculator counts={counts} onChange={setCounts} />
 
-            <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-between">
-              <span className="text-xs font-semibold text-primary">Tổng tiền kiểm đếm:</span>
-              <span className="font-mono text-lg font-bold text-primary">{formatVND(countedCash)}</span>
+            <div className="p-3 rounded-xl bg-success-soft border border-success/30 flex items-center justify-between">
+              <span className="text-xs font-semibold text-success">Tổng tiền kiểm đếm:</span>
+              <span className="font-mono text-lg font-bold text-success">{formatVND(countedCash)}</span>
             </div>
 
             {reconcileError && (
