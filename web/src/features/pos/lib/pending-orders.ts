@@ -34,7 +34,7 @@ export const PENDING_PHASE_LABELS: Record<PosPhase, string> = {
 export const PHASE_CHIP_TONES: Record<PosPhase, string> = {
   READY_TO_CLOSE: "bg-success-soft text-success",
   AWAITING_SUBMIT: "bg-warning-soft text-warning",
-  IN_PREPARATION: "bg-primary/10 text-primary",
+  IN_PREPARATION: "bg-info-soft text-info",
   AWAITING_PAYMENT: "bg-warning-soft text-warning",
   DRAFTING: "bg-muted text-muted-foreground",
   NO_SESSION: "bg-muted text-muted-foreground",

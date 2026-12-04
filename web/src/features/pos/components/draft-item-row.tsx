@@ -65,7 +65,7 @@ export function DraftItemRow({
               </span>
             )}
             {!isAvailable && (
-              <span className="inline-flex items-center gap-1 rounded bg-warning/10 text-warning border border-warning/30 px-1.5 py-0.5 text-2xs font-bold">
+              <span className="inline-flex items-center gap-1 rounded bg-warning-soft text-warning border border-warning/30 px-1.5 py-0.5 text-2xs font-bold">
                 <AlertCircle className="h-3 w-3" />
                 Tạm hết hàng
               </span>
