@@ -99,7 +99,7 @@ export function PaymentDialog({
   const previewChange = changeDue(tendered, totalVnd);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
@@ -269,7 +269,7 @@ function SubmitOutcome({ status, error }: { status: SubmitStatus; error: string 
   }
   if (status === "submitted") {
     return (
-      <p className="flex items-center justify-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+      <p className="flex items-center justify-center gap-2 text-xs font-semibold text-success">
         <ChefHat className="h-4 w-4" />
         Đã gửi bếp
       </p>
@@ -279,7 +279,7 @@ function SubmitOutcome({ status, error }: { status: SubmitStatus; error: string 
     return (
       <div
         role="alert"
-        className="flex items-start gap-2 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 px-3 py-2.5 text-left text-xs font-semibold"
+        className="flex items-start gap-2 rounded-xl bg-warning-soft text-warning px-3 py-2.5 text-left text-xs font-semibold"
       >
         <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
         <span>

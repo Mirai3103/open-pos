@@ -79,7 +79,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
       <div className="p-6 rounded-2xl border border-border bg-card shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-3">
           <div className="flex items-center gap-2.5">
-            <Badge variant="default" className="bg-emerald-600 text-white font-bold px-3 py-1 text-xs">
+            <Badge variant="default" className="bg-success text-success-foreground font-bold px-3 py-1 text-xs">
               Ca đang hoạt động (OPEN)
             </Badge>
             <span className="text-xs font-mono text-muted-foreground">ID: {shift.id ? shift.id.slice(0, 8) : "—"}</span>
@@ -103,9 +103,9 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
             type="button"
             variant="outline"
             onClick={() => openCashMovement("PAY_IN")}
-            className="min-h-12 h-12 rounded-xl text-xs font-bold border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-800"
+            className="min-h-12 h-12 rounded-xl text-xs font-bold border-success/30 bg-success-soft/60 hover:bg-success-soft text-success"
           >
-            <ArrowDownRight className="w-4 h-4 mr-1 text-emerald-600" />
+            <ArrowDownRight className="w-4 h-4 mr-1 text-success" />
             Nộp quỹ (Pay In)
           </Button>
 
@@ -113,9 +113,9 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
             type="button"
             variant="outline"
             onClick={() => openCashMovement("PAY_OUT")}
-            className="min-h-12 h-12 rounded-xl text-xs font-bold border-rose-200 bg-rose-50/60 hover:bg-rose-100 text-rose-800"
+            className="min-h-12 h-12 rounded-xl text-xs font-bold border-destructive/30 bg-destructive-soft/60 hover:bg-destructive-soft text-destructive"
           >
-            <ArrowUpRight className="w-4 h-4 mr-1 text-rose-600" />
+            <ArrowUpRight className="w-4 h-4 mr-1 text-destructive" />
             Rút quỹ (Pay Out)
           </Button>
 
@@ -155,7 +155,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
 
       {/* Reconcile Prompt Modal */}
       {showReconcileDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4">
             <div>
               <h3 className="text-base font-bold text-foreground">Bắt đầu kiểm tiền đối soát (Reconciliation)</h3>

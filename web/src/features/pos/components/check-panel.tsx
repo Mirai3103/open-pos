@@ -85,7 +85,7 @@ export function CheckPanel({
                 {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
               </span>
               {heading && (
-                <span className="rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/60 px-2 py-0.5 text-2xs font-bold">
+                <span className="rounded-md bg-success-soft text-success border border-success/30 px-2 py-0.5 text-2xs font-bold">
                   {heading.badge}
                 </span>
               )}
@@ -142,7 +142,7 @@ export function CheckPanel({
       {phase === "AWAITING_SUBMIT" && submitError && (
         <div
           role="alert"
-          className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 px-3 py-2.5 text-xs font-semibold"
+          className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-warning-soft text-warning px-3 py-2.5 text-xs font-semibold"
         >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>Chưa gửi được bếp. {submitError}</span>

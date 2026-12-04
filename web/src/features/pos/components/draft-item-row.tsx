@@ -65,7 +65,7 @@ export function DraftItemRow({
               </span>
             )}
             {!isAvailable && (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 px-1.5 py-0.5 text-2xs font-bold">
+              <span className="inline-flex items-center gap-1 rounded bg-warning/10 text-warning border border-warning/30 px-1.5 py-0.5 text-2xs font-bold">
                 <AlertCircle className="h-3 w-3" />
                 Tạm hết hàng
               </span>
@@ -82,8 +82,8 @@ export function DraftItemRow({
           {/* Preparation Note */}
           {item.preparation_note && (
             <div className="pt-0.5">
-              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-2xs font-semibold text-amber-900">
-                <AlertCircle className="h-3 w-3 text-amber-600 shrink-0" />
+              <span className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning">
+                <AlertCircle className="h-3 w-3 text-warning shrink-0" />
                 {item.preparation_note}
               </span>
             </div>

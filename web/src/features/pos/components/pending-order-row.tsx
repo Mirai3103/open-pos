@@ -8,8 +8,8 @@ import {
 import { formatVND } from "@/lib/utils";
 
 const CHIP_TONES: Record<PosPhase, string> = {
-  READY_TO_CLOSE: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
-  AWAITING_SUBMIT: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  READY_TO_CLOSE: "bg-success-soft text-success",
+  AWAITING_SUBMIT: "bg-warning-soft text-warning",
   IN_PREPARATION: "bg-primary/10 text-primary",
   AWAITING_PAYMENT: "bg-muted text-foreground",
   DRAFTING: "bg-muted text-muted-foreground",

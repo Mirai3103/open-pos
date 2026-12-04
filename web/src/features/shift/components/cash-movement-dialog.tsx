@@ -101,7 +101,7 @@ export function CashMovementDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-md overflow-hidden flex flex-col p-6 gap-4">
         <div className="flex items-start justify-between">
           <div>
@@ -123,7 +123,7 @@ export function CashMovementDialog({
             type="button"
             onClick={() => setMethod("PAY_IN")}
             className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-              method === "PAY_IN" ? "bg-background text-emerald-600 shadow-xs" : "text-muted-foreground"
+              method === "PAY_IN" ? "bg-background text-success shadow-xs" : "text-muted-foreground"
             }`}
           >
             <ArrowDownRight className="w-4 h-4" />
@@ -133,7 +133,7 @@ export function CashMovementDialog({
             type="button"
             onClick={() => setMethod("PAY_OUT")}
             className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-              method === "PAY_OUT" ? "bg-background text-rose-600 shadow-xs" : "text-muted-foreground"
+              method === "PAY_OUT" ? "bg-background text-destructive shadow-xs" : "text-muted-foreground"
             }`}
           >
             <ArrowUpRight className="w-4 h-4" />

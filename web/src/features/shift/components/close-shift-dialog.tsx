@@ -166,7 +166,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between">
           <div>
@@ -184,8 +184,8 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
 
         {hasDiscrepancy ? (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl border border-warning/30 bg-warning-soft text-warning flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
               <div className="text-xs space-y-1">
                 <span className="font-bold block">Phát hiện chênh lệch số dư đối soát:</span>
                 Vui lòng chọn lý do giải trình cho từng khoản chênh lệch. Quản lý cần nhập mã PIN phê duyệt để đóng ca.
@@ -193,8 +193,8 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
             </div>
 
             {needsCashRecount && (
-              <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
                 <span>
                   <strong>Yêu cầu đếm lại tiền mặt:</strong> Hệ thống bắt buộc kiểm đếm tối thiểu 2 lần khi có chênh lệch tiền mặt. Vui lòng đóng bảng này và bấm <strong>&ldquo;Đếm lại tiền mặt&rdquo;</strong> trước.
                 </span>
@@ -202,8 +202,8 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
             )}
 
             {needsQRRecheck && (
-              <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive text-xs flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
                 <span>
                   <strong>Yêu cầu xác nhận VietQR lần 2:</strong> Hệ thống bắt buộc đối soát tối thiểu 2 lần khi có chênh lệch VietQR. Vui lòng đóng bảng này và bấm <strong>&ldquo;Cập nhật QR&rdquo;</strong> trước.
                 </span>
@@ -228,7 +228,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
                   <div key={dimKey} className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
                     <div className="flex items-center justify-between text-xs font-semibold">
                       <span>{dimLabel}</span>
-                      <span className="font-mono text-rose-600">{formatVND(diff)}</span>
+                      <span className="font-mono text-warning">{formatVND(diff)}</span>
                     </div>
 
                     <select
@@ -256,7 +256,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
                         value={notes[dimKey] || ""}
                         onChange={(e) => setNotes({ ...notes, [dimKey]: e.target.value })}
                         placeholder="Mô tả nguyên nhân chênh lệch (bắt buộc)..."
-                        className="h-8 text-xs border-amber-300 focus-visible:ring-amber-500"
+                        className="h-8 text-xs border-warning/30 focus-visible:ring-warning"
                         autoFocus
                       />
                     ) : (
@@ -270,8 +270,8 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
             </div>
           </div>
         ) : (
-          <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 flex items-center gap-3">
-            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+          <div className="p-4 rounded-xl border border-success/30 bg-success-soft text-success flex items-center gap-3">
+            <CheckCircle2 className="w-6 h-6 text-success shrink-0" />
             <div className="text-xs space-y-1">
               <span className="font-bold text-sm block">Số liệu khớp 100%!</span>
               Tiền mặt và VietQR hoàn toàn trùng khớp với hệ thống. Có thể kết ca ngay mà không cần Quản lý duyệt chênh lệch.

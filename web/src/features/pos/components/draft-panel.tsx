@@ -60,7 +60,7 @@ export function DraftPanel({
               <span className="text-sm font-bold text-foreground">
                 {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
               </span>
-              <span className="rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200/70 px-2 py-0.5 text-2xs font-bold">
+              <span className="rounded-md bg-info-soft text-info border border-info/30 px-2 py-0.5 text-2xs font-bold">
                 Mang đi
               </span>
             </div>

@@ -88,7 +88,7 @@ function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionRe
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs">
       <div role="dialog" aria-modal="true" aria-labelledby="change-tables-title" className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl">
         <div className="flex items-start justify-between">
           <div>

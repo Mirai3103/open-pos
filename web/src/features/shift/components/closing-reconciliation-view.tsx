@@ -62,7 +62,7 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
       <div className="p-6 rounded-2xl border border-border bg-card shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <Badge variant="outline" className="border-amber-500 text-amber-600 bg-amber-50 font-bold">
+            <Badge variant="outline" className="border-warning text-warning bg-warning-soft font-bold">
               Đang đối soát kết ca (CLOSING)
             </Badge>
             <span className="text-xs font-mono text-muted-foreground">ID: {shiftId.slice(0, 8)}</span>
@@ -78,8 +78,8 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
             onClick={() => setCloseDialogOpen(true)}
             className={`min-h-12 h-12 px-6 rounded-xl font-bold shadow-sm ${
               canClose
-                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                : "bg-amber-600 hover:bg-amber-700 text-white"
+                ? "bg-primary hover:bg-primary-hover text-primary-foreground"
+                : "bg-warning hover:bg-warning/90 text-warning-foreground"
             }`}
           >
             <Lock className="w-4 h-4 mr-2" />
@@ -100,17 +100,17 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
         </div>
         <div className="p-4 rounded-xl border border-border bg-card shadow-2xs space-y-1">
           <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-            <ArrowDownRight className="w-3.5 h-3.5 text-emerald-600" /> Nộp thêm (Pay In)
+            <ArrowDownRight className="w-3.5 h-3.5 text-success" /> Nộp thêm (Pay In)
           </span>
-          <p className="font-mono text-lg font-bold text-emerald-600">
+          <p className="font-mono text-lg font-bold text-success">
             +{formatVND(recon.pay_in_vnd ?? 0)}
           </p>
         </div>
         <div className="p-4 rounded-xl border border-border bg-card shadow-2xs space-y-1">
           <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-            <ArrowUpRight className="w-3.5 h-3.5 text-rose-600" /> Rút chi (Pay Out)
+            <ArrowUpRight className="w-3.5 h-3.5 text-destructive" /> Rút chi (Pay Out)
           </span>
-          <p className="font-mono text-lg font-bold text-rose-600">
+          <p className="font-mono text-lg font-bold text-destructive">
             -{formatVND(recon.pay_out_vnd ?? 0)}
           </p>
         </div>
@@ -159,17 +159,17 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
                 <div className="flex items-center gap-3">
                   <div className="text-right">
                     <span className="text-xs text-muted-foreground block">Chênh lệch:</span>
-                    <span className={`font-mono font-bold text-base ${isExact ? "text-emerald-600" : "text-rose-600"}`}>
+                    <span className={`font-mono font-bold text-base ${isExact ? "text-success" : "text-warning"}`}>
                       {diff > 0 ? `+${formatVND(diff)}` : formatVND(diff)}
                     </span>
                   </div>
 
                   {isExact ? (
-                    <Badge variant="default" className="bg-emerald-100 text-emerald-800 border-emerald-200">
+                    <Badge variant="default" className="bg-success-soft text-success border-success/30">
                       <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Khớp
                     </Badge>
                   ) : (
-                    <Badge variant="destructive" className="bg-rose-100 text-rose-800 border-rose-200">
+                    <Badge variant="outline" className="bg-warning-soft text-warning border-warning/30">
                       <AlertTriangle className="w-3.5 h-3.5 mr-1" /> Lệch
                     </Badge>
                   )}

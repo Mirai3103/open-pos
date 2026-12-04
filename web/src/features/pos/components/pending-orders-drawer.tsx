@@ -21,7 +21,7 @@ export function PendingOrdersButton({ count, readyCount, onClick }: PendingOrder
       {readyCount > 0 && (
         <span
           aria-label={`${readyCount} đơn sẵn sàng hoàn tất`}
-          className="min-w-5 h-5 rounded-full bg-emerald-600 px-1.5 text-2xs font-bold text-white flex items-center justify-center tabular-nums"
+          className="min-w-5 h-5 rounded-full bg-success px-1.5 text-2xs font-bold text-success-foreground flex items-center justify-center tabular-nums"
         >
           {readyCount}
         </span>
