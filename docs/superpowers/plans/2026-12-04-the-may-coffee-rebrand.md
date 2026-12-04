@@ -957,7 +957,7 @@ Expected: FAIL listing every raw class in those directories (about 100 hits). Ke
   <h1 className="sr-only" id="auth-title">{BRAND_NAME}</h1>
   ```
 
-  (The logo already shows the name; the `h1` stays for the `aria-labelledby` that references `auth-title`.) Remove the now-unused `Coffee` import.
+  (The logo already shows the name visually; the screen-reader-only `h1` keeps the page's heading and its `id`.) Remove the now-unused `Coffee` import.
 - `workspace-picker.tsx` (lines ~75–90): same bar change; replace the `<Coffee className="size-7" />` tile with `<BrandLogo variant="full" className="size-24" />`. Keep the existing `h1` greeting text and add `font-display text-3xl font-semibold` to it (replacing `text-2xl font-bold tracking-tight`). Keep the `Coffee` import only if it is still used as a workspace icon.
 - `lock-overlay.tsx` (lines ~66–75): same bar change; replace the amber lock tile with `<BrandLogo variant="full" className="size-24" />` followed by the existing `h2` "Khóa phiên trạm", whose classes become `font-display text-3xl font-semibold text-foreground`.
 - `auth-header.tsx:47`: replace `<span className="text-xs font-semibold text-foreground">The Coffee Workshop</span>` with:
