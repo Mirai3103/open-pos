@@ -1,11 +1,12 @@
 import * as React from "react";
-import { Coffee } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
+import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AuthHeader } from "./auth-header";
 import { PinPad } from "./pin-pad";
 import { useSignIn } from "../api/use-auth";
+import { BRAND_NAME } from "@/lib/brand";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz, playSuccessChirp, playTapChirp } from "@/lib/sound";
 import { cn } from "@/lib/utils";
@@ -75,17 +76,15 @@ export function LoginView() {
           id="auth-card"
           className="relative flex w-full max-w-md flex-col items-center overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-xl transition-all duration-300 sm:max-w-lg sm:p-8"
         >
-          {/* Top Emerald Accent Bar */}
-          <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600" />
+          {/* Top Accent Bar */}
+          <div className="absolute inset-x-0 top-0 h-1.5 bg-primary" />
 
           {/* Standard Auth Header */}
           <div className="mb-4 flex flex-col items-center text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary shadow-xs">
-              <Coffee className="size-7" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground" id="auth-title">
-              The Coffee Workshop
-            </h1>
+            <span aria-hidden="true" className="flex shrink-0">
+              <BrandLogo variant="full" className="mb-3 size-28" />
+            </span>
+            <h1 className="sr-only" id="auth-title">{BRAND_NAME}</h1>
             <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm" id="auth-subtitle">
               Đăng nhập ca làm việc hoặc mở khóa phiên trạm
             </p>
@@ -126,9 +125,9 @@ export function LoginView() {
                     className={cn(
                       "flex h-12 w-12 items-center justify-center rounded-2xl border-2 transition-all duration-200 shadow-xs sm:h-14 sm:w-14",
                       isError
-                        ? "border-rose-500 bg-rose-50 dark:border-rose-700 dark:bg-rose-950/40"
+                        ? "border-destructive bg-destructive-soft"
                         : isFilled
-                          ? "border-emerald-500 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/40"
+                          ? "border-primary bg-primary-soft"
                           : "border-border bg-muted/40",
                     )}
                   >
@@ -136,9 +135,9 @@ export function LoginView() {
                       className={cn(
                         "rounded-full transition-all duration-200",
                         isError
-                          ? "size-4 bg-rose-600 ring-4 ring-rose-200/80 dark:bg-rose-500 dark:ring-rose-900/50"
+                          ? "size-4 bg-destructive ring-4 ring-destructive/20"
                           : isFilled
-                            ? "size-4 bg-emerald-600 ring-4 ring-emerald-200/80 animate-pop-in dark:bg-emerald-500 dark:ring-emerald-900/50"
+                            ? "size-4 bg-primary ring-4 ring-primary/20 animate-pop-in"
                             : "size-3 bg-muted-foreground/40",
                       )}
                     />
@@ -150,11 +149,11 @@ export function LoginView() {
             {/* Feedback & Status Message */}
             <div className="mt-2 flex h-5 items-center justify-center text-center font-mono text-xs font-medium">
               {signIn.isPending ? (
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="font-semibold text-primary">
                   Đang xác thực thông tin...
                 </span>
               ) : signIn.isError ? (
-                <span className="font-bold text-rose-600 dark:text-rose-400">
+                <span className="font-bold text-destructive">
                   {messageForError(signIn.error)}
                 </span>
               ) : pin.length > 0 ? (
@@ -173,7 +172,7 @@ export function LoginView() {
             type="button"
             disabled={!canSubmit}
             onClick={submit}
-            className="mt-4 h-12 w-full max-w-[340px] rounded-xl bg-emerald-600 font-sans text-base font-bold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px]"
+            className="mt-4 h-12 w-full max-w-[340px] rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px]"
           >
             {signIn.isPending ? "Đang xác thực..." : "Vào ca làm việc"}
           </Button>
