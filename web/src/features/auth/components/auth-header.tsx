@@ -1,5 +1,7 @@
 import * as React from "react";
 import { LayoutGrid, Volume2, VolumeX } from "lucide-react";
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { BRAND_NAME } from "@/lib/brand";
 import { useSound } from "@/lib/sound";
 
 export interface AuthHeaderProps {
@@ -44,7 +46,8 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
         </div>
 
         <div className="hidden items-center gap-2 border-l border-border pl-3 md:flex">
-          <span className="text-xs font-semibold text-foreground">The Coffee Workshop</span>
+          <BrandLogo variant="mark" className="size-7" />
+          <span className="text-xs font-semibold text-foreground">{BRAND_NAME}</span>
           <span className="text-2xs font-medium text-muted-foreground">· Chi nhánh Tây Hồ</span>
         </div>
       </div>
@@ -56,7 +59,7 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
           onClick={toggleSound}
           className={`flex h-12 w-12 min-h-[48px] min-w-[48px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus:outline-none focus:ring-2 ${
             soundEnabled
-              ? "border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70 focus:ring-emerald-500/20 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
+              ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus:ring-ring/30"
               : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus:ring-muted"
           }`}
           title={soundEnabled ? "Âm thanh: Đang bật (Click để tắt)" : "Âm thanh: Đang tắt (Click để bật)"}

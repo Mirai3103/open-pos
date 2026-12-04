@@ -1,10 +1,12 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Coffee, Clock, Lock, LogOut, Menu, Volume2, VolumeX } from "lucide-react";
+import { Clock, Lock, LogOut, Menu, Volume2, VolumeX } from "lucide-react";
+import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSessionStore } from "@/stores/use-session-store";
 import { useLock, useSignOut } from "@/features/auth/api/use-auth";
+import { BRAND_NAME } from "@/lib/brand";
 import { useSound, playTapChirp } from "@/lib/sound";
 import { visibleNavItems } from "./nav-items";
 
@@ -63,11 +65,9 @@ export function PosHeader() {
         </Button>
 
         <Link to="/" className="flex items-center gap-2.5 font-bold text-foreground">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-            <Coffee className="h-5 w-5" />
-          </div>
+          <BrandLogo variant="mark" className="size-9" />
           <div className="flex flex-col">
-            <span className="text-base font-bold leading-tight tracking-tight">POS Cafe</span>
+            <span className="text-base font-bold leading-tight tracking-tight">{BRAND_NAME}</span>
             <span className="text-3xs font-medium text-muted-foreground">Quầy bán hàng</span>
           </div>
         </Link>
@@ -100,10 +100,8 @@ export function PosHeader() {
         <SheetContent side="left" className="w-72 p-0">
           <SheetHeader className="border-b border-border px-5 py-4">
             <SheetTitle className="flex items-center gap-2.5 font-bold">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Coffee className="h-4 w-4" />
-              </span>
-              <span>POS Cafe</span>
+              <BrandLogo variant="mark" className="size-8" />
+              <span>{BRAND_NAME}</span>
             </SheetTitle>
           </SheetHeader>
           <nav className="flex flex-col gap-1.5 p-3">
@@ -138,7 +136,7 @@ export function PosHeader() {
           onClick={toggleSound}
           className={`flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus:outline-none focus:ring-2 ${
             soundEnabled
-              ? "border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70 focus:ring-emerald-500/20"
+              ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus:ring-ring/30"
               : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus:ring-muted"
           }`}
           title={soundEnabled ? "Âm thanh phản hồi: Đang bật (Click để tắt)" : "Âm thanh phản hồi: Đang tắt (Click để bật)"}

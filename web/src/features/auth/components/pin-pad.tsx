@@ -99,11 +99,11 @@ export function PinPad({
         type="button"
         disabled={isKeypadDisabled || (onClear ? false : value.length === 0)}
         onClick={clear}
-        className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/60 font-mono text-rose-700 shadow-xs transition hover:border-rose-400 hover:bg-rose-100/60 active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-500/20 disabled:pointer-events-none disabled:opacity-40 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 sm:h-16"
+        className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none flex-col items-center justify-center rounded-2xl border border-destructive/30 bg-destructive-soft/60 font-mono text-destructive shadow-xs transition hover:border-destructive/60 hover:bg-destructive-soft active:scale-95 focus:outline-none focus:ring-2 focus:ring-destructive/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
         aria-label="Xóa toàn bộ mã PIN"
       >
         <span className="text-xl font-bold leading-none">C</span>
-        <span className="mt-0.5 font-sans text-3xs font-medium text-rose-600 dark:text-rose-400">
+        <span className="mt-0.5 font-sans text-3xs font-medium text-destructive">
           Xóa hết
         </span>
       </button>

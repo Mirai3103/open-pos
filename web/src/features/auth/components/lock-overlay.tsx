@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Lock, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { PinPad } from "./pin-pad";
 import { useSignOut, useUnlock } from "../api/use-auth";
@@ -57,20 +58,18 @@ export function LockOverlay() {
   const slotCount = Math.max(4, pin.length);
 
   return (
-    <div className="fixed inset-0 z-50 flex select-none items-center justify-center bg-slate-900/60 p-4 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex select-none items-center justify-center bg-scrim/60 p-4 backdrop-blur-md">
       <div
         id="auth-card"
         className="relative flex w-full max-w-md flex-col items-center overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-2xl transition-all duration-300 sm:max-w-lg sm:p-8"
       >
-        {/* Top Emerald Accent Bar */}
-        <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600" />
+        {/* Top Accent Bar */}
+        <div className="absolute inset-x-0 top-0 h-1.5 bg-primary" />
 
         {/* Header */}
         <div className="mb-4 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600 shadow-xs dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-400">
-            <Lock className="size-7" />
-          </div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">Khóa phiên trạm</h2>
+          <BrandLogo variant="full" className="size-24" />
+          <h2 className="font-display text-3xl font-semibold text-foreground">Khóa phiên trạm</h2>
           <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm">
             {displayName ?? "Nhân viên"}
             {loginCode ? ` (${loginCode})` : ""} — Nhập mã PIN để tiếp tục ca làm việc
@@ -94,9 +93,9 @@ export function LockOverlay() {
                   className={cn(
                     "flex h-12 w-12 items-center justify-center rounded-2xl border-2 transition-all duration-200 shadow-xs sm:h-14 sm:w-14",
                     isError
-                      ? "border-rose-500 bg-rose-50 dark:border-rose-700 dark:bg-rose-950/40"
+                      ? "border-destructive bg-destructive-soft"
                       : isFilled
-                        ? "border-emerald-500 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/40"
+                        ? "border-primary bg-primary-soft"
                         : "border-border bg-muted/40",
                   )}
                 >
@@ -104,9 +103,9 @@ export function LockOverlay() {
                     className={cn(
                       "rounded-full transition-all duration-200",
                       isError
-                        ? "size-4 bg-rose-600 ring-4 ring-rose-200/80 dark:bg-rose-500 dark:ring-rose-900/50"
+                        ? "size-4 bg-destructive ring-4 ring-destructive/20"
                         : isFilled
-                          ? "size-4 bg-emerald-600 ring-4 ring-emerald-200/80 animate-pop-in dark:bg-emerald-500 dark:ring-emerald-900/50"
+                          ? "size-4 bg-primary ring-4 ring-primary/20 animate-pop-in"
                           : "size-3 bg-muted-foreground/40",
                     )}
                   />
@@ -118,11 +117,11 @@ export function LockOverlay() {
           {/* Feedback & Status Message */}
           <div className="mt-2 flex h-5 items-center justify-center text-center font-mono text-xs font-medium">
             {unlock.isPending ? (
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="font-semibold text-primary">
                 Đang xác thực mở khóa...
               </span>
             ) : unlock.isError ? (
-              <span className="font-bold text-rose-600 dark:text-rose-400">
+              <span className="font-bold text-destructive">
                 {messageForError(unlock.error)}
               </span>
             ) : pin.length > 0 ? (
@@ -141,7 +140,7 @@ export function LockOverlay() {
           type="button"
           disabled={pin.length < 4 || unlock.isPending}
           onClick={submit}
-          className="mt-4 h-12 w-full max-w-[340px] rounded-xl bg-emerald-600 font-sans text-base font-bold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px]"
+          className="mt-4 h-12 w-full max-w-[340px] rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px]"
         >
           {unlock.isPending ? "Đang mở khóa..." : "Mở khóa phiên trạm"}
         </Button>

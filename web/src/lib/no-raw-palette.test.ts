@@ -16,9 +16,6 @@ const IGNORED = [/\.test\.tsx?$/, /^routeTree\.gen\.ts$/, /^api\/generated\//];
 
 /** Directories still on the old emerald/slate palette. Each sweep task removes its entries. */
 const ALLOWLIST: readonly string[] = [
-  "components/feedback/",
-  "components/layout/",
-  "features/auth/",
   "features/catalog/",
   "features/inventory/",
   "features/kds/",
