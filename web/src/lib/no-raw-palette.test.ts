@@ -18,12 +18,10 @@ const IGNORED = [/\.test\.tsx?$/, /^routeTree\.gen\.ts$/, /^api\/generated\//];
 const ALLOWLIST: readonly string[] = [
   "features/catalog/",
   "features/inventory/",
-  "features/kds/",
   "features/manage/",
   "features/settings/",
   "features/staff/",
   "features/store-features/",
-  "features/tables/",
 ];
 
 function sourceFiles(dir: string): string[] {

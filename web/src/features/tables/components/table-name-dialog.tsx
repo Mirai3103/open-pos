@@ -47,7 +47,7 @@ function TableNameForm({ target, onClose }: { target: TableNameTarget; onClose: 
   const subtitle = isCreate ? "Thiết lập tên bàn hiển thị trên sơ đồ" : "Cập nhật tên bàn hiển thị";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
@@ -56,7 +56,7 @@ function TableNameForm({ target, onClose }: { target: TableNameTarget; onClose: 
       >
         <div className="flex items-center justify-between pb-3 border-b border-border">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-muted text-foreground flex items-center justify-center border border-border">
+            <div className="w-10 h-10 rounded-xl bg-muted text-foreground flex items-center justify-center border border-border">
               {isCreate ? <Plus className="w-5 h-5" /> : <Pencil className="w-5 h-5" />}
             </div>
             <div>

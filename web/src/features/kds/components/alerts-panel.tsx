@@ -28,10 +28,10 @@ export function AlertsPanel({ alerts, busy, onAcknowledge }: AlertsPanelProps): 
   if (alerts.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3">
+    <div className="flex flex-col gap-2 rounded-2xl border border-warning/30 bg-warning-soft p-3">
       {alerts.map((alert) => (
-        <div key={alert.id} className="flex items-center gap-3 rounded-xl border border-amber-200 bg-white p-2.5">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+        <div key={alert.id} className="flex items-center gap-3 rounded-xl border border-warning/30 bg-card p-2.5">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
           <div className="min-w-0 flex-1 text-xs">
             <span className="font-bold">{ALERT_KIND_LABELS[alert.kind ?? ""] ?? "Cảnh báo chuẩn bị"}</span>
             {" — "}

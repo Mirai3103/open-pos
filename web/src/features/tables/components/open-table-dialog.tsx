@@ -52,7 +52,7 @@ function OpenTableForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
@@ -61,7 +61,7 @@ function OpenTableForm({
       >
         <div className="flex items-center justify-between pb-3 border-b border-border">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center border border-emerald-200/80">
+            <div className="w-10 h-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center border border-primary/30">
               <Coffee className="w-5 h-5" />
             </div>
             <div>
@@ -97,7 +97,7 @@ function OpenTableForm({
                   onClick={() => setSelected((ids) => toggleSelection(ids, t.id))}
                   className={`min-h-[48px] rounded-xl border px-3 text-sm font-semibold transition active:scale-[0.98] ${
                     isOn
-                      ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 shadow-2xs font-bold"
+                      ? "border-primary bg-primary-soft text-primary shadow-2xs font-bold"
                       : "border-border bg-card text-foreground hover:bg-muted"
                   }`}
                 >
@@ -123,7 +123,7 @@ function OpenTableForm({
             type="button"
             onClick={handleConfirm}
             disabled={isPending || selected.length === 0}
-            className="min-h-[48px] h-12 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-xs font-bold text-white transition flex items-center gap-2 disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed shadow-xs"
+            className="min-h-[48px] h-12 px-6 rounded-xl bg-primary hover:bg-primary-hover active:scale-[0.98] text-xs font-bold text-primary-foreground transition flex items-center gap-2 disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed shadow-xs"
           >
             <Check className="w-4 h-4" />
             <span>{isPending ? "Đang mở bàn..." : "Mở bàn"}</span>
