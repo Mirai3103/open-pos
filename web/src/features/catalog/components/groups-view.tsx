@@ -22,35 +22,35 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs sm:flex-row sm:items-center dark:border-border">
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-sm font-bold text-slate-900 sm:text-base dark:text-foreground">Nhóm Topping & Tùy chọn Món</h2>
-          <p className="text-xs text-slate-500 dark:text-muted-foreground">
+          <h2 className="text-sm font-bold text-foreground sm:text-base">Nhóm Topping & Tùy chọn Món</h2>
+          <p className="text-xs text-muted-foreground">
             Thiết lập các nhóm tùy chọn (Đường, Đá, Topping, Kem Phô Mai), số lượng chọn tối thiểu/tối đa và đơn giá từng loại.
           </p>
         </div>
         <button
           type="button"
           onClick={() => open(null)}
-          className="flex h-12 min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] sm:text-sm"
+          className="flex h-12 min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover active:scale-[0.98] sm:text-sm"
         >
           <Plus className="h-4 w-4" />+ TẠO NHÓM TOPPING
         </button>
       </div>
 
-      <p className="text-xs text-slate-500 dark:text-muted-foreground">
-        Hiển thị: <span className="font-mono font-bold text-slate-900 dark:text-foreground">{model.groups.length} nhóm</span>
+      <p className="text-xs text-muted-foreground">
+        Hiển thị: <span className="font-mono font-bold text-foreground">{model.groups.length} nhóm</span>
       </p>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {model.groups.map((g) => {
           const usage = currentAssignment(model, g.id);
           return (
-            <div key={g.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs dark:border-border">
+            <div key={g.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-bold text-slate-900 dark:text-foreground">{g.name}</p>
-                  <p className="text-2xs text-slate-500">
+                  <p className="text-sm font-bold text-foreground">{g.name}</p>
+                  <p className="text-2xs text-muted-foreground">
                     {ruleLabel(g)} · Dùng cho {usage.itemIds.length} món · {usage.categoryIds.length} danh mục
                   </p>
                 </div>
@@ -59,7 +59,7 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
                     type="button"
                     aria-label={`Sửa ${g.name}`}
                     onClick={() => open(g.id)}
-                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-border"
+                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-border text-muted-foreground hover:bg-muted"
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -67,7 +67,7 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
                     type="button"
                     aria-label={`Ngừng bán ${g.name}`}
                     onClick={() => setRetiring(g)}
-                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30"
+                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-destructive/30 bg-destructive-soft/60 text-destructive hover:bg-destructive-soft"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -76,11 +76,11 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
               <ul className="space-y-1">
                 {g.options.map((o) => (
                   <li key={o.id} className="flex items-center justify-between text-xs">
-                    <span className="text-slate-700 dark:text-foreground">
+                    <span className="text-foreground">
                       {o.name}
-                      {g.defaultOptionIds.includes(o.id) && <span className="ml-1.5 text-3xs font-bold text-emerald-600">Mặc định</span>}
+                      {g.defaultOptionIds.includes(o.id) && <span className="ml-1.5 text-3xs font-bold text-success">Mặc định</span>}
                     </span>
-                    <span className="font-mono text-slate-500">{o.surchargeVnd > 0 ? `+${formatVND(o.surchargeVnd)}` : "0"}</span>
+                    <span className="font-mono text-muted-foreground">{o.surchargeVnd > 0 ? `+${formatVND(o.surchargeVnd)}` : "0"}</span>
                   </li>
                 ))}
               </ul>

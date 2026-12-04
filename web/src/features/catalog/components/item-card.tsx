@@ -18,31 +18,31 @@ export function ItemCard({ item, categoryName, groupCount, onOpen }: ItemCardPro
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full gap-3.5 rounded-2xl border border-slate-200 bg-card p-3.5 text-left shadow-2xs transition hover:border-emerald-300 hover:shadow-sm active:scale-[0.99] dark:border-border"
+      className="group flex w-full gap-3.5 rounded-2xl border border-border bg-card p-3.5 text-left shadow-2xs transition hover:border-primary/40 hover:shadow-sm active:scale-[0.99]"
     >
-      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 dark:bg-muted">
+      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted">
         {item.imageUrl ? (
           <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
-          <Coffee className="h-7 w-7 text-slate-400" />
+          <Coffee className="h-7 w-7 text-muted-foreground" />
         )}
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-2">
-          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-3xs font-bold text-slate-600 uppercase dark:bg-muted dark:text-muted-foreground">
+          <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-3xs font-bold text-muted-foreground uppercase">
             {displayCode(item)}
           </span>
           {item.badge && (
-            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-3xs font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-3xs font-bold text-warning">
               {BADGE_LABELS[item.badge]}
             </span>
           )}
         </div>
-        <p className="truncate text-sm font-bold text-slate-900 dark:text-foreground">{item.name}</p>
-        <p className="truncate text-2xs text-slate-500 dark:text-muted-foreground">{facts}</p>
-        <p className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400">{priceLabel(item)}</p>
+        <p className="truncate text-sm font-bold text-foreground">{item.name}</p>
+        <p className="truncate text-2xs text-muted-foreground">{facts}</p>
+        <p className="font-mono text-sm font-bold text-success">{priceLabel(item)}</p>
       </div>
-      <Pencil className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-emerald-600" />
+      <Pencil className="h-4 w-4 shrink-0 text-muted-foreground/60 group-hover:text-primary" />
     </button>
   );
 }
