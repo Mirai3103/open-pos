@@ -65,9 +65,9 @@ colors-dark:
   success: '#6fbf8a'
   success-foreground: '#1a110c'
   success-soft: '#1d2e22'
-  warning: '#e0a84a'
+  warning: '#f2c14e'
   warning-foreground: '#1a110c'
-  warning-soft: '#33260f'
+  warning-soft: '#332a10'
   info: '#7fb1d1'
   info-foreground: '#1a110c'
   info-soft: '#16252f'
@@ -226,7 +226,7 @@ Every colour in the app comes from a semantic token. Values below are the light 
 | `brand` | `#4a2310` | `#f3e9dc` |
 | `scrim` | `#1a110c` | `#1a110c` |
 | `success` / `success-soft` / `success-foreground` | `#2a7348` / `#e5f1e8` / `#ffffff` | `#6fbf8a` / `#1d2e22` / `#1a110c` |
-| `warning` / `warning-soft` / `warning-foreground` | `#8f5d12` / `#fbf0dc` / `#ffffff` | `#e0a84a` / `#33260f` / `#1a110c` |
+| `warning` / `warning-soft` / `warning-foreground` | `#8f5d12` / `#fbf0dc` / `#ffffff` | `#f2c14e` / `#332a10` / `#1a110c` |
 | `info` / `info-soft` / `info-foreground` | `#376785` / `#e4eef4` / `#ffffff` | `#7fb1d1` / `#16252f` / `#1a110c` |
 | `destructive` / `destructive-soft` / `destructive-foreground` | `#b42318` / `#fbe9e7` / `#ffffff` | `#f07167` / `#3a1714` / `#1a110c` |
 
