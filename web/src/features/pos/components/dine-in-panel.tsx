@@ -49,7 +49,7 @@ export function DineInPanel(props: DineInPanelProps) {
         <section className="space-y-2">
           <h3 className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">Lượt đang gọi</h3>
           {!status.canOrder && (
-            <p className="rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 px-3 py-2 text-xs font-semibold">
+            <p className="rounded-xl bg-warning-soft text-warning px-3 py-2 text-xs font-semibold">
               Gửi bếp lượt trước để gọi thêm
             </p>
           )}
@@ -82,13 +82,13 @@ export function DineInPanel(props: DineInPanelProps) {
       </div>
 
       {status.hasMultipleOpenChecks && (
-        <div role="alert" className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold">
+        <div role="alert" className="mx-4 mb-2 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>Phiên này có nhiều hóa đơn đang mở. Chức năng tách hóa đơn chưa hỗ trợ ở phiên bản này, vui lòng báo quản lý.</span>
         </div>
       )}
       {props.sendError && (
-        <div role="alert" className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 px-3 py-2.5 text-xs font-semibold">
+        <div role="alert" className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-warning-soft text-warning px-3 py-2.5 text-xs font-semibold">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{`Chưa gửi được bếp. ${props.sendError}`}</span>
         </div>
@@ -96,7 +96,7 @@ export function DineInPanel(props: DineInPanelProps) {
 
       <div className="border-t border-border bg-card p-4 flex items-baseline justify-between shrink-0">
         <span className="text-sm font-bold">Còn phải thu</span>
-        <span className="font-mono text-2xl font-bold text-primary tabular-nums">{formatVND(owed)}</span>
+        <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>{formatVND(owed)}</span>
       </div>
 
       <DineInActions

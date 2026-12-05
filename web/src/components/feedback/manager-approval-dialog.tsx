@@ -94,7 +94,7 @@ function ManagerApprovalDialogModal({ request }: { request: ManagerApprovalReque
         {/* Header */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>

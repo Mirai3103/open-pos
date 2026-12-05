@@ -115,13 +115,13 @@ export function TablesView() {
       {/* 1. Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center border border-emerald-200/60 shadow-2xs">
+          <div className="w-10 h-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center border border-primary/30 shadow-2xs">
             <Table2 className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-extrabold text-foreground tracking-tight">Sơ đồ bàn</h1>
-              <span className="text-2xs font-bold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-200/60">
+              <span className="text-2xs font-bold text-primary bg-primary-soft px-2 py-0.5 rounded-md border border-primary/30">
                 Phục vụ
               </span>
             </div>
@@ -138,17 +138,17 @@ export function TablesView() {
       {/* 2. KPI Status Strip & Legend */}
       <div className="flex items-center gap-3 sm:gap-4 flex-wrap text-xs rounded-2xl border border-border bg-card p-3 shadow-2xs">
         {/* Available Count Pill */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-dashed border-slate-300 dark:border-border text-slate-700 dark:text-slate-300">
-          <span className="w-2.5 h-2.5 rounded-full bg-slate-300 border border-slate-400" />
+        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-success-soft border border-dashed border-success/30 text-success">
+          <span className="w-2.5 h-2.5 rounded-full bg-success" />
           <span>Trống:</span>
           <strong className="font-mono font-bold text-foreground">{stats.free}</strong>
         </div>
 
         {/* Occupied Count Pill */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200">
-          <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
+        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-soft border border-primary/30 text-primary">
+          <span className="w-2.5 h-2.5 rounded-full bg-primary" />
           <span>Đang ngồi:</span>
-          <strong className="font-mono font-bold text-indigo-700 dark:text-indigo-300">{stats.occupied}</strong>
+          <strong className="font-mono font-bold text-foreground">{stats.occupied}</strong>
         </div>
 
         {/* Unavailable Count Pill */}
@@ -171,11 +171,11 @@ export function TablesView() {
       {!isShiftOpen && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning"
         >
-          <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0" />
+          <AlertTriangle className="h-5 w-5 text-warning flex-shrink-0" />
           <span className="flex-1 font-medium">Chưa có ca bán hàng mở. Cần mở ca để nhận khách tại bàn.</span>
-          <Button render={<Link to="/shift" />} variant="outline" className="h-12 min-h-[48px] rounded-xl border-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 font-bold">
+          <Button render={<Link to="/shift" />} variant="outline" className="h-12 min-h-[48px] rounded-xl border-warning/30 hover:bg-warning/10 text-foreground font-bold">
             Mở ca làm việc
           </Button>
         </div>

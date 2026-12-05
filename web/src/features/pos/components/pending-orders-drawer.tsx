@@ -21,7 +21,7 @@ export function PendingOrdersButton({ count, readyCount, onClick }: PendingOrder
       {readyCount > 0 && (
         <span
           aria-label={`${readyCount} đơn sẵn sàng hoàn tất`}
-          className="min-w-5 h-5 rounded-full bg-emerald-600 px-1.5 text-2xs font-bold text-white flex items-center justify-center tabular-nums"
+          className="min-w-5 h-5 rounded-full bg-success px-1.5 text-2xs font-bold text-success-foreground flex items-center justify-center tabular-nums"
         >
           {readyCount}
         </span>
@@ -67,7 +67,7 @@ export function PendingOrdersList({
       <div className="space-y-3">
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold"
+          className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold"
         >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{errorMessage}</span>

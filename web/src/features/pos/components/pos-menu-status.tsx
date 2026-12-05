@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 export function PosMenuLoading() {
   return (
     <div className="flex flex-col items-center justify-center p-12 min-h-[60vh] gap-4">
-      <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center animate-pulse">
+      <div className="w-12 h-12 rounded-2xl bg-primary-soft text-primary flex items-center justify-center animate-pulse">
         <Clock className="w-6 h-6 animate-spin" />
       </div>
       <p className="text-sm text-muted-foreground font-medium">Đang tải thực đơn bán hàng...</p>
@@ -15,7 +15,7 @@ export function PosMenuLoading() {
 export function PosMenuError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center p-8 max-w-md mx-auto min-h-[60vh] text-center gap-4">
-      <div className="w-12 h-12 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center">
+      <div className="w-12 h-12 rounded-2xl bg-destructive-soft text-destructive flex items-center justify-center">
         <AlertCircle className="w-6 h-6" />
       </div>
       <div className="space-y-1">

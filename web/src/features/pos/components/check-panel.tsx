@@ -9,6 +9,7 @@ import {
   type PosPhase,
 } from "../lib/phase";
 import { latestPaymentChangeDue } from "../lib/payment";
+import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
 import { CheckPanelActions } from "./check-panel-actions";
 
@@ -76,7 +77,7 @@ export function CheckPanel({
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+          <div className="h-9 w-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
             <Receipt className="h-5 w-5" />
           </div>
           <div>
@@ -85,7 +86,7 @@ export function CheckPanel({
                 {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
               </span>
               {heading && (
-                <span className="rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/60 px-2 py-0.5 text-2xs font-bold">
+                <span className={`rounded-md px-2 py-0.5 text-2xs font-bold ${PHASE_CHIP_TONES[phase]}`}>
                   {heading.badge}
                 </span>
               )}
@@ -129,7 +130,7 @@ export function CheckPanel({
       {ambiguous && (
         <div
           role="alert"
-          className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold"
+          className="mx-4 mb-2 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>
@@ -142,7 +143,7 @@ export function CheckPanel({
       {phase === "AWAITING_SUBMIT" && submitError && (
         <div
           role="alert"
-          className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 px-3 py-2.5 text-xs font-semibold"
+          className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-warning-soft text-warning px-3 py-2.5 text-xs font-semibold"
         >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>Chưa gửi được bếp. {submitError}</span>
@@ -179,7 +180,7 @@ export function CheckPanel({
             </div>
             <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
               <span className="text-sm font-bold text-foreground">Tiền thối</span>
-              <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+              <span className="font-mono text-2xl font-bold text-success tabular-nums">
                 {formatVND(changeGiven)}
               </span>
             </div>
@@ -187,7 +188,7 @@ export function CheckPanel({
         ) : (
           <div className="flex items-baseline justify-between pt-1">
             <span className="text-sm font-bold text-foreground">Còn phải thu</span>
-            <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+            <span className="font-mono text-2xl font-bold text-warning tabular-nums">
               {formatVND(check?.balance_vnd ?? 0)}
             </span>
           </div>

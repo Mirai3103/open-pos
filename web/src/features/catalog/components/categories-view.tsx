@@ -23,24 +23,24 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs sm:flex-row sm:items-center dark:border-border">
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-sm font-bold text-slate-900 sm:text-base dark:text-foreground">Danh mục Món ăn & Đồ uống</h2>
-          <p className="text-xs text-slate-500 dark:text-muted-foreground">
+          <h2 className="text-sm font-bold text-foreground sm:text-base">Danh mục Món ăn & Đồ uống</h2>
+          <p className="text-xs text-muted-foreground">
             Quản lý nhóm phân loại thực đơn, thứ tự hiển thị trên quầy thu ngân và cấu hình nhóm tùy chọn kế thừa mặc định.
           </p>
         </div>
         <button
           type="button"
           onClick={() => open(null)}
-          className="flex h-12 min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] sm:text-sm"
+          className="flex h-12 min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover active:scale-[0.98] sm:text-sm"
         >
           <Plus className="h-4 w-4" />+ THÊM DANH MỤC
         </button>
       </div>
 
-      <p className="text-xs text-slate-500 dark:text-muted-foreground">
-        Hiển thị: <span className="font-mono font-bold text-slate-900 dark:text-foreground">{model.categories.length} danh mục</span>
+      <p className="text-xs text-muted-foreground">
+        Hiển thị: <span className="font-mono font-bold text-foreground">{model.categories.length} danh mục</span>
       </p>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -48,15 +48,15 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
           const Icon = categoryIcon(c.icon);
           const count = model.items.filter((i) => i.categoryId === c.id).length;
           return (
-            <div key={c.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs dark:border-border">
+            <div key={c.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950/40">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft text-primary">
                     <Icon className="h-5 w-5" />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-slate-900 dark:text-foreground">{c.name}</p>
-                    <p className="text-2xs text-slate-500">
+                    <p className="text-sm font-bold text-foreground">{c.name}</p>
+                    <p className="text-2xs text-muted-foreground">
                       Thứ tự {c.displayOrder} · {count} món
                     </p>
                   </div>
@@ -66,7 +66,7 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
                     type="button"
                     aria-label={`Sửa ${c.name}`}
                     onClick={() => open(c.id)}
-                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-border"
+                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-border text-muted-foreground hover:bg-muted"
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -74,7 +74,7 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
                     type="button"
                     aria-label={`Ngừng bán ${c.name}`}
                     onClick={() => setRetiring(c)}
-                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30"
+                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-destructive/30 bg-destructive-soft/60 text-destructive hover:border-destructive/60 hover:bg-destructive-soft"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -82,10 +82,10 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {c.groupIds.length === 0 ? (
-                  <span className="text-2xs text-slate-400">Chưa có nhóm mặc định</span>
+                  <span className="text-2xs text-muted-foreground">Chưa có nhóm mặc định</span>
                 ) : (
                   c.groupIds.map((id) => (
-                    <span key={id} className="rounded-lg bg-slate-100 px-2 py-1 text-2xs font-semibold text-slate-600 dark:bg-muted dark:text-muted-foreground">
+                    <span key={id} className="rounded-lg bg-muted px-2 py-1 text-2xs font-semibold text-muted-foreground">
                       {groupName.get(id)}
                     </span>
                   ))

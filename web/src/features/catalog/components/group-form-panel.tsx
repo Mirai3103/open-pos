@@ -24,7 +24,7 @@ export interface GroupFormPanelProps {
   onRetire?: () => void;
 }
 
-const ERROR_TEXT = "text-2xs font-semibold text-rose-600";
+const ERROR_TEXT = "text-2xs font-semibold text-destructive";
 
 export function GroupFormPanel(p: GroupFormPanelProps): ReactElement {
   const { form, errors, onChange } = p;
@@ -64,7 +64,7 @@ export function GroupFormPanel(p: GroupFormPanelProps): ReactElement {
         </Field>
 
         <div className="space-y-1.5">
-          <p className="text-xs font-bold text-slate-700 dark:text-foreground">Quy tắc chọn của khách hàng</p>
+          <p className="text-xs font-bold text-foreground">Quy tắc chọn của khách hàng</p>
           <div className="grid grid-cols-2 gap-2">
             <Chip active={type === "single"} onClick={() => onChange(setSelectionType(form, "single"))}>
               Chọn 1 duy nhất (Radio)
@@ -92,7 +92,7 @@ export function GroupFormPanel(p: GroupFormPanelProps): ReactElement {
               type="number"
               min={1}
               disabled={type === "single"}
-              className={`${INPUT_CLASS} font-mono disabled:bg-slate-100 disabled:text-slate-400`}
+              className={`${INPUT_CLASS} font-mono disabled:bg-muted disabled:text-muted-foreground`}
               value={form.max}
               onChange={(e) => onChange({ ...form, max: readNumber(e.target.value) })}
             />
@@ -101,8 +101,8 @@ export function GroupFormPanel(p: GroupFormPanelProps): ReactElement {
 
         <div className="space-y-2">
           <div>
-            <p className="text-xs font-bold text-slate-700 dark:text-foreground">Danh sách lựa chọn / Topping con</p>
-            <p className="text-2xs text-slate-400">Nhấn Enter tại ô giá để tự động thêm dòng mới và chuyển con trỏ.</p>
+            <p className="text-xs font-bold text-foreground">Danh sách lựa chọn / Topping con</p>
+            <p className="text-2xs text-muted-foreground">Nhấn Enter tại ô giá để tự động thêm dòng mới và chuyển con trỏ.</p>
           </div>
           {form.rows.map((row) => (
             <div key={row.key} className="space-y-1">
@@ -138,7 +138,7 @@ export function GroupFormPanel(p: GroupFormPanelProps): ReactElement {
                   aria-label="Xóa dòng này"
                   disabled={form.rows.length <= 1}
                   onClick={() => p.onRemoveRow(row.key)}
-                  className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:pointer-events-none disabled:opacity-40 dark:border-border"
+                  className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition hover:bg-destructive-soft hover:text-destructive disabled:pointer-events-none disabled:opacity-40"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -158,7 +158,7 @@ export function GroupFormPanel(p: GroupFormPanelProps): ReactElement {
           <button
             type="button"
             onClick={p.onAddRow}
-            className="flex h-12 min-h-[48px] items-center gap-1.5 rounded-xl border border-dashed border-emerald-300 bg-white px-4 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50 active:scale-[0.98] dark:bg-card"
+            className="flex h-12 min-h-[48px] items-center gap-1.5 rounded-xl border border-dashed border-primary/40 bg-card px-4 text-xs font-bold text-primary transition hover:bg-primary-soft active:scale-[0.98]"
           >
             <Plus className="h-4 w-4" />Thêm dòng Topping
           </button>

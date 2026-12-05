@@ -21,10 +21,10 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs lg:flex-row lg:items-center dark:border-border">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs lg:flex-row lg:items-center">
         <div className="flex flex-1 flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               aria-label="Tìm món"
               className={`${INPUT_CLASS} pr-12 pl-10`}
@@ -37,7 +37,7 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
                 type="button"
                 aria-label="Xóa tìm kiếm"
                 onClick={() => setQuery("")}
-                className="absolute top-0 right-0 flex h-12 w-12 items-center justify-center text-slate-400 hover:text-slate-600"
+                className="absolute top-0 right-0 flex h-12 w-12 items-center justify-center text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -62,22 +62,22 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
           disabled={!canAdd}
           title={canAdd ? undefined : "Tạo danh mục trước"}
           onClick={() => onOpenItem(null)}
-          className="flex h-12 min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50 sm:text-sm"
+          className="flex h-12 min-h-[48px] items-center justify-center gap-2 rounded-xl bg-primary px-5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover active:scale-[0.98] disabled:opacity-50 sm:text-sm"
         >
           <Plus className="h-4 w-4" />+ THÊM MÓN MỚI (Ctrl+N)
         </button>
       </div>
 
-      <p className="text-xs text-slate-500 dark:text-muted-foreground">
-        Hiển thị: <span className="font-mono font-bold text-slate-900 dark:text-foreground">{visible.length} món</span>
+      <p className="text-xs text-muted-foreground">
+        Hiển thị: <span className="font-mono font-bold text-foreground">{visible.length} món</span>
       </p>
 
       {model.items.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500 dark:border-border">
+        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
           Chưa có món nào trong thực đơn
         </p>
       ) : visible.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500 dark:border-border">
+        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
           Không tìm thấy món phù hợp
         </p>
       ) : (

@@ -99,7 +99,7 @@ export function PaymentDialog({
   const previewChange = changeDue(tendered, totalVnd);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
@@ -109,7 +109,7 @@ export function PaymentDialog({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="h-10 w-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
               <Banknote className="h-5 w-5" />
             </div>
             <div>
@@ -135,7 +135,7 @@ export function PaymentDialog({
         {isPaid ? (
           /* Result screen: the cashier counts the change off this number. */
           <div className="p-6 space-y-4 text-center">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-success-soft text-success flex items-center justify-center">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <p className="text-sm font-bold text-foreground">Đã thu tiền</p>
@@ -143,7 +143,7 @@ export function PaymentDialog({
               <p className="text-xs uppercase tracking-wider text-muted-foreground">
                 Tiền thối
               </p>
-              <p className="font-mono text-4xl font-bold text-primary tabular-nums">
+              <p className="font-mono text-4xl font-bold text-success tabular-nums">
                 {formatVND(changeDueVnd)}
               </p>
             </div>
@@ -156,7 +156,7 @@ export function PaymentDialog({
               <p className="text-xs uppercase tracking-wider text-muted-foreground">
                 Tổng cộng
               </p>
-              <p className="font-mono text-3xl font-bold text-primary tabular-nums">
+              <p className="font-mono text-3xl font-bold text-success tabular-nums">
                 {formatVND(totalVnd)}
               </p>
             </div>
@@ -213,7 +213,7 @@ export function PaymentDialog({
               ) : (
                 <>
                   <span className="text-sm font-bold text-foreground">Tiền thối</span>
-                  <span className="font-mono text-xl font-bold text-primary tabular-nums">
+                  <span className="font-mono text-xl font-bold text-success tabular-nums">
                     {formatVND(previewChange)}
                   </span>
                 </>
@@ -225,7 +225,7 @@ export function PaymentDialog({
         {errorMessage && (
           <div
             role="alert"
-            className="mx-5 mb-4 flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold"
+            className="mx-5 mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold"
           >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{errorMessage}</span>
@@ -248,7 +248,7 @@ export function PaymentDialog({
             type="button"
             onClick={handleConfirm}
             disabled={!isPaid && !canConfirm}
-            className="min-h-[48px] flex-1 rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition"
+            className="min-h-[48px] flex-1 rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition"
           >
             {isPaid ? "Xong (Enter)" : isSubmitting ? "Đang xử lý..." : "Xác nhận (Enter)"}
           </button>
@@ -269,7 +269,7 @@ function SubmitOutcome({ status, error }: { status: SubmitStatus; error: string 
   }
   if (status === "submitted") {
     return (
-      <p className="flex items-center justify-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+      <p className="flex items-center justify-center gap-2 text-xs font-semibold text-success">
         <ChefHat className="h-4 w-4" />
         Đã gửi bếp
       </p>
@@ -279,7 +279,7 @@ function SubmitOutcome({ status, error }: { status: SubmitStatus; error: string 
     return (
       <div
         role="alert"
-        className="flex items-start gap-2 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 px-3 py-2.5 text-left text-xs font-semibold"
+        className="flex items-start gap-2 rounded-xl bg-warning-soft text-warning px-3 py-2.5 text-left text-xs font-semibold"
       >
         <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
         <span>

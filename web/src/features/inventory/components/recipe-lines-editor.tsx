@@ -29,7 +29,7 @@ export function RecipeLinesEditor({ lines, mode, ingredients, errors, onChange }
   return (
     <div className="space-y-3">
       {lines.length === 0 ? (
-        <p className="text-xs text-slate-500">Chưa có nguyên liệu nào.</p>
+        <p className="text-xs text-muted-foreground">Chưa có nguyên liệu nào.</p>
       ) : (
         <ul className="space-y-2">
           {lines.map((line) => (
@@ -46,8 +46,8 @@ export function RecipeLinesEditor({ lines, mode, ingredients, errors, onChange }
           ))}
         </ul>
       )}
-      <label className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-slate-300 bg-card px-3 dark:border-border">
-        <Search className="h-4 w-4 text-slate-400" />
+      <label className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-input bg-card px-3">
+        <Search className="h-4 w-4 text-muted-foreground" />
         <input
           aria-label="Thêm nguyên liệu"
           placeholder={mode === "batch" ? "Tìm nguyên liệu thô để thêm…" : "Tìm nguyên liệu để thêm…"}
@@ -70,18 +70,18 @@ export function RecipeLinesEditor({ lines, mode, ingredients, errors, onChange }
 }
 
 export function PickerResults({ rows, onPick }: { rows: IngredientRow[]; onPick: (row: IngredientRow) => void }): ReactElement {
-  if (rows.length === 0) return <p className="text-xs text-slate-500">Không tìm thấy nguyên liệu phù hợp.</p>;
+  if (rows.length === 0) return <p className="text-xs text-muted-foreground">Không tìm thấy nguyên liệu phù hợp.</p>;
   return (
-    <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 dark:divide-border dark:border-border">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
       {rows.map((r) => (
         <li key={r.id}>
           <button
             type="button"
             onClick={() => onPick(r)}
-            className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3 text-left text-sm hover:bg-emerald-50 dark:hover:bg-muted"
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3 text-left text-sm hover:bg-primary-soft"
           >
-            <span className="font-semibold text-slate-900 dark:text-foreground">{r.name}</span>
-            <span className="text-2xs text-slate-500">{KIND_LABEL[r.kind]}</span>
+            <span className="font-semibold text-foreground">{r.name}</span>
+            <span className="text-2xs text-muted-foreground">{KIND_LABEL[r.kind]}</span>
           </button>
         </li>
       ))}
@@ -103,11 +103,11 @@ function RecipeLineRow({ line, ingredient, mode, error, cost, onChange, onRemove
   const name = ingredient?.name ?? "Nguyên liệu không còn";
   const options = ingredient ? optionsFor(ingredient) : [];
   return (
-    <li className="space-y-1 rounded-xl border border-slate-200 p-2 dark:border-border">
+    <li className="space-y-1 rounded-xl border border-border p-2">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-slate-900 dark:text-foreground">{name}</div>
-          {ingredient?.retired && <span className="text-2xs font-bold text-slate-500">Ngừng dùng</span>}
+          <div className="truncate text-sm font-semibold text-foreground">{name}</div>
+          {ingredient?.retired && <span className="text-2xs font-bold text-muted-foreground">Ngừng dùng</span>}
         </div>
         <input
           aria-label={`Số lượng ${name}`}
@@ -130,7 +130,7 @@ function RecipeLineRow({ line, ingredient, mode, error, cost, onChange, onRemove
           ))}
         </select>
         <span
-          className="w-24 text-right font-mono text-xs font-bold text-slate-700 dark:text-foreground"
+          className="w-24 text-right font-mono text-xs font-bold text-foreground"
           title={cost === null ? "Chưa có giá" : undefined}
         >
           {cost === null ? "—" : formatVND(cost)}
@@ -139,13 +139,13 @@ function RecipeLineRow({ line, ingredient, mode, error, cost, onChange, onRemove
           type="button"
           aria-label={`Bỏ ${name}`}
           onClick={onRemove}
-          className="flex h-12 w-12 min-w-[48px] items-center justify-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+          className="flex h-12 w-12 min-w-[48px] items-center justify-center rounded-xl text-muted-foreground hover:bg-destructive-soft hover:text-destructive"
         >
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
       {error && (
-        <p role="alert" className="text-2xs font-semibold text-rose-600">
+        <p role="alert" className="text-2xs font-semibold text-destructive">
           {error}
         </p>
       )}

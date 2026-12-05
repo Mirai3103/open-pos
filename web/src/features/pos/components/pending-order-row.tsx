@@ -1,20 +1,11 @@
-import type { PosPhase } from "../lib/phase";
 import {
   PENDING_PHASE_LABELS,
+  PHASE_CHIP_TONES,
   formatAge,
   minutesSince,
   type PendingOrder,
 } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
-
-const CHIP_TONES: Record<PosPhase, string> = {
-  READY_TO_CLOSE: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
-  AWAITING_SUBMIT: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-  IN_PREPARATION: "bg-primary/10 text-primary",
-  AWAITING_PAYMENT: "bg-muted text-foreground",
-  DRAFTING: "bg-muted text-muted-foreground",
-  NO_SESSION: "bg-muted text-muted-foreground",
-};
 
 export interface PendingOrderRowProps {
   order: PendingOrder;
@@ -35,14 +26,14 @@ export function PendingOrderRow({ order, isActive, nowMs, onSelect }: PendingOrd
       onClick={() => onSelect(order.sessionId)}
       aria-current={isActive ? "true" : undefined}
       className={`w-full min-h-[48px] rounded-xl border p-3 text-left space-y-1.5 select-none active:scale-[0.98] transition ${
-        isActive ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-muted"
+        isActive ? "border-primary bg-primary-soft" : "border-border bg-card hover:bg-muted"
       }`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-bold text-foreground truncate">
           {order.tableLabel ? `${order.tableLabel} · #${order.serviceNumber}` : `#${order.serviceNumber}`}
         </span>
-        <span className={`rounded-md px-2 py-0.5 text-2xs font-bold ${CHIP_TONES[order.phase]}`}>
+        <span className={`rounded-md px-2 py-0.5 text-2xs font-bold ${PHASE_CHIP_TONES[order.phase]}`}>
           {PENDING_PHASE_LABELS[order.phase]}
         </span>
       </div>

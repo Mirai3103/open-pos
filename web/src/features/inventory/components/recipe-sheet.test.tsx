@@ -11,6 +11,11 @@ describe("RecipeCostSummary", () => {
     }
   });
 
+  it("shows a loss (cost above price) in destructive", () => {
+    expect(renderToString(<RecipeCostSummary mode="base" priceVnd={20000} costVnd={25000} complete hasLines />)).toContain("text-destructive");
+    expect(renderToString(<RecipeCostSummary mode="base" priceVnd={25000} costVnd={6250} complete hasLines />)).not.toContain("text-destructive");
+  });
+
   it("warns when a line has no cost, and says when there is no Recipe yet", () => {
     expect(renderToString(<RecipeCostSummary mode="base" priceVnd={25000} costVnd={1200} complete={false} hasLines />)).toContain(
       "Thiếu giá nguyên liệu: giá vốn đang thấp hơn thực tế.",

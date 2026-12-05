@@ -30,6 +30,16 @@ export const PENDING_PHASE_LABELS: Record<PosPhase, string> = {
   READY_TO_CLOSE: "Sẵn sàng hoàn tất",
 };
 
+/** Chip colour per phase, shared by the pending-orders row and the Check panel badge. */
+export const PHASE_CHIP_TONES: Record<PosPhase, string> = {
+  READY_TO_CLOSE: "border border-success/30 bg-success-soft text-success",
+  AWAITING_SUBMIT: "border border-warning/30 bg-warning-soft text-warning",
+  IN_PREPARATION: "border border-info/30 bg-info-soft text-info",
+  AWAITING_PAYMENT: "border border-warning/30 bg-warning-soft text-warning",
+  DRAFTING: "border border-border bg-muted text-muted-foreground",
+  NO_SESSION: "border border-border bg-muted text-muted-foreground",
+};
+
 // Work the cashier can finish now first; then money taken that the bar has not heard about.
 const PRIORITY: Partial<Record<PosPhase, number>> = { READY_TO_CLOSE: 0, AWAITING_SUBMIT: 1 };
 const DEFAULT_PRIORITY = 2;

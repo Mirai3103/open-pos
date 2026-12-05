@@ -84,7 +84,7 @@ export function MenuItemCard({
 
       {/* Price Readout */}
       <div className="mt-2 flex items-baseline justify-between pt-1 border-t border-border/50">
-        <span className="font-mono text-sm sm:text-base font-bold text-primary">
+        <span className="font-mono text-sm sm:text-base font-bold text-success">
           {hasSizes ? `Từ ${formatVND(startingPrice)}` : formatVND(startingPrice)}
         </span>
       </div>

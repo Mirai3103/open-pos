@@ -5,16 +5,16 @@ import { bareSizeName, formatPct, statusBadge, type CostingCategory, type Costin
 export const IGNORED_RECIPE_NOTE = "Món đã có size nên công thức cũ của món bị bỏ qua. Sao chép sang từng size rồi xoá.";
 
 const CELL = "px-4 py-2.5";
-const NUM = "px-4 py-2.5 text-right font-mono text-slate-800 dark:text-foreground";
+const NUM = "px-4 py-2.5 text-right font-mono text-foreground";
 
 export function StatusPill({ badge }: { badge: StatusBadge }): ReactElement {
   return (
     <span
       className={cn(
         "rounded-full border px-2 py-0.5 text-2xs font-bold whitespace-nowrap",
-        badge.tone === "amber"
-          ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
-          : "border-slate-200 bg-slate-50 text-slate-600 dark:border-border dark:bg-muted dark:text-muted-foreground",
+        badge.tone === "destructive"
+          ? "border-destructive/30 bg-destructive-soft text-destructive"
+          : "border-warning/30 bg-warning-soft text-warning",
       )}
     >
       {badge.label}
@@ -23,7 +23,7 @@ export function StatusPill({ badge }: { badge: StatusBadge }): ReactElement {
 }
 
 export function CompleteMark(): ReactElement {
-  return <span className="text-2xs font-bold text-emerald-700 dark:text-emerald-400">Đủ</span>;
+  return <span className="text-2xs font-bold text-success">Đủ</span>;
 }
 
 export function CostingSummaryBar({ summary }: { summary: CostingSummary }): ReactElement {
@@ -36,7 +36,7 @@ export function CostingSummaryBar({ summary }: { summary: CostingSummary }): Rea
   return (
     <div className="flex flex-wrap gap-2">
       {chips.map((c) => (
-        <span key={c} className="rounded-full border border-slate-200 bg-card px-3 py-1 text-xs font-semibold text-slate-700 dark:border-border dark:text-foreground">
+        <span key={c} className="rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground">
           {c}
         </span>
       ))}
@@ -54,7 +54,7 @@ export interface CostingTableProps {
 export function CostingTable({ categories, onEdit, onClearIgnored }: CostingTableProps): ReactElement {
   if (categories.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-border">
+      <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
         Không có món phù hợp
       </p>
     );
@@ -62,12 +62,12 @@ export function CostingTable({ categories, onEdit, onClearIgnored }: CostingTabl
   return (
     <div className="space-y-4">
       {categories.map((category) => (
-        <section key={category.id} className="overflow-x-auto rounded-2xl border border-slate-200 bg-card shadow-2xs dark:border-border">
-          <h3 className="border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-sm font-bold text-slate-800 dark:border-border dark:bg-muted/40 dark:text-foreground">
+        <section key={category.id} className="overflow-x-auto rounded-2xl border border-border bg-card shadow-2xs">
+          <h3 className="border-b border-border bg-muted px-4 py-2.5 text-sm font-bold text-foreground">
             {category.name}
           </h3>
           <table className="w-full text-left text-sm">
-            <thead className="text-2xs font-bold text-slate-500">
+            <thead className="text-2xs font-bold text-muted-foreground">
               <tr>
                 <th className={CELL}>Món</th>
                 <th className={`${CELL} text-right`}>Giá bán</th>
@@ -82,7 +82,7 @@ export function CostingTable({ categories, onEdit, onClearIgnored }: CostingTabl
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-border">
+            <tbody className="divide-y divide-border">
               {category.items.map((item) => (
                 <ItemRows key={item.menuItemId} item={item} onEdit={onEdit} onClearIgnored={onClearIgnored} />
               ))}
@@ -109,9 +109,9 @@ function ItemRows({
       {sized && (
         <tr>
           <td colSpan={onEdit ? 7 : 6} className="px-4 pt-3 pb-1">
-            <div className="text-sm font-bold text-slate-900 dark:text-foreground">{item.itemName}</div>
+            <div className="text-sm font-bold text-foreground">{item.itemName}</div>
             {item.itemRecipeIgnored && (
-              <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-2xs font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+              <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-1 text-2xs font-semibold text-warning">
                 <span>{IGNORED_RECIPE_NOTE}</span>
                 {onClearIgnored && (
                   <button type="button" onClick={() => onClearIgnored(item)} className="min-h-[48px] font-bold underline">
@@ -139,20 +139,21 @@ function ItemRows({
 function CostingRowView({ row, label, indent, onEdit }: { row: CostingRow; label: string; indent: boolean; onEdit?: () => void }): ReactElement {
   const badge = statusBadge(row.status);
   const costed = row.status !== "NONE";
+  const loss = costed && row.marginVnd < 0;
   return (
     <tr>
-      <td className={cn(CELL, "font-semibold text-slate-800 dark:text-foreground", indent && "pl-8")}>{label}</td>
+      <td className={cn(CELL, "font-semibold text-foreground", indent && "pl-8")}>{label}</td>
       <td className={NUM}>{formatVND(row.priceVnd)}</td>
       <td className={NUM}>{costed ? formatVND(row.costVnd) : "—"}</td>
-      <td className={NUM}>{costed ? formatVND(row.marginVnd) : "—"}</td>
-      <td className={NUM}>{costed ? formatPct(row.marginPct) : "—"}</td>
+      <td className={cn(NUM, loss && "text-destructive")}>{costed ? formatVND(row.marginVnd) : "—"}</td>
+      <td className={cn(NUM, loss && "text-destructive")}>{costed ? formatPct(row.marginPct) : "—"}</td>
       <td className={CELL}>{badge ? <StatusPill badge={badge} /> : <CompleteMark />}</td>
       {onEdit && (
         <td className="px-4 py-2 text-right">
           <button
             type="button"
             onClick={onEdit}
-            className="h-12 min-h-[48px] rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-border dark:text-foreground dark:hover:bg-muted"
+            className="h-12 min-h-[48px] rounded-xl border border-border px-4 text-xs font-bold text-foreground hover:bg-muted"
           >
             Công thức
           </button>

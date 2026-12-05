@@ -11,7 +11,7 @@ export function DineInHeader({ session, onChangeTables }: DineInHeaderProps) {
   return (
     <div className="flex items-center justify-between gap-2 border-b border-border p-4 bg-muted/20 shrink-0">
       <div className="flex items-center gap-2.5 min-w-0">
-        <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+        <div className="h-9 w-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center shrink-0">
           <Utensils className="h-5 w-5" />
         </div>
         <div className="min-w-0">

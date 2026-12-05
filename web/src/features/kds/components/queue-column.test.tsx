@@ -45,7 +45,7 @@ describe("QueueColumn", () => {
       <QueueColumn {...base} tickets={[{ ...ticket, units: [ticket.units[0], secondUnit] }]} />,
     );
     expect(html).toContain("Chờ pha");
-    expect(html).toContain("bg-amber-50 text-amber-800");
+    expect(html).toContain("bg-warning-soft text-warning");
     expect(html).toContain(">2</span>");
   });
 

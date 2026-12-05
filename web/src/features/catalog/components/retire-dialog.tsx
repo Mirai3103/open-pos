@@ -21,22 +21,22 @@ export interface RetirePanelProps {
 
 export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onClose }: RetirePanelProps): ReactElement {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="retire-title"
-        className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-slate-200 bg-card p-5 shadow-modal animate-in fade-in zoom-in-95 dark:border-border"
+        className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-modal animate-in fade-in zoom-in-95"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900 dark:bg-rose-950/40">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-destructive/30 bg-destructive-soft text-destructive">
             <Trash2 className="h-5 w-5" />
           </div>
           <div>
-            <h2 id="retire-title" className="text-base font-bold text-slate-900 dark:text-foreground">
+            <h2 id="retire-title" className="text-base font-bold text-foreground">
               Ngừng bán “{name}”
             </h2>
-            <p className="text-xs text-slate-500 dark:text-muted-foreground">{RETIRE_WARNING}</p>
+            <p className="text-xs text-muted-foreground">{RETIRE_WARNING}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -52,10 +52,10 @@ export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onC
           value={value.note}
           placeholder="Ghi chú (bắt buộc khi chọn Khác)"
           onChange={(e) => onChange({ ...value, note: e.target.value })}
-          className="min-h-[72px] w-full resize-none rounded-xl border border-slate-300 p-3 text-xs text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:border-border dark:bg-card dark:text-foreground"
+          className="min-h-[72px] w-full resize-none rounded-xl border border-input bg-card p-3 text-xs text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
         />
         {error && (
-          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400">
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-semibold text-destructive">
             {error}
           </p>
         )}
@@ -64,7 +64,7 @@ export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onC
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="h-12 min-h-[48px] rounded-xl border border-slate-200 bg-white px-5 text-xs font-bold text-slate-700 hover:bg-slate-100 sm:text-sm dark:border-border dark:bg-card dark:text-foreground"
+            className="h-12 min-h-[48px] rounded-xl border border-border bg-card px-5 text-xs font-bold text-foreground hover:bg-muted sm:text-sm"
           >
             Hủy bỏ
           </button>
@@ -72,7 +72,7 @@ export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onC
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="h-12 min-h-[48px] rounded-xl bg-rose-600 px-6 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60 sm:text-sm"
+            className="h-12 min-h-[48px] rounded-xl bg-destructive px-6 text-xs font-bold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-60 sm:text-sm"
           >
             {busy ? "Đang xử lý…" : "Ngừng bán"}
           </button>

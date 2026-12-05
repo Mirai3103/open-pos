@@ -20,15 +20,15 @@ import { useSessionStore } from "@/stores/use-session-store";
 import { BTN_PRIMARY, BTN_SECONDARY, FormAlert, ModalShell } from "./toggle-enabled-dialog";
 
 const INPUT =
-  "h-12 min-h-[48px] w-full rounded-xl border border-slate-300 px-3 text-sm text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:border-border dark:bg-card dark:text-foreground";
+  "h-12 min-h-[48px] w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
 
 function FieldError({ message }: { message?: string }): ReactElement | null {
-  return message ? <p className="text-xs font-semibold text-rose-600">{message}</p> : null;
+  return message ? <p className="text-xs font-semibold text-destructive">{message}</p> : null;
 }
 
 export function PinField({ label, value, error, onChange }: { label: string; value: string; error?: string; onChange: (v: string) => void }): ReactElement {
   return (
-    <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-600 dark:text-muted-foreground">
+    <label className="flex flex-col gap-1.5 text-xs font-semibold text-muted-foreground">
       {label}
       <input
         type="password"
@@ -61,21 +61,21 @@ export function StaffFormPanel({ mode, form, errors, formError, managerLocked, b
   return (
     <ModalShell labelledBy="staff-form-title">
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft text-primary">
           <UserRound className="h-5 w-5" />
         </div>
-        <h2 id="staff-form-title" className="text-base font-bold text-slate-900 dark:text-foreground">
+        <h2 id="staff-form-title" className="text-base font-bold text-foreground">
           {mode === "create" ? "Thêm nhân viên" : "Sửa nhân viên"}
         </h2>
       </div>
 
-      <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-600 dark:text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs font-semibold text-muted-foreground">
         Tên hiển thị
         <input value={form.displayName} maxLength={120} onChange={(e) => onChange({ ...form, displayName: e.target.value })} className={INPUT} />
         <FieldError message={errors.displayName} />
       </label>
 
-      <label className="flex flex-col gap-1.5 text-xs font-semibold text-slate-600 dark:text-muted-foreground">
+      <label className="flex flex-col gap-1.5 text-xs font-semibold text-muted-foreground">
         Mã đăng nhập
         <input
           value={form.loginCode}
@@ -87,21 +87,21 @@ export function StaffFormPanel({ mode, form, errors, formError, managerLocked, b
       </label>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-muted-foreground">Vai trò</legend>
+        <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">Vai trò</legend>
         {ROLES.map((role) => {
           const locked = role === "MANAGER" && managerLocked;
           return (
-            <label key={role} className="flex min-h-[48px] items-center gap-3 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 dark:border-border dark:text-foreground">
+            <label key={role} className="flex min-h-[48px] items-center gap-3 rounded-xl border border-border px-3 text-sm font-semibold text-foreground">
               <input
                 type="checkbox"
                 aria-label={ROLE_LABELS[role]}
                 checked={form.roles.includes(role)}
                 disabled={locked}
                 onChange={() => onChange({ ...form, roles: toggleRole(form.roles, role) })}
-                className="h-5 w-5 accent-emerald-600"
+                className="h-5 w-5 accent-primary"
               />
               {ROLE_LABELS[role]}
-              {locked && <span className="text-xs font-normal text-slate-500">Không thể bỏ vai trò Quản lý của chính bạn</span>}
+              {locked && <span className="text-xs font-normal text-muted-foreground">Không thể bỏ vai trò Quản lý của chính bạn</span>}
             </label>
           );
         })}
@@ -112,8 +112,8 @@ export function StaffFormPanel({ mode, form, errors, formError, managerLocked, b
         <>
           <PinField label="PIN" value={form.pin} error={errors.pin} onChange={(pin) => onChange({ ...form, pin })} />
           <PinField label="Xác nhận PIN" value={form.pinConfirm} error={errors.pinConfirm} onChange={(pinConfirm) => onChange({ ...form, pinConfirm })} />
-          <label className="flex min-h-[48px] items-center gap-3 text-sm font-semibold text-slate-700 dark:text-foreground">
-            <input type="checkbox" checked={form.enabled} onChange={(e) => onChange({ ...form, enabled: e.target.checked })} className="h-5 w-5 accent-emerald-600" />
+          <label className="flex min-h-[48px] items-center gap-3 text-sm font-semibold text-foreground">
+            <input type="checkbox" checked={form.enabled} onChange={(e) => onChange({ ...form, enabled: e.target.checked })} className="h-5 w-5 accent-primary" />
             Kích hoạt ngay
           </label>
         </>

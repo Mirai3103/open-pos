@@ -5,9 +5,9 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { cn } from "@/lib/utils";
 
 export const INPUT_CLASS =
-  "h-12 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 sm:text-sm dark:border-border dark:bg-card dark:text-foreground";
+  "h-12 min-h-[48px] w-full rounded-xl border border-input bg-card px-4 text-xs font-semibold text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 sm:text-sm";
 
-export const MONEY_INPUT_CLASS = cn(INPUT_CLASS, "font-mono text-base font-bold text-emerald-700 dark:text-emerald-400");
+export const MONEY_INPUT_CLASS = cn(INPUT_CLASS, "font-mono text-base font-bold text-success placeholder:text-muted-foreground");
 
 /** An empty number input reads as 0 so validation reports it. */
 export function readNumber(value: string): number {
@@ -52,39 +52,39 @@ export function ModalFrame({
     { enabled: !busy, enableOnFormTags: true },
   );
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/40 p-3 backdrop-blur-xs sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-scrim/40 p-3 backdrop-blur-xs sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          "flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-card shadow-modal animate-in fade-in zoom-in-95 dark:border-border",
+          "flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-modal animate-in fade-in zoom-in-95",
           wide ? "max-w-4xl" : "max-w-xl",
         )}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-5 dark:border-border">
+        <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600 shadow-2xs dark:border-emerald-900 dark:bg-emerald-950/40">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft text-primary shadow-2xs">
               <Icon className="h-5 w-5" />
             </div>
             <div>
-              <h3 id={titleId} className="text-base leading-tight font-bold text-slate-900 sm:text-lg dark:text-foreground">
+              <h3 id={titleId} className="text-base leading-tight font-bold text-foreground sm:text-lg">
                 {title}
               </h3>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-muted-foreground">{subtitle}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
             </div>
           </div>
           <button
             type="button"
             aria-label="Đóng"
             onClick={onClose}
-            className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-muted"
+            className="flex h-12 min-h-[48px] w-12 min-w-[48px] shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 p-4 dark:border-border dark:bg-muted/20">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/60 p-4">
           {footer}
         </div>
       </div>
@@ -104,17 +104,17 @@ export interface FieldProps {
 export function Field({ label, htmlFor, required, error, hint, children }: FieldProps): ReactElement {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="text-xs font-bold text-slate-700 dark:text-foreground">
+      <label htmlFor={htmlFor} className="text-xs font-bold text-foreground">
         {label}
-        {required && <span className="ml-0.5 text-rose-600">*</span>}
+        {required && <span className="ml-0.5 text-destructive">*</span>}
       </label>
       {children}
       {error ? (
-        <p role="alert" className="text-2xs font-semibold text-rose-600">
+        <p role="alert" className="text-2xs font-semibold text-destructive">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-2xs text-slate-400">{hint}</p>
+        <p className="text-2xs text-muted-foreground">{hint}</p>
       ) : null}
     </div>
   );
@@ -124,11 +124,13 @@ export interface ChipProps {
   active: boolean;
   disabled?: boolean;
   title?: string;
+  /** Show the active chip as Inverse, for a segment choice (one of N) where the brand tint is too close to the unselected chips. */
+  inverse?: boolean;
   onClick: () => void;
   children: ReactNode;
 }
 
-export function Chip({ active, disabled, title, onClick, children }: ChipProps): ReactElement {
+export function Chip({ active, disabled, title, inverse = false, onClick, children }: ChipProps): ReactElement {
   return (
     <button
       type="button"
@@ -139,8 +141,10 @@ export function Chip({ active, disabled, title, onClick, children }: ChipProps):
       className={cn(
         "flex h-12 min-h-[48px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition select-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
         active
-          ? "border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
-          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-muted",
+          ? inverse
+            ? "border-foreground bg-foreground text-background"
+            : "border-primary bg-primary-soft text-foreground ring-2 ring-primary/20"
+          : "border-border bg-card text-foreground hover:bg-muted",
       )}
     >
       {children}
@@ -166,7 +170,7 @@ export function FormFooter({ retireLabel, onRetire, onClose, onSave, saveLabel, 
             type="button"
             onClick={onRetire}
             disabled={busy}
-            className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700 transition hover:bg-rose-100 active:scale-[0.98] sm:text-sm dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-400"
+            className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-destructive/30 bg-destructive-soft/60 px-4 text-xs font-bold text-destructive transition hover:border-destructive/60 hover:bg-destructive-soft active:scale-[0.98] sm:text-sm"
           >
             <Trash2 className="h-4 w-4" />
             {retireLabel}
@@ -178,7 +182,7 @@ export function FormFooter({ retireLabel, onRetire, onClose, onSave, saveLabel, 
           type="button"
           onClick={onClose}
           disabled={busy}
-          className="h-12 min-h-[48px] rounded-xl border border-slate-200 bg-white px-5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] sm:text-sm dark:border-border dark:bg-card dark:text-foreground"
+          className="h-12 min-h-[48px] rounded-xl border border-border bg-card px-5 text-xs font-bold text-foreground transition hover:bg-muted active:scale-[0.98] sm:text-sm"
         >
           Hủy bỏ
         </button>
@@ -186,7 +190,7 @@ export function FormFooter({ retireLabel, onRetire, onClose, onSave, saveLabel, 
           type="button"
           onClick={onSave}
           disabled={busy}
-          className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl bg-emerald-600 px-6 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 sm:text-sm"
+          className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl bg-primary px-6 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover active:scale-[0.98] disabled:opacity-60 sm:text-sm"
         >
           {busy ? "Đang lưu…" : saveLabel}
         </button>

@@ -52,7 +52,7 @@ export function DraftPanel({
       {/* Bill Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/20 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+          <div className="h-9 w-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
             <Receipt className="h-5 w-5" />
           </div>
           <div>
@@ -60,7 +60,7 @@ export function DraftPanel({
               <span className="text-sm font-bold text-foreground">
                 {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
               </span>
-              <span className="rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200/70 px-2 py-0.5 text-2xs font-bold">
+              <span className="rounded-md bg-info-soft text-info border border-info/30 px-2 py-0.5 text-2xs font-bold">
                 Mang đi
               </span>
             </div>
@@ -106,7 +106,7 @@ export function DraftPanel({
         </div>
         <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
           <span className="text-sm font-bold text-foreground">Tổng cộng</span>
-          <span className="font-mono text-2xl font-bold text-primary tabular-nums">
+          <span className="font-mono text-2xl font-bold text-success tabular-nums">
             {formatVND(subtotal)}
           </span>
         </div>
@@ -152,7 +152,7 @@ export function DraftPanel({
           type="button"
           onClick={onCheckout}
           disabled={!canCheckout}
-          className="min-h-[52px] h-13 w-full rounded-xl bg-primary hover:bg-primary/90 text-sm font-bold text-primary-foreground shadow-xs disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center select-none active:scale-[0.98] transition"
+          className="min-h-[52px] h-13 w-full rounded-xl bg-primary hover:bg-primary-hover text-sm font-bold text-primary-foreground shadow-xs disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center select-none active:scale-[0.98] transition"
         >
           <span>Thanh toán (F9)</span>
         </button>

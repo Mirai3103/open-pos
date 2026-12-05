@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { isSelf, ROLE_LABELS, type StaffRow } from "../lib/staff";
 
 const ACTION =
-  "h-12 min-h-[48px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-border dark:bg-card dark:text-foreground";
+  "h-12 min-h-[48px] rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground hover:bg-muted";
 
 export interface StaffTableProps {
   rows: StaffRow[];
@@ -15,12 +15,12 @@ export interface StaffTableProps {
 
 export function StaffTable({ rows, selfId, onEdit, onResetPin, onToggle }: StaffTableProps): ReactElement {
   if (rows.length === 0) {
-    return <p className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-border">Không có nhân viên phù hợp</p>;
+    return <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Không có nhân viên phù hợp</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-card dark:border-border">
+    <div className="overflow-x-auto rounded-2xl border border-border bg-card">
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-border dark:bg-muted">
+        <thead className="border-b border-border bg-muted text-xs uppercase text-muted-foreground">
           <tr>
             <th className="px-4 py-3">Tên</th>
             <th className="px-4 py-3">Mã</th>
@@ -33,23 +33,23 @@ export function StaffTable({ rows, selfId, onEdit, onResetPin, onToggle }: Staff
           {rows.map((row) => {
             const self = isSelf(row, selfId);
             return (
-              <tr key={row.id} className={cn("border-b border-slate-100 last:border-0 dark:border-border", !row.enabled && "opacity-60")}>
-                <td className="px-4 py-3 font-semibold text-slate-900 dark:text-foreground">
+              <tr key={row.id} className="border-b border-border last:border-0">
+                <td className={cn("px-4 py-3 font-semibold", row.enabled ? "text-foreground" : "text-muted-foreground")}>
                   {row.displayName}
-                  {self && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-2xs font-bold text-emerald-700">Bạn</span>}
+                  {self && <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-2xs font-bold text-primary">Bạn</span>}
                 </td>
-                <td className="px-4 py-3 font-mono text-slate-700 dark:text-foreground">{row.loginCode}</td>
+                <td className={cn("px-4 py-3 font-mono", row.enabled ? "text-foreground" : "text-muted-foreground")}>{row.loginCode}</td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-1">
                     {row.roles.map((role) => (
-                      <span key={role} className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-2xs font-bold text-slate-700 dark:border-border dark:bg-muted dark:text-foreground">
+                      <span key={role} className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-bold text-foreground">
                         {ROLE_LABELS[role]}
                       </span>
                     ))}
                   </div>
                 </td>
                 <td className="px-4 py-3 text-xs font-semibold">
-                  {row.enabled ? <span className="text-emerald-700">● Hoạt động</span> : <span className="text-slate-500">○ Đã khóa</span>}
+                  {row.enabled ? <span className="text-success">● Hoạt động</span> : <span className="text-muted-foreground">○ Đã khóa</span>}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">

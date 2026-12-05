@@ -9,7 +9,7 @@ import { GrossProfitReport } from "./gross-profit-report";
 export function RecipesView({ view, onViewChange }: { view: RecipesViewKey; onViewChange: (v: RecipesViewKey) => void }): ReactElement {
   return (
     <div className="space-y-4">
-      <div role="group" aria-label="Chế độ xem" className="inline-flex rounded-xl border border-slate-200 bg-card p-1 dark:border-border">
+      <div role="group" aria-label="Chế độ xem" className="inline-flex rounded-xl border border-border bg-card p-1">
         {RECIPES_VIEWS.map((v) => (
           <button
             key={v}
@@ -18,7 +18,7 @@ export function RecipesView({ view, onViewChange }: { view: RecipesViewKey; onVi
             onClick={() => onViewChange(v)}
             className={cn(
               "min-h-[48px] rounded-lg px-4 text-sm font-bold",
-              view === v ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-muted-foreground dark:hover:bg-muted",
+              view === v ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted",
             )}
           >
             {RECIPES_VIEW_LABEL[v]}

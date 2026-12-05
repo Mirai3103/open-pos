@@ -56,7 +56,7 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4">
         <div className="flex items-start justify-between">
           <div>
@@ -105,9 +105,9 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
         )}
 
         {/* Total Summary */}
-        <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-between">
-          <span className="text-xs font-semibold text-primary">Tổng tiền mặt bàn giao:</span>
-          <span className="font-mono text-lg font-bold text-primary">{formatVND(currentTotal)}</span>
+        <div className="p-3.5 rounded-xl bg-success-soft border border-success/30 flex items-center justify-between">
+          <span className="text-xs font-semibold text-success">Tổng tiền mặt bàn giao:</span>
+          <span className="font-mono text-lg font-bold text-success">{formatVND(currentTotal)}</span>
         </div>
 
         {error && <p className="text-xs text-destructive text-center font-medium">{error}</p>}

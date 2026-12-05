@@ -13,25 +13,25 @@ interface StatCardProps {
 
 const TONES = {
   neutral: {
-    card: "border-slate-200 dark:border-border",
-    label: "text-slate-400",
-    value: "text-slate-900 dark:text-foreground",
-    hint: "text-slate-500 dark:text-muted-foreground",
-    icon: "border-slate-200 bg-slate-100 text-slate-600 dark:border-border dark:bg-muted",
+    card: "border-border",
+    label: "text-muted-foreground",
+    value: "text-foreground",
+    hint: "text-muted-foreground",
+    icon: "border-border bg-muted text-muted-foreground",
   },
   good: {
-    card: "border-emerald-200 dark:border-emerald-900",
-    label: "text-emerald-700 dark:text-emerald-400",
-    value: "text-emerald-600",
-    hint: "font-medium text-emerald-700 dark:text-emerald-400",
-    icon: "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-900 dark:bg-emerald-950/40",
+    card: "border-success/30",
+    label: "text-success",
+    value: "text-success",
+    hint: "font-medium text-success",
+    icon: "border-success/30 bg-success-soft text-success",
   },
   bad: {
-    card: "border-rose-200 dark:border-rose-900",
-    label: "text-rose-700 dark:text-rose-400",
-    value: "text-rose-600",
-    hint: "font-medium text-rose-600 dark:text-rose-400",
-    icon: "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900 dark:bg-rose-950/40",
+    card: "border-destructive/30",
+    label: "text-destructive",
+    value: "text-destructive",
+    hint: "font-medium text-destructive",
+    icon: "border-destructive/30 bg-destructive-soft text-destructive",
   },
 } as const;
 
@@ -80,15 +80,15 @@ export function AvailabilityStats({ summary, restoreCount, onRestore }: Availabi
         icon={<AlertOctagon className="h-5 w-5" />}
         tone="bad"
       />
-      <div className="flex flex-col justify-center gap-2 rounded-2xl border border-slate-200 bg-card p-3.5 shadow-card dark:border-border">
-        <span className="text-2xs font-bold tracking-wider text-slate-400 uppercase">Thao tác kho nhanh</span>
+      <div className="flex flex-col justify-center gap-2 rounded-2xl border border-border bg-card p-3.5 shadow-card">
+        <span className="text-2xs font-bold tracking-wider text-muted-foreground uppercase">Thao tác kho nhanh</span>
         <button
           type="button"
           onClick={onRestore}
           disabled={restoreCount === 0}
-          className="flex h-12 min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-xs font-bold text-emerald-800 transition select-none hover:bg-emerald-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
+          className="flex h-12 min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary-soft/60 px-4 text-xs font-bold text-primary transition select-none hover:border-primary/60 hover:bg-primary-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
         >
-          <RefreshCw className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+          <RefreshCw className="h-4 w-4 text-primary" />
           <span>{restoreCount > 0 ? `Khôi phục tất cả Còn hàng (${restoreCount})` : "Khôi phục tất cả Còn hàng"}</span>
         </button>
       </div>

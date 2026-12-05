@@ -12,7 +12,7 @@ import { RecipeLinesEditor } from "./recipe-lines-editor";
 
 export function BatchCostSummary({ stockUnit, unitCost }: { stockUnit: string; unitCost: number | null }): ReactElement {
   return (
-    <p className="text-sm font-semibold text-slate-700 dark:text-foreground">
+    <p className="text-sm font-semibold text-foreground">
       {unitCost === null
         ? "Chưa tính được giá: cần sản lượng mẻ và giá của mọi nguyên liệu thô trong mẻ."
         : `≈ ${formatUnitCost(unitCost)}/${unitLabel(stockUnit)}`}
@@ -33,7 +33,7 @@ export function BatchRecipeSection({ row, recipe }: { row: IngredientRow; recipe
   if (isPending) {
     return (
       <SheetSection title="Mẻ chế biến">
-        <p className="text-sm text-slate-500">Đang tải…</p>
+        <p className="text-sm text-muted-foreground">Đang tải…</p>
       </SheetSection>
     );
   }
@@ -58,7 +58,7 @@ export function BatchRecipeSection({ row, recipe }: { row: IngredientRow; recipe
   return (
     <SheetSection title="Mẻ chế biến" hint="Nguyên liệu thô cho một mẻ, và mẻ đó làm ra được bao nhiêu. Để trống để xoá mẻ.">
       <RecipeLinesEditor lines={lines} mode="batch" ingredients={ingredients} errors={attempted ? check.errors : {}} onChange={setLines} />
-      <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700 dark:text-foreground">
+      <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
         Một mẻ làm ra
         <input
           aria-label="Sản lượng mẻ"
@@ -70,7 +70,7 @@ export function BatchRecipeSection({ row, recipe }: { row: IngredientRow; recipe
         {stock}
       </label>
       {attempted && yieldError && (
-        <p role="alert" className="text-2xs font-semibold text-rose-600">
+        <p role="alert" className="text-2xs font-semibold text-destructive">
           {yieldError}
         </p>
       )}

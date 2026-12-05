@@ -133,7 +133,7 @@ export function ItemPickerBody({
                     }}
                     className={`min-h-[48px] h-12 px-3 rounded-xl border flex flex-col items-center justify-center transition-all select-none active:scale-[0.98] ${
                       isSelected
-                        ? "border-primary bg-primary/10 text-primary font-bold ring-2 ring-primary/20"
+                        ? "border-primary bg-primary-soft text-primary font-bold ring-2 ring-primary/20"
                         : "border-border bg-card text-foreground hover:bg-muted"
                     }`}
                   >
@@ -184,13 +184,13 @@ export function ItemPickerBody({
                       }}
                       className={`min-h-[48px] h-12 px-3 rounded-xl border flex items-center justify-between text-xs transition-all select-none active:scale-[0.98] ${
                         isSelected
-                          ? "border-primary bg-primary/10 text-primary font-bold ring-2 ring-primary/20"
+                          ? "border-primary bg-primary-soft text-primary font-bold ring-2 ring-primary/20"
                           : "border-border bg-card text-foreground hover:bg-muted"
                       }`}
                     >
                       <span className="truncate pr-1">{opt.name}</span>
                       {surcharge > 0 && (
-                        <span className="font-mono font-semibold text-primary shrink-0">
+                        <span className="font-mono font-semibold text-success shrink-0">
                           +{formatVND(surcharge)}
                         </span>
                       )}
@@ -261,7 +261,7 @@ export function ItemPickerBody({
           type="button"
           disabled={!isValid || isSubmitting}
           onClick={handleConfirm}
-          className="min-h-[48px] h-12 flex-1 rounded-xl bg-primary hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground text-primary-foreground font-bold text-sm shadow-xs transition-all active:scale-[0.98] flex items-center justify-between px-5 select-none"
+          className="min-h-[48px] h-12 flex-1 rounded-xl bg-primary hover:bg-primary-hover disabled:bg-muted disabled:text-muted-foreground text-primary-foreground font-bold text-sm shadow-xs transition-all active:scale-[0.98] flex items-center justify-between px-5 select-none"
         >
           <span>{confirmLabel}</span>
           <span className="font-mono text-base font-bold tabular-nums">
@@ -296,7 +296,7 @@ export function ItemPickerDialog({
   if (!isOpen || !item) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
@@ -306,7 +306,7 @@ export function ItemPickerDialog({
         {/* Dialog Header */}
         <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="h-10 w-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
               <Coffee className="h-5 w-5" />
             </div>
             <div>

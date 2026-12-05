@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 export function NoShiftNotice() {
   return (
     <div className="flex h-full flex-col items-center justify-center p-6 text-center gap-4 bg-muted/20">
-      <div className="h-14 w-14 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center border border-amber-200">
+      <div className="h-14 w-14 rounded-2xl bg-warning-soft text-warning flex items-center justify-center border border-warning/30">
         <AlertTriangle className="h-7 w-7" />
       </div>
       <div className="space-y-1 max-w-xs">

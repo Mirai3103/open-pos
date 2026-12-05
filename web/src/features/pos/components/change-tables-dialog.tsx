@@ -38,7 +38,7 @@ export function ChangeTablesChoices({ tables, sessionId, currentIds, selected, o
             type="button"
             aria-pressed={isOn}
             onClick={() => onToggle(t.id)}
-            className={`min-h-[48px] rounded-xl border px-3 py-2 text-left ${isOn ? "border-primary bg-primary/10" : "border-border"}`}
+            className={`min-h-[48px] rounded-xl border px-3 py-2 text-left ${isOn ? "border-primary bg-primary-soft" : "border-border"}`}
           >
             <span className="block text-sm font-semibold">{t.name}</span>
             {others.length > 0 && (
@@ -88,7 +88,7 @@ function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionRe
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs">
       <div role="dialog" aria-modal="true" aria-labelledby="change-tables-title" className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl">
         <div className="flex items-start justify-between">
           <div>

@@ -58,10 +58,10 @@ export function TurnOffPanel({ def, busy, onConfirm, onClose }: TurnOffPanelProp
   return (
     <ModalShell labelledBy="feature-off-title">
       <div>
-        <h2 id="feature-off-title" className="text-base font-bold text-slate-900 dark:text-foreground">
+        <h2 id="feature-off-title" className="text-base font-bold text-foreground">
           {`Tắt “${def.label}”?`}
         </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-muted-foreground">{def.offWarning}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{def.offWarning}</p>
       </div>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} disabled={busy} className={BTN_SECONDARY}>

@@ -42,7 +42,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
     .join(" · ");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
@@ -50,7 +50,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
         className="flex flex-col w-full max-w-md max-h-[90vh] rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="flex items-center gap-3 border-b border-border p-4 bg-muted/20 shrink-0">
-          <div className="h-10 w-10 rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center justify-center">
+          <div className="h-10 w-10 rounded-xl bg-success-soft text-success flex items-center justify-center">
             <CheckCircle2 className="h-5 w-5" />
           </div>
           <div>
@@ -80,7 +80,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
         <div className="border-t border-border p-4 space-y-1.5 shrink-0">
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-bold text-foreground">Tổng cộng</span>
-            <span className="font-mono text-xl font-bold text-primary tabular-nums">
+            <span className="font-mono text-xl font-bold text-success tabular-nums">
               {formatVND(totals.chargeVnd)}
             </span>
           </div>
@@ -111,7 +111,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
           <button
             type="button"
             onClick={handleDone}
-            className="min-h-[48px] w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground select-none active:scale-[0.98] transition"
+            className="min-h-[48px] w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover select-none active:scale-[0.98] transition"
           >
             Xong (Enter)
           </button>
