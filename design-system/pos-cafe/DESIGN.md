@@ -279,7 +279,7 @@ The typographic hierarchy strictly segregates operational text from financial/nu
   - Strict tabular figures prevent visual jitter when totals update during multi-item ordering.
 - **Display:** `Cormorant Garamond` (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
   - the store name and greeting on sign-in, lock and workspace picker;
-  - page-level titles: the top-level `h1`, where a page has a title (catalog, settings).
+  - the page-level title, where a page has one (catalog, settings).
   - Never in POS order panes, KDS tickets, dialogs, cards or buttons.
 - **Banned Fonts:** `Inter` is banned for lack of character; Cinzel is never loaded. Generic system serifs (`Times New Roman`, `Georgia`) appear only as fallbacks in the `font-display` stack, never as chosen faces.
 
@@ -356,9 +356,8 @@ The top bar's Brand slot carries `<BrandLogo variant="mark">`.
 ### Dine-In Floor Plan & Table Management
 - **Table Card Visual States:**
   - Available (*Trống*): `bg-card`, dashed border, "+ Chọn bàn" prompt.
-  - Occupied (*Đang phục vụ*): Brand, `border-primary/30` card with a `bg-primary-soft text-primary border-primary/30` chip, service numbers and a "Thao tác" action.
+  - Occupied (*Đang phục vụ*): Brand, `border-primary/30` card with a `bg-primary-soft text-primary border-primary/30` chip, service numbers and a "Thao tác" action. An occupied table that has been switched off also shows the Warning "Tạm ngưng" chip (`bg-warning-soft text-warning border-warning/30`).
   - Free tables use Success (`bg-success-soft text-success border-success/30` "Trống" chip); merged-order badges and unavailable (*Tạm ngưng*) tables are muted (`bg-muted text-muted-foreground`).
-  - Billing (*Chờ thanh toán*): `border-warning` border, pulsing status badge, direct "Thanh toán" shortcut.
 - **Multi-Round Ordering:** Adding drinks to an occupied table marks them as "Lượt 2" (Round 2) with "Gửi bếp thêm món" action.
 
 ### K80 Thermal Receipt Modal

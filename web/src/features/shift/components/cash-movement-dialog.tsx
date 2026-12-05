@@ -121,9 +121,10 @@ export function CashMovementDialog({
         <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-muted">
           <button
             type="button"
+            aria-pressed={method === "PAY_IN"}
             onClick={() => setMethod("PAY_IN")}
             className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-              method === "PAY_IN" ? "bg-background text-success shadow-xs" : "text-muted-foreground"
+              method === "PAY_IN" ? "bg-foreground text-background shadow-xs" : "text-muted-foreground"
             }`}
           >
             <ArrowDownRight className="w-4 h-4" />
@@ -131,9 +132,10 @@ export function CashMovementDialog({
           </button>
           <button
             type="button"
+            aria-pressed={method === "PAY_OUT"}
             onClick={() => setMethod("PAY_OUT")}
             className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-              method === "PAY_OUT" ? "bg-background text-destructive shadow-xs" : "text-muted-foreground"
+              method === "PAY_OUT" ? "bg-foreground text-background shadow-xs" : "text-muted-foreground"
             }`}
           >
             <ArrowUpRight className="w-4 h-4" />
