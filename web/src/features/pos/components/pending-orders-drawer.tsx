@@ -67,7 +67,7 @@ export function PendingOrdersList({
       <div className="space-y-3">
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold"
+          className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold"
         >
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{errorMessage}</span>

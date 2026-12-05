@@ -36,7 +36,7 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
       {/* Left: Station Brand & Store Tagline */}
       <div className="flex items-center gap-3">
         <div className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-border bg-card px-3 shadow-xs">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary-soft text-primary">
             <LayoutGrid className="size-4" />
           </div>
           <div className="flex flex-col text-left">

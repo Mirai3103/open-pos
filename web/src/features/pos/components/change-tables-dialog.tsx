@@ -38,7 +38,7 @@ export function ChangeTablesChoices({ tables, sessionId, currentIds, selected, o
             type="button"
             aria-pressed={isOn}
             onClick={() => onToggle(t.id)}
-            className={`min-h-[48px] rounded-xl border px-3 py-2 text-left ${isOn ? "border-primary bg-primary/10" : "border-border"}`}
+            className={`min-h-[48px] rounded-xl border px-3 py-2 text-left ${isOn ? "border-primary bg-primary-soft" : "border-border"}`}
           >
             <span className="block text-sm font-semibold">{t.name}</span>
             {others.length > 0 && (

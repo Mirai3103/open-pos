@@ -32,12 +32,12 @@ export const PENDING_PHASE_LABELS: Record<PosPhase, string> = {
 
 /** Chip colour per phase, shared by the pending-orders row and the Check panel badge. */
 export const PHASE_CHIP_TONES: Record<PosPhase, string> = {
-  READY_TO_CLOSE: "bg-success-soft text-success",
-  AWAITING_SUBMIT: "bg-warning-soft text-warning",
-  IN_PREPARATION: "bg-info-soft text-info",
-  AWAITING_PAYMENT: "bg-warning-soft text-warning",
-  DRAFTING: "bg-muted text-muted-foreground",
-  NO_SESSION: "bg-muted text-muted-foreground",
+  READY_TO_CLOSE: "border border-success/30 bg-success-soft text-success",
+  AWAITING_SUBMIT: "border border-warning/30 bg-warning-soft text-warning",
+  IN_PREPARATION: "border border-info/30 bg-info-soft text-info",
+  AWAITING_PAYMENT: "border border-warning/30 bg-warning-soft text-warning",
+  DRAFTING: "border border-border bg-muted text-muted-foreground",
+  NO_SESSION: "border border-border bg-muted text-muted-foreground",
 };
 
 // Work the cashier can finish now first; then money taken that the bar has not heard about.

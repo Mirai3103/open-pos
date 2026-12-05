@@ -82,7 +82,7 @@ export function DineInPanel(props: DineInPanelProps) {
       </div>
 
       {status.hasMultipleOpenChecks && (
-        <div role="alert" className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold">
+        <div role="alert" className="mx-4 mb-2 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>Phiên này có nhiều hóa đơn đang mở. Chức năng tách hóa đơn chưa hỗ trợ ở phiên bản này, vui lòng báo quản lý.</span>
         </div>

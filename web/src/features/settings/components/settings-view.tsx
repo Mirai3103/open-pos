@@ -56,6 +56,7 @@ export function SettingsView(): ReactElement {
         <Section icon={<Volume2 className="h-4 w-4" />} title="Âm thanh" scope="device">
           <Row label="Âm phản hồi khi bấm" hint="Tiếng bấm phím, báo thành công và báo lỗi.">
             <Switch
+              className="data-unchecked:bg-muted-foreground/75 dark:data-unchecked:bg-muted-foreground/75"
               checked={soundEnabled}
               onCheckedChange={(on) => {
                 setSoundEnabled(on);
@@ -66,6 +67,7 @@ export function SettingsView(): ReactElement {
           </Row>
           <Row label="Chuông báo đơn mới (Bếp KDS)" hint="Kêu khi có món mới vào hàng chờ, kể cả khi đã tắt âm phản hồi.">
             <Switch
+              className="data-unchecked:bg-muted-foreground/75 dark:data-unchecked:bg-muted-foreground/75"
               checked={newOrderChime}
               onCheckedChange={(on) => {
                 setNewOrderChime(on);

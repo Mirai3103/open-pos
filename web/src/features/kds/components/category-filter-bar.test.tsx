@@ -15,4 +15,12 @@ describe("CategoryFilterBar", () => {
     expect(html).toContain("Bar");
     expect(html).toContain("Trà");
   });
+
+  it("marks the active category with the Inverse pill", () => {
+    const html = renderToString(
+      <CategoryFilterBar categories={["Bar", "Trà"]} active="Bar" onSelect={() => {}} />,
+    );
+    expect(html).toMatch(/aria-pressed="true"[^>]*bg-foreground text-background/);
+    expect(html.match(/bg-foreground text-background/g)).toHaveLength(1);
+  });
 });

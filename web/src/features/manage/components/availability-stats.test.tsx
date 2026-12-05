@@ -30,10 +30,10 @@ describe("tab badges", () => {
   it("shows the unavailable count as destructive, and zero as success", () => {
     const two = renderToString(<TabCounter count={2} />);
     expect(two).toContain("2 tạm hết");
-    expect(two).toContain("bg-destructive");
+    expect(two).toContain("bg-destructive text-destructive-foreground");
     const zero = renderToString(<TabCounter count={0} />);
     expect(zero).toContain("0 tạm hết");
-    expect(zero).toContain("bg-success");
+    expect(zero).toContain("bg-success text-success-foreground");
     expect(zero).not.toContain("bg-success/80");
   });
 

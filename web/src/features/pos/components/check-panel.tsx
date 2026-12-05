@@ -77,7 +77,7 @@ export function CheckPanel({
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+          <div className="h-9 w-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
             <Receipt className="h-5 w-5" />
           </div>
           <div>
@@ -130,7 +130,7 @@ export function CheckPanel({
       {ambiguous && (
         <div
           role="alert"
-          className="mx-4 mb-2 flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold"
+          className="mx-4 mb-2 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>

@@ -159,7 +159,7 @@ export function KdsView(): ReactElement {
       {isError && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2 text-xs font-medium text-destructive"
+          className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-2 text-xs font-medium text-destructive"
         >
           <span className="flex items-center gap-2">
             <WifiOff className="h-4 w-4 shrink-0" />

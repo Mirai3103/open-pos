@@ -52,7 +52,7 @@ export function SessionPicker({ table, canOpenNew, onPick, onOpenNew, onClose }:
                 key={o.sessionId}
                 type="button"
                 onClick={() => onPick(o.sessionId)}
-                className="w-full min-h-[48px] rounded-xl border border-border bg-card px-4 py-2 text-left font-mono text-sm font-bold text-foreground hover:border-primary/60 hover:bg-primary-soft/20 active:scale-[0.98] transition flex items-center justify-between"
+                className="w-full min-h-[48px] rounded-xl border border-border bg-card px-4 py-2 text-left font-mono text-sm font-bold text-foreground hover:border-primary/60 hover:bg-primary-soft/60 active:scale-[0.98] transition flex items-center justify-between"
               >
                 <span>{`#${o.serviceNumber}`}</span>
                 <span className="text-xs font-sans font-medium text-muted-foreground">Vào đơn</span>

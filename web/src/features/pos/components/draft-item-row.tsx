@@ -98,7 +98,7 @@ export function DraftItemRow({
             playTapChirp();
             if (item.id) onRemove(item.id);
           }}
-          className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 flex items-center justify-center select-none active:scale-95 transition shrink-0"
+          className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive-soft flex items-center justify-center select-none active:scale-95 transition shrink-0"
           aria-label="Xóa món"
         >
           <Trash2 className="h-4 w-4" />

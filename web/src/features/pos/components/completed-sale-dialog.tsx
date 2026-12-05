@@ -111,7 +111,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
           <button
             type="button"
             onClick={handleDone}
-            className="min-h-[48px] w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground select-none active:scale-[0.98] transition"
+            className="min-h-[48px] w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover select-none active:scale-[0.98] transition"
           >
             Xong (Enter)
           </button>

@@ -86,7 +86,7 @@ export function PinPad({
             type="button"
             disabled={isKeypadDisabled}
             onClick={() => append(digit)}
-            className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary/5 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
+            className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary-soft active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
             aria-label={`Số ${digit}`}
           >
             {digit}
@@ -112,7 +112,7 @@ export function PinPad({
         type="button"
         disabled={isKeypadDisabled}
         onClick={() => append("0")}
-        className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary/5 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
+        className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary-soft active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
         aria-label="Số 0"
       >
         0
@@ -137,7 +137,7 @@ export function PinPad({
           type="button"
           disabled={isSubmitDisabled}
           onClick={onSubmit}
-          className="col-span-3 mt-1 flex h-12 min-h-[48px] cursor-pointer select-none items-center justify-center rounded-xl bg-primary font-sans text-sm font-bold text-primary-foreground shadow-xs transition hover:bg-primary/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 sm:h-13"
+          className="col-span-3 mt-1 flex h-12 min-h-[48px] cursor-pointer select-none items-center justify-center rounded-xl bg-primary font-sans text-sm font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 sm:h-13"
         >
           {submitLabel}
         </button>

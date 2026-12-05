@@ -26,7 +26,7 @@ export function PendingOrderRow({ order, isActive, nowMs, onSelect }: PendingOrd
       onClick={() => onSelect(order.sessionId)}
       aria-current={isActive ? "true" : undefined}
       className={`w-full min-h-[48px] rounded-xl border p-3 text-left space-y-1.5 select-none active:scale-[0.98] transition ${
-        isActive ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-muted"
+        isActive ? "border-primary bg-primary-soft" : "border-border bg-card hover:bg-muted"
       }`}
     >
       <div className="flex items-center justify-between gap-2">

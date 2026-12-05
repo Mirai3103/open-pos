@@ -8,7 +8,7 @@ interface NoActiveShiftViewProps {
 export function NoActiveShiftView({ onOpen }: NoActiveShiftViewProps) {
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center max-w-lg mx-auto min-h-[60vh] gap-6 animate-in fade-in duration-300">
-      <div className="w-20 h-20 rounded-3xl bg-primary/10 text-primary flex items-center justify-center shadow-inner">
+      <div className="w-20 h-20 rounded-3xl bg-primary-soft text-primary flex items-center justify-center shadow-inner">
         <Clock className="w-10 h-10 stroke-[1.75]" />
       </div>
 

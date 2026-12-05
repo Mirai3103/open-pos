@@ -52,7 +52,7 @@ export function DraftPanel({
       {/* Bill Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/20 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+          <div className="h-9 w-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
             <Receipt className="h-5 w-5" />
           </div>
           <div>

@@ -31,7 +31,7 @@ export function TableCard({
   // 1. Available Table (FREE / Trống)
   if (table.state === "FREE") {
     return (
-      <div className="relative rounded-2xl border-2 border-dashed border-border bg-card p-4 min-h-[175px] flex flex-col justify-between select-none shadow-2xs hover:border-success/60 hover:bg-success-soft/10 transition-all active:scale-[0.985]">
+      <div className="relative rounded-2xl border-2 border-dashed border-border bg-card p-4 min-h-[175px] flex flex-col justify-between select-none shadow-2xs hover:border-success/60 hover:bg-success-soft/60 transition-all active:scale-[0.985]">
         <button
           type="button"
           onClick={() => onOpen(table)}

@@ -148,7 +148,7 @@ export function TablesView() {
         <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-soft border border-primary/30 text-primary">
           <span className="w-2.5 h-2.5 rounded-full bg-primary" />
           <span>Đang ngồi:</span>
-          <strong className="font-mono font-bold text-primary">{stats.occupied}</strong>
+          <strong className="font-mono font-bold text-foreground">{stats.occupied}</strong>
         </div>
 
         {/* Unavailable Count Pill */}

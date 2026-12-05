@@ -20,11 +20,11 @@ export function CategoryFilterBar({ categories, active, onSelect }: CategoryFilt
         className={cn(
           "min-h-[40px] h-10 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
           active === null
-            ? "bg-card text-foreground border border-border shadow-xs font-bold"
+            ? "bg-foreground text-background border border-foreground shadow-xs font-bold"
             : "text-muted-foreground hover:text-foreground hover:bg-card/60",
         )}
       >
-        <Layers className="w-4 h-4 text-primary" />
+        <Layers className={cn("w-4 h-4", active === null ? "text-background" : "text-primary")} />
         <span>Tất cả</span>
       </button>
       {categories.map((category) => (
@@ -36,11 +36,11 @@ export function CategoryFilterBar({ categories, active, onSelect }: CategoryFilt
           className={cn(
             "min-h-[40px] h-10 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
             active === category
-              ? "bg-card text-foreground border border-border shadow-xs font-bold"
+              ? "bg-foreground text-background border border-foreground shadow-xs font-bold"
               : "text-muted-foreground hover:text-foreground hover:bg-card/60",
           )}
         >
-          <Coffee className="w-4 h-4 text-muted-foreground" />
+          <Coffee className={cn("w-4 h-4", active === category ? "text-background" : "text-muted-foreground")} />
           <span>{category}</span>
         </button>
       ))}

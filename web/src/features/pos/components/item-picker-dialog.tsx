@@ -133,7 +133,7 @@ export function ItemPickerBody({
                     }}
                     className={`min-h-[48px] h-12 px-3 rounded-xl border flex flex-col items-center justify-center transition-all select-none active:scale-[0.98] ${
                       isSelected
-                        ? "border-primary bg-primary/10 text-primary font-bold ring-2 ring-primary/20"
+                        ? "border-primary bg-primary-soft text-primary font-bold ring-2 ring-primary/20"
                         : "border-border bg-card text-foreground hover:bg-muted"
                     }`}
                   >
@@ -184,7 +184,7 @@ export function ItemPickerBody({
                       }}
                       className={`min-h-[48px] h-12 px-3 rounded-xl border flex items-center justify-between text-xs transition-all select-none active:scale-[0.98] ${
                         isSelected
-                          ? "border-primary bg-primary/10 text-primary font-bold ring-2 ring-primary/20"
+                          ? "border-primary bg-primary-soft text-primary font-bold ring-2 ring-primary/20"
                           : "border-border bg-card text-foreground hover:bg-muted"
                       }`}
                     >
@@ -306,7 +306,7 @@ export function ItemPickerDialog({
         {/* Dialog Header */}
         <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="h-10 w-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
               <Coffee className="h-5 w-5" />
             </div>
             <div>

@@ -109,7 +109,7 @@ export function PaymentDialog({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="h-10 w-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
               <Banknote className="h-5 w-5" />
             </div>
             <div>
@@ -225,7 +225,7 @@ export function PaymentDialog({
         {errorMessage && (
           <div
             role="alert"
-            className="mx-5 mb-4 flex items-start gap-2 rounded-xl bg-destructive/10 text-destructive px-3 py-2.5 text-xs font-semibold"
+            className="mx-5 mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive px-3 py-2.5 text-xs font-semibold"
           >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{errorMessage}</span>
@@ -248,7 +248,7 @@ export function PaymentDialog({
             type="button"
             onClick={handleConfirm}
             disabled={!isPaid && !canConfirm}
-            className="min-h-[48px] flex-1 rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition"
+            className="min-h-[48px] flex-1 rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition"
           >
             {isPaid ? "Xong (Enter)" : isSubmitting ? "Đang xử lý..." : "Xác nhận (Enter)"}
           </button>
