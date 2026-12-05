@@ -30,7 +30,6 @@ export function StoreFeaturesPanel({ features, busyKey, error, onToggle, loadFai
             <div className="text-xs text-muted-foreground">{def.hint}</div>
           </div>
           <Switch
-            className="data-unchecked:bg-muted-foreground/75 dark:data-unchecked:bg-muted-foreground/75"
             checked={isFeatureOn(features, def.key)}
             disabled={features === undefined || busyKey !== null}
             onCheckedChange={(on) => onToggle(def, on)}
