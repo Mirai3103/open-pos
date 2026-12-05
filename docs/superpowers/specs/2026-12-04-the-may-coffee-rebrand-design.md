@@ -114,6 +114,10 @@ All tokens are registered in `@theme inline` as `--color-<name>` so Tailwind
 utilities (`bg-success-soft`, `text-warning`, `bg-primary-hover`) exist.
 Sidebar tokens follow the same values as their non-sidebar counterparts.
 
+**Amendment (2026-12-05):** dark `--warning` is `#f2c14e` and dark
+`--warning-soft` is `#332a10`. This changes the hue so warning reads apart from
+the brand caramel; it is not an AA fix.
+
 ### 3.4 Contrast requirement
 
 Every text/background pair used together (each `*-foreground` on its fill,

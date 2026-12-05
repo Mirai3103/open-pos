@@ -199,7 +199,7 @@ The interface is the till of **The MAY Coffee**, a high-velocity coffee shop in 
 - **"MAY":** the name, with the tail of the **Y** drawn as a falling coffee drop.
 - **"COFFEE":** small spaced capitals below the name.
 
-The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `web/src/components/brand/brand-logo.tsx`. Its accessible name is `BRAND_NAME` from `web/src/lib/brand.ts`; the literal `The MAY Coffee` appears only there and in `web/index.html`. Size it through `className` (e.g. `size-9`).
+The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `web/src/components/brand/brand-logo.tsx`. Its accessible name is `BRAND_NAME` from `web/src/lib/brand.ts`. In code, the literal `The MAY Coffee` is defined only there and in `web/index.html`; elsewhere it appears only in the logo SVGs' `aria-label`s (`web/src/assets/brand/`), in comments and in tests. Size it through `className` (e.g. `size-9`).
 
 | Variant | Contains | Use for |
 |---|---|---|
@@ -239,17 +239,18 @@ Map by **role**, never by colour name. When to use each:
 - **Success:** paid, success, in stock, available, money amounts and "Mặc định" tags use `text-success`, `bg-success-soft`, `border-success/30`, `bg-success text-success-foreground`.
 - **Warning:** holds, pending settlement and low stock use `text-warning`, `bg-warning-soft`, `border-warning/30`, `bg-warning text-warning-foreground`.
 - **Error / void / unavailable:** `text-destructive`, `bg-destructive-soft`, `border-destructive/30`, `bg-destructive text-destructive-foreground`.
-- **Information:** dine-in, occupied tables, round counters and neutral notices use `text-info`, `bg-info-soft`, `border-info/30`, `bg-info text-info-foreground`.
+- **Information:** in-progress states (KDS `IN_PREPARATION`, the POS phase chip) and the "Mang đi" (takeaway) chips use `text-info`, `bg-info-soft`, `border-info/30`, `bg-info text-info-foreground`.
 - **Text:** `text-foreground` for headings, product names and totals.
 - **Secondary text:** `text-muted-foreground` for subtitles, captions and icons; `text-muted-foreground/60` for decorative, low-emphasis icons.
 - **Surface:** `bg-card` for cards, bill paper and dialogs; `bg-background` for the page.
 - **Secondary surface:** `bg-muted` (hover `hover:bg-muted`) for inactive pills, image wells and table card headers.
 - **Border:** `border-border`; inputs use `border-input`.
-- **Inverse:** an active pill or segmented control is `bg-foreground text-background` (a counter inside it: `bg-background/15 text-background`).
+- **Inverse:** the active state of back-office tabs, segmented controls and filter chips is `bg-foreground text-background` (a counter inside it: `bg-background/15 text-background`): manage tabs, catalog nav, the recipes segment, the gross-profit range chip, the POS mode switch and the KDS category filter. The POS top nav and the POS category rail are the exception: their active state is Brand, `bg-primary text-primary-foreground`.
 - **Scrim:** modal overlays are `bg-scrim/40..60` or `bg-scrim/80`. `scrim` is espresso in both themes, so overlays never turn cream in dark mode.
 - **Text on fill:** text on any coloured fill uses that fill's `*-foreground`.
-- **Dark mode:** tokens switch themselves. Do not add `dark:` variants that restate the light mapping; keep a `dark:` variant only where the role genuinely changes, and then only with tokens.
+- **Dark mode:** tokens switch themselves. Do not add `dark:` variants that restate the light mapping; keep a `dark:` variant only where the role genuinely changes, and then only with tokens. This rule applies to feature code: the shadcn primitives in `web/src/components/ui` keep their own token-based `dark:` variants.
 - **Opacity modifiers** work on every token (`bg-success/80`, `border-primary/30`).
+- **Soft status fills** use `bg-<status>-soft`, never `bg-<status>/10`: in dark, a `/10` mix over the espresso surfaces reads as brand brown. A status chip is `bg-<status>-soft text-<status> border-<status>/30`.
 
 ### Banned Colors
 - AI purple/violet neon gradients are strictly forbidden.
@@ -278,7 +279,7 @@ The typographic hierarchy strictly segregates operational text from financial/nu
   - Strict tabular figures prevent visual jitter when totals update during multi-item ordering.
 - **Display:** `Cormorant Garamond` (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
   - the store name and greeting on sign-in, lock and workspace picker;
-  - page-level titles: the top-level `h1` of management pages (catalog, inventory, staff, settings, store features, manage).
+  - page-level titles: the top-level `h1`, where a page has a title (catalog, settings).
   - Never in POS order panes, KDS tickets, dialogs, cards or buttons.
 - **Banned Fonts:** `Inter` is banned for lack of character; Cinzel is never loaded. Generic system serifs (`Times New Roman`, `Georgia`) appear only as fallbacks in the `font-display` stack, never as chosen faces.
 
@@ -325,11 +326,11 @@ The top bar's Brand slot carries `<BrandLogo variant="mark">`.
 - **Card Body:** Product name (line-clamp-1), category subtitle, large VND price in JetBrains Mono, `bg-primary` quick-add button.
 - **Touch Ergonomics:** Entire card surface is clickable with immediate tactile depression (`active:scale-[0.98]`).
 
-### Category Filter Pills
+### Category Filter Pills (POS category rail)
 - **Geometry:** Horizontal scrolling flex rail, pill height minimum `48px`, padding `px-4`.
 - **States:**
   - Inactive: `bg-card`, `border border-border`, `text-foreground`.
-  - Active: `bg-primary text-primary-foreground`, shadow-xs.
+  - Active: Brand, `bg-primary text-primary-foreground`, shadow-xs, as in the POS top nav. (Back-office tabs and filter chips use Inverse instead; see Colour roles.)
   - Count badge indicates total items per category.
 
 ### Modifier Popover Modal
@@ -355,7 +356,8 @@ The top bar's Brand slot carries `<BrandLogo variant="mark">`.
 ### Dine-In Floor Plan & Table Management
 - **Table Card Visual States:**
   - Available (*Trống*): `bg-card`, dashed border, "+ Chọn bàn" prompt.
-  - Occupied (*Đang phục vụ*): `bg-info-soft text-info` header, live dining duration timer, item count, running bill total.
+  - Occupied (*Đang phục vụ*): Brand, `border-primary/30` card with a `bg-primary-soft text-primary border-primary/30` chip, service numbers and a "Thao tác" action.
+  - Free tables use Success (`bg-success-soft text-success border-success/30` "Trống" chip); merged-order badges and unavailable (*Tạm ngưng*) tables are muted (`bg-muted text-muted-foreground`).
   - Billing (*Chờ thanh toán*): `border-warning` border, pulsing status badge, direct "Thanh toán" shortcut.
 - **Multi-Round Ordering:** Adding drinks to an occupied table marks them as "Lượt 2" (Round 2) with "Gửi bếp thêm món" action.
 
