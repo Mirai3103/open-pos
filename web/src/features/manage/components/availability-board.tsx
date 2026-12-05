@@ -32,8 +32,8 @@ function Pill({ active, label, icon, onClick }: { active: boolean; label: string
       className={cn(
         "flex h-12 min-h-[48px] shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs transition select-none sm:text-sm",
         active
-          ? "bg-slate-900 font-bold text-white shadow-xs dark:bg-foreground dark:text-background"
-          : "border border-slate-200 font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-border dark:text-muted-foreground dark:hover:bg-muted",
+          ? "bg-foreground font-bold text-background shadow-xs"
+          : "border border-border font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       {icon === "all" ? <LayoutGrid className="h-4 w-4" /> : icon ? <StockIconGlyph icon={icon} className="h-4 w-4" /> : null}
@@ -44,12 +44,12 @@ function Pill({ active, label, icon, onClick }: { active: boolean; label: string
 
 function EmptyPanel({ title, hint, action }: { title: string; hint: string; action?: ReactElement }): ReactElement {
   return (
-    <div className="col-span-full flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-card p-8 py-16 text-center text-slate-400 dark:border-border">
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-muted">
+    <div className="col-span-full flex flex-col items-center justify-center rounded-2xl border border-border bg-card p-8 py-16 text-center text-muted-foreground">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
         <Inbox className="h-6 w-6 stroke-[1.5]" />
       </div>
-      <p className="text-sm font-bold text-slate-800 dark:text-foreground">{title}</p>
-      <p className="mt-1 max-w-sm text-xs text-slate-400">{hint}</p>
+      <p className="text-sm font-bold text-foreground">{title}</p>
+      <p className="mt-1 max-w-sm text-xs text-muted-foreground">{hint}</p>
       {action}
     </div>
   );
@@ -75,24 +75,24 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
     <section className="space-y-5">
       <AvailabilityStats summary={summary} restoreCount={view.unavailableRefs.length} onRestore={onRestore} />
 
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-card dark:border-border">
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-card">
         <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-center">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={filter.query}
               onChange={(e) => set({ query: e.target.value })}
               aria-label="Tìm món hoặc topping"
               placeholder="Tìm theo tên món hoặc mã (cfsd, bạc xỉu, trà đào, topping...)"
-              className="h-12 min-h-[48px] w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-10 text-sm font-medium text-slate-900 transition outline-none placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 dark:border-border dark:bg-muted dark:text-foreground"
+              className="h-12 min-h-[48px] w-full rounded-xl border border-input bg-muted pr-10 pl-10 text-sm font-medium text-foreground transition outline-none placeholder:text-muted-foreground focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30"
             />
             {filter.query && (
               <button
                 type="button"
                 aria-label="Xóa tìm kiếm"
                 onClick={() => set({ query: "" })}
-                className="absolute inset-y-0 right-0 flex h-12 min-h-[48px] w-12 min-w-[48px] cursor-pointer items-center justify-center text-slate-400 hover:text-slate-600"
+                className="absolute inset-y-0 right-0 flex h-12 min-h-[48px] w-12 min-w-[48px] cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -105,11 +105,11 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
             className={cn(
               "flex h-12 min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-xs transition select-none sm:text-sm",
               filter.onlyUnavailable
-                ? "border-2 border-rose-500 bg-rose-50 font-bold text-rose-800 shadow-xs dark:bg-rose-950/40 dark:text-rose-300"
-                : "border border-slate-200 bg-card font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 dark:border-border dark:text-foreground dark:hover:bg-muted",
+                ? "border-2 border-destructive bg-destructive-soft font-bold text-destructive shadow-xs"
+                : "border border-border bg-card font-semibold text-foreground shadow-2xs hover:bg-muted",
             )}
           >
-            <Filter className={cn("h-4 w-4", filter.onlyUnavailable ? "text-rose-500" : "text-slate-400")} />
+            <Filter className={cn("h-4 w-4", filter.onlyUnavailable ? "text-destructive" : "text-muted-foreground")} />
             <span>{filter.onlyUnavailable ? "Đang lọc: Chỉ món Tạm hết" : "Chỉ xem món Tạm hết"}</span>
           </button>
         </div>
@@ -134,7 +134,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
               <button
                 type="button"
                 onClick={() => onFilterChange(EMPTY_FILTER)}
-                className="mt-4 flex h-12 min-h-[48px] cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-5 text-xs font-bold text-emerald-800 transition select-none hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
+                className="mt-4 flex h-12 min-h-[48px] cursor-pointer items-center gap-1.5 rounded-xl border border-primary/30 bg-primary-soft/60 px-5 text-xs font-bold text-primary transition select-none hover:border-primary/60 hover:bg-primary-soft"
               >
                 <RotateCcw className="h-4 w-4" />
                 <span>Xóa bộ lọc & Hiển thị tất cả</span>

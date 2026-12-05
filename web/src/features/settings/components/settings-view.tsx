@@ -27,10 +27,10 @@ export function SettingsView(): ReactElement {
   const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
 
   return (
-    <div className="h-full overflow-y-auto bg-slate-50 dark:bg-background">
+    <div className="h-full overflow-y-auto bg-background">
       <div className="mx-auto w-full max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8">
         <div>
-          <h1 className="text-xl font-bold text-foreground">Cài đặt</h1>
+          <h1 className="font-display text-3xl font-semibold text-foreground">Cài đặt</h1>
           <p className="text-sm text-muted-foreground">
             Mục “Máy này” chỉ áp dụng cho máy đang dùng. Mục “Toàn cửa hàng” áp dụng cho mọi máy trong quán.
           </p>
@@ -112,7 +112,7 @@ function ServerStatus(): ReactElement {
   if (isPending) return <span className="text-sm text-muted-foreground">Đang kiểm tra…</span>;
   const ok = data?.status === "healthy";
   return (
-    <span className={`text-sm font-semibold ${ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>
+    <span className={`text-sm font-semibold ${ok ? "text-success" : "text-destructive"}`}>
       {ok ? "Đã kết nối" : data?.database === "down" ? "Mất kết nối cơ sở dữ liệu" : "Mất kết nối máy chủ"}
     </span>
   );
@@ -139,8 +139,8 @@ function Section({
             className={cn(
               "ml-auto rounded-full border px-2 py-0.5 text-2xs font-bold",
               scope === "store"
-                ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
-                : "border-slate-200 bg-slate-50 text-slate-600 dark:border-border dark:bg-muted dark:text-muted-foreground",
+                ? "border-warning/30 bg-warning-soft text-warning"
+                : "border-border bg-muted text-muted-foreground",
             )}
           >
             {scope === "store" ? "Toàn cửa hàng" : "Máy này"}

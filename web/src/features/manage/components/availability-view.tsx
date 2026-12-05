@@ -22,13 +22,13 @@ export function AvailabilityView(): ReactElement {
       <div className="space-y-5">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-slate-200/60 dark:bg-muted" />
+            <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-muted" />
           ))}
         </div>
-        <div className="h-[150px] animate-pulse rounded-2xl bg-slate-200/60 dark:bg-muted" />
+        <div className="h-[150px] animate-pulse rounded-2xl bg-muted" />
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-slate-200/60 dark:bg-muted" />
+            <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-muted" />
           ))}
         </div>
       </div>
@@ -37,7 +37,7 @@ export function AvailabilityView(): ReactElement {
 
   if (menu.isError && !menu.data) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-card p-12 text-center dark:border-border">
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-12 text-center">
         <p role="alert" className="text-sm font-semibold text-destructive">{messageForError(menu.error)}</p>
         <Button onClick={() => void menu.refetch()} className="h-12 min-h-[48px] rounded-xl px-6">Thử lại</Button>
       </div>

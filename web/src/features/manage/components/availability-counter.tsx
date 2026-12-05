@@ -4,13 +4,24 @@ import { useAvailabilityMenu } from "../api/use-availability";
 import { toAvailabilityView } from "../lib/availability";
 import { summarizeCards, toStockCards } from "../lib/availability-cards";
 
-/** The stock tab's badge: emerald at zero, rose while anything is off (design). */
+/** A counter inside the active manage tab (`aria-selected` on its `group` link) sits on the Inverse fill. */
+const ACTIVE_TAB_COUNTER =
+  "group-aria-selected:border-background/30 group-aria-selected:bg-background/15 group-aria-selected:text-background group-aria-selected:shadow-none";
+
+/**
+ * The stock tab's badge: success at zero, destructive while anything is off
+ * (design). Inside the active (Inverse) tab it turns neutral, so it stays
+ * legible on the foreground fill in both themes.
+ */
 export function TabCounter({ count }: { count: number }): ReactElement {
   return (
     <span
       className={cn(
-        "rounded-full border px-2 py-0.5 font-mono text-2xs font-bold text-white",
-        count > 0 ? "border-rose-500 bg-rose-600 shadow-xs" : "border-emerald-500/80 bg-emerald-600/80",
+        "rounded-full border px-2 py-0.5 font-mono text-2xs font-bold",
+        count > 0
+          ? "border-destructive bg-destructive text-destructive-foreground shadow-xs"
+          : "border-success/80 bg-success/80 text-success-foreground",
+        ACTIVE_TAB_COUNTER,
       )}
     >
       {`${count} tạm hết`}
@@ -21,7 +32,12 @@ export function TabCounter({ count }: { count: number }): ReactElement {
 /** The catalog tab's badge: how many Menu Items exist. */
 export function ItemCountBadge({ count }: { count: number }): ReactElement {
   return (
-    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-2xs font-bold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-400">
+    <span
+      className={cn(
+        "rounded-full border border-primary/30 bg-primary-soft px-2 py-0.5 font-mono text-2xs font-bold text-primary",
+        ACTIVE_TAB_COUNTER,
+      )}
+    >
       {`${count} món`}
     </span>
   );

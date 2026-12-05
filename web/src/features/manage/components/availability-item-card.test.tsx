@@ -43,7 +43,7 @@ describe("StockCard", () => {
     const html = render({ ...base, available: false });
     expect(html).toContain("Tạm hết");
     expect(html).toContain(">OFF<");
-    expect(html).toContain("border-rose-300");
+    expect(html).toContain("border-destructive/40");
   });
 
   it("shows a dash when no price is known", () => {

@@ -27,13 +27,13 @@ describe("AvailabilityStats", () => {
 });
 
 describe("tab badges", () => {
-  it("shows the unavailable count in rose, and zero in emerald", () => {
+  it("shows the unavailable count as destructive, and zero as success", () => {
     const two = renderToString(<TabCounter count={2} />);
     expect(two).toContain("2 tạm hết");
-    expect(two).toContain("bg-rose-600");
+    expect(two).toContain("bg-destructive");
     const zero = renderToString(<TabCounter count={0} />);
     expect(zero).toContain("0 tạm hết");
-    expect(zero).toContain("bg-emerald-600/80");
+    expect(zero).toContain("bg-success/80");
   });
 
   it("shows the item count on the catalog tab", () => {

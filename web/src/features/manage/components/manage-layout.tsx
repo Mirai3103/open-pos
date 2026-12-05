@@ -13,7 +13,7 @@ export interface ManageLayoutProps {
 }
 
 const TAB_BASE =
-  "flex h-12 min-h-[48px] shrink-0 items-center whitespace-nowrap gap-2.5 rounded-xl px-4 py-2 text-xs select-none transition sm:text-sm";
+  "group flex h-12 min-h-[48px] shrink-0 items-center whitespace-nowrap gap-2.5 rounded-xl px-4 py-2 text-xs select-none transition sm:text-sm";
 
 export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement {
   const capabilities = useSessionStore((s) => s.capabilities);
@@ -33,8 +33,8 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
   );
 
   return (
-    <div className="flex h-full w-full flex-col bg-slate-50 dark:bg-background">
-      <div className="w-full shrink-0 border-b border-slate-200 bg-card px-4 py-2 sm:px-6 dark:border-border">
+    <div className="flex h-full w-full flex-col bg-background">
+      <div className="w-full shrink-0 border-b border-border bg-card px-4 py-2 sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 overflow-x-auto">
           <nav role="tablist" aria-label="Quản lý" className="flex items-center gap-2 sm:gap-3">
             {tabs.map((tab) => {
@@ -46,12 +46,12 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
                   role="tab"
                   className={TAB_BASE}
                   activeProps={{
-                    className: "bg-slate-900 font-bold text-white shadow-xs dark:bg-foreground dark:text-background",
+                    className: "bg-foreground font-bold text-background shadow-xs",
                     "aria-selected": true,
                   }}
                   inactiveProps={{
                     className:
-                      "border border-transparent font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-muted-foreground dark:hover:bg-muted",
+                      "border border-transparent font-semibold text-muted-foreground hover:bg-muted hover:text-foreground",
                     "aria-selected": false,
                   }}
                 >
@@ -71,9 +71,9 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
                   aria-selected={false}
                   aria-disabled
                   title={PLANNED_TAB_HINT}
-                  className={`${TAB_BASE} cursor-not-allowed border border-transparent font-semibold text-slate-600 dark:text-muted-foreground`}
+                  className={`${TAB_BASE} cursor-not-allowed border border-transparent font-semibold text-muted-foreground`}
                 >
-                  <Icon className="h-4 w-4 text-slate-400" />
+                  <Icon className="h-4 w-4 text-muted-foreground" />
                   <span>{tab.label}</span>
                   {counters[tab.key]}
                 </button>
@@ -85,11 +85,11 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
             <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap md:flex">
               <Link
                 to="/"
-                className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-slate-200 bg-card px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 active:scale-[0.98] dark:border-border dark:text-foreground dark:hover:bg-muted"
+                className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground shadow-2xs transition hover:bg-muted active:scale-[0.98]"
               >
-                <ArrowLeft className="h-4 w-4 text-slate-500" />
+                <ArrowLeft className="h-4 w-4 text-muted-foreground" />
                 <span>Về Quầy thu ngân</span>
-                <kbd className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-3xs text-slate-500 dark:border-border dark:bg-muted">
+                <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
                   F1
                 </kbd>
               </Link>

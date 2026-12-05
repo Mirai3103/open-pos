@@ -17,10 +17,7 @@ const IGNORED = [/\.test\.tsx?$/, /^routeTree\.gen\.ts$/, /^api\/generated\//];
 /** Directories still on the old emerald/slate palette. Each sweep task removes its entries. */
 const ALLOWLIST: readonly string[] = [
   "features/inventory/",
-  "features/manage/",
-  "features/settings/",
   "features/staff/",
-  "features/store-features/",
 ];
 
 function sourceFiles(dir: string): string[] {
