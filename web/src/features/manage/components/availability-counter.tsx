@@ -20,7 +20,7 @@ export function TabCounter({ count }: { count: number }): ReactElement {
         "rounded-full border px-2 py-0.5 font-mono text-2xs font-bold",
         count > 0
           ? "border-destructive bg-destructive text-destructive-foreground shadow-xs"
-          : "border-success/80 bg-success/80 text-success-foreground",
+          : "border-success bg-success text-success-foreground",
         ACTIVE_TAB_COUNTER,
       )}
     >
@@ -34,7 +34,7 @@ export function ItemCountBadge({ count }: { count: number }): ReactElement {
   return (
     <span
       className={cn(
-        "rounded-full border border-primary/30 bg-primary-soft px-2 py-0.5 font-mono text-2xs font-bold text-primary",
+        "rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-2xs font-bold text-muted-foreground",
         ACTIVE_TAB_COUNTER,
       )}
     >

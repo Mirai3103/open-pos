@@ -33,7 +33,8 @@ describe("tab badges", () => {
     expect(two).toContain("bg-destructive");
     const zero = renderToString(<TabCounter count={0} />);
     expect(zero).toContain("0 tạm hết");
-    expect(zero).toContain("bg-success/80");
+    expect(zero).toContain("bg-success");
+    expect(zero).not.toContain("bg-success/80");
   });
 
   it("shows the item count on the catalog tab", () => {

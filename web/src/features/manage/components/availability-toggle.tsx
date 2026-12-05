@@ -20,12 +20,12 @@ export function StockSwitch({ checked, label, onChange }: StockSwitchProps): Rea
         aria-label={label}
         title={checked ? "Nhấn để chuyển sang Tạm hết" : "Nhấn để bật lại Còn hàng"}
         onClick={() => onChange(!checked)}
-        className="group flex h-12 min-h-[48px] min-w-[64px] cursor-pointer items-center justify-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+        className="group flex h-12 min-h-[48px] min-w-[64px] cursor-pointer items-center justify-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span
           className={cn(
             "flex h-8 w-14 items-center rounded-full p-1 transition-colors duration-200",
-            checked ? "bg-success" : "bg-muted-foreground/60",
+            checked ? "bg-success" : "bg-muted-foreground/75",
           )}
         >
           <span
@@ -71,7 +71,7 @@ export function SizeChip({ checked, label, muted = false, onChange }: SizeChipPr
         checked
           ? "border-success/30 bg-success-soft/60 text-success hover:border-success/60 hover:bg-success-soft"
           : "border-destructive/30 bg-destructive-soft/60 text-destructive hover:border-destructive/60 hover:bg-destructive-soft",
-        muted && "opacity-50",
+        muted && "opacity-80",
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full", checked ? "bg-success" : "bg-destructive")} />
