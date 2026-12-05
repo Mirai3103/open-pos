@@ -14,13 +14,14 @@ export function NoCostBadge(): ReactElement {
   );
 }
 
-function CostCell({ row }: { row: IngredientRow }): ReactElement {
+/** `muted` for a retired row; the no-cost badge keeps its warning tone. */
+function CostCell({ row, muted = false }: { row: IngredientRow; muted?: boolean }): ReactElement {
   if (row.costPerStockUnit === null) return <NoCostBadge />;
   const unit = primaryUnit(row);
   const perUnit = unit ? costPerUnit(row, unit) : null;
   return (
     <div className="font-mono">
-      <div className="text-sm font-bold text-foreground">{`${formatUnitCost(row.costPerStockUnit)}/${unitLabel(row.stockUnit)}`}</div>
+      <div className={cn("text-sm font-bold", muted ? "text-muted-foreground" : "text-foreground")}>{`${formatUnitCost(row.costPerStockUnit)}/${unitLabel(row.stockUnit)}`}</div>
       {unit && perUnit !== null && (
         <div className="text-2xs text-muted-foreground">{`${formatVND(perUnit)}/${unit.name}`}</div>
       )}
@@ -67,7 +68,7 @@ export function IngredientTable({ rows, onOpen }: IngredientTableProps): ReactEl
               <td className={cn("px-4 py-3", row.retired ? "text-muted-foreground" : "text-foreground")}>{KIND_LABEL[row.kind]}</td>
               <td className={cn("px-4 py-3 font-mono", row.retired ? "text-muted-foreground" : "text-foreground")}>{unitLabel(row.stockUnit)}</td>
               <td className="px-4 py-3 text-right">
-                <CostCell row={row} />
+                <CostCell row={row} muted={row.retired} />
               </td>
               {onOpen && (
                 <td className="px-4 py-2 text-right">

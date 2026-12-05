@@ -73,6 +73,13 @@ describe("GrossProfitKpis", () => {
   it("shows no margin without revenue", () => {
     expect(renderToString(<GrossProfitKpis totals={EMPTY_FIGURES} />)).toContain("—");
   });
+
+  it("shows a loss in destructive, and a profit without it", () => {
+    const loss = renderToString(<GrossProfitKpis totals={{ ...EMPTY_FIGURES, revenueVnd: 10000, costVnd: 12000, grossProfitVnd: -2000, grossMarginPct: -20 }} />);
+    expect(loss).toContain("text-destructive");
+    const profit = renderToString(<GrossProfitKpis totals={{ ...EMPTY_FIGURES, revenueVnd: 10000, costVnd: 4000, grossProfitVnd: 6000, grossMarginPct: 60 }} />);
+    expect(profit).not.toContain("text-destructive");
+  });
 });
 
 describe("ReportWarnings", () => {
@@ -107,6 +114,12 @@ describe("ReportItemsTable", () => {
     expect(html).toContain("Size M");
     expect(html).toContain(formatVND(42000));
     expect(renderToString(<ReportItemsTable items={[]} />)).toContain("Không có món nào được bán trong khoảng này.");
+  });
+
+  it("shows a loss-making item's margin in destructive", () => {
+    const row = (grossProfitVnd: number) => [{ id: "a", name: "Bánh", figures: { ...EMPTY_FIGURES, units: 1, grossProfitVnd }, sizes: [] }];
+    expect(renderToString(<ReportItemsTable items={row(-3000)} />)).toContain("text-destructive");
+    expect(renderToString(<ReportItemsTable items={row(3000)} />)).not.toContain("text-destructive");
   });
 });
 

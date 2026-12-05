@@ -3,7 +3,7 @@ import { Copy } from "lucide-react";
 import type { InventoryRecipeResponse } from "@/api/generated/models";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FormAlert, ModalShell } from "@/features/staff/components/toggle-enabled-dialog";
-import { formatVND } from "@/lib/utils";
+import { cn, formatVND } from "@/lib/utils";
 import { fetchRecipe, useIngredients, useInventoryCommands, useRecipe } from "../api/use-inventory";
 import { compose, costDelta } from "../lib/compose";
 import { formatPct, formatSignedVND, marginPct, type CopySource, type RecipeTarget } from "../lib/costing";
@@ -22,11 +22,11 @@ export interface RecipeCostSummaryProps {
   draftInvalid?: boolean;
 }
 
-function Figure({ label, value }: { label: string; value: string }): ReactElement {
+function Figure({ label, value, loss = false }: { label: string; value: string; loss?: boolean }): ReactElement {
   return (
     <div className="rounded-xl border border-border px-3 py-2">
       <div className="text-2xs font-bold text-muted-foreground">{label}</div>
-      <div className="font-mono text-sm font-bold text-foreground">{value}</div>
+      <div className={cn("font-mono text-sm font-bold", loss ? "text-destructive" : "text-foreground")}>{value}</div>
     </div>
   );
 }
@@ -34,14 +34,15 @@ function Figure({ label, value }: { label: string; value: string }): ReactElemen
 /** Live cost of the Recipe being edited. The server's costing stays authoritative. */
 export function RecipeCostSummary({ mode, priceVnd, costVnd, complete, hasLines, draftInvalid = false }: RecipeCostSummaryProps): ReactElement {
   const costed = hasLines && !draftInvalid;
+  const loss = costed && mode === "base" && priceVnd - costVnd < 0;
   return (
     <div className="space-y-2">
       {mode === "base" ? (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Figure label="Giá bán" value={formatVND(priceVnd)} />
           <Figure label="Giá vốn" value={costed ? formatVND(costVnd) : "—"} />
-          <Figure label="Lãi" value={costed ? formatVND(priceVnd - costVnd) : "—"} />
-          <Figure label="%" value={costed ? formatPct(marginPct(priceVnd, costVnd)) : "—"} />
+          <Figure label="Lãi" value={costed ? formatVND(priceVnd - costVnd) : "—"} loss={loss} />
+          <Figure label="%" value={costed ? formatPct(marginPct(priceVnd, costVnd)) : "—"} loss={loss} />
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2">

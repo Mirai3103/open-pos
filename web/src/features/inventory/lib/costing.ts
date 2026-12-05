@@ -92,12 +92,12 @@ export function filterCosting(categories: readonly CostingCategory[], query: str
 
 export interface StatusBadge {
   label: string;
-  tone: "slate" | "amber";
+  tone: "destructive" | "warning";
 }
 
 export function statusBadge(status: CostStatus): StatusBadge | null {
-  if (status === "NONE") return { label: "Chưa có công thức", tone: "slate" };
-  if (status === "PARTIAL") return { label: "Thiếu giá NL", tone: "amber" };
+  if (status === "NONE") return { label: "Chưa có công thức", tone: "destructive" };
+  if (status === "PARTIAL") return { label: "Thiếu giá NL", tone: "warning" };
   return null;
 }
 
@@ -147,8 +147,8 @@ export function toOptionGroups(options: InventoryOptionCosting[] | null | undefi
 
 /** An Option's state: a priced Option with no Recipe is flagged (spec §7.1). */
 export function optionBadge(o: OptionRow): StatusBadge | null {
-  if (o.pricedWithoutRecipe) return { label: "Có phụ thu nhưng chưa có công thức", tone: "amber" };
-  if (o.hasRecipe && !o.complete) return { label: "Thiếu giá NL", tone: "amber" };
+  if (o.pricedWithoutRecipe) return { label: "Có phụ thu nhưng chưa có công thức", tone: "warning" };
+  if (o.hasRecipe && !o.complete) return { label: "Thiếu giá NL", tone: "warning" };
   return null;
 }
 

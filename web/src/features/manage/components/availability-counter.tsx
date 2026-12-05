@@ -3,10 +3,7 @@ import { cn } from "@/lib/utils";
 import { useAvailabilityMenu } from "../api/use-availability";
 import { toAvailabilityView } from "../lib/availability";
 import { summarizeCards, toStockCards } from "../lib/availability-cards";
-
-/** A counter inside the active manage tab (`aria-selected` on its `group` link) sits on the Inverse fill. */
-export const ACTIVE_TAB_COUNTER =
-  "group-aria-selected:border-background/30 group-aria-selected:bg-background/15 group-aria-selected:text-background group-aria-selected:shadow-none";
+import { ACTIVE_TAB_COUNTER, CountBadge } from "./count-badge";
 
 /**
  * The stock tab's badge: success at zero, destructive while anything is off
@@ -31,16 +28,7 @@ export function TabCounter({ count }: { count: number }): ReactElement {
 
 /** The catalog tab's badge: how many Menu Items exist. */
 export function ItemCountBadge({ count }: { count: number }): ReactElement {
-  return (
-    <span
-      className={cn(
-        "rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-2xs font-bold text-muted-foreground",
-        ACTIVE_TAB_COUNTER,
-      )}
-    >
-      {`${count} món`}
-    </span>
-  );
+  return <CountBadge label={`${count} món`} />;
 }
 
 function useStockSummary() {

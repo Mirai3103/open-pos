@@ -1,7 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { Plus, Search } from "lucide-react";
-import { ACTIVE_TAB_COUNTER } from "@/features/manage/components/availability-counter";
-import { cn } from "@/lib/utils";
+import { CountBadge } from "@/features/manage/components/count-badge";
 import { useSessionStore } from "@/stores/use-session-store";
 import { useStaffList } from "../api/use-staff";
 import { filterStaff, type StaffRow } from "../lib/staff";
@@ -13,16 +12,7 @@ import { ToggleEnabledDialog } from "./toggle-enabled-dialog";
 /** The tab's badge: enabled staff, a plain count. Shares the tab's query cache. */
 export function StaffCounter(): ReactElement {
   const { rows } = useStaffList();
-  return (
-    <span
-      className={cn(
-        "rounded-full border border-border bg-muted px-2 py-0.5 font-mono text-2xs font-bold text-muted-foreground",
-        ACTIVE_TAB_COUNTER,
-      )}
-    >
-      {`${rows.filter((r) => r.enabled).length} người`}
-    </span>
-  );
+  return <CountBadge label={`${rows.filter((r) => r.enabled).length} người`} />;
 }
 
 type FormState = { open: false } | { open: true; row: StaffRow | null; key: number };

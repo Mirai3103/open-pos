@@ -12,9 +12,9 @@ export function StatusPill({ badge }: { badge: StatusBadge }): ReactElement {
     <span
       className={cn(
         "rounded-full border px-2 py-0.5 text-2xs font-bold whitespace-nowrap",
-        badge.tone === "amber"
-          ? "border-warning/30 bg-warning-soft text-warning"
-          : "border-border bg-muted text-muted-foreground",
+        badge.tone === "destructive"
+          ? "border-destructive/30 bg-destructive-soft text-destructive"
+          : "border-warning/30 bg-warning-soft text-warning",
       )}
     >
       {badge.label}
@@ -139,13 +139,14 @@ function ItemRows({
 function CostingRowView({ row, label, indent, onEdit }: { row: CostingRow; label: string; indent: boolean; onEdit?: () => void }): ReactElement {
   const badge = statusBadge(row.status);
   const costed = row.status !== "NONE";
+  const loss = costed && row.marginVnd < 0;
   return (
     <tr>
       <td className={cn(CELL, "font-semibold text-foreground", indent && "pl-8")}>{label}</td>
       <td className={NUM}>{formatVND(row.priceVnd)}</td>
       <td className={NUM}>{costed ? formatVND(row.costVnd) : "—"}</td>
-      <td className={NUM}>{costed ? formatVND(row.marginVnd) : "—"}</td>
-      <td className={NUM}>{costed ? formatPct(row.marginPct) : "—"}</td>
+      <td className={cn(NUM, loss && "text-destructive")}>{costed ? formatVND(row.marginVnd) : "—"}</td>
+      <td className={cn(NUM, loss && "text-destructive")}>{costed ? formatPct(row.marginPct) : "—"}</td>
       <td className={CELL}>{badge ? <StatusPill badge={badge} /> : <CompleteMark />}</td>
       {onEdit && (
         <td className="px-4 py-2 text-right">

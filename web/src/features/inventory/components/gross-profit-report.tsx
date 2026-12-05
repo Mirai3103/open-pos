@@ -24,23 +24,24 @@ import {
 } from "../lib/report-range";
 import { GrossProfitChart } from "./gross-profit-chart";
 
-function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }): ReactElement {
+function Kpi({ label, value, hint, loss = false }: { label: string; value: string; hint?: string; loss?: boolean }): ReactElement {
   return (
     <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
       <div className="text-xs font-semibold text-muted-foreground">{label}</div>
-      <div className="mt-1 font-mono text-xl font-bold text-foreground">{value}</div>
+      <div className={cn("mt-1 font-mono text-xl font-bold", loss ? "text-destructive" : "text-foreground")}>{value}</div>
       {hint && <div className="text-2xs text-muted-foreground">{hint}</div>}
     </div>
   );
 }
 
 export function GrossProfitKpis({ totals }: { totals: Figures }): ReactElement {
+  const loss = totals.grossProfitVnd < 0;
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       <Kpi label="Doanh thu" value={formatVND(totals.revenueVnd)} />
       <Kpi label="Giá vốn" value={formatVND(totals.costVnd)} />
-      <Kpi label="Lãi gộp" value={formatVND(totals.grossProfitVnd)} />
-      <Kpi label="Tỷ suất lãi gộp" value={formatPct(totals.grossMarginPct)} />
+      <Kpi label="Lãi gộp" value={formatVND(totals.grossProfitVnd)} loss={loss} />
+      <Kpi label="Tỷ suất lãi gộp" value={formatPct(totals.grossMarginPct)} loss={loss} />
       <Kpi label="Hao hụt" value={formatVND(totals.wasteCostVnd)} hint="Giá vốn của phần làm hỏng" />
       <Kpi label="Số phần bán" value={String(totals.units)} />
     </div>
@@ -82,13 +83,14 @@ export function ReportWarnings({ totals, intervals }: { totals: Figures; interva
 const NUM = "px-4 py-2.5 text-right font-mono text-foreground";
 
 function FigureCells({ f }: { f: Figures }): ReactElement {
+  const loss = f.grossProfitVnd < 0;
   return (
     <>
       <td className={NUM}>{f.units}</td>
       <td className={NUM}>{formatVND(f.revenueVnd)}</td>
       <td className={NUM}>{formatVND(f.costVnd)}</td>
-      <td className={NUM}>{formatVND(f.grossProfitVnd)}</td>
-      <td className={NUM}>{formatPct(f.grossMarginPct)}</td>
+      <td className={cn(NUM, loss && "text-destructive")}>{formatVND(f.grossProfitVnd)}</td>
+      <td className={cn(NUM, loss && "text-destructive")}>{formatPct(f.grossMarginPct)}</td>
     </>
   );
 }
@@ -155,7 +157,7 @@ export function RangePicker({ preset, customFrom, customTo, error, onPreset, onC
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {RANGE_PRESETS.map((p) => (
-          <Chip key={p.key} active={preset === p.key} onClick={() => onPreset(p.key)}>
+          <Chip key={p.key} active={preset === p.key} inverse onClick={() => onPreset(p.key)}>
             {p.label}
           </Chip>
         ))}

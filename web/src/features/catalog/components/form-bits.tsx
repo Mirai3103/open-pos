@@ -124,11 +124,13 @@ export interface ChipProps {
   active: boolean;
   disabled?: boolean;
   title?: string;
+  /** Show the active chip as Inverse, for a segment choice (one of N) where the brand tint is too close to the unselected chips. */
+  inverse?: boolean;
   onClick: () => void;
   children: ReactNode;
 }
 
-export function Chip({ active, disabled, title, onClick, children }: ChipProps): ReactElement {
+export function Chip({ active, disabled, title, inverse = false, onClick, children }: ChipProps): ReactElement {
   return (
     <button
       type="button"
@@ -139,7 +141,9 @@ export function Chip({ active, disabled, title, onClick, children }: ChipProps):
       className={cn(
         "flex h-12 min-h-[48px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition select-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
         active
-          ? "border-primary bg-primary-soft text-foreground ring-2 ring-primary/20"
+          ? inverse
+            ? "border-foreground bg-foreground text-background"
+            : "border-primary bg-primary-soft text-foreground ring-2 ring-primary/20"
           : "border-border bg-card text-foreground hover:bg-muted",
       )}
     >

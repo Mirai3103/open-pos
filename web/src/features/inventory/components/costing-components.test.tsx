@@ -29,6 +29,17 @@ describe("CostingTable", () => {
     expect(html).not.toContain(`>${formatVND(0)}<`);
   });
 
+  it("shows a missing Recipe as destructive, and a negative margin in destructive", () => {
+    const none = renderToString(<CostingTable categories={categories} />);
+    expect(none).toMatch(/text-destructive[^"]*">Chưa có công thức</);
+    const loss = toCostingCategories([
+      { menu_item_id: "x", item_name: "Bánh", category_id: "c3", category_name: "Bánh", size_id: null, size_name: null, price_vnd: 20000, cost_vnd: 25000, margin_vnd: -5000, margin_pct: -25, cost_status: "COMPLETE", item_recipe_ignored: false },
+    ] as unknown as InventoryItemCosting[]);
+    const html = renderToString(<CostingTable categories={loss} />);
+    expect(html).toContain(`text-destructive">${formatVND(-5000)}<`);
+    expect(html).toContain('text-destructive">-25%<');
+  });
+
   it("flags an ignored item Recipe and offers to clear it", () => {
     expect(renderToString(<CostingTable categories={categories} />)).toContain("công thức cũ của món bị bỏ qua");
     expect(renderToString(<CostingTable categories={categories} onClearIgnored={noop} />)).toContain("Xoá công thức cũ");

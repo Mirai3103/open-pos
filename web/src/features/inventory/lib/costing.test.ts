@@ -49,8 +49,8 @@ describe("menu costing rows", () => {
   });
 
   it("labels the two incomplete states", () => {
-    expect(statusBadge("NONE")).toEqual({ label: "Chưa có công thức", tone: "slate" });
-    expect(statusBadge("PARTIAL")).toEqual({ label: "Thiếu giá NL", tone: "amber" });
+    expect(statusBadge("NONE")).toEqual({ label: "Chưa có công thức", tone: "destructive" });
+    expect(statusBadge("PARTIAL")).toEqual({ label: "Thiếu giá NL", tone: "warning" });
     expect(statusBadge("COMPLETE")).toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe("options and prepared Ingredients", () => {
   it("groups Options and flags a priced Option with no Recipe", () => {
     const groups = toOptionGroups(options);
     expect(groups.map((g) => g.name)).toEqual(["Topping", "Độ ngọt"]);
-    expect(optionBadge(groups[0]!.options[0]!)).toEqual({ label: "Có phụ thu nhưng chưa có công thức", tone: "amber" });
+    expect(optionBadge(groups[0]!.options[0]!)).toEqual({ label: "Có phụ thu nhưng chưa có công thức", tone: "warning" });
     expect(optionBadge(groups[1]!.options[0]!)).toBeNull();
   });
 
