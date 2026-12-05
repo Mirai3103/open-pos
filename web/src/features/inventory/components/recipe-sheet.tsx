@@ -24,9 +24,9 @@ export interface RecipeCostSummaryProps {
 
 function Figure({ label, value }: { label: string; value: string }): ReactElement {
   return (
-    <div className="rounded-xl border border-slate-200 px-3 py-2 dark:border-border">
-      <div className="text-2xs font-bold text-slate-500">{label}</div>
-      <div className="font-mono text-sm font-bold text-slate-900 dark:text-foreground">{value}</div>
+    <div className="rounded-xl border border-border px-3 py-2">
+      <div className="text-2xs font-bold text-muted-foreground">{label}</div>
+      <div className="font-mono text-sm font-bold text-foreground">{value}</div>
     </div>
   );
 }
@@ -49,10 +49,10 @@ export function RecipeCostSummary({ mode, priceVnd, costVnd, complete, hasLines,
           <Figure label="Chênh giá vốn" value={costed ? formatSignedVND(costVnd) : "—"} />
         </div>
       )}
-      {!hasLines && mode === "base" && <p className="text-xs font-semibold text-slate-500">Chưa có công thức</p>}
-      {draftInvalid && <p className="text-xs font-semibold text-slate-500">Sửa các dòng chưa hợp lệ để xem giá vốn.</p>}
+      {!hasLines && mode === "base" && <p className="text-xs font-semibold text-muted-foreground">Chưa có công thức</p>}
+      {draftInvalid && <p className="text-xs font-semibold text-muted-foreground">Sửa các dòng chưa hợp lệ để xem giá vốn.</p>}
       {costed && !complete && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">
+        <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs font-semibold text-warning">
           {mode === "base" ? "Thiếu giá nguyên liệu: giá vốn đang thấp hơn thực tế." : "Thiếu giá nguyên liệu: chênh lệch giá vốn chưa đầy đủ."}
         </p>
       )}
@@ -74,10 +74,10 @@ export function ConfirmDeleteRecipePanel({ name, busy, error, onConfirm, onClose
   return (
     <ModalShell labelledBy="delete-recipe-title">
       <div>
-        <h2 id="delete-recipe-title" className="text-base font-bold text-slate-900 dark:text-foreground">
+        <h2 id="delete-recipe-title" className="text-base font-bold text-foreground">
           {`Xoá công thức “${name}”?`}
         </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           Các món bán trước khi nhập lại công thức sẽ không có giá vốn.
         </p>
       </div>
@@ -113,7 +113,7 @@ export function RecipeSheet({ target, onClose }: { target: RecipeTarget | null; 
           {error ? (
             <FormAlert message={inventoryErrorMessage(error)} />
           ) : !target || isPending || !recipe ? (
-            <p className="text-sm text-slate-500">Đang tải…</p>
+            <p className="text-sm text-muted-foreground">Đang tải…</p>
           ) : (
             <RecipeEditorLoader key={`${target.ownerKind}:${target.ownerId}`} target={target} recipe={recipe} onSaved={onClose} />
           )}
@@ -125,7 +125,7 @@ export function RecipeSheet({ target, onClose }: { target: RecipeTarget | null; 
 
 function RecipeEditorLoader({ target, recipe, onSaved }: { target: RecipeTarget; recipe: InventoryRecipeResponse; onSaved: () => void }): ReactElement {
   const { rows: ingredients, isPending } = useIngredients();
-  if (isPending) return <p className="text-sm text-slate-500">Đang tải…</p>;
+  if (isPending) return <p className="text-sm text-muted-foreground">Đang tải…</p>;
   return <RecipeEditorBody target={target} recipe={recipe} ingredients={ingredients} onSaved={onSaved} />;
 }
 

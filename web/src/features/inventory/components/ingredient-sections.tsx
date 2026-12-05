@@ -20,10 +20,10 @@ import { formatUnitCost, unitLabel } from "../lib/units";
 
 export function SheetSection({ title, hint, children }: { title: string; hint?: string; children: ReactNode }): ReactElement {
   return (
-    <section className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-border">
+    <section className="space-y-3 rounded-2xl border border-border p-4">
       <div>
-        <h3 className="text-sm font-bold text-slate-900 dark:text-foreground">{title}</h3>
-        {hint && <p className="text-xs text-slate-500 dark:text-muted-foreground">{hint}</p>}
+        <h3 className="text-sm font-bold text-foreground">{title}</h3>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </div>
       {children}
     </section>
@@ -88,11 +88,11 @@ export function UnitsEditorPanel({ stockUnit, drafts, errors, formError, busy, o
   const patch = (key: string, change: Partial<UnitDraft>) => onChange(drafts.map((d) => (d.key === key ? { ...d, ...change } : d)));
   return (
     <SheetSection title="Đơn vị riêng" hint={`Ví dụ: 1 lon = 380 ${stock}. Đổi quy đổi chỉ áp dụng cho các lần bán sau.`}>
-      {drafts.length === 0 && <p className="text-xs text-slate-500">Chưa có đơn vị riêng.</p>}
+      {drafts.length === 0 && <p className="text-xs text-muted-foreground">Chưa có đơn vị riêng.</p>}
       {drafts.map((d) => (
         <div key={d.key} className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-500">1</span>
+            <span className="text-sm font-semibold text-muted-foreground">1</span>
             <input
               aria-label="Tên đơn vị"
               placeholder="lon, muỗng, gói…"
@@ -101,7 +101,7 @@ export function UnitsEditorPanel({ stockUnit, drafts, errors, formError, busy, o
               onChange={(e) => patch(d.key, { name: e.target.value })}
               className={INPUT_CLASS}
             />
-            <span className="text-sm font-semibold text-slate-500">=</span>
+            <span className="text-sm font-semibold text-muted-foreground">=</span>
             <input
               aria-label={`Số ${stock} trong một đơn vị`}
               inputMode="decimal"
@@ -109,18 +109,18 @@ export function UnitsEditorPanel({ stockUnit, drafts, errors, formError, busy, o
               onChange={(e) => patch(d.key, { stockQuantity: e.target.value })}
               className={cn(INPUT_CLASS, "w-28 font-mono")}
             />
-            <span className="w-10 text-sm font-semibold text-slate-500">{stock}</span>
+            <span className="w-10 text-sm font-semibold text-muted-foreground">{stock}</span>
             <button
               type="button"
               aria-label={`Xoá đơn vị ${d.name}`}
               onClick={() => onChange(drafts.filter((x) => x.key !== d.key))}
-              className="flex h-12 w-12 min-w-[48px] shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              className="flex h-12 w-12 min-w-[48px] shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-destructive-soft hover:text-destructive"
             >
               <Trash2 className="h-4 w-4" />
             </button>
           </div>
           {errors[d.key] && (
-            <p role="alert" className="text-2xs font-semibold text-rose-600">
+            <p role="alert" className="text-2xs font-semibold text-destructive">
               {errors[d.key]}
             </p>
           )}
@@ -200,7 +200,7 @@ export function CostFormPanel({ row, amount, quantity, unitKey, busy, error, onC
   const check = checkCostEntry(row, { amount, quantity, unitKey });
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700 dark:text-foreground">
+      <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
         <span>Giá nhập:</span>
         <input
           aria-label="Số tiền"
@@ -227,11 +227,11 @@ export function CostFormPanel({ row, amount, quantity, unitKey, busy, error, onC
         </select>
       </div>
       {check.ok ? (
-        <p className="text-xs text-slate-500 dark:text-muted-foreground">{`≈ ${formatUnitCost(check.costPerStockUnit)}/${unitLabel(row.stockUnit)}`}</p>
+        <p className="text-xs text-muted-foreground">{`≈ ${formatUnitCost(check.costPerStockUnit)}/${unitLabel(row.stockUnit)}`}</p>
       ) : check.error === null ? (
-        <p className="text-xs text-slate-500 dark:text-muted-foreground">Nhập số tiền và số lượng để tính giá vốn.</p>
+        <p className="text-xs text-muted-foreground">Nhập số tiền và số lượng để tính giá vốn.</p>
       ) : (
-        <p role="alert" className="text-xs font-semibold text-rose-600">
+        <p role="alert" className="text-xs font-semibold text-destructive">
           {check.error}
         </p>
       )}
@@ -244,17 +244,17 @@ export function CostFormPanel({ row, amount, quantity, unitKey, busy, error, onC
 }
 
 export function CostHistory({ entries, row }: { entries: InventoryCostEntryResponse[]; row: IngredientRow }): ReactElement {
-  if (entries.length === 0) return <p className="text-xs text-slate-500">Chưa có lần nhập giá nào.</p>;
+  if (entries.length === 0) return <p className="text-xs text-muted-foreground">Chưa có lần nhập giá nào.</p>;
   const sorted = [...entries].sort((a, b) => (b.recorded_at ?? "").localeCompare(a.recorded_at ?? ""));
   return (
-    <ul className="divide-y divide-slate-100 dark:divide-border">
+    <ul className="divide-y divide-border">
       {sorted.map((e) => (
         <li key={e.id} className="flex items-center justify-between gap-3 py-2 text-xs">
           <div>
-            <div className="font-semibold text-slate-800 dark:text-foreground">{costEntryLabel(e, row)}</div>
-            <div className="text-slate-500">{e.recorded_at ? formatDateTime(e.recorded_at) : ""}</div>
+            <div className="font-semibold text-foreground">{costEntryLabel(e, row)}</div>
+            <div className="text-muted-foreground">{e.recorded_at ? formatDateTime(e.recorded_at) : ""}</div>
           </div>
-          <div className="font-mono font-bold text-slate-900 dark:text-foreground">
+          <div className="font-mono font-bold text-foreground">
             {typeof e.cost_per_stock_unit === "number" ? `${formatUnitCost(e.cost_per_stock_unit)}/${unitLabel(row.stockUnit)}` : ""}
           </div>
         </li>
@@ -316,10 +316,10 @@ export function RetirePanel({ name, busy, error, onConfirm, onClose }: RetirePan
   return (
     <ModalShell labelledBy="retire-ingredient-title">
       <div>
-        <h2 id="retire-ingredient-title" className="text-base font-bold text-slate-900 dark:text-foreground">
+        <h2 id="retire-ingredient-title" className="text-base font-bold text-foreground">
           {`Ngừng dùng “${name}”?`}
         </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           Không thêm được vào công thức mới. Các công thức đang dùng vẫn giữ và vẫn tính giá vốn.
         </p>
       </div>

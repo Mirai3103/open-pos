@@ -35,7 +35,7 @@ export function IngredientSheet({ ingredientId, onClose }: { ingredientId: strin
           {error ? (
             <FormAlert message={inventoryErrorMessage(error)} />
           ) : isPending || !detail ? (
-            <p className="text-sm text-slate-500">Đang tải…</p>
+            <p className="text-sm text-muted-foreground">Đang tải…</p>
           ) : (
             <IngredientDetailBody detail={detail} />
           )}
@@ -53,7 +53,7 @@ function IngredientDetailBody({ detail }: { detail: InventoryIngredientDetailRes
   return (
     <>
       {row.retired && (
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 dark:border-border dark:bg-muted dark:text-muted-foreground">
+        <p className="rounded-xl border border-border bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground">
           Nguyên liệu đã ngừng dùng. Công thức đang dùng vẫn giữ nguyên.
         </p>
       )}

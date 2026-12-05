@@ -14,12 +14,6 @@ const RAW =
 
 const IGNORED = [/\.test\.tsx?$/, /^routeTree\.gen\.ts$/, /^api\/generated\//];
 
-/** Directories still on the old emerald/slate palette. Each sweep task removes its entries. */
-const ALLOWLIST: readonly string[] = [
-  "features/inventory/",
-  "features/staff/",
-];
-
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
@@ -51,15 +45,7 @@ function hits(): Hit[] {
 describe("raw Tailwind palette classes", () => {
   const all = hits();
 
-  it("are not used outside directories still being migrated", () => {
-    const outside = all
-      .filter((h) => !ALLOWLIST.some((prefix) => h.file.startsWith(prefix)))
-      .map((h) => `${h.file}:${h.line} ${h.match}`);
-    expect(outside).toEqual([]);
-  });
-
-  it("allowlist names only directories that still need migrating", () => {
-    const done = ALLOWLIST.filter((prefix) => !all.some((h) => h.file.startsWith(prefix)));
-    expect(done).toEqual([]);
+  it("are not used anywhere in src", () => {
+    expect(all.map((h) => `${h.file}:${h.line} ${h.match}`)).toEqual([]);
   });
 });

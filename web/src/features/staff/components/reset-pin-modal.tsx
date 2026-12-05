@@ -21,14 +21,14 @@ export function ResetPinPanel({ name, pin, pinConfirm, errors, busy, error, onCh
   return (
     <ModalShell labelledBy="reset-pin-title">
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/40">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-warning/30 bg-warning-soft text-warning">
           <KeyRound className="h-5 w-5" />
         </div>
         <div>
-          <h2 id="reset-pin-title" className="text-base font-bold text-slate-900 dark:text-foreground">
+          <h2 id="reset-pin-title" className="text-base font-bold text-foreground">
             Đặt lại PIN cho “{name}”
           </h2>
-          <p className="text-xs text-slate-500 dark:text-muted-foreground">{SIGN_OUT_WARNING}</p>
+          <p className="text-xs text-muted-foreground">{SIGN_OUT_WARNING}</p>
         </div>
       </div>
       <PinField label="PIN mới" value={pin} error={errors.pin} onChange={(v) => onChange(v, pinConfirm)} />

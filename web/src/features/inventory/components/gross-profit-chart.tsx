@@ -21,12 +21,13 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
   const step = tickEvery(days.length);
   const focusable = days.length <= MAX_FOCUSABLE_DAYS;
   return (
-    <section className="space-y-3 rounded-2xl border border-slate-200 bg-card p-4 shadow-2xs dark:border-border">
-      <h3 className="text-sm font-bold text-slate-900 dark:text-foreground">Lãi gộp theo ngày</h3>
+    <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+      <h3 className="text-sm font-bold text-foreground">Lãi gộp theo ngày</h3>
       <div className="relative h-48">
-        {/* The zero line is the axis every bar reads against, so it keeps a
-            visible tone in dark mode instead of the near-background border. */}
-        <div aria-hidden className="absolute inset-x-0 border-t border-slate-300 dark:border-slate-600" style={{ top: `${zeroPct}%` }} />
+        {/* The zero line is the axis every bar reads against, so it uses a
+            tone that stays visible (at least 3:1 on the card) in both themes
+            instead of the near-background border. */}
+        <div aria-hidden className="absolute inset-x-0 border-t border-muted-foreground/70" style={{ top: `${zeroPct}%` }} />
         <div className={cn("relative flex h-full", days.length <= 62 && "gap-[2px]")}>
           {days.map((d, i) => {
             const bar = bars[i];
@@ -36,13 +37,13 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
                 key={d.date}
                 tabIndex={focusable ? 0 : undefined}
                 aria-label={`${d.label}: lãi gộp ${formatVND(f.grossProfitVnd)}, doanh thu ${formatVND(f.revenueVnd)}, giá vốn ${formatVND(f.costVnd)}`}
-                className="group relative h-full flex-1 outline-none hover:bg-slate-100/70 focus-visible:bg-slate-100 dark:hover:bg-muted/40 dark:focus-visible:bg-muted/60"
+                className="group relative h-full flex-1 outline-none hover:bg-muted/70 focus-visible:bg-muted"
               >
                 {bar && bar.heightPct > 0 && (
                   <div
                     className={cn(
                       "absolute inset-x-0",
-                      bar.positive ? "rounded-t-[4px] bg-emerald-500 dark:bg-emerald-400" : "rounded-b-[4px] bg-rose-500 dark:bg-rose-400",
+                      bar.positive ? "rounded-t-[4px] bg-success" : "rounded-b-[4px] bg-destructive",
                     )}
                     style={{ top: `${bar.topPct}%`, height: `${bar.heightPct}%` }}
                   />
@@ -50,11 +51,11 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
                 <div
                   role="tooltip"
                   className={cn(
-                    "pointer-events-none absolute -top-2 z-10 hidden w-44 -translate-y-full rounded-xl border border-slate-200 bg-card p-2 text-2xs shadow-lg group-hover:block group-focus-visible:block dark:border-border",
+                    "pointer-events-none absolute -top-2 z-10 hidden w-44 -translate-y-full rounded-xl border border-border bg-card p-2 text-2xs shadow-lg group-hover:block group-focus-visible:block",
                     tooltipAlign(i, days.length),
                   )}
                 >
-                  <div className="font-bold text-slate-900 dark:text-foreground">{d.label}</div>
+                  <div className="font-bold text-foreground">{d.label}</div>
                   <TipRow label="Doanh thu" value={formatVND(f.revenueVnd)} />
                   <TipRow label="Giá vốn" value={formatVND(f.costVnd)} />
                   <TipRow label="Lãi gộp" value={formatVND(f.grossProfitVnd)} strong />
@@ -64,7 +65,7 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
           })}
         </div>
       </div>
-      <div aria-hidden className={cn("flex text-2xs text-slate-500", days.length <= 62 && "gap-[2px]")}>
+      <div aria-hidden className={cn("flex text-2xs text-muted-foreground", days.length <= 62 && "gap-[2px]")}>
         {days.map((d, i) => (
           <span key={d.date} className="flex-1 overflow-visible text-center whitespace-nowrap">
             {i % step === 0 ? d.label : ""}
@@ -72,7 +73,7 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
         ))}
       </div>
       <details className="text-xs">
-        <summary className="min-h-[48px] cursor-pointer py-3 font-semibold text-slate-600 dark:text-muted-foreground">Xem bảng theo ngày</summary>
+        <summary className="min-h-[48px] cursor-pointer py-3 font-semibold text-muted-foreground">Xem bảng theo ngày</summary>
         <DayTable days={days} />
       </details>
     </section>
@@ -82,8 +83,8 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
 function TipRow({ label, value, strong }: { label: string; value: string; strong?: boolean }): ReactElement {
   return (
     <div className="flex justify-between gap-2">
-      <span className="text-slate-500 dark:text-muted-foreground">{label}</span>
-      <span className={cn("font-mono text-slate-800 dark:text-foreground", strong && "font-bold")}>{value}</span>
+      <span className="text-muted-foreground">{label}</span>
+      <span className={cn("font-mono text-foreground", strong && "font-bold")}>{value}</span>
     </div>
   );
 }
@@ -91,7 +92,7 @@ function TipRow({ label, value, strong }: { label: string; value: string; strong
 function DayTable({ days }: { days: DayPoint[] }): ReactElement {
   return (
     <table className="w-full text-left">
-      <thead className="text-2xs font-bold text-slate-500">
+      <thead className="text-2xs font-bold text-muted-foreground">
         <tr>
           <th className="py-1">Ngày</th>
           <th className="py-1 text-right">Doanh thu</th>
@@ -100,7 +101,7 @@ function DayTable({ days }: { days: DayPoint[] }): ReactElement {
           <th className="py-1 text-right">%</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-100 font-mono dark:divide-border">
+      <tbody className="divide-y divide-border font-mono">
         {days.map((d) => (
           <tr key={d.date}>
             <td className="py-1 font-sans">{d.label}</td>

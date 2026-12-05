@@ -5,7 +5,7 @@ import { toAvailabilityView } from "../lib/availability";
 import { summarizeCards, toStockCards } from "../lib/availability-cards";
 
 /** A counter inside the active manage tab (`aria-selected` on its `group` link) sits on the Inverse fill. */
-const ACTIVE_TAB_COUNTER =
+export const ACTIVE_TAB_COUNTER =
   "group-aria-selected:border-background/30 group-aria-selected:bg-background/15 group-aria-selected:text-background group-aria-selected:shadow-none";
 
 /**
