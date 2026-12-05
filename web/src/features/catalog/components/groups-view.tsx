@@ -67,7 +67,7 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
                     type="button"
                     aria-label={`Ngừng bán ${g.name}`}
                     onClick={() => setRetiring(g)}
-                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-destructive/30 bg-destructive-soft/60 text-destructive hover:bg-destructive-soft"
+                    className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-xl border border-destructive/30 bg-destructive-soft/60 text-destructive hover:border-destructive/60 hover:bg-destructive-soft"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

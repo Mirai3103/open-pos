@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export const INPUT_CLASS =
   "h-12 min-h-[48px] w-full rounded-xl border border-input bg-card px-4 text-xs font-semibold text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 sm:text-sm";
 
-export const MONEY_INPUT_CLASS = cn(INPUT_CLASS, "font-mono text-base font-bold text-success");
+export const MONEY_INPUT_CLASS = cn(INPUT_CLASS, "font-mono text-base font-bold text-success placeholder:text-muted-foreground");
 
 /** An empty number input reads as 0 so validation reports it. */
 export function readNumber(value: string): number {
@@ -166,7 +166,7 @@ export function FormFooter({ retireLabel, onRetire, onClose, onSave, saveLabel, 
             type="button"
             onClick={onRetire}
             disabled={busy}
-            className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-destructive/30 bg-destructive-soft/60 px-4 text-xs font-bold text-destructive transition hover:bg-destructive-soft active:scale-[0.98] sm:text-sm"
+            className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-destructive/30 bg-destructive-soft/60 px-4 text-xs font-bold text-destructive transition hover:border-destructive/60 hover:bg-destructive-soft active:scale-[0.98] sm:text-sm"
           >
             <Trash2 className="h-4 w-4" />
             {retireLabel}

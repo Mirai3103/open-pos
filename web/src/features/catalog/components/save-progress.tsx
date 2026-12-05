@@ -19,7 +19,7 @@ export function SaveProgress({ results }: { results: StepResult[] | null }): Rea
             ) : r.status === "failed" ? (
               <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
             ) : (
-              <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+              <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             )}
             <span className={r.status === "pending" ? "text-muted-foreground" : "text-foreground"}>
               {r.label}
