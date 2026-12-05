@@ -9,15 +9,35 @@ import { join, relative, sep } from "node:path";
  */
 const SRC = join(import.meta.dir, "..");
 
-/** Every utility that takes a colour, including side borders (`border-t-`, `border-x-`, ...). */
-const COLOUR_UTILITY = String.raw`(?:bg|text|border(?:-[xytrblse])?|ring|ring-offset|inset-ring|from|via|to|fill|stroke|outline|divide|placeholder|caret|accent|decoration|shadow|inset-shadow|drop-shadow|text-shadow)`;
+/**
+ * The colour utilities the guard checks: the common Tailwind ones, side and
+ * logical borders (`border-t-`, `border-x-`, `border-s-`, `border-bs-`, ...)
+ * and the scrollbar plugin's thumb / track.
+ */
+const COLOUR_UTILITY = String.raw`(?:bg|text|border(?:-(?:[xytrblse]|bs|be))?|ring|ring-offset|inset-ring|from|via|to|fill|stroke|outline|divide|placeholder|caret|accent|decoration|shadow|inset-shadow|drop-shadow|text-shadow|scrollbar-thumb|scrollbar-track)`;
 
 /** Tailwind's palettes, including the 4.2 additions (mauve, olive, mist, taupe). */
 const PALETTE = "(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)";
 
-/** A palette shade, `white` / `black`, or an arbitrary colour value such as `bg-[#abc123]`. */
+/** Common CSS named colours; an arbitrary value made of just one of these (`bg-[red]`) is a raw colour. */
+const NAMED =
+  "(?:white|black|red|orange|yellow|green|blue|purple|pink|brown|gray|grey|silver|maroon|navy|teal|olive|lime|aqua|cyan|magenta|fuchsia|indigo|violet|gold|beige|coral|crimson|salmon|tan|khaki|ivory|tomato|orchid|plum|turquoise|chocolate)";
+
+/** Colour functions that open an arbitrary value, with or without a `color:` type hint. */
+const COLOUR_FN = String.raw`(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(`;
+
+/**
+ * Raw colour in a colour utility:
+ * - a palette shade (`bg-slate-50`) or `white` / `black` (`text-white`, `bg-black/50`);
+ * - a palette variable (`bg-(--color-red-500)`, `bg-[var(--color-red-500)]`);
+ * - an arbitrary value that starts with a hex or a colour function (`bg-[#abc123]`,
+ *   `bg-[color:oklch(...)]`), is one named colour (`bg-[red]`), or carries a hex
+ *   anywhere inside (`shadow-[0_0_0_1px_#fff]`).
+ * Arbitrary values built from tokens (`bg-[color-mix(in_oklch,var(--secondary),...)]`)
+ * and other named CSS colours spelled out in longer expressions are not caught.
+ */
 const RAW = new RegExp(
-  String.raw`\b${COLOUR_UTILITY}-(?:(?:${PALETTE}-\d{2,3}|white|black)\b|\[(?:#|rgba?\(|hsla?\(|oklch\()[^\]]*\])`,
+  String.raw`\b${COLOUR_UTILITY}-(?:${PALETTE}-\d{2,3}\b|(?:white|black)(?![\w-])|(?:\(|\[var\()--color-(?:${PALETTE}-\d|(?:white|black)\b)|\[(?:color:)?(?:#|${COLOUR_FN}|${NAMED}\])|\[[^\]\s]*#[0-9a-fA-F]{3,8}\b[^\]\s]*\])`,
   "g",
 );
 
@@ -92,6 +112,43 @@ describe("raw palette pattern", () => {
     "text-olive-700",
     "border-mist-200",
     "ring-taupe-300",
+    // Utilities the first widening claimed.
+    "inset-ring-slate-200",
+    "inset-shadow-black/10",
+    "drop-shadow-emerald-500",
+    "text-shadow-rose-300",
+    "border-y-slate-100",
+    "border-r-amber-200",
+    "border-s-slate-200",
+    "border-e-rose-300",
+    "bg-[rgba(0,0,0,0.5)]",
+    "bg-[hsl(0,0%,0%)]",
+    "bg-[hsla(0,0%,0%,0.5)]",
+    "text-[oklch(0.5_0.1_30)]",
+    // Logical block borders and the scrollbar plugin.
+    "border-bs-slate-200",
+    "border-be-rose-300",
+    "scrollbar-thumb-slate-300",
+    "scrollbar-track-white",
+    // Colour functions and the color: type hint.
+    "bg-[oklab(0.5_0.1_0.1)]",
+    "bg-[lab(50%_40_30)]",
+    "bg-[lch(50%_40_30)]",
+    "bg-[hwb(0_0%_0%)]",
+    "bg-[color:#abc123]",
+    "text-[color:rgb(0,0,0)]",
+    "bg-[color:oklch(0.5_0.1_30)]",
+    // Named colours and hex inside a longer arbitrary value.
+    "bg-[red]",
+    "text-[white]/80",
+    "border-[color:navy]",
+    "shadow-[0_0_0_1px_#fff]",
+    "ring-[0_0_0_2px_#a1b2c3]",
+    // Palette variables.
+    "bg-(--color-red-500)",
+    "text-(--color-slate-700)",
+    "bg-[var(--color-emerald-600)]",
+    "border-(--color-white)",
   ])("catches %s", (cls) => {
     expect(matches(`x ${cls} y`)).toHaveLength(1);
   });
@@ -106,6 +163,17 @@ describe("raw palette pattern", () => {
     "text-whitespace",
     "bg-[var(--primary)]",
     "w-[48px]",
+    "ring-ring/30",
+    "border-border",
+    "fill-primary",
+    "text-success-foreground",
+    "bg-primary-soft",
+    "text-shadow-lg",
+    "drop-shadow-md",
+    "bg-white-soft",
+    "bg-[length:200%_100%]",
+    "bg-(--primary)",
+    "hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]",
   ])("leaves %s alone", (cls) => {
     expect(matches(`x ${cls} y`)).toEqual([]);
   });
