@@ -9,8 +9,17 @@ import { join, relative, sep } from "node:path";
  */
 const SRC = join(import.meta.dir, "..");
 
-const RAW =
-  /\b(?:(?:bg|text|border|ring|ring-offset|from|via|to|fill|stroke|outline|divide|placeholder|caret|accent|decoration|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|bg-white|text-white|bg-black)\b/g;
+/** Every utility that takes a colour, including side borders (`border-t-`, `border-x-`, ...). */
+const COLOUR_UTILITY = String.raw`(?:bg|text|border(?:-[xytrblse])?|ring|ring-offset|inset-ring|from|via|to|fill|stroke|outline|divide|placeholder|caret|accent|decoration|shadow|inset-shadow|drop-shadow|text-shadow)`;
+
+/** Tailwind's palettes, including the 4.2 additions (mauve, olive, mist, taupe). */
+const PALETTE = "(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)";
+
+/** A palette shade, `white` / `black`, or an arbitrary colour value such as `bg-[#abc123]`. */
+const RAW = new RegExp(
+  String.raw`\b${COLOUR_UTILITY}-(?:(?:${PALETTE}-\d{2,3}|white|black)\b|\[(?:#|rgba?\(|hsla?\(|oklch\()[^\]]*\])`,
+  "g",
+);
 
 const IGNORED = [/\.test\.tsx?$/, /^routeTree\.gen\.ts$/, /^api\/generated\//];
 
@@ -47,5 +56,57 @@ describe("raw Tailwind palette classes", () => {
 
   it("are not used anywhere in src", () => {
     expect(all.map((h) => `${h.file}:${h.line} ${h.match}`)).toEqual([]);
+  });
+});
+
+describe("raw palette pattern", () => {
+  const matches = (text: string) => [...text.matchAll(RAW)].map((m) => m[0]);
+
+  it.each([
+    "bg-slate-50",
+    "hover:text-emerald-700",
+    "border-t-slate-200",
+    "border-x-rose-300",
+    "border-b-amber-500/40",
+    "ring-offset-slate-100",
+    "divide-slate-100",
+    "outline-sky-500",
+    "accent-emerald-600",
+    "caret-blue-500",
+    "decoration-rose-400",
+    "placeholder-slate-400",
+    "fill-amber-500",
+    "stroke-emerald-500",
+    "from-emerald-500",
+    "via-teal-500",
+    "to-emerald-600",
+    "text-white",
+    "bg-black/50",
+    "border-white/20",
+    "fill-black",
+    "bg-[#abc123]",
+    "text-[#fff]",
+    "border-l-[#a1b2c3]/50",
+    "bg-[rgb(0,0,0)]",
+    "bg-mauve-100",
+    "text-olive-700",
+    "border-mist-200",
+    "ring-taupe-300",
+  ])("catches %s", (cls) => {
+    expect(matches(`x ${cls} y`)).toHaveLength(1);
+  });
+
+  it.each([
+    "bg-primary",
+    "text-primary-foreground",
+    "border-t-border",
+    "bg-scrim/50",
+    "bg-destructive-soft",
+    "whitespace-nowrap",
+    "text-whitespace",
+    "bg-[var(--primary)]",
+    "w-[48px]",
+  ])("leaves %s alone", (cls) => {
+    expect(matches(`x ${cls} y`)).toEqual([]);
   });
 });
