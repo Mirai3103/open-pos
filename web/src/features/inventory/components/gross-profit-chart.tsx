@@ -58,7 +58,7 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
                   <div className="font-bold text-foreground">{d.label}</div>
                   <TipRow label="Doanh thu" value={formatVND(f.revenueVnd)} />
                   <TipRow label="Giá vốn" value={formatVND(f.costVnd)} />
-                  <TipRow label="Lãi gộp" value={formatVND(f.grossProfitVnd)} strong />
+                  <TipRow label="Lãi gộp" value={formatVND(f.grossProfitVnd)} strong loss={f.grossProfitVnd < 0} />
                 </div>
               </div>
             );
@@ -80,11 +80,11 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
   );
 }
 
-function TipRow({ label, value, strong }: { label: string; value: string; strong?: boolean }): ReactElement {
+function TipRow({ label, value, strong, loss }: { label: string; value: string; strong?: boolean; loss?: boolean }): ReactElement {
   return (
     <div className="flex justify-between gap-2">
       <span className="text-muted-foreground">{label}</span>
-      <span className={cn("font-mono text-foreground", strong && "font-bold")}>{value}</span>
+      <span className={cn("font-mono", loss ? "text-destructive" : "text-foreground", strong && "font-bold")}>{value}</span>
     </div>
   );
 }
@@ -102,15 +102,18 @@ function DayTable({ days }: { days: DayPoint[] }): ReactElement {
         </tr>
       </thead>
       <tbody className="divide-y divide-border font-mono">
-        {days.map((d) => (
-          <tr key={d.date}>
-            <td className="py-1 font-sans">{d.label}</td>
-            <td className="py-1 text-right">{formatVND(d.figures.revenueVnd)}</td>
-            <td className="py-1 text-right">{formatVND(d.figures.costVnd)}</td>
-            <td className="py-1 text-right">{formatVND(d.figures.grossProfitVnd)}</td>
-            <td className="py-1 text-right">{formatPct(d.figures.grossMarginPct)}</td>
-          </tr>
-        ))}
+        {days.map((d) => {
+          const loss = d.figures.grossProfitVnd < 0;
+          return (
+            <tr key={d.date}>
+              <td className="py-1 font-sans">{d.label}</td>
+              <td className="py-1 text-right">{formatVND(d.figures.revenueVnd)}</td>
+              <td className="py-1 text-right">{formatVND(d.figures.costVnd)}</td>
+              <td className={cn("py-1 text-right", loss && "text-destructive")}>{formatVND(d.figures.grossProfitVnd)}</td>
+              <td className={cn("py-1 text-right", loss && "text-destructive")}>{formatPct(d.figures.grossMarginPct)}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

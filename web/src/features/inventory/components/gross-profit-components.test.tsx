@@ -56,6 +56,14 @@ describe("GrossProfitChart", () => {
     expect(html).not.toContain('tabindex="0"');
     expect(html).toContain("Xem bảng theo ngày");
   });
+
+  it("shows a loss day in destructive in the tooltip and the day table, and a profit day without it", () => {
+    const loss = renderToString(<GrossProfitChart days={[{ ...day("2026-11-01", -2000), figures: { ...EMPTY_FIGURES, revenueVnd: 10000, costVnd: 12000, grossProfitVnd: -2000, grossMarginPct: -20 } }]} />);
+    // Tooltip "Lãi gộp" value, day-table profit cell and margin cell.
+    expect(loss.match(/text-destructive/g)).toHaveLength(3);
+    const profit = renderToString(<GrossProfitChart days={[day("2026-11-01", 3000)]} />);
+    expect(profit).not.toContain("text-destructive");
+  });
 });
 
 describe("GrossProfitKpis", () => {
