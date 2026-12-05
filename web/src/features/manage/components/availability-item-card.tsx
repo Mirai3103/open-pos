@@ -83,7 +83,6 @@ export function StockCard({ card, onToggle }: StockCardProps): ReactElement {
               key={size.id}
               checked={size.available}
               label={size.name}
-              muted={!card.available}
               onChange={(next) => onToggle("size", size.id, next, `${card.name} (${size.name})`)}
             />
           ))}

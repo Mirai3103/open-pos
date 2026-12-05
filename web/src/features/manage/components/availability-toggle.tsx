@@ -52,13 +52,11 @@ export function StockSwitch({ checked, label, onChange }: StockSwitchProps): Rea
 export interface SizeChipProps {
   checked: boolean;
   label: string;
-  /** Dimmed but operable, e.g. a Size whose item is off. */
-  muted?: boolean;
   onChange: (next: boolean) => void;
 }
 
 /** One Size switch inside an item card. */
-export function SizeChip({ checked, label, muted = false, onChange }: SizeChipProps): ReactElement {
+export function SizeChip({ checked, label, onChange }: SizeChipProps): ReactElement {
   return (
     <button
       type="button"
@@ -71,7 +69,6 @@ export function SizeChip({ checked, label, muted = false, onChange }: SizeChipPr
         checked
           ? "border-success/30 bg-success-soft/60 text-success hover:border-success/60 hover:bg-success-soft"
           : "border-destructive/30 bg-destructive-soft/60 text-destructive hover:border-destructive/60 hover:bg-destructive-soft",
-        muted && "opacity-80",
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full", checked ? "bg-success" : "bg-destructive")} />
