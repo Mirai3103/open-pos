@@ -9,6 +9,7 @@ import {
   effectiveUnitKey,
   costEntryLabel,
   costLookup,
+  costSourceLabel,
   costPerUnit,
   filterIngredients,
   pickable,
@@ -138,5 +139,13 @@ describe("cost form unit", () => {
     expect(defaultCostUnitKey(rows[1]!)).toBe("sys:ml");
     expect(effectiveUnitKey(milkRow, "own:tbsp")).toBe("own:tbsp");
     expect(effectiveUnitKey({ ...milkRow, units: milkRow.units.filter((u) => u.id !== "tbsp") }, "own:tbsp")).toBe("own:can");
+  });
+});
+
+describe("costSourceLabel", () => {
+  it("labels entries that came from a Stock Receipt, and voided ones", () => {
+    expect(costSourceLabel({ id: "a", receipt_id: "r1", voided: false })).toBe("Từ phiếu nhập");
+    expect(costSourceLabel({ id: "b", receipt_id: "r1", voided: true })).toBe("Từ phiếu nhập · phiếu đã hủy");
+    expect(costSourceLabel({ id: "c" })).toBeNull();
   });
 });

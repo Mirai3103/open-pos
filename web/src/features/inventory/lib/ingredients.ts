@@ -166,3 +166,9 @@ export function costEntryLabel(entry: InventoryCostEntryResponse, row: Ingredien
     : unitLabel(entry.unit_code ?? row.stockUnit);
   return `${formatVND(entry.amount_vnd ?? 0)} cho ${formatQty(entry.quantity ?? 0)} ${unitName}`;
 }
+
+/** Where a cost entry came from (spec §7.4); null for one entered by hand. */
+export function costSourceLabel(entry: InventoryCostEntryResponse): string | null {
+  if (!entry.receipt_id) return null;
+  return entry.voided ? "Từ phiếu nhập · phiếu đã hủy" : "Từ phiếu nhập";
+}

@@ -87,6 +87,20 @@ describe("CostHistory", () => {
   it("says when nothing was entered yet", () => {
     expect(renderToString(<CostHistory entries={[]} row={milk} />)).toContain("Chưa có lần nhập giá nào.");
   });
+
+  it("labels receipt entries and strikes through those of a voided receipt", () => {
+    const entries: InventoryCostEntryResponse[] = [
+      { id: "a", amount_vnd: 24000, quantity: 1, ingredient_unit_id: "can", cost_per_stock_unit: 63.1579, recorded_at: "2026-11-01T02:00:00Z", receipt_id: "r1", voided: true },
+      { id: "b", amount_vnd: 25000, quantity: 1, ingredient_unit_id: "can", cost_per_stock_unit: 65.7895, recorded_at: "2026-11-20T02:00:00Z" },
+    ];
+    const html = renderToString(<CostHistory entries={entries} row={milk} />);
+    expect(html).toContain("Từ phiếu nhập · phiếu đã hủy");
+    expect(html).toMatch(/line-through[^>]*>[\s\S]*?24\.000/);
+    expect(html.match(/line-through/g)?.length).toBe(1);
+    const rows = html.split("</li>");
+    expect(rows.find((r) => r.includes("24.000"))).toContain("line-through");
+    expect(rows.find((r) => r.includes("25.000"))).not.toContain("line-through");
+  });
 });
 
 describe("RetirePanel", () => {
