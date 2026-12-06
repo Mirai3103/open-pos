@@ -1,6 +1,6 @@
 # Design Specification: Stock Ledger (`internal/inventory`, INV-2)
 
-**Status:** approved (2026-12-01); backend implemented
+**Status:** approved (2026-12-01); implemented
 **Builds on:** [INV-1, Ingredients, Recipes and Costing](2026-11-25-inv-1-ingredients-recipes-costing-design.md)
 **Package:** `internal/inventory` (extension), `web/src/features/inventory`, `web/src/features/kds`
 
