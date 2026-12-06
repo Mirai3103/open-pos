@@ -25,24 +25,41 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  GetInventoryBatchOptions200,
+  GetInventoryBatchProductions200,
+  GetInventoryBatchProductionsParams,
   GetInventoryCostingMenu200,
   GetInventoryIngredients200,
   GetInventoryIngredientsIngredientId200,
+  GetInventoryIngredientsIngredientIdStockCard200,
+  GetInventoryIngredientsIngredientIdStockCardParams,
+  GetInventoryReceipts200,
+  GetInventoryReceiptsParams,
   GetInventoryRecipesOwnerKindOwnerId200,
   GetInventoryReportsGrossProfit200,
   GetInventoryReportsGrossProfitParams,
+  GetInventoryStock200,
   GetInventoryUnits200,
   InventoryCreateIngredientCommand,
+  InventoryRecordAdjustmentCommand,
   InventoryRecordCostCommand,
+  InventoryRecordProductionCommand,
+  InventoryRecordReceiptCommand,
   InventoryRenameIngredientCommand,
   InventoryRetireIngredientCommand,
   InventorySetBatchRecipeCommand,
   InventorySetIngredientUnitsCommand,
   InventorySetRecipeCommand,
+  InventoryVoidCommand,
   PatchInventoryIngredientsIngredientIdName200,
+  PostInventoryBatchProductions201,
+  PostInventoryBatchProductionsProductionIdVoid200,
   PostInventoryIngredients201,
+  PostInventoryIngredientsIngredientIdAdjustments201,
   PostInventoryIngredientsIngredientIdCosts201,
   PostInventoryIngredientsIngredientIdRetirement200,
+  PostInventoryReceipts201,
+  PostInventoryReceiptsReceiptIdVoid200,
   PutInventoryIngredientsIngredientIdBatchRecipe200,
   PutInventoryIngredientsIngredientIdUnits200,
   PutInventoryRecipesOwnerKindOwnerId200,
@@ -72,6 +89,329 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * Prepared Ingredients with a Batch Recipe. Carries no cost or amount.
+ * @summary List Batch Production options
+ */
+export const getInventoryBatchOptions = (
+
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryBatchOptions200>(
+      {url: `/inventory/batch-options`, method: 'GET', signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryBatchOptionsQueryKey = () => {
+    return [
+    `/inventory/batch-options`
+    ] as const;
+    }
+
+
+export const getGetInventoryBatchOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError = ResponseAPIResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryBatchOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryBatchOptions>>> = ({ signal }) => getInventoryBatchOptions(requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryBatchOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryBatchOptions>>>
+export type GetInventoryBatchOptionsQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryBatchOptions<TData = Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError = ResponseAPIResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryBatchOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryBatchOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryBatchOptions<TData = Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryBatchOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryBatchOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryBatchOptions<TData = Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List Batch Production options
+ */
+
+export function useGetInventoryBatchOptions<TData = Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchOptions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryBatchOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * @summary List Batch Productions
+ */
+export const getInventoryBatchProductions = (
+    params: GetInventoryBatchProductionsParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryBatchProductions200>(
+      {url: `/inventory/batch-productions`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryBatchProductionsQueryKey = (params?: GetInventoryBatchProductionsParams,) => {
+    return [
+    `/inventory/batch-productions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInventoryBatchProductionsQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError = ResponseAPIResponse>(params: GetInventoryBatchProductionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryBatchProductionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryBatchProductions>>> = ({ signal }) => getInventoryBatchProductions(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryBatchProductionsQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryBatchProductions>>>
+export type GetInventoryBatchProductionsQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryBatchProductions<TData = Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError = ResponseAPIResponse>(
+ params: GetInventoryBatchProductionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryBatchProductions>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryBatchProductions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryBatchProductions<TData = Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError = ResponseAPIResponse>(
+ params: GetInventoryBatchProductionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryBatchProductions>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryBatchProductions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryBatchProductions<TData = Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError = ResponseAPIResponse>(
+ params: GetInventoryBatchProductionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List Batch Productions
+ */
+
+export function useGetInventoryBatchProductions<TData = Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError = ResponseAPIResponse>(
+ params: GetInventoryBatchProductionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryBatchProductions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryBatchProductionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Takes the Batch Recipe inputs out of stock and adds the prepared Ingredient's yield. Allowed for a Barista.
+ * @summary Record a Batch Production
+ */
+export const postInventoryBatchProductions = (
+    inventoryRecordProductionCommand: InventoryRecordProductionCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostInventoryBatchProductions201>(
+      {url: `/inventory/batch-productions`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: inventoryRecordProductionCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostInventoryBatchProductionsMutationKey = () => ['postInventoryBatchProductions'] as const;
+
+export const getPostInventoryBatchProductionsMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryBatchProductions>>, TError,PostInventoryBatchProductionsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postInventoryBatchProductions>>, TError,PostInventoryBatchProductionsMutationVariables, TContext> => {
+
+const mutationKey = getPostInventoryBatchProductionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postInventoryBatchProductions>>, PostInventoryBatchProductionsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postInventoryBatchProductions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostInventoryBatchProductionsMutationResult = NonNullable<Awaited<ReturnType<typeof postInventoryBatchProductions>>>
+    export type PostInventoryBatchProductionsMutationBody = InventoryRecordProductionCommand
+    export type PostInventoryBatchProductionsMutationError = ResponseAPIResponse
+    export type PostInventoryBatchProductionsMutationVariables = {data: InventoryRecordProductionCommand}
+
+    /**
+ * @summary Record a Batch Production
+ */
+export const usePostInventoryBatchProductions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryBatchProductions>>, TError,PostInventoryBatchProductionsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postInventoryBatchProductions>>,
+        TError,
+        PostInventoryBatchProductionsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostInventoryBatchProductionsMutationOptions(options), queryClient);
+    }
+    /**
+ * Voids the whole production once, with a required reason. Its yield and inputs stop counting in stock.
+ * @summary Void a Batch Production
+ */
+export const postInventoryBatchProductionsProductionIdVoid = (
+    productionId: string,
+    inventoryVoidCommand: InventoryVoidCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostInventoryBatchProductionsProductionIdVoid200>(
+      {url: `/inventory/batch-productions/${productionId}/void`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: inventoryVoidCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostInventoryBatchProductionsProductionIdVoidMutationKey = () => ['postInventoryBatchProductionsProductionIdVoid'] as const;
+
+export const getPostInventoryBatchProductionsProductionIdVoidMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryBatchProductionsProductionIdVoid>>, TError,PostInventoryBatchProductionsProductionIdVoidMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postInventoryBatchProductionsProductionIdVoid>>, TError,PostInventoryBatchProductionsProductionIdVoidMutationVariables, TContext> => {
+
+const mutationKey = getPostInventoryBatchProductionsProductionIdVoidMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postInventoryBatchProductionsProductionIdVoid>>, PostInventoryBatchProductionsProductionIdVoidMutationVariables> = (props) => {
+          const {productionId,data} = props ?? {};
+
+          return  postInventoryBatchProductionsProductionIdVoid(productionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostInventoryBatchProductionsProductionIdVoidMutationResult = NonNullable<Awaited<ReturnType<typeof postInventoryBatchProductionsProductionIdVoid>>>
+    export type PostInventoryBatchProductionsProductionIdVoidMutationBody = InventoryVoidCommand
+    export type PostInventoryBatchProductionsProductionIdVoidMutationError = ResponseAPIResponse
+    export type PostInventoryBatchProductionsProductionIdVoidMutationVariables = {productionId: string;data: InventoryVoidCommand}
+
+    /**
+ * @summary Void a Batch Production
+ */
+export const usePostInventoryBatchProductionsProductionIdVoid = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryBatchProductionsProductionIdVoid>>, TError,PostInventoryBatchProductionsProductionIdVoidMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postInventoryBatchProductionsProductionIdVoid>>,
+        TError,
+        PostInventoryBatchProductionsProductionIdVoidMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostInventoryBatchProductionsProductionIdVoidMutationOptions(options), queryClient);
+    }
+    /**
  * @summary Menu costing
  */
 export const getInventoryCostingMenu = (
@@ -415,6 +755,75 @@ export function useGetInventoryIngredientsIngredientId<TData = Awaited<ReturnTyp
 
 
 /**
+ * A DELTA moves stock by a signed amount; a SET states the counted quantity and becomes the new Stock Baseline.
+ * @summary Record a Stock Adjustment
+ */
+export const postInventoryIngredientsIngredientIdAdjustments = (
+    ingredientId: string,
+    inventoryRecordAdjustmentCommand: InventoryRecordAdjustmentCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostInventoryIngredientsIngredientIdAdjustments201>(
+      {url: `/inventory/ingredients/${ingredientId}/adjustments`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: inventoryRecordAdjustmentCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostInventoryIngredientsIngredientIdAdjustmentsMutationKey = () => ['postInventoryIngredientsIngredientIdAdjustments'] as const;
+
+export const getPostInventoryIngredientsIngredientIdAdjustmentsMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryIngredientsIngredientIdAdjustments>>, TError,PostInventoryIngredientsIngredientIdAdjustmentsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postInventoryIngredientsIngredientIdAdjustments>>, TError,PostInventoryIngredientsIngredientIdAdjustmentsMutationVariables, TContext> => {
+
+const mutationKey = getPostInventoryIngredientsIngredientIdAdjustmentsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postInventoryIngredientsIngredientIdAdjustments>>, PostInventoryIngredientsIngredientIdAdjustmentsMutationVariables> = (props) => {
+          const {ingredientId,data} = props ?? {};
+
+          return  postInventoryIngredientsIngredientIdAdjustments(ingredientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostInventoryIngredientsIngredientIdAdjustmentsMutationResult = NonNullable<Awaited<ReturnType<typeof postInventoryIngredientsIngredientIdAdjustments>>>
+    export type PostInventoryIngredientsIngredientIdAdjustmentsMutationBody = InventoryRecordAdjustmentCommand
+    export type PostInventoryIngredientsIngredientIdAdjustmentsMutationError = ResponseAPIResponse
+    export type PostInventoryIngredientsIngredientIdAdjustmentsMutationVariables = {ingredientId: string;data: InventoryRecordAdjustmentCommand}
+
+    /**
+ * @summary Record a Stock Adjustment
+ */
+export const usePostInventoryIngredientsIngredientIdAdjustments = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryIngredientsIngredientIdAdjustments>>, TError,PostInventoryIngredientsIngredientIdAdjustmentsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postInventoryIngredientsIngredientIdAdjustments>>,
+        TError,
+        PostInventoryIngredientsIngredientIdAdjustmentsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostInventoryIngredientsIngredientIdAdjustmentsMutationOptions(options), queryClient);
+    }
+    /**
  * @summary Replace a Batch Recipe
  */
 export const putInventoryIngredientsIngredientIdBatchRecipe = (
@@ -687,6 +1096,107 @@ export const usePostInventoryIngredientsIngredientIdRetirement = <TError = unkno
       return useMutation(getPostInventoryIngredientsIngredientIdRetirementMutationOptions(options), queryClient);
     }
     /**
+ * Opening, entries with running balance and closing stock of one Ingredient in [from, to).
+ * @summary Stock card
+ */
+export const getInventoryIngredientsIngredientIdStockCard = (
+    ingredientId: string,
+    params: GetInventoryIngredientsIngredientIdStockCardParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryIngredientsIngredientIdStockCard200>(
+      {url: `/inventory/ingredients/${ingredientId}/stock-card`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryIngredientsIngredientIdStockCardQueryKey = (ingredientId: string,
+    params?: GetInventoryIngredientsIngredientIdStockCardParams,) => {
+    return [
+    `/inventory/ingredients/${ingredientId}/stock-card`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInventoryIngredientsIngredientIdStockCardQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError = ResponseAPIResponse>(ingredientId: string,
+    params: GetInventoryIngredientsIngredientIdStockCardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryIngredientsIngredientIdStockCardQueryKey(ingredientId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>> = ({ signal }) => getInventoryIngredientsIngredientIdStockCard(ingredientId,params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: ingredientId !== null && ingredientId !== undefined,  staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryIngredientsIngredientIdStockCardQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>>
+export type GetInventoryIngredientsIngredientIdStockCardQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryIngredientsIngredientIdStockCard<TData = Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError = ResponseAPIResponse>(
+ ingredientId: string,
+    params: GetInventoryIngredientsIngredientIdStockCardParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryIngredientsIngredientIdStockCard<TData = Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError = ResponseAPIResponse>(
+ ingredientId: string,
+    params: GetInventoryIngredientsIngredientIdStockCardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryIngredientsIngredientIdStockCard<TData = Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError = ResponseAPIResponse>(
+ ingredientId: string,
+    params: GetInventoryIngredientsIngredientIdStockCardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Stock card
+ */
+
+export function useGetInventoryIngredientsIngredientIdStockCard<TData = Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError = ResponseAPIResponse>(
+ ingredientId: string,
+    params: GetInventoryIngredientsIngredientIdStockCardParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryIngredientsIngredientIdStockCard>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryIngredientsIngredientIdStockCardQueryOptions(ingredientId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
  * @summary Replace an Ingredient's units
  */
 export const putInventoryIngredientsIngredientIdUnits = (
@@ -753,6 +1263,236 @@ export const usePutInventoryIngredientsIngredientIdUnits = <TError = unknown,
         TContext
       > => {
       return useMutation(getPutInventoryIngredientsIngredientIdUnitsMutationOptions(options), queryClient);
+    }
+    /**
+ * @summary List Stock Receipts
+ */
+export const getInventoryReceipts = (
+    params: GetInventoryReceiptsParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryReceipts200>(
+      {url: `/inventory/receipts`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryReceiptsQueryKey = (params?: GetInventoryReceiptsParams,) => {
+    return [
+    `/inventory/receipts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInventoryReceiptsQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryReceipts>>, TError = ResponseAPIResponse>(params: GetInventoryReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReceipts>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryReceiptsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryReceipts>>> = ({ signal }) => getInventoryReceipts(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryReceipts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryReceiptsQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryReceipts>>>
+export type GetInventoryReceiptsQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryReceipts<TData = Awaited<ReturnType<typeof getInventoryReceipts>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReceiptsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReceipts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReceipts>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReceipts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReceipts<TData = Awaited<ReturnType<typeof getInventoryReceipts>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReceipts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReceipts>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReceipts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReceipts<TData = Awaited<ReturnType<typeof getInventoryReceipts>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReceipts>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List Stock Receipts
+ */
+
+export function useGetInventoryReceipts<TData = Awaited<ReturnType<typeof getInventoryReceipts>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReceiptsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReceipts>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryReceiptsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Adds stock for each line and appends the Ingredient's newest cost.
+ * @summary Record a Stock Receipt
+ */
+export const postInventoryReceipts = (
+    inventoryRecordReceiptCommand: InventoryRecordReceiptCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostInventoryReceipts201>(
+      {url: `/inventory/receipts`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: inventoryRecordReceiptCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostInventoryReceiptsMutationKey = () => ['postInventoryReceipts'] as const;
+
+export const getPostInventoryReceiptsMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryReceipts>>, TError,PostInventoryReceiptsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postInventoryReceipts>>, TError,PostInventoryReceiptsMutationVariables, TContext> => {
+
+const mutationKey = getPostInventoryReceiptsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postInventoryReceipts>>, PostInventoryReceiptsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postInventoryReceipts(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostInventoryReceiptsMutationResult = NonNullable<Awaited<ReturnType<typeof postInventoryReceipts>>>
+    export type PostInventoryReceiptsMutationBody = InventoryRecordReceiptCommand
+    export type PostInventoryReceiptsMutationError = ResponseAPIResponse
+    export type PostInventoryReceiptsMutationVariables = {data: InventoryRecordReceiptCommand}
+
+    /**
+ * @summary Record a Stock Receipt
+ */
+export const usePostInventoryReceipts = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryReceipts>>, TError,PostInventoryReceiptsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postInventoryReceipts>>,
+        TError,
+        PostInventoryReceiptsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostInventoryReceiptsMutationOptions(options), queryClient);
+    }
+    /**
+ * Voids the whole receipt once, with a required reason. Its lines stop counting in stock.
+ * @summary Void a Stock Receipt
+ */
+export const postInventoryReceiptsReceiptIdVoid = (
+    receiptId: string,
+    inventoryVoidCommand: InventoryVoidCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostInventoryReceiptsReceiptIdVoid200>(
+      {url: `/inventory/receipts/${receiptId}/void`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: inventoryVoidCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostInventoryReceiptsReceiptIdVoidMutationKey = () => ['postInventoryReceiptsReceiptIdVoid'] as const;
+
+export const getPostInventoryReceiptsReceiptIdVoidMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryReceiptsReceiptIdVoid>>, TError,PostInventoryReceiptsReceiptIdVoidMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postInventoryReceiptsReceiptIdVoid>>, TError,PostInventoryReceiptsReceiptIdVoidMutationVariables, TContext> => {
+
+const mutationKey = getPostInventoryReceiptsReceiptIdVoidMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postInventoryReceiptsReceiptIdVoid>>, PostInventoryReceiptsReceiptIdVoidMutationVariables> = (props) => {
+          const {receiptId,data} = props ?? {};
+
+          return  postInventoryReceiptsReceiptIdVoid(receiptId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostInventoryReceiptsReceiptIdVoidMutationResult = NonNullable<Awaited<ReturnType<typeof postInventoryReceiptsReceiptIdVoid>>>
+    export type PostInventoryReceiptsReceiptIdVoidMutationBody = InventoryVoidCommand
+    export type PostInventoryReceiptsReceiptIdVoidMutationError = ResponseAPIResponse
+    export type PostInventoryReceiptsReceiptIdVoidMutationVariables = {receiptId: string;data: InventoryVoidCommand}
+
+    /**
+ * @summary Void a Stock Receipt
+ */
+export const usePostInventoryReceiptsReceiptIdVoid = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postInventoryReceiptsReceiptIdVoid>>, TError,PostInventoryReceiptsReceiptIdVoidMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postInventoryReceiptsReceiptIdVoid>>,
+        TError,
+        PostInventoryReceiptsReceiptIdVoidMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostInventoryReceiptsReceiptIdVoidMutationOptions(options), queryClient);
     }
     /**
  * @summary Get a Recipe
@@ -1005,6 +1745,99 @@ export function useGetInventoryReportsGrossProfit<TData = Awaited<ReturnType<typ
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetInventoryReportsGrossProfitQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Every Ingredient's Current Stock; values are present only with inventory.view_costs.
+ * @summary Current Stock
+ */
+export const getInventoryStock = (
+
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryStock200>(
+      {url: `/inventory/stock`, method: 'GET', signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryStockQueryKey = () => {
+    return [
+    `/inventory/stock`
+    ] as const;
+    }
+
+
+export const getGetInventoryStockQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryStock>>, TError = ResponseAPIResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryStock>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryStockQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryStock>>> = ({ signal }) => getInventoryStock(requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryStock>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryStockQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryStock>>>
+export type GetInventoryStockQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryStock<TData = Awaited<ReturnType<typeof getInventoryStock>>, TError = ResponseAPIResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryStock>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryStock>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryStock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryStock<TData = Awaited<ReturnType<typeof getInventoryStock>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryStock>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryStock>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryStock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryStock<TData = Awaited<ReturnType<typeof getInventoryStock>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryStock>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Current Stock
+ */
+
+export function useGetInventoryStock<TData = Awaited<ReturnType<typeof getInventoryStock>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryStock>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryStockQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

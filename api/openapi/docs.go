@@ -12813,6 +12813,9 @@ const docTemplate = `{
                 "last_movement_at": {
                     "type": "string"
                 },
+                "last_set_at": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
