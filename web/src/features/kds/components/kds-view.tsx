@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Coffee, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { messageForError } from "@/lib/error-messages";
@@ -34,7 +34,12 @@ export function remakeRequestFor(entry: { reason?: string; note?: string }): { r
   return { reason, note: entry.note?.trim() ? entry.note : fallbackNote };
 }
 
-export function KdsView(): ReactElement {
+export interface KdsViewProps {
+  /** Extra header buttons supplied by the route (e.g. the inventory extension's Nấu mẻ). */
+  headerActions?: ReactNode;
+}
+
+export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
   const { data, isLoading, isError, refetch } = usePreparationQueue();
   const actions = usePreparationActions();
 
@@ -145,6 +150,7 @@ export function KdsView(): ReactElement {
         </div>
 
         <div className="flex items-center gap-2">
+          {headerActions}
           <div className="hidden sm:flex items-center gap-2 px-3.5 h-10 rounded-xl bg-card border border-border text-xs text-muted-foreground shadow-2xs">
             <span className="w-2 h-2 rounded-full bg-muted-foreground"></span>
             <span>Đang chờ chế biến: <strong className="font-mono text-foreground font-bold">{units.length}</strong> món</span>
