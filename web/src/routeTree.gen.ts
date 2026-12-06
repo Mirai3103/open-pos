@@ -26,6 +26,7 @@ import { Route as AppManageCatalogRouteImport } from './routes/_app/manage/catal
 import { Route as AppManageIngredientsRouteImport } from './routes/_app/manage/ingredients'
 import { Route as AppManageRecipesRouteImport } from './routes/_app/manage/recipes'
 import { Route as AppManageStaffRouteImport } from './routes/_app/manage/staff'
+import { Route as AppManageStockRouteImport } from './routes/_app/manage/stock'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -111,6 +112,11 @@ const AppManageStaffRoute = AppManageStaffRouteImport.update({
   path: '/staff',
   getParentRoute: () => AppManageRoute,
 } as any)
+const AppManageStockRoute = AppManageStockRouteImport.update({
+  id: '/stock',
+  path: '/stock',
+  getParentRoute: () => AppManageRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/manage/ingredients': typeof AppManageIngredientsRoute
   '/manage/recipes': typeof AppManageRecipesRoute
   '/manage/staff': typeof AppManageStaffRoute
+  '/manage/stock': typeof AppManageStockRoute
   '/manage/': typeof AppManageIndexRoute
 }
 export interface FileRoutesByTo {
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/manage/ingredients': typeof AppManageIngredientsRoute
   '/manage/recipes': typeof AppManageRecipesRoute
   '/manage/staff': typeof AppManageStaffRoute
+  '/manage/stock': typeof AppManageStockRoute
   '/manage': typeof AppManageIndexRoute
 }
 export interface FileRoutesById {
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/_app/manage/ingredients': typeof AppManageIngredientsRoute
   '/_app/manage/recipes': typeof AppManageRecipesRoute
   '/_app/manage/staff': typeof AppManageStaffRoute
+  '/_app/manage/stock': typeof AppManageStockRoute
   '/_app/manage/': typeof AppManageIndexRoute
 }
 export interface FileRouteTypes {
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
     | '/manage/ingredients'
     | '/manage/recipes'
     | '/manage/staff'
+    | '/manage/stock'
     | '/manage/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -202,6 +212,7 @@ export interface FileRouteTypes {
     | '/manage/ingredients'
     | '/manage/recipes'
     | '/manage/staff'
+    | '/manage/stock'
     | '/manage'
   id:
     | '__root__'
@@ -221,6 +232,7 @@ export interface FileRouteTypes {
     | '/_app/manage/ingredients'
     | '/_app/manage/recipes'
     | '/_app/manage/staff'
+    | '/_app/manage/stock'
     | '/_app/manage/'
   fileRoutesById: FileRoutesById
 }
@@ -351,6 +363,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppManageStaffRouteImport
       parentRoute: typeof AppManageRoute
     }
+    '/_app/manage/stock': {
+      id: '/_app/manage/stock'
+      path: '/stock'
+      fullPath: '/manage/stock'
+      preLoaderRoute: typeof AppManageStockRouteImport
+      parentRoute: typeof AppManageRoute
+    }
   }
 }
 
@@ -360,6 +379,7 @@ interface AppManageRouteChildren {
   AppManageIngredientsRoute: typeof AppManageIngredientsRoute
   AppManageRecipesRoute: typeof AppManageRecipesRoute
   AppManageStaffRoute: typeof AppManageStaffRoute
+  AppManageStockRoute: typeof AppManageStockRoute
   AppManageIndexRoute: typeof AppManageIndexRoute
 }
 
@@ -369,6 +389,7 @@ const AppManageRouteChildren: AppManageRouteChildren = {
   AppManageIngredientsRoute: AppManageIngredientsRoute,
   AppManageRecipesRoute: AppManageRecipesRoute,
   AppManageStaffRoute: AppManageStaffRoute,
+  AppManageStockRoute: AppManageStockRoute,
   AppManageIndexRoute: AppManageIndexRoute,
 }
 

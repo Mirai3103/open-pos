@@ -52,9 +52,16 @@ describe("feature-gated tabs", () => {
       "/manage/catalog",
       "/manage/staff",
       "/manage/ingredients",
+      "/manage/stock",
       "/manage/recipes",
     ]);
     expect(permittedTabs([...MANAGER, "inventory.view_costs"]).map((t) => t.to)).not.toContain("/manage/recipes");
+  });
+
+  it("shows Kho with inventory.administer while the feature is on", () => {
+    expect(permittedTabs([...MANAGER, ...INVENTORY]).map((t) => t.to)).not.toContain("/manage/stock");
+    expect(permittedTabs([...MANAGER, ...INVENTORY], ["inventory"]).find((t) => t.to === "/manage/stock")?.label).toBe("Kho");
+    expect(permittedTabs([...MANAGER, "inventory.view_costs"], ["inventory"]).map((t) => t.to)).not.toContain("/manage/stock");
   });
 
   it("needs the capability as well as the feature", () => {
