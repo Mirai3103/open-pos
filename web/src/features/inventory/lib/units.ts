@@ -1,4 +1,4 @@
-import type { InventoryUnitRef } from "@/api/generated/models";
+import type { InventoryIngredientUnitResponse, InventoryUnitRef } from "@/api/generated/models";
 
 export type StockUnit = "g" | "ml" | "piece";
 
@@ -29,6 +29,20 @@ export interface OwnUnit {
   id: string;
   name: string;
   stockQuantity: number;
+}
+
+/** The Ingredient Unit with the most Stock Units, usually the one bought (spec INV-1 §8.2). */
+export function largestUnit(units: readonly OwnUnit[]): OwnUnit | null {
+  return units.reduce<OwnUnit | null>((best, u) => (best === null || u.stockQuantity > best.stockQuantity ? u : best), null);
+}
+
+/** Anything but ml or piece reads as g, as the Ingredient list always has. */
+export function toStockUnit(code: string | null | undefined): StockUnit {
+  return code === "ml" || code === "piece" ? code : "g";
+}
+
+export function toOwnUnits(list: InventoryIngredientUnitResponse[] | null | undefined): OwnUnit[] {
+  return (list ?? []).map((u) => ({ id: u.id ?? "", name: u.name ?? "", stockQuantity: u.stock_quantity ?? 0 }));
 }
 
 /** A unit a quantity of one Ingredient may be entered in. */
