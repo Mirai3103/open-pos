@@ -4,25 +4,42 @@ import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/featu
 import {
   getGetInventoryRecipesOwnerKindOwnerIdQueryOptions,
   patchInventoryIngredientsIngredientIdName,
+  postInventoryBatchProductions,
+  postInventoryBatchProductionsProductionIdVoid,
   postInventoryIngredients,
+  postInventoryIngredientsIngredientIdAdjustments,
   postInventoryIngredientsIngredientIdCosts,
   postInventoryIngredientsIngredientIdRetirement,
+  postInventoryReceipts,
+  postInventoryReceiptsReceiptIdVoid,
   putInventoryIngredientsIngredientIdBatchRecipe,
   putInventoryIngredientsIngredientIdUnits,
   putInventoryRecipesOwnerKindOwnerId,
+  useGetInventoryBatchOptions,
+  useGetInventoryBatchProductions,
   useGetInventoryCostingMenu,
   useGetInventoryIngredients,
   useGetInventoryIngredientsIngredientId,
+  useGetInventoryIngredientsIngredientIdStockCard,
+  useGetInventoryReceipts,
   useGetInventoryRecipesOwnerKindOwnerId,
   useGetInventoryReportsGrossProfit,
+  useGetInventoryStock,
 } from "@/api/generated/endpoints/inventory/inventory";
 import type {
+  GetInventoryBatchOptions200,
+  GetInventoryBatchProductions200,
   GetInventoryCostingMenu200,
   GetInventoryIngredients200,
   GetInventoryIngredientsIngredientId200,
+  GetInventoryIngredientsIngredientIdStockCard200,
+  GetInventoryReceipts200,
   GetInventoryRecipesOwnerKindOwnerId200,
   GetInventoryReportsGrossProfit200,
+  GetInventoryStock200,
   InventoryIngredientDetailResponse,
+  InventoryProductionResponse,
+  InventoryReceiptResponse,
   InventoryGrossProfitResponse,
   InventoryIngredientUnitInput,
   InventoryMenuCostingResponse,
@@ -39,6 +56,11 @@ import { inventoryErrorMessage } from "../lib/errors";
 import { reportParams, type ReportRange } from "../lib/report-range";
 import { toIngredientRow, toIngredientRows, type CreateIngredientForm, type IngredientRow } from "../lib/ingredients";
 import type { RecipeOwnerKind } from "../lib/recipe-draft";
+import type { AdjustmentCommand } from "../lib/adjustment-draft";
+import { toBatchOptions, type BatchOptionItem } from "../lib/batch-production";
+import type { ReceiptCommand } from "../lib/receipt-draft";
+import { toStockSnapshot, type StockSnapshot } from "../lib/stock";
+import { cardParams, listParams, toStockCard, type StockCardModel } from "../lib/stock-card";
 
 /** Every inventory read's query key starts with its path. */
 const isInventoryQuery = (query: Query): boolean => {
@@ -118,6 +140,79 @@ export function useGrossProfit(range: ReportRange | null) {
   };
 }
 
+const selectStock = (res: GetInventoryStock200): StockSnapshot => toStockSnapshot(unwrapNullable(res));
+
+/** GET /inventory/stock (spec §6.2). Refetched on every mount: every sale moves it. */
+export function useStock() {
+  const query = useGetInventoryStock<StockSnapshot, ApiError>({ query: { select: selectStock, staleTime: 0 } });
+  return {
+    snapshot: query.data ?? null,
+    isPending: query.isPending,
+    error: query.data ? null : query.error,
+    refetch: () => void query.refetch(),
+  };
+}
+
+const selectCard = (res: GetInventoryIngredientsIngredientIdStockCard200): StockCardModel => toStockCard(unwrap(res));
+
+/**
+ * GET /inventory/ingredients/:id/stock-card. The previous period stays on
+ * screen while the next loads; callers key the component by Ingredient so one
+ * Ingredient's card never stands in for another's.
+ */
+export function useStockCard(id: string | null, range: ReportRange | null) {
+  const query = useGetInventoryIngredientsIngredientIdStockCard<StockCardModel, ApiError>(
+    id ?? "",
+    range ? cardParams(range) : { from: "", to: "" },
+    { query: { enabled: id !== null && range !== null, select: selectCard, staleTime: 0, placeholderData: keepPreviousData } },
+  );
+  return {
+    card: query.data ?? null,
+    isPending: query.isPending,
+    isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: () => void query.refetch(),
+  };
+}
+
+const selectReceipts = (res: GetInventoryReceipts200): InventoryReceiptResponse[] => unwrapNullable(res) ?? [];
+
+/** GET /inventory/receipts. Amounts are null without inventory.view_costs. */
+export function useReceipts(range: ReportRange | null) {
+  const query = useGetInventoryReceipts<InventoryReceiptResponse[], ApiError>(range ? listParams(range) : { from: "", to: "" }, {
+    query: { enabled: range !== null, select: selectReceipts, staleTime: 0, placeholderData: keepPreviousData },
+  });
+  return {
+    receipts: query.data ?? [],
+    isPending: query.isPending,
+    error: query.data ? null : query.error,
+    refetch: () => void query.refetch(),
+  };
+}
+
+const selectProductions = (res: GetInventoryBatchProductions200): InventoryProductionResponse[] => unwrapNullable(res) ?? [];
+
+/** GET /inventory/batch-productions. */
+export function useProductions(range: ReportRange | null) {
+  const query = useGetInventoryBatchProductions<InventoryProductionResponse[], ApiError>(range ? listParams(range) : { from: "", to: "" }, {
+    query: { enabled: range !== null, select: selectProductions, staleTime: 0, placeholderData: keepPreviousData },
+  });
+  return {
+    productions: query.data ?? [],
+    isPending: query.isPending,
+    error: query.data ? null : query.error,
+    refetch: () => void query.refetch(),
+  };
+}
+
+const selectBatchOptions = (res: GetInventoryBatchOptions200): BatchOptionItem[] => toBatchOptions(unwrapNullable(res));
+
+/** GET /inventory/batch-options: inventory.record_batches, no costs (spec §5). */
+export function useBatchOptions(enabled: boolean) {
+  const query = useGetInventoryBatchOptions<BatchOptionItem[], ApiError>({ query: { enabled, select: selectBatchOptions, staleTime: 0 } });
+  return { options: query.data ?? [], isPending: query.isPending, error: query.data ? null : query.error };
+}
+
 export type InventoryResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
 export interface RecordCostInput {
@@ -163,7 +258,11 @@ export async function runInventoryCommand<T>(
   return result;
 }
 
-/** Every inventory mutation: a fresh request_id and no Manager PIN (spec §6.1), sent through runInventoryCommand. */
+/**
+ * Every inventory mutation: no Manager PIN (spec §6.1), sent through runInventoryCommand.
+ * The request_id is fresh unless the caller passes a retry-stable one, so a retry
+ * after a lost response replays on the server instead of recording twice.
+ */
 export function useInventoryCommands() {
   const client = useQueryClient();
 
@@ -227,6 +326,31 @@ export function useInventoryCommands() {
       setRecipe: (ownerKind: RecipeOwnerKind, ownerId: string, lines: InventoryRecipeLineInput[]) =>
         run(async () => {
           unwrapNullable(await putInventoryRecipesOwnerKindOwnerId(ownerKind, ownerId, { request_id: newRequestId(), lines }));
+        }),
+
+      /** A Stock Receipt; each line also becomes the Ingredient's newest cost (spec §3.2). */
+      recordReceipt: (command: ReceiptCommand, requestId?: string) =>
+        run(async () => unwrap(await postInventoryReceipts({ request_id: requestId ?? newRequestId(), ...command }))),
+
+      voidReceipt: (id: string, reason: string, requestId?: string) =>
+        run(async () => {
+          unwrapNullable(await postInventoryReceiptsReceiptIdVoid(id, { request_id: requestId ?? newRequestId(), reason }));
+        }),
+
+      /** Allowed for a Barista (inventory.record_batches). */
+      recordProduction: (ingredientId: string, batches: number, requestId?: string) =>
+        run(async () => {
+          unwrapNullable(await postInventoryBatchProductions({ request_id: requestId ?? newRequestId(), ingredient_id: ingredientId, batches }));
+        }),
+
+      voidProduction: (id: string, reason: string, requestId?: string) =>
+        run(async () => {
+          unwrapNullable(await postInventoryBatchProductionsProductionIdVoid(id, { request_id: requestId ?? newRequestId(), reason }));
+        }),
+
+      recordAdjustment: (ingredientId: string, command: AdjustmentCommand, requestId?: string) =>
+        run(async () => {
+          unwrapNullable(await postInventoryIngredientsIngredientIdAdjustments(ingredientId, { request_id: requestId ?? newRequestId(), ...command }));
         }),
     }),
     [run],

@@ -10,6 +10,7 @@ import {
   checkCostEntry,
   checkIngredientName,
   costEntryLabel,
+  costSourceLabel,
   defaultCostUnitKey,
   effectiveUnitKey,
   optionsFor,
@@ -249,12 +250,14 @@ export function CostHistory({ entries, row }: { entries: InventoryCostEntryRespo
   return (
     <ul className="divide-y divide-border">
       {sorted.map((e) => (
-        <li key={e.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+        <li key={e.id} className={cn("flex items-center justify-between gap-3 py-2 text-xs", e.voided && "text-muted-foreground line-through")}>
           <div>
-            <div className="font-semibold text-foreground">{costEntryLabel(e, row)}</div>
-            <div className="text-muted-foreground">{e.recorded_at ? formatDateTime(e.recorded_at) : ""}</div>
+            <div className={cn("font-semibold", e.voided ? "text-muted-foreground" : "text-foreground")}>{costEntryLabel(e, row)}</div>
+            <div className="text-muted-foreground">
+              {[e.recorded_at ? formatDateTime(e.recorded_at) : "", costSourceLabel(e)].filter(Boolean).join(" · ")}
+            </div>
           </div>
-          <div className="font-mono font-bold text-foreground">
+          <div className={cn("font-mono font-bold", e.voided ? "text-muted-foreground" : "text-foreground")}>
             {typeof e.cost_per_stock_unit === "number" ? `${formatUnitCost(e.cost_per_stock_unit)}/${unitLabel(row.stockUnit)}` : ""}
           </div>
         </li>

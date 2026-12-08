@@ -23,6 +23,16 @@ export const INVENTORY_ERROR_MESSAGES: Record<string, string> = {
   TOO_MANY_LINES: "Công thức có quá nhiều dòng (tối đa 50).",
   DUPLICATE_RECIPE_INGREDIENT: "Một nguyên liệu xuất hiện hai lần trong công thức.",
   ITEM_HAS_SIZES: "Món có size: hãy nhập công thức cho từng size.",
+  NO_BATCH_RECIPE: "Bán thành phẩm này chưa có công thức mẻ.",
+  INVALID_BATCHES: "Số mẻ phải lớn hơn 0 và tối đa 100.",
+  DUPLICATE_RECEIPT_INGREDIENT: "Một nguyên liệu xuất hiện hai lần trong phiếu nhập.",
+  TOO_MANY_RECEIPT_LINES: "Phiếu nhập có quá nhiều dòng (tối đa 50).",
+  INVALID_ADJUSTMENT: "Cách điều chỉnh hoặc lý do không hợp lệ.",
+  INVALID_NOTE: "Ghi chú hoặc lý do không hợp lệ (tối đa 200 ký tự).",
+  INVALID_OCCURRED_AT: "Ngày mua phải trong 7 ngày gần đây và không ở tương lai.",
+  ALREADY_VOIDED: "Bản ghi này đã được hủy trước đó.",
+  RECEIPT_NOT_FOUND: "Không tìm thấy phiếu nhập.",
+  PRODUCTION_NOT_FOUND: "Không tìm thấy mẻ nấu.",
 };
 
 export function inventoryErrorMessage(error: unknown): string {

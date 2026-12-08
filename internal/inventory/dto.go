@@ -260,7 +260,9 @@ type AdjustmentResponse struct {
 
 // StockRow is one Ingredient's Current Stock. Quantity is nil when it has no
 // stock entry yet. ValueVND is nil without view_costs, and unless the quantity
-// is positive and the Ingredient has a cost.
+// is positive and the Ingredient has a cost. LastSetAt is the instant of its
+// latest SET adjustment (its Stock Baseline), nil before any; entries dated
+// before it do not move Current Stock (spec §3.1).
 type StockRow struct {
 	IngredientID   uuid.UUID                `json:"ingredient_id"`
 	Name           string                   `json:"name"`
@@ -270,6 +272,7 @@ type StockRow struct {
 	Quantity       *float64                 `json:"quantity"`
 	Negative       bool                     `json:"negative"`
 	LastMovementAt *time.Time               `json:"last_movement_at"`
+	LastSetAt      *time.Time               `json:"last_set_at"`
 	FeatureGap     bool                     `json:"feature_gap"`
 	Units          []IngredientUnitResponse `json:"units"`
 	ValueVND       *float64                 `json:"value_vnd"`

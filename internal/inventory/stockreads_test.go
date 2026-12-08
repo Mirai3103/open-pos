@@ -203,3 +203,25 @@ func TestBuildStockCardSetAbsorbsEntriesAtItsInstant(t *testing.T) {
 	require.NotNil(t, closing)
 	assert.Equal(t, 300.0, *closing, "an entry at the SET instant is not counted after it")
 }
+
+func TestStockRowsLastSetAtOnlyForASetBaseline(t *testing.T) {
+	counted, received := uuid.New(), uuid.New()
+	setAt := time.Date(2026, 12, 2, 7, 30, 0, 0, time.UTC)
+	firstAt := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	qty := 100.0
+	in := stockRowInput{
+		Ingredients: []sqlc.InventoryIngredient{
+			{ID: counted, Name: "Sữa", Kind: KindRaw, StockUnitCode: "g"},
+			{ID: received, Name: "Đường", Kind: KindRaw, StockUnitCode: "g"},
+		},
+		Levels: map[uuid.UUID]StockLevel{
+			counted:  {IngredientID: counted, BaseAt: &setAt, BaseIsSet: true, Quantity: &qty},
+			received: {IngredientID: received, BaseAt: &firstAt, BaseIsSet: false, Quantity: &qty},
+		},
+	}
+	rows, _ := stockRows(in, false)
+	require.Len(t, rows, 2)
+	require.NotNil(t, rows[0].LastSetAt)
+	assert.True(t, rows[0].LastSetAt.Equal(setAt))
+	assert.Nil(t, rows[1].LastSetAt, "a first-entry baseline is not a SET")
+}

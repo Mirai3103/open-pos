@@ -8,13 +8,16 @@ import {
   MAX_STOCK_QUANTITY,
   formatQty,
   isAmbiguousDecimal,
+  largestUnit,
   ownUnitKey,
   parseAmount,
   parseDecimal,
   round2,
   round3,
   systemUnitKey,
+  toOwnUnits,
   toStockQuantity,
+  toStockUnit,
   unitLabel,
   unitOptionsFor,
   type OwnUnit,
@@ -37,8 +40,6 @@ export interface IngredientRow {
   costPerStockUnit: number | null;
 }
 
-const toStockUnit = (code: string | undefined): StockUnit => (code === "ml" || code === "piece" ? code : "g");
-
 export function toIngredientRow(r: InventoryIngredientResponse): IngredientRow {
   return {
     id: r.id ?? "",
@@ -46,7 +47,7 @@ export function toIngredientRow(r: InventoryIngredientResponse): IngredientRow {
     kind: r.kind === "PREPARED" ? "PREPARED" : "RAW",
     stockUnit: toStockUnit(r.stock_unit),
     retired: r.retired === true,
-    units: (r.units ?? []).map((u) => ({ id: u.id ?? "", name: u.name ?? "", stockQuantity: u.stock_quantity ?? 0 })),
+    units: toOwnUnits(r.units),
     costPerStockUnit: typeof r.cost_per_stock_unit === "number" ? r.cost_per_stock_unit : null,
   };
 }
@@ -62,7 +63,7 @@ export function filterIngredients(rows: readonly IngredientRow[], query: string,
 
 /** The unit shown beside the per-Stock-Unit cost: the largest, usually the one bought. */
 export function primaryUnit(row: IngredientRow): OwnUnit | null {
-  return row.units.reduce<OwnUnit | null>((best, u) => (best === null || u.stockQuantity > best.stockQuantity ? u : best), null);
+  return largestUnit(row.units);
 }
 
 export function costPerUnit(row: IngredientRow, unit: OwnUnit): number | null {
@@ -164,4 +165,10 @@ export function costEntryLabel(entry: InventoryCostEntryResponse, row: Ingredien
     ? (row.units.find((u) => u.id === entry.ingredient_unit_id)?.name ?? "đơn vị")
     : unitLabel(entry.unit_code ?? row.stockUnit);
   return `${formatVND(entry.amount_vnd ?? 0)} cho ${formatQty(entry.quantity ?? 0)} ${unitName}`;
+}
+
+/** Where a cost entry came from (spec §7.4); null for one entered by hand. */
+export function costSourceLabel(entry: InventoryCostEntryResponse): string | null {
+  if (!entry.receipt_id) return null;
+  return entry.voided ? "Từ phiếu nhập · phiếu đã hủy" : "Từ phiếu nhập";
 }

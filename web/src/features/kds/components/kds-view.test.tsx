@@ -75,6 +75,19 @@ describe("KdsView", () => {
 
     expect(renderKdsView()).toContain("Không tải được hàng chờ pha chế");
   });
+
+  it("renders header actions it is given", () => {
+    queueResult.data = queueEnvelope;
+    queueResult.isError = false;
+    queueResult.isLoading = false;
+
+    const html = renderToString(
+      <QueryClientProvider client={new QueryClient()}>
+        <KdsView headerActions={<button type="button">Nấu mẻ</button>} />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain("Nấu mẻ");
+  });
 });
 
 describe("remakeRequestFor", () => {

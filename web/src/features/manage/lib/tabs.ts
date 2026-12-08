@@ -1,8 +1,8 @@
-import { Calculator, PackageX, Store, Users, Utensils, Wheat, type LucideIcon } from "lucide-react";
+import { Calculator, PackageX, Store, Users, Utensils, Warehouse, Wheat, type LucideIcon } from "lucide-react";
 import { INVENTORY_FEATURE } from "@/features/store-features/lib/store-features";
 
 export interface ManageTab {
-  to: "/manage/availability" | "/manage/catalog" | "/manage/staff" | "/manage/ingredients" | "/manage/recipes";
+  to: "/manage/availability" | "/manage/catalog" | "/manage/staff" | "/manage/ingredients" | "/manage/stock" | "/manage/recipes";
   label: string;
   icon: LucideIcon;
   capability: string;
@@ -34,6 +34,13 @@ export const MANAGE_TABS: readonly ManageTab[] = [
     to: "/manage/ingredients",
     label: "Nguyên liệu",
     icon: Wheat,
+    capability: "inventory.administer",
+    feature: INVENTORY_FEATURE,
+  },
+  {
+    to: "/manage/stock",
+    label: "Kho",
+    icon: Warehouse,
     capability: "inventory.administer",
     feature: INVENTORY_FEATURE,
   },

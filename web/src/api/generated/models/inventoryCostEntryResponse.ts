@@ -13,6 +13,10 @@ export interface InventoryCostEntryResponse {
   ingredient_id?: string;
   ingredient_unit_id?: string;
   quantity?: number;
+  /** ReceiptID is set when the entry came from a Stock Receipt line. */
+  receipt_id?: string;
   recorded_at?: string;
   unit_code?: string;
+  /** Voided is true when that receipt was voided: the entry no longer counts. */
+  voided?: boolean;
 }

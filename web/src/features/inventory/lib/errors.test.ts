@@ -14,6 +14,14 @@ describe("inventoryErrorMessage", () => {
     expect(inventoryErrorMessage(new ApiError(400, "INVALID_QUANTITY", "bad"))).toBe("Số lượng không hợp lệ.");
   });
 
+  it("maps the stock ledger codes", () => {
+    expect(inventoryErrorMessage(new ApiError(409, "ALREADY_VOIDED", "voided"))).toBe("Bản ghi này đã được hủy trước đó.");
+    expect(inventoryErrorMessage(new ApiError(400, "INVALID_OCCURRED_AT", "late"))).toBe(
+      "Ngày mua phải trong 7 ngày gần đây và không ở tương lai.",
+    );
+    expect(inventoryErrorMessage(new ApiError(409, "NO_BATCH_RECIPE", "none"))).toBe("Bán thành phẩm này chưa có công thức mẻ.");
+  });
+
   it("falls back to the Core messages", () => {
     expect(inventoryErrorMessage(new ApiError(403, "FEATURE_DISABLED", "off"))).toBe("Tính năng này đang tắt cho toàn cửa hàng.");
     expect(inventoryErrorMessage(new Error("network"))).toBe("Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.");

@@ -60,6 +60,10 @@ func stockRows(in stockRowInput, withCosts bool) ([]StockRow, *float64) {
 		if at, ok := in.LastMoved[ing.ID]; ok {
 			row.LastMovementAt = &at
 		}
+		if level.BaseIsSet && level.BaseAt != nil {
+			at := *level.BaseAt
+			row.LastSetAt = &at
+		}
 		if level.Quantity != nil {
 			qty := cleanZero(*level.Quantity)
 			row.Quantity = &qty
