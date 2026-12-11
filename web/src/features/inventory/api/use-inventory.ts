@@ -47,12 +47,10 @@ import type {
   InventoryRecipeResponse,
   InventoryUnitRef,
 } from "@/api/generated/models";
-import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/lib/feature-disabled";
-import { newRequestId } from "@/lib/command";
+import { newRequestId, runCommand, type CommandResult, type Schedule } from "@/lib/command";
 import { queryClient } from "@/lib/query-client";
-import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
 import { unwrap, unwrapNullable, type ApiError } from "@/lib/unwrap";
-import { inventoryErrorMessage } from "../lib/errors";
+import { INVENTORY_ERROR_MESSAGES } from "../lib/errors";
 import { reportParams, type ReportRange } from "../lib/report-range";
 import { toIngredientRow, toIngredientRows, type CreateIngredientForm, type IngredientRow } from "../lib/ingredients";
 import type { RecipeOwnerKind } from "../lib/recipe-draft";
@@ -213,7 +211,7 @@ export function useBatchOptions(enabled: boolean) {
   return { options: query.data ?? [], isPending: query.isPending, error: query.data ? null : query.error };
 }
 
-export type InventoryResult<T> = { ok: true; value: T } | { ok: false; message: string };
+export type InventoryResult<T> = CommandResult<T>;
 
 export interface RecordCostInput {
   amountVnd: number;
@@ -221,41 +219,20 @@ export interface RecordCostInput {
   unit: InventoryUnitRef;
 }
 
-export type Schedule = (fn: () => void, ms: number) => void;
-
-const scheduleTimeout: Schedule = (fn, ms) => {
-  setTimeout(fn, ms);
-};
+export type { Schedule };
 
 /**
  * One inventory mutation, then a refetch of every inventory read whether it
- * worked or not. A FEATURE_DISABLED refusal is returned at once instead: every
- * inventory read would be refused too, and waiting for those refusals (and
- * their retry) would hold back the message on screen. The Store Feature
- * switch is refreshed one notice window later, so the screen closes itself
- * once the refusal has been read (spec §8.1).
+ * worked or not. A FEATURE_DISABLED refusal is returned at once instead; the
+ * Store Feature switch is refreshed one notice window later (runCommand).
  */
-export async function runInventoryCommand<T>(
-  client: QueryClient,
-  send: () => Promise<T>,
-  schedule: Schedule = scheduleTimeout,
-): Promise<InventoryResult<T>> {
-  let result: InventoryResult<T>;
-  let refreshReads = true;
-  try {
-    const value = await send();
-    playSuccessChirp();
-    result = { ok: true, value };
-  } catch (error) {
-    playErrorBuzz();
-    if (isFeatureDisabledError(error)) {
-      refreshReads = false;
-      schedule(() => void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() }), FEATURE_DISABLED_NOTICE_MS);
-    }
-    result = { ok: false, message: inventoryErrorMessage(error) };
-  }
-  if (refreshReads) await client.invalidateQueries({ predicate: isInventoryQuery });
-  return result;
+export function runInventoryCommand<T>(client: QueryClient, send: () => Promise<T>, schedule?: Schedule): Promise<InventoryResult<T>> {
+  return runCommand(send, {
+    invalidate: () => client.invalidateQueries({ predicate: isInventoryQuery }),
+    messages: INVENTORY_ERROR_MESSAGES,
+    onFeatureDisabled: () => void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() }),
+    schedule,
+  });
 }
 
 /**

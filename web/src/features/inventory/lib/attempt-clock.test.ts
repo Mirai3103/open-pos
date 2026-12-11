@@ -1,26 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { indexIngredients, toIngredientRows } from "./ingredients";
 import { checkReceipt, emptyReceiptDraft, type ReceiptDraft } from "./receipt-draft";
-import { attemptClock, requestIdFor, type AttemptClock, type PendingRequest } from "./request-id";
-
-describe("requestIdFor", () => {
-  it("returns the same id for the same payload", () => {
-    const first = requestIdFor(null, { a: 1 }, () => "id-1");
-    const second = requestIdFor(first, { a: 1 }, () => "id-2");
-    expect(second.id).toBe("id-1");
-    expect(second).toBe(first);
-  });
-
-  it("returns a new id when the payload changed", () => {
-    const first = requestIdFor(null, { a: 1 }, () => "id-1");
-    const second = requestIdFor(first, { a: 2 }, () => "id-2");
-    expect(second.id).toBe("id-2");
-  });
-
-  it("returns a new id when there was no earlier attempt", () => {
-    expect(requestIdFor(null, { a: 1 }, () => "id-1").id).toBe("id-1");
-  });
-});
+import { createRetryableRequestId } from "@/lib/command";
+import { attemptClock, type AttemptClock } from "./attempt-clock";
 
 describe("attemptClock", () => {
   const first = new Date(2026, 11, 6, 9, 30, 15);
@@ -55,17 +37,21 @@ describe("retrying a receipt dated in the past", () => {
     lines: [{ ingredientId: "sugar", quantity: "1000", unitKey: "sys:g", amount: "25000" }],
   };
 
-  function submit(clock: AttemptClock<ReceiptDraft> | null, pending: PendingRequest | null, fresh: Date) {
+  let n = 0;
+  const mint = () => `id-${(n += 1)}`;
+
+  function submit(clock: AttemptClock<ReceiptDraft> | null, ids: ReturnType<typeof createRetryableRequestId>, fresh: Date) {
     const next = attemptClock(clock, draft, () => fresh);
     const check = checkReceipt(draft, byId, next.now);
     if (!check.ok) throw new Error("draft should be valid");
-    return { clock: next, pending: requestIdFor(pending, check.command) };
+    return { clock: next, id: ids.idFor(check.command) };
   }
 
   it("reuses the request id even when the clock moved on", () => {
-    const one = submit(null, null, start);
-    const two = submit(one.clock, one.pending, new Date(2026, 11, 6, 9, 30, 20));
-    expect(two.pending.id).toBe(one.pending.id);
+    const ids = createRetryableRequestId(mint);
+    const one = submit(null, ids, start);
+    const two = submit(one.clock, ids, new Date(2026, 11, 6, 9, 30, 20));
+    expect(two.id).toBe(one.id);
   });
 
   it("would not without the kept clock", () => {
@@ -74,7 +60,8 @@ describe("retrying a receipt dated in the past", () => {
       if (!check.ok) throw new Error("draft should be valid");
       return check.command;
     };
-    const one = requestIdFor(null, at(start));
-    expect(requestIdFor(one, at(new Date(2026, 11, 6, 9, 30, 20))).id).not.toBe(one.id);
+    const ids = createRetryableRequestId(mint);
+    const one = ids.idFor(at(start));
+    expect(ids.idFor(at(new Date(2026, 11, 6, 9, 30, 20)))).not.toBe(one);
   });
 });

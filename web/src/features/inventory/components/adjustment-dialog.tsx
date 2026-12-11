@@ -1,6 +1,7 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Chip, INPUT_CLASS } from "@/features/catalog/components/form-bits";
 import { BTN_PRIMARY, BTN_SECONDARY, FormAlert, ModalShell } from "@/features/staff/components/toggle-enabled-dialog";
+import { useRetryableRequestId } from "@/lib/command";
 import { cn } from "@/lib/utils";
 import { useInventoryCommands } from "../api/use-inventory";
 import {
@@ -12,7 +13,6 @@ import {
   type AdjustmentDraft,
   type AdjustmentPreview,
 } from "../lib/adjustment-draft";
-import { requestIdFor, type PendingRequest } from "../lib/request-id";
 import { NO_STOCK_LABEL, formatStock, indexStock, type StockItem } from "../lib/stock";
 import { unitOptionsFor } from "../lib/units";
 import { StockPicker } from "./stock-picker";
@@ -156,7 +156,7 @@ export function AdjustmentDialog({
   const [draft, setDraft] = useState(() => adjustmentDraftFor(target.item, target.opening));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pending = useRef<PendingRequest | null>(null);
+  const requestId = useRetryableRequestId();
   const item = draft.ingredientId ? indexStock(items).get(draft.ingredientId) : undefined;
 
   const submit = async () => {
@@ -164,14 +164,13 @@ export function AdjustmentDialog({
     if (!check.ok || !item) return;
     setBusy(true);
     setError(null);
-    pending.current = requestIdFor(pending.current, { ingredientId: check.ingredientId, command: check.command });
-    const result = await recordAdjustment(check.ingredientId, check.command, pending.current.id);
+    const result = await recordAdjustment(check.ingredientId, check.command, requestId.idFor({ ingredientId: check.ingredientId, command: check.command }));
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    pending.current = null;
+    requestId.reset();
     onSaved(`Đã ghi điều chỉnh ${item.name}`);
     onClose();
   };

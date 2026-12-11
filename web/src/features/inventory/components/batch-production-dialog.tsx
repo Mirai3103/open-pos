@@ -1,15 +1,15 @@
-import { useCallback, useRef, useState, type ReactElement } from "react";
+import { useCallback, useState, type ReactElement } from "react";
 import { CookingPot, Minus, Plus } from "lucide-react";
 import { StockToast, type StockToastMessage } from "@/components/feedback/stock-toast";
 import { BTN_PRIMARY, BTN_SECONDARY, FormAlert, ModalShell } from "@/features/staff/components/toggle-enabled-dialog";
 import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
 import { INVENTORY_FEATURE } from "@/features/store-features/lib/store-features";
+import { useRetryableRequestId } from "@/lib/command";
 import { cn } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
 import { useBatchOptions, useInventoryCommands } from "../api/use-inventory";
 import { MAX_BATCHES, MIN_BATCHES, batchPreview, batchSavedMessage, stepBatches, type BatchOptionItem } from "../lib/batch-production";
 import { inventoryErrorMessage } from "../lib/errors";
-import { requestIdFor, type PendingRequest } from "../lib/request-id";
 import { formatQty } from "../lib/units";
 
 const STEP_BUTTON =
@@ -106,7 +106,7 @@ export function BatchProductionDialog({ onClose, onSaved }: { onClose: () => voi
   const [batches, setBatches] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pending = useRef<PendingRequest | null>(null);
+  const requestId = useRetryableRequestId();
   // With a single option there is nothing to choose.
   const selectedId = chosenId ?? (options.length === 1 ? options[0].id : null);
   const selected = options.find((o) => o.id === selectedId);
@@ -115,14 +115,13 @@ export function BatchProductionDialog({ onClose, onSaved }: { onClose: () => voi
     if (!selected) return;
     setBusy(true);
     setError(null);
-    pending.current = requestIdFor(pending.current, { ingredientId: selected.id, batches });
-    const result = await recordProduction(selected.id, batches, pending.current.id);
+    const result = await recordProduction(selected.id, batches, requestId.idFor({ ingredientId: selected.id, batches }));
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    pending.current = null;
+    requestId.reset();
     onSaved(batchSavedMessage(selected.name, batches));
     onClose();
   };

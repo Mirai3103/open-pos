@@ -60,7 +60,7 @@ describe("runInventoryCommand", () => {
     );
 
     // Not held back by the inventory reads, which would all be refused too.
-    expect(result).toEqual({ ok: false, message: "Tính năng này đang tắt cho toàn cửa hàng." });
+    expect(result).toMatchObject({ ok: false, code: "FEATURE_DISABLED", message: "Tính năng này đang tắt cho toàn cửa hàng." });
     expect(screen.fetches()).toBe(1);
     // The gate only closes the screen once the refusal has been on screen for the notice window.
     expect(screen.featuresInvalidated()).toBe(false);
