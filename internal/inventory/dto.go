@@ -336,3 +336,16 @@ type BatchOption struct {
 	Lines              []ProductionLineResponse `json:"lines"`
 	Stock              *float64                 `json:"stock"`
 }
+
+// IdempotencyKey is the request id the command pipeline keys on; it makes each
+// JSON command DTO an httpx.CommandBody.
+func (b CreateIngredientCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
+func (b RenameIngredientCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
+func (b RetireIngredientCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
+func (b SetIngredientUnitsCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
+func (b RecordCostCommand) IdempotencyKey() uuid.UUID         { return b.RequestID }
+func (b SetBatchRecipeCommand) IdempotencyKey() uuid.UUID     { return b.RequestID }
+func (b RecordReceiptCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b VoidCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
+func (b RecordProductionCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
+func (b RecordAdjustmentCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }

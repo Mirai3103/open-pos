@@ -572,3 +572,64 @@ func TestHTTPNoPinReachesStorage(t *testing.T) {
 
 	assertNoPinStored(t, "24681357")
 }
+
+// A body that does not bind (request_id is not a UUID) is a 400 BAD_REQUEST.
+func TestStaffInvalidBodyIsBadRequest(t *testing.T) {
+	e, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	bootRec := doJSONRequest(e, http.MethodPost, "/api/v1/auth/bootstrap",
+		auth.BootstrapManagerRequest{DisplayName: "Quản Lý Cửa Hàng", LoginCode: "QL01", Pin: "1234"}, nil)
+	require.Equal(t, http.StatusCreated, bootRec.Code)
+	signInRec := doJSONRequest(e, http.MethodPost, "/api/v1/auth/sign-in",
+		auth.SignInRequest{LoginCode: "QL01", Pin: "1234"}, nil)
+	require.Equal(t, http.StatusOK, signInRec.Code)
+	headers := map[string]string{"Authorization": "Bearer " + parseResponse[auth.SignInResponse](t, signInRec).Data.Token}
+
+	rec := doJSONRequest(e, http.MethodPost, "/api/v1/staff", map[string]any{"request_id": 1}, headers)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	res := parseResponse[any](t, rec)
+	require.NotNil(t, res.Error)
+	assert.Equal(t, "BAD_REQUEST", res.Error.Code)
+}
+
+// The staff endpoints answer their own wording for a malformed request, and
+// detect faults in the order: actor, path id, body.
+func TestStaffMalformedRequestMessages(t *testing.T) {
+	e, cleanup := setupTestApp(t)
+	defer cleanup()
+
+	bootRec := doJSONRequest(e, http.MethodPost, "/api/v1/auth/bootstrap",
+		auth.BootstrapManagerRequest{DisplayName: "Quản Lý Cửa Hàng", LoginCode: "QL01", Pin: "1234"}, nil)
+	require.Equal(t, http.StatusCreated, bootRec.Code)
+	signInRec := doJSONRequest(e, http.MethodPost, "/api/v1/auth/sign-in",
+		auth.SignInRequest{LoginCode: "QL01", Pin: "1234"}, nil)
+	require.Equal(t, http.StatusOK, signInRec.Code)
+	token := parseResponse[auth.SignInResponse](t, signInRec).Data.Token
+
+	send := func(method, path, raw string) genericResponse[any] {
+		req := httptest.NewRequest(method, path, bytes.NewReader([]byte(raw)))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		res := parseResponse[any](t, rec)
+		require.NotNil(t, res.Error)
+		assert.Equal(t, "BAD_REQUEST", res.Error.Code)
+		return res
+	}
+
+	t.Run("bad JSON body", func(t *testing.T) {
+		res := send(http.MethodPost, "/api/v1/staff", "{")
+		assert.Equal(t, "invalid input data: invalid payload", res.Error.Message)
+	})
+	t.Run("bad path id", func(t *testing.T) {
+		res := send(http.MethodPatch, "/api/v1/staff/not-a-uuid", "{")
+		assert.Equal(t, "invalid input data: invalid staff id", res.Error.Message)
+	})
+	t.Run("missing request_id", func(t *testing.T) {
+		res := send(http.MethodPost, "/api/v1/staff", `{"display_name":"A","login_code":"B1","roles":["CASHIER"],"pin":"1234","manager_pin":"1234"}`)
+		assert.Equal(t, "invalid input data: field 'request_id' is required", res.Error.Message)
+	})
+}

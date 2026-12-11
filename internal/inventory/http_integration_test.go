@@ -104,3 +104,25 @@ func TestInventoryRoutesAreFeatureGated(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, denied.Code)
 	assert.NotContains(t, denied.Body.String(), "FEATURE_DISABLED")
 }
+
+// A stored result the pipeline cannot decode must surface as 500
+// INVALID_STORED_RESULT, never a generic INTERNAL_ERROR.
+func TestInventoryCorruptStoredResult(t *testing.T) {
+	e := newServer(t)
+	manager := signIn(t, e, auth.RoleManager)
+	setFeature(t, e, manager, true)
+	defer setFeature(t, e, manager, false)
+
+	body := map[string]any{
+		"request_id": uuid.New(), "name": uniqueName("Bột"), "kind": "RAW", "stock_unit": "g",
+	}
+	first := do(t, e, http.MethodPost, "/api/v1/inventory/ingredients", manager, body)
+	require.Equal(t, http.StatusCreated, first.Code, first.Body.String())
+
+	_, err := invTestDB.Exec(`UPDATE idempotency_keys SET response_body = '"{"' WHERE key = $1`, body["request_id"])
+	require.NoError(t, err)
+
+	replay := do(t, e, http.MethodPost, "/api/v1/inventory/ingredients", manager, body)
+	assert.Equal(t, http.StatusInternalServerError, replay.Code, replay.Body.String())
+	assert.Contains(t, replay.Body.String(), "INVALID_STORED_RESULT")
+}

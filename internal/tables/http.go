@@ -32,15 +32,7 @@ func sendError(c echo.Context, err error) error {
 //	@Failure		403	{object}	response.APIResponse
 //	@Router			/tables/overview [get]
 func (s *Slices) handleGetOverview(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	rows, err := s.Overview.Handle(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, rows)
+	return httpx.SendRead(c, MapHTTPError, s.Overview.Handle)
 }
 
 // handleCreateTable creates a Table.
@@ -59,22 +51,11 @@ func (s *Slices) handleGetOverview(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/tables [post]
 func (s *Slices) handleCreateTable(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[CreateTableCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	cmd, err := httpx.BindBody[CreateTableCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	status, res, err := s.CreateTable.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	return httpx.SendCommand(c, MapHTTPError, actor, s.CreateTable.Handle, cmd)
 }
 
 // handleRenameTable renames a Table.
@@ -95,28 +76,12 @@ func (s *Slices) handleCreateTable(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse
 //	@Router			/tables/{table_id}/name [patch]
 func (s *Slices) handleRenameTable(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RenameTableCommand](c, "table_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	tableID, err := httpx.UUIDParam(c, "table_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RenameTableCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.TableID = tableID
-
-	status, res, err := s.RenameTable.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	cmd.TableID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RenameTable.Handle, cmd)
 }
 
 // handleSetTableAvailability changes a Table's Availability.
@@ -136,29 +101,13 @@ func (s *Slices) handleRenameTable(c echo.Context) error {
 //	@Failure		404			{object}	response.APIResponse
 //	@Router			/tables/{table_id}/availability [patch]
 func (s *Slices) handleSetTableAvailability(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[SetTableAvailabilityCommand](c, "table_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	tableID, err := httpx.UUIDParam(c, "table_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[SetTableAvailabilityCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	if err := checkAvailable(cmd.Available); err != nil {
 		return sendError(c, err)
 	}
-	cmd.TableID = tableID
-
-	status, res, err := s.SetTableAvailability.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	cmd.TableID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetTableAvailability.Handle, cmd)
 }

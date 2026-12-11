@@ -45,3 +45,9 @@ type TableOverviewRow struct {
 	TableResponse
 	CurrentServiceSessions []TableOccupant `json:"current_service_sessions"`
 }
+
+// IdempotencyKey is the request id the command pipeline keys on; it makes each
+// JSON command DTO an httpx.CommandBody.
+func (b CreateTableCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b RenameTableCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b SetTableAvailabilityCommand) IdempotencyKey() uuid.UUID { return b.RequestID }

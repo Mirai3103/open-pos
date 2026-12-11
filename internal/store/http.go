@@ -3,7 +3,6 @@ package store
 import (
 	"net/http"
 
-	"github.com/Mirai3103/open-pos/internal/platform/command"
 	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/internal/response"
 	"github.com/labstack/echo/v4"
@@ -21,9 +20,6 @@ var httpErrors = response.ErrorMapper{
 	badRequest(ErrBankUnknown, "VIETQR_BANK_UNKNOWN"),
 	badRequest(ErrAccountNumberInvalid, "VIETQR_ACCOUNT_NUMBER_INVALID"),
 	badRequest(ErrAccountNameInvalid, "VIETQR_ACCOUNT_NAME_INVALID"),
-	{Target: command.ErrRequestConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "REQUEST_CONFLICT"}},
-	{Target: command.ErrForbidden, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "FORBIDDEN"}},
-	{Target: command.ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
 	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
 }
 
@@ -56,15 +52,7 @@ func (s *Slices) handlePublicProfile(c echo.Context) error {
 //	@Failure		401	{object}	response.APIResponse
 //	@Router			/store/profile [get]
 func (s *Slices) handleGetProfile(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Get.Handle(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, httpErrors.Map, s.Get.Handle)
 }
 
 // handleUpdateProfile replaces the Store Profile.
@@ -82,22 +70,11 @@ func (s *Slices) handleGetProfile(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/store/profile [put]
 func (s *Slices) handleUpdateProfile(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[UpdateProfileCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	cmd, err := httpx.BindBody[UpdateProfileCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	status, out, err := s.Update.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.Update.Handle, cmd)
 }
 
 // handleBanks returns the embedded VietQR bank list.

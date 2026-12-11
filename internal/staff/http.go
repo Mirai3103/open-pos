@@ -62,15 +62,7 @@ func bindAndValidate[T any](c echo.Context) (T, error) {
 //	@Failure		403	{object}	response.APIResponse
 //	@Router			/staff/me [get]
 func (s *Slices) handleMe(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Me.Handle(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, httpErrors.Map, s.Me.Handle)
 }
 
 // handleList returns every staff member.
@@ -86,15 +78,7 @@ func (s *Slices) handleMe(c echo.Context) error {
 //	@Failure		500	{object}	response.APIResponse
 //	@Router			/staff [get]
 func (s *Slices) handleList(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.List.Handle(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, httpErrors.Map, s.List.Handle)
 }
 
 // handleCreate creates a staff member.
@@ -122,11 +106,7 @@ func (s *Slices) handleCreate(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	status, out, err := s.Create.Handle(c.Request().Context(), actor, req)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.Create.Handle, req)
 }
 
 // handleUpdate changes a staff member's profile and roles.

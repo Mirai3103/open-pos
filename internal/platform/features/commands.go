@@ -107,3 +107,7 @@ func (h *ListFeaturesHandler) Handle(ctx context.Context, actor command.Actor) (
 			return out, nil
 		})
 }
+
+// IdempotencyKey is the request id the command pipeline keys on; it makes each
+// JSON command DTO an httpx.CommandBody.
+func (b SetFeatureCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
