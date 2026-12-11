@@ -50,6 +50,7 @@ type ResetStaffPinRequest struct {
 }
 
 // StaffDetailResponse is one staff member as the administration screens see it.
+//nolint:revive // stutter accepted: spec §6 names this type staff.StaffDetailResponse
 type StaffDetailResponse struct {
 	ID          uuid.UUID `json:"id"`
 	DisplayName string    `json:"display_name"`
