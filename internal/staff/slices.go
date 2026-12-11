@@ -15,6 +15,7 @@ type Slices struct {
 	Create       *CreateHandler
 	Update       *UpdateHandler
 	ReplaceRoles *ReplaceRolesHandler
+	SetEnabled   *SetEnabledHandler
 }
 
 // NewSlices wires the handlers onto one Runner.
@@ -27,5 +28,6 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		Create:       &CreateHandler{runner: runner},
 		Update:       &UpdateHandler{runner: runner},
 		ReplaceRoles: &ReplaceRolesHandler{runner: runner},
+		SetEnabled:   &SetEnabledHandler{runner: runner},
 	}
 }
