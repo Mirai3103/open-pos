@@ -1,6 +1,6 @@
 # Design Specification: Staff administration on the command pipeline (`internal/staff`, BA-6)
 
-**Status:** approved (2026-12-11)
+**Status:** approved (2026-12-11); implemented
 **Ticket:** [Backend alignment, BA-6](../../backlog/backend-alignment.md)
 **Packages:** `internal/staff` (new slice), `internal/auth` (loses the staff commands),
 `cmd/api`, `web/src/features/staff` (regenerated types only)

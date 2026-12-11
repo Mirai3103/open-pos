@@ -1,6 +1,6 @@
 # Backend alignment: close the gaps the web slices recorded
 
-**Status:** in-progress (BA-1 and BA-2 done; BA-3 deferred; BA-4–BA-6 ready-for-design)
+**Status:** in-progress (BA-1 and BA-2 done; BA-3 deferred; BA-6 implemented, UAT pending; BA-4 and BA-5 ready-for-design)
 **Blocked by:** none
 **Source:** Operator decision (2026-09-25), before web slice 9b: align the backend with the
 prototype in `design-system/pos-cafe/` before the next screens are built, instead of
@@ -52,6 +52,9 @@ BA-3 deferred (2026-12-11): the cafe has one preparation area and one KDS screen
 station would group every category under the same single station. The KDS category
 filter (web slice 6) already lets staff narrow the board. Reopen when the cafe splits
 preparation across separate areas, each with its own screen.
+BA-6 implemented (2026-12-11), UAT pending: staff administration moved to `internal/staff` on the
+shared command pipeline (ADR-070); each staff command writes one Audit Event. UAT: from the
+Nhân viên tab run each command once, enter a wrong PIN once, then read `audit_events`.
 
 ## Acceptance criteria
 
