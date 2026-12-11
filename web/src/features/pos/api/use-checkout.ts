@@ -22,7 +22,16 @@ import {
 } from "../lib/phase";
 import { latestPaymentChangeDue } from "../lib/payment";
 import type { PaymentMethod } from "../lib/payment-method";
-import { nextPayRequestId } from "../lib/pay-request-id";
+import {
+  EMPTY_CHECKOUT_IDS,
+  finishPayment as finishPaymentIds,
+  nextCustomer as nextCustomerIds,
+  openPayment as openPaymentIds,
+  payId,
+  sessionChanged,
+  submitDone,
+  submitId,
+} from "../lib/checkout-ids";
 import type {
   SalesPayCashCommand,
   SalesServiceSessionResponse,
@@ -222,19 +231,15 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
 
   // One request id per intent, retained across retries so a replay after a
   // network failure reproduces the original outcome instead of charging twice.
-  const commitRequestIdRef = React.useRef<string | null>(null);
-  const payRequestIdRef = React.useRef<string | null>(null);
-  // The method the current pay request id was minted for. Switching method
-  // after a failed attempt needs a new id, or the server would answer the
-  // other method's request (REQUEST_CONFLICT) or replay it.
-  const payMethodRef = React.useRef<PaymentMethod | null>(null);
-  const submitRequestIdRef = React.useRef<string | null>(null);
+  // The rules for when each id is minted, kept or dropped live in
+  // ../lib/checkout-ids; the ref only holds the current state.
+  const idsRef = React.useRef(EMPTY_CHECKOUT_IDS);
   const [submitStatus, setSubmitStatus] = React.useState<SubmitStatus>("idle");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   // Another session carries other work: forget this one's submit attempt.
   React.useEffect(() => {
-    submitRequestIdRef.current = null;
+    idsRef.current = sessionChanged(idsRef.current);
     // oxlint-disable-next-line react/set-state-in-effect
     setSubmitStatus("idle");
     setSubmitError(null);
@@ -242,13 +247,6 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
 
   const refetchSession = (sid: string) =>
     queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsIdQueryKey(sid) });
-
-  const payRequestIdFor = (method: PaymentMethod): string => {
-    const next = nextPayRequestId({ id: payRequestIdRef.current, method: payMethodRef.current }, method, newRequestId);
-    payRequestIdRef.current = next.id;
-    payMethodRef.current = next.method;
-    return next.id;
-  };
 
   /** Commit failures go back to the draft, as in confirmPayment. */
   const handlePaymentFailure = (err: unknown) => {
@@ -268,12 +266,13 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
    * failure.
    */
   const runSubmit = async (sid: string): Promise<boolean> => {
-    submitRequestIdRef.current = submitRequestIdRef.current ?? newRequestId();
+    const submit = submitId(idsRef.current, newRequestId);
+    idsRef.current = submit.ids;
     setSubmitStatus("submitting");
     setSubmitError(null);
 
     try {
-      await postSubmit(submitRequestIdRef.current, sid);
+      await postSubmit(submit.id, sid);
     } catch (err) {
       if (err instanceof ApiError && SUBMIT_ALREADY_DONE_CODES.has(err.code)) {
         await refetchSession(sid);
@@ -286,7 +285,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
       }
     }
 
-    submitRequestIdRef.current = null;
+    idsRef.current = submitDone(idsRef.current);
     setSubmitStatus("submitted");
     return true;
   };
@@ -304,7 +303,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     // collect against; refuse via every entry point, not just the button.
     if (phase === "AWAITING_PAYMENT" && hasMultipleOpenChecks(session)) return;
 
-    commitRequestIdRef.current = commitRequestIdRef.current ?? newRequestId();
+    idsRef.current = openPaymentIds(idsRef.current, newRequestId);
     setPaymentError(null);
     setChangeDueVnd(null);
     setPaidMethod(null);
@@ -334,7 +333,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
       let projection = session;
 
       if (phase === "DRAFTING") {
-        projection = await commitDraft(commitRequestIdRef.current ?? undefined, activeSessionId);
+        projection = await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
       }
 
       const check = selectOpenCheck(projection);
@@ -342,13 +341,15 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
         throw new ApiError(0, "CHECK_NOT_FOUND", "Không tìm thấy hóa đơn vừa chốt");
       }
 
+      const cashPay = payId(idsRef.current, "CASH", newRequestId);
+      idsRef.current = cashPay.ids;
       const paid = await payCash(
         check.id,
         {
           applied_amount_vnd: check.balance_vnd ?? 0,
           cash_tendered_vnd: tenderedVnd,
         },
-        payRequestIdFor("CASH"),
+        cashPay.id,
         activeSessionId,
       );
 
@@ -375,7 +376,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setPaymentError(null);
     setIsPaying(true);
     try {
-      await commitDraft(commitRequestIdRef.current ?? undefined, activeSessionId);
+      await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
     } catch (err) {
       handlePaymentFailure(err);
     } finally {
@@ -391,7 +392,9 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setIsPaying(true);
     try {
       const appliedVnd = check.balance_vnd ?? 0;
-      const paid = await payManualQr(check.id, appliedVnd, payRequestIdFor("MANUAL_QR"), activeSessionId);
+      const qrPay = payId(idsRef.current, "MANUAL_QR", newRequestId);
+      idsRef.current = qrPay.ids;
+      const paid = await payManualQr(check.id, appliedVnd, qrPay.id, activeSessionId);
       setPaidMethod("MANUAL_QR");
       setPaidAmountVnd(appliedVnd);
       setChangeDueVnd(0);
@@ -410,20 +413,15 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setIsPaymentOpen(false);
     setChangeDueVnd(null);
     setPaymentError(null);
-    commitRequestIdRef.current = null;
-    payRequestIdRef.current = null;
-    payMethodRef.current = null;
+    idsRef.current = finishPaymentIds(idsRef.current);
     setPaidMethod(null);
     setPaidAmountVnd(null);
   };
 
   const nextCustomer = () => {
-    commitRequestIdRef.current = null;
-    payRequestIdRef.current = null;
-    payMethodRef.current = null;
+    idsRef.current = nextCustomerIds();
     setPaidMethod(null);
     setPaidAmountVnd(null);
-    submitRequestIdRef.current = null;
     setSubmitStatus("idle");
     setSubmitError(null);
     clearSession();

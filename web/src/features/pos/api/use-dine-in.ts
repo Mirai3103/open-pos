@@ -17,7 +17,18 @@ import { canCollect, planSendToBar, type DineInStatus } from "../lib/dine-in";
 import { findCheckById } from "../lib/phase";
 import { latestPaymentChangeDue } from "../lib/payment";
 import type { PaymentMethod } from "../lib/payment-method";
-import { nextPayRequestId } from "../lib/pay-request-id";
+import {
+  EMPTY_DINE_IN_IDS,
+  commitDone,
+  commitId,
+  finishPayment as finishPaymentIds,
+  payForCheck,
+  payId,
+  sendFailed,
+  sessionChanged,
+  submitDone,
+  submitId,
+} from "../lib/dine-in-ids";
 
 export function classifySendFailure(err: unknown): "draft" | "done" | "retry" {
   if (err instanceof ApiError && COMMIT_FAILURE_CODES.has(err.code)) return "draft";
@@ -114,16 +125,9 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
 
   // One request id per intent, kept across retries so a replay after a lost
   // response reproduces the original outcome instead of duplicating it.
-  const commitRequestIdRef = React.useRef<string | null>(null);
-  const submitRequestIdRef = React.useRef<string | null>(null);
-  const payRequestIdRef = React.useRef<string | null>(null);
-  // Which Check payRequestIdRef was minted for; a different Check (a new one,
-  // or the same id settled and reopened) needs a fresh id so a stale one
-  // can never collide with an unrelated payment.
-  const payRequestCheckIdRef = React.useRef<string | null>(null);
-  // The method payRequestIdRef was minted for; a new method needs a new id so
-  // one method's request is never replayed as the other's.
-  const payMethodRef = React.useRef<PaymentMethod | null>(null);
+  // The rules for when each id is minted, kept or dropped live in
+  // ../lib/dine-in-ids; the ref only holds the current state.
+  const idsRef = React.useRef(EMPTY_DINE_IN_IDS);
   // Captured when the dialog opens, so confirmPayment can catch the Check
   // drifting underneath it instead of silently charging a new total.
   const paymentSnapshotRef = React.useRef<PaymentSnapshot | null>(null);
@@ -144,11 +148,7 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
   // the next Session, and a stale dialogTotalVnd would show the previous
   // party's total if the dialog reopened before this ran.
   React.useEffect(() => {
-    commitRequestIdRef.current = null;
-    submitRequestIdRef.current = null;
-    payRequestIdRef.current = null;
-    payRequestCheckIdRef.current = null;
-    payMethodRef.current = null;
+    idsRef.current = sessionChanged();
     paymentSnapshotRef.current = null;
     // oxlint-disable-next-line react/set-state-in-effect
     setSendError(null);
@@ -178,25 +178,28 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
     setSendError(null);
     try {
       if (plan.commit) {
-        commitRequestIdRef.current = commitRequestIdRef.current ?? newRequestId();
-        await commitDraft(commitRequestIdRef.current, activeSessionId);
-        commitRequestIdRef.current = null;
+        const commit = commitId(idsRef.current, newRequestId);
+        idsRef.current = commit.ids;
+        await commitDraft(commit.id, activeSessionId);
+        idsRef.current = commitDone(idsRef.current);
       }
-      submitRequestIdRef.current = submitRequestIdRef.current ?? newRequestId();
+      const submit = submitId(idsRef.current, newRequestId);
+      idsRef.current = submit.ids;
       try {
-        await submitOrder(submitRequestIdRef.current, activeSessionId);
+        await submitOrder(submit.id, activeSessionId);
       } catch (err) {
         if (classifySendFailure(err) !== "done") throw err;
         await refetchSession();
       }
-      submitRequestIdRef.current = null;
+      idsRef.current = submitDone(idsRef.current);
       playSuccessChirp();
     } catch (err) {
       playErrorBuzz();
       const message = messageForError(err);
-      if (classifySendFailure(err) === "draft") {
+      const failure = classifySendFailure(err);
+      idsRef.current = sendFailed(idsRef.current, failure);
+      if (failure === "draft") {
         // The draft is still editable; fixing it is a new intent.
-        commitRequestIdRef.current = null;
         onDraftError(message);
       } else {
         // A landed commit shows as unsubmitted work, so the same button
@@ -215,13 +218,7 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
     const checkId = check?.id ?? null;
     // A different Check than the one the current request id was minted for
     // needs its own id; reusing it could collide with an unrelated payment.
-    if (payRequestCheckIdRef.current !== checkId) {
-      payRequestIdRef.current = newRequestId();
-      payRequestCheckIdRef.current = checkId;
-      payMethodRef.current = null;
-    } else {
-      payRequestIdRef.current = payRequestIdRef.current ?? newRequestId();
-    }
+    idsRef.current = payForCheck(idsRef.current, checkId, newRequestId);
     const balanceVnd = check?.balance_vnd ?? 0;
     paymentSnapshotRef.current = checkId ? { checkId, balanceVnd } : null;
     setDialogTotalVnd(balanceVnd);
@@ -248,23 +245,11 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
     // sent a round into this one and changed the balance. Refresh what is
     // shown and make the cashier confirm the new total instead of silently
     // charging the one captured when the dialog opened.
-    if (payRequestCheckIdRef.current !== check.id) {
-      payRequestIdRef.current = newRequestId();
-      payRequestCheckIdRef.current = check.id ?? null;
-      payMethodRef.current = null;
-    }
+    idsRef.current = payForCheck(idsRef.current, check.id ?? null, newRequestId);
     paymentSnapshotRef.current = { checkId: check.id ?? "", balanceVnd: check.balance_vnd ?? 0 };
     setDialogTotalVnd(check.balance_vnd ?? 0);
     setPaymentError(STALE_PAYMENT_TOTAL_MESSAGE);
     return true;
-  };
-
-  /** The pay request id for this Check and method; a new method gets a new id. */
-  const payRequestIdFor = (method: PaymentMethod): string => {
-    const next = nextPayRequestId({ id: payRequestIdRef.current, method: payMethodRef.current }, method, newRequestId);
-    payRequestIdRef.current = next.id;
-    payMethodRef.current = next.method;
-    return next.id;
   };
 
   /** Pays the open Check in full. Never commits: rounds are sent separately. */
@@ -275,7 +260,10 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
     setPaymentError(null);
     setIsPaying(true);
     try {
-      const requestId = payRequestIdFor(method);
+      // A new method gets a new id; a retry of the same method keeps its.
+      const pay = payId(idsRef.current, method, newRequestId);
+      idsRef.current = pay.ids;
+      const requestId = pay.id;
       const balanceVnd = check.balance_vnd ?? 0;
       if (method === "CASH") {
         const paid = await payCash(
@@ -307,9 +295,7 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
     setIsPaymentOpen(false);
     setChangeDueVnd(null);
     setPaymentError(null);
-    payRequestIdRef.current = null;
-    payRequestCheckIdRef.current = null;
-    payMethodRef.current = null;
+    idsRef.current = finishPaymentIds(idsRef.current);
     paymentSnapshotRef.current = null;
     setPaidMethod(null);
   };
