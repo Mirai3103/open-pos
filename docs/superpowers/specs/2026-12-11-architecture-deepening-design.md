@@ -1,6 +1,6 @@
 # Architecture deepening: six refactors from the 2026-12-11 review
 
-**Status:** approved (2026-12-11)
+**Status:** delivered (2026-12-11)
 **Source:** architecture review of 2026-12-11 (hot spots: `internal/inventory`, `internal/sales`,
 `internal/catalog`, `internal/platform/command`, `web/src/features/{inventory,pos,shift,tables}`).
 The operator chose to do all six.
