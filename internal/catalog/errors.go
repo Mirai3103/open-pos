@@ -21,8 +21,8 @@ var (
 	ErrInvalidRetirement            = errors.New("invalid retirement configuration")
 	ErrInvalidInheritance           = errors.New("invalid inheritance")
 	ErrEntityRetired                = errors.New("entity retired")
-	ErrInvalidManagerPin            = errors.New("invalid manager pin")
 
+	ErrInvalidManagerPin   = command.ErrInvalidManagerPIN
 	ErrRequestConflict     = command.ErrRequestConflict
 	ErrForbidden           = command.ErrForbidden
 	ErrUnauthorized        = command.ErrUnauthorized
@@ -62,7 +62,8 @@ func MapDBError(err error) error {
 
 // httpErrors is the Catalog HTTP error mapping. Every rule answers with the
 // error's own text except a corrupted stored result, whose text would echo
-// internal replay state.
+// internal replay state, and a wrong Manager PIN, whose shared sentinel carries
+// an audit-oriented reason clients have never seen.
 var httpErrors = response.ErrorMapper{
 	{Target: ErrNotFound, Spec: response.ErrorSpec{Status: http.StatusNotFound, Code: "CATALOG_NOT_FOUND"}},
 	{Target: ErrCodeConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "CATALOG_CODE_CONFLICT"}},
@@ -74,7 +75,9 @@ var httpErrors = response.ErrorMapper{
 	{Target: ErrInvalidRetirement, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_RETIREMENT"}},
 	{Target: ErrInvalidInheritance, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "INVALID_INHERITANCE"}},
 	{Target: ErrEntityRetired, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "ENTITY_RETIRED"}},
-	{Target: ErrInvalidManagerPin, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "INVALID_MANAGER_PIN"}},
+	{Target: ErrInvalidManagerPin, Spec: response.ErrorSpec{
+		Status: http.StatusForbidden, Code: "INVALID_MANAGER_PIN", Message: "invalid manager pin: manager PIN verification failed",
+	}},
 	{Target: ErrForbidden, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "FORBIDDEN"}},
 	{Target: ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
 	{Target: ErrInvalidStoredResult, Spec: response.ErrorSpec{

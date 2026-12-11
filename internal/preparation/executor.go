@@ -4,12 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"slices"
 	"time"
 
-	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/platform/command"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -36,15 +33,14 @@ type Runner = command.Runner
 
 // policy is how the Preparation pipeline audits denials: the actor is always
 // attributed, a denial whose own audit insert fails is logged and still
-// returned as the denial, read denials are audited in a separate write
-// transaction, and a wrong Manager self-PIN is recorded as a security denial.
+// returned as the denial, and read denials are audited in a separate write
+// transaction.
 var policy = command.Policy{
 	DenialEventType:      EventAuthorizationDenied,
 	LogScope:             "preparation",
 	Attribution:          command.AttributeActorAlways,
 	OnDenialAuditFailure: command.ReturnDenial,
 	AuditReadDenials:     true,
-	SecurityDenials:      []error{ErrInvalidManagerPIN},
 }
 
 // NewRunner creates a Runner bound to the Preparation policy.
@@ -126,10 +122,10 @@ func ExecuteRead[T any](ctx context.Context, r *Runner, actor Actor,
 }
 
 // managerPINGate re-authenticates the initiator as a current Manager with
-// their own PIN, once per required capability. The pipeline runs it after
-// capability verification and before the fingerprint and the replay, so a
-// rotated PIN or a lost Manager role denies even an exact replay of an
-// earlier success.
+// their own PIN, once per required capability, through the shared
+// command.ManagerPINGate. The pipeline runs it after capability verification
+// and before the fingerprint and the replay, so a rotated PIN or a lost
+// Manager role denies even an exact replay of an earlier success.
 func managerPINGate(pin string) command.Gate {
 	return func(ctx context.Context, gc command.GateContext) error {
 		capabilities := gc.Required
@@ -140,61 +136,12 @@ func managerPINGate(pin string) command.Gate {
 			capabilities = []string{""}
 		}
 		for _, capability := range capabilities {
-			if err := verifyCurrentManagerPIN(ctx, gc.Queries, gc.Actor, pin, capability); err != nil {
+			if err := command.ManagerPINGate(pin, capability)(ctx, gc); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-}
-
-// verifyCurrentManagerPIN re-authenticates the actor as a current Manager
-// inside the mutation transaction: it locks the actor's own identity row by id
-// (so a concurrent disablement or PIN rotation cannot interleave between
-// verification and use), locks the identity's roles, re-checks the enabled
-// status, the MANAGER role, and the required capability against those locked
-// rows, and bcrypt-verifies the supplied PIN against the identity's current
-// hash.
-//
-// Every expected failure wraps ErrForbidden or ErrInvalidManagerPIN — both
-// security denials — so denial evidence is committed and the client receives
-// the collapsed NOT_AUTHORIZED response. The attempted PIN is never included
-// in any error, audit row, or log.
-func verifyCurrentManagerPIN(ctx context.Context, q *sqlc.Queries, actor Actor,
-	pin string, requiredCapability string,
-) error {
-	identity, err := q.GetStaffByIDForUpdate(ctx, actor.StaffID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: staff identity not found", ErrForbidden)
-		}
-		return fmt.Errorf("lock staff identity: %w", err)
-	}
-	roles, err := q.GetStaffRolesForUpdate(ctx, actor.StaffID)
-	if err != nil {
-		return fmt.Errorf("lock staff roles: %w", err)
-	}
-
-	// Spend the bcrypt comparison before any rejection decision so a denied
-	// attempt costs the same regardless of which condition failed — the same
-	// rule VerifyManagerApproval follows. The PIN is consumed here and
-	// discarded; it never reaches a wrapped error below.
-	pinOK := auth.VerifyPin(identity.PinHash, pin)
-
-	if !identity.Enabled {
-		return fmt.Errorf("%w: identity disabled", ErrForbidden)
-	}
-	if !slices.Contains(roles, auth.RoleManager) {
-		return fmt.Errorf("%w: manager role required", ErrForbidden)
-	}
-	if requiredCapability != "" &&
-		!slices.Contains(auth.DeriveCapabilities(roles), requiredCapability) {
-		return fmt.Errorf("%w: missing capability %q", ErrForbidden, requiredCapability)
-	}
-	if !pinOK {
-		return fmt.Errorf("%w: pin rejected", ErrInvalidManagerPIN)
-	}
-	return nil
 }
 
 // withUnitSavepoint runs fn inside a fixed, package-private savepoint so one

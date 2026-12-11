@@ -2,14 +2,9 @@ package staff
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
-	"slices"
 
-	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/platform/command"
-	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 )
 
 // managerPINGate re-authenticates the initiator as a current Manager with
@@ -23,49 +18,12 @@ import (
 // PostgreSQL resolves by failing one command with 40P01. Advisory transaction
 // locks are re-entrant, so the bodies' own acquisitions of the same lock still
 // work, and staff commands are rare enough that serializing them costs nothing.
+// The identity and role checks themselves are the shared command.ManagerPINGate.
 func managerPINGate(pin string) command.Gate {
 	return func(ctx context.Context, gc command.GateContext) error {
 		if err := gc.Queries.AdvisoryXactLock(ctx, EnabledManagerInvariantLockID); err != nil {
 			return fmt.Errorf("acquire staff administration lock: %w", err)
 		}
-		return verifyCurrentManagerPIN(ctx, gc.Queries, gc.Actor, pin, CapAdminister)
+		return command.ManagerPINGate(pin, CapAdminister)(ctx, gc)
 	}
-}
-
-// verifyCurrentManagerPIN locks the actor's identity and role rows, spends the
-// bcrypt comparison first so a denied attempt costs the same whichever
-// condition failed, then requires an enabled Manager holding the capability
-// and the right PIN. Failures wrap command.ErrForbidden or ErrInvalidManagerPIN;
-// the attempted PIN is never part of an error.
-func verifyCurrentManagerPIN(ctx context.Context, q *sqlc.Queries, actor command.Actor,
-	pin, requiredCapability string,
-) error {
-	identity, err := q.GetStaffByIDForUpdate(ctx, actor.StaffID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: staff identity not found", command.ErrForbidden)
-		}
-		return fmt.Errorf("lock staff identity: %w", err)
-	}
-	roles, err := q.GetStaffRolesForUpdate(ctx, actor.StaffID)
-	if err != nil {
-		return fmt.Errorf("lock staff roles: %w", err)
-	}
-
-	pinOK := auth.VerifyPin(identity.PinHash, pin)
-
-	if !identity.Enabled {
-		return fmt.Errorf("%w: identity disabled", command.ErrForbidden)
-	}
-	if !slices.Contains(roles, auth.RoleManager) {
-		return fmt.Errorf("%w: manager role required", command.ErrForbidden)
-	}
-	if requiredCapability != "" &&
-		!slices.Contains(auth.DeriveCapabilities(roles), requiredCapability) {
-		return fmt.Errorf("%w: missing capability %q", command.ErrForbidden, requiredCapability)
-	}
-	if !pinOK {
-		return fmt.Errorf("%w: pin rejected", ErrInvalidManagerPIN)
-	}
-	return nil
 }

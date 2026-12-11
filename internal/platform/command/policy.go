@@ -33,10 +33,10 @@ type Policy struct {
 	// ErrForbidden.
 	ApprovalDenied error
 
-	// SecurityDenials lists slice sentinels, beyond ErrUnauthorized and
-	// ErrForbidden, that count as security denials when a Gate returns them,
-	// so their evidence is recorded and committed. A wrong self-PIN is the
-	// typical member.
+	// SecurityDenials lists slice sentinels, beyond ErrUnauthorized,
+	// ErrForbidden and ErrInvalidManagerPIN (all built in), that count as
+	// security denials when a Gate returns them, so their evidence is recorded
+	// and committed.
 	SecurityDenials []error
 
 	// Idempotency stores claimed requests and their replayable results. Nil

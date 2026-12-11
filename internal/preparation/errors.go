@@ -33,7 +33,7 @@ var (
 	// response so the API never discloses which denial condition failed; a
 	// missing or malformed PIN shape is instead a response.ErrInvalid
 	// boundary error raised before the transaction.
-	ErrInvalidManagerPIN = errors.New("manager PIN verification failed")
+	ErrInvalidManagerPIN = command.ErrInvalidManagerPIN
 
 	// Cancellation & Change. Condition-based sentinels: each maps to one HTTP
 	// status in httpErrors, and HTTP mapping never inspects error strings.
