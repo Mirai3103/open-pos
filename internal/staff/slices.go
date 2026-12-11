@@ -13,6 +13,7 @@ type Slices struct {
 	List   *ListHandler
 	Me     *MeHandler
 	Create *CreateHandler
+	Update *UpdateHandler
 }
 
 // NewSlices wires the handlers onto one Runner.
@@ -23,5 +24,6 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		List:   &ListHandler{runner: runner},
 		Me:     &MeHandler{runner: runner},
 		Create: &CreateHandler{runner: runner},
+		Update: &UpdateHandler{runner: runner},
 	}
 }

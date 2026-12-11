@@ -70,3 +70,10 @@ func sortedRoles(roles []string) []string {
 	}
 	return out
 }
+
+func detail(id uuid.UUID, displayName, loginCode string, enabled bool, roles []string, createdAt time.Time) StaffDetailResponse {
+	return StaffDetailResponse{
+		ID: id, DisplayName: displayName, LoginCode: loginCode,
+		Enabled: enabled, Roles: roles, CreatedAt: createdAt,
+	}
+}

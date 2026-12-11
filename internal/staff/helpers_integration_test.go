@@ -77,3 +77,14 @@ func assertNoPinStored(t *testing.T, pin string) {
 	require.Zero(t, audits, "PIN %q reached audit_events.details", pin)
 	require.Zero(t, keys, "PIN %q reached idempotency_keys", pin)
 }
+
+// onlyEnabledManager disables every other enabled Manager in the shared test
+// database, so a test can exercise the last-enabled-Manager invariant. Tests
+// seed their own actors, so disabling leftovers from earlier tests is safe.
+func onlyEnabledManager(t *testing.T, managerID uuid.UUID) {
+	t.Helper()
+	_, err := staffTestDB.Exec(`UPDATE staff_identities SET enabled = false
+		WHERE id <> $1 AND id IN (
+			SELECT staff_identity_id FROM staff_operational_roles WHERE role = 'MANAGER')`, managerID)
+	require.NoError(t, err)
+}
