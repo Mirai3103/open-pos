@@ -26,13 +26,6 @@ type Slices struct {
 	DeclareWorkspace *DeclareWorkspaceHandler
 	RecordActivity   *RecordActivityHandler
 	ListIdentities   *ListIdentitiesHandler
-	StaffMe          *StaffMeHandler
-	StaffList        *StaffListHandler
-	StaffCreate      *StaffCreateHandler
-	StaffUpdate      *StaffUpdateHandler
-	StaffSetEnabled  *StaffSetEnabledHandler
-	StaffReplaceRole *StaffReplaceRolesHandler
-	StaffResetPin    *StaffResetPinHandler
 
 	stopCleanup []func()
 	closeOnce   sync.Once
@@ -58,13 +51,6 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		DeclareWorkspace: NewDeclareWorkspaceHandler(queries),
 		RecordActivity:   NewRecordActivityHandler(queries),
 		ListIdentities:   NewListIdentitiesHandler(queries),
-		StaffMe:          NewStaffMeHandler(queries),
-		StaffList:        NewStaffListHandler(queries),
-		StaffCreate:      NewStaffCreateHandler(db, queries),
-		StaffUpdate:      NewStaffUpdateHandler(db, queries),
-		StaffSetEnabled:  NewStaffSetEnabledHandler(db, queries),
-		StaffReplaceRole: NewStaffReplaceRolesHandler(db, queries),
-		StaffResetPin:    NewStaffResetPinHandler(db, queries),
 	}
 }
 
@@ -93,15 +79,6 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group) {
 	authGroup.POST("/workspace", s.DeclareWorkspace.HandleHTTP, s.Middleware.RequireAuth())
 	authGroup.POST("/activity", s.RecordActivity.HandleHTTP, s.Middleware.RequireAuth())
 
-	// Staff administration routes (Protected by MANAGER role)
-	staffGroup := v1.Group("/staff", s.Middleware.RequireAuth(RoleManager))
-	staffGroup.GET("/me", s.StaffMe.HandleHTTP)
-	staffGroup.GET("", s.StaffList.HandleHTTP)
-	staffGroup.POST("", s.StaffCreate.HandleHTTP)
-	staffGroup.PATCH("/:id", s.StaffUpdate.HandleHTTP)
-	staffGroup.PATCH("/:id/enabled", s.StaffSetEnabled.HandleHTTP)
-	staffGroup.PUT("/:id/roles", s.StaffReplaceRole.HandleHTTP)
-	staffGroup.POST("/:id/reset-pin", s.StaffResetPin.HandleHTTP)
 }
 
 func signInRequestRateLimitKey(c echo.Context) string {

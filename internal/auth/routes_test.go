@@ -23,13 +23,6 @@ func TestNewSlices(t *testing.T) {
 	assert.NotNil(t, slices.DeclareWorkspace)
 	assert.NotNil(t, slices.RecordActivity)
 	assert.NotNil(t, slices.ListIdentities)
-	assert.NotNil(t, slices.StaffMe)
-	assert.NotNil(t, slices.StaffList)
-	assert.NotNil(t, slices.StaffCreate)
-	assert.NotNil(t, slices.StaffUpdate)
-	assert.NotNil(t, slices.StaffSetEnabled)
-	assert.NotNil(t, slices.StaffReplaceRole)
-	assert.NotNil(t, slices.StaffResetPin)
 }
 
 func TestRegisterRoutes(t *testing.T) {
@@ -40,22 +33,15 @@ func TestRegisterRoutes(t *testing.T) {
 	slices.RegisterRoutes(v1)
 
 	expectedRoutes := map[string]string{
-		"POST /api/v1/auth/bootstrap":      "Bootstrap",
-		"GET /api/v1/auth/identities":      "ListIdentities",
-		"POST /api/v1/auth/sign-in":        "SignIn",
-		"GET /api/v1/auth/session":         "GetSession",
-		"POST /api/v1/auth/unlock":         "Unlock",
-		"POST /api/v1/auth/lock":           "Lock",
-		"POST /api/v1/auth/sign-out":       "SignOut",
-		"POST /api/v1/auth/workspace":      "DeclareWorkspace",
-		"POST /api/v1/auth/activity":       "RecordActivity",
-		"GET /api/v1/staff/me":             "StaffMe",
-		"GET /api/v1/staff":                "StaffList",
-		"POST /api/v1/staff":               "StaffCreate",
-		"PATCH /api/v1/staff/:id":          "StaffUpdate",
-		"PATCH /api/v1/staff/:id/enabled":  "StaffSetEnabled",
-		"PUT /api/v1/staff/:id/roles":      "StaffReplaceRole",
-		"POST /api/v1/staff/:id/reset-pin": "StaffResetPin",
+		"POST /api/v1/auth/bootstrap": "Bootstrap",
+		"GET /api/v1/auth/identities": "ListIdentities",
+		"POST /api/v1/auth/sign-in":   "SignIn",
+		"GET /api/v1/auth/session":    "GetSession",
+		"POST /api/v1/auth/unlock":    "Unlock",
+		"POST /api/v1/auth/lock":      "Lock",
+		"POST /api/v1/auth/sign-out":  "SignOut",
+		"POST /api/v1/auth/workspace": "DeclareWorkspace",
+		"POST /api/v1/auth/activity":  "RecordActivity",
 	}
 
 	routes := e.Routes()
