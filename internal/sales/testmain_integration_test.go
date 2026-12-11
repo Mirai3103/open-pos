@@ -7,14 +7,12 @@ import (
 	"database/sql"
 	"os"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
-	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/internal/sales"
 	"github.com/Mirai3103/open-pos/internal/testdb"
+	"github.com/Mirai3103/open-pos/internal/testdb/fixtures"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,12 +32,7 @@ func testLoginCode(prefix string) string {
 
 // salesTestDB is the single pool every Sales integration test shares, bound by
 // TestMain before any test runs.
-var (
-	salesTestDB *sql.DB
-
-	sharedActorHashOnce sync.Once
-	sharedActorHash     string
-)
+var salesTestDB *sql.DB
 
 // TestMain provisions this package's isolated clone of the migrated test
 // template and binds one shared pool for the whole package. The clone is
@@ -164,41 +157,7 @@ func seedSalesFixture(t *testing.T, db *sql.DB, q *sqlc.Queries) salesFixture {
 // access session, returning the Actor the executor expects.
 func seedActor(t *testing.T, q *sqlc.Queries, roles []string) sales.Actor {
 	t.Helper()
-	ctx := context.Background()
-
-	code := testLoginCode("A")
-	sharedActorHashOnce.Do(func() {
-		var err error
-		sharedActorHash, err = auth.HashPin("1234")
-		require.NoError(t, err)
-	})
-	hash := sharedActorHash
-
-	identity, err := q.CreateStaffIdentity(ctx, sqlc.CreateStaffIdentityParams{
-		DisplayName: "Actor " + code,
-		Btrim:       code,
-		PinHash:     hash,
-		Enabled:     true,
-	})
-	require.NoError(t, err)
-
-	for _, role := range roles {
-		require.NoError(t, q.AddStaffRole(ctx, sqlc.AddStaffRoleParams{
-			StaffIdentityID: identity.ID,
-			Role:            role,
-		}))
-	}
-
-	session, err := q.CreateStaffSession(ctx, sqlc.CreateStaffSessionParams{
-		TokenHash:           "tok_" + uuid.NewString()[:16],
-		StaffIdentityID:     identity.ID,
-		State:               auth.SessionStateActive,
-		LastHumanActivityAt: time.Now(),
-		ExpiresAt:           time.Now().Add(8 * time.Hour),
-	})
-	require.NoError(t, err)
-
-	return sales.Actor{StaffID: identity.ID, SessionID: session.ID}
+	return fixtures.Actor(t, q, roles...)
 }
 
 // assertAuditEvent asserts the exact number of audit_events rows of a type.
@@ -213,12 +172,7 @@ func assertAuditEvent(t *testing.T, db *sql.DB, eventType string, want int) {
 // seedOpenShift opens a Sales Shift and returns its id.
 func seedOpenShift(t *testing.T, q *sqlc.Queries, openedBy uuid.UUID) uuid.UUID {
 	t.Helper()
-	shift, err := q.OpenSalesShift(context.Background(), sqlc.OpenSalesShiftParams{
-		OpenedByStaffIdentityID: openedBy,
-		OpeningFloatVnd:         100000,
-	})
-	require.NoError(t, err)
-	return shift.ID
+	return fixtures.OpenShift(t, q, openedBy)
 }
 
 // seedTable creates a Table and returns its id.

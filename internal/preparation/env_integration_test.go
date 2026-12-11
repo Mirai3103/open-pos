@@ -16,6 +16,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/preparation"
 	"github.com/Mirai3103/open-pos/internal/sales"
 	"github.com/Mirai3103/open-pos/internal/testdb"
+	"github.com/Mirai3103/open-pos/internal/testdb/fixtures"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -55,13 +56,6 @@ func knownPIN(actor preparation.Actor) string {
 // prepTestDB is the single pool every Preparation integration test shares,
 // bound by TestMain before any test runs.
 var prepTestDB *sql.DB
-
-// sharedActorHashOnce hashes the fixture PIN once per process; bcrypt is
-// deliberately slow, and every seedActor call in the package can share one.
-var (
-	sharedActorHashOnce sync.Once
-	sharedActorHash     string
-)
 
 // TestMain provisions this package's isolated clone of the migrated test
 // template and binds one shared pool for the whole package. The clone is
@@ -120,53 +114,15 @@ func truncatePrepTables(t *testing.T, db *sql.DB) {
 // returned Actor.
 func seedActor(t *testing.T, q *sqlc.Queries, roles []string) preparation.Actor {
 	t.Helper()
-	ctx := context.Background()
-
-	code := testLoginCode("A")
-	sharedActorHashOnce.Do(func() {
-		var err error
-		sharedActorHash, err = auth.HashPin("1234")
-		require.NoError(t, err)
-	})
-	hash := sharedActorHash
-
-	identity, err := q.CreateStaffIdentity(ctx, sqlc.CreateStaffIdentityParams{
-		DisplayName: "Actor " + code,
-		Btrim:       code,
-		PinHash:     hash,
-		Enabled:     true,
-	})
-	require.NoError(t, err)
-	seedKnownPIN(identity.ID, "1234")
-
-	for _, role := range roles {
-		require.NoError(t, q.AddStaffRole(ctx, sqlc.AddStaffRoleParams{
-			StaffIdentityID: identity.ID,
-			Role:            role,
-		}))
-	}
-
-	session, err := q.CreateStaffSession(ctx, sqlc.CreateStaffSessionParams{
-		TokenHash:           "tok_" + uuid.NewString()[:16],
-		StaffIdentityID:     identity.ID,
-		State:               auth.SessionStateActive,
-		LastHumanActivityAt: time.Now(),
-		ExpiresAt:           time.Now().Add(8 * time.Hour),
-	})
-	require.NoError(t, err)
-
-	return preparation.Actor{StaffID: identity.ID, SessionID: session.ID}
+	actor := fixtures.Actor(t, q, roles...)
+	seedKnownPIN(actor.StaffID, fixtures.PIN)
+	return actor
 }
 
 // seedOpenShift opens a Sales Shift and returns its id.
 func seedOpenShift(t *testing.T, q *sqlc.Queries, openedBy uuid.UUID) uuid.UUID {
 	t.Helper()
-	shift, err := q.OpenSalesShift(context.Background(), sqlc.OpenSalesShiftParams{
-		OpenedByStaffIdentityID: openedBy,
-		OpeningFloatVnd:         100000,
-	})
-	require.NoError(t, err)
-	return shift.ID
+	return fixtures.OpenShift(t, q, openedBy)
 }
 
 // seedMenuCategory creates a Menu Category and returns its id.

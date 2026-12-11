@@ -4,14 +4,13 @@ package store_test
 
 import (
 	"context"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/platform/command"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/internal/store"
+	"github.com/Mirai3103/open-pos/internal/testdb/fixtures"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,22 +18,7 @@ import (
 
 func seedActor(t *testing.T, q *sqlc.Queries, roles ...string) command.Actor {
 	t.Helper()
-	ctx := context.Background()
-	code := "S" + strings.ReplaceAll(uuid.NewString(), "-", "")[:20]
-	row, err := q.CreateStaffIdentity(ctx, sqlc.CreateStaffIdentityParams{
-		DisplayName: "Store " + code, Btrim: code, PinHash: "", Enabled: true,
-	})
-	require.NoError(t, err)
-	for _, role := range roles {
-		require.NoError(t, q.AddStaffRole(ctx, sqlc.AddStaffRoleParams{StaffIdentityID: row.ID, Role: role}))
-	}
-	session, err := q.CreateStaffSession(ctx, sqlc.CreateStaffSessionParams{
-		TokenHash: "tok_" + uuid.NewString()[:16], StaffIdentityID: row.ID,
-		State: auth.SessionStateActive, LastAuthenticatedAt: time.Now(),
-		LastHumanActivityAt: time.Now(), ExpiresAt: time.Now().Add(8 * time.Hour),
-	})
-	require.NoError(t, err)
-	return command.Actor{StaffID: row.ID, SessionID: session.ID}
+	return fixtures.Actor(t, q, roles...)
 }
 
 func countProfileAudits(t *testing.T, actor command.Actor) int {
