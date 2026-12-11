@@ -1,0 +1,25 @@
+package staff
+
+import (
+	"database/sql"
+
+	"github.com/Mirai3103/open-pos/internal/platform/command"
+	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
+)
+
+// Slices aggregates the staff administration handlers.
+type Slices struct {
+	Runner *command.Runner
+	List   *ListHandler
+	Me     *MeHandler
+}
+
+// NewSlices wires the handlers onto one Runner.
+func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
+	runner := NewRunner(db, queries)
+	return &Slices{
+		Runner: runner,
+		List:   &ListHandler{runner: runner},
+		Me:     &MeHandler{runner: runner},
+	}
+}
