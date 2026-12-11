@@ -17,6 +17,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/platform/command"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -322,6 +323,133 @@ func TestMutationGate(t *testing.T) {
 		}
 		_, _, err = command.ExecuteMutation(ctx, runner, manager.Actor, spec, mustNotRun[probeResult](t))
 		require.ErrorIs(t, err, errProbeWrongPIN)
+	})
+}
+
+// auditDetails returns the raw details of every audit row recorded for one
+// operation, with the operation name itself removed so a random hex run in it
+// cannot be mistaken for leaked content.
+func auditDetails(t *testing.T, operation string) []string {
+	t.Helper()
+	rows, err := commandTestDB.Query(`
+		SELECT details::text FROM audit_events
+		WHERE details->>'operation' = $1 OR details->>'probe_operation' = $1`, operation)
+	require.NoError(t, err)
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var details string
+		require.NoError(t, rows.Scan(&details))
+		out = append(out, strings.ReplaceAll(details, operation, ""))
+	}
+	require.NoError(t, rows.Err())
+	return out
+}
+
+func TestManagerPINGate(t *testing.T) {
+	ctx := context.Background()
+	runner, q := newRunner(t, strictPolicy)
+
+	gatedSpec := func(op, pin string) command.MutationSpec {
+		return command.MutationSpec{
+			RequestID: uuid.New(), Operation: op, Fingerprint: op,
+			Gate: command.ManagerPINGate(pin, capAdminister),
+		}
+	}
+
+	t.Run("right PIN runs the body", func(t *testing.T) {
+		manager := newIdentity(t, q, auth.RoleManager)
+		op := newOperation()
+		status, res, err := command.ExecuteMutation(ctx, runner, manager.Actor,
+			gatedSpec(op, testManagerPIN), okBody("ran"))
+		require.NoError(t, err)
+		assert.Equal(t, 201, status)
+		assert.Equal(t, "ran", res.Value)
+		for _, row := range auditRows(t, op) {
+			assert.NotEqual(t, probeDenialEvent, row.EventType, "no denial row on success")
+		}
+	})
+
+	t.Run("wrong PIN is a recorded denial without the PIN", func(t *testing.T) {
+		manager := newIdentity(t, q, auth.RoleManager)
+		op := newOperation()
+		_, _, err := command.ExecuteMutation(ctx, runner, manager.Actor,
+			gatedSpec(op, "0000"), mustNotRun[probeResult](t))
+		require.ErrorIs(t, err, command.ErrInvalidManagerPIN)
+		assert.NotContains(t, err.Error(), "0000")
+		assert.NotContains(t, err.Error(), testManagerPIN)
+
+		rows := auditRows(t, op)
+		require.Len(t, rows, 1)
+		assert.Equal(t, probeDenialEvent, rows[0].EventType)
+		assert.Equal(t, "invalid manager pin: pin rejected", rows[0].Reason)
+		for _, details := range auditDetails(t, op) {
+			assert.NotContains(t, details, "0000")
+			assert.NotContains(t, details, testManagerPIN)
+		}
+	})
+
+	t.Run("non-manager with the capability is denied", func(t *testing.T) {
+		// The role mix is irrelevant to the pipeline here (Required is nil);
+		// the gate itself must insist on the Manager role.
+		barista := newIdentity(t, q, auth.RoleBarista)
+		op := newOperation()
+		spec := gatedSpec(op, testManagerPIN)
+		spec.Required = nil
+		_, _, err := command.ExecuteMutation(ctx, runner, barista.Actor, spec, mustNotRun[probeResult](t))
+		require.ErrorIs(t, err, command.ErrForbidden)
+		assert.NotErrorIs(t, err, command.ErrInvalidManagerPIN)
+
+		rows := auditRows(t, op)
+		require.Len(t, rows, 1)
+		assert.Contains(t, rows[0].Reason, "manager role required")
+	})
+
+	t.Run("disabled identity is denied", func(t *testing.T) {
+		manager := newIdentity(t, q, auth.RoleManager)
+		_, err := commandTestDB.Exec(`UPDATE staff_identities SET enabled = false WHERE id = $1`, manager.StaffID)
+		require.NoError(t, err)
+		op := newOperation()
+		_, _, err = command.ExecuteMutation(ctx, runner, manager.Actor,
+			gatedSpec(op, testManagerPIN), mustNotRun[probeResult](t))
+		require.ErrorIs(t, err, command.ErrForbidden)
+	})
+
+	t.Run("rotated PIN denies an exact replay", func(t *testing.T) {
+		manager := newIdentity(t, q, auth.RoleManager)
+		op := newOperation()
+		spec := gatedSpec(op, testManagerPIN)
+		_, _, err := command.ExecuteMutation(ctx, runner, manager.Actor, spec, okBody("first"))
+		require.NoError(t, err)
+
+		rotated, err := auth.HashPin("9999")
+		require.NoError(t, err)
+		_, err = commandTestDB.Exec(`UPDATE staff_identities SET pin_hash = $1 WHERE id = $2`, rotated, manager.StaffID)
+		require.NoError(t, err)
+
+		_, _, err = command.ExecuteMutation(ctx, runner, manager.Actor, spec, mustNotRun[probeResult](t))
+		require.ErrorIs(t, err, command.ErrInvalidManagerPIN)
+	})
+
+	t.Run("identity and role rows stay locked", func(t *testing.T) {
+		manager := newIdentity(t, q, auth.RoleManager)
+		op := newOperation()
+		lockUnavailable := func(query string) {
+			t.Helper()
+			var one uuid.UUID
+			err := commandTestDB.QueryRow(query, manager.StaffID).Scan(&one)
+			require.Error(t, err, "the mutation transaction must hold this lock")
+			var pgErr *pgconn.PgError
+			require.ErrorAs(t, err, &pgErr)
+			assert.Equal(t, "55P03", pgErr.Code)
+		}
+		_, _, err := command.ExecuteMutation(ctx, runner, manager.Actor, gatedSpec(op, testManagerPIN),
+			func(command.MutationContext) (int, probeResult, command.AuditRecord, error) {
+				lockUnavailable(`SELECT id FROM staff_identities WHERE id = $1 FOR UPDATE NOWAIT`)
+				lockUnavailable(`SELECT staff_identity_id FROM staff_operational_roles WHERE staff_identity_id = $1 FOR UPDATE NOWAIT`)
+				return 200, probeResult{Value: "locked"}, command.AuditRecord{}, nil
+			})
+		require.NoError(t, err)
 	})
 }
 

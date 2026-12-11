@@ -126,3 +126,7 @@ func TestDenialLogMessage(t *testing.T) {
 	assert.Equal(t, "authorization denied",
 		NewRunner(nil, nil, Policy{DenialEventType: "x"}).denialLogMessage())
 }
+
+func TestPolicyIsSecurityDenialIncludesManagerPIN(t *testing.T) {
+	assert.True(t, Policy{}.IsSecurityDenial(fmt.Errorf("%w: pin rejected", ErrInvalidManagerPIN)))
+}

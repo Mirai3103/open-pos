@@ -72,13 +72,14 @@ const (
 )
 
 // IsSecurityDenial reports whether err is a denial whose evidence the
-// pipeline records: ErrUnauthorized, ErrForbidden, or one of the policy's
-// SecurityDenials.
+// pipeline records: ErrUnauthorized, ErrForbidden, ErrInvalidManagerPIN, or
+// one of the policy's SecurityDenials.
 func (p Policy) IsSecurityDenial(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) {
+	if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) ||
+		errors.Is(err, ErrInvalidManagerPIN) {
 		return true
 	}
 	for _, target := range p.SecurityDenials {
