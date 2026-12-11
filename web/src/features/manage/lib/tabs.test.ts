@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { MANAGE_CAPABILITIES, firstPermittedTab, permittedTabs, visiblePlannedTabs } from "./tabs";
+import { MANAGE_CAPABILITIES, firstPermittedTab, permittedTabs } from "./tabs";
 
 const MANAGER = ["catalog.manage_availability", "catalog.administer_structure", "staff.administer", "sales.operate"];
 
@@ -22,18 +22,17 @@ describe("manage tabs", () => {
   });
 
   it("exposes every routable tab capability for the layout guard", () => {
-    expect(MANAGE_CAPABILITIES).toEqual(["catalog.manage_availability", "catalog.administer_structure", "staff.administer"]);
+    expect(MANAGE_CAPABILITIES).toEqual(["catalog.manage_availability", "catalog.administer_structure", "staff.administer", "store.administer"]);
   });
 });
 
-describe("planned tabs", () => {
-  it("shows a manager the tab still to come", () => {
-    expect(visiblePlannedTabs(MANAGER).map((t) => t.label)).toEqual(["Thông tin Quán & VietQR"]);
+describe("store tab", () => {
+  it("shows Thông tin Quán & VietQR to whoever administers the store", () => {
+    expect(permittedTabs([...MANAGER, "store.administer"]).map((t) => t.to)).toContain("/manage/store");
   });
 
-  it("shows a barista or cashier none of them", () => {
-    expect(visiblePlannedTabs(["catalog.manage_availability", "preparation.operate"])).toEqual([]);
-    expect(visiblePlannedTabs(["catalog.manage_availability", "sales.operate", "sales_shift.operate"])).toEqual([]);
+  it("shows a barista or cashier no store tab", () => {
+    expect(permittedTabs(["catalog.manage_availability", "sales.operate"]).map((t) => t.to)).not.toContain("/manage/store");
   });
 });
 

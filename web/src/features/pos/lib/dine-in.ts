@@ -122,3 +122,11 @@ export function sessionTableLabel(session: MaybeSession): string {
   const names = (session?.tables ?? []).map((table) => table.name ?? "").filter(Boolean);
   return names.length > 0 ? names.join(", ") : "Chưa có bàn";
 }
+
+/**
+ * The label for a payment's Transfer Reference panel: the Table names, or
+ * nothing when the party has none, so the panel falls back to the order number.
+ */
+export function paymentTableLabel(session: MaybeSession): string | undefined {
+  return (session?.tables ?? []).some((table) => table.name) ? sessionTableLabel(session) : undefined;
+}

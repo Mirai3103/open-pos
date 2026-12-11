@@ -399,9 +399,12 @@ LIMIT 1
 FOR UPDATE;
 
 -- name: InsertCheck :one
+-- transfer_reference comes from the column default. A colliding default
+-- returns no row; the caller retries (insertCheckWithReference).
 INSERT INTO checks (service_session_id, created_at)
 VALUES ($1, $2)
-RETURNING id, charge_vnd;
+ON CONFLICT (transfer_reference) DO NOTHING
+RETURNING id, charge_vnd, transfer_reference;
 
 -- name: RaiseCheckCharge :exec
 UPDATE checks SET charge_vnd = $2 WHERE id = $1;
@@ -469,7 +472,7 @@ VALUES ($1, $2)
 RETURNING id, state, check_target;
 
 -- name: ListSessionChecks :many
-SELECT id, state, charge_vnd, merged_into_check_id, created_at
+SELECT id, state, charge_vnd, merged_into_check_id, created_at, transfer_reference
 FROM checks
 WHERE service_session_id = $1
 ORDER BY created_at ASC, id ASC;

@@ -22,8 +22,9 @@ export interface UseKeypadHotkeysOptions {
   /**
    * Called when Enter is pressed.
    * Enabled on form tags by default so pressing Enter in an input triggers submit.
+   * Receives the keyboard event so callers can tell a held key (`event.repeat`).
    */
-  onSubmit?: () => void;
+  onSubmit?: (event: KeyboardEvent) => void;
 
   /**
    * Called when Escape is pressed (e.g. to close a modal or dialog).
@@ -119,8 +120,8 @@ export function useKeypadHotkeys({
   // 5. Enter: triggers onSubmit (always enabled on form tags)
   useHotkeys(
     "enter",
-    () => {
-      onSubmit?.();
+    (event) => {
+      onSubmit?.(event);
     },
     {
       enabled: enabled && !!onSubmit,

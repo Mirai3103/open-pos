@@ -97,6 +97,7 @@ type Check struct {
 	SettledByStaffIdentityID    uuid.NullUUID `json:"settled_by_staff_identity_id"`
 	SettledDuringSalesShiftID   uuid.NullUUID `json:"settled_during_sales_shift_id"`
 	SettledStaffAccessSessionID uuid.NullUUID `json:"settled_staff_access_session_id"`
+	TransferReference           string        `json:"transfer_reference"`
 }
 
 // Owned by internal/sales. Immutable after insert: no phase updates a row.
@@ -735,6 +736,19 @@ type StoreFeatureChange struct {
 	Enabled              bool      `json:"enabled"`
 	ActorStaffIdentityID uuid.UUID `json:"actor_staff_identity_id"`
 	ChangedAt            time.Time `json:"changed_at"`
+}
+
+type StoreProfile struct {
+	ID                       int16          `json:"id"`
+	StoreName                string         `json:"store_name"`
+	Address                  string         `json:"address"`
+	Hotline                  string         `json:"hotline"`
+	TransferPrefix           string         `json:"transfer_prefix"`
+	VietqrBankBin            sql.NullString `json:"vietqr_bank_bin"`
+	VietqrAccountNumber      sql.NullString `json:"vietqr_account_number"`
+	VietqrAccountName        sql.NullString `json:"vietqr_account_name"`
+	UpdatedAt                time.Time      `json:"updated_at"`
+	UpdatedByStaffIdentityID uuid.NullUUID  `json:"updated_by_staff_identity_id"`
 }
 
 type Table struct {

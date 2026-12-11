@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSessionStore } from "@/stores/use-session-store";
 import { useLock, useSignOut } from "@/features/auth/api/use-auth";
-import { BRAND_NAME } from "@/lib/brand";
+import { useStoreName } from "@/features/store/api/use-store-profile";
 import { useSound, playTapChirp } from "@/lib/sound";
 import { visibleNavItems } from "./nav-items";
 
@@ -17,6 +17,7 @@ const WORKSPACE_LABELS: Record<string, string> = {
 };
 
 export function PosHeader() {
+  const storeName = useStoreName();
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
   const displayName = useSessionStore((s) => s.displayName);
@@ -69,7 +70,7 @@ export function PosHeader() {
             <BrandLogo variant="mark" className="size-9" />
           </span>
           <div className="flex flex-col">
-            <span className="text-base font-bold leading-tight tracking-tight">{BRAND_NAME}</span>
+            <span className="text-base font-bold leading-tight tracking-tight">{storeName}</span>
             <span className="text-3xs font-medium text-muted-foreground">Quầy bán hàng</span>
           </div>
         </Link>
@@ -105,7 +106,7 @@ export function PosHeader() {
               <span aria-hidden="true" className="flex shrink-0">
                 <BrandLogo variant="mark" className="size-8" />
               </span>
-              <span>{BRAND_NAME}</span>
+              <span>{storeName}</span>
             </SheetTitle>
           </SheetHeader>
           <nav className="flex flex-col gap-1.5 p-3">

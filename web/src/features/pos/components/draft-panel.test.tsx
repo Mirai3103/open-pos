@@ -310,7 +310,7 @@ describe("DraftPanel checkout action", () => {
     expect(html).not.toContain("Mở ở Slice 4");
   });
 
-  it("keeps the VietQR tab disabled", () => {
+  it("lets the cashier pick VietQR as the payment method", () => {
     const html = renderToString(
       <DraftPanel
         session={mockSessionWithItems}
@@ -323,6 +323,7 @@ describe("DraftPanel checkout action", () => {
       />,
     );
     expect(html).toContain("VietQR");
-    expect(html).toContain("Sắp có");
+    expect(html).not.toContain("Sắp có");
+    expect(html).toContain('aria-pressed="true"');
   });
 });

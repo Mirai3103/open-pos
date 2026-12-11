@@ -799,3 +799,34 @@ func TestCheckoutRecoverySchema(t *testing.T) {
 		WHERE table_name = 'abandoned_checkouts'`).Scan(&table))
 	assert.Equal(t, 1, table)
 }
+
+// TestTransferReferenceSchema proves every Check gets a Transfer Reference
+// from the column default, even when inserted with raw SQL, and that two
+// Checks can never share one (BA-2 spec §4.2).
+func TestTransferReferenceSchema(t *testing.T) {
+	env := newSalesEnv(t)
+	ctx := context.Background()
+	session := env.StartTakeaway(t)
+
+	var first, second string
+	require.NoError(t, env.DB.QueryRowContext(ctx,
+		`INSERT INTO checks (service_session_id) VALUES ($1) RETURNING transfer_reference`,
+		session.ID).Scan(&first))
+	require.NoError(t, env.DB.QueryRowContext(ctx,
+		`INSERT INTO checks (service_session_id) VALUES ($1) RETURNING transfer_reference`,
+		session.ID).Scan(&second))
+	assert.Regexp(t, `^MAY[0-9A-HJKMNP-TV-Z]{6}$`, first)
+	assert.NotEqual(t, first, second)
+
+	_, err := env.DB.ExecContext(ctx,
+		`INSERT INTO checks (service_session_id, transfer_reference) VALUES ($1, $2)`,
+		session.ID, first)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "check_transfer_reference_unique")
+
+	_, err = env.DB.ExecContext(ctx,
+		`INSERT INTO checks (service_session_id, transfer_reference) VALUES ($1, 'MAYIIIIII')`,
+		session.ID)
+	require.Error(t, err, "I is not in the Crockford alphabet")
+	assert.Contains(t, err.Error(), "check_transfer_reference_valid")
+}

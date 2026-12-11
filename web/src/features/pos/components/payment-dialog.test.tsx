@@ -1,8 +1,22 @@
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, mock } from "bun:test";
 import { renderToString } from "react-dom/server";
+
+mock.module("@tanstack/react-router", () => ({
+  Link: ({ children, to, className }: { children?: React.ReactNode; to?: string; className?: string }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
 import { PaymentDialog } from "./payment-dialog";
 
 const base = {
+  initialMethod: "CASH" as const,
+  qr: { status: "needs-commit" } as const,
+  paidMethod: null,
+  onPrepareQr: () => {},
+  onConfirmQr: () => {},
   isOpen: true,
   serviceNumber: "007",
   totalVnd: 47_000,
@@ -91,5 +105,83 @@ describe("PaymentDialog", () => {
     expect(html).toContain("Tiền thối");
     expect(html).toContain("Đã thu tiền nhưng chưa gửi được bếp");
     expect(html).toContain("Không kết nối được máy chủ");
+  });
+});
+
+describe("PaymentDialog VietQR tab", () => {
+  const ready = {
+    status: "ready" as const,
+    payload:
+      "00020101021238540010A00000072701240006970422011009876543210208QRIBFTTA53037045405450005802VN62130809MAY7K3QX963043079",
+    bankShortName: "MBBank",
+    accountNumber: "0987654321",
+    accountName: "NGUYEN THU NGAN",
+    reference: "MAY7K3QX9",
+    amountVnd: 45_000,
+  };
+
+  it("shows both tabs", () => {
+    const html = renderToString(<PaymentDialog {...base} />);
+    expect(html).toContain("Tiền mặt");
+    expect(html).toContain("VietQR");
+  });
+
+  it("says when VietQR is not configured", () => {
+    const html = renderToString(<PaymentDialog {...base} initialMethod="MANUAL_QR" qr={{ status: "unconfigured", canConfigure: false }} />);
+    expect(html).toContain("Chưa cấu hình VietQR");
+    expect(html).not.toContain("Thông tin Quán &amp; VietQR");
+  });
+
+  it("links a Manager to the store tab when unconfigured", () => {
+    const html = renderToString(<PaymentDialog {...base} initialMethod="MANUAL_QR" qr={{ status: "unconfigured", canConfigure: true }} />);
+    expect(html).toContain("/manage/store");
+  });
+
+  it("asks to commit before drawing the QR", () => {
+    const html = renderToString(<PaymentDialog {...base} initialMethod="MANUAL_QR" qr={{ status: "needs-commit" }} />);
+    expect(html).toContain("Chốt đơn &amp; tạo mã QR");
+    // The dialog always carries icon SVGs; the QR is the one titled "VietQR".
+    expect(html).not.toContain("<title>VietQR</title>");
+  });
+
+  it("draws the QR with the reference and the beneficiary", () => {
+    const html = renderToString(<PaymentDialog {...base} isCommitted initialMethod="MANUAL_QR" qr={ready} />);
+    expect(html).toContain("<title>VietQR</title>");
+    expect(html).toContain("MAY7K3QX9");
+    expect(html).toContain("MBBank");
+    expect(html).toContain("NGUYEN THU NGAN");
+    expect(html).toContain("Đã nhận tiền (Enter)");
+  });
+
+  it("shows the table name beside the reference for a seated party", () => {
+    const html = renderToString(
+      <PaymentDialog {...base} modeLabel="Tại bàn" tableLabel="Bàn 5" isCommitted initialMethod="MANUAL_QR" qr={ready} />,
+    );
+    expect(html).toContain("Bàn 5");
+    expect(html).not.toContain("Đơn #007");
+  });
+
+  it("shows the order number beside the reference for takeaway", () => {
+    const html = renderToString(<PaymentDialog {...base} isCommitted initialMethod="MANUAL_QR" qr={ready} />);
+    expect(html).toContain("Đơn #007");
+  });
+
+  it("keeps the transfer confirm disabled while the freshly shown QR is guarded", () => {
+    const html = renderToString(<PaymentDialog {...base} isCommitted initialMethod="MANUAL_QR" qr={ready} />);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Đã nhận tiền \(Enter\)<\/button>/);
+  });
+
+  it("enables the transfer confirm once the guard window is over", () => {
+    const html = renderToString(
+      <PaymentDialog {...base} isCommitted initialMethod="MANUAL_QR" qr={ready} qrConfirmGuardMs={0} />,
+    );
+    expect(html).toContain("Đã nhận tiền (Enter)");
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Đã nhận tiền \(Enter\)<\/button>/);
+  });
+
+  it("shows a transfer result instead of change", () => {
+    const html = renderToString(<PaymentDialog {...base} isCommitted initialMethod="MANUAL_QR" qr={ready} changeDueVnd={0} paidMethod="MANUAL_QR" />);
+    expect(html).toContain("Đã nhận chuyển khoản");
+    expect(html).not.toContain("Tiền thối");
   });
 });

@@ -6,4 +6,5 @@ export * from './preparation/preparation';
 export * from './sales/sales';
 export * from './shifts/shifts';
 export * from './staff/staff';
+export * from './store/store';
 export * from './tables/tables';

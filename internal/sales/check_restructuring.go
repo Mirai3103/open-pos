@@ -336,10 +336,7 @@ func splitDestinationID(ctx context.Context, q *sqlc.Queries, source lockedCheck
 	if destination != nil {
 		return destination.ID, nil
 	}
-	created, err := q.InsertCheck(ctx, sqlc.InsertCheckParams{
-		ServiceSessionID: source.ServiceSessionID,
-		CreatedAt:        occurredAt,
-	})
+	created, err := insertCheckWithReference(ctx, q, source.ServiceSessionID, occurredAt)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create destination check: %w", err)
 	}

@@ -305,6 +305,7 @@ func loadCheckForSnapshot(ctx context.Context, q *sqlc.Queries, row sqlc.ListSes
 
 	check := CheckResponse{
 		ID:                   row.ID,
+		TransferReference:    row.TransferReference,
 		State:                row.State,
 		BaseChargeVND:        baseChargeVND,
 		ChargeVND:            financials.ChargeVND,

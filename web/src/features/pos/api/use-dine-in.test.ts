@@ -89,6 +89,7 @@ describe("PAYMENT_DIALOG_RESET_STATE", () => {
       paymentError: null,
       changeDueVnd: null,
       dialogTotalVnd: 0,
+      paidMethod: null,
     });
   });
 });

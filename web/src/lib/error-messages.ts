@@ -86,6 +86,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   IMAGE_TOO_LARGE: "Ảnh quá lớn. Dung lượng tối đa là 1 MB.",
   FEATURE_DISABLED: "Tính năng này đang tắt cho toàn cửa hàng.",
   FEATURE_NOT_FOUND: "Không tìm thấy tính năng cửa hàng.",
+  STORE_NAME_INVALID: "Tên quán phải từ 1 đến 80 ký tự.",
+  STORE_ADDRESS_INVALID: "Địa chỉ tối đa 200 ký tự.",
+  STORE_HOTLINE_INVALID: "Hotline chỉ gồm số, khoảng trắng, dấu chấm, + hoặc -, tối đa 20 ký tự.",
+  TRANSFER_PREFIX_INVALID: "Tiền tố gồm 2 đến 5 chữ cái A–Z, không dấu.",
+  VIETQR_BANK_UNKNOWN: "Ngân hàng không có trong danh sách VietQR.",
+  VIETQR_ACCOUNT_NUMBER_INVALID: "Số tài khoản gồm 6 đến 19 chữ số hoặc chữ cái.",
+  VIETQR_ACCOUNT_NAME_INVALID: "Tên chủ tài khoản gồm 2 đến 50 chữ cái và khoảng trắng.",
 };
 
 const NETWORK_MESSAGE = "Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.";

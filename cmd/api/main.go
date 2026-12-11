@@ -24,6 +24,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/preparation"
 	"github.com/Mirai3103/open-pos/internal/sales"
 	"github.com/Mirai3103/open-pos/internal/shift"
+	"github.com/Mirai3103/open-pos/internal/store"
 	"github.com/Mirai3103/open-pos/internal/tables"
 	"github.com/Mirai3103/open-pos/web"
 	"github.com/labstack/echo/v4"
@@ -194,6 +195,8 @@ func run(ctx context.Context) error {
 
 	featuresSlices := features.NewSlices(db, queries)
 	featuresSlices.RegisterRoutes(v1, authSlices.Middleware)
+	storeSlices := store.NewSlices(db, queries)
+	storeSlices.RegisterRoutes(v1, authSlices.Middleware)
 
 	// Inventory Extension (outside the Core POS; gated by its Store Feature).
 	inventorySlices := inventory.NewSlices(db, queries)

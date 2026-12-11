@@ -6,13 +6,14 @@ import { Input } from "@/components/ui/input";
 import { AuthHeader } from "./auth-header";
 import { PinPad } from "./pin-pad";
 import { useSignIn } from "../api/use-auth";
-import { BRAND_NAME } from "@/lib/brand";
+import { useStoreName } from "@/features/store/api/use-store-profile";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz, playSuccessChirp, playTapChirp } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useKeypadHotkeys } from "@/hooks/use-keypad-hotkeys";
 
 export function LoginView() {
+  const storeName = useStoreName();
   const [loginCode, setLoginCode] = React.useState("");
   const [pin, setPin] = React.useState("");
   const [isShaking, setIsShaking] = React.useState(false);
@@ -84,7 +85,7 @@ export function LoginView() {
             <span aria-hidden="true" className="flex shrink-0">
               <BrandLogo variant="full" className="mb-3 size-28" />
             </span>
-            <h1 className="sr-only" id="auth-title">{BRAND_NAME}</h1>
+            <h1 className="sr-only" id="auth-title">{storeName}</h1>
             <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm" id="auth-subtitle">
               Đăng nhập ca làm việc hoặc mở khóa phiên trạm
             </p>

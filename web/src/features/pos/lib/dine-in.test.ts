@@ -6,6 +6,7 @@ import {
   dineInPhase,
   isDineIn,
   needsNewRound,
+  paymentTableLabel,
   planSendToBar,
   resolveDineInF9,
   sessionTableLabel,
@@ -253,6 +254,12 @@ describe("labels", () => {
   it("names Tables in order, or says there are none", () => {
     expect(sessionTableLabel(session())).toBe("Bàn 1, Bàn 2");
     expect(sessionTableLabel(session({ tables: [] }))).toBe("Chưa có bàn");
+  });
+
+  it("labels a payment by its Tables only when there are any, else lets the order number show", () => {
+    expect(paymentTableLabel(session())).toBe("Bàn 1, Bàn 2");
+    expect(paymentTableLabel(session({ tables: [] }))).toBeUndefined();
+    expect(paymentTableLabel(null)).toBeUndefined();
   });
 
   it("recognises dine-in", () => {

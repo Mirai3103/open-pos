@@ -41,7 +41,13 @@ const RAW = new RegExp(
   "g",
 );
 
-const IGNORED = [/\.test\.tsx?$/, /^routeTree\.gen\.ts$/, /^api\/generated\//];
+const IGNORED = [
+  /\.test\.tsx?$/,
+  /^routeTree\.gen\.ts$/,
+  /^api\/generated\//,
+  // QR codes must stay black on white for scanners
+  /^components\/vietqr\/vietqr-code\.tsx$/,
+];
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

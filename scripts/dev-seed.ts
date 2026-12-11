@@ -95,19 +95,24 @@ async function resetDatabaseAndMedia(): Promise<void> {
                 EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
             END LOOP;
         END $$;`);
-    // Store Feature and Inventory unit rows are seeded by migrations
-    // (000018_create_store_features.sql, 000019_create_inventory_slice.sql),
+    // Store Feature, Inventory unit and Store Profile rows are seeded by
+    // migrations (000018_create_store_features.sql,
+    // 000019_create_inventory_slice.sql, 000021_create_store_profile.sql),
     // never by this script, so the truncate above wipes them (CASCADE even
-    // reaches store_features through staff_identities). Without them,
-    // ingredients cannot be created (inventory_ingredients_stock_unit_code_fkey)
-    // and every switch PUT answers FEATURE_NOT_FOUND. Restore the migration
-    // defaults here, and keep this list in step with those migrations.
+    // reaches store_features and store_profile through staff_identities).
+    // Without them, ingredients cannot be created
+    // (inventory_ingredients_stock_unit_code_fkey), every switch PUT answers
+    // FEATURE_NOT_FOUND, and generate_transfer_reference() raises
+    // "store_profile row is missing" so every Commit/Split fails. Restore the
+    // migration defaults here, and keep this list in step with those migrations.
     await sql.unsafe(`INSERT INTO store_features (key, enabled) VALUES ('inventory', false)
         ON CONFLICT (key) DO NOTHING;
         INSERT INTO inventory_units (code, dimension, base_code, factor_to_base) VALUES
             ('g', 'MASS', 'g', 1), ('ml', 'VOLUME', 'ml', 1), ('piece', 'COUNT', 'piece', 1),
             ('kg', 'MASS', 'g', 1000), ('l', 'VOLUME', 'ml', 1000)
-        ON CONFLICT (code) DO NOTHING;`);
+        ON CONFLICT (code) DO NOTHING;
+        INSERT INTO store_profile (id, store_name, transfer_prefix) VALUES (1, 'The MAY Coffee', 'MAY')
+        ON CONFLICT (id) DO NOTHING;`);
     console.log("Database truncated (all business tables).");
   } finally {
     await sql.end();

@@ -896,3 +896,35 @@ CREATE TABLE idempotency_keys (
 * Abandonment ends only a Session with no Order. Its commands inherit ADR-031's lock window.
 * Awaiting Submission is first in Session closure precedence and fourth, before active Sessions, in Shift closure precedence.
 * **Consequences:** Service Session closure reports `AWAITING_SUBMISSION_FOR_CLOSURE` first; Shift closure reports `SHIFT_AWAITING_SUBMISSION` fourth, before `SHIFT_ACTIVE_SERVICE_SESSION`. Abandon can also meet a draft command (Commit, draft edits) in a Session/draft AB-BA, because those lock draft and Session in one statement; the outcome is the same 40P01-and-clean-retry contract.
+
+## ADR-067: The Store Profile is one typed row, with a public read of the name only
+
+* **Decision Date:** 2026-12-08
+* **Status:** Accepted
+* **Context:** The sign-in and lock screens show the store name before anyone is authenticated, and the POS needs the VietQR Beneficiary to draw a payment QR. BA-2 stores both.
+* **Decision:**
+* `store_profile` is a single row (`id = 1`), seeded by migration `000021`, with one typed, constrained column per field. A generic key/value settings table was rejected: it loses types and database constraints.
+* `GET /store/public-profile` returns only `store_name` and needs no authentication. `GET /store/profile` needs authentication; `PUT /store/profile` needs `store.administer` (Manager).
+* A change writes `STORE_PROFILE_UPDATED` with `before` and `after`; an unchanged save writes nothing. There is no separate history table.
+* **Consequences:** No LAN device reads the bank account without signing in. Receipt fields (tagline, Wi-Fi) are added as columns when the receipt boundary is decided.
+
+## ADR-068: Every Check carries a Transfer Reference fixed at creation
+
+* **Decision Date:** 2026-12-08
+* **Status:** Accepted
+* **Context:** A Service Number repeats every Shift and a table name repeats all day, so neither can tell a later bank webhook which Check a transfer pays.
+* **Decision:**
+* `checks.transfer_reference` is the Store Profile's prefix followed by 6 Crockford base32 characters, unique across all Checks, matching `^[A-Z]{2,5}[0-9A-HJKMNP-TV-Z]{6}$`.
+* The column default `generate_transfer_reference()` draws it in the inserting transaction. `InsertCheck` uses `ON CONFLICT (transfer_reference) DO NOTHING`; Sales makes at most 5 attempts. The prefix is frozen into each Check's value.
+* It is not copied into a Manual QR Payment's `transaction_reference`, which holds the bank's own identifier; the Payment reaches it through its Check.
+* **Consequences:** Every Check has one, paid by QR or not. A future webhook can find `<PREFIX>[0-9A-HJKMNP-TV-Z]{6}` anywhere in a transfer's content. Recording a Payment from a webhook without staff attestation still contradicts ADR-019 and needs its own decision.
+
+## ADR-069: The VietQR payload is built on the client, offline, from an embedded bank list
+
+* **Decision Date:** 2026-12-08
+* **Status:** Accepted
+* **Context:** The prototype loaded QR images from `api.vietqr.io`. The product runs on a LAN (Phase 11) and must take transfers while the cafe's Internet is down.
+* **Decision:**
+* The bank list (BIN, code, short name, name) is a static file embedded in the Go binary and served by `GET /store/banks`.
+* The web builds the EMVCo/NAPAS VietQR string (tag 38 with `A000000727` and `QRIBFTTA`, amount, Transfer Reference in tag 62-08, CRC16/CCITT-FALSE) and draws it locally.
+* **Consequences:** No account number or amount leaves the LAN to draw a QR. Refreshing the bank list is a code change.

@@ -5,10 +5,10 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
 import { enabledFeatureKeys } from "@/features/store-features/lib/store-features";
 import { useSessionStore } from "@/stores/use-session-store";
-import { PLANNED_TAB_HINT, permittedTabs, visiblePlannedTabs } from "../lib/tabs";
+import { permittedTabs } from "../lib/tabs";
 
 export interface ManageLayoutProps {
-  /** Rendered after a tab's label, keyed by the tab's route or planned-tab key. */
+  /** Rendered after a tab's label, keyed by the tab's route. */
   counters?: Partial<Record<string, ReactNode>>;
 }
 
@@ -20,7 +20,6 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
   const navigate = useNavigate();
   const { map: features } = useStoreFeatures();
   const tabs = permittedTabs(capabilities, enabledFeatureKeys(features));
-  const planned = visiblePlannedTabs(capabilities);
   const canSell = capabilities.includes("sales.operate");
 
   useHotkeys(
@@ -59,24 +58,6 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
                   <span>{tab.label}</span>
                   {counters[tab.to]}
                 </Link>
-              );
-            })}
-            {planned.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={false}
-                  aria-disabled
-                  title={PLANNED_TAB_HINT}
-                  className={`${TAB_BASE} cursor-not-allowed border border-transparent font-semibold text-muted-foreground`}
-                >
-                  <Icon className="h-4 w-4 text-muted-foreground" />
-                  <span>{tab.label}</span>
-                  {counters[tab.key]}
-                </button>
               );
             })}
           </nav>

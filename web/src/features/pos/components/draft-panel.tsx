@@ -7,6 +7,7 @@ import type {
 import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { NoShiftNotice } from "./no-shift-notice";
+import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import { formatVND } from "@/lib/utils";
 
@@ -33,6 +34,8 @@ export function DraftPanel({
   disabled = false,
   className,
 }: DraftPanelProps) {
+  const paymentMethod = usePaymentMethodStore((s) => s.method);
+  const setPaymentMethod = usePaymentMethodStore((s) => s.setMethod);
   const asideLayout = className ?? "w-full md:w-[380px] lg:w-[420px] shrink-0 border-l border-border";
 
   if (!isShiftOpen) {
@@ -129,22 +132,22 @@ export function DraftPanel({
           </Link>
         </div>
 
-        {/* Payment method: cash only until VietQR store profile lands */}
+        {/* Payment method: the tab the payment dialog opens on */}
         <div className="grid grid-cols-2 gap-1.5 p-1 bg-muted rounded-xl border border-border">
-          <div className="min-h-[38px] h-9.5 px-3 rounded-lg font-bold text-xs bg-card text-foreground flex items-center justify-center gap-1.5 shadow-2xs">
-            <Banknote className="h-3.5 w-3.5 text-primary" />
-            <span>Tiền mặt</span>
-          </div>
-          <button
-            type="button"
-            disabled
-            title="Thanh toán VietQR sẽ hoạt động ở phiên bản sau"
-            className="min-h-[38px] h-9.5 px-3 rounded-lg font-medium text-xs text-muted-foreground opacity-55 cursor-not-allowed flex items-center justify-center gap-1.5"
-          >
-            <QrCode className="h-3.5 w-3.5" />
-            <span>VietQR</span>
-            <span className="text-3xs">Sắp có</span>
-          </button>
+          {(["CASH", "MANUAL_QR"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={paymentMethod === m}
+              onClick={() => setPaymentMethod(m)}
+              className={`min-h-[38px] h-9.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 ${
+                paymentMethod === m ? "font-bold bg-card text-foreground shadow-2xs" : "font-medium text-muted-foreground"
+              }`}
+            >
+              {m === "CASH" ? <Banknote className="h-3.5 w-3.5 text-primary" /> : <QrCode className="h-3.5 w-3.5" />}
+              <span>{m === "CASH" ? "Tiền mặt" : "VietQR"}</span>
+            </button>
+          ))}
         </div>
 
         {/* Checkout */}

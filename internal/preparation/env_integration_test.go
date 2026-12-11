@@ -105,6 +105,12 @@ func truncatePrepTables(t *testing.T, db *sql.DB) {
 		         staff_operational_roles, staff_identities
 		RESTART IDENTITY CASCADE`)
 	require.NoError(t, err)
+	// store_profile.updated_by_staff_identity_id references staff_identities, so
+	// the CASCADE above empties store_profile. generate_transfer_reference()
+	// (the checks.transfer_reference default) needs the row, so seed it again.
+	_, err = db.Exec(`INSERT INTO store_profile (id, store_name, transfer_prefix)
+		VALUES (1, 'The MAY Coffee', 'MAY') ON CONFLICT (id) DO NOTHING`)
+	require.NoError(t, err)
 }
 
 // seedActor creates an enabled identity with the given roles and an active

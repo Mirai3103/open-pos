@@ -70,6 +70,10 @@ Core POS on or off for every client at once, retaining who changed it and when;
 it is distinct from per-device preferences on the same Settings screen.
 _Avoid_: Device preference, build flag, per-staff setting
 
+**Store Profile**:
+The cafe's single identity record: its Store Name, address, hotline, Transfer Reference prefix, and optionally its VietQR Beneficiary. There is exactly one, changed only by a Manager.
+_Avoid_: Settings, store config
+
 **Manager Approval**:
 A Manager's fresh-PIN authorization of an exceptional business action at the time it is performed; a Manager may authorize their own action, but another role cannot borrow or reuse that authority.
 _Avoid_: Shared manager code, standing approval, two-person control
@@ -153,6 +157,14 @@ _Avoid_: Undo, deleted history, silent state reversal
 **Manual QR Payment**:
 A bank-transfer Payment for the exact amount staff confirm as received in the bank account, without cash-style change or automatic bank or payment-gateway confirmation.
 _Avoid_: Integrated QR payment
+
+**Transfer Reference**:
+A code unique across all Checks, fixed when the Check is created, that a customer's bank transfer carries in its content so the transfer can be matched to the Check. A Check paid by several transfers uses the same Transfer Reference for each. It is not a Payment's transaction reference, which is the bank's own identifier.
+_Avoid_: Memo, payment code, transfer note
+
+**VietQR Beneficiary**:
+The bank account that receives Manual QR Payments: the bank by its NAPAS BIN, the account number, and the holder's name as the bank shows it (uppercase, without diacritics). Either complete or absent; when absent, the POS cannot offer VietQR.
+_Avoid_: Bank setup, payee
 
 **Modifier Group**:
 A reusable set of menu choices assigned unchanged as a Menu Category default or directly to a Menu Item. Its minimum and maximum count distinct Modifier Options, each selectable at most once; it may propose an explicit valid default set, and an item may exclude an inherited group but cannot redefine it.

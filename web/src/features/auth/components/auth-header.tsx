@@ -1,7 +1,7 @@
 import * as React from "react";
 import { LayoutGrid, Volume2, VolumeX } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
-import { BRAND_NAME } from "@/lib/brand";
+import { useStoreName } from "@/features/store/api/use-store-profile";
 import { useSound } from "@/lib/sound";
 
 export interface AuthHeaderProps {
@@ -9,6 +9,7 @@ export interface AuthHeaderProps {
 }
 
 export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeaderProps) {
+  const storeName = useStoreName();
   const { enabled: soundEnabled, toggle: toggleSound } = useSound();
   const [time, setTime] = React.useState<string>("");
   const [date, setDate] = React.useState<string>("");
@@ -49,7 +50,7 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
           <span aria-hidden="true" className="flex shrink-0">
             <BrandLogo variant="mark" className="size-7" />
           </span>
-          <span className="text-xs font-semibold text-foreground">{BRAND_NAME}</span>
+          <span className="text-xs font-semibold text-foreground">{storeName}</span>
           <span className="text-2xs font-medium text-muted-foreground">· Chi nhánh Tây Hồ</span>
         </div>
       </div>

@@ -2,7 +2,7 @@ import { Calculator, PackageX, Store, Users, Utensils, Warehouse, Wheat, type Lu
 import { INVENTORY_FEATURE } from "@/features/store-features/lib/store-features";
 
 export interface ManageTab {
-  to: "/manage/availability" | "/manage/catalog" | "/manage/staff" | "/manage/ingredients" | "/manage/stock" | "/manage/recipes";
+  to: "/manage/availability" | "/manage/catalog" | "/manage/staff" | "/manage/store" | "/manage/ingredients" | "/manage/stock" | "/manage/recipes";
   label: string;
   icon: LucideIcon;
   capability: string;
@@ -29,6 +29,12 @@ export const MANAGE_TABS: readonly ManageTab[] = [
     label: "Nhân viên",
     icon: Users,
     capability: "staff.administer",
+  },
+  {
+    to: "/manage/store",
+    label: "Thông tin Quán & VietQR",
+    icon: Store,
+    capability: "store.administer",
   },
   {
     to: "/manage/ingredients",
@@ -67,27 +73,3 @@ export function permittedTabs(held: readonly string[], enabledFeatures: readonly
 export function firstPermittedTab(held: readonly string[]): ManageTab | null {
   return permittedTabs(held)[0] ?? null;
 }
-
-/**
- * Tabs the design shows that later work builds (the store profile, which has
- * no endpoint yet, BA-2). They render disabled so the bar matches the
- * design; they never route and never grant access. Each is shown only to a
- * session that will be able to open it.
- */
-export interface PlannedManageTab {
-  key: "store";
-  label: string;
-  icon: LucideIcon;
-  capability: string;
-}
-
-export const PLANNED_MANAGE_TABS: readonly PlannedManageTab[] = [
-  { key: "store", label: "Thông tin Quán & VietQR", icon: Store, capability: "staff.administer" },
-];
-
-export function visiblePlannedTabs(held: readonly string[]): PlannedManageTab[] {
-  return PLANNED_MANAGE_TABS.filter((t) => held.includes(t.capability));
-}
-
-/** Shown on a planned tab's tooltip. */
-export const PLANNED_TAB_HINT = "Sắp ra mắt trong bản cập nhật tới";

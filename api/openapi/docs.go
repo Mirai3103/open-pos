@@ -10051,6 +10051,194 @@ const docTemplate = `{
                 }
             }
         },
+        "/store/banks": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every bank a VietQR Beneficiary may use, sorted by short name",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "store"
+                ],
+                "summary": "List VietQR banks",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/store.Bank"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/store/profile": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Store name, address, hotline, Transfer Reference prefix and VietQR Beneficiary (null when unconfigured)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "store"
+                ],
+                "summary": "Read the Store Profile",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/store.ProfileResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces the whole profile. vietqr null removes the beneficiary. An unchanged profile writes no audit event.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "store"
+                ],
+                "summary": "Update the Store Profile",
+                "parameters": [
+                    {
+                        "description": "New profile",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/store.UpdateProfileCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/store.ProfileResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/store/public-profile": {
+            "get": {
+                "description": "The store name, for screens shown before sign-in. No authentication.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "store"
+                ],
+                "summary": "Read the public Store Profile",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/store.PublicProfileResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/tables": {
             "post": {
                 "security": [
@@ -13641,6 +13829,10 @@ const docTemplate = `{
                 },
                 "total_voided_vnd": {
                     "type": "integer"
+                },
+                "transfer_reference": {
+                    "description": "TransferReference is the code a bank transfer paying this Check carries\nin its content. Fixed at creation; never reused (BA-2, ADR-068).",
+                    "type": "string"
                 }
             }
         },
@@ -15255,6 +15447,118 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.Bank": {
+            "type": "object",
+            "properties": {
+                "bin": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "short_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.ProfileResponse": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "hotline": {
+                    "type": "string"
+                },
+                "store_name": {
+                    "type": "string"
+                },
+                "transfer_prefix": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "vietqr": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/store.VietQRBeneficiary"
+                        }
+                    ],
+                    "x-nullable": true
+                }
+            }
+        },
+        "store.PublicProfileResponse": {
+            "type": "object",
+            "properties": {
+                "store_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.UpdateProfileCommand": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "hotline": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "store_name": {
+                    "type": "string"
+                },
+                "transfer_prefix": {
+                    "type": "string"
+                },
+                "vietqr": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/store.VietQRInput"
+                        }
+                    ],
+                    "x-nullable": true
+                }
+            }
+        },
+        "store.VietQRBeneficiary": {
+            "type": "object",
+            "properties": {
+                "account_name": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "type": "string"
+                },
+                "bank_bin": {
+                    "type": "string"
+                },
+                "bank_short_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.VietQRInput": {
+            "type": "object",
+            "properties": {
+                "account_name": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "type": "string"
+                },
+                "bank_bin": {
                     "type": "string"
                 }
             }

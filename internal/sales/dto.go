@@ -397,7 +397,10 @@ type RefundResponse struct {
 // BalanceVND is the customer amount still due and PendingRefundVND is money
 // owed back. MergedIntoCheckID is present only on a MERGED Check.
 type CheckResponse struct {
-	ID                   uuid.UUID  `json:"id"`
+	ID uuid.UUID `json:"id"`
+	// TransferReference is the code a bank transfer paying this Check carries
+	// in its content. Fixed at creation; never reused (BA-2, ADR-068).
+	TransferReference    string     `json:"transfer_reference"`
 	State                string     `json:"state"`
 	BaseChargeVND        int64      `json:"base_charge_vnd"`
 	ChargeVND            int64      `json:"charge_vnd"`

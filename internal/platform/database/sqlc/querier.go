@@ -247,6 +247,9 @@ type Querier interface {
 	GetStaffRolesForUpdate(ctx context.Context, staffIdentityID uuid.UUID) ([]string, error)
 	GetStaffSummary(ctx context.Context, id uuid.UUID) (GetStaffSummaryRow, error)
 	GetStoreFeatureEnabled(ctx context.Context, key string) (bool, error)
+	GetStoreName(ctx context.Context) (string, error)
+	// Store Profile (BA-2). One row, id = 1, seeded by migration 000021.
+	GetStoreProfile(ctx context.Context) (StoreProfile, error)
 	GetTableForUpdate(ctx context.Context, id uuid.UUID) (Table, error)
 	InsertAbandonedCheckout(ctx context.Context, arg InsertAbandonedCheckoutParams) (uuid.UUID, error)
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (AuditEvent, error)
@@ -271,6 +274,8 @@ type Querier interface {
 	// (Committed Item, Check), so the caller lists only the items that do not have
 	// one yet.
 	InsertChargeAllocations(ctx context.Context, arg InsertChargeAllocationsParams) error
+	// transfer_reference comes from the column default. A colliding default
+	// returns no row; the caller retries (insertCheckWithReference).
 	InsertCheck(ctx context.Context, arg InsertCheckParams) (InsertCheckRow, error)
 	InsertCommittedItem(ctx context.Context, arg InsertCommittedItemParams) (uuid.UUID, error)
 	InsertCommittedItemModifierOption(ctx context.Context, arg InsertCommittedItemModifierOptionParams) error
@@ -817,6 +822,7 @@ type Querier interface {
 	// so it inherits ADR-031's AB-BA window (ADR-066).
 	LockSessionChecksForRecovery(ctx context.Context, serviceSessionID uuid.UUID) ([]LockSessionChecksForRecoveryRow, error)
 	LockStoreFeature(ctx context.Context, key string) (LockStoreFeatureRow, error)
+	LockStoreProfile(ctx context.Context) (StoreProfile, error)
 	// The committed-but-unsubmitted Order Draft of the Session the caller has
 	// already locked with LockServiceSessionForSubmission. Only the draft is
 	// locked here: the Session lock is its own query so a missing or closed
@@ -966,6 +972,7 @@ type Querier interface {
 	UpdateSessionWorkspace(ctx context.Context, arg UpdateSessionWorkspaceParams) error
 	UpdateStaffPin(ctx context.Context, arg UpdateStaffPinParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) (UpdateStaffProfileRow, error)
+	UpdateStoreProfile(ctx context.Context, arg UpdateStoreProfileParams) (StoreProfile, error)
 }
 
 var _ Querier = (*Queries)(nil)

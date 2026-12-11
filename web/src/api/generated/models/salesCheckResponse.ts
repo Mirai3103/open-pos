@@ -27,4 +27,9 @@ export interface SalesCheckResponse {
   total_applied_vnd?: number;
   total_refunded_vnd?: number;
   total_voided_vnd?: number;
+  /**
+     * TransferReference is the code a bank transfer paying this Check carries
+     * in its content. Fixed at creation; never reused (BA-2, ADR-068).
+     */
+  transfer_reference?: string;
 }

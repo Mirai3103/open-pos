@@ -601,7 +601,8 @@ func (q *Queries) InsertChargeAllocations(ctx context.Context, arg InsertChargeA
 const insertCheck = `-- name: InsertCheck :one
 INSERT INTO checks (service_session_id, created_at)
 VALUES ($1, $2)
-RETURNING id, charge_vnd
+ON CONFLICT (transfer_reference) DO NOTHING
+RETURNING id, charge_vnd, transfer_reference
 `
 
 type InsertCheckParams struct {
@@ -610,14 +611,17 @@ type InsertCheckParams struct {
 }
 
 type InsertCheckRow struct {
-	ID        uuid.UUID `json:"id"`
-	ChargeVnd int64     `json:"charge_vnd"`
+	ID                uuid.UUID `json:"id"`
+	ChargeVnd         int64     `json:"charge_vnd"`
+	TransferReference string    `json:"transfer_reference"`
 }
 
+// transfer_reference comes from the column default. A colliding default
+// returns no row; the caller retries (insertCheckWithReference).
 func (q *Queries) InsertCheck(ctx context.Context, arg InsertCheckParams) (InsertCheckRow, error) {
 	row := q.db.QueryRowContext(ctx, insertCheck, arg.ServiceSessionID, arg.CreatedAt)
 	var i InsertCheckRow
-	err := row.Scan(&i.ID, &i.ChargeVnd)
+	err := row.Scan(&i.ID, &i.ChargeVnd, &i.TransferReference)
 	return i, err
 }
 
@@ -2836,7 +2840,7 @@ func (q *Queries) ListServiceSessionTables(ctx context.Context, serviceSessionID
 }
 
 const listSessionChecks = `-- name: ListSessionChecks :many
-SELECT id, state, charge_vnd, merged_into_check_id, created_at
+SELECT id, state, charge_vnd, merged_into_check_id, created_at, transfer_reference
 FROM checks
 WHERE service_session_id = $1
 ORDER BY created_at ASC, id ASC
@@ -2848,6 +2852,7 @@ type ListSessionChecksRow struct {
 	ChargeVnd         int64         `json:"charge_vnd"`
 	MergedIntoCheckID uuid.NullUUID `json:"merged_into_check_id"`
 	CreatedAt         time.Time     `json:"created_at"`
+	TransferReference string        `json:"transfer_reference"`
 }
 
 func (q *Queries) ListSessionChecks(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionChecksRow, error) {
@@ -2865,6 +2870,7 @@ func (q *Queries) ListSessionChecks(ctx context.Context, serviceSessionID uuid.U
 			&i.ChargeVnd,
 			&i.MergedIntoCheckID,
 			&i.CreatedAt,
+			&i.TransferReference,
 		); err != nil {
 			return nil, err
 		}

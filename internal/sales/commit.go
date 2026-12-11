@@ -627,10 +627,7 @@ func resolveTargetCheck(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUI
 		return uuid.Nil, 0, fmt.Errorf("%w: %s", ErrInvalidCheckTarget, target)
 	}
 
-	created, err := q.InsertCheck(ctx, sqlc.InsertCheckParams{
-		ServiceSessionID: sessionID,
-		CreatedAt:        at,
-	})
+	created, err := insertCheckWithReference(ctx, q, sessionID, at)
 	if err != nil {
 		return uuid.Nil, 0, fmt.Errorf("insert check: %w", err)
 	}

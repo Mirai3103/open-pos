@@ -57,6 +57,7 @@ var RoleCapabilities = map[string][]string{
 		"audit.inspect",
 		"tables.administer",
 		"features.administer",
+		"store.administer",
 		"inventory.administer",
 		"inventory.view_costs",
 		"inventory.record_batches",
