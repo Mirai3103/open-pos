@@ -255,6 +255,18 @@ type InventoryStockAdjustment struct {
 	RecordedAt           time.Time       `json:"recorded_at"`
 }
 
+type InventoryStockMovement struct {
+	IngredientID uuid.UUID `json:"ingredient_id"`
+	At           time.Time `json:"at"`
+	Kind         string    `json:"kind"`
+	RefID        uuid.UUID `json:"ref_id"`
+	Quantity     float64   `json:"quantity"`
+	Voided       bool      `json:"voided"`
+	Manual       bool      `json:"manual"`
+	Detail       string    `json:"detail"`
+	ActorID      uuid.UUID `json:"actor_id"`
+}
+
 type InventoryStockReceipt struct {
 	ID                      uuid.UUID      `json:"id"`
 	Note                    sql.NullString `json:"note"`

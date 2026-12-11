@@ -377,8 +377,9 @@ type Querier interface {
 	InventoryInsertReceiptLine(ctx context.Context, arg InventoryInsertReceiptLineParams) (InventoryStockReceiptLine, error)
 	InventoryInsertRecipe(ctx context.Context, arg InventoryInsertRecipeParams) (uuid.UUID, error)
 	InventoryInsertRecipeLine(ctx context.Context, arg InventoryInsertRecipeLineParams) error
-	// Latest ledger movement per Ingredient, over the same sources as
-	// InventoryStockAsOf plus SET adjustments. Ingredients with none are omitted.
+	// Latest ledger movement per Ingredient, over every non-voided movement of the
+	// inventory_stock_movements view (SET adjustments included). Ingredients with
+	// none are omitted.
 	InventoryLastMovementAt(ctx context.Context, ingredientIds []uuid.UUID) ([]InventoryLastMovementAtRow, error)
 	// Every recipe line with what it needs to be normalized to Stock Units in Go:
 	// a system unit's factor or an Ingredient Unit's stock quantity.
@@ -394,6 +395,7 @@ type Querier interface {
 	// when b < at; a sale at exactly the first-entry baseline is after it
 	// (at >= first.at), so that cut is passed when at >= first_boundary.
 	// Callers pass the first-entry cut ordered before a SET cut at the same instant.
+	// A SALE row's quantity is negative in the view; here consumption is positive.
 	InventoryListDailyConsumption(ctx context.Context, arg InventoryListDailyConsumptionParams) ([]InventoryListDailyConsumptionRow, error)
 	// Read-only join into Core tables (spec §7.2 read-model exception).
 	InventoryListGrossProfitUnits(ctx context.Context, arg InventoryListGrossProfitUnitsParams) ([]InventoryListGrossProfitUnitsRow, error)
@@ -437,6 +439,8 @@ type Querier interface {
 	// else the earliest manual entry before it) plus the signed moves after it.
 	// base_at is NULL when the Ingredient has no stock history before `until`.
 	// Sales (manual = false) never start a baseline; they only count once one exists.
+	// Reads the inventory_stock_movements view: voided movements never count, and
+	// a SET is a baseline (target quantity), not a move.
 	// The baseline instant. Its own CTE so sqlc types base_at as nullable.
 	InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOfParams) ([]InventoryStockAsOfRow, error)
 	InventoryUpdateIngredientUnit(ctx context.Context, arg InventoryUpdateIngredientUnitParams) (InventoryIngredientUnit, error)
