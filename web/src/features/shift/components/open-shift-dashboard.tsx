@@ -9,7 +9,8 @@ import {
   calculateDenominationTotal,
 } from "@/features/shift/lib/denomination";
 import { useStartReconciliation } from "@/features/shift/api/use-shift";
-import { newRequestId } from "@/lib/command";
+import { startReconciliationCommand } from "@/features/shift/lib/commands";
+import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 import type { ShiftCurrentShiftResponse } from "@/api/generated/models";
@@ -35,6 +36,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
 
   const [counts, setCounts] = useState<DenominationCounts>({});
   const [reconcileError, setReconcileError] = useState<string | null>(null);
+  const requestId = useRetryableRequestId();
 
   const countedCash = calculateDenominationTotal(counts);
 
@@ -47,10 +49,9 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
     }
 
     try {
-      await startReconciliation({
-        request_id: newRequestId(),
-        counted_cash_vnd: countedCash,
-      });
+      const command = startReconciliationCommand(counts);
+      await startReconciliation({ request_id: requestId.idFor(command), ...command });
+      requestId.reset();
       playSuccess();
       setShowReconcileDialog(false);
     } catch (err: unknown) {

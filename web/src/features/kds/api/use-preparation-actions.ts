@@ -9,8 +9,7 @@ import {
   getGetPreparationQueueQueryKey,
 } from "@/api/generated/endpoints/preparation/preparation";
 import { unwrap } from "@/lib/unwrap";
-import { withRequestId } from "@/lib/command";
-import { playSuccessChirp, playErrorBuzz } from "@/lib/sound";
+import { runCommand, withRequestId } from "@/lib/command";
 import type {
   PreparationUnitResponse,
   PreparationBulkAdvanceOutcome,
@@ -68,15 +67,13 @@ export function usePreparationActions(): PreparationActions {
     acknowledgeMutation.isPending;
 
   async function run<T>(mutate: () => Promise<T>): Promise<T> {
-    try {
-      const result = await mutate();
-      playSuccessChirp();
-      void invalidateQueue();
-      return result;
-    } catch (err) {
-      playErrorBuzz();
-      throw err;
-    }
+    // The refetch is fired, not awaited: the caller's tap resolves as soon as the mutation does.
+    const result = await runCommand(mutate, {
+      invalidate: async () => void invalidateQueue(),
+      invalidateOn: "success",
+    });
+    if (!result.ok) throw result.error;
+    return result.value;
   }
 
   return {

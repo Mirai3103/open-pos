@@ -1,10 +1,10 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
-import { newRequestId } from "@/lib/command";
+import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { isConflictError } from "@/lib/unwrap";
 import {
@@ -70,18 +70,19 @@ function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionRe
   const currentIds = (session.tables ?? []).map((t) => t.id ?? "").filter(Boolean);
   const [selected, setSelected] = useState<string[]>(currentIds);
   const [error, setError] = useState<string | null>(null);
-  const requestIdRef = useRef(newRequestId());
+  // The form is keyed by the session, so the session holds one id for the form's lifetime.
+  const requestId = useRetryableRequestId();
 
   async function handleSave() {
     if (isPending || selected.length === 0 || !session.id) return;
     setError(null);
     try {
-      await setTables(session.id, selected, requestIdRef.current);
+      await setTables(session.id, selected, requestId.idFor(session.id));
       onClose();
     } catch (err) {
       setError(messageForError(err));
       if (isConflictError(err)) {
-        requestIdRef.current = newRequestId();
+        requestId.reset();
         void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
       }
     }
