@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Mirai3103/open-pos/internal/platform/command"
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/internal/response"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -178,17 +179,12 @@ var httpErrors = response.ErrorMapper{
 		Status: http.StatusForbidden, Code: "MANAGER_APPROVAL_UNAVAILABLE",
 		Message: "manager approval could not be confirmed with this login code and PIN",
 	}},
-	{Target: ErrRequestConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "REQUEST_CONFLICT"}},
-	{Target: ErrForbidden, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "FORBIDDEN"}},
-	{Target: ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
-	{Target: ErrInvalidStoredResult, Spec: response.ErrorSpec{
-		Status: http.StatusInternalServerError, Code: "INVALID_STORED_RESULT", Message: "an unexpected error occurred",
-	}},
 	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
 }
 
 // MapHTTPError maps Shift domain errors and input validation errors to
-// *response.CodedError.
+// *response.CodedError. The command pipeline's sentinels come from the shared
+// httpx.PipelineErrors, so the result matches what a handler answers.
 func MapHTTPError(err error) error {
-	return httpErrors.Map(err)
+	return httpx.PipelineErrors.Map(httpErrors.Map(err))
 }

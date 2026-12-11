@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Mirai3103/open-pos/internal/platform/command"
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/internal/response"
 )
 
@@ -77,16 +78,14 @@ func denied(target error, status int) response.ErrorRule {
 	}}
 }
 
-// httpErrors is the Preparation domain error mapping. The session sentinels
-// ride the 401 denial row, so a session-expiry or revocation denial can never
-// surface as a generic 500. Rules are tried in order, first match wins.
+// httpErrors is the Preparation error mapping. The session sentinels ride the
+// 401 denial row, so a session-expiry or revocation denial can never surface
+// as a generic 500. The two denial sentinels keep their collapsed
+// NOT_AUTHORIZED rows here, ahead of httpx.PipelineErrors, so the slice rows
+// win. Rules are tried in order, first match wins.
 var httpErrors = response.ErrorMapper{
 	fixed(ErrUnitNotFound, http.StatusNotFound, "PREPARATION_UNIT_NOT_FOUND"),
 	fixed(ErrInvalidTransition, http.StatusConflict, "INVALID_TRANSITION"),
-	{Target: ErrRequestConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "REQUEST_CONFLICT"}},
-	{Target: ErrInvalidStoredResult, Spec: response.ErrorSpec{
-		Status: http.StatusInternalServerError, Code: "INVALID_STORED_RESULT", Message: "an unexpected error occurred",
-	}},
 	fixed(ErrAlertNotFound, http.StatusNotFound, "PREPARATION_ALERT_NOT_FOUND"),
 	fixed(ErrWasteNotFound, http.StatusNotFound, "PREPARATION_WASTE_NOT_FOUND"),
 	fixed(ErrInvalidReason, http.StatusBadRequest, "INVALID_PREPARATION_REASON"),
@@ -108,26 +107,20 @@ var httpErrors = response.ErrorMapper{
 	denied(ErrUnauthorized, http.StatusUnauthorized),
 	denied(ErrSessionExpired, http.StatusUnauthorized),
 	denied(ErrSessionRevoked, http.StatusUnauthorized),
+	// The unauthenticated sentinel httpx.Actor raises when a request carries no
+	// staff claims.
+	{Target: response.ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
 	// Boundary validation failures (malformed request shape, out-of-range or
 	// duplicate correction selections, a malformed PIN shape). The wrapped
 	// detail is request input, safe to echo.
 	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
 }
 
-// handlerErrors is what the HTTP handlers write: the sentinels the shared
-// httpx helpers raise come first, then the domain mapping. Anything neither
-// matches falls through to response.Error, which logs it and answers the
-// generic 500.
-var handlerErrors = append(response.ErrorMapper{
-	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
-	{Target: response.ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
-}, httpErrors...)
-
 // ErrorResponse maps a Preparation domain error to its HTTP status and the
 // response.APIResponse body the handler writes. An error no rule matches is
 // the generic 500.
 func ErrorResponse(err error) (int, response.APIResponse) {
-	coded, ok := httpErrors.Map(err).(*response.CodedError)
+	coded, ok := httpx.PipelineErrors.Map(httpErrors.Map(err)).(*response.CodedError)
 	if !ok {
 		return http.StatusInternalServerError, errorBody("INTERNAL_ERROR", "an unexpected error occurred")
 	}

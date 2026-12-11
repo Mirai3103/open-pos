@@ -112,6 +112,14 @@ type BulkAdvanceResponse struct {
 	Outcomes    []BulkAdvanceOutcome `json:"outcomes"`
 }
 
+// IdempotencyKey is the request id the command pipeline keys on; it makes each
+// JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
+func (b AdvanceUnitCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b AcknowledgeAlertCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
+func (b WasteUnitCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
+func (b RemakeUnitCommand) IdempotencyKey() uuid.UUID       { return b.RequestID }
+func (b CorrectStateCommand) IdempotencyKey() uuid.UUID     { return b.RequestID }
+
 // --- Phase 6B: Corrections & Recovery contracts ---
 
 // AcknowledgeAlertCommand acknowledges one Preparation Alert. The path

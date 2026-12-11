@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Mirai3103/open-pos/internal/platform/command"
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/internal/response"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -235,8 +236,6 @@ var httpErrors = response.ErrorMapper{
 	errorMessage(ErrTableUnavailable, http.StatusConflict, "DINE_IN_TABLE_UNAVAILABLE"),
 	sentinelMessage(ErrTakeawayTablesNotAvailable, http.StatusConflict, "TAKEAWAY_TABLE_ASSIGNMENT_NOT_AVAILABLE"),
 
-	errorMessage(ErrRequestConflict, http.StatusConflict, "REQUEST_CONFLICT"),
-	{Target: ErrInvalidStoredResult, Spec: response.ErrorSpec{Status: http.StatusInternalServerError, Code: "INVALID_STORED_RESULT", Message: "an unexpected error occurred"}},
 	{Target: ErrServiceSequenceExhausted, Spec: response.ErrorSpec{Status: http.StatusInternalServerError, Code: "SERVICE_SEQUENCE_EXHAUSTED", Message: "an unexpected error occurred"}},
 
 	// Both denial sentinels collapse to one code so the API never discloses
@@ -327,7 +326,10 @@ func errorMessage(target error, status int, code string) response.ErrorRule {
 
 // MapHTTPError maps Sales domain errors and input validation errors to
 // *response.CodedError. A nil error, an error already carrying a
-// *response.CodedError, and an unmatched error are returned unchanged.
+// *response.CodedError, and an unmatched error are returned unchanged. The
+// command pipeline's request-conflict and invalid-stored-result sentinels come
+// from the shared httpx.PipelineErrors; the denial sentinels keep Sales' own
+// collapsed NOT_AUTHORIZED rows, which win over the shared ones.
 func MapHTTPError(err error) error {
-	return httpErrors.Map(err)
+	return httpx.PipelineErrors.Map(httpErrors.Map(err))
 }

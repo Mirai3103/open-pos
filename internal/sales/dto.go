@@ -684,3 +684,22 @@ type CheckoutRecoveryCommand struct {
 	Reason           string    `json:"reason"`
 	Note             *string   `json:"note"`
 }
+
+// IdempotencyKey is the request id the command pipeline keys on; it makes each
+// JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
+func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
+func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b CommitOrderDraftCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b StartNewOrderDraftCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
+func (b SubmitOrderCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
+func (b CloseServiceSessionCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
+func (b CheckoutRecoveryCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b PayCashCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
+func (b PayManualQRCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
+func (b SplitCheckCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }
+func (b MergeChecksCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
+func (b CompWasteCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
+func (b RecordRefundCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b ConfirmManualQRRefundCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
+func (b VoidPaymentCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }

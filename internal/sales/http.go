@@ -8,9 +8,10 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// sendError writes err through the Sales error mapping.
+// sendError writes err through the Sales error mapping, then the shared
+// pipeline rows.
 func sendError(c echo.Context, err error) error {
-	return httpx.SendError(c, err, MapHTTPError)
+	return httpx.SendError(c, err, httpErrors.Map)
 }
 
 // handleGetServiceSession returns one Service Session.
@@ -54,15 +55,7 @@ func (s *Slices) handleGetServiceSession(c echo.Context) error {
 //	@Failure		403	{object}	response.APIResponse
 //	@Router			/sales/service-sessions [get]
 func (s *Slices) handleListActiveSessions(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	result, err := s.ListActiveSessions.Handle(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, http.StatusOK, result)
+	return httpx.SendRead(c, httpErrors.Map, s.ListActiveSessions.Handle)
 }
 
 // handleStartTakeaway opens a Takeaway Service Session.
@@ -81,22 +74,11 @@ func (s *Slices) handleListActiveSessions(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/sales/service-sessions/takeaway [post]
 func (s *Slices) handleStartTakeaway(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[StartTakeawaySessionCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	cmd, err := httpx.BindBody[StartTakeawaySessionCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	status, result, err := s.StartTakeaway.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.StartTakeaway.Handle, cmd)
 }
 
 // handleStartDineIn opens a Dine-in Service Session.
@@ -116,22 +98,11 @@ func (s *Slices) handleStartTakeaway(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/sales/service-sessions/dine-in [post]
 func (s *Slices) handleStartDineIn(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[StartDineInSessionCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	cmd, err := httpx.BindBody[StartDineInSessionCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	status, result, err := s.StartDineIn.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.StartDineIn.Handle, cmd)
 }
 
 // handleSetSessionTables sets a Service Session's Tables.
@@ -169,11 +140,7 @@ func (s *Slices) handleSetSessionTables(c echo.Context) error {
 		return sendError(c, err)
 	}
 	cmd.ServiceSessionID = sessionID
-	status, result, err := s.SetSessionTables.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetSessionTables.Handle, cmd)
 }
 
 // handleAddDraftItem adds one unit of a configured Menu Item to the draft.
@@ -211,11 +178,7 @@ func (s *Slices) handleAddDraftItem(c echo.Context) error {
 		return sendError(c, err)
 	}
 	cmd.ServiceSessionID = sessionID
-	status, result, err := s.AddDraftItem.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.AddDraftItem.Handle, cmd)
 }
 
 // handleSetDraftItemQuantity sets an absolute quantity on one draft item.
@@ -260,11 +223,7 @@ func (s *Slices) handleSetDraftItemQuantity(c echo.Context) error {
 	}
 	cmd.ServiceSessionID = sessionID
 	cmd.DraftItemID = itemID
-	status, result, err := s.SetItemQuantity.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetItemQuantity.Handle, cmd)
 }
 
 // handleSetDraftItemSize sets or clears one draft item's Size.
@@ -309,11 +268,7 @@ func (s *Slices) handleSetDraftItemSize(c echo.Context) error {
 	}
 	cmd.ServiceSessionID = sessionID
 	cmd.DraftItemID = itemID
-	status, result, err := s.SetItemSize.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetItemSize.Handle, cmd)
 }
 
 // handleSetDraftItemNote sets or clears one draft item's Preparation Note.
@@ -358,11 +313,7 @@ func (s *Slices) handleSetDraftItemNote(c echo.Context) error {
 	}
 	cmd.ServiceSessionID = sessionID
 	cmd.DraftItemID = itemID
-	status, result, err := s.SetItemNote.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetItemNote.Handle, cmd)
 }
 
 // handleSetDraftItemModifiers replaces one draft item's selected options.
@@ -407,11 +358,7 @@ func (s *Slices) handleSetDraftItemModifiers(c echo.Context) error {
 	}
 	cmd.ServiceSessionID = sessionID
 	cmd.DraftItemID = itemID
-	status, result, err := s.SetItemModifiers.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetItemModifiers.Handle, cmd)
 }
 
 // handleRemoveDraftItem removes one draft item outright.
@@ -457,11 +404,7 @@ func (s *Slices) handleRemoveDraftItem(c echo.Context) error {
 	}
 	cmd.ServiceSessionID = sessionID
 	cmd.DraftItemID = itemID
-	status, result, err := s.RemoveDraftItem.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RemoveDraftItem.Handle, cmd)
 }
 
 // handleCommitDraft godoc
@@ -481,28 +424,12 @@ func (s *Slices) handleRemoveDraftItem(c echo.Context) error {
 //	@Failure		422		{object}	response.APIResponse
 //	@Router			/sales/service-sessions/{id}/draft/commit [post]
 func (s *Slices) handleCommitDraft(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[CommitOrderDraftCommand](c, "id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	sessionID, err := httpx.UUIDParam(c, "id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[CommitOrderDraftCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.ServiceSessionID = sessionID
-
-	status, result, err := s.CommitDraft.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.CommitDraft.Handle, body)
 }
 
 // handleStartNewDraft godoc
@@ -522,28 +449,12 @@ func (s *Slices) handleCommitDraft(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/sales/service-sessions/{id}/draft [post]
 func (s *Slices) handleStartNewDraft(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[StartNewOrderDraftCommand](c, "id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	sessionID, err := httpx.UUIDParam(c, "id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[StartNewOrderDraftCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.ServiceSessionID = sessionID
-
-	status, result, err := s.StartNewDraft.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.StartNewDraft.Handle, body)
 }
 
 // handleSetCheckTarget godoc
@@ -563,28 +474,12 @@ func (s *Slices) handleStartNewDraft(c echo.Context) error {
 //	@Failure		422		{object}	response.APIResponse
 //	@Router			/sales/service-sessions/{id}/draft/check-target [put]
 func (s *Slices) handleSetCheckTarget(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[SetCheckTargetCommand](c, "id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	sessionID, err := httpx.UUIDParam(c, "id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[SetCheckTargetCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.ServiceSessionID = sessionID
-
-	status, result, err := s.SetCheckTarget.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetCheckTarget.Handle, body)
 }
 
 // handleSubmitOrder godoc
@@ -604,28 +499,12 @@ func (s *Slices) handleSetCheckTarget(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/sales/service-sessions/{id}/submit [post]
 func (s *Slices) handleSubmitOrder(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[SubmitOrderCommand](c, "id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	sessionID, err := httpx.UUIDParam(c, "id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[SubmitOrderCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.ServiceSessionID = sessionID
-
-	status, result, err := s.SubmitOrder.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SubmitOrder.Handle, body)
 }
 
 // handleCloseSession godoc
@@ -645,28 +524,12 @@ func (s *Slices) handleSubmitOrder(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/sales/service-sessions/{id}/close [post]
 func (s *Slices) handleCloseSession(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[CloseServiceSessionCommand](c, "id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	sessionID, err := httpx.UUIDParam(c, "id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[CloseServiceSessionCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.ServiceSessionID = sessionID
-
-	status, result, err := s.CloseSession.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.CloseSession.Handle, body)
 }
 
 // handleCancelAwaitingSubmission godoc
@@ -716,28 +579,12 @@ func (s *Slices) handleAbandonCheckout(c echo.Context) error {
 func (s *Slices) handleCheckoutRecovery(c echo.Context,
 	handle func(context.Context, Actor, CheckoutRecoveryCommand) (int, ServiceSessionResponse, error),
 ) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[CheckoutRecoveryCommand](c, "id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	sessionID, err := httpx.UUIDParam(c, "id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[CheckoutRecoveryCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.ServiceSessionID = sessionID
-
-	status, result, err := handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, handle, body)
 }
 
 // handleGetCompletedSale returns one Completed Sale by id.
@@ -816,28 +663,12 @@ func (s *Slices) handleGetCompletedSaleBySession(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse
 //	@Router			/sales/checks/{check_id}/payments/cash [post]
 func (s *Slices) handlePayCash(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[PayCashCommand](c, "check_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	checkID, err := httpx.UUIDParam(c, "check_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[PayCashCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.CheckID = checkID
-
-	status, result, err := s.PayCash.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.CheckID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.PayCash.Handle, body)
 }
 
 // handlePayManualQR godoc
@@ -858,28 +689,12 @@ func (s *Slices) handlePayCash(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse
 //	@Router			/sales/checks/{check_id}/payments/manual-qr [post]
 func (s *Slices) handlePayManualQR(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[PayManualQRCommand](c, "check_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	checkID, err := httpx.UUIDParam(c, "check_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[PayManualQRCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.CheckID = checkID
-
-	status, result, err := s.PayManualQR.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.CheckID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.PayManualQR.Handle, body)
 }
 
 // handleSplitCheck godoc
@@ -900,28 +715,12 @@ func (s *Slices) handlePayManualQR(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse
 //	@Router			/sales/checks/{check_id}/split [post]
 func (s *Slices) handleSplitCheck(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[SplitCheckCommand](c, "check_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	checkID, err := httpx.UUIDParam(c, "check_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[SplitCheckCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.SourceCheckID = checkID
-
-	status, result, err := s.SplitCheck.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.SourceCheckID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SplitCheck.Handle, body)
 }
 
 // handleMergeChecks godoc
@@ -941,23 +740,11 @@ func (s *Slices) handleSplitCheck(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/sales/checks/merge [post]
 func (s *Slices) handleMergeChecks(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, body, err := httpx.BindCommand[MergeChecksCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	body, err := httpx.BindBody[MergeChecksCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-
-	status, result, err := s.MergeChecks.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.MergeChecks.Handle, body)
 }
 
 // handleCompWaste godoc
@@ -980,29 +767,13 @@ func (s *Slices) handleMergeChecks(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/sales/wastes/{waste_id}/comp [post]
 func (s *Slices) handleCompWaste(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[CompWasteCommand](c, "waste_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	wasteID, err := httpx.UUIDParam(c, "waste_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[CompWasteCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	// WasteID is json:"-": it comes from the path, never the body.
-	body.WasteID = wasteID
-
-	status, result, err := s.CompWaste.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.WasteID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.CompWaste.Handle, body)
 }
 
 // handleRecordRefund godoc
@@ -1024,23 +795,11 @@ func (s *Slices) handleCompWaste(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/sales/refunds [post]
 func (s *Slices) handleRecordRefund(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, body, err := httpx.BindCommand[RecordRefundCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	body, err := httpx.BindBody[RecordRefundCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-
-	status, result, err := s.RecordRefund.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RecordRefund.Handle, body)
 }
 
 // handleConfirmManualQRRefund godoc
@@ -1062,29 +821,13 @@ func (s *Slices) handleRecordRefund(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/sales/refunds/{refund_id}/confirm [post]
 func (s *Slices) handleConfirmManualQRRefund(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[ConfirmManualQRRefundCommand](c, "refund_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	refundID, err := httpx.UUIDParam(c, "refund_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[ConfirmManualQRRefundCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	// RefundID is json:"-": it comes from the path, never the body.
-	body.RefundID = refundID
-
-	status, result, err := s.ConfirmManualQRRefund.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.RefundID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.ConfirmManualQRRefund.Handle, body)
 }
 
 // handleVoidPayment godoc
@@ -1106,27 +849,11 @@ func (s *Slices) handleConfirmManualQRRefund(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/sales/payments/{payment_id}/void [post]
 func (s *Slices) handleVoidPayment(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[VoidPaymentCommand](c, "payment_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	paymentID, err := httpx.UUIDParam(c, "payment_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[VoidPaymentCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	// PaymentID is json:"-": it comes from the path, never the body.
-	body.PaymentID = paymentID
-
-	status, result, err := s.VoidPayment.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.PaymentID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.VoidPayment.Handle, body)
 }
