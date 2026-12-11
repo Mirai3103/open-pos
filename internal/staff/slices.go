@@ -9,21 +9,23 @@ import (
 
 // Slices aggregates the staff administration handlers.
 type Slices struct {
-	Runner *command.Runner
-	List   *ListHandler
-	Me     *MeHandler
-	Create *CreateHandler
-	Update *UpdateHandler
+	Runner       *command.Runner
+	List         *ListHandler
+	Me           *MeHandler
+	Create       *CreateHandler
+	Update       *UpdateHandler
+	ReplaceRoles *ReplaceRolesHandler
 }
 
 // NewSlices wires the handlers onto one Runner.
 func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 	runner := NewRunner(db, queries)
 	return &Slices{
-		Runner: runner,
-		List:   &ListHandler{runner: runner},
-		Me:     &MeHandler{runner: runner},
-		Create: &CreateHandler{runner: runner},
-		Update: &UpdateHandler{runner: runner},
+		Runner:       runner,
+		List:         &ListHandler{runner: runner},
+		Me:           &MeHandler{runner: runner},
+		Create:       &CreateHandler{runner: runner},
+		Update:       &UpdateHandler{runner: runner},
+		ReplaceRoles: &ReplaceRolesHandler{runner: runner},
 	}
 }
