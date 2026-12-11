@@ -54,7 +54,7 @@ cut repeated code and make rules testable in one place.
 - ADR-070: each slice keeps its own Policy and denial event; staff's gate takes the
   enabled-Manager advisory lock before locking identity rows.
 - ADR-018: sales error codes are keyed by condition.
-- One branch, one commit per goal, one pull request at the end (operator's standing preference).
+- One branch, one commit per plan task, one pull request at the end (operator's standing preference).
   Order: 1, 2, 3, 4, 5, 6.
 
 ## Approaches
@@ -64,7 +64,7 @@ cut repeated code and make rules testable in one place.
 | 1 | Gate in `command`; or a shared `auth` helper each slice wraps | Gate in `command` | `command` already owns the gate seam (`MutationSpec.Gate`) and already imports `auth`. |
 | 2 | Move catalog's helpers to `httpx`; or code-generate handlers | Move to `httpx` | Catalog's helpers already work; generation adds tooling for ~40 handlers. |
 | 3 | One `lib/command` module; or fix only the shift dialogs | One module | The bug comes from each feature re-deriving the retry rule; fixing one copy leaves the rest. |
-| 4 | A: share the verbatim copy and pin each hook's id rules with tests; B: one pure id module per hook; C: drop the goal | **A (operator's pick)** | The builder check found the two hooks' id rules differ on purpose: takeaway keeps the commit id until payment finishes, dine-in clears it on success; dine-in ties the payment id to a Check. A failed commit rolls back its idempotency claim, so takeaway's reuse is safe. Unifying would change the money path and fix nothing; B adds modules with little shared. |
+| 4 | A: share the verbatim copy and pin each hook's id rules with tests; B: one pure id module per hook; C: drop the goal | **A, as A1 (operator's pick)**: A's tests need the rules in pure functions, since the web has no hook test harness; adding one (A2) was declined | The builder check found the two hooks' id rules differ on purpose: takeaway keeps the commit id until payment finishes, dine-in clears it on success; dine-in ties the payment id to a Check. A failed commit rolls back its idempotency claim, so takeaway's reuse is safe. Unifying would change the money path and fix nothing; B adds modules with little shared. |
 | 5 | A: all ledger math in Go; **B: SQL view + pinning test**; C: pinning test only | **B (operator's pick)** | One list of movement sources, no read-performance cost. A would load every movement since the last SET on the Điều chỉnh write path. |
 | 6 | Shared raw-SQL fixtures; or leave as is | Shared fixtures | Speculative: payoff is in test code only. Do it last; drop it if it fights the slices' differing actor types. |
 
@@ -150,9 +150,12 @@ cut repeated code and make rules testable in one place.
   failure and a rethrow of the identical rejection), and on
   `FEATURE_DISABLED` skips the invalidate and schedules the features refetch after
   `FEATURE_DISABLED_NOTICE_MS` (today's `runInventoryCommand` behaviour, moved here).
-- `useRetryableRequestId()` → `{ idFor(payload): string; reset(): void }`. It is
-  `requestIdFor` in a ref: the same payload reuses the last id, a changed payload gets a fresh
-  one. The component that owns a form holds it, because the id must outlive one call.
+- `createRetryableRequestId(mint?)` → `{ idFor(payload): string; reset(): void }`, a pure
+  object (today's `requestIdFor` with its state inside): the same payload reuses the last id, a
+  changed payload gets a fresh one. `useRetryableRequestId()` only keeps one instance per mounted
+  component (`useState(() => createRetryableRequestId())`), because the id must outlive one call.
+  The web has no DOM or `renderHook` test harness, and the repo's convention is to test pure
+  functions, so the tests target `createRetryableRequestId`.
 - Callers migrated: inventory (`runInventoryCommand` and `request-id.ts` move into
   `lib/command`; inventory keeps only its message overrides), shift dialogs (fixes the retry
   bug), tables dialogs (replaces the hand-rolled `useRef` + reset), store profile, staff
@@ -161,25 +164,35 @@ cut repeated code and make rules testable in one place.
   wrapper). POS `use-pos.ts` hooks adopt `idFor`; the checkout and dine-in id rules are goal 4.
 - Catalog's `runPlan` is untouched (it has its own per-step id rules, ADR-062).
 - Tests: `runCommand` with a fake `send` (success, mapped error, override, feature-disabled,
-  invalidate called or skipped); `useRetryableRequestId` through `renderHook`; one shift dialog
-  test proving a retry after a network error resends the same `request_id`.
+  invalidate called or skipped); `createRetryableRequestId` (same payload same id, changed
+  payload new id, `reset`); the shift dialogs build their command payload through one pure
+  function per dialog so a test can prove a retry of the same input resends the same
+  `request_id`.
 
 ### 4. POS money-path request ids
 
-- `payRequestIdFor`, copied verbatim in `use-checkout.ts` and `use-dine-in.ts`, moves to
-  `pos/lib/pay-request-id.ts` next to `nextPayRequestId`, as one function both hooks call. If the
-  dine-in copy's Check binding (`payRequestCheckIdRef`) makes the two bodies differ, only the
-  common part moves and dine-in keeps its Check check.
-- New `renderHook` tests pin each hook's current id rules, derived from the hook code before any
-  change:
-  - takeaway: the commit id is minted when the payment dialog opens and reused across that
-    dialog's attempts, including after a draft-class commit failure; it is cleared by
-    `finishPayment` and `nextCustomer`; a session change clears only the submit id; the payment
-    id is kept across a failed attempt with the same method and replaced when the method changes.
-  - dine-in: the commit id is cleared on success and on a draft-class failure; a session change
-    clears every id; the payment id is replaced when the method or the Check changes.
-  - both: the submit id survives a retryable failure and is cleared on success.
-- No rule changes. The existing hook tests pass unchanged.
+The web has no `renderHook` harness and the repo tests pure functions, so the operator chose to
+move each hook's id decisions into pure functions (option A1) rather than add
+`@testing-library/react` and `happy-dom`. No rule changes.
+
+- `pos/lib/checkout-ids.ts` (takeaway) holds `{ commit, submit, pay: PayRequestState }` and the
+  transitions `use-checkout.ts` makes today: opening the payment dialog keeps or mints the commit
+  id; the payment id comes from `nextPayRequestId` (same method keeps it, a new method replaces
+  it); the submit id is kept until a submit succeeds (or the server says it is already done);
+  `finishPayment` clears commit and pay; `nextCustomer` clears all three; a session change clears
+  only submit.
+- `pos/lib/dine-in-ids.ts` (dine-in) holds `{ commit, submit, pay: PayRequestState & { checkId } }`
+  and the transitions `use-dine-in.ts` makes today: a commit id is minted per send and cleared on
+  success and on a draft-class failure (`classifySendFailure` → `"draft"`); the submit id is kept
+  until success; opening the dialog or a stale-snapshot refusal for a different Check mints a
+  fresh payment id and forgets the method, the same Check keeps or mints it; a session change
+  clears every id.
+- Each hook replaces its id refs (`commitRequestIdRef`, `submitRequestIdRef`, `payRequestIdRef`,
+  `payMethodRef`, and dine-in's `payRequestCheckIdRef`) with one ref holding that state. The two
+  identical `payRequestIdFor` closures disappear into the modules. Flow logic, refetch timing and
+  `paymentSnapshotRef` stay in the hooks.
+- Tests: table-driven over each module's transitions, one case per rule above. The existing hook
+  tests pass unchanged.
 
 ### 5. Stock Ledger: one list of movement sources
 
