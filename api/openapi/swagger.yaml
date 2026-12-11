@@ -19,41 +19,6 @@ definitions:
     - login_code
     - pin
     type: object
-  auth.CreateStaffRequest:
-    properties:
-      display_name:
-        maxLength: 120
-        minLength: 1
-        type: string
-      enabled:
-        type: boolean
-      login_code:
-        maxLength: 24
-        minLength: 1
-        type: string
-      manager_pin:
-        maxLength: 8
-        minLength: 4
-        type: string
-      pin:
-        maxLength: 8
-        minLength: 4
-        type: string
-      request_id:
-        type: string
-      roles:
-        items:
-          type: string
-        minItems: 1
-        type: array
-    required:
-    - display_name
-    - login_code
-    - manager_pin
-    - pin
-    - request_id
-    - roles
-    type: object
   auth.DeclareWorkspaceRequest:
     properties:
       workspace:
@@ -71,41 +36,6 @@ definitions:
         type: string
       login_code:
         type: string
-    type: object
-  auth.ReplaceStaffRolesRequest:
-    properties:
-      manager_pin:
-        maxLength: 8
-        minLength: 4
-        type: string
-      request_id:
-        type: string
-      roles:
-        items:
-          type: string
-        minItems: 1
-        type: array
-    required:
-    - manager_pin
-    - request_id
-    - roles
-    type: object
-  auth.ResetStaffPinRequest:
-    properties:
-      manager_pin:
-        maxLength: 8
-        minLength: 4
-        type: string
-      pin:
-        maxLength: 8
-        minLength: 4
-        type: string
-      request_id:
-        type: string
-    required:
-    - manager_pin
-    - pin
-    - request_id
     type: object
   auth.SessionStateResponse:
     properties:
@@ -129,22 +59,6 @@ definitions:
       workspace:
         type: string
     type: object
-  auth.SetStaffEnabledRequest:
-    properties:
-      enabled:
-        type: boolean
-      expected_enabled:
-        type: boolean
-      manager_pin:
-        maxLength: 8
-        minLength: 4
-        type: string
-      request_id:
-        type: string
-    required:
-    - manager_pin
-    - request_id
-    type: object
   auth.SignInRequest:
     properties:
       login_code:
@@ -165,23 +79,6 @@ definitions:
         $ref: '#/definitions/auth.StaffProfileResponse'
       token:
         type: string
-    type: object
-  auth.StaffDetailResponse:
-    properties:
-      created_at:
-        type: string
-      display_name:
-        type: string
-      enabled:
-        type: boolean
-      id:
-        type: string
-      login_code:
-        type: string
-      roles:
-        items:
-          type: string
-        type: array
     type: object
   auth.StaffProfileResponse:
     properties:
@@ -210,34 +107,6 @@ definitions:
         type: string
     required:
     - pin
-    type: object
-  auth.UpdateStaffRequest:
-    properties:
-      display_name:
-        maxLength: 120
-        minLength: 1
-        type: string
-      login_code:
-        maxLength: 24
-        minLength: 1
-        type: string
-      manager_pin:
-        maxLength: 8
-        minLength: 4
-        type: string
-      request_id:
-        type: string
-      roles:
-        items:
-          type: string
-        minItems: 1
-        type: array
-    required:
-    - display_name
-    - login_code
-    - manager_pin
-    - request_id
-    - roles
     type: object
   catalog.AddModifierOptionRequest:
     properties:
@@ -3245,6 +3114,137 @@ definitions:
         type: integer
       request_id:
         type: string
+    type: object
+  staff.CreateStaffRequest:
+    properties:
+      display_name:
+        maxLength: 120
+        minLength: 1
+        type: string
+      enabled:
+        type: boolean
+      login_code:
+        maxLength: 24
+        minLength: 1
+        type: string
+      manager_pin:
+        maxLength: 8
+        minLength: 4
+        type: string
+      pin:
+        maxLength: 8
+        minLength: 4
+        type: string
+      request_id:
+        type: string
+      roles:
+        items:
+          type: string
+        minItems: 1
+        type: array
+    required:
+    - display_name
+    - login_code
+    - manager_pin
+    - pin
+    - request_id
+    - roles
+    type: object
+  staff.ReplaceStaffRolesRequest:
+    properties:
+      manager_pin:
+        maxLength: 8
+        minLength: 4
+        type: string
+      request_id:
+        type: string
+      roles:
+        items:
+          type: string
+        minItems: 1
+        type: array
+    required:
+    - manager_pin
+    - request_id
+    - roles
+    type: object
+  staff.ResetStaffPinRequest:
+    properties:
+      manager_pin:
+        maxLength: 8
+        minLength: 4
+        type: string
+      pin:
+        maxLength: 8
+        minLength: 4
+        type: string
+      request_id:
+        type: string
+    required:
+    - manager_pin
+    - pin
+    - request_id
+    type: object
+  staff.SetStaffEnabledRequest:
+    properties:
+      enabled:
+        type: boolean
+      expected_enabled:
+        type: boolean
+      manager_pin:
+        maxLength: 8
+        minLength: 4
+        type: string
+      request_id:
+        type: string
+    required:
+    - manager_pin
+    - request_id
+    type: object
+  staff.StaffDetailResponse:
+    properties:
+      created_at:
+        type: string
+      display_name:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: string
+      login_code:
+        type: string
+      roles:
+        items:
+          type: string
+        type: array
+    type: object
+  staff.UpdateStaffRequest:
+    properties:
+      display_name:
+        maxLength: 120
+        minLength: 1
+        type: string
+      login_code:
+        maxLength: 24
+        minLength: 1
+        type: string
+      manager_pin:
+        maxLength: 8
+        minLength: 4
+        type: string
+      request_id:
+        type: string
+      roles:
+        items:
+          type: string
+        minItems: 1
+        type: array
+    required:
+    - display_name
+    - login_code
+    - manager_pin
+    - request_id
+    - roles
     type: object
   store.Bank:
     properties:
@@ -9392,7 +9392,7 @@ paths:
             - properties:
                 data:
                   items:
-                    $ref: '#/definitions/auth.StaffDetailResponse'
+                    $ref: '#/definitions/staff.StaffDetailResponse'
                   type: array
               type: object
         "401":
@@ -9423,7 +9423,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.CreateStaffRequest'
+          $ref: '#/definitions/staff.CreateStaffRequest'
       produces:
       - application/json
       responses:
@@ -9434,7 +9434,7 @@ paths:
             - $ref: '#/definitions/response.APIResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/auth.StaffDetailResponse'
+                  $ref: '#/definitions/staff.StaffDetailResponse'
               type: object
         "400":
           description: Bad Request
@@ -9466,7 +9466,7 @@ paths:
       consumes:
       - application/json
       description: Đổi tên hiển thị, mã đăng nhập và toàn bộ vai trò trong một lệnh
-        (ADR-063)
+        (ADR-063). Không có thay đổi thì không ghi sự kiện kiểm toán.
       parameters:
       - description: Staff ID
         in: path
@@ -9478,7 +9478,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.UpdateStaffRequest'
+          $ref: '#/definitions/staff.UpdateStaffRequest'
       produces:
       - application/json
       responses:
@@ -9489,7 +9489,7 @@ paths:
             - $ref: '#/definitions/response.APIResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/auth.StaffDetailResponse'
+                  $ref: '#/definitions/staff.StaffDetailResponse'
               type: object
         "400":
           description: Bad Request
@@ -9536,7 +9536,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.SetStaffEnabledRequest'
+          $ref: '#/definitions/staff.SetStaffEnabledRequest'
       produces:
       - application/json
       responses:
@@ -9547,7 +9547,7 @@ paths:
             - $ref: '#/definitions/response.APIResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/auth.StaffDetailResponse'
+                  $ref: '#/definitions/staff.StaffDetailResponse'
               type: object
         "400":
           description: Bad Request
@@ -9595,7 +9595,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.ResetStaffPinRequest'
+          $ref: '#/definitions/staff.ResetStaffPinRequest'
       produces:
       - application/json
       responses:
@@ -9639,7 +9639,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: Thay thế toàn bộ vai trò của nhân viên bằng danh sách mới
+      description: Thay thế toàn bộ vai trò của nhân viên bằng danh sách mới. Không
+        có thay đổi thì không ghi sự kiện kiểm toán.
       parameters:
       - description: Staff ID
         in: path
@@ -9651,7 +9652,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.ReplaceStaffRolesRequest'
+          $ref: '#/definitions/staff.ReplaceStaffRolesRequest'
       produces:
       - application/json
       responses:
@@ -9662,7 +9663,7 @@ paths:
             - $ref: '#/definitions/response.APIResponse'
             - properties:
                 data:
-                  $ref: '#/definitions/auth.StaffDetailResponse'
+                  $ref: '#/definitions/staff.StaffDetailResponse'
               type: object
         "400":
           description: Bad Request

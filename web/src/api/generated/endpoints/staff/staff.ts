@@ -25,11 +25,6 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
-  AuthCreateStaffRequest,
-  AuthReplaceStaffRolesRequest,
-  AuthResetStaffPinRequest,
-  AuthSetStaffEnabledRequest,
-  AuthUpdateStaffRequest,
   GetStaff200,
   GetStaffMe200,
   PatchStaffId200,
@@ -37,7 +32,12 @@ import type {
   PostStaff201,
   PostStaffIdResetPin200,
   PutStaffIdRoles200,
-  ResponseAPIResponse
+  ResponseAPIResponse,
+  StaffCreateStaffRequest,
+  StaffReplaceStaffRolesRequest,
+  StaffResetStaffPinRequest,
+  StaffSetStaffEnabledRequest,
+  StaffUpdateStaffRequest
 } from '../../models';
 
 import { customAxiosInstance } from '../../../../lib/api-client';
@@ -160,7 +160,7 @@ export function useGetStaff<TData = Awaited<ReturnType<typeof getStaff>>, TError
  * @summary Tạo tài khoản nhân viên mới
  */
 export const postStaff = (
-    authCreateStaffRequest: AuthCreateStaffRequest,
+    staffCreateStaffRequest: StaffCreateStaffRequest,
  options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
 ) => {
 
@@ -168,7 +168,7 @@ export const postStaff = (
       return customAxiosInstance<PostStaff201>(
       {url: `/staff`, method: 'POST',
       headers: {'Content-Type': 'application/json', },
-      data: authCreateStaffRequest, signal
+      data: staffCreateStaffRequest, signal
     },
       options);
     }
@@ -206,9 +206,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PostStaffMutationResult = NonNullable<Awaited<ReturnType<typeof postStaff>>>
-    export type PostStaffMutationBody = AuthCreateStaffRequest
+    export type PostStaffMutationBody = StaffCreateStaffRequest
     export type PostStaffMutationError = ResponseAPIResponse
-    export type PostStaffMutationVariables = {data: AuthCreateStaffRequest}
+    export type PostStaffMutationVariables = {data: StaffCreateStaffRequest}
 
     /**
  * @summary Tạo tài khoản nhân viên mới
@@ -224,12 +224,12 @@ export const usePostStaff = <TError = ResponseAPIResponse,
       return useMutation(getPostStaffMutationOptions(options), queryClient);
     }
     /**
- * Đổi tên hiển thị, mã đăng nhập và toàn bộ vai trò trong một lệnh (ADR-063)
+ * Đổi tên hiển thị, mã đăng nhập và toàn bộ vai trò trong một lệnh (ADR-063). Không có thay đổi thì không ghi sự kiện kiểm toán.
  * @summary Cập nhật thông tin và vai trò nhân viên
  */
 export const patchStaffId = (
     id: string,
-    authUpdateStaffRequest: AuthUpdateStaffRequest,
+    staffUpdateStaffRequest: StaffUpdateStaffRequest,
  options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
 ) => {
 
@@ -237,7 +237,7 @@ export const patchStaffId = (
       return customAxiosInstance<PatchStaffId200>(
       {url: `/staff/${id}`, method: 'PATCH',
       headers: {'Content-Type': 'application/json', },
-      data: authUpdateStaffRequest, signal
+      data: staffUpdateStaffRequest, signal
     },
       options);
     }
@@ -275,9 +275,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PatchStaffIdMutationResult = NonNullable<Awaited<ReturnType<typeof patchStaffId>>>
-    export type PatchStaffIdMutationBody = AuthUpdateStaffRequest
+    export type PatchStaffIdMutationBody = StaffUpdateStaffRequest
     export type PatchStaffIdMutationError = ResponseAPIResponse
-    export type PatchStaffIdMutationVariables = {id: string;data: AuthUpdateStaffRequest}
+    export type PatchStaffIdMutationVariables = {id: string;data: StaffUpdateStaffRequest}
 
     /**
  * @summary Cập nhật thông tin và vai trò nhân viên
@@ -298,7 +298,7 @@ export const usePatchStaffId = <TError = ResponseAPIResponse,
  */
 export const patchStaffIdEnabled = (
     id: string,
-    authSetStaffEnabledRequest: AuthSetStaffEnabledRequest,
+    staffSetStaffEnabledRequest: StaffSetStaffEnabledRequest,
  options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
 ) => {
 
@@ -306,7 +306,7 @@ export const patchStaffIdEnabled = (
       return customAxiosInstance<PatchStaffIdEnabled200>(
       {url: `/staff/${id}/enabled`, method: 'PATCH',
       headers: {'Content-Type': 'application/json', },
-      data: authSetStaffEnabledRequest, signal
+      data: staffSetStaffEnabledRequest, signal
     },
       options);
     }
@@ -344,9 +344,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PatchStaffIdEnabledMutationResult = NonNullable<Awaited<ReturnType<typeof patchStaffIdEnabled>>>
-    export type PatchStaffIdEnabledMutationBody = AuthSetStaffEnabledRequest
+    export type PatchStaffIdEnabledMutationBody = StaffSetStaffEnabledRequest
     export type PatchStaffIdEnabledMutationError = ResponseAPIResponse
-    export type PatchStaffIdEnabledMutationVariables = {id: string;data: AuthSetStaffEnabledRequest}
+    export type PatchStaffIdEnabledMutationVariables = {id: string;data: StaffSetStaffEnabledRequest}
 
     /**
  * @summary Bật hoặc vô hiệu hóa tài khoản nhân viên
@@ -367,7 +367,7 @@ export const usePatchStaffIdEnabled = <TError = ResponseAPIResponse,
  */
 export const postStaffIdResetPin = (
     id: string,
-    authResetStaffPinRequest: AuthResetStaffPinRequest,
+    staffResetStaffPinRequest: StaffResetStaffPinRequest,
  options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
 ) => {
 
@@ -375,7 +375,7 @@ export const postStaffIdResetPin = (
       return customAxiosInstance<PostStaffIdResetPin200>(
       {url: `/staff/${id}/reset-pin`, method: 'POST',
       headers: {'Content-Type': 'application/json', },
-      data: authResetStaffPinRequest, signal
+      data: staffResetStaffPinRequest, signal
     },
       options);
     }
@@ -413,9 +413,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PostStaffIdResetPinMutationResult = NonNullable<Awaited<ReturnType<typeof postStaffIdResetPin>>>
-    export type PostStaffIdResetPinMutationBody = AuthResetStaffPinRequest
+    export type PostStaffIdResetPinMutationBody = StaffResetStaffPinRequest
     export type PostStaffIdResetPinMutationError = ResponseAPIResponse
-    export type PostStaffIdResetPinMutationVariables = {id: string;data: AuthResetStaffPinRequest}
+    export type PostStaffIdResetPinMutationVariables = {id: string;data: StaffResetStaffPinRequest}
 
     /**
  * @summary Đặt lại mã PIN nhân viên
@@ -431,12 +431,12 @@ export const usePostStaffIdResetPin = <TError = ResponseAPIResponse,
       return useMutation(getPostStaffIdResetPinMutationOptions(options), queryClient);
     }
     /**
- * Thay thế toàn bộ vai trò của nhân viên bằng danh sách mới
+ * Thay thế toàn bộ vai trò của nhân viên bằng danh sách mới. Không có thay đổi thì không ghi sự kiện kiểm toán.
  * @summary Cập nhật danh sách vai trò nhân viên
  */
 export const putStaffIdRoles = (
     id: string,
-    authReplaceStaffRolesRequest: AuthReplaceStaffRolesRequest,
+    staffReplaceStaffRolesRequest: StaffReplaceStaffRolesRequest,
  options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
 ) => {
 
@@ -444,7 +444,7 @@ export const putStaffIdRoles = (
       return customAxiosInstance<PutStaffIdRoles200>(
       {url: `/staff/${id}/roles`, method: 'PUT',
       headers: {'Content-Type': 'application/json', },
-      data: authReplaceStaffRolesRequest, signal
+      data: staffReplaceStaffRolesRequest, signal
     },
       options);
     }
@@ -482,9 +482,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PutStaffIdRolesMutationResult = NonNullable<Awaited<ReturnType<typeof putStaffIdRoles>>>
-    export type PutStaffIdRolesMutationBody = AuthReplaceStaffRolesRequest
+    export type PutStaffIdRolesMutationBody = StaffReplaceStaffRolesRequest
     export type PutStaffIdRolesMutationError = ResponseAPIResponse
-    export type PutStaffIdRolesMutationVariables = {id: string;data: AuthReplaceStaffRolesRequest}
+    export type PutStaffIdRolesMutationVariables = {id: string;data: StaffReplaceStaffRolesRequest}
 
     /**
  * @summary Cập nhật danh sách vai trò nhân viên

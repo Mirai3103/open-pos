@@ -6,13 +6,11 @@
  * OpenAPI spec version: 1.0
  */
 
-export interface AuthReplaceStaffRolesRequest {
-  /**
-     * @minLength 4
-     * @maxLength 8
-     */
-  manager_pin: string;
-  request_id: string;
-  /** @minItems 1 */
-  roles: string[];
+export interface StaffStaffDetailResponse {
+  created_at?: string;
+  display_name?: string;
+  enabled?: boolean;
+  id?: string;
+  login_code?: string;
+  roles?: string[];
 }

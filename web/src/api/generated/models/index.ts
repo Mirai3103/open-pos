@@ -7,20 +7,14 @@
  */
 
 export * from './authBootstrapManagerRequest';
-export * from './authCreateStaffRequest';
 export * from './authDeclareWorkspaceRequest';
 export * from './authDeclareWorkspaceRequestWorkspace';
 export * from './authIdentitySummaryResponse';
-export * from './authReplaceStaffRolesRequest';
-export * from './authResetStaffPinRequest';
 export * from './authSessionStateResponse';
-export * from './authSetStaffEnabledRequest';
 export * from './authSignInRequest';
 export * from './authSignInResponse';
-export * from './authStaffDetailResponse';
 export * from './authStaffProfileResponse';
 export * from './authUnlockRequest';
-export * from './authUpdateStaffRequest';
 export * from './catalogAddModifierOptionRequest';
 export * from './catalogAddSizeRequest';
 export * from './catalogAuditEventResponse';
@@ -379,6 +373,12 @@ export * from './shiftRecordQRObservationCommand';
 export * from './shiftSalesShiftResponse';
 export * from './shiftStaffSummary';
 export * from './shiftStartReconciliationCommand';
+export * from './staffCreateStaffRequest';
+export * from './staffReplaceStaffRolesRequest';
+export * from './staffResetStaffPinRequest';
+export * from './staffSetStaffEnabledRequest';
+export * from './staffStaffDetailResponse';
+export * from './staffUpdateStaffRequest';
 export * from './storeBank';
 export * from './storeProfileResponse';
 export * from './storePublicProfileResponse';

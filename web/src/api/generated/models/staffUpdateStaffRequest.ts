@@ -6,16 +6,23 @@
  * OpenAPI spec version: 1.0
  */
 
-export interface AuthResetStaffPinRequest {
+export interface StaffUpdateStaffRequest {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  display_name: string;
+  /**
+     * @minLength 1
+     * @maxLength 24
+     */
+  login_code: string;
   /**
      * @minLength 4
      * @maxLength 8
      */
   manager_pin: string;
-  /**
-     * @minLength 4
-     * @maxLength 8
-     */
-  pin: string;
   request_id: string;
+  /** @minItems 1 */
+  roles: string[];
 }

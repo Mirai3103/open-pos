@@ -9521,7 +9521,7 @@ const docTemplate = `{
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/definitions/auth.StaffDetailResponse"
+                                                "$ref": "#/definitions/staff.StaffDetailResponse"
                                             }
                                         }
                                     }
@@ -9573,7 +9573,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.CreateStaffRequest"
+                            "$ref": "#/definitions/staff.CreateStaffRequest"
                         }
                     }
                 ],
@@ -9589,7 +9589,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/auth.StaffDetailResponse"
+                                            "$ref": "#/definitions/staff.StaffDetailResponse"
                                         }
                                     }
                                 }
@@ -9685,7 +9685,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Đổi tên hiển thị, mã đăng nhập và toàn bộ vai trò trong một lệnh (ADR-063)",
+                "description": "Đổi tên hiển thị, mã đăng nhập và toàn bộ vai trò trong một lệnh (ADR-063). Không có thay đổi thì không ghi sự kiện kiểm toán.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9710,7 +9710,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.UpdateStaffRequest"
+                            "$ref": "#/definitions/staff.UpdateStaffRequest"
                         }
                     }
                 ],
@@ -9726,7 +9726,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/auth.StaffDetailResponse"
+                                            "$ref": "#/definitions/staff.StaffDetailResponse"
                                         }
                                     }
                                 }
@@ -9804,7 +9804,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.SetStaffEnabledRequest"
+                            "$ref": "#/definitions/staff.SetStaffEnabledRequest"
                         }
                     }
                 ],
@@ -9820,7 +9820,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/auth.StaffDetailResponse"
+                                            "$ref": "#/definitions/staff.StaffDetailResponse"
                                         }
                                     }
                                 }
@@ -9898,7 +9898,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.ResetStaffPinRequest"
+                            "$ref": "#/definitions/staff.ResetStaffPinRequest"
                         }
                     }
                 ],
@@ -9964,7 +9964,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Thay thế toàn bộ vai trò của nhân viên bằng danh sách mới",
+                "description": "Thay thế toàn bộ vai trò của nhân viên bằng danh sách mới. Không có thay đổi thì không ghi sự kiện kiểm toán.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9989,7 +9989,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.ReplaceStaffRolesRequest"
+                            "$ref": "#/definitions/staff.ReplaceStaffRolesRequest"
                         }
                     }
                 ],
@@ -10005,7 +10005,7 @@ const docTemplate = `{
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/definitions/auth.StaffDetailResponse"
+                                            "$ref": "#/definitions/staff.StaffDetailResponse"
                                         }
                                     }
                                 }
@@ -10563,52 +10563,6 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.CreateStaffRequest": {
-            "type": "object",
-            "required": [
-                "display_name",
-                "login_code",
-                "manager_pin",
-                "pin",
-                "request_id",
-                "roles"
-            ],
-            "properties": {
-                "display_name": {
-                    "type": "string",
-                    "maxLength": 120,
-                    "minLength": 1
-                },
-                "enabled": {
-                    "type": "boolean"
-                },
-                "login_code": {
-                    "type": "string",
-                    "maxLength": 24,
-                    "minLength": 1
-                },
-                "manager_pin": {
-                    "type": "string",
-                    "maxLength": 8,
-                    "minLength": 4
-                },
-                "pin": {
-                    "type": "string",
-                    "maxLength": 8,
-                    "minLength": 4
-                },
-                "request_id": {
-                    "type": "string"
-                },
-                "roles": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
         "auth.DeclareWorkspaceRequest": {
             "type": "object",
             "required": [
@@ -10632,54 +10586,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "login_code": {
-                    "type": "string"
-                }
-            }
-        },
-        "auth.ReplaceStaffRolesRequest": {
-            "type": "object",
-            "required": [
-                "manager_pin",
-                "request_id",
-                "roles"
-            ],
-            "properties": {
-                "manager_pin": {
-                    "type": "string",
-                    "maxLength": 8,
-                    "minLength": 4
-                },
-                "request_id": {
-                    "type": "string"
-                },
-                "roles": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "auth.ResetStaffPinRequest": {
-            "type": "object",
-            "required": [
-                "manager_pin",
-                "pin",
-                "request_id"
-            ],
-            "properties": {
-                "manager_pin": {
-                    "type": "string",
-                    "maxLength": 8,
-                    "minLength": 4
-                },
-                "pin": {
-                    "type": "string",
-                    "maxLength": 8,
-                    "minLength": 4
-                },
-                "request_id": {
                     "type": "string"
                 }
             }
@@ -10717,29 +10623,6 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.SetStaffEnabledRequest": {
-            "type": "object",
-            "required": [
-                "manager_pin",
-                "request_id"
-            ],
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                },
-                "expected_enabled": {
-                    "type": "boolean"
-                },
-                "manager_pin": {
-                    "type": "string",
-                    "maxLength": 8,
-                    "minLength": 4
-                },
-                "request_id": {
-                    "type": "string"
-                }
-            }
-        },
         "auth.SignInRequest": {
             "type": "object",
             "required": [
@@ -10767,32 +10650,6 @@ const docTemplate = `{
                 },
                 "token": {
                     "type": "string"
-                }
-            }
-        },
-        "auth.StaffDetailResponse": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "display_name": {
-                    "type": "string"
-                },
-                "enabled": {
-                    "type": "boolean"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "login_code": {
-                    "type": "string"
-                },
-                "roles": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
                 }
             }
         },
@@ -10835,43 +10692,6 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 8,
                     "minLength": 4
-                }
-            }
-        },
-        "auth.UpdateStaffRequest": {
-            "type": "object",
-            "required": [
-                "display_name",
-                "login_code",
-                "manager_pin",
-                "request_id",
-                "roles"
-            ],
-            "properties": {
-                "display_name": {
-                    "type": "string",
-                    "maxLength": 120,
-                    "minLength": 1
-                },
-                "login_code": {
-                    "type": "string",
-                    "maxLength": 24,
-                    "minLength": 1
-                },
-                "manager_pin": {
-                    "type": "string",
-                    "maxLength": 8,
-                    "minLength": 4
-                },
-                "request_id": {
-                    "type": "string"
-                },
-                "roles": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                        "type": "string"
-                    }
                 }
             }
         },
@@ -15448,6 +15268,186 @@ const docTemplate = `{
                 },
                 "request_id": {
                     "type": "string"
+                }
+            }
+        },
+        "staff.CreateStaffRequest": {
+            "type": "object",
+            "required": [
+                "display_name",
+                "login_code",
+                "manager_pin",
+                "pin",
+                "request_id",
+                "roles"
+            ],
+            "properties": {
+                "display_name": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "minLength": 1
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "login_code": {
+                    "type": "string",
+                    "maxLength": 24,
+                    "minLength": 1
+                },
+                "manager_pin": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "minLength": 4
+                },
+                "pin": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "minLength": 4
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "staff.ReplaceStaffRolesRequest": {
+            "type": "object",
+            "required": [
+                "manager_pin",
+                "request_id",
+                "roles"
+            ],
+            "properties": {
+                "manager_pin": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "minLength": 4
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "staff.ResetStaffPinRequest": {
+            "type": "object",
+            "required": [
+                "manager_pin",
+                "pin",
+                "request_id"
+            ],
+            "properties": {
+                "manager_pin": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "minLength": 4
+                },
+                "pin": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "minLength": 4
+                },
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "staff.SetStaffEnabledRequest": {
+            "type": "object",
+            "required": [
+                "manager_pin",
+                "request_id"
+            ],
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "expected_enabled": {
+                    "type": "boolean"
+                },
+                "manager_pin": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "minLength": 4
+                },
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "staff.StaffDetailResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "login_code": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "staff.UpdateStaffRequest": {
+            "type": "object",
+            "required": [
+                "display_name",
+                "login_code",
+                "manager_pin",
+                "request_id",
+                "roles"
+            ],
+            "properties": {
+                "display_name": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "minLength": 1
+                },
+                "login_code": {
+                    "type": "string",
+                    "maxLength": 24,
+                    "minLength": 1
+                },
+                "manager_pin": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "minLength": 4
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

@@ -6,11 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 
-export interface AuthStaffDetailResponse {
-  created_at?: string;
-  display_name?: string;
+export interface StaffSetStaffEnabledRequest {
   enabled?: boolean;
-  id?: string;
-  login_code?: string;
-  roles?: string[];
+  expected_enabled?: boolean;
+  /**
+     * @minLength 4
+     * @maxLength 8
+     */
+  manager_pin: string;
+  request_id: string;
 }
