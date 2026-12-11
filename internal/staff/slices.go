@@ -16,6 +16,7 @@ type Slices struct {
 	Update       *UpdateHandler
 	ReplaceRoles *ReplaceRolesHandler
 	SetEnabled   *SetEnabledHandler
+	ResetPin     *ResetPinHandler
 }
 
 // NewSlices wires the handlers onto one Runner.
@@ -29,5 +30,6 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		Update:       &UpdateHandler{runner: runner},
 		ReplaceRoles: &ReplaceRolesHandler{runner: runner},
 		SetEnabled:   &SetEnabledHandler{runner: runner},
+		ResetPin:     &ResetPinHandler{runner: runner},
 	}
 }
