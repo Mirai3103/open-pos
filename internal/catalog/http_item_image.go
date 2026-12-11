@@ -45,7 +45,7 @@ func (s *Slices) handleSetItemImage(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetItemImage.Handle, SetItemImageCommand{RequestID: requestID, ItemID: itemID, Data: data})
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetItemImage.Handle, SetItemImageCommand{RequestID: requestID, ItemID: itemID, Data: data})
 }
 
 // readImageUpload reads the request_id and file fields of a multipart image
@@ -101,9 +101,9 @@ func readImageUpload(c echo.Context) (uuid.UUID, []byte, error) {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/image [delete]
 func (s *Slices) handleClearItemImage(c echo.Context) error {
-	actor, ids, req, err := bindCommand[MutationRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[MutationRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.ClearItemImage.Handle, ClearItemImageCommand{RequestID: req.RequestID, ItemID: ids[0]})
+	return httpx.SendCommand(c, MapHTTPError, actor, s.ClearItemImage.Handle, ClearItemImageCommand{RequestID: req.RequestID, ItemID: ids[0]})
 }

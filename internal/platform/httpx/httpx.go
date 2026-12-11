@@ -4,6 +4,7 @@
 package httpx
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -60,12 +61,82 @@ func SendResult(c echo.Context, status int, data any) error {
 	return response.OK(c, data)
 }
 
-// SendError writes err after mapping it through the slice's mapper, which
-// turns slice sentinels into *response.CodedError and leaves anything else
-// for response.Error's shared handling. A nil mapper sends err as is.
+// PipelineErrors maps the sentinels the command pipeline returns for every
+// slice. A slice's own mapper is tried first, so a slice that words one of
+// these differently keeps its own row. response.ErrInvalid is deliberately not
+// here: slices disagree on its code, so each keeps what it does today.
+var PipelineErrors = response.ErrorMapper{
+	{Target: command.ErrRequestConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "REQUEST_CONFLICT"}},
+	{Target: command.ErrForbidden, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "FORBIDDEN"}},
+	{Target: command.ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
+	{Target: command.ErrInvalidStoredResult, Spec: response.ErrorSpec{
+		Status: http.StatusInternalServerError, Code: "INVALID_STORED_RESULT", Message: "an unexpected error occurred",
+	}},
+}
+
+// SendError writes err after mapping it through the slice's mapper, then the
+// shared PipelineErrors, so a slice row always wins. What neither maps is left
+// for response.Error's shared handling. A nil mapper skips the slice step.
 func SendError(c echo.Context, err error, mapErr func(error) error) error {
 	if mapErr != nil {
 		err = mapErr(err)
 	}
-	return response.Error(c, err)
+	return response.Error(c, PipelineErrors.Map(err))
+}
+
+// CommandBody is a JSON command body. Every one carries the idempotency
+// request id the command pipeline keys on.
+type CommandBody interface {
+	IdempotencyKey() uuid.UUID
+}
+
+// BindCommand resolves the actor, parses the named UUID path parameters, binds
+// the JSON body, and requires its request id. The steps run in that order, so
+// a request with several faults always reports the same one.
+func BindCommand[B CommandBody](c echo.Context, params ...string) (command.Actor, []uuid.UUID, B, error) {
+	var body B
+	actor, err := Actor(c)
+	if err != nil {
+		return actor, nil, body, err
+	}
+	ids := make([]uuid.UUID, len(params))
+	for i, name := range params {
+		if ids[i], err = UUIDParam(c, name); err != nil {
+			return actor, nil, body, err
+		}
+	}
+	if body, err = BindBody[B](c); err != nil {
+		return actor, nil, body, err
+	}
+	if err := RequireRequestID(body.IdempotencyKey()); err != nil {
+		return actor, nil, body, err
+	}
+	return actor, ids, body, nil
+}
+
+// SendCommand runs a command handler and writes its result with the status
+// the handler chose (201 for a creation, 200 otherwise). Errors go through
+// SendError with the slice's mapper.
+func SendCommand[C, R any](c echo.Context, mapErr func(error) error, actor command.Actor,
+	handle func(context.Context, command.Actor, C) (int, R, error), cmd C,
+) error {
+	status, res, err := handle(c.Request().Context(), actor, cmd)
+	if err != nil {
+		return SendError(c, err, mapErr)
+	}
+	return SendResult(c, status, res)
+}
+
+// SendRead resolves the actor, runs a read handler, and writes its result.
+// Errors go through SendError with the slice's mapper.
+func SendRead[R any](c echo.Context, mapErr func(error) error, handle func(context.Context, command.Actor) (R, error)) error {
+	actor, err := Actor(c)
+	if err != nil {
+		return SendError(c, err, mapErr)
+	}
+	res, err := handle(c.Request().Context(), actor)
+	if err != nil {
+		return SendError(c, err, mapErr)
+	}
+	return response.OK(c, res)
 }

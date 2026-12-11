@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/labstack/echo/v4"
 )
 
@@ -24,11 +25,11 @@ import (
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/modifier-groups/{group_id} [post]
 func (s *Slices) handleAttachItemModifierGroup(c echo.Context) error {
-	actor, ids, req, err := bindCommand[MutationRequest](c, "item_id", "group_id")
+	actor, ids, req, err := httpx.BindCommand[MutationRequest](c, "item_id", "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.AttachItemModifierGroup.Handle, AttachItemModifierGroupCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.AttachItemModifierGroup.Handle, AttachItemModifierGroupCommand{
 		RequestID:       req.RequestID,
 		ItemID:          ids[0],
 		ModifierGroupID: ids[1],
@@ -55,11 +56,11 @@ func (s *Slices) handleAttachItemModifierGroup(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/categories/{category_id}/modifier-groups/{group_id} [post]
 func (s *Slices) handleAttachCategoryModifierGroup(c echo.Context) error {
-	actor, ids, req, err := bindCommand[MutationRequest](c, "category_id", "group_id")
+	actor, ids, req, err := httpx.BindCommand[MutationRequest](c, "category_id", "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.AttachCategoryModifierGroup.Handle, AttachCategoryModifierGroupCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.AttachCategoryModifierGroup.Handle, AttachCategoryModifierGroupCommand{
 		RequestID:       req.RequestID,
 		CategoryID:      ids[0],
 		ModifierGroupID: ids[1],
@@ -86,11 +87,11 @@ func (s *Slices) handleAttachCategoryModifierGroup(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/inherited-modifier-group-exclusions/{group_id} [post]
 func (s *Slices) handleExcludeInheritedModifierGroup(c echo.Context) error {
-	actor, ids, req, err := bindCommand[MutationRequest](c, "item_id", "group_id")
+	actor, ids, req, err := httpx.BindCommand[MutationRequest](c, "item_id", "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.ExcludeItemInheritedModifierGroup.Handle, ExcludeInheritedModifierGroupCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.ExcludeItemInheritedModifierGroup.Handle, ExcludeInheritedModifierGroupCommand{
 		RequestID:       req.RequestID,
 		ItemID:          ids[0],
 		ModifierGroupID: ids[1],
@@ -116,11 +117,11 @@ func (s *Slices) handleExcludeInheritedModifierGroup(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/modifier-groups [put]
 func (s *Slices) handleReplaceItemModifierGroups(c echo.Context) error {
-	actor, ids, req, err := bindCommand[ReplaceItemModifierGroupsRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[ReplaceItemModifierGroupsRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.ReplaceItemModifierGroups.Handle, ReplaceItemModifierGroupsCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.ReplaceItemModifierGroups.Handle, ReplaceItemModifierGroupsCommand{
 		RequestID: req.RequestID, ItemID: ids[0], DirectGroupIDs: req.DirectGroupIDs, ExcludedGroupIDs: req.ExcludedGroupIDs,
 	})
 }
@@ -144,11 +145,11 @@ func (s *Slices) handleReplaceItemModifierGroups(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/categories/{category_id}/modifier-groups [put]
 func (s *Slices) handleReplaceCategoryModifierGroups(c echo.Context) error {
-	actor, ids, req, err := bindCommand[ReplaceCategoryModifierGroupsRequest](c, "category_id")
+	actor, ids, req, err := httpx.BindCommand[ReplaceCategoryModifierGroupsRequest](c, "category_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.ReplaceCategoryModifierGroups.Handle, ReplaceCategoryModifierGroupsCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.ReplaceCategoryModifierGroups.Handle, ReplaceCategoryModifierGroupsCommand{
 		RequestID: req.RequestID, CategoryID: ids[0], GroupIDs: req.GroupIDs,
 	})
 }
@@ -172,11 +173,11 @@ func (s *Slices) handleReplaceCategoryModifierGroups(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups/{group_id}/assignments [put]
 func (s *Slices) handleReplaceGroupAssignments(c echo.Context) error {
-	actor, ids, req, err := bindCommand[ReplaceGroupAssignmentsRequest](c, "group_id")
+	actor, ids, req, err := httpx.BindCommand[ReplaceGroupAssignmentsRequest](c, "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.ReplaceGroupAssignments.Handle, ReplaceGroupAssignmentsCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.ReplaceGroupAssignments.Handle, ReplaceGroupAssignmentsCommand{
 		RequestID: req.RequestID, GroupID: ids[0], ItemIDs: req.ItemIDs, CategoryIDs: req.CategoryIDs,
 	})
 }

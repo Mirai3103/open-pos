@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Mirai3103/open-pos/internal/platform/command"
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/internal/response"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -60,15 +61,14 @@ func MapDBError(err error) error {
 	return err
 }
 
-// httpErrors is the Catalog HTTP error mapping. Every rule answers with the
-// error's own text except a corrupted stored result, whose text would echo
-// internal replay state, and a wrong Manager PIN, whose shared sentinel carries
-// an audit-oriented reason clients have never seen.
+// httpErrors is the Catalog-specific HTTP error mapping; the command pipeline's
+// shared sentinels are httpx.PipelineErrors. Every rule answers with the error's
+// own text except a wrong Manager PIN, whose shared sentinel carries an
+// audit-oriented reason clients have never seen.
 var httpErrors = response.ErrorMapper{
 	{Target: ErrNotFound, Spec: response.ErrorSpec{Status: http.StatusNotFound, Code: "CATALOG_NOT_FOUND"}},
 	{Target: ErrCodeConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "CATALOG_CODE_CONFLICT"}},
 	{Target: ErrNameConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "CATALOG_NAME_CONFLICT"}},
-	{Target: ErrRequestConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "REQUEST_CONFLICT"}},
 	{Target: ErrInvalidPricingConfiguration, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_PRICING_CONFIGURATION"}},
 	{Target: ErrInvalidModifierConfiguration, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_MODIFIER_CONFIGURATION"}},
 	{Target: ErrInvalidCategoryConfiguration, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_CATEGORY_CONFIGURATION"}},
@@ -78,18 +78,14 @@ var httpErrors = response.ErrorMapper{
 	{Target: ErrInvalidManagerPin, Spec: response.ErrorSpec{
 		Status: http.StatusForbidden, Code: "INVALID_MANAGER_PIN", Message: "invalid manager pin: manager PIN verification failed",
 	}},
-	{Target: ErrForbidden, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "FORBIDDEN"}},
-	{Target: ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
-	{Target: ErrInvalidStoredResult, Spec: response.ErrorSpec{
-		Status: http.StatusInternalServerError, Code: "INVALID_STORED_RESULT", Message: "an unexpected error occurred",
-	}},
 	{Target: ErrInvalidImage, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_IMAGE"}},
 	{Target: ErrImageTooLarge, Spec: response.ErrorSpec{Status: http.StatusRequestEntityTooLarge, Code: "IMAGE_TOO_LARGE"}},
 	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
 }
 
-// MapHTTPError maps catalog domain errors and input validation errors to
-// *response.CodedError.
+// MapHTTPError maps catalog domain errors, input validation errors and the
+// command pipeline's shared sentinels to *response.CodedError. A Catalog row
+// wins over a shared one.
 func MapHTTPError(err error) error {
-	return httpErrors.Map(err)
+	return httpx.PipelineErrors.Map(httpErrors.Map(err))
 }

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/labstack/echo/v4"
 )
 
@@ -23,11 +24,11 @@ import (
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/sizes [post]
 func (s *Slices) handleAddSize(c echo.Context) error {
-	actor, ids, req, err := bindCommand[AddSizeRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[AddSizeRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.AddSize.Handle, AddSizeCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.AddSize.Handle, AddSizeCommand{
 		RequestID: req.RequestID, ItemID: ids[0], Name: req.Name, PriceVND: req.PriceVND, ManagerPIN: req.ManagerPIN,
 	})
 }
@@ -51,11 +52,11 @@ func (s *Slices) handleAddSize(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/sizes/{size_id}/name [patch]
 func (s *Slices) handleRenameSize(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RenameRequest](c, "size_id")
+	actor, ids, req, err := httpx.BindCommand[RenameRequest](c, "size_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RenameSize.Handle, RenameSizeCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RenameSize.Handle, RenameSizeCommand{
 		RequestID: req.RequestID,
 		SizeID:    ids[0],
 		Name:      req.Name,
@@ -81,11 +82,11 @@ func (s *Slices) handleRenameSize(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/sizes/{size_id}/price [patch]
 func (s *Slices) handleRepriceSize(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RepriceRequest](c, "size_id")
+	actor, ids, req, err := httpx.BindCommand[RepriceRequest](c, "size_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RepriceSize.Handle, RepriceSizeCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RepriceSize.Handle, RepriceSizeCommand{
 		RequestID:  req.RequestID,
 		SizeID:     ids[0],
 		PriceVND:   req.PriceVND,
@@ -112,11 +113,11 @@ func (s *Slices) handleRepriceSize(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/sizes/{size_id}/retirement [post]
 func (s *Slices) handleRetireSize(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RetireRequest](c, "size_id")
+	actor, ids, req, err := httpx.BindCommand[RetireRequest](c, "size_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RetireSize.Handle, RetireSizeCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RetireSize.Handle, RetireSizeCommand{
 		RequestID: req.RequestID,
 		SizeID:    ids[0],
 		Reason:    req.Reason,
