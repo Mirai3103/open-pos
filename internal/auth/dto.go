@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"time"
-
 	"github.com/google/uuid"
 )
 
@@ -54,52 +52,4 @@ type SessionStateResponse struct {
 	Roles        []string  `json:"roles,omitempty"`
 	Capabilities []string  `json:"capabilities,omitempty"`
 	Workspace    *string   `json:"workspace,omitempty"`
-}
-
-// === Staff Administration DTOs ===
-
-type CreateStaffRequest struct {
-	RequestID   uuid.UUID `json:"request_id" validate:"required"`
-	DisplayName string    `json:"display_name" validate:"required,min=1,max=120"`
-	LoginCode   string    `json:"login_code" validate:"required,min=1,max=24"`
-	Enabled     bool      `json:"enabled"`
-	Roles       []string  `json:"roles" validate:"required,min=1,dive,oneof=MANAGER CASHIER BARISTA"`
-	Pin         string    `json:"pin" validate:"required,min=4,max=8,numeric"`
-	ManagerPin  string    `json:"manager_pin" validate:"required,min=4,max=8,numeric"`
-}
-
-type SetStaffEnabledRequest struct {
-	RequestID       uuid.UUID `json:"request_id" validate:"required"`
-	ExpectedEnabled bool      `json:"expected_enabled"`
-	Enabled         bool      `json:"enabled"`
-	ManagerPin      string    `json:"manager_pin" validate:"required,min=4,max=8,numeric"`
-}
-
-type ReplaceStaffRolesRequest struct {
-	RequestID  uuid.UUID `json:"request_id" validate:"required"`
-	Roles      []string  `json:"roles" validate:"required,min=1,dive,oneof=MANAGER CASHIER BARISTA"`
-	ManagerPin string    `json:"manager_pin" validate:"required,min=4,max=8,numeric"`
-}
-
-type UpdateStaffRequest struct {
-	RequestID   uuid.UUID `json:"request_id" validate:"required"`
-	DisplayName string    `json:"display_name" validate:"required,min=1,max=120"`
-	LoginCode   string    `json:"login_code" validate:"required,min=1,max=24"`
-	Roles       []string  `json:"roles" validate:"required,min=1,dive,oneof=MANAGER CASHIER BARISTA"`
-	ManagerPin  string    `json:"manager_pin" validate:"required,min=4,max=8,numeric"`
-}
-
-type ResetStaffPinRequest struct {
-	RequestID  uuid.UUID `json:"request_id" validate:"required"`
-	Pin        string    `json:"pin" validate:"required,min=4,max=8,numeric"`
-	ManagerPin string    `json:"manager_pin" validate:"required,min=4,max=8,numeric"`
-}
-
-type StaffDetailResponse struct {
-	ID          uuid.UUID `json:"id"`
-	DisplayName string    `json:"display_name"`
-	LoginCode   string    `json:"login_code"`
-	Enabled     bool      `json:"enabled"`
-	Roles       []string  `json:"roles"`
-	CreatedAt   time.Time `json:"created_at"`
 }

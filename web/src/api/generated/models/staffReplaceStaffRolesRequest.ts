@@ -6,13 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 
-export interface AuthSetStaffEnabledRequest {
-  enabled?: boolean;
-  expected_enabled?: boolean;
+export interface StaffReplaceStaffRolesRequest {
   /**
      * @minLength 4
      * @maxLength 8
      */
   manager_pin: string;
   request_id: string;
+  /** @minItems 1 */
+  roles: string[];
 }

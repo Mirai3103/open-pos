@@ -24,6 +24,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/preparation"
 	"github.com/Mirai3103/open-pos/internal/sales"
 	"github.com/Mirai3103/open-pos/internal/shift"
+	"github.com/Mirai3103/open-pos/internal/staff"
 	"github.com/Mirai3103/open-pos/internal/store"
 	"github.com/Mirai3103/open-pos/internal/tables"
 	"github.com/Mirai3103/open-pos/web"
@@ -172,6 +173,9 @@ func run(ctx context.Context) error {
 	authSlices := auth.NewSlices(db, queries)
 	defer authSlices.Close()
 	authSlices.RegisterRoutes(v1)
+
+	staffSlices := staff.NewSlices(db, queries)
+	staffSlices.RegisterRoutes(v1, authSlices.Middleware)
 
 	catalogSlices := catalog.NewSlices(db, queries, mediaStore)
 	catalogSlices.RegisterRoutes(v1, authSlices.Middleware)

@@ -1,4 +1,4 @@
-import type { AuthStaffDetailResponse } from "@/api/generated/models";
+import type { StaffStaffDetailResponse } from "@/api/generated/models";
 import { normalizeVietnamese } from "@/lib/search";
 
 export type Role = "MANAGER" | "CASHIER" | "BARISTA";
@@ -16,7 +16,7 @@ export interface StaffRow {
 const isRole = (r: string): r is Role => (ROLES as readonly string[]).includes(r);
 const canonical = (roles: readonly Role[]): Role[] => ROLES.filter((r) => roles.includes(r));
 
-export function toStaffRows(data: AuthStaffDetailResponse[] | null | undefined): StaffRow[] {
+export function toStaffRows(data: StaffStaffDetailResponse[] | null | undefined): StaffRow[] {
   return (data ?? []).map((s) => ({
     id: s.id ?? "",
     displayName: s.display_name ?? "",

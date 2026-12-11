@@ -1,6 +1,6 @@
 # Design Specification: Store Profile and VietQR (`internal/store`, BA-2)
 
-**Status:** approved (2026-12-08); implemented
+**Status:** approved (2026-12-08); implemented; UAT passed (2026-12-11)
 **Ticket:** [Backend alignment, BA-2](../../backlog/backend-alignment.md)
 **Packages:** `internal/store` (new slice), `internal/sales` (Transfer Reference),
 `web/src/features/manage`, `web/src/features/pos`, `web/src/lib`

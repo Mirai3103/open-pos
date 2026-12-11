@@ -6,12 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 
-export interface AuthUpdateStaffRequest {
+export interface StaffCreateStaffRequest {
   /**
      * @minLength 1
      * @maxLength 120
      */
   display_name: string;
+  enabled?: boolean;
   /**
      * @minLength 1
      * @maxLength 24
@@ -22,6 +23,11 @@ export interface AuthUpdateStaffRequest {
      * @maxLength 8
      */
   manager_pin: string;
+  /**
+     * @minLength 4
+     * @maxLength 8
+     */
+  pin: string;
   request_id: string;
   /** @minItems 1 */
   roles: string[];

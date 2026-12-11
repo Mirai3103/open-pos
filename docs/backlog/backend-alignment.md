@@ -1,6 +1,6 @@
 # Backend alignment: close the gaps the web slices recorded
 
-**Status:** in-progress (BA-1 done; BA-2 implemented, UAT pending; BA-3–BA-6 ready-for-design)
+**Status:** in-progress (BA-1, BA-2 and BA-6 done; BA-3 deferred; BA-4 and BA-5 ready-for-design)
 **Blocked by:** none
 **Source:** Operator decision (2026-09-25), before web slice 9b: align the backend with the
 prototype in `design-system/pos-cafe/` before the next screens are built, instead of
@@ -47,7 +47,16 @@ The order puts what unblocks the most, at the lowest domain risk, first. BA-1 bl
 web slice 9b directly. BA-5 goes last because it needs the most domain work.
 
 BA-1 done: UAT passed 2026-09-26; implemented on branch backend-alignment-ba1 and merged into master.
-BA-2 implemented: on branch feat/ba-2-store-profile-vietqr (2026-12-11); UAT pending a scan with real bank apps.
+BA-2 done: UAT passed 2026-12-11 (scanned with real bank apps); merged into master in `d26821c`.
+BA-3 deferred (2026-12-11): the cafe has one preparation area and one KDS screen, so a
+station would group every category under the same single station. The KDS category
+filter (web slice 6) already lets staff narrow the board. Reopen when the cafe splits
+preparation across separate areas, each with its own screen.
+BA-6 done: UAT passed 2026-12-11; staff administration moved to `internal/staff` on the shared
+command pipeline (ADR-070) and each staff command writes one Audit Event. UAT ran each command
+once from the Nhân viên tab plus one wrong Manager PIN: seven `audit_events` rows (six events and
+one `staff.authorization_denied`), right actor and session, no PIN anywhere, exact replay and a
+no-op update wrote nothing. Delivered in pull request #39.
 
 ## Acceptance criteria
 
