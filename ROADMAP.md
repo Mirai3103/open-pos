@@ -56,7 +56,7 @@ Inventory Extension, outside the Core POS boundary:
 Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-09-15-postgres-template-integration-tests-design.md),
 [roadmap migration and closure](docs/superpowers/specs/2026-09-18-roadmap-migration-design.md).
 
-Backend alignment BA-2, Store Profile and VietQR: [spec](docs/superpowers/specs/2026-12-08-ba-2-store-profile-vietqr-design.md).
+Backend alignment BA-2, Store Profile and VietQR (delivered in `d26821c`, UAT passed 2026-12-11): [spec](docs/superpowers/specs/2026-12-08-ba-2-store-profile-vietqr-design.md).
 
 Frontend, all under Phase 11's UI half:
 [web architecture and placeholders](docs/superpowers/specs/2026-09-20-web-architecture-design.md) (delivered in `8bf00a9`),
@@ -101,7 +101,7 @@ criteria live in the ticket, not here.
 | **10** | Recover numbered-paper outage Sales | 09 | [ticket](docs/backlog/phase-10-recover-numbered-paper-outage-sales.md) |
 | **11** | Serve clients over LAN, single-binary packaging, frontend | none | [ticket](docs/backlog/phase-11-clients-over-lan-and-single-binary.md) |
 | **12** | Back up, restore, update, verify readiness | 10, 11 | [ticket](docs/backlog/phase-12-backup-restore-update-readiness.md) |
-| **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1 done, BA-2 implemented (UAT pending)** | none | [ticket](docs/backlog/backend-alignment.md) |
+| **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1 and BA-2 done** | none | [ticket](docs/backlog/backend-alignment.md) |
 
 The Inventory Extension continues in the table below.
 

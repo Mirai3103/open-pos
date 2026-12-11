@@ -1,6 +1,6 @@
 # Backend alignment: close the gaps the web slices recorded
 
-**Status:** in-progress (BA-1 done; BA-2 implemented, UAT pending; BA-3–BA-6 ready-for-design)
+**Status:** in-progress (BA-1 and BA-2 done; BA-3–BA-6 ready-for-design)
 **Blocked by:** none
 **Source:** Operator decision (2026-09-25), before web slice 9b: align the backend with the
 prototype in `design-system/pos-cafe/` before the next screens are built, instead of
@@ -47,7 +47,7 @@ The order puts what unblocks the most, at the lowest domain risk, first. BA-1 bl
 web slice 9b directly. BA-5 goes last because it needs the most domain work.
 
 BA-1 done: UAT passed 2026-09-26; implemented on branch backend-alignment-ba1 and merged into master.
-BA-2 implemented: on branch feat/ba-2-store-profile-vietqr (2026-12-11); UAT pending a scan with real bank apps.
+BA-2 done: UAT passed 2026-12-11 (scanned with real bank apps); merged into master in `d26821c`.
 
 ## Acceptance criteria
 
