@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/internal/preparation"
 	"github.com/Mirai3103/open-pos/internal/sales"
 	"github.com/google/uuid"
@@ -67,6 +68,20 @@ func (e *salesEnv) countRows(t *testing.T, query string, args ...any) int {
 	return n
 }
 
+// requireShiftClosureBlockers reads the global Shift closure blockers and
+// requires exactly the given counts of unsettled Checks and active Service
+// Sessions, and no other blocker. A merged Session and a merged Check count as
+// terminal, so only the survivor and its one open Check may hold the Shift open.
+func (e *salesEnv) requireShiftClosureBlockers(t *testing.T, unsettledChecks, activeSessions int64) {
+	t.Helper()
+	blockers, err := e.Queries.GetGlobalShiftClosureBlockers(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, sqlc.GetGlobalShiftClosureBlockersRow{
+		UnsettledCheckCount:       unsettledChecks,
+		ActiveServiceSessionCount: activeSessions,
+	}, blockers)
+}
+
 func tableNames(session sales.ServiceSessionResponse) []string {
 	names := make([]string, 0, len(session.Tables))
 	for _, table := range session.Tables {
@@ -115,6 +130,7 @@ func TestSessionMergeMovesEverything(t *testing.T) {
 	require.Equal(t, releasedBefore+1, env.countAuditEvents(t, sales.EventTableAssignmentReleased))
 	require.Equal(t, createdBefore+1, env.countAuditEvents(t, sales.EventTableAssignmentCreated))
 
+	env.requireShiftClosureBlockers(t, 1, 1) // the survivor and its one open Check; the merged Session is terminal
 	_, _, err = env.payCash(t, open[0].ID, 45000, 45000)
 	require.NoError(t, err)
 	env.FulfillAll(t, b.ID)
@@ -124,6 +140,7 @@ func TestSessionMergeMovesEverything(t *testing.T) {
 
 	_, _, err = env.TryClose(t, a.ID)
 	require.ErrorIs(t, err, sales.ErrServiceSessionClosed)
+	env.requireShiftClosureBlockers(t, 0, 0) // a merged Session never blocks the Shift closing
 }
 
 func TestSessionMergeRecordsTheMoveAndAuditsIt(t *testing.T) {
@@ -502,6 +519,24 @@ func TestSessionMergeAllowsAWithdrawnRound(t *testing.T) {
 		"the withdrawn draft is now the survivor's")
 	require.Equal(t, 0, env.countRows(t,
 		`SELECT count(*) FROM order_drafts WHERE service_session_id = $1`, a.ID))
+
+	// The survivor carries on as a normal Session: a new round, payment,
+	// kitchen work and closure.
+	_, err = env.TryStartNewDraft(t, b.ID)
+	require.NoError(t, err)
+	env.AddDraftItem(t, b.ID, env.TeaID, nil)
+	env.Commit(t, b.ID)
+	after := env.Submit(t, b.ID)
+	open = openChecks(after)
+	require.Len(t, open, 1)
+	require.Equal(t, int64(25000+50000+20000), open[0].ChargeVND)
+	env.requireShiftClosureBlockers(t, 1, 1)
+	_, _, err = env.payCash(t, open[0].ID, open[0].ChargeVND, open[0].ChargeVND)
+	require.NoError(t, err)
+	env.FulfillAll(t, b.ID)
+	sale := env.Close(t, b.ID)
+	require.Equal(t, b.ID, sale.ServiceSessionID)
+	env.requireShiftClosureBlockers(t, 0, 0)
 }
 
 // A voided Payment moved no money: its Check owes the full amount again, so a
@@ -557,4 +592,40 @@ func TestSessionMergeReplay(t *testing.T) {
 	_, _, err = env.mergeSessions(t, a.ID, b.ID)
 	require.ErrorIs(t, err, sales.ErrServiceSessionClosed)
 	require.Equal(t, 1, env.countRows(t, `SELECT count(*) FROM session_merges`))
+}
+
+// An absorbed Session's empty editable draft is deleted, not moved: the
+// survivor may hold its own editable draft, and a Session has at most one.
+func TestSessionMergeDeletesAnEmptyAbsorbedDraft(t *testing.T) {
+	env := newSalesEnv(t)
+	tableA := seedTable(t, env.DB, "Bàn 2")
+	b := env.orderedDineIn(t, env.TableID, env.CoffeeID)
+	a := env.orderedDineIn(t, tableA, env.TeaID)
+
+	_, err := env.TryStartNewDraft(t, a.ID)
+	require.NoError(t, err)
+	env.AddDraftItem(t, a.ID, env.TeaID, nil)
+	_, _, err = env.clearOrderDraft(t, a.ID, uuid.New())
+	require.NoError(t, err)
+	var emptyDraftID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		SELECT id FROM order_drafts WHERE service_session_id = $1 AND state = 'EDITABLE'`, a.ID).Scan(&emptyDraftID))
+
+	_, err = env.TryStartNewDraft(t, b.ID)
+	require.NoError(t, err)
+	var survivorDraftID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		SELECT id FROM order_drafts WHERE service_session_id = $1 AND state = 'EDITABLE'`, b.ID).Scan(&survivorDraftID))
+
+	_, _, err = env.mergeSessions(t, a.ID, b.ID)
+	require.NoError(t, err)
+
+	require.Equal(t, 0, env.countRows(t, `SELECT count(*) FROM order_drafts WHERE id = $1`, emptyDraftID),
+		"the absorbed Session's empty draft is gone")
+	var editableID uuid.UUID
+	require.Equal(t, 1, env.countRows(t, `
+		SELECT count(*) FROM order_drafts WHERE service_session_id = $1 AND state = 'EDITABLE'`, b.ID))
+	require.NoError(t, env.DB.QueryRow(`
+		SELECT id FROM order_drafts WHERE service_session_id = $1 AND state = 'EDITABLE'`, b.ID).Scan(&editableID))
+	require.Equal(t, survivorDraftID, editableID, "the survivor's own draft is the one editable draft")
 }
