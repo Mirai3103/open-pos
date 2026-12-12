@@ -2,6 +2,7 @@ import * as React from "react";
 import type {
   CatalogSellableCategoryResponse,
   CatalogSellableItemResponse,
+  SalesAddDraftItemCommand,
   SalesDraftItemResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
@@ -16,6 +17,7 @@ import {
 } from "../api/use-pos";
 import type { ItemPickerConfig, ItemPickerDialogProps } from "../components/item-picker-dialog";
 import { diffDraftItemEdits, matchesDraftItemConfig } from "../lib/selection";
+import { runWithSurvivorRetry } from "../lib/survivor-retry";
 
 export interface DraftEditorOptions {
   activeSessionId: string | null;
@@ -25,6 +27,8 @@ export interface DraftEditorOptions {
   isShiftOpen: boolean;
   ensureSessionId: () => Promise<string>;
   ensureDraft: (sessionId: string) => Promise<void>;
+  /** See PosSessionHandle.followIfMerged: the survivor's id after a merge, else null. */
+  followIfMerged: (sessionId: string) => Promise<string | null>;
   /** Sets (or, with null, clears) the page-level error toast. */
   setErrorMessage: (message: string | null) => void;
 }
@@ -64,6 +68,7 @@ export function useDraftEditor({
   isShiftOpen,
   ensureSessionId,
   ensureDraft,
+  followIfMerged,
   setErrorMessage,
 }: DraftEditorOptions): DraftEditor {
   const { addDraftItem, isPending: isAddingItem } = useAddDraftItem(activeSessionId ?? "");
@@ -81,6 +86,23 @@ export function useDraftEditor({
   const [isPickerOpen, setIsPickerOpen] = React.useState(false);
   const [isSubmittingPicker, setIsSubmittingPicker] = React.useState(false);
 
+  /**
+   * Opens the round and adds the item on `sid`; if another terminal merged
+   * that Session, adds it on the survivor instead (runWithSurvivorRetry).
+   * addDraftItem mints a new request id per call, so the retry is its own
+   * intent. Quantity, size and remove edits do not retry: they act on a line
+   * of the dead Session.
+   */
+  const addOnSession = (sid: string, command: SalesAddDraftItemCommand) =>
+    runWithSurvivorRetry(
+      sid,
+      async (target) => {
+        await ensureDraft(target);
+        return await addDraftItem(command, undefined, target);
+      },
+      followIfMerged,
+    );
+
   const selectItem = async (item: CatalogSellableItemResponse) => {
     if (!isShiftOpen || !item.id) return;
     setErrorMessage(null);
@@ -92,8 +114,7 @@ export function useDraftEditor({
     if (!hasSizes && !hasModifiers) {
       try {
         const sid = await ensureSessionId();
-        await ensureDraft(sid);
-        await addDraftItem({ menu_item_id: item.id }, undefined, sid);
+        await addOnSession(sid, { menu_item_id: item.id });
       } catch (err) {
         setErrorMessage(messageForError(err));
       }
@@ -150,18 +171,13 @@ export function useDraftEditor({
     const prevItem = session?.draft?.items?.find((it) =>
       matchesDraftItemConfig(it, menuItemId, config),
     );
-    const sid = await ensureSessionId();
-    await ensureDraft(sid);
-    const updatedSession = await addDraftItem(
-      {
-        menu_item_id: menuItemId,
-        size_id: config.sizeId,
-        modifier_option_ids: config.selectedOptionIds,
-        preparation_note: config.preparationNote || undefined,
-      },
-      undefined,
-      sid,
-    );
+    const first = await ensureSessionId();
+    const { sessionId: sid, retried, value: updatedSession } = await addOnSession(first, {
+      menu_item_id: menuItemId,
+      size_id: config.sizeId,
+      modifier_option_ids: config.selectedOptionIds,
+      preparation_note: config.preparationNote || undefined,
+    });
 
     // Preflight ruling: if quantity > 1 on add, update quantity so user choice is preserved
     if (config.quantity > 1 && updatedSession?.draft?.items) {
@@ -173,7 +189,10 @@ export function useDraftEditor({
         updatedSession.draft.items.slice(-1)[0];
 
       if (targetItem?.id) {
-        const targetQty = (prevItem?.quantity ?? 0) + config.quantity;
+        // On the survivor the line count came from another Session, so read it
+        // back from the answer: the add put one unit on top of what was there.
+        const prevQty = retried ? (targetItem.quantity ?? 1) - 1 : (prevItem?.quantity ?? 0);
+        const targetQty = prevQty + config.quantity;
         await updateQuantity(targetItem.id, { quantity: targetQty }, undefined, sid);
       }
     }

@@ -1,0 +1,207 @@
+import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import { formatVND } from "@/lib/utils";
+import { isDineIn, sessionTableLabel } from "./dine-in";
+import { hasUnsubmittedWork, listLiveChecks } from "./phase";
+
+type MaybeSession = SalesServiceSessionResponse | null | undefined;
+
+const SESSION_ACTIVE = "ACTIVE";
+const SESSION_CLOSED = "CLOSED";
+const SESSION_MERGED = "MERGED";
+const CHECK_OPEN = "OPEN";
+
+/** Which cancel button a screen shows, and so which command it runs. */
+export type CancelAction = "abandon-takeaway" | "clear-draft" | "abandon-table" | null;
+
+export type CancelSurface = "draft" | "check" | "dine-in-panel";
+
+/**
+ * Whether Abandon Checkout would be accepted: an ACTIVE Session with no Order
+ * that holds no money. Mirrors the server's rule in lockAbandonableSession
+ * (internal/sales/checkout_recovery.go), which reads every Check of the
+ * Session: valid Payments equal completed Refunds, and no Refund is pending.
+ *
+ * `total_applied_vnd` is the gross, immutable sum of original Payments
+ * (projection.go), so a fully refunded takeaway still shows it. The net
+ * `effective_received_vnd` is valid receipt less completed Refunds
+ * (financials.go), so zero means "Payments equal completed Refunds". A
+ * Refund with no completion is the server's pending count; `pending_refund_vnd`
+ * is the separate over-receipt owed back. All Checks count, not only live
+ * ones, because the server's money read does.
+ */
+export function canAbandon(session: MaybeSession): boolean {
+  if (!session || session.state !== SESSION_ACTIVE) return false;
+  if ((session.orders?.length ?? 0) > 0) return false;
+
+  return (session.checks ?? []).every(
+    (check) =>
+      (check.effective_received_vnd ?? 0) === 0 &&
+      (check.pending_refund_vnd ?? 0) === 0 &&
+      (check.refunds ?? []).every((refund) => Boolean(refund.completion)),
+  );
+}
+
+/** The editable draft holds something Hủy đơn would remove. */
+function hasDraftItems(session: SalesServiceSessionResponse): boolean {
+  return session.draft?.state === "EDITABLE" && (session.draft.items?.length ?? 0) > 0;
+}
+
+/** Spec §5: one row per screen. Anything not listed shows no cancel button. */
+export function cancelActionFor(session: MaybeSession, surface: CancelSurface): CancelAction {
+  if (!session) return null;
+  const dineIn = isDineIn(session);
+
+  switch (surface) {
+    case "draft":
+      if (!dineIn) return canAbandon(session) ? "abandon-takeaway" : null;
+      return hasDraftItems(session) ? "clear-draft" : null;
+    case "check":
+      return !dineIn && canAbandon(session) ? "abandon-takeaway" : null;
+    case "dine-in-panel":
+      return dineIn && canAbandon(session) ? "abandon-table" : null;
+  }
+}
+
+/**
+ * A committed round that never reached the bar, after Submit failed, on a
+ * Session that already has an Order: the only case Withdraw Round serves.
+ */
+export function canWithdrawRound(session: MaybeSession, sendError: string | null): boolean {
+  if (!session || !isDineIn(session) || sendError === null) return false;
+  return (session.orders?.length ?? 0) > 0 && hasUnsubmittedWork(session);
+}
+
+export interface MergeCandidate {
+  sessionId: string;
+  tableLabel: string;
+  rounds: number;
+  openTotalVnd: number;
+}
+
+/** A Session as the Gộp bàn dialog shows it: label, rounds sent, open bill. */
+export function toMergeCandidate(session: SalesServiceSessionResponse): MergeCandidate {
+  const openTotalVnd = listLiveChecks(session)
+    .filter((check) => check.state === CHECK_OPEN)
+    .reduce((sum, check) => sum + (check.balance_vnd ?? 0), 0);
+  return {
+    sessionId: session.id ?? "",
+    tableLabel: sessionTableLabel(session),
+    rounds: session.orders?.length ?? 0,
+    openTotalVnd,
+  };
+}
+
+/** Every other ACTIVE dine-in Session; the server still decides eligibility. */
+export function mergeCandidates(
+  self: SalesServiceSessionResponse,
+  active: SalesServiceSessionResponse[],
+): MergeCandidate[] {
+  return active
+    .filter(
+      (other) => other.id !== self.id && other.state === SESSION_ACTIVE && isDineIn(other),
+    )
+    .map(toMergeCandidate);
+}
+
+export function mergeConfirmLine(from: MergeCandidate, into: MergeCandidate): string {
+  return `Gộp ${from.tableLabel} (${from.rounds} đợt · ${formatVND(from.openTotalVnd)}) vào ${into.tableLabel} (${into.rounds} đợt · ${formatVND(into.openTotalVnd)})?`;
+}
+
+export type SessionPointerAction =
+  | { action: "keep" }
+  | { action: "drop" }
+  | { action: "follow"; sessionId: string };
+
+/**
+ * What this terminal's Session pointer should do with the Session it reads.
+ * A CLOSED Session is kept: the close flow reads back its Completed Sale and
+ * clears the pointer when the cashier dismisses it. A MERGED one is followed
+ * to its survivor, so a tab still on the absorbed table does not keep sending
+ * commands to a dead Session.
+ */
+export function nextSessionPointer(
+  session: MaybeSession,
+  isError: boolean,
+): SessionPointerAction {
+  if (isError) return { action: "drop" };
+
+  const state = session?.state;
+  if (state === SESSION_MERGED) {
+    const into = session?.merged_into_service_session_id;
+    return into ? { action: "follow", sessionId: into } : { action: "drop" };
+  }
+  if (state && state !== SESSION_ACTIVE && state !== SESSION_CLOSED) return { action: "drop" };
+  return { action: "keep" };
+}
+
+/** The Tables a Session held while ACTIVE, kept because a merged Session no longer holds them. */
+export interface TableSnapshot {
+  label: string;
+  tableIds: string[];
+}
+
+/** What to remember of an ACTIVE Session so a later merge can be worded; null with no Tables. */
+export function tableSnapshot(session: MaybeSession): TableSnapshot | null {
+  const tables = session?.tables ?? [];
+  if (tables.length === 0) return null;
+  return {
+    label: sessionTableLabel(session),
+    tableIds: tables.map((table) => table.id ?? "").filter(Boolean),
+  };
+}
+
+/** A merge this tab followed, waiting for the survivor to load so it can be worded. */
+export interface PendingFollow {
+  fromLabel: string | null;
+  /** Every Table folded into the survivor along the way; the notice leaves them out of its label. */
+  absorbedTableIds: string[];
+  intoSessionId: string;
+}
+
+/**
+ * The pending follow after this tab moved one more step to `intoSessionId`.
+ * A chain of merges keeps the label of the Table the tab started on and
+ * gathers every absorbed Table. Idempotent: following the same step twice
+ * (the effect and an add that met a 409) changes nothing.
+ */
+export function extendFollow(
+  current: PendingFollow | null,
+  absorbed: TableSnapshot | null,
+  intoSessionId: string,
+): PendingFollow {
+  const ids = new Set([...(current?.absorbedTableIds ?? []), ...(absorbed?.tableIds ?? [])]);
+  return {
+    fromLabel: current?.fromLabel ?? absorbed?.label ?? null,
+    absorbedTableIds: [...ids],
+    intoSessionId,
+  };
+}
+
+/**
+ * The survivor's Session id when `session` is MERGED and names one, else null.
+ * An add that met a 409 retries on this Session once, and only for this case.
+ */
+export function mergedSurvivorId(session: MaybeSession): string | null {
+  const next = nextSessionPointer(session, false);
+  return next.action === "follow" ? next.sessionId : null;
+}
+
+/**
+ * The toast shown after following a merge: the absorbed table's label, kept
+ * from before the merge since the merged Session no longer holds its Tables,
+ * and the survivor's own Tables, without the absorbed ones it now also holds
+ * ("Bàn 4 đã gộp vào Bàn 3", not "...vào Bàn 3, Bàn 4"). Null until the
+ * survivor has loaded.
+ */
+export function followNotice(
+  fromLabel: string | null,
+  into: MaybeSession,
+  absorbedTableIds: readonly string[] = [],
+): string | null {
+  if (!into || into.state !== SESSION_ACTIVE) return null;
+  const own = (into.tables ?? []).filter((table) => !absorbedTableIds.includes(table.id ?? ""));
+  const intoLabel = sessionTableLabel(own.length > 0 ? { ...into, tables: own } : into);
+  return fromLabel
+    ? `${fromLabel} đã gộp vào ${intoLabel}`
+    : `Bàn đã được gộp vào ${intoLabel}`;
+}

@@ -1,8 +1,20 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
+import {
+  getGetSalesServiceSessionsIdQueryKey,
+  getGetSalesServiceSessionsIdQueryOptions,
+} from "@/api/generated/endpoints/sales/sales";
 import { ApiError } from "@/lib/unwrap";
 import { needsNewRound } from "../lib/dine-in";
+import {
+  extendFollow,
+  followNotice,
+  mergedSurvivorId,
+  nextSessionPointer,
+  tableSnapshot,
+  type PendingFollow,
+  type TableSnapshot,
+} from "../lib/session-actions";
 import { useServiceSession, useStartNextDraft, useStartTakeawaySession } from "./use-pos";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 
@@ -16,6 +28,21 @@ export interface PosSessionHandle {
   clearSession: () => void;
   switchSession: (id: string) => void;
   ensureDraft: (sessionId: string) => Promise<void>;
+  /**
+   * After a command on `sessionId` was refused with a 409: re-reads that
+   * Session and, when another terminal merged it, points this tab at the
+   * survivor (the same move the follow effect makes, toast included) and
+   * returns the survivor's id with its projection loaded. Null when the
+   * Session was not merged, so the caller rethrows the original error.
+   */
+  followIfMerged: (sessionId: string) => Promise<string | null>;
+  /**
+   * One-shot toast text after this tab followed a merge to the surviving
+   * Session ("Bàn 4 đã gộp vào Bàn 3"); null otherwise. The caller shows it
+   * and calls dismissFollowNotice.
+   */
+  followNotice: string | null;
+  dismissFollowNotice: () => void;
 }
 
 function readStoredSessionId(): string | null {
@@ -46,15 +73,14 @@ export function selectPosSession(id: string): void {
 /**
  * Whether the stored pointer no longer names a session this terminal can show.
  * A CLOSED session is kept: the close flow reads back its Completed Sale and
- * clears the pointer when the cashier dismisses it.
+ * clears the pointer when the cashier dismisses it. A MERGED session is
+ * followed, not dropped (nextSessionPointer).
  */
 export function shouldDropSessionPointer(
   session: SalesServiceSessionResponse | null | undefined,
   isError: boolean,
 ): boolean {
-  if (isError) return true;
-  const state = session?.state;
-  return Boolean(state) && state !== "ACTIVE" && state !== "CLOSED";
+  return nextSessionPointer(session, isError).action === "drop";
 }
 
 /**
@@ -118,7 +144,17 @@ export function usePosSession(): PosSessionHandle {
    */
   const ensureDraft = React.useCallback(
     async (sessionId: string): Promise<void> => {
-      if (!shouldOpenNextRound(sessionRef.current, sessionId)) return;
+      // The Session on screen, or one this tab was just pointed at before its
+      // render caught up (followIfMerged): the cache already holds it.
+      const current =
+        sessionRef.current?.id === sessionId
+          ? sessionRef.current
+          : activeSessionIdRef.current === sessionId
+            ? queryClient.getQueryData<{ data?: SalesServiceSessionResponse }>(
+                getGetSalesServiceSessionsIdQueryKey(sessionId),
+              )?.data
+            : undefined;
+      if (!shouldOpenNextRound(current, sessionId)) return;
       if (openingRoundRef.current) return await openingRoundRef.current;
 
       const promise = (async () => {
@@ -141,28 +177,90 @@ export function usePosSession(): PosSessionHandle {
     [startNextDraft, queryClient],
   );
 
+  const [pendingFollow, setPendingFollow] = React.useState<PendingFollow | null>(null);
+
   const clearSession = React.useCallback(() => {
     writeStoredSessionId(null);
     activeSessionIdRef.current = null;
     setActiveSessionId(null);
+    setPendingFollow(null);
   }, []);
 
-  /** Reopens a session picked from the pending orders drawer. */
-  const switchSession = React.useCallback((id: string) => {
+  const pointTo = React.useCallback((id: string) => {
     writeStoredSessionId(id);
     activeSessionIdRef.current = id;
     setActiveSessionId(id);
   }, []);
 
-  // Drop the pointer when the Session is gone or in a state this terminal cannot show.
+  /** Reopens a session picked from the pending orders drawer. */
+  const switchSession = React.useCallback(
+    (id: string) => {
+      pointTo(id);
+      setPendingFollow(null);
+    },
+    [pointTo],
+  );
+
+  // Tables of Sessions seen ACTIVE: once merged, a Session no longer holds
+  // its Tables, so the toast needs the label and ids from before.
+  const snapshotsRef = React.useRef(new Map<string, TableSnapshot>());
   React.useEffect(() => {
-    if (shouldDropSessionPointer(session, isSessionError)) {
+    const snapshot = session?.state === "ACTIVE" ? tableSnapshot(session) : null;
+    if (session?.id && snapshot) snapshotsRef.current.set(session.id, snapshot);
+  }, [session]);
+
+  /**
+   * The one way this tab moves to a merge's survivor, for the effect below and
+   * for an add that met the merge first (followIfMerged), so the two cannot
+   * drift. Idempotent: both may run for the same merge.
+   */
+  const followTo = React.useCallback(
+    (absorbed: SalesServiceSessionResponse, intoSessionId: string) => {
+      const snapshot = tableSnapshot(absorbed) ?? snapshotsRef.current.get(absorbed.id ?? "") ?? null;
+      setPendingFollow((current) => extendFollow(current, snapshot, intoSessionId));
+      pointTo(intoSessionId);
+    },
+    [pointTo],
+  );
+
+  // Drop the pointer when the Session is gone or in a state this terminal
+  // cannot show; follow it to the survivor when another terminal merged it.
+  React.useEffect(() => {
+    const next = nextSessionPointer(session, isSessionError);
+    if (next.action === "drop") {
       writeStoredSessionId(null);
       activeSessionIdRef.current = null;
       // oxlint-disable-next-line react/set-state-in-effect
       setActiveSessionId(null);
+    } else if (next.action === "follow" && session) {
+      followTo(session, next.sessionId);
     }
-  }, [session, isSessionError]);
+  }, [session, isSessionError, followTo]);
+
+  const followIfMerged = React.useCallback(
+    async (sessionId: string): Promise<string | null> => {
+      const key = getGetSalesServiceSessionsIdQueryKey(sessionId);
+      await queryClient.refetchQueries({ queryKey: key });
+      const reread = queryClient.getQueryData<{ data?: SalesServiceSessionResponse }>(key)?.data;
+      const survivorId = mergedSurvivorId(reread);
+      if (!reread || !survivorId) return null;
+      // Load the survivor before pointing at it, so the retried add reads a
+      // real projection (ensureDraft) instead of the dead Session's.
+      await queryClient.fetchQuery({
+        ...getGetSalesServiceSessionsIdQueryOptions(survivorId),
+        staleTime: 0,
+      });
+      followTo(reread, survivorId);
+      return survivorId;
+    },
+    [queryClient, followTo],
+  );
+
+  const dismissFollowNotice = React.useCallback(() => setPendingFollow(null), []);
+  const notice =
+    pendingFollow && session?.id === pendingFollow.intoSessionId
+      ? followNotice(pendingFollow.fromLabel, session, pendingFollow.absorbedTableIds)
+      : null;
 
   const ensureSessionId = React.useCallback(async (): Promise<string> => {
     if (activeSessionIdRef.current) return activeSessionIdRef.current;
@@ -196,5 +294,8 @@ export function usePosSession(): PosSessionHandle {
     clearSession,
     switchSession,
     ensureDraft,
+    followIfMerged,
+    followNotice: notice,
+    dismissFollowNotice,
   };
 }

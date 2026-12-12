@@ -40,7 +40,7 @@ export function PosView() {
 
   const isShiftOpen = shift?.state === "OPEN";
 
-  const { activeSessionId, session, ensureSessionId, clearSession, switchSession, ensureDraft } =
+  const { activeSessionId, session, ensureSessionId, clearSession, switchSession, ensureDraft, followIfMerged } =
     usePosSession();
 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -61,6 +61,7 @@ export function PosView() {
     isShiftOpen,
     ensureSessionId,
     ensureDraft,
+    followIfMerged,
     setErrorMessage,
   });
 
