@@ -1,6 +1,6 @@
 # Design Specification: Service Session operations (BA-5)
 
-**Status:** draft (2026-12-12)
+**Status:** approved (2026-12-12)
 **Ticket:** [Backend alignment, BA-5](../../backlog/backend-alignment.md)
 **Packages:** `internal/sales`, one migration, `sql/queries/sales.sql`,
 `web/src/features/tables`, `web/src/features/pos`, `CONTEXT.md`, `spec/decisions.md`
