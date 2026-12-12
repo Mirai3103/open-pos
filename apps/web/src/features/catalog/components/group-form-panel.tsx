@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/group-form-panel.tsx
+// apps/web/src/features/catalog/components/group-form-panel.tsx
 import type { ReactElement } from "react";
 import { Layers, Plus, Trash2 } from "lucide-react";
 import { selectionType, setSelectionType, toggleDefault, type GroupForm, type OptionRow } from "../lib/forms";

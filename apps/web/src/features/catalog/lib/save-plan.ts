@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/save-plan.ts
+// apps/web/src/features/catalog/lib/save-plan.ts
 import { sameSet, type Assignment, type Badge, type CatCategory, type CatGroup, type CatItem, type Retirement } from "./catalog-model";
 import type { CategoryForm, GroupForm, ItemForm } from "./forms";
 import { nameKey } from "./validation";

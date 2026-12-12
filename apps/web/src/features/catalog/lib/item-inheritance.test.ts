@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/item-inheritance.test.ts
+// apps/web/src/features/catalog/lib/item-inheritance.test.ts
 import { describe, expect, it } from "bun:test";
 import type { CatCategory } from "./catalog-model";
 import { itemFormFrom } from "./forms";

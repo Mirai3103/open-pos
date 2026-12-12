@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/forms.ts
+// apps/web/src/features/catalog/lib/forms.ts
 import { newRequestId } from "@/lib/command";
 import type { Badge, CatCategory, CatGroup, CatItem, Retirement } from "./catalog-model";
 

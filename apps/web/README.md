@@ -1,5 +1,22 @@
 # React + TypeScript + Vite
 
+This app lives in `apps/web/` of the Open POS monorepo and is a **bun workspace**
+(`workspaces: ["apps/web"]` in the root `package.json`, one `bun.lock` at the repo root).
+Install dependencies with `bun install` anywhere in the repo.
+
+Commands, from the repo root (or `bun run <script>` inside `apps/web/`):
+
+| Task | Script | What it does |
+| :--- | :--- | :--- |
+| `task web:dev` | `bun run dev` | Vite dev server on http://localhost:5173, proxying `/api`, `/swagger`, `/media`, `/health` to the server on :8080 |
+| `task web:build` | `bun run build` | Type-check and build into `apps/web/dist` |
+| `task web:test` | `bun run test` | Unit tests |
+| `task web:lint` | `bun run lint` | Oxlint |
+| `task web:codegen` | `bun run codegen` | Regenerate the typed API client (`src/api/generated`) from `../server/api/openapi/swagger.yaml` |
+
+`task build` (repo root) builds this app and embeds it in the Go binary: the build
+output is copied into `apps/server/internal/webui/dist` before `go build`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

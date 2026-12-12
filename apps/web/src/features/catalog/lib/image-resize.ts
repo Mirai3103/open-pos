@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/image-resize.ts
+// apps/web/src/features/catalog/lib/image-resize.ts
 import { ERROR_MESSAGES } from "@/lib/error-messages";
 import { ApiError } from "@/lib/unwrap";
 

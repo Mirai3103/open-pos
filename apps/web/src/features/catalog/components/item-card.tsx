@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/item-card.tsx
+// apps/web/src/features/catalog/components/item-card.tsx
 import type { ReactElement } from "react";
 import { Coffee, Pencil } from "lucide-react";
 import { BADGE_LABELS, displayCode, priceLabel, type CatItem } from "../lib/catalog-model";

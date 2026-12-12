@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/catalog-model.test.ts
+// apps/web/src/features/catalog/lib/catalog-model.test.ts
 import { describe, expect, it } from "bun:test";
 import type {
   CatalogManagementMenuResponse,

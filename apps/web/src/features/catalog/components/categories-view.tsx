@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/categories-view.tsx
+// apps/web/src/features/catalog/components/categories-view.tsx
 import { useRef, useState, type ReactElement } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { StockToastMessage } from "@/components/feedback/stock-toast";

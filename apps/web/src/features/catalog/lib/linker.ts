@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/linker.ts
+// apps/web/src/features/catalog/lib/linker.ts
 import { sameSet, type Assignment, type CatalogModel, type CatItem } from "./catalog-model";
 
 export type LinkState = "excluded" | "direct" | "inherited" | "none";

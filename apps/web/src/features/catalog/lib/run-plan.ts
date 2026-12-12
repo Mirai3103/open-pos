@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/run-plan.ts
+// apps/web/src/features/catalog/lib/run-plan.ts
 import { messageForError } from "@/lib/error-messages";
 import { NEW_ID, NEW_OPTION_PREFIX, type Command, type Step } from "./save-plan";
 

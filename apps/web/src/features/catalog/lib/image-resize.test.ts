@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/image-resize.test.ts
+// apps/web/src/features/catalog/lib/image-resize.test.ts
 import { describe, expect, it } from "bun:test";
 import { fitWithin, MAX_IMAGE_BYTES, MAX_IMAGE_EDGE } from "./image-resize";
 

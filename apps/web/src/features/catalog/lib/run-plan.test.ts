@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/run-plan.test.ts
+// apps/web/src/features/catalog/lib/run-plan.test.ts
 import { describe, expect, it } from "bun:test";
 import { messageForError } from "@/lib/error-messages";
 import { ApiError } from "@/lib/unwrap";

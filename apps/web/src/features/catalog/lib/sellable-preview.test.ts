@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/sellable-preview.test.ts
+// apps/web/src/features/catalog/lib/sellable-preview.test.ts
 import { describe, expect, it } from "bun:test";
 import type { CatalogModel, CatItem } from "./catalog-model";
 import { toSellablePreview } from "./sellable-preview";

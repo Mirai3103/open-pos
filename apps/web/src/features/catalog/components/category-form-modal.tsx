@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/category-form-modal.tsx
+// apps/web/src/features/catalog/components/category-form-modal.tsx
 import { useState, type ReactElement } from "react";
 import { playErrorBuzz } from "@/lib/sound";
 import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";

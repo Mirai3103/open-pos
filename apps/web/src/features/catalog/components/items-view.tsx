@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/items-view.tsx
+// apps/web/src/features/catalog/components/items-view.tsx
 import { useState, type ReactElement } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { filterItems, type CatalogModel } from "../lib/catalog-model";

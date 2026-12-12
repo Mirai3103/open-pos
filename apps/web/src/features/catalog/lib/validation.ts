@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/validation.ts
+// apps/web/src/features/catalog/lib/validation.ts
 import type { CategoryForm, GroupForm, ItemForm } from "./forms";
 
 export type FieldErrors = Record<string, string>;

@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/linker-view.tsx
+// apps/web/src/features/catalog/components/linker-view.tsx
 import { useState, type ReactElement } from "react";
 import { MonitorSmartphone, Search, Zap } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";

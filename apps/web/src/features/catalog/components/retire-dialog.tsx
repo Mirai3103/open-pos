@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/retire-dialog.tsx
+// apps/web/src/features/catalog/components/retire-dialog.tsx
 import { useState, type ReactElement } from "react";
 import { Trash2 } from "lucide-react";
 import { RETIRE_REASON_LABELS, RETIRE_REASONS, type Retirement } from "../lib/catalog-model";

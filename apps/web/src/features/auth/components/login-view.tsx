@@ -44,7 +44,7 @@ export function LoginView() {
     );
   }, [canSubmit, loginCode, pin, signIn, navigate]);
 
-  // Physical keyboard support matching design-system/pos-cafe/pages/auth.html
+  // Physical keyboard support matching docs/design-system/pos-cafe/pages/auth.html
   useKeypadHotkeys({
     onDigit: (digit) => {
       playTapChirp();

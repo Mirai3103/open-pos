@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/item-inheritance.ts
+// apps/web/src/features/catalog/lib/item-inheritance.ts
 import type { CatCategory } from "./catalog-model";
 import type { ItemForm } from "./forms";
 

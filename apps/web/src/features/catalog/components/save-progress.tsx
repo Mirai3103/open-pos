@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/save-progress.tsx
+// apps/web/src/features/catalog/components/save-progress.tsx
 import type { ReactElement } from "react";
 import { Check, Circle, X } from "lucide-react";
 import type { StepResult } from "../lib/run-plan";

@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/category-form-panel.tsx
+// apps/web/src/features/catalog/components/category-form-panel.tsx
 import type { ReactElement } from "react";
 import { LayoutGrid } from "lucide-react";
 import type { CatGroup } from "../lib/catalog-model";

@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/retire-dialog.test.tsx
+// apps/web/src/features/catalog/components/retire-dialog.test.tsx
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { RETIRE_WARNING, RetirePanel } from "./retire-dialog";

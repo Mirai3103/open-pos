@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/group-form-panel.test.tsx
+// apps/web/src/features/catalog/components/group-form-panel.test.tsx
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { GroupFormPanel, type GroupFormPanelProps } from "./group-form-panel";

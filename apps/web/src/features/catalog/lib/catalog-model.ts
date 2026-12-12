@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/catalog-model.ts
+// apps/web/src/features/catalog/lib/catalog-model.ts
 import type {
   CatalogManagementItemResponse,
   CatalogManagementMenuResponse,

@@ -1,4 +1,4 @@
-// web/src/features/catalog/api/execute-command.ts
+// apps/web/src/features/catalog/api/execute-command.ts
 import {
   deleteCatalogItemsItemIdImage,
   patchCatalogCategoriesCategoryIdDetails,

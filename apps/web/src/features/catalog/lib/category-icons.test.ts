@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/category-icons.test.ts
+// apps/web/src/features/catalog/lib/category-icons.test.ts
 import { describe, expect, it } from "bun:test";
 import { LayoutGrid } from "lucide-react";
 import { CATEGORY_ICON_NAMES, categoryIcon } from "./category-icons";

@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/form-bits.tsx
+// apps/web/src/features/catalog/components/form-bits.tsx
 import type { ReactElement, ReactNode } from "react";
 import { Trash2, X, type LucideIcon } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";

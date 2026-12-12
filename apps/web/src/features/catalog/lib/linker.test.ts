@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/linker.test.ts
+// apps/web/src/features/catalog/lib/linker.test.ts
 import { describe, expect, it } from "bun:test";
 import type { CatalogModel, CatItem } from "./catalog-model";
 import { clearCategoryItems, linkState, sameAssignment, selectAllInCategory, toggleCategory, toggleItem } from "./linker";

@@ -8,7 +8,6 @@
     ".superpowers/",
     ".playwright-mcp/",
     ".worktrees/",
-    "design-system/",
     "docs/",
     "resources/",
     "apps/web/dist/",

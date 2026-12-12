@@ -164,7 +164,7 @@ spacing:
 > Supersedes the "Crisp Emerald" edition. The HTML mockups in `pages/` and `index.html` still show the emerald palette and are kept as historical layout references only.
 
 **Skill:** stitch-design-taste  
-**Source of truth for tokens:** `web/src/index.css` (`:root` for light, `.dark` for dark)  
+**Source of truth for tokens:** `apps/web/src/index.css` (`:root` for light, `.dark` for dark)  
 **Reference Architecture:** Light and dark POS touchscreen terminal  
 
 ---
@@ -199,7 +199,7 @@ The interface is the till of **The MAY Coffee**, a high-velocity coffee shop in 
 - **"MAY":** the name, with the tail of the **Y** drawn as a falling coffee drop.
 - **"COFFEE":** small spaced capitals below the name.
 
-The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `web/src/components/brand/brand-logo.tsx`. Its accessible name is `BRAND_NAME` from `web/src/lib/brand.ts`. In code, the literal `The MAY Coffee` is defined only there and in `web/index.html`; elsewhere it appears only in the logo SVGs' `aria-label`s (`web/src/assets/brand/`), in comments and in tests. Size it through `className` (e.g. `size-9`).
+The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `apps/web/src/components/brand/brand-logo.tsx`. Its accessible name is `BRAND_NAME` from `apps/web/src/lib/brand.ts`. In code, the literal `The MAY Coffee` is defined only there and in `apps/web/index.html`; elsewhere it appears only in the logo SVGs' `aria-label`s (`apps/web/src/assets/brand/`), in comments and in tests. Size it through `className` (e.g. `size-9`).
 
 | Variant | Contains | Use for |
 |---|---|---|
@@ -215,7 +215,7 @@ The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `w
 
 ## Colour roles
 
-Every colour in the app comes from a semantic token. Values below are the light / dark pairs from `web/src/index.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour.)
+Every colour in the app comes from a semantic token. Values below are the light / dark pairs from `apps/web/src/index.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour.)
 
 | Token | Light | Dark |
 |---|---|---|
@@ -248,7 +248,7 @@ Map by **role**, never by colour name. When to use each:
 - **Inverse:** the active state of back-office tabs, segmented controls and filter chips is `bg-foreground text-background` (a counter inside it: `bg-background/15 text-background`): manage tabs, catalog nav, the recipes segment, the gross-profit range chip, the POS mode switch and the KDS category filter. The POS top nav and the POS category rail are the exception: their active state is Brand, `bg-primary text-primary-foreground`.
 - **Scrim:** modal overlays are `bg-scrim/40..60` or `bg-scrim/80`. `scrim` is espresso in both themes, so overlays never turn cream in dark mode.
 - **Text on fill:** text on any coloured fill uses that fill's `*-foreground`.
-- **Dark mode:** tokens switch themselves. Do not add `dark:` variants that restate the light mapping; keep a `dark:` variant only where the role genuinely changes, and then only with tokens. This rule applies to feature code: the shadcn primitives in `web/src/components/ui` keep their own token-based `dark:` variants.
+- **Dark mode:** tokens switch themselves. Do not add `dark:` variants that restate the light mapping; keep a `dark:` variant only where the role genuinely changes, and then only with tokens. This rule applies to feature code: the shadcn primitives in `apps/web/src/components/ui` keep their own token-based `dark:` variants.
 - **Opacity modifiers** work on every token (`bg-success/80`, `border-primary/30`).
 - **Soft status fills** use `bg-<status>-soft`, never `bg-<status>/10`: in dark, a `/10` mix over the espresso surfaces reads as brand brown. A status chip is `bg-<status>-soft text-<status> border-<status>/30`.
 
@@ -261,7 +261,7 @@ Map by **role**, never by colour name. When to use each:
 
 ## Rules
 
-- No raw Tailwind palette classes (`emerald-500`, `slate-200`, `bg-white`…) in `web/src`; `src/lib/no-raw-palette.test.ts` enforces it.
+- No raw Tailwind palette classes (`emerald-500`, `slate-200`, `bg-white`…) in `apps/web/src`; `src/lib/no-raw-palette.test.ts` enforces it.
 - Every text/background pair reaches 4.5:1 in both themes; `src/lib/theme-contrast.test.ts` enforces it.
 
 ---

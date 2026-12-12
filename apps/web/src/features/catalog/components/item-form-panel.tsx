@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/item-form-panel.tsx
+// apps/web/src/features/catalog/components/item-form-panel.tsx
 import type { ReactElement } from "react";
 import { Coffee, ImagePlus, Plus, Trash2, Utensils } from "lucide-react";
 import { getAcronym } from "@/lib/search";

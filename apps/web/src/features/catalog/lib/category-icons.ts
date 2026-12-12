@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/category-icons.ts
+// apps/web/src/features/catalog/lib/category-icons.ts
 import {
   Apple,
   Bean,

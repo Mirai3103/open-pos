@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/sellable-preview.ts
+// apps/web/src/features/catalog/lib/sellable-preview.ts
 import type { CatalogSellableItemResponse } from "@/api/generated/models";
 import type { Assignment, CatalogModel, CatItem } from "./catalog-model";
 import { effectiveGroupIds } from "./item-inheritance";

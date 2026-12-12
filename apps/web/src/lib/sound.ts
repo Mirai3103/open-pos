@@ -29,7 +29,7 @@ export function getAudioContext(): AudioContext | null {
   }
 }
 
-/** Tactile key tap: 800Hz gentle sine chirp (30ms) ported from design-system/pos-cafe/pages/auth.html */
+/** Tactile key tap: 800Hz gentle sine chirp (30ms) ported from docs/design-system/pos-cafe/pages/auth.html */
 export function playTapChirp(): void {
   if (!getSoundEnabled()) return;
   try {
@@ -101,7 +101,7 @@ export function playErrorBuzz(): void {
 
 /**
  * New order on the Preparation Queue: two-tone bell (659Hz -> 880Hz) ported
- * from design-system/pos-cafe/pages/kds.html. Gated by its own preference, not
+ * from docs/design-system/pos-cafe/pages/kds.html. Gated by its own preference, not
  * by tap feedback, so muting key clicks never silences the kitchen.
  */
 export function playNewOrderChime(): void {

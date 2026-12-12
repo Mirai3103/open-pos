@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/forms.test.ts
+// apps/web/src/features/catalog/lib/forms.test.ts
 import { describe, expect, it } from "bun:test";
 import type { CatCategory, CatGroup, CatItem } from "./catalog-model";
 import {

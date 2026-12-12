@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/save-progress.test.tsx
+// apps/web/src/features/catalog/components/save-progress.test.tsx
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { SAVE_INCOMPLETE, SaveProgress } from "./save-progress";

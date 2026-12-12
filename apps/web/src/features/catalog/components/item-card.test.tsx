@@ -1,4 +1,4 @@
-// web/src/features/catalog/components/item-card.test.tsx
+// apps/web/src/features/catalog/components/item-card.test.tsx
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { formatVND } from "@/lib/utils";

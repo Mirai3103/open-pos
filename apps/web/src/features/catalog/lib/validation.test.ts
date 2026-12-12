@@ -1,4 +1,4 @@
-// web/src/features/catalog/lib/validation.test.ts
+// apps/web/src/features/catalog/lib/validation.test.ts
 import { describe, expect, it } from "bun:test";
 import { groupFormFrom, itemFormFrom, type GroupForm, type ItemForm } from "./forms";
 import { hasErrors, validateCategoryForm, validateGroupForm, validateItemForm } from "./validation";
