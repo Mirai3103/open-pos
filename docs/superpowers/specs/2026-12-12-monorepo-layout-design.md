@@ -1,6 +1,6 @@
 # Design Specification: Monorepo layout (`apps/*`)
 
-**Status:** draft (2026-12-12)
+**Status:** approved (2026-12-12)
 **Scope:** repository layout and build tooling only; no behaviour change
 
 ---
@@ -57,8 +57,7 @@ apps.
   rewrite. Rejected: the root stays a mix of Go and everything else, and the server is
   the one app not under `apps/`.
 
-The user chose A. Task runner: the user asked whether a Taskfile is needed; it is the
-designer's call (see §3.4).
+The user chose A, and Taskfile as the task runner (see §3.4).
 
 ## 3. Design
 
@@ -124,7 +123,7 @@ The `Makefile` is deleted once the Taskfile covers every target.
 
 ### 3.4 Task runner: Taskfile (go-task)
 
-Designer's call: Taskfile instead of Make.
+Taskfile instead of Make (designer's recommendation, approved by the user).
 
 - `make` is not installed on the main dev machine (Windows); `task` is a single binary
   that runs the same on Windows, Linux and CI.
