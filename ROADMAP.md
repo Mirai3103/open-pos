@@ -58,6 +58,8 @@ Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-
 
 Backend alignment BA-2, Store Profile and VietQR (delivered in `d26821c`, UAT passed 2026-12-11): [spec](docs/superpowers/specs/2026-12-08-ba-2-store-profile-vietqr-design.md).
 
+Backend alignment BA-5, Service Session operations (UAT pending): [spec](docs/superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md).
+
 Frontend, all under Phase 11's UI half:
 [web architecture and placeholders](docs/superpowers/specs/2026-09-20-web-architecture-design.md) (delivered in `8bf00a9`),
 [cashier screen prototype](docs/superpowers/specs/2026-09-20-cashier-screen-design.md),
@@ -85,7 +87,7 @@ chime, build and server status) kept in localStorage. Print settings join it onc
 the receipt boundary is decided.
 
 Six vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
-`preparation`. Sixty-nine architecture decisions are recorded.
+`preparation`. Seventy-two architecture decisions are recorded.
 
 ---
 
@@ -101,7 +103,7 @@ criteria live in the ticket, not here.
 | **10** | Recover numbered-paper outage Sales | 09 | [ticket](docs/backlog/phase-10-recover-numbered-paper-outage-sales.md) |
 | **11** | Serve clients over LAN, single-binary packaging, frontend | none | [ticket](docs/backlog/phase-11-clients-over-lan-and-single-binary.md) |
 | **12** | Back up, restore, update, verify readiness | 10, 11 | [ticket](docs/backlog/phase-12-backup-restore-update-readiness.md) |
-| **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1, BA-2 and BA-6 done, BA-3 deferred (one preparation area)** | none | [ticket](docs/backlog/backend-alignment.md) |
+| **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1, BA-2, BA-5 and BA-6 done, BA-3 deferred (one preparation area), BA-4 ready-for-design** | none | [ticket](docs/backlog/backend-alignment.md) |
 
 The Inventory Extension continues in the table below.
 
