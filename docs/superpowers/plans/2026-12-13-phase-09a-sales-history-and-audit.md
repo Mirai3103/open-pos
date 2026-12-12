@@ -63,6 +63,7 @@
   - Flow B, a Session Merge: start two dine-in Sessions on two Tables, commit and submit both, then merge B into A.
 
   Query every `audit_events` row with `occurred_at >= start` whose `event_type` does not match `^(SALES_SHIFT_|SHIFT_|CASH_MOVEMENT_|catalog\.|TABLE_(CREATED|RENAMED|AVAILABILITY_CHANGED)$|STAFF_|INVENTORY_|STORE_)` and does not end in `.authorization_denied`. Assert that each row's `service_session_id` is the Session of its flow. For Flow B, the absorbed Session's pre-merge rows carry B, and the merge row and later rows carry A. On failure, list every offending `event_type` with its details.
+  In the same test, add a secrets scan (spec §6.3): no `details::text` of any row since `start` contains the PIN or the login code of any staff member the env seeded. The comp, refund and void in Flow A are Manager-approved, so the approver's credentials were in play.
 - [ ] **Step 2: Run** `task server:test-integration-fast -- -run TestEverySessionEventLinksToItsSession ./internal/sales/`. If it fails, add the missing key to that event's details struct (the spec §5.2 fix), never a resolver special case. Re-run → PASS.
 - [ ] **Step 3: Commit** `test(audit): guard that sales and preparation events link to their Session`.
 
@@ -107,7 +108,6 @@
   - `TestListAuditEventsBySessionIncludesMerged`: rows linked to A, to B (merged into A through a seeded `session_merges` row) and to C. Filtering by A returns the A and B rows only, with no window.
   - `TestListAuditEventsCursorTie`: three rows share one `occurred_at`; paging with `limit=2` returns all three exactly once.
   - `TestListAuditEventsCursorBoundToFilters` (Review Focus 5): a cursor from an `area=sales` page sent with `area=shift` → invalid.
-  - `TestListAuditEventsNoSecrets`: insert every seeded staff member's PIN and login code into nothing, run one approval-gated command through an existing slice helper, then assert no row's `details` text contains any seeded PIN.
   - `TestAuditHTTP`: 200 for a Manager, 403 for a Cashier, shapes per `AuditEventResponse`, and `/audit-events/actors` lists the seeded actors.
 
   `cursor_test.go` covers round-trip, a tampered token and a filter mismatch.
