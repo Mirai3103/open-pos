@@ -24,3 +24,5 @@ apps/server/internal/webui/dist/*
 !apps/server/internal/webui/dist/.gitkeep
 resources/seeds/
 docs/
+# Legacy media location (before the apps/ layout)
+data/

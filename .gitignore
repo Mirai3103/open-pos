@@ -43,3 +43,6 @@ node_modules/
 # SPA build copied into the Go embed directory (kept: .gitkeep)
 apps/server/internal/webui/dist/*
 !apps/server/internal/webui/dist/.gitkeep
+
+# Legacy media location (before the apps/ layout); move it to apps/server/data/media
+/data/
