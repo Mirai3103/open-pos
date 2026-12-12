@@ -113,6 +113,7 @@ var (
 
 	ErrNothingToSubmit                  = errors.New("no committed order draft awaits submission")
 	ErrNothingAwaitingSubmission        = errors.New("the service session is not awaiting submission")
+	ErrNothingToWithdraw                = errors.New("the service session has no unsent round to withdraw")
 	ErrSessionHasOrder                  = errors.New("the service session already has a submitted order")
 	ErrPaymentRequiresRefund            = errors.New("every payment must be fully refunded before the checkout is abandoned")
 	ErrCheckNotSettledForSubmission     = errors.New("every check must be settled before a takeaway order is submitted")
@@ -280,6 +281,7 @@ var httpErrors = response.ErrorMapper{
 	sentinelMessage(ErrCheckChargeOutOfRange, http.StatusUnprocessableEntity, "CHECK_CHARGE_OUT_OF_RANGE"),
 	sentinelMessage(ErrInvalidCheckTarget, http.StatusUnprocessableEntity, "INVALID_CHECK_TARGET"),
 	sentinelMessage(ErrNothingAwaitingSubmission, http.StatusConflict, "NOTHING_AWAITING_SUBMISSION"),
+	sentinelMessage(ErrNothingToWithdraw, http.StatusConflict, "NOTHING_TO_WITHDRAW"),
 	sentinelMessage(ErrPaymentRequiresRefund, http.StatusConflict, "PAYMENT_REQUIRES_REFUND"),
 	sentinelMessage(ErrSessionHasOrder, http.StatusConflict, "SESSION_HAS_ORDER"),
 	sentinelMessage(ErrNothingToSubmit, http.StatusConflict, "NOTHING_TO_SUBMIT"),

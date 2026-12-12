@@ -138,7 +138,10 @@ SELECT id
 FROM order_drafts
 WHERE order_drafts.service_session_id = $1
   AND (
-        state IN ('EDITABLE', 'CANCELLED')
+        state = 'EDITABLE'
+     OR (state = 'CANCELLED'
+         AND NOT EXISTS (SELECT 1 FROM orders o2
+                         WHERE o2.service_session_id = order_drafts.service_session_id))
      OR (state = 'COMMITTED'
          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_draft_id = order_drafts.id))
   )
@@ -146,14 +149,15 @@ FOR UPDATE
 LIMIT 1
 `
 
-// A draft that prevents a new one opening: EDITABLE, CANCELLED, or COMMITTED
-// without a corresponding Order.
+// A draft that prevents a new one opening: EDITABLE, COMMITTED without a
+// corresponding Order, or CANCELLED in a Session that has no Order.
 //
-// CANCELLED blocks because Cancel Awaiting Submission withdrew the draft's
-// charge: an orderless cancelled draft's Session must be abandoned (Refund,
-// then Abandon), not re-ordered. A new round that got submitted would leave
-// the withdrawn allocations unsubmitted for closure forever and strand the
-// Session ACTIVE (ADR-066).
+// CANCELLED blocks only while the Session has no Order (ADR-072). Cancel
+// Awaiting Submission withdrew the draft's charge: an orderless cancelled
+// draft's Session must be abandoned (Refund, then Abandon), not re-ordered
+// (ADR-066). Once an Order exists that reason is gone: Withdraw Round cancels
+// a stuck round of such a Session and staff carry on with a new one, and
+// closure ignores the withdrawn allocations.
 //
 // 5D added the orders table and completed the second clause as 5B's comment
 // promised. The rule stops staff stacking rounds ahead of the kitchen; it does

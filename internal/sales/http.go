@@ -553,6 +553,27 @@ func (s *Slices) handleCancelAwaitingSubmission(c echo.Context) error {
 	return s.handleCheckoutRecovery(c, s.CancelAwaitingSubmission.Handle)
 }
 
+// handleWithdrawRound godoc
+//
+//	@Summary		Withdraw a committed round the kitchen never received
+//	@Description	Withdraws the charges of a committed round that was never sent to the kitchen, from an ACTIVE Session that already has an Order. Paid money becomes a pending Refund. Requires a reason (CUSTOMER_LEFT, CUSTOMER_REQUEST, SYSTEM_FAILURE, OTHER); OTHER requires a note. A Session with no Order uses cancel-awaiting-submission or abandon instead.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string					true	"Service Session ID"
+//	@Param			body	body		CheckoutRecoveryCommand	true	"Withdraw request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/withdraw-round [post]
+func (s *Slices) handleWithdrawRound(c echo.Context) error {
+	return s.handleCheckoutRecovery(c, s.WithdrawRound.Handle)
+}
+
 // handleAbandonCheckout godoc
 //
 //	@Summary		Abandon an unsubmitted checkout
@@ -574,8 +595,9 @@ func (s *Slices) handleAbandonCheckout(c echo.Context) error {
 	return s.handleCheckoutRecovery(c, s.AbandonCheckout.Handle)
 }
 
-// handleCheckoutRecovery is the shared request path of the two checkout
-// recovery commands, which take the same body and return the same projection.
+// handleCheckoutRecovery is the shared request path of the checkout
+// recovery commands and Withdraw Round, which take the same body and return
+// the same projection.
 func (s *Slices) handleCheckoutRecovery(c echo.Context,
 	handle func(context.Context, Actor, CheckoutRecoveryCommand) (int, ServiceSessionResponse, error),
 ) error {

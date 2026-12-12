@@ -836,12 +836,14 @@ func ValidateVoidPaymentCommand(cmd VoidPaymentCommand, note *string) error {
 const (
 	OpCancelAwaitingSubmission = "sales.cancel_awaiting_submission"
 	OpAbandonCheckout          = "sales.abandon_checkout"
+	OpWithdrawRound            = "sales.withdraw_round"
 )
 
 // Phase 08 audit event types (spec §11).
 const (
 	EventAwaitingSubmissionCancelled = "AWAITING_SUBMISSION_CANCELLED"
 	EventCheckoutAbandoned           = "CHECKOUT_ABANDONED"
+	EventRoundWithdrawn              = "ROUND_WITHDRAWN"
 )
 
 // Abandoned Checkout reason catalog (domain-rationale 08), shared by Cancel

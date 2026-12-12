@@ -42,6 +42,7 @@ func TestRouteRegistration(t *testing.T) {
 		"POST /api/v1/sales/service-sessions/:id/submit":                                 true,
 		"POST /api/v1/sales/service-sessions/:id/close":                                  true,
 		"POST /api/v1/sales/service-sessions/:id/cancel-awaiting-submission":             true,
+		"POST /api/v1/sales/service-sessions/:id/withdraw-round":                         true,
 		"POST /api/v1/sales/service-sessions/:id/abandon":                                true,
 		"GET /api/v1/sales/completed-sales/:id":                                          true,
 		"GET /api/v1/sales/service-sessions/:id/completed-sale":                          true,
@@ -104,8 +105,8 @@ func TestCommitRoutesRequireSalesOperate(t *testing.T) {
 	}
 }
 
-func TestSalesExposesTwentyEightOperations(t *testing.T) {
-	require.Len(t, registeredSalesRoutes(t), 28)
+func TestSalesExposesTwentyNineOperations(t *testing.T) {
+	require.Len(t, registeredSalesRoutes(t), 29)
 }
 
 func TestPhase5CRoutesAreRegistered(t *testing.T) {
@@ -114,7 +115,7 @@ func TestPhase5CRoutesAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/checks/:check_id/payments/manual-qr")
 	require.Contains(t, routes, "POST /api/v1/sales/checks/:check_id/split")
 	require.Contains(t, routes, "POST /api/v1/sales/checks/merge")
-	require.Len(t, routes, 28, "Phase 08 brings the Sales surface to twenty-eight operations")
+	require.Len(t, routes, 29, "BA-5 Withdraw Round brings the Sales surface to twenty-nine operations")
 }
 
 func TestPhase5DRoutesAreRegistered(t *testing.T) {
@@ -123,7 +124,7 @@ func TestPhase5DRoutesAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/service-sessions/:id/close")
 	require.Contains(t, routes, "GET /api/v1/sales/completed-sales/:id")
 	require.Contains(t, routes, "GET /api/v1/sales/service-sessions/:id/completed-sale")
-	require.Len(t, routes, 28, "Phase 08 brings the Sales surface to twenty-eight operations")
+	require.Len(t, routes, 29, "BA-5 Withdraw Round brings the Sales surface to twenty-nine operations")
 }
 
 // TestRoutesPhase6CFinancialCorrectionsAreRegistered pins the four Phase 6C
@@ -137,7 +138,7 @@ func TestRoutesPhase6CFinancialCorrectionsAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/refunds")
 	require.Contains(t, routes, "POST /api/v1/sales/refunds/:refund_id/confirm")
 	require.Contains(t, routes, "POST /api/v1/sales/payments/:payment_id/void")
-	require.Len(t, routes, 28, "Phase 08 brings the Sales surface to twenty-eight operations")
+	require.Len(t, routes, 29, "BA-5 Withdraw Round brings the Sales surface to twenty-nine operations")
 }
 
 func TestPhase08RoutesAreRegistered(t *testing.T) {
