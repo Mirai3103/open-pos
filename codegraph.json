@@ -11,6 +11,7 @@
     "docs/",
     "resources/",
     "apps/web/dist/",
+    "apps/server/internal/webui/dist/",
     "apps/web/public/"
   ],
   "deprioritize": [
