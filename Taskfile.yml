@@ -1,0 +1,102 @@
+version: '3'
+
+# Orchestration only. Each app owns its Taskfile under apps/<name>/.
+# Adding an app = add its folder and one include line here.
+includes:
+  server:
+    taskfile: apps/server
+    dir: apps/server
+  web:
+    taskfile: apps/web
+    dir: apps/web
+
+vars:
+  COMPOSE_DEV: docker compose -f deploy/docker-compose.yml
+  COMPOSE_PROD: docker compose -f deploy/docker-compose.prod.yml
+
+tasks:
+  default:
+    desc: List available tasks
+    silent: true
+    cmds:
+      - task --list
+
+  # --- Cross-app ---
+
+  build:
+    desc: Build the SPA, embed it, and build the Go binary into build/open-pos
+    cmds:
+      - task: web:build
+      - bun scripts/copy-web-dist.ts
+      - task: server:build
+
+  codegen:
+    desc: Regenerate sqlc, swagger and the orval API client
+    cmds:
+      - task: server:sqlc
+      - task: server:swagger
+      - task: web:codegen
+
+  check:
+    desc: Everything CI enforces plus web lint/tests, before you push
+    cmds:
+      - task: server:check
+      - task: web:lint
+      - task: web:test
+      - bun test scripts/
+
+  clean:
+    desc: Remove build artifacts (build/, bin/)
+    cmds:
+      - rm -rf build bin
+
+  # --- Local infrastructure (Postgres) ---
+
+  db:up:
+    desc: Start PostgreSQL and wait until healthy (creates cafe_pos + cafe_pos_test on first boot)
+    cmds:
+      - '{{.COMPOSE_DEV}} up -d --wait'
+
+  db:wait:
+    desc: Block until PostgreSQL is healthy (starts it if needed)
+    cmds:
+      - '{{.COMPOSE_DEV}} up -d --wait'
+
+  db:down:
+    desc: Stop PostgreSQL (keeps the data volume)
+    cmds:
+      - '{{.COMPOSE_DEV}} down'
+
+  db:logs:
+    desc: Tail PostgreSQL logs
+    cmds:
+      - '{{.COMPOSE_DEV}} logs -f postgres'
+
+  # --- Development seed (dev only, never for production) ---
+
+  seed:
+    desc: Reset dev DB and seed demo data (staff, tables, menu, images) via the running API
+    cmds:
+      - bun run scripts/dev-seed.ts
+
+  # --- Production Docker orchestration ---
+
+  prod:build:
+    desc: Build the production Docker image
+    cmds:
+      - '{{.COMPOSE_PROD}} build'
+
+  prod:up:
+    desc: Start production containers in the background (needs deploy/.env)
+    cmds:
+      - '{{.COMPOSE_PROD}} up -d'
+
+  prod:down:
+    desc: Stop production containers
+    cmds:
+      - '{{.COMPOSE_PROD}} down'
+
+  prod:seed:
+    desc: Run the containerized database reset and seed
+    cmds:
+      - '{{.COMPOSE_PROD}} --profile tools run --rm seed'

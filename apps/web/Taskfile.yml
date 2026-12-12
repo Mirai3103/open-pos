@@ -1,0 +1,32 @@
+version: '3'
+
+tasks:
+  install:
+    desc: Install JS dependencies (bun workspace)
+    cmds:
+      - bun install
+
+  dev:
+    desc: Run the Vite dev server
+    cmds:
+      - bun run dev
+
+  build:
+    desc: Type-check and build the SPA into apps/web/dist
+    cmds:
+      - bun run build
+
+  test:
+    desc: Run web unit tests
+    cmds:
+      - bun run test
+
+  lint:
+    desc: Lint the SPA with oxlint
+    cmds:
+      - bun run lint
+
+  codegen:
+    desc: Regenerate the orval API client from the server swagger
+    cmds:
+      - bun run codegen

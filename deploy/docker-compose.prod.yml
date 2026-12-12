@@ -1,3 +1,6 @@
+# Production stack. Run from the repo root: docker compose -f deploy/docker-compose.prod.yml <cmd>
+# (or `task prod:*`). Compose reads secrets from deploy/.env: copy deploy/.env.prod.example
+# to deploy/.env and set POSTGRES_PASSWORD. A .env at the repo root is NOT read.
 name: pos-cafe-prod
 
 services:
@@ -21,8 +24,8 @@ services:
 
   app:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: apps/server/Dockerfile
     container_name: pos-cafe-app
     restart: unless-stopped
     depends_on:
@@ -46,7 +49,7 @@ services:
     profiles: ["tools"]
     working_dir: /app
     volumes:
-      - .:/app:ro
+      - ..:/app:ro
       - media_data:/app/data/media
     environment:
       POS_API_BASE: http://app:8080/api/v1
