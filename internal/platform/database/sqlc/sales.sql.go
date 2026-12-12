@@ -133,6 +133,37 @@ func (q *Queries) DeleteDraftItemModifierOptions(ctx context.Context, orderDraft
 	return err
 }
 
+const deleteOrderDraftItems = `-- name: DeleteOrderDraftItems :many
+DELETE FROM order_draft_items
+WHERE order_draft_id = $1
+RETURNING id
+`
+
+// Empties one Order Draft in a single statement. The option rows go with their
+// items through the foreign key cascade; the ids come back for the audit event.
+func (q *Queries) DeleteOrderDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, deleteOrderDraftItems, orderDraftID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findBlockingDraft = `-- name: FindBlockingDraft :one
 SELECT id
 FROM order_drafts

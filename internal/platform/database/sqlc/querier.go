@@ -69,6 +69,9 @@ type Querier interface {
 	DeleteItemModifierGroup(ctx context.Context, arg DeleteItemModifierGroupParams) error
 	DeleteItemModifierGroupExclusion(ctx context.Context, arg DeleteItemModifierGroupExclusionParams) error
 	DeleteModifierGroupDefaultOptions(ctx context.Context, modifierGroupID uuid.UUID) error
+	// Empties one Order Draft in a single statement. The option rows go with their
+	// items through the foreign key cascade; the ids come back for the audit event.
+	DeleteOrderDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]uuid.UUID, error)
 	DisableIdentity(ctx context.Context, arg DisableIdentityParams) error
 	ExpireSession(ctx context.Context, arg ExpireSessionParams) error
 	// A draft that prevents a new one opening: EDITABLE, COMMITTED without a

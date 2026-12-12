@@ -31,6 +31,7 @@ type Slices struct {
 	CancelAwaitingSubmission  *CancelAwaitingSubmissionHandler
 	AbandonCheckout           *AbandonCheckoutHandler
 	WithdrawRound             *WithdrawRoundHandler
+	ClearDraft                *ClearOrderDraftHandler
 	GetCompletedSale          *GetCompletedSaleHandler
 	GetCompletedSaleBySession *GetCompletedSaleBySessionHandler
 	PayCash                   *PayCashHandler
@@ -67,6 +68,7 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		CancelAwaitingSubmission:  NewCancelAwaitingSubmissionHandler(runner),
 		AbandonCheckout:           NewAbandonCheckoutHandler(runner),
 		WithdrawRound:             NewWithdrawRoundHandler(runner),
+		ClearDraft:                NewClearOrderDraftHandler(runner),
 		GetCompletedSale:          NewGetCompletedSaleHandler(runner),
 		GetCompletedSaleBySession: NewGetCompletedSaleBySessionHandler(runner),
 		PayCash:                   NewPayCashHandler(runner),
@@ -113,6 +115,8 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.POST("/sales/service-sessions/:id/draft/commit", s.handleCommitDraft,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/draft", s.handleStartNewDraft,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.POST("/sales/service-sessions/:id/draft/clear", s.handleClearDraft,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.PUT("/sales/service-sessions/:id/draft/check-target", s.handleSetCheckTarget,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))

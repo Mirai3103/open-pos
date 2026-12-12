@@ -685,6 +685,14 @@ type CheckoutRecoveryCommand struct {
 	Note             *string   `json:"note"`
 }
 
+// ClearOrderDraftCommand empties the Session's editable Order Draft in one
+// action. It carries nothing beyond the request id: the Session comes from the
+// path.
+type ClearOrderDraftCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+}
+
 // IdempotencyKey is the request id the command pipeline keys on; it makes each
 // JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
 func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
@@ -695,6 +703,7 @@ func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID        { return b.Requ
 func (b SubmitOrderCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
 func (b CloseServiceSessionCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
 func (b CheckoutRecoveryCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b ClearOrderDraftCommand) IdempotencyKey() uuid.UUID       { return b.RequestID }
 func (b PayCashCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
 func (b PayManualQRCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
 func (b SplitCheckCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }

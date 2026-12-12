@@ -457,6 +457,32 @@ func (s *Slices) handleStartNewDraft(c echo.Context) error {
 	return httpx.SendCommand(c, httpErrors.Map, actor, s.StartNewDraft.Handle, body)
 }
 
+// handleClearDraft godoc
+//
+//	@Summary		Clear the Order Draft
+//	@Description	Removes every item from the Service Session's editable Order Draft in one action. The draft stays open and no Order, Check or Payment is touched. Clearing an already empty draft is a no-op that returns 200 and writes no audit event.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string					true	"Service Session ID"
+//	@Param			body	body		ClearOrderDraftCommand	true	"Clear request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/draft/clear [post]
+func (s *Slices) handleClearDraft(c echo.Context) error {
+	actor, ids, body, err := httpx.BindCommand[ClearOrderDraftCommand](c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.ClearDraft.Handle, body)
+}
+
 // handleSetCheckTarget godoc
 //
 //	@Summary		Set the Order Draft's Check target

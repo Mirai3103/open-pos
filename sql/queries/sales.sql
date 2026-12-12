@@ -293,6 +293,13 @@ ORDER BY modifier_option_id ASC;
 -- name: DeleteDraftItem :exec
 DELETE FROM order_draft_items WHERE id = $1;
 
+-- name: DeleteOrderDraftItems :many
+-- Empties one Order Draft in a single statement. The option rows go with their
+-- items through the foreign key cascade; the ids come back for the audit event.
+DELETE FROM order_draft_items
+WHERE order_draft_id = $1
+RETURNING id;
+
 -- name: DeleteDraftItemModifierOptions :exec
 DELETE FROM order_draft_item_modifier_options WHERE order_draft_item_id = $1;
 

@@ -837,6 +837,7 @@ const (
 	OpCancelAwaitingSubmission = "sales.cancel_awaiting_submission"
 	OpAbandonCheckout          = "sales.abandon_checkout"
 	OpWithdrawRound            = "sales.withdraw_round"
+	OpClearOrderDraft          = "sales.clear_order_draft"
 )
 
 // Phase 08 audit event types (spec §11).
@@ -844,6 +845,7 @@ const (
 	EventAwaitingSubmissionCancelled = "AWAITING_SUBMISSION_CANCELLED"
 	EventCheckoutAbandoned           = "CHECKOUT_ABANDONED"
 	EventRoundWithdrawn              = "ROUND_WITHDRAWN"
+	EventOrderDraftCleared           = "ORDER_DRAFT_CLEARED"
 )
 
 // Abandoned Checkout reason catalog (domain-rationale 08), shared by Cancel
