@@ -11,6 +11,10 @@ jobs:
     name: Unit Tests & Build
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: apps/server
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -21,6 +25,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache: true
+          cache-dependency-path: apps/server/go.sum
 
       - name: Verify Formatting (gofmt)
         run: |
@@ -46,10 +51,10 @@ jobs:
         run: go test -v -race -coverprofile=coverage-unit.out -covermode=atomic ./...
 
       - name: Upload Unit Test Coverage to Codecov
-        if: hashFiles('coverage-unit.out') != ''
+        if: hashFiles('apps/server/coverage-unit.out') != ''
         uses: codecov/codecov-action@v5
         with:
-          files: ./coverage-unit.out
+          files: ./apps/server/coverage-unit.out
           flags: unittests
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -60,6 +65,10 @@ jobs:
   integration:
     name: Integration Tests
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/server
 
     services:
       postgres:
@@ -86,6 +95,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache: true
+          cache-dependency-path: apps/server/go.sum
 
       - name: Run Integration Tests (-tags=integration)
         env:
@@ -93,10 +103,10 @@ jobs:
         run: go test -v -race -tags=integration -coverprofile=coverage-int.out -covermode=atomic ./...
 
       - name: Upload Integration Test Coverage to Codecov
-        if: hashFiles('coverage-int.out') != ''
+        if: hashFiles('apps/server/coverage-int.out') != ''
         uses: codecov/codecov-action@v5
         with:
-          files: ./coverage-int.out
+          files: ./apps/server/coverage-int.out
           flags: integration
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -104,6 +114,10 @@ jobs:
   lint:
     name: Lint & Vulnerability Scan
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/server
 
     steps:
       - name: Checkout Code
@@ -115,11 +129,13 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
           cache: true
+          cache-dependency-path: apps/server/go.sum
 
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
+          working-directory: apps/server
 
       - name: Vulnerability Scan (govulncheck)
         run: |

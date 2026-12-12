@@ -8,15 +8,15 @@
     ".superpowers/",
     ".playwright-mcp/",
     ".worktrees/",
-    "design-system/",
     "docs/",
     "resources/",
-    "web/dist/",
-    "web/public/"
+    "apps/web/dist/",
+    "apps/server/internal/webui/dist/",
+    "apps/web/public/"
   ],
   "deprioritize": [
-    "web/src/api/generated/",
-    "internal/platform/database/sqlc/",
+    "apps/web/src/api/generated/",
+    "apps/server/internal/platform/database/sqlc/",
     "scripts/"
   ]
 }

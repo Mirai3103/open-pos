@@ -6,7 +6,7 @@
 
 **Open POS** is an open-source, self-hosted point-of-sale for cafés and small
 food-and-beverage shops. One installation runs one store: a Go backend organised as
-**vertical slices** over PostgreSQL, and a React frontend in `web/` embedded into the
+**vertical slices** over PostgreSQL, and a React frontend in `apps/web/` embedded into the
 same binary, so the whole system ships as a single executable (or a single Docker
 image) next to a PostgreSQL database.
 
@@ -31,7 +31,7 @@ status and remaining work in [`ROADMAP.md`](ROADMAP.md).
 
 ## Key Ideas
 
-- **Idiomatic Go:** explicit wiring in `cmd/api/main.go`, no DI container, no
+- **Idiomatic Go:** explicit wiring in `apps/server/cmd/api/main.go`, no DI container, no
   mediator, no reflection-based dispatch. Handlers are plain structs with a typed
   `Handle` method.
 - **Vertical slices:** each business area (`auth`, `catalog`, `tables`, `shift`,
@@ -40,10 +40,10 @@ status and remaining work in [`ROADMAP.md`](ROADMAP.md).
   only on `auth` (middleware, Manager approval), `platform`, and `response` — and
   read another slice's tables through their own sqlc queries (ADR-006).
 - **One shared command pipeline:** every authorized mutation and read runs through
-  `internal/platform/command`, which reloads the actor's authority inside the
+  `apps/server/internal/platform/command`, which reloads the actor's authority inside the
   transaction, checks capabilities, enforces idempotency, and writes the audit
   event (ADR-005, ADR-048). Slices differ only in the `Policy` they declare.
-- **Type-safe SQL with `sqlc`:** queries are plain SQL in `sql/queries/`, compiled to
+- **Type-safe SQL with `sqlc`:** queries are plain SQL in `apps/server/sql/queries/`, compiled to
   Go. No ORM.
 - **Embedded migrations:** schema migrations are embedded with `embed.FS` and applied
   on startup. Forward-only.
@@ -70,46 +70,59 @@ status and remaining work in [`ROADMAP.md`](ROADMAP.md).
 
 ## Project Structure
 
+The repo is a monorepo: every app lives in `apps/<name>/` with its own manifest and
+Taskfile, and the root holds orchestration only.
+
 ```text
 open-pos/
-├── cmd/api/                    # Entrypoint: explicit wiring, graceful shutdown
-├── api/openapi/                # Generated Swagger 2.0 (swag): docs.go, swagger.json, swagger.yaml
-├── internal/
-│   ├── platform/
-│   │   ├── command/            # Shared mutation/read pipeline: in-tx authority reload, capability
-│   │   │                       #   check, optional Gate (self Manager PIN) / second-party Approval,
-│   │   │                       #   idempotency (pluggable IdempotencyStore), audit, advisory lock;
-│   │   │                       #   per-slice Policy
-│   │   ├── httpx/              # Shared Echo helpers: actor, UUID params, body binding, results/errors
-│   │   ├── config/             # Environment configuration
-│   │   └── database/           # pgx pool, embedded migrations (migrations/), sqlc code (sqlc/)
-│   ├── response/               # API envelope + table-driven ErrorMapper
-│   ├── httpvalidator/          # Echo validator adapter (struct tags) used by auth handlers
-│   ├── auth/                   # Staff access sessions, PIN sign-in, rate limiting, staff administration
-│   ├── catalog/                # Menu, categories, sizes, modifier groups, availability, images
-│   ├── tables/                 # Tables and table overview
-│   ├── shift/                  # Sales Shift, Cash Movements, closure and reconciliation
-│   ├── sales/                  # Service Sessions, Order Drafts, Checks, Payments, corrections
-│   ├── preparation/            # Preparation Queue, alerts, waste, remake, cancellation
-│   └── testdb/                 # Ephemeral per-package Postgres clones for integration tests
-├── sql/
-│   ├── queries/                # sqlc query files (platform.sql = shared authority/idempotency queries)
-│   └── init/                   # Creates cafe_pos_test on first Postgres boot
-├── web/                        # React frontend (see below); embed.go serves the built SPA from the binary
-├── docs/                       # Specs, plans, backlog, domain rationale, history/, reports/
-├── spec/                       # Architecture decision records (decisions.md)
-├── design-system/              # Static HTML prototype + its checks (pos-cafe/tests/)
-├── scripts/                    # Development seed scripts (run with bun)
+├── apps/
+│   ├── server/                 # Go module github.com/Mirai3103/open-pos/apps/server
+│   │   ├── cmd/api/            # Entrypoint: explicit wiring, graceful shutdown
+│   │   ├── api/openapi/        # Generated Swagger 2.0 (swag): docs.go, swagger.json, swagger.yaml
+│   │   ├── internal/
+│   │   │   ├── platform/
+│   │   │   │   ├── command/    # Shared mutation/read pipeline: in-tx authority reload, capability
+│   │   │   │   │               #   check, optional Gate (self Manager PIN) / second-party Approval,
+│   │   │   │   │               #   idempotency (pluggable IdempotencyStore), audit, advisory lock;
+│   │   │   │   │               #   per-slice Policy
+│   │   │   │   ├── httpx/      # Shared Echo helpers: actor, UUID params, body binding, results/errors
+│   │   │   │   ├── config/     # Environment configuration
+│   │   │   │   └── database/   # pgx pool, embedded migrations (migrations/), sqlc code (sqlc/)
+│   │   │   ├── response/       # API envelope + table-driven ErrorMapper
+│   │   │   ├── httpvalidator/  # Echo validator adapter (struct tags) used by auth handlers
+│   │   │   ├── auth/           # Staff access sessions, PIN sign-in, rate limiting, staff administration
+│   │   │   ├── catalog/        # Menu, categories, sizes, modifier groups, availability, images
+│   │   │   ├── tables/         # Tables and table overview
+│   │   │   ├── shift/          # Sales Shift, Cash Movements, closure and reconciliation
+│   │   │   ├── sales/          # Service Sessions, Order Drafts, Checks, Payments, corrections
+│   │   │   ├── preparation/    # Preparation Queue, alerts, waste, remake, cancellation
+│   │   │   ├── testdb/         # Ephemeral per-package Postgres clones for integration tests
+│   │   │   └── webui/          # go:embed of the built SPA (dist/ is a copy of apps/web/dist)
+│   │   ├── sql/queries/        # sqlc query files (platform.sql = shared authority/idempotency queries)
+│   │   ├── sqlc.yaml
+│   │   ├── .env.example        # Copy to apps/server/.env for local runs
+│   │   ├── Dockerfile          # Build context is the repo root
+│   │   └── Taskfile.yml
+│   └── web/                    # React frontend (Vite SPA), see below
+│       └── Taskfile.yml
+├── deploy/                     # docker-compose (dev, test, prod), .env.prod.example, postgres/init/
+├── scripts/                    # Dev seed scripts and the SPA copy step (run with bun)
 ├── resources/seeds/            # Demo menu images used by the dev seed
+├── docs/                       # Specs, plans, backlog, domain rationale, design-system/, history/, reports/
+├── spec/                       # Architecture decision records (decisions.md)
 ├── CONTEXT.md                  # Domain language (binding)
 ├── ROADMAP.md                  # Current status and remaining phases
-├── Makefile
-└── sqlc.yaml
+├── Taskfile.yml                # Root tasks: includes apps/*/Taskfile.yml + cross-app tasks
+├── package.json, bun.lock      # bun workspace root (workspaces: apps/web)
+└── go.work                     # Go workspace (use ./apps/server)
 ```
+
+Paths such as `internal/…`, `cmd/…`, `api/…` and `sql/…` in the sections below are
+relative to `apps/server/`.
 
 ### Anatomy of a slice
 
-Each business slice under `internal/` follows the same shape. `internal/tables` is
+Each business slice under `apps/server/internal/` follows the same shape. `apps/server/internal/tables` is
 the smallest and a good reference:
 
 | File | Role |
@@ -175,9 +188,12 @@ func NewRunner(db *sql.DB, queries *sqlc.Queries) *Runner {
 
 ### Prerequisites
 
-- **Go** 1.27 or higher (see the `go` directive in `go.mod`).
+- **Go** 1.27 or higher (see the `go` directive in `apps/server/go.mod`).
+- **Task** (the task runner that replaces `make`). Install with `winget install Task.Task`,
+  `go install github.com/go-task/task/v3/cmd/task@latest`, or a release binary; then
+  `task --list` shows every task.
 - **Docker + Docker Compose** for the local PostgreSQL instance.
-- **bun** for the frontend (`make build`, `make dev-seed`, and everything in `web/`).
+- **bun** for the frontend (`task build`, `task seed`, and everything in `apps/web/`).
 - **sqlc** (only when editing SQL queries):
   ```bash
   go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
@@ -187,23 +203,30 @@ func NewRunner(db *sql.DB, queries *sqlc.Queries) *Runner {
   go install github.com/swaggo/swag/cmd/swag@latest
   ```
 
-`golangci-lint` and `govulncheck` are installed on demand by `make lint` and
-`make vuln`.
+`golangci-lint` and `govulncheck` are installed on demand by `task server:lint` and
+`task server:vuln` (make sure your Go `bin` directory is on `PATH`).
 
 ### Run the backend
 
 ```bash
-# 1. Start PostgreSQL (creates both cafe_pos and cafe_pos_test on first boot)
-make docker-up
-make db-wait
+# 1. Start PostgreSQL and wait until healthy (creates cafe_pos and cafe_pos_test on first boot)
+task db:up
 
-# 2. Run the API server
-make run
-# or: go run ./cmd/api
+# 2. Local settings (once): copy the example and adjust if needed
+cp apps/server/.env.example apps/server/.env      # PowerShell: Copy-Item apps/server/.env.example apps/server/.env
+
+# 3. Run the API server (runs inside apps/server, so it picks up apps/server/.env)
+task server:run
 ```
 
+Run the server through `task server:run` rather than `go run ./apps/server/cmd/api`
+from the repo root: the server loads `.env` from its working directory, so started
+from the root it would not see `apps/server/.env`. (With `go.work` at the root,
+`go build ./apps/server/...` does work from the root.)
+
 The server:
-1. Reads `.env` if present (falling back to the process environment).
+1. Reads `.env` from its working directory if present (falling back to the process
+   environment).
 2. Connects to PostgreSQL via `DATABASE_URL`.
 3. Applies the embedded SQL migrations.
 4. Serves the API under `/api/v1`, Swagger UI at `/swagger/index.html`, catalog
@@ -212,32 +235,45 @@ The server:
 
 On an empty database, create the first Manager with `POST /api/v1/auth/bootstrap`.
 For a full demo data set (staff with PIN `1234`, tables, and the menu with images),
-run `make dev-seed` against the running server. It **truncates** the development
+run `task seed` against the running server. It **truncates** the development
 database first, so never point it at real data.
 
 ### Run the frontend
 
 ```bash
-cd web
-bun install
-bun run dev        # Vite on http://localhost:5173, proxies /api, /swagger, /media, /health to :8080
+task web:install   # once: bun install for the workspace
+task web:dev       # Vite on http://localhost:5173, proxies /api, /swagger, /media, /health to :8080
 ```
 
-`make build` builds the frontend and then compiles one binary with the web build
-embedded (`build/app.exe`).
+`task build` builds the frontend, copies it into `apps/server/internal/webui/dist`
+(`go:embed` cannot reach outside the Go module), and compiles one binary with the web
+build embedded (`build/open-pos`, `build/open-pos.exe` on Windows).
+
+### Production with Docker
+
+```bash
+cp deploy/.env.prod.example deploy/.env   # then set POSTGRES_PASSWORD (PowerShell: Copy-Item)
+task prod:build
+task prod:up
+```
+
+The production compose file reads its secrets from **`deploy/.env`** (compose loads
+`.env` from the directory of the compose file). A `.env` in the repo root is *not*
+read: without `deploy/.env`, every `task prod:*` command fails with
+`POSTGRES_PASSWORD is required`.
 
 ---
 
 ## Configuration
 
 Every setting is read from the environment, with `.env` loaded first if present
-(see `.env.example`). All variables are optional.
+(see `apps/server/.env.example`). All variables are optional.
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `PORT` | `8080` | HTTP listen port. Validated to be 1–65535. |
 | `DATABASE_URL` | `postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos?sslmode=disable` | PostgreSQL DSN. Must not be empty. |
-| `MEDIA_DIR` | `./data/media` | Where content-addressed catalog images are stored (ADR-057). Back it up with the database. |
+| `MEDIA_DIR` | `./data/media` | Where content-addressed catalog images are stored (ADR-057). Relative to the server's working directory, so `task server:run` stores them in `apps/server/data/media`. Back it up with the database. |
 | `APP_ENV` | `development` | Free-form environment label used in logs. |
 | `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated allowed origins. |
 | `HTTP_READ_TIMEOUT` | `15s` | `http.Server.ReadTimeout` (Go duration string). |
@@ -249,21 +285,24 @@ Loading fails fast on an invalid `PORT`, an empty `DATABASE_URL`, or a non-posit
 timeout — a zero timeout means *no* timeout in `net/http`, which would silently drop
 the protection these settings exist to provide.
 
+If you have local media from before the `apps/` layout, move `data/media` (repo root)
+to `apps/server/data/media` so the dev server and `task seed` find the same images.
+
 ---
 
 ## API
 
 All endpoints live under `/api/v1` and are documented in Swagger UI at
 **[http://localhost:8080/swagger/index.html](http://localhost:8080/swagger/index.html)**.
-The generated spec is committed in `api/openapi/`; regenerate it after changing
+The generated spec is committed in `apps/server/api/openapi/`; regenerate it after changing
 handler annotations:
 
 ```bash
-make swagger
+task server:swagger
 ```
 
-The frontend's typed client is generated from `api/openapi/swagger.yaml` with
-`cd web && bun run codegen`.
+The frontend's typed client is generated from `apps/server/api/openapi/swagger.yaml`
+with `task web:codegen` (`task codegen` runs sqlc, swagger and orval in order).
 
 Conventions every slice follows:
 
@@ -306,8 +345,8 @@ Walkthrough using the Tables slice: "rename a Table" (`PATCH /tables/:table_id/n
 ### Step 1: Schema and queries
 
 If the use case needs schema changes, add the next numbered migration under
-`internal/platform/database/migrations/` (e.g. `000017_….sql`). Add the queries to
-the slice's file in `sql/queries/`:
+`apps/server/internal/platform/database/migrations/` (e.g. `000017_….sql`). Add the
+queries to the slice's file in `apps/server/sql/queries/`:
 
 ```sql
 -- name: GetTableForUpdate :one
@@ -323,7 +362,7 @@ WHERE id = $1
 RETURNING id, name, normalized_name, available, created_at, updated_at;
 ```
 
-Then run `make sqlc`.
+Then run `task server:sqlc`.
 
 ### Step 2: Domain names and DTO
 
@@ -387,8 +426,8 @@ func (h *RenameTableHandler) Handle(ctx context.Context, actor Actor, cmd Rename
 
 Return a zero `AuditRecord` for a same-state no-op. Slices that need the approver,
 the raw `*sql.Tx`, or a `Gate` / `Approval` call `command.ExecuteMutation` with a
-`command.MutationContext` body directly (see `internal/sales` and
-`internal/shift`). A read uses `ExecuteRead` with the required capability instead,
+`command.MutationContext` body directly (see `apps/server/internal/sales` and
+`apps/server/internal/shift`). A read uses `ExecuteRead` with the required capability instead,
 as `overview.go` does.
 
 ### Step 4: Errors
@@ -437,12 +476,12 @@ v1.PATCH("/tables/:table_id/name", s.handleRenameTable,
 ```
 
 A brand-new slice additionally gets its own `Policy` in `executor.go` and one
-`NewSlices(...)` / `RegisterRoutes(...)` pair in `cmd/api/main.go`.
+`NewSlices(...)` / `RegisterRoutes(...)` pair in `apps/server/cmd/api/main.go`.
 
 ### Step 6: Tests and docs
 
 Add unit tests for pure rules and an integration test against the package's
-PostgreSQL clone (see [Testing](#testing)), run `make swagger`, and regenerate the
+PostgreSQL clone (see [Testing](#testing)), run `task server:swagger`, and regenerate the
 frontend client if it consumes the endpoint. A design decision that deviates from
 `CONTEXT.md` needs an ADR in `spec/decisions.md`.
 
@@ -455,8 +494,8 @@ Tests are split by the `integration` build tag.
 ### Unit tests
 
 ```bash
-make test
-# or: go test -race ./...
+task server:test
+# or, from apps/server: go test -race ./...
 ```
 
 These cover pure domain rules, DTO and error mapping, route registration, and other
@@ -465,9 +504,9 @@ logic that needs no database.
 ### Integration tests (PostgreSQL required)
 
 ```bash
-make test-integration-fast # local feedback, no race detector
-make test-integration      # full race-enabled integration gate
-make test-db-clean         # remove inactive clones left by interrupted runs
+task server:test-integration-fast # local feedback, no race detector (needs task db:up)
+task server:test-integration      # full race-enabled integration gate
+task server:test-db-clean         # remove inactive clones left by interrupted runs
 ```
 
 > [!NOTE]
@@ -475,19 +514,19 @@ make test-db-clean         # remove inactive clones left by interrupted runs
 > of `cafe_pos_test_template` — a schema-migrated copy of the base test database —
 > and runs the whole package against that clone, so package test binaries may
 > execute concurrently without wiping each other's fixtures. Direct package
-> commands remain supported, e.g.:
+> commands remain supported from `apps/server`, e.g.:
 >
 > ```bash
-> TEST_DATABASE_URL="postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos_test?sslmode=disable" go test -v -race -tags=integration ./internal/catalog/
+> cd apps/server && TEST_DATABASE_URL="postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos_test?sslmode=disable" go test -v -race -tags=integration ./internal/catalog/
 > ```
 
-The `cafe_pos_test` database is created automatically by `sql/init/` the first
+The `cafe_pos_test` database is created automatically by `deploy/postgres/init/` the first
 time the Postgres volume is initialised. If you have a volume that predates that
 script, the hook will not re-run — create the database once with:
 
 ```bash
-docker compose exec postgres createdb -U cafe_pos cafe_pos_test
-# or start from scratch: docker compose down -v && make docker-up
+docker compose -f deploy/docker-compose.yml exec postgres createdb -U cafe_pos cafe_pos_test
+# or start from scratch (destroys the dev data): docker compose -f deploy/docker-compose.yml down -v && task db:up
 ```
 
 > [!IMPORTANT]
@@ -499,60 +538,65 @@ docker compose exec postgres createdb -U cafe_pos cafe_pos_test
 ### Frontend tests
 
 ```bash
-cd web && bun test
+task web:test
 ```
 
 ### Design-system prototype checks
 
-The static HTML prototype in `design-system/pos-cafe/` has its own Node checks,
+The static HTML prototype in `docs/design-system/pos-cafe/` has its own Node checks,
 unrelated to the application:
 
 ```bash
-node design-system/pos-cafe/tests/e2e-suite-test.js   # likewise for the other files in that folder
+node docs/design-system/pos-cafe/tests/e2e-suite-test.js   # likewise for the other files in that folder
 ```
 
 ### Lint and vulnerability scan
 
 ```bash
-make lint    # golangci-lint, config in .golangci.yml (schema v2)
-make vuln    # govulncheck against the module graph
-make check   # fmt + vet + lint + unit tests
+task server:lint    # golangci-lint, config in apps/server/.golangci.yml (schema v2)
+task server:vuln    # govulncheck against the module graph
+task check          # server fmt + vet + lint + unit tests, web lint + tests, script tests
 ```
 
-`make check` is the fast local subset of CI; CI additionally runs the integration
+`task check` is the fast local subset of CI; CI additionally runs the integration
 tests and `govulncheck`.
 
 ---
 
-## Makefile Commands
+## Task Commands
+
+Run `task --list` for the authoritative list. Root tasks orchestrate; app tasks live
+in `apps/server/Taskfile.yml` and `apps/web/Taskfile.yml` under the `server:` and
+`web:` namespaces.
 
 | Command | Description |
 | :--- | :--- |
-| `make docker-up` | Start PostgreSQL (`pos-cafe-db`); creates `cafe_pos` and `cafe_pos_test` on first boot |
-| `make docker-down` | Stop PostgreSQL (keeps the data volume) |
-| `make docker-logs` | Tail PostgreSQL logs |
-| `make db-wait` | Block until PostgreSQL accepts connections |
-| `make run` | Run the API server |
-| `make build-web` | Build the React frontend with bun |
-| `make build-app` | Build the Go binary, embedding the web build, into `build/app.exe` |
-| `make build` | `build-web` then `build-app` |
-| `make test` | Unit tests with the race detector |
-| `make test-integration` | Integration tests with the race detector (needs `docker-up`) |
-| `make test-integration-fast` | Integration tests without the race detector |
-| `make test-db-clean` | Remove inactive ephemeral integration-test clones |
-| `make test-all` | Unit + integration tests |
-| `make coverage` | Coverage across unit + integration tests |
-| `make fmt` | Format all Go code with `gofmt` |
-| `make vet` | Run `go vet` |
-| `make lint` | Run `golangci-lint` (installed on demand) |
-| `make vuln` | Scan dependencies with `govulncheck` |
-| `make check` | fmt + vet + lint + unit tests, before you push |
-| `make sqlc` | Regenerate type-safe SQL bindings |
-| `make swagger` | Regenerate the Swagger/OpenAPI spec in `api/openapi/` |
-| `make tidy` | Run `go mod tidy` |
-| `make clean` | Remove build artifacts (`bin/`, `build/`) |
-| `make dev-seed` | Reset the dev database and seed demo data via the running API (dev only) |
-| `make help` | List all targets |
+| `task db:up` / `task db:wait` | Start PostgreSQL (`pos-cafe-db`) and wait until healthy; creates `cafe_pos` and `cafe_pos_test` on first boot |
+| `task db:down` | Stop PostgreSQL (keeps the data volume) |
+| `task db:logs` | Tail PostgreSQL logs |
+| `task server:run` | Run the API server (in `apps/server`, reads `apps/server/.env`) |
+| `task web:install` / `task web:dev` | Install JS dependencies / run the Vite dev server |
+| `task web:build` | Type-check and build the SPA into `apps/web/dist` |
+| `task build` | `web:build`, copy into `apps/server/internal/webui/dist`, then `server:build` into `build/open-pos` |
+| `task server:test` | Unit tests with the race detector |
+| `task server:test-integration` | Integration tests with the race detector (needs `task db:up`) |
+| `task server:test-integration-fast` | Integration tests without the race detector |
+| `task server:test-db-clean` | Remove inactive ephemeral integration-test clones |
+| `task server:test-all` | Unit + integration tests |
+| `task server:coverage` | Coverage across unit + integration tests |
+| `task web:test` / `task web:lint` | Frontend tests / lint |
+| `task server:fmt` / `server:vet` | `gofmt -w .` / `go vet ./...` |
+| `task server:lint` / `server:vuln` | `golangci-lint` / `govulncheck` (installed on demand at the pinned versions) |
+| `task check` | Server fmt + vet + lint + unit tests, web lint + tests, script tests, before you push |
+| `task server:sqlc` | Regenerate type-safe SQL bindings |
+| `task server:swagger` | Regenerate the Swagger/OpenAPI spec in `apps/server/api/openapi/` |
+| `task web:codegen` | Regenerate the orval client from the swagger spec |
+| `task codegen` | `server:sqlc`, `server:swagger`, `web:codegen` in order |
+| `task server:tidy` | Run `go mod tidy` |
+| `task clean` | Remove build artifacts (`build/`, `bin/`) |
+| `task seed` | Reset the dev database and seed demo data via the running API (dev only) |
+| `task prod:build` / `up` / `down` / `seed` | Production Docker stack from `deploy/docker-compose.prod.yml` (needs `deploy/.env`) |
+| `task` | List all tasks |
 
 ---
 

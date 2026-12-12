@@ -30,8 +30,8 @@ comment:
   hide_project_coverage: false
 
 ignore:
-  - "cmd/**"
-  - "api/openapi/**"
-  - "internal/platform/database/sqlc/**"
+  - "apps/server/cmd/**"
+  - "apps/server/api/openapi/**"
+  - "apps/server/internal/platform/database/sqlc/**"
   - "**/*_mock.go"
   - "**/*.pb.go"

@@ -15,11 +15,11 @@
  *     the command API, so every mutation is validated and audited like a
  *     real request.
  *
- * Requires the API server to be running (`make run`).
- * Usage: make dev-seed   (= cd web && bun run ../scripts/dev-seed.ts)
+ * Requires the API server to be running (`task server:run`).
+ * Usage: task seed   (= bun run scripts/dev-seed.ts)
  * Env:   POS_API_BASE (default http://localhost:8080/api/v1)
  *        DATABASE_URL (same default as config.Config)
- *        MEDIA_DIR    (default <repo>/data/media)
+ *        MEDIA_DIR    (default <repo>/apps/server/data/media)
  */
 import { SQL } from "bun";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -39,7 +39,7 @@ const DATABASE_URL =
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
 const RESOURCES_DIR = path.join(REPO_ROOT, "resources", "seeds");
-const MEDIA_DIR = process.env.MEDIA_DIR ? path.resolve(process.env.MEDIA_DIR) : path.join(REPO_ROOT, "data", "media");
+const MEDIA_DIR = process.env.MEDIA_DIR ? path.resolve(process.env.MEDIA_DIR) : path.join(REPO_ROOT, "apps", "server", "data", "media");
 const MEDIA_CATALOG_DIR = path.join(MEDIA_DIR, "catalog");
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);

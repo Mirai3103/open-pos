@@ -1,0 +1,106 @@
+version: '3'
+
+vars:
+  # Single source of truth for the integration-test database (env overrides it).
+  TEST_DATABASE_URL: '{{default "postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos_test?sslmode=disable" .TEST_DATABASE_URL}}'
+  GOLANGCI_VERSION: '{{default "v2.15.0" .GOLANGCI_VERSION}}'
+  GOVULNCHECK_VERSION: '{{default "v1.8.0" .GOVULNCHECK_VERSION}}'
+  OUTPUT_BINARY: '{{.ROOT_DIR}}/build/open-pos{{exeExt}}'
+
+tasks:
+  run:
+    desc: Run the API server (reads apps/server/.env)
+    cmds:
+      - go run ./cmd/api
+
+  build:
+    desc: Build the Go binary (embeds whatever is in internal/webui/dist) into build/open-pos
+    cmds:
+      - go build -o "{{.OUTPUT_BINARY}}" ./cmd/api
+
+  fmt:
+    desc: Format all Go code
+    cmds:
+      - gofmt -w .
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  tidy:
+    desc: Tidy go.mod / go.sum
+    cmds:
+      - go mod tidy
+
+  lint:
+    desc: Run golangci-lint (installs the pinned version on demand)
+    cmds:
+      - command -v golangci-lint >/dev/null 2>&1 || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_VERSION}}
+      - golangci-lint run ./...
+
+  vuln:
+    desc: Scan dependencies for known vulnerabilities (installs the pinned version on demand)
+    cmds:
+      - command -v govulncheck >/dev/null 2>&1 || go install golang.org/x/vuln/cmd/govulncheck@{{.GOVULNCHECK_VERSION}}
+      - govulncheck ./...
+
+  test:
+    desc: Run unit tests with the race detector
+    cmds:
+      - go test -race ./...
+
+  # Every integration package provisions its own ephemeral clone from the migrated
+  # cafe_pos_test_template, so packages run in parallel without sharing state.
+  # -count=1 keeps database-backed targets from reporting cached greens.
+  test-integration:
+    desc: Run integration tests with race detection (needs `task db:up`)
+    env:
+      TEST_DATABASE_URL: '{{.TEST_DATABASE_URL}}'
+    cmds:
+      - go test -count=1 -race -tags=integration ./...
+
+  test-integration-fast:
+    desc: Run integration tests without race detection (needs `task db:up`)
+    env:
+      TEST_DATABASE_URL: '{{.TEST_DATABASE_URL}}'
+    cmds:
+      - go test -count=1 -tags=integration ./...
+
+  test-all:
+    desc: Run unit + integration tests
+    cmds:
+      - task: test
+      - task: test-integration
+
+  test-db-clean:
+    desc: Remove inactive ephemeral integration-test clones
+    env:
+      TEST_DATABASE_URL: '{{.TEST_DATABASE_URL}}'
+    cmds:
+      - go run ./internal/testdb/cmd/cleanup
+
+  coverage:
+    desc: Report test coverage across unit + integration tests
+    env:
+      TEST_DATABASE_URL: '{{.TEST_DATABASE_URL}}'
+    cmds:
+      - go test -count=1 -cover -tags=integration ./...
+
+  check:
+    desc: fmt, vet, lint, test (what CI enforces, before you push)
+    cmds:
+      - task: fmt
+      - task: vet
+      - task: lint
+      - task: test
+
+  sqlc:
+    desc: Regenerate type-safe SQL bindings
+    cmds:
+      - sqlc generate
+
+  swagger:
+    desc: Regenerate Swagger/OpenAPI docs
+    cmds:
+      - swag init -g cmd/api/main.go -o api/openapi
