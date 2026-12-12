@@ -1,0 +1,462 @@
+[
+  {
+    "type": "AWAITING_SUBMISSION_CANCELLED",
+    "area": "sales"
+  },
+  {
+    "type": "CASH_MOVEMENT_RECORDED",
+    "area": "shift"
+  },
+  {
+    "type": "CASH_PAYMENT_RECORDED",
+    "area": "sales"
+  },
+  {
+    "type": "CHECKOUT_ABANDONED",
+    "area": "sales"
+  },
+  {
+    "type": "CHECK_CHARGE_ADJUSTED",
+    "area": "sales"
+  },
+  {
+    "type": "CHECK_MERGED",
+    "area": "sales"
+  },
+  {
+    "type": "CHECK_REOPENED_AFTER_PAYMENT_VOID",
+    "area": "sales"
+  },
+  {
+    "type": "CHECK_SETTLED",
+    "area": "sales"
+  },
+  {
+    "type": "CHECK_SPLIT",
+    "area": "sales"
+  },
+  {
+    "type": "DINE_IN_SERVICE_SESSION_STARTED",
+    "area": "sales"
+  },
+  {
+    "type": "INVENTORY_BATCH_PRODUCED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_BATCH_PRODUCTION_VOIDED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_BATCH_RECIPE_SET",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_COST_RECORDED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_INGREDIENT_CREATED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_INGREDIENT_RENAMED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_INGREDIENT_RETIRED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_INGREDIENT_UNITS_SET",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_RECEIPT_RECORDED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_RECEIPT_VOIDED",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_RECIPE_SET",
+    "area": "inventory"
+  },
+  {
+    "type": "INVENTORY_STOCK_ADJUSTED",
+    "area": "inventory"
+  },
+  {
+    "type": "MANUAL_QR_PAYMENT_RECORDED",
+    "area": "sales"
+  },
+  {
+    "type": "MANUAL_QR_REFUND_COMPLETED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_CHECK_TARGET_SET",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_CLEARED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_COMMITTED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_ITEMS_MERGED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_ITEM_ADDED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_ITEM_MODIFIERS_SET",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_ITEM_NOTE_SET",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_ITEM_QUANTITY_SET",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_ITEM_REMOVED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_ITEM_SIZE_SET",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_DRAFT_STARTED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_SUBMITTED",
+    "area": "sales"
+  },
+  {
+    "type": "PAYMENT_VOIDED",
+    "area": "sales"
+  },
+  {
+    "type": "PREPARATION_ALERT_ACKNOWLEDGED",
+    "area": "preparation"
+  },
+  {
+    "type": "PREPARATION_ALERT_CREATED",
+    "area": "preparation"
+  },
+  {
+    "type": "PREPARATION_REMAKE_CREATED",
+    "area": "preparation"
+  },
+  {
+    "type": "PREPARATION_STATE_CORRECTED",
+    "area": "preparation"
+  },
+  {
+    "type": "PREPARATION_UNIT_ADVANCED",
+    "area": "preparation"
+  },
+  {
+    "type": "PREPARATION_UNIT_CANCELLED",
+    "area": "preparation"
+  },
+  {
+    "type": "PREPARATION_UNIT_WASTED",
+    "area": "preparation"
+  },
+  {
+    "type": "REFUND_COMPLETED",
+    "area": "sales"
+  },
+  {
+    "type": "REFUND_RECORDED",
+    "area": "sales"
+  },
+  {
+    "type": "ROUND_WITHDRAWN",
+    "area": "sales"
+  },
+  {
+    "type": "SALES_COMP_RECORDED",
+    "area": "sales"
+  },
+  {
+    "type": "SALES_SHIFT_OPENED",
+    "area": "shift"
+  },
+  {
+    "type": "SERVICE_SESSION_CLOSED",
+    "area": "sales"
+  },
+  {
+    "type": "SERVICE_SESSION_MERGED",
+    "area": "sales"
+  },
+  {
+    "type": "SERVICE_SESSION_STARTED",
+    "area": "sales"
+  },
+  {
+    "type": "SHIFT_CASH_COUNT_RECORDED",
+    "area": "shift"
+  },
+  {
+    "type": "SHIFT_CLOSED_EXACT",
+    "area": "shift"
+  },
+  {
+    "type": "SHIFT_CLOSED_WITH_DISCREPANCY",
+    "area": "shift"
+  },
+  {
+    "type": "SHIFT_QR_OBSERVATION_RECORDED",
+    "area": "shift"
+  },
+  {
+    "type": "SHIFT_RECONCILIATION_STARTED",
+    "area": "shift"
+  },
+  {
+    "type": "STAFF_CREATED",
+    "area": "staff"
+  },
+  {
+    "type": "STAFF_DISABLED",
+    "area": "staff"
+  },
+  {
+    "type": "STAFF_ENABLED",
+    "area": "staff"
+  },
+  {
+    "type": "STAFF_PIN_RESET",
+    "area": "staff"
+  },
+  {
+    "type": "STAFF_ROLES_REPLACED",
+    "area": "staff"
+  },
+  {
+    "type": "STAFF_UPDATED",
+    "area": "staff"
+  },
+  {
+    "type": "STORE_FEATURE_DISABLED",
+    "area": "store"
+  },
+  {
+    "type": "STORE_FEATURE_ENABLED",
+    "area": "store"
+  },
+  {
+    "type": "STORE_PROFILE_UPDATED",
+    "area": "store"
+  },
+  {
+    "type": "TABLE_ASSIGNMENT_CREATED",
+    "area": "sales"
+  },
+  {
+    "type": "TABLE_ASSIGNMENT_RELEASED",
+    "area": "sales"
+  },
+  {
+    "type": "TABLE_AVAILABILITY_CHANGED",
+    "area": "tables"
+  },
+  {
+    "type": "TABLE_CREATED",
+    "area": "tables"
+  },
+  {
+    "type": "TABLE_RENAMED",
+    "area": "tables"
+  },
+  {
+    "type": "catalog.authorization_denied",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.availability.batch_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.category.created",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.category.details_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.category.modifier_group_attached",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.category.modifier_groups_replaced",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.category.renamed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.category.retired",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.availability_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.category_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.created",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.details_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.image_cleared",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.image_set",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.inherited_modifier_group_excluded",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.modifier_group_attached",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.modifier_groups_replaced",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.renamed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.repriced",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.item.retired",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_group.assignments_replaced",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_group.created",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_group.defaults_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_group.renamed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_group.retired",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_group.selection_rule_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_option.availability_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_option.created",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_option.renamed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_option.repriced",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.modifier_option.retired",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.size.availability_changed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.size.created",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.size.renamed",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.size.repriced",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.size.retired",
+    "area": "catalog"
+  },
+  {
+    "type": "features.authorization_denied",
+    "area": "store"
+  },
+  {
+    "type": "inventory.authorization_denied",
+    "area": "inventory"
+  },
+  {
+    "type": "preparation.authorization_denied",
+    "area": "preparation"
+  },
+  {
+    "type": "sales.authorization_denied",
+    "area": "sales"
+  },
+  {
+    "type": "shift.authorization_denied",
+    "area": "shift"
+  },
+  {
+    "type": "staff.authorization_denied",
+    "area": "staff"
+  },
+  {
+    "type": "store.authorization_denied",
+    "area": "store"
+  },
+  {
+    "type": "tables.authorization_denied",
+    "area": "tables"
+  }
+]
