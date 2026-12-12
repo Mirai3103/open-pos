@@ -271,11 +271,13 @@ Approval, as with Cancel Awaiting Submission.
 
 ## 7. Web
 
-### 7.1 Tables (`/tables`)
+### 7.1 Gộp bàn (POS dine-in header)
 
-An occupied Table's card gains **Gộp bàn**. If the Table carries more than one Session,
-the existing session picker chooses which one first. The dialog lists every other
-active dine-in Session by its table label, round count and open-Check total:
+**Gộp bàn** sits beside **Đổi bàn** in the dine-in header on the POS. This changed from
+"on the Table card" while planning, 2026-12-12. The cashier is already on Bàn 4's screen
+when the party asks to join, Đổi bàn already lives there, and a Table card opens the POS
+directly with no action menu. The dialog lists every other active dine-in Session by its
+table label, round count (its Orders) and open-Check total:
 
 ```
 Gộp Bàn 4 vào bàn nào?
