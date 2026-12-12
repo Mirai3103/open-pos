@@ -21,7 +21,13 @@ import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
 import { deriveDineInStatus, isDineIn as isDineInSession } from "../lib/dine-in";
 import { confirmCopyFor } from "../lib/confirm-copy";
 import { derivePosPhase } from "../lib/phase";
-import { cancelActionFor, type CancelAction, type CancelSurface } from "../lib/session-actions";
+import {
+  canWithdrawRound,
+  cancelActionFor,
+  withdrawRoundIsPaid,
+  type CancelAction,
+  type CancelSurface,
+} from "../lib/session-actions";
 import { MenuGrid } from "./menu-grid";
 import { ChangeTablesDialog } from "./change-tables-dialog";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
@@ -31,6 +37,7 @@ import { PendingOrdersDrawer, PendingOrdersButton } from "./pending-orders-drawe
 import { PosMenuLoading, PosMenuError } from "./pos-menu-status";
 import { PosOrderPanel } from "./pos-order-panel";
 import { PosPaymentDialog } from "./pos-payment-dialog";
+import { WithdrawRoundDialog } from "./withdraw-round-dialog";
 
 export function PosView() {
   const { data: shift, isLoading: isShiftLoading } = useCurrentShift();
@@ -142,6 +149,31 @@ export function PosView() {
     setCancelRequest(null);
   };
 
+  // Bỏ đợt chưa gửi bếp asks for a reason first. Like the confirm above it is
+  // bound to the Session it was opened on.
+  const [withdrawRequest, setWithdrawRequest] = React.useState<{ sessionId: string } | null>(null);
+  if (withdrawRequest && withdrawRequest.sessionId !== activeSessionId) setWithdrawRequest(null);
+
+  const requestWithdraw = () => {
+    if (activeSessionId && canWithdrawRound(session, dineIn.sendError)) {
+      setWithdrawRequest({ sessionId: activeSessionId });
+    }
+  };
+
+  // Failure keeps the dialog open so the reason is not lost; the toast says why.
+  const confirmWithdraw = async (reason: string, note?: string) => {
+    if (!withdrawRequest || withdrawRequest.sessionId !== activeSessionId) return;
+    try {
+      await sessionActions.withdrawRound(reason, note);
+    } catch (err) {
+      setErrorMessage(messageForError(err));
+      return;
+    }
+    // The round is gone, so the alert that offered to withdraw it is stale.
+    dineIn.clearSendError();
+    setWithdrawRequest(null);
+  };
+
   // The follow notice is one-shot: shown for a moment, then cleared. The
   // command that tipped this tab off (a 409 against the merged Session) left
   // an error behind; it describes the Session the tab just left, and it would
@@ -168,6 +200,7 @@ export function PosView() {
       changeTables.isOpen ||
       editor.isPickerOpen ||
       cancelRequest !== null ||
+      withdrawRequest !== null ||
       closeFlow.completedSale !== null,
     isDrawerOpen: pendingOrders.isOpen,
     onCheckout: checkout.openPaymentDialog,
@@ -241,6 +274,7 @@ export function PosView() {
             onLeave={leaveToFloor}
             onChangeTables={changeTables.open}
             onRequestCancel={requestCancel}
+            onRequestWithdraw={requestWithdraw}
           />
         </ResizablePanel>
       </ResizablePanelGroup>
@@ -289,6 +323,14 @@ export function PosView() {
         isPending={sessionActions.isPending}
         onConfirm={() => void confirmCancel()}
         onClose={() => setCancelRequest(null)}
+      />
+
+      <WithdrawRoundDialog
+        open={withdrawRequest !== null}
+        isPaid={withdrawRoundIsPaid(session)}
+        isPending={sessionActions.isPending}
+        onConfirm={(reason, note) => void confirmWithdraw(reason, note)}
+        onClose={() => setWithdrawRequest(null)}
       />
 
       <ErrorToast message={errorMessage} onDismiss={() => setErrorMessage(null)} />

@@ -95,6 +95,8 @@ export interface DineInFlow {
   isSending: boolean;
   sendError: string | null;
   sendToBar: () => Promise<void>;
+  /** Drops the send-failure alert, e.g. once its round was withdrawn. */
+  clearSendError: () => void;
   isPaymentOpen: boolean;
   isPaying: boolean;
   paymentError: string | null;
@@ -304,6 +306,7 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
     isSending,
     sendError,
     sendToBar,
+    clearSendError: () => setSendError(null),
     isPaymentOpen,
     isPaying,
     paymentError,

@@ -84,6 +84,25 @@ export function canWithdrawRound(session: MaybeSession, sendError: string | null
   return (session.orders?.length ?? 0) > 0 && hasUnsubmittedWork(session);
 }
 
+/**
+ * Whether the round about to be withdrawn was already paid for: a live Check
+ * that still holds an unsent allocation has money in hand. Withdrawing then
+ * leaves a refund owed to the customer, which the dialog warns about.
+ *
+ * Reads the net `effective_received_vnd`, as canAbandon does: the gross
+ * `total_applied_vnd` never falls, so a Check already refunded in full would
+ * still announce a refund as due.
+ */
+export function withdrawRoundIsPaid(session: MaybeSession): boolean {
+  return listLiveChecks(session).some(
+    (check) =>
+      (check.effective_received_vnd ?? 0) > 0 &&
+      (check.allocations ?? []).some(
+        (allocation) => allocation.submitted !== true && allocation.withdrawn !== true,
+      ),
+  );
+}
+
 export interface MergeCandidate {
   sessionId: string;
   tableLabel: string;

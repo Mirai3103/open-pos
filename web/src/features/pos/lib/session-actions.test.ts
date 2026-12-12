@@ -14,6 +14,7 @@ import {
   nextSessionPointer,
   tableSnapshot,
   toMergeCandidate,
+  withdrawRoundIsPaid,
 } from "./session-actions";
 import { hasUnsubmittedWork } from "./phase";
 
@@ -227,6 +228,69 @@ describe("canWithdrawRound", () => {
     expect(canWithdrawRound(sent, "lỗi")).toBe(false);
     expect(canWithdrawRound({ ...stuck, service_mode: "TAKEAWAY" }, "lỗi")).toBe(false);
     expect(canWithdrawRound(null, "lỗi")).toBe(false);
+  });
+});
+
+describe("withdrawRoundIsPaid", () => {
+  const unsent = [{ id: "a1", submitted: false }];
+
+  it("is true when the Check holding the unsent round took money", () => {
+    const paid = dineIn("Bàn 4", {
+      orders: [order],
+      checks: [check({ allocations: unsent, total_applied_vnd: 30_000, effective_received_vnd: 30_000 })],
+    } as Partial<Session>);
+    expect(withdrawRoundIsPaid(paid)).toBe(true);
+  });
+
+  it("is false when nothing was collected", () => {
+    const unpaid = dineIn("Bàn 4", {
+      orders: [order],
+      checks: [check({ allocations: unsent })],
+    } as Partial<Session>);
+    expect(withdrawRoundIsPaid(unpaid)).toBe(false);
+  });
+
+  it("ignores money on a Check whose rounds all reached the bar", () => {
+    const other = dineIn("Bàn 4", {
+      orders: [order],
+      checks: [
+        check({ id: "c-sent", total_applied_vnd: 50_000, effective_received_vnd: 50_000 }),
+        check({ id: "c-unsent", allocations: unsent }),
+      ],
+    } as Partial<Session>);
+    expect(withdrawRoundIsPaid(other)).toBe(false);
+  });
+
+  it("ignores a withdrawn allocation and a merged Check", () => {
+    const s = dineIn("Bàn 4", {
+      orders: [order],
+      checks: [
+        check({ allocations: [{ id: "a1", submitted: false, withdrawn: true }], total_applied_vnd: 30_000, effective_received_vnd: 30_000 }),
+        check({ id: "c2", state: "MERGED", allocations: unsent, total_applied_vnd: 30_000, effective_received_vnd: 30_000 }),
+      ],
+    } as Partial<Session>);
+    expect(withdrawRoundIsPaid(s)).toBe(false);
+  });
+
+  it("is false once the money was refunded in full", () => {
+    // total_applied_vnd is gross and never falls; the net figure is what is held.
+    const refunded = dineIn("Bàn 4", {
+      orders: [order],
+      checks: [check({ allocations: unsent, total_applied_vnd: 30_000, effective_received_vnd: 0 })],
+    } as Partial<Session>);
+    expect(withdrawRoundIsPaid(refunded)).toBe(false);
+  });
+
+  it("is true while only part of the money was refunded", () => {
+    const partly = dineIn("Bàn 4", {
+      orders: [order],
+      checks: [check({ allocations: unsent, total_applied_vnd: 30_000, effective_received_vnd: 10_000 })],
+    } as Partial<Session>);
+    expect(withdrawRoundIsPaid(partly)).toBe(true);
+  });
+
+  it("is false without a Session", () => {
+    expect(withdrawRoundIsPaid(null)).toBe(false);
   });
 });
 

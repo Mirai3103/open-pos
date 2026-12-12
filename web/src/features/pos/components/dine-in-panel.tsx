@@ -26,6 +26,10 @@ export interface DineInPanelProps {
   onChangeTables: () => void;
   /** Asks to cancel from a surface; the caller confirms and runs the command. */
   onRequestCancel?: (surface: CancelSurface) => void;
+  /** A committed round is stuck unsent after a failed send (canWithdrawRound). */
+  canWithdraw?: boolean;
+  /** Asks to withdraw the stuck round; the caller asks why and runs the command. */
+  onWithdrawRound?: () => void;
   className?: string;
 }
 
@@ -109,6 +113,16 @@ export function DineInPanel(props: DineInPanelProps) {
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{`Chưa gửi được bếp. ${props.sendError}`}</span>
         </div>
+      )}
+      {props.canWithdraw && (
+        <button
+          type="button"
+          onClick={props.onWithdrawRound}
+          disabled={!props.isShiftOpen}
+          className="mx-4 mb-2 min-h-[48px] h-12 rounded-xl border border-destructive/40 bg-card text-sm font-bold text-destructive hover:bg-destructive-soft disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition"
+        >
+          Bỏ đợt chưa gửi bếp
+        </button>
       )}
 
       <div className="border-t border-border bg-card p-4 flex items-baseline justify-between shrink-0">

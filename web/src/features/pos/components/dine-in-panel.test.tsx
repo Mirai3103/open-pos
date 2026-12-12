@@ -136,4 +136,56 @@ describe("DineInPanel", () => {
       expect(renderWith(session)).not.toContain("Hủy đơn");
     });
   });
+  describe("Bỏ đợt chưa gửi bếp", () => {
+    const stuck = {
+      ...session,
+      checks: [
+        {
+          id: "c1",
+          state: "OPEN",
+          charge_vnd: 30_000,
+          balance_vnd: 30_000,
+          allocations: [{ id: "a1", name: "Bạc xỉu", allocated_quantity: 1, amount_vnd: 30_000, submitted: false }],
+          payments: [],
+        },
+      ],
+    } as SalesServiceSessionResponse;
+    const renderStuck = (extra: Partial<Parameters<typeof DineInPanel>[0]>) =>
+      renderToString(
+        <DineInPanel
+          session={stuck}
+          status={deriveDineInStatus(stuck)}
+          isShiftOpen
+          sendError="Máy chủ không phản hồi"
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          {...extra}
+        />,
+      );
+
+    it("sits next to the send-error alert when the round can be withdrawn", () => {
+      const html = renderStuck({ canWithdraw: true, onWithdrawRound: noop });
+      expect(html).toContain("Chưa gửi được bếp");
+      expect(html).toContain("Bỏ đợt chưa gửi bếp");
+      expect(html.indexOf("Chưa gửi được bếp")).toBeLessThan(html.indexOf("Bỏ đợt chưa gửi bếp"));
+    });
+
+    it("is hidden when it cannot be withdrawn", () => {
+      expect(renderStuck({ canWithdraw: false })).not.toContain("Bỏ đợt chưa gửi bếp");
+      expect(renderStuck({})).not.toContain("Bỏ đợt chưa gửi bếp");
+    });
+
+    it("is disabled while the shift is closed", () => {
+      const html = renderStuck({ canWithdraw: true, onWithdrawRound: noop, isShiftOpen: false });
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Bỏ đợt chưa gửi bếp/s);
+    });
+  });
 });
