@@ -22,6 +22,8 @@ export interface PosOrderPanelProps {
   editor: DraftEditor;
   onLeave: () => void;
   onChangeTables: () => void;
+  /** Opens Gộp bàn; pos-view owns the dialog and runs the merge. */
+  onMerge: () => void;
   /** Asks to cancel from a surface; pos-view confirms and runs the command. */
   onRequestCancel: (surface: CancelSurface) => void;
   /** Asks to withdraw the stuck round; pos-view asks why and runs the command. */
@@ -44,6 +46,7 @@ export function PosOrderPanel({
   editor,
   onLeave,
   onChangeTables,
+  onMerge,
   onRequestCancel,
   onRequestWithdraw,
 }: PosOrderPanelProps) {
@@ -64,6 +67,7 @@ export function PosOrderPanel({
         onClose={() => void closeFlow.closeSession()}
         onLeave={onLeave}
         onChangeTables={onChangeTables}
+        onMerge={onMerge}
         onRequestCancel={onRequestCancel}
         canWithdraw={canWithdrawRound(session, dineIn.sendError)}
         onWithdrawRound={onRequestWithdraw}

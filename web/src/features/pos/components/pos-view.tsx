@@ -8,13 +8,14 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 import { messageForError } from "@/lib/error-messages";
-import { useSellableMenu } from "../api/use-pos";
+import { useActiveSessions, useSellableMenu } from "../api/use-pos";
 import { usePosSession } from "../api/use-pos-session";
 import { useCheckoutFlow } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
 import { useDineInFlow } from "../api/use-dine-in";
 import { useSessionActions } from "../api/use-session-actions";
 import { useChangeTables } from "../hooks/use-change-tables";
+import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
 import { usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
@@ -24,11 +25,13 @@ import { derivePosPhase } from "../lib/phase";
 import {
   canWithdrawRound,
   cancelActionFor,
+  mergeCandidates,
   withdrawRoundIsPaid,
   type CancelAction,
   type CancelSurface,
 } from "../lib/session-actions";
 import { MenuGrid } from "./menu-grid";
+import { MergeSessionDialog } from "./merge-session-dialog";
 import { ChangeTablesDialog } from "./change-tables-dialog";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
 import { CompletedSaleDialog } from "./completed-sale-dialog";
@@ -66,6 +69,7 @@ export function PosView() {
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const pendingOrders = usePendingOrders();
   const changeTables = useChangeTables(activeSessionId);
+  const mergeSessions = useMergeSessions(activeSessionId);
 
   // Where the sale stands is the server projection, never local state.
   const phase = derivePosPhase(session);
@@ -174,6 +178,26 @@ export function PosView() {
     setWithdrawRequest(null);
   };
 
+  // Gộp bàn lists the other served tables, polled fast while it is open. The
+  // dialog is bound to the Session it was opened on (useMergeSessions).
+  const activeSessions = useActiveSessions(mergeSessions.isOpen);
+  const candidates = session && isDineIn ? mergeCandidates(session, activeSessions.data ?? []) : [];
+
+  // Failure keeps the dialog open so the choice is not lost; the toast says
+  // why. On success the POS moves to the survivor: the merge hook has already
+  // written its projection, and a tab on the absorbed Session follows too.
+  const confirmMerge = async (intoSessionId: string) => {
+    if (!mergeSessions.isOpen) return;
+    try {
+      await sessionActions.merge(intoSessionId);
+    } catch (err) {
+      setErrorMessage(messageForError(err));
+      return;
+    }
+    mergeSessions.close();
+    switchSession(intoSessionId);
+  };
+
   // The follow notice is one-shot: shown for a moment, then cleared. The
   // command that tipped this tab off (a 409 against the merged Session) left
   // an error behind; it describes the Session the tab just left, and it would
@@ -198,6 +222,7 @@ export function PosView() {
       checkout.isPaymentOpen ||
       dineIn.isPaymentOpen ||
       changeTables.isOpen ||
+      mergeSessions.isOpen ||
       editor.isPickerOpen ||
       cancelRequest !== null ||
       withdrawRequest !== null ||
@@ -273,6 +298,7 @@ export function PosView() {
             editor={editor}
             onLeave={leaveToFloor}
             onChangeTables={changeTables.open}
+            onMerge={mergeSessions.open}
             onRequestCancel={requestCancel}
             onRequestWithdraw={requestWithdraw}
           />
@@ -303,6 +329,14 @@ export function PosView() {
       <ChangeTablesDialog
         session={changeTables.isOpen && isDineIn ? session : null}
         onClose={changeTables.close}
+      />
+
+      <MergeSessionDialog
+        session={mergeSessions.isOpen && isDineIn ? session : null}
+        candidates={candidates}
+        isPending={sessionActions.isPending}
+        onMerge={(intoId) => void confirmMerge(intoId)}
+        onClose={mergeSessions.close}
       />
 
       <PendingOrdersDrawer
