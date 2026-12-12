@@ -600,6 +600,32 @@ func (s *Slices) handleWithdrawRound(c echo.Context) error {
 	return s.handleCheckoutRecovery(c, s.WithdrawRound.Handle)
 }
 
+// handleMergeServiceSessions godoc
+//
+//	@Summary		Merge two dine-in Service Sessions into one bill
+//	@Description	Absorbs the Session in the path (Bàn 4) into into_service_session_id (Bàn 3). Drafts, Orders and Checks move to the survivor, the absorbed open Checks fold into the survivor's open Check, and the Tables move across. The absorbed Session ends MERGED and names its survivor. Both must be ACTIVE dine-in Sessions of the open Shift; the absorbed Session's draft must be empty and its rounds submitted; neither may be in checkout recovery or have an open Check with a Payment. Returns the surviving Session.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string						true	"Absorbed Service Session ID"
+//	@Param			body	body		MergeServiceSessionsCommand	true	"Merge request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/merge [post]
+func (s *Slices) handleMergeServiceSessions(c echo.Context) error {
+	actor, ids, body, err := httpx.BindCommand[MergeServiceSessionsCommand](c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.MergeSessions.Handle, body)
+}
+
 // handleAbandonCheckout godoc
 //
 //	@Summary		Abandon an unsubmitted checkout

@@ -8,7 +8,7 @@ SELECT clock_timestamp()::timestamptz AS occurred_at;
 
 -- name: GetServiceSession :one
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at
+       created_by_staff_identity_id, created_at, merged_into_service_session_id
 FROM service_sessions
 WHERE id = $1;
 
@@ -634,6 +634,16 @@ FOR UPDATE;
 SELECT count(*)::BIGINT AS payment_count
 FROM payments
 WHERE check_id = ANY($1::uuid[]);
+
+-- name: CountValidPaymentsForChecks :one
+-- The Session Merge's open-Check-paid test. A voided Payment moved no money
+-- (its Check owes the full amount again), so it must not block a merge; only a
+-- standing Payment keeps a partly paid Check from silently growing. Kept apart
+-- from CountPaymentsForChecks, whose other caller counts every Payment row.
+SELECT count(*)::BIGINT AS payment_count
+FROM payments AS p
+WHERE p.check_id = ANY($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv WHERE pv.payment_id = p.id);
 
 -- name: ListAllocationsForItems :many
 -- One Check's allocations restricted to a set of Committed Items, with the
@@ -1332,3 +1342,89 @@ RETURNING id;
 
 -- name: AbandonServiceSession :exec
 UPDATE service_sessions SET state = 'ABANDONED' WHERE id = $1;
+
+-- name: LockServiceSessionsForMerge :many
+-- Session Merge's first lock, taken after the open Sales Shift: both Sessions
+-- FOR UPDATE in ascending id order, so two merges over the same pair, or over
+-- crossed pairs, queue instead of deadlocking. ORDER BY runs below the row
+-- locking, so the locks are taken in that order. The state is returned rather
+-- than filtered so a missing, closed and takeaway Session each get their own
+-- error.
+SELECT id, service_number, service_mode, state, sales_shift_id
+FROM service_sessions
+WHERE id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY id ASC
+FOR UPDATE;
+
+-- name: ListSessionDraftFacts :many
+-- One row per Order Draft of a Session: what Session Merge needs to tell an
+-- empty editable draft from a typed one, and a committed round the kitchen has
+-- from one it never received. Not locked itself: every draft mutation first
+-- locks the Session row, which the caller already holds.
+SELECT d.id, d.state,
+       (SELECT count(*) FROM order_draft_items AS i
+        WHERE i.order_draft_id = d.id)::INT AS item_count,
+       EXISTS (SELECT 1 FROM orders AS o WHERE o.order_draft_id = d.id) AS has_order
+FROM order_drafts AS d
+WHERE d.service_session_id = sqlc.arg(service_session_id)
+ORDER BY d.created_at ASC, d.id ASC;
+
+-- name: DeleteEmptyOrderDraft :exec
+-- The absorbed Session's empty editable draft: it has no Committed Items, and
+-- keeping it would collide with the survivor's one editable draft. The item
+-- guard makes a draft that is not empty impossible to delete.
+DELETE FROM order_drafts AS d
+WHERE d.id = $1
+  AND d.state = 'EDITABLE'
+  AND NOT EXISTS (SELECT 1 FROM order_draft_items AS i WHERE i.order_draft_id = d.id);
+
+-- name: ReparentSessionDrafts :many
+-- Session Merge rewrites no column but service_session_id on drafts, Orders
+-- and Checks. The ids come back for the Session Merge record.
+UPDATE order_drafts
+SET service_session_id = sqlc.arg(to_session_id)
+WHERE service_session_id = sqlc.arg(from_session_id)
+RETURNING id;
+
+-- name: ReparentSessionOrders :many
+UPDATE orders
+SET service_session_id = sqlc.arg(to_session_id)
+WHERE service_session_id = sqlc.arg(from_session_id)
+RETURNING id;
+
+-- name: ReparentSessionChecks :many
+UPDATE checks
+SET service_session_id = sqlc.arg(to_session_id)
+WHERE service_session_id = sqlc.arg(from_session_id)
+RETURNING id;
+
+-- name: RepointLiveChargeAdjustments :exec
+-- A folded Check's live Cancellation, Comp and Withdrawal adjustments follow
+-- its allocations to the surviving Check. Amounts are never touched, and
+-- POST_SALE adjustments belong to a Completed Sale, which an ACTIVE Session
+-- cannot have.
+UPDATE charge_adjustments
+SET check_id = sqlc.arg(to_check_id)
+WHERE check_id = sqlc.arg(from_check_id)
+  AND scope = 'LIVE_CHECK';
+
+-- name: MarkServiceSessionMerged :exec
+UPDATE service_sessions
+SET state = 'MERGED', merged_into_service_session_id = sqlc.arg(into_session_id)
+WHERE id = sqlc.arg(id);
+
+-- name: InsertSessionMerge :one
+INSERT INTO session_merges (
+    absorbed_service_session_id, surviving_service_session_id,
+    absorbed_service_number, sales_shift_id,
+    actor_staff_identity_id, staff_access_session_id, occurred_at,
+    moved_order_draft_ids, moved_order_ids, moved_check_ids, folded_check_ids
+) VALUES (
+    sqlc.arg(absorbed_service_session_id), sqlc.arg(surviving_service_session_id),
+    sqlc.arg(absorbed_service_number), sqlc.arg(sales_shift_id),
+    sqlc.arg(actor_staff_identity_id), sqlc.arg(staff_access_session_id),
+    sqlc.arg(occurred_at),
+    sqlc.arg(moved_order_draft_ids)::uuid[], sqlc.arg(moved_order_ids)::uuid[],
+    sqlc.arg(moved_check_ids)::uuid[], sqlc.arg(folded_check_ids)::uuid[]
+)
+RETURNING id;
