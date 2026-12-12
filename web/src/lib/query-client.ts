@@ -3,7 +3,9 @@ import { ApiError } from "./unwrap";
 import { useSessionStore } from "@/stores/use-session-store";
 import { fetchSessionState } from "@/features/auth/api/use-auth";
 import { getGetCatalogMenuSellableQueryKey } from "@/api/generated/endpoints/catalog/catalog";
+import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
 import { isMenuStaleError } from "./menu-staleness";
+import { staleSessionId } from "./session-staleness";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "./feature-disabled";
 
@@ -46,9 +48,18 @@ export const queryClient: QueryClient = new QueryClient({
     },
   }),
   mutationCache: new MutationCache({
-    onError: (error) => {
+    onError: (error, variables, _context, mutation) => {
       void resolveForbidden(error);
       refreshFeaturesOnDisabled(error);
+      // A 409 on a Session command means this tab's picture of that Session is
+      // stale (most often another terminal merged it); an idle Session is not
+      // polled, so refetch it now and let the POS follow the merge.
+      const staleId = staleSessionId(error, variables, mutation.options.mutationKey);
+      if (staleId) {
+        void queryClient.invalidateQueries({
+          queryKey: getGetSalesServiceSessionsIdQueryKey(staleId),
+        });
+      }
       // A refusal for an unavailable or retired entry means this terminal's
       // menu is stale; refresh it now rather than at the next poll.
       if (isMenuStaleError(error)) {

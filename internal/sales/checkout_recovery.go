@@ -127,9 +127,29 @@ func applyCancelAwaitingSubmission(ctx context.Context, q *sqlc.Queries, actor A
 	if err != nil {
 		return zero, AuditRecord{}, fmt.Errorf("read occurrence time: %w", err)
 	}
-	withdrawal, err := insertWithdrawalAdjustments(ctx, q, target, occurredAt)
+	withdrawal, err := withdrawDraftCharges(ctx, q, actor, target, occurredAt)
 	if err != nil {
 		return zero, AuditRecord{}, err
+	}
+
+	out, err := LoadServiceSession(ctx, q, cmd.ServiceSessionID)
+	if err != nil {
+		return zero, AuditRecord{}, err
+	}
+	return out, recoveryAudit(EventAwaitingSubmissionCancelled, cmd, note, target.draftID,
+		withdrawal), nil
+}
+
+// withdrawDraftCharges withdraws every Charge Allocation of the target draft,
+// lowers and possibly settles each affected Check, and marks the draft
+// CANCELLED. Cancel Awaiting Submission and Withdraw Round share it: they
+// differ only in which preconditions lock the target.
+func withdrawDraftCharges(ctx context.Context, q *sqlc.Queries, actor Actor,
+	target awaitingSubmissionTarget, occurredAt time.Time,
+) (chargeWithdrawal, error) {
+	withdrawal, err := insertWithdrawalAdjustments(ctx, q, target, occurredAt)
+	if err != nil {
+		return chargeWithdrawal{}, err
 	}
 	for _, check := range target.checks {
 		removed, ok := withdrawal.removedByCheck[check.ID]
@@ -138,19 +158,13 @@ func applyCancelAwaitingSubmission(ctx context.Context, q *sqlc.Queries, actor A
 		}
 		if err := lowerWithdrawnCheckCharge(ctx, q, actor, target.shiftID, occurredAt,
 			check, removed); err != nil {
-			return zero, AuditRecord{}, err
+			return chargeWithdrawal{}, err
 		}
 	}
-
 	if err := q.MarkOrderDraftCancelled(ctx, target.draftID); err != nil {
-		return zero, AuditRecord{}, fmt.Errorf("mark draft cancelled: %w", err)
+		return chargeWithdrawal{}, fmt.Errorf("mark draft cancelled: %w", err)
 	}
-
-	out, err := LoadServiceSession(ctx, q, cmd.ServiceSessionID)
-	if err != nil {
-		return zero, AuditRecord{}, err
-	}
-	return out, awaitingSubmissionCancelledAudit(cmd, note, target.draftID, withdrawal), nil
+	return withdrawal, nil
 }
 
 // lockAwaitingSubmission takes the Shift, Session, draft and Check locks in
@@ -287,12 +301,13 @@ func settleWithdrawnCheck(ctx context.Context, q *sqlc.Queries, actor Actor,
 		})
 }
 
-// awaitingSubmissionCancelledAudit builds the command's audit record.
-func awaitingSubmissionCancelledAudit(cmd CheckoutRecoveryCommand, note *string,
+// recoveryAudit builds the audit record both withdrawing commands write; only
+// the event type differs.
+func recoveryAudit(eventType string, cmd CheckoutRecoveryCommand, note *string,
 	draftID uuid.UUID, withdrawal chargeWithdrawal,
 ) AuditRecord {
 	return AuditRecord{
-		EventType: EventAwaitingSubmissionCancelled,
+		EventType: eventType,
 		Details: map[string]any{
 			"service_session_id":    cmd.ServiceSessionID,
 			"order_draft_id":        draftID,

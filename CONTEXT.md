@@ -219,8 +219,12 @@ An immutable commercial snapshot created when a valid draft item's charge joins 
 _Avoid_: Order Draft item, repriced Order Item
 
 **Service Session**:
-The continuous period in which one customer party is served, containing its Orders and current Table assignments until staff explicitly close it.
+The continuous period in which one customer party is served, containing its Orders and current Table assignments until staff explicitly close it, or until a Session Merge absorbs it into another.
 _Avoid_: Order, bill, table booking
+
+**Session Merge**:
+The recorded absorption of one active dine-in Service Session into another when two parties become one: the absorbed Session's rounds, Orders, Checks and Tables continue under the surviving Session, and the absorbed Session ends without a Completed Sale.
+_Avoid_: Check merge, Cancellation, Abandoned Checkout, moving items between tables
 
 **Anonymous Service Session**:
 An opening-day Service Session with no durable customer identity or reusable customer profile; operational labels and purpose-limited fiscal buyer information do not turn it into a loyalty relationship.

@@ -9,6 +9,7 @@ import { DraftItemRow } from "./draft-item-row";
 import { NoShiftNotice } from "./no-shift-notice";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";
+import { holdsMoneyWithoutOrder, REFUND_FIRST_HINT, type CancelAction } from "../lib/session-actions";
 import { formatVND } from "@/lib/utils";
 
 interface DraftPanelProps {
@@ -19,6 +20,9 @@ interface DraftPanelProps {
   onRemoveItem: (itemId: string) => void;
   onCheckout: () => void;
   canCheckout: boolean;
+  /** Which Hủy đơn this screen offers (cancelActionFor); null leaves it disabled. */
+  cancelAction?: CancelAction;
+  onCancelAction?: () => void;
   disabled?: boolean;
   className?: string;
 }
@@ -31,6 +35,8 @@ export function DraftPanel({
   onRemoveItem,
   onCheckout,
   canCheckout,
+  cancelAction = null,
+  onCancelAction,
   disabled = false,
   className,
 }: DraftPanelProps) {
@@ -49,6 +55,7 @@ export function DraftPanel({
   const draftItems = session?.draft?.items ?? [];
   const subtotal = calculateDraftSubtotal(draftItems);
   const serviceNumber = session?.service_number;
+  const holdsMoney = holdsMoneyWithoutOrder(session);
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${asideLayout}`}>
@@ -71,17 +78,22 @@ export function DraftPanel({
           </div>
         </div>
 
-        {/* Clear / Reset Cart (Disabled until BA-5) */}
+        {/* Hủy đơn: ends the takeaway. A takeaway holding money cannot be abandoned, so it says to refund first. */}
         <button
           type="button"
-          disabled
-          title="Chức năng hủy toàn bộ đơn chưa hỗ trợ; vui lòng xóa từng món"
-          className="h-10 min-h-[40px] px-2.5 rounded-xl text-xs font-semibold text-muted-foreground border border-transparent opacity-45 cursor-not-allowed flex items-center gap-1.5"
+          onClick={onCancelAction}
+          disabled={cancelAction === null}
+          title={cancelAction === null && holdsMoney ? REFUND_FIRST_HINT : undefined}
+          className="h-10 min-h-[40px] px-2.5 rounded-xl text-xs font-semibold text-destructive border border-transparent hover:bg-destructive-soft disabled:text-muted-foreground disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent flex items-center gap-1.5"
         >
           <Trash2 className="h-4 w-4" />
           <span>Hủy đơn</span>
         </button>
       </div>
+
+      {cancelAction === null && holdsMoney && (
+        <p className="border-b border-border bg-warning-soft px-4 py-1.5 text-2xs font-semibold text-warning shrink-0">{REFUND_FIRST_HINT}</p>
+      )}
 
       {/* Bill Items Scrollable Container */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-muted/15">

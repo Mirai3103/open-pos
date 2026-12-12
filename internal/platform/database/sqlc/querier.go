@@ -36,6 +36,11 @@ type Querier interface {
 	CountLiveChargeAdjustmentsForChecks(ctx context.Context, checkIds []uuid.UUID) (int64, error)
 	CountManagers(ctx context.Context) (int64, error)
 	CountPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UUID) (int64, error)
+	// The Session Merge's open-Check-paid test. A voided Payment moved no money
+	// (its Check owes the full amount again), so it must not block a merge; only a
+	// standing Payment keeps a partly paid Check from silently growing. Kept apart
+	// from CountPaymentsForChecks, whose other caller counts every Payment row.
+	CountValidPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UUID) (int64, error)
 	CreateCategoryModifierGroup(ctx context.Context, arg CreateCategoryModifierGroupParams) error
 	// -- Association Queries --
 	CreateItemModifierGroup(ctx context.Context, arg CreateItemModifierGroupParams) error
@@ -63,22 +68,30 @@ type Querier interface {
 	DeleteCategoryModifierGroup(ctx context.Context, arg DeleteCategoryModifierGroupParams) error
 	DeleteDraftItem(ctx context.Context, id uuid.UUID) error
 	DeleteDraftItemModifierOptions(ctx context.Context, orderDraftItemID uuid.UUID) error
+	// The absorbed Session's empty editable draft: it has no Committed Items, and
+	// keeping it would collide with the survivor's one editable draft. The item
+	// guard makes a draft that is not empty impossible to delete.
+	DeleteEmptyOrderDraft(ctx context.Context, id uuid.UUID) error
 	// Exclusion invariant (ADR-059): an exclusion exists only while the item's
 	// category provides the group.
 	DeleteItemExclusionsOutsideCategory(ctx context.Context, arg DeleteItemExclusionsOutsideCategoryParams) ([]uuid.UUID, error)
 	DeleteItemModifierGroup(ctx context.Context, arg DeleteItemModifierGroupParams) error
 	DeleteItemModifierGroupExclusion(ctx context.Context, arg DeleteItemModifierGroupExclusionParams) error
 	DeleteModifierGroupDefaultOptions(ctx context.Context, modifierGroupID uuid.UUID) error
+	// Empties one Order Draft in a single statement. The option rows go with their
+	// items through the foreign key cascade; the ids come back for the audit event.
+	DeleteOrderDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]uuid.UUID, error)
 	DisableIdentity(ctx context.Context, arg DisableIdentityParams) error
 	ExpireSession(ctx context.Context, arg ExpireSessionParams) error
-	// A draft that prevents a new one opening: EDITABLE, CANCELLED, or COMMITTED
-	// without a corresponding Order.
+	// A draft that prevents a new one opening: EDITABLE, COMMITTED without a
+	// corresponding Order, or CANCELLED in a Session that has no Order.
 	//
-	// CANCELLED blocks because Cancel Awaiting Submission withdrew the draft's
-	// charge: an orderless cancelled draft's Session must be abandoned (Refund,
-	// then Abandon), not re-ordered. A new round that got submitted would leave
-	// the withdrawn allocations unsubmitted for closure forever and strand the
-	// Session ACTIVE (ADR-066).
+	// CANCELLED blocks only while the Session has no Order (ADR-072). Cancel
+	// Awaiting Submission withdrew the draft's charge: an orderless cancelled
+	// draft's Session must be abandoned (Refund, then Abandon), not re-ordered
+	// (ADR-066). Once an Order exists that reason is gone: Withdraw Round cancels
+	// a stuck round of such a Session and staff carry on with a new one, and
+	// closure ignores the withdrawn allocations.
 	//
 	// 5D added the orders table and completed the second clause as 5B's comment
 	// promised. The rule stops staff stacking rounds ahead of the kitchen; it does
@@ -320,6 +333,7 @@ type Querier interface {
 	InsertRefundPaymentAllocations(ctx context.Context, arg InsertRefundPaymentAllocationsParams) error
 	InsertSalesComp(ctx context.Context, arg InsertSalesCompParams) (SalesComp, error)
 	InsertServiceSession(ctx context.Context, arg InsertServiceSessionParams) (InsertServiceSessionRow, error)
+	InsertSessionMerge(ctx context.Context, arg InsertSessionMergeParams) (uuid.UUID, error)
 	// One append-only Cash Count attempt; counted_at comes from the database
 	// clock and is returned with the id.
 	InsertShiftCashCount(ctx context.Context, arg InsertShiftCashCountParams) (InsertShiftCashCountRow, error)
@@ -626,6 +640,11 @@ type Querier interface {
 	// Current assignments only. Released rows are history, not occupancy.
 	ListServiceSessionTables(ctx context.Context, serviceSessionID uuid.UUID) ([]ListServiceSessionTablesRow, error)
 	ListSessionChecks(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionChecksRow, error)
+	// One row per Order Draft of a Session: what Session Merge needs to tell an
+	// empty editable draft from a typed one, and a committed round the kitchen has
+	// from one it never received. Not locked itself: every draft mutation first
+	// locks the Session row, which the caller already holds.
+	ListSessionDraftFacts(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionDraftFactsRow, error)
 	ListSessionOrders(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionOrdersRow, error)
 	ListSessionPreparationTransitions(ctx context.Context, serviceSessionID uuid.UUID) ([]PreparationUnitTransition, error)
 	// One read feeding both the live Service Session and Completed Sale unit
@@ -820,6 +839,13 @@ type Querier interface {
 	// errors instead of collapsing into ErrNothingToSubmit, per spec §9.3.
 	LockServiceSessionForSubmission(ctx context.Context, id uuid.UUID) (LockServiceSessionForSubmissionRow, error)
 	LockServiceSessionForUpdate(ctx context.Context, id uuid.UUID) (LockServiceSessionForUpdateRow, error)
+	// Session Merge's first lock, taken after the open Sales Shift: both Sessions
+	// FOR UPDATE in ascending id order, so two merges over the same pair, or over
+	// crossed pairs, queue instead of deadlocking. ORDER BY runs below the row
+	// locking, so the locks are taken in that order. The state is returned rather
+	// than filtered so a missing, closed and takeaway Session each get their own
+	// error.
+	LockServiceSessionsForMerge(ctx context.Context, ids []uuid.UUID) ([]LockServiceSessionsForMergeRow, error)
 	// Phase 08: every Check of one Session, after the caller holds the Session
 	// lock, in the ascending (created_at, id) order Submit and 5C use. Like
 	// Submit, this runs Session-then-Checks against Payment's Check-then-Session,
@@ -856,6 +882,7 @@ type Querier interface {
 	MarkCheckMerged(ctx context.Context, arg MarkCheckMergedParams) error
 	MarkOrderDraftCancelled(ctx context.Context, id uuid.UUID) error
 	MarkOrderDraftCommitted(ctx context.Context, id uuid.UUID) error
+	MarkServiceSessionMerged(ctx context.Context, arg MarkServiceSessionMergedParams) error
 	MoveAllocationsToCheck(ctx context.Context, arg MoveAllocationsToCheckParams) error
 	// -- Structure (BA-1) --
 	MoveMenuItemToCategory(ctx context.Context, arg MoveMenuItemToCategoryParams) (MenuItem, error)
@@ -879,6 +906,16 @@ type Querier interface {
 	// check_settlement_evidence_valid rejects OPEN with any evidence set. The
 	// caller has already recomputed the positive balance under the Check lock.
 	ReopenCheckAfterPaymentVoid(ctx context.Context, id uuid.UUID) error
+	ReparentSessionChecks(ctx context.Context, arg ReparentSessionChecksParams) ([]uuid.UUID, error)
+	// Session Merge rewrites no column but service_session_id on drafts, Orders
+	// and Checks. The ids come back for the Session Merge record.
+	ReparentSessionDrafts(ctx context.Context, arg ReparentSessionDraftsParams) ([]uuid.UUID, error)
+	ReparentSessionOrders(ctx context.Context, arg ReparentSessionOrdersParams) ([]uuid.UUID, error)
+	// A folded Check's live Cancellation, Comp and Withdrawal adjustments follow
+	// its allocations to the surviving Check. Amounts are never touched, and
+	// POST_SALE adjustments belong to a Completed Sale, which an ACTIVE Session
+	// cannot have.
+	RepointLiveChargeAdjustments(ctx context.Context, arg RepointLiveChargeAdjustmentsParams) error
 	RepriceMenuItem(ctx context.Context, arg RepriceMenuItemParams) (MenuItem, error)
 	RepriceMenuItemSize(ctx context.Context, arg RepriceMenuItemSizeParams) (MenuItemSize, error)
 	RepriceModifierOption(ctx context.Context, arg RepriceModifierOptionParams) (ModifierOption, error)

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { CheckCircle2, ChefHat } from "lucide-react";
+import { CheckCircle2, ChefHat, Trash2 } from "lucide-react";
 import type { PosPhase } from "../lib/phase";
+import { REFUND_FIRST_HINT, type CancelAction } from "../lib/session-actions";
 
 export interface CheckPanelActionsProps {
   phase: PosPhase;
@@ -11,12 +12,37 @@ export interface CheckPanelActionsProps {
   onSubmit: () => void;
   onClose: () => void;
   onNextCustomer: () => void;
+  /** Hủy đơn for a takeaway whose customer walked away (cancelActionFor "check"). */
+  cancelAction?: CancelAction;
+  onCancelAction?: () => void;
+  /** A takeaway that holds money without an Order: Hủy đơn shows disabled with a refund-first hint. */
+  cancelBlocked?: boolean;
+  /** Hủy đơn follows the shift like the other actions; closed shift disables it. */
+  isShiftOpen?: boolean;
 }
 
 const PRIMARY =
   "min-h-[48px] h-12 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 select-none active:scale-[0.98] transition";
 const SECONDARY =
   "min-h-[48px] h-12 w-full rounded-xl border border-border bg-card text-sm font-bold text-foreground hover:bg-muted flex items-center justify-center gap-2 select-none active:scale-[0.98] transition";
+
+function CancelButton({ onClick, disabled, hint }: { onClick?: () => void; disabled: boolean; hint?: string }) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        title={hint}
+        className={`${SECONDARY} text-destructive disabled:opacity-50 disabled:cursor-not-allowed`}
+      >
+        <Trash2 className="h-4 w-4" />
+        Hủy đơn
+      </button>
+      {hint && <p className="text-2xs text-muted-foreground text-center">{hint}</p>}
+    </>
+  );
+}
 
 function Bar({ children }: { children: ReactNode }) {
   return <div className="border-t border-border bg-muted/20 p-4 space-y-2.5 shrink-0">{children}</div>;
@@ -35,7 +61,18 @@ export function CheckPanelActions({
   onSubmit,
   onClose,
   onNextCustomer,
+  cancelAction = null,
+  onCancelAction,
+  cancelBlocked = false,
+  isShiftOpen = true,
 }: CheckPanelActionsProps) {
+  const cancel =
+    cancelAction !== null ? (
+      <CancelButton onClick={onCancelAction} disabled={!isShiftOpen} />
+    ) : cancelBlocked ? (
+      <CancelButton disabled hint={REFUND_FIRST_HINT} />
+    ) : null;
+
   switch (phase) {
     case "AWAITING_PAYMENT":
       return (
@@ -43,6 +80,7 @@ export function CheckPanelActions({
           <button type="button" onClick={onCollect} disabled={!canCollect} className={PRIMARY}>
             Thu tiền (F9)
           </button>
+          {cancel}
         </Bar>
       );
     case "AWAITING_SUBMIT":
@@ -55,6 +93,7 @@ export function CheckPanelActions({
           <button type="button" onClick={onNextCustomer} className={SECONDARY}>
             Khách tiếp theo
           </button>
+          {cancel}
         </Bar>
       );
     case "IN_PREPARATION":

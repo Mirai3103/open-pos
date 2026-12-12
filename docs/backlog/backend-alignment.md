@@ -1,6 +1,6 @@
 # Backend alignment: close the gaps the web slices recorded
 
-**Status:** in-progress (BA-1, BA-2 and BA-6 done; BA-3 deferred; BA-4 and BA-5 ready-for-design)
+**Status:** in-progress (BA-1, BA-2, BA-5 and BA-6 done; BA-3 deferred; BA-4 ready-for-design)
 **Blocked by:** none
 **Source:** Operator decision (2026-09-25), before web slice 9b: align the backend with the
 prototype in `design-system/pos-cafe/` before the next screens are built, instead of
@@ -40,7 +40,7 @@ gets its own design spec, pull request, and UAT gate.
 | **BA-2** | Store profile and VietQR | A Manager can store the cafe's profile and its VietQR beneficiary, and a client can read them. | Quản lý tab "Thông tin Quán & VietQR"; the VietQR tab on the POS payment sheet |
 | **BA-3** | Preparation station | A category can name the station that prepares it (bar, bakery), and the Preparation Queue can be read per station. KDS "Báo thiếu" reuses the slice 9a availability batch and needs no new backend. | KDS station filter |
 | **BA-4** | Tables and floor | Tables can be grouped into zones or floors; a dine-in Session can record a guest count; a Table can carry a "needs cleaning" status. | Tables screen |
-| **BA-5** | Service Session operations | Staff can discard an Order Draft in one action ("Hủy đơn"), merge two Tables' Sessions ("Gộp bàn"), and move Committed Items to another Table's Session ("Tách món"). These touch Checks and money, so this sub-project needs the most domain design. Also withdraw a stuck, unsubmitted extra round from a Session that already has an Order (Phase 08 non-goal). | POS "Hủy đơn"; Tables "Gộp bàn" and "Tách món" |
+| **BA-5** | Service Session operations | Staff can discard an Order Draft or end an empty Session in one action ("Hủy đơn" / "Hủy bàn"), merge two dine-in Sessions into one bill ("Gộp bàn"), and withdraw a stuck, unsubmitted extra round from a Session that already has an Order (a Phase 08 non-goal). These touch Checks and money. "Tách món" (moving Committed Items to another Table's Session) was dropped on 2026-12-12: there is no real case for it. | POS "Hủy đơn" / "Hủy bàn", "Gộp bàn" in the POS dine-in header, and the stuck-round withdrawal in the dine-in panel |
 | **BA-6** | Staff administration audit | Every `/staff/*` command (create, update, enable/disable, replace roles, reset PIN) persists an Audit Event in its own transaction, as ADR-048 requires. Found while designing web slice 9c. | ADR-048 compliance for `internal/auth` |
 
 The order puts what unblocks the most, at the lowest domain risk, first. BA-1 blocks
@@ -57,6 +57,12 @@ command pipeline (ADR-070) and each staff command writes one Audit Event. UAT ra
 once from the Nhân viên tab plus one wrong Manager PIN: seven `audit_events` rows (six events and
 one `staff.authorization_denied`), right actor and session, no PIN anywhere, exact replay and a
 no-op update wrote nothing. Delivered in pull request #39.
+BA-5 done (UAT pending): staff can merge two dine-in Service Sessions into one bill ("Gộp bàn"),
+cancel a takeaway or empty a dine-in round in one tap ("Hủy đơn" / "Hủy bàn"), and withdraw a
+stuck unsubmitted round from a Session that already has an Order. Design:
+[spec](../superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md). "Tách món"
+(moving Committed Items to another Table's Session) was dropped on 2026-12-12: there is no real
+case for it.
 
 ## Acceptance criteria
 

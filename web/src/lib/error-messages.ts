@@ -19,6 +19,13 @@ export const ERROR_MESSAGES: Record<string, string> = {
   SERVICE_SESSION_NOT_FOUND: "Phiên phục vụ không tồn tại hoặc đã bị xóa.",
   SERVICE_SESSION_ALREADY_CLOSED: "Phiên phục vụ này đã kết thúc.",
   EDITABLE_DRAFT_NOT_FOUND: "Không tìm thấy đơn nháp hợp lệ để chỉnh sửa.",
+  NOTHING_TO_WITHDRAW: "Không có đợt món nào đang chờ gửi bếp để bỏ.",
+  SESSION_MERGE_SAME_SESSION: "Không thể gộp một bàn vào chính nó.",
+  SESSION_MERGE_DINE_IN_ONLY: "Chỉ gộp được các bàn khách ngồi tại chỗ.",
+  SESSION_MERGE_DRAFT_PENDING: "Gửi bếp hoặc xóa món đang soạn ở bàn này trước",
+  SESSION_MERGE_ROUND_UNSUBMITTED: "Bàn này còn đợt món chưa gửi bếp. Gửi bếp hoặc bỏ đợt đó trước.",
+  SESSION_MERGE_RECOVERY_PENDING: "Một trong hai bàn đang chờ hoàn tiền hoặc chờ gửi bếp. Xử lý xong rồi gộp.",
+  SESSION_MERGE_OPEN_CHECK_PAID: "Hóa đơn đang mở đã thu một phần tiền, không gộp được. Thu đủ tiền bàn đó trước rồi gộp.",
   DRAFT_ITEM_NOT_FOUND: "Món trong đơn không tồn tại hoặc đã bị xóa.",
   MENU_ITEM_NOT_FOUND: "Món không có trong thực đơn.",
   MENU_ITEM_UNAVAILABLE: "Món này hiện đang tạm ngưng phục vụ.",
@@ -96,10 +103,20 @@ export const ERROR_MESSAGES: Record<string, string> = {
 };
 
 const NETWORK_MESSAGE = "Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.";
+const SERVER_ERROR_MESSAGE = "Máy chủ gặp lỗi. Thử lại sau giây lát.";
+
+/** Gateway statuses a dead or restarting API produces behind the dev/prod proxy. */
+const GATEWAY_STATUSES = new Set([502, 503, 504]);
 
 export function messageForError(error: unknown): string {
   if (error instanceof ApiError) {
-    return ERROR_MESSAGES[error.code] ?? error.message;
+    const mapped = ERROR_MESSAGES[error.code];
+    if (mapped) return mapped;
+    // An unmapped code carrying a transport failure has only axios's English
+    // text; staff see Vietnamese instead.
+    if (error.code === "NETWORK_ERROR" || GATEWAY_STATUSES.has(error.status)) return NETWORK_MESSAGE;
+    if (error.status >= 500) return SERVER_ERROR_MESSAGE;
+    return error.message;
   }
   return NETWORK_MESSAGE;
 }

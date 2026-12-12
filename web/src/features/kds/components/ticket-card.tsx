@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { compactTableLabel } from "@/lib/table-label";
 import { cn } from "@/lib/utils";
 import {
   CORRECT_TARGET,
@@ -124,7 +125,7 @@ export function TicketCard({
           {ticket.tableNames.length > 0 ? (
             <span className="bg-muted text-foreground border border-border px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
               <Table2 className="w-3.5 h-3.5" />
-              {ticket.tableNames.join(", ")}
+              {compactTableLabel(ticket.tableNames)}
             </span>
           ) : (
             <span className="text-info bg-info-soft border border-info/30 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">

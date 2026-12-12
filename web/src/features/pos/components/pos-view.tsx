@@ -8,25 +8,39 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 import { messageForError } from "@/lib/error-messages";
-import { useSellableMenu } from "../api/use-pos";
+import { useActiveSessions, useSellableMenu } from "../api/use-pos";
 import { usePosSession } from "../api/use-pos-session";
 import { useCheckoutFlow } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
 import { useDineInFlow } from "../api/use-dine-in";
+import { useSessionActions } from "../api/use-session-actions";
 import { useChangeTables } from "../hooks/use-change-tables";
+import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
 import { usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
 import { deriveDineInStatus, isDineIn as isDineInSession } from "../lib/dine-in";
+import { confirmCopyFor } from "../lib/confirm-copy";
 import { derivePosPhase } from "../lib/phase";
+import {
+  canWithdrawRound,
+  cancelActionFor,
+  mergeCandidates,
+  withdrawRoundIsPaid,
+  type CancelAction,
+  type CancelSurface,
+} from "../lib/session-actions";
 import { MenuGrid } from "./menu-grid";
+import { MergeSessionDialog } from "./merge-session-dialog";
 import { ChangeTablesDialog } from "./change-tables-dialog";
+import { ConfirmActionDialog } from "./confirm-action-dialog";
 import { CompletedSaleDialog } from "./completed-sale-dialog";
 import { ItemPickerDialog } from "./item-picker-dialog";
 import { PendingOrdersDrawer, PendingOrdersButton } from "./pending-orders-drawer";
 import { PosMenuLoading, PosMenuError } from "./pos-menu-status";
 import { PosOrderPanel } from "./pos-order-panel";
 import { PosPaymentDialog } from "./pos-payment-dialog";
+import { WithdrawRoundDialog } from "./withdraw-round-dialog";
 
 export function PosView() {
   const { data: shift, isLoading: isShiftLoading } = useCurrentShift();
@@ -40,12 +54,22 @@ export function PosView() {
 
   const isShiftOpen = shift?.state === "OPEN";
 
-  const { activeSessionId, session, ensureSessionId, clearSession, switchSession, ensureDraft } =
-    usePosSession();
+  const {
+    activeSessionId,
+    session,
+    ensureSessionId,
+    clearSession,
+    switchSession,
+    ensureDraft,
+    followIfMerged,
+    followNotice,
+    dismissFollowNotice,
+  } = usePosSession();
 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const pendingOrders = usePendingOrders();
   const changeTables = useChangeTables(activeSessionId);
+  const mergeSessions = useMergeSessions(activeSessionId);
 
   // Where the sale stands is the server projection, never local state.
   const phase = derivePosPhase(session);
@@ -61,6 +85,7 @@ export function PosView() {
     isShiftOpen,
     ensureSessionId,
     ensureDraft,
+    followIfMerged,
     setErrorMessage,
   });
 
@@ -87,6 +112,104 @@ export function PosView() {
     void navigate({ to: "/tables" });
   };
 
+  // The one confirm shared by Hủy đơn, Xóa món and Hủy bàn: which button asked
+  // (the surface decides the abandon reason) and the command it will run.
+  const sessionActions = useSessionActions(activeSessionId ?? "");
+  const [cancelRequest, setCancelRequest] = React.useState<{
+    sessionId: string;
+    surface: CancelSurface;
+    action: NonNullable<CancelAction>;
+  } | null>(null);
+
+  // A confirm belongs to the Session it was opened on: if the pointer moves
+  // (another terminal merged it, or the cashier switched), drop it rather
+  // than let Xác nhận act on a different Session.
+  if (cancelRequest && cancelRequest.sessionId !== activeSessionId) setCancelRequest(null);
+
+  const requestCancel = (surface: CancelSurface) => {
+    const action = cancelActionFor(session, surface);
+    if (action && activeSessionId) setCancelRequest({ sessionId: activeSessionId, surface, action });
+  };
+
+  const confirmCancel = async () => {
+    if (!cancelRequest || cancelRequest.sessionId !== activeSessionId) return;
+    try {
+      switch (cancelRequest.action) {
+        case "abandon-takeaway":
+          await sessionActions.abandon(cancelRequest.surface === "check" ? "CUSTOMER_LEFT" : "CUSTOMER_REQUEST");
+          clearSession();
+          break;
+        case "clear-draft":
+          await sessionActions.clearDraft();
+          break;
+        case "abandon-table":
+          await sessionActions.abandon("CUSTOMER_REQUEST");
+          leaveToFloor();
+          break;
+      }
+    } catch (err) {
+      setErrorMessage(messageForError(err));
+    }
+    setCancelRequest(null);
+  };
+
+  // Bỏ đợt chưa gửi bếp asks for a reason first. Like the confirm above it is
+  // bound to the Session it was opened on.
+  const [withdrawRequest, setWithdrawRequest] = React.useState<{ sessionId: string } | null>(null);
+  if (withdrawRequest && withdrawRequest.sessionId !== activeSessionId) setWithdrawRequest(null);
+
+  const requestWithdraw = () => {
+    if (activeSessionId && canWithdrawRound(session, dineIn.sendError)) {
+      setWithdrawRequest({ sessionId: activeSessionId });
+    }
+  };
+
+  // Failure keeps the dialog open so the reason is not lost; the toast says why.
+  const confirmWithdraw = async (reason: string, note?: string) => {
+    if (!withdrawRequest || withdrawRequest.sessionId !== activeSessionId) return;
+    try {
+      await sessionActions.withdrawRound(reason, note);
+    } catch (err) {
+      setErrorMessage(messageForError(err));
+      return;
+    }
+    // The round is gone, so the alert that offered to withdraw it is stale.
+    dineIn.clearSendError();
+    setWithdrawRequest(null);
+  };
+
+  // Gộp bàn lists the other served tables, polled fast while it is open. The
+  // dialog is bound to the Session it was opened on (useMergeSessions).
+  const activeSessions = useActiveSessions(mergeSessions.isOpen);
+  const candidates = session && isDineIn ? mergeCandidates(session, activeSessions.data ?? []) : [];
+
+  // Failure keeps the dialog open so the choice is not lost; the toast says
+  // why. On success the POS moves to the survivor: the merge hook has already
+  // written its projection, and a tab on the absorbed Session follows too.
+  const confirmMerge = async (intoSessionId: string) => {
+    if (!mergeSessions.isOpen) return;
+    try {
+      await sessionActions.merge(intoSessionId);
+    } catch (err) {
+      setErrorMessage(messageForError(err));
+      return;
+    }
+    mergeSessions.close();
+    switchSession(intoSessionId);
+  };
+
+  // The follow notice is one-shot: shown for a moment, then cleared. The
+  // command that tipped this tab off (a 409 against the merged Session) left
+  // an error behind; it describes the Session the tab just left, and it would
+  // hide the notice, so the notice replaces it.
+  React.useEffect(() => {
+    if (!followNotice) return;
+    // oxlint-disable-next-line react/set-state-in-effect
+    setErrorMessage(null);
+    const timer = setTimeout(dismissFollowNotice, 5000);
+    return () => clearTimeout(timer);
+  }, [followNotice, dismissFollowNotice]);
+
   const handleSelectPendingOrder = (sessionId: string) => {
     pendingOrders.close();
     setErrorMessage(null);
@@ -99,7 +222,10 @@ export function PosView() {
       checkout.isPaymentOpen ||
       dineIn.isPaymentOpen ||
       changeTables.isOpen ||
+      mergeSessions.isOpen ||
       editor.isPickerOpen ||
+      cancelRequest !== null ||
+      withdrawRequest !== null ||
       closeFlow.completedSale !== null,
     isDrawerOpen: pendingOrders.isOpen,
     onCheckout: checkout.openPaymentDialog,
@@ -172,6 +298,9 @@ export function PosView() {
             editor={editor}
             onLeave={leaveToFloor}
             onChangeTables={changeTables.open}
+            onMerge={mergeSessions.open}
+            onRequestCancel={requestCancel}
+            onRequestWithdraw={requestWithdraw}
           />
         </ResizablePanel>
       </ResizablePanelGroup>
@@ -202,6 +331,14 @@ export function PosView() {
         onClose={changeTables.close}
       />
 
+      <MergeSessionDialog
+        session={mergeSessions.isOpen && isDineIn ? session : null}
+        candidates={candidates}
+        isPending={sessionActions.isPending}
+        onMerge={(intoId) => void confirmMerge(intoId)}
+        onClose={mergeSessions.close}
+      />
+
       <PendingOrdersDrawer
         isOpen={pendingOrders.isOpen}
         orders={pendingOrders.orders}
@@ -214,7 +351,24 @@ export function PosView() {
         onRetry={pendingOrders.retry}
       />
 
+      <ConfirmActionDialog
+        open={cancelRequest !== null}
+        {...(cancelRequest ? confirmCopyFor(cancelRequest.action, session) : { title: "", confirmLabel: "" })}
+        isPending={sessionActions.isPending}
+        onConfirm={() => void confirmCancel()}
+        onClose={() => setCancelRequest(null)}
+      />
+
+      <WithdrawRoundDialog
+        open={withdrawRequest !== null}
+        isPaid={withdrawRoundIsPaid(session)}
+        isPending={sessionActions.isPending}
+        onConfirm={(reason, note) => void confirmWithdraw(reason, note)}
+        onClose={() => setWithdrawRequest(null)}
+      />
+
       <ErrorToast message={errorMessage} onDismiss={() => setErrorMessage(null)} />
+      {!errorMessage && <ErrorToast tone="info" message={followNotice} onDismiss={dismissFollowNotice} />}
     </div>
   );
 }

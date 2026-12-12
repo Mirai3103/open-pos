@@ -94,6 +94,9 @@ const (
 const (
 	StateActive = "ACTIVE"
 	StateClosed = "CLOSED"
+	// StateMerged is terminal: the Session was absorbed into another by a
+	// Session Merge and names its survivor (BA-5, ADR-071).
+	StateMerged = "MERGED"
 )
 
 // Order Draft states. Opening a draft writes DraftStateEditable; Commit writes
@@ -836,12 +839,18 @@ func ValidateVoidPaymentCommand(cmd VoidPaymentCommand, note *string) error {
 const (
 	OpCancelAwaitingSubmission = "sales.cancel_awaiting_submission"
 	OpAbandonCheckout          = "sales.abandon_checkout"
+	OpWithdrawRound            = "sales.withdraw_round"
+	OpClearOrderDraft          = "sales.clear_order_draft"
+	OpMergeServiceSessions     = "sales.merge_service_sessions"
 )
 
 // Phase 08 audit event types (spec §11).
 const (
 	EventAwaitingSubmissionCancelled = "AWAITING_SUBMISSION_CANCELLED"
 	EventCheckoutAbandoned           = "CHECKOUT_ABANDONED"
+	EventRoundWithdrawn              = "ROUND_WITHDRAWN"
+	EventOrderDraftCleared           = "ORDER_DRAFT_CLEARED"
+	EventServiceSessionMerged        = "SERVICE_SESSION_MERGED"
 )
 
 // Abandoned Checkout reason catalog (domain-rationale 08), shared by Cancel

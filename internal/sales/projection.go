@@ -57,6 +57,10 @@ func LoadServiceSession(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUI
 	out.State = session.State
 	out.SalesShiftID = session.SalesShiftID
 	out.CreatedAt = session.CreatedAt
+	if session.MergedIntoServiceSessionID.Valid {
+		merged := session.MergedIntoServiceSessionID.UUID
+		out.MergedIntoServiceSessionID = &merged
+	}
 
 	tableRows, err := q.ListServiceSessionTables(ctx, sessionID)
 	if err != nil {

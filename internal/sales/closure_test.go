@@ -222,3 +222,13 @@ func TestEvaluateClosureReadinessAwaitingSubmissionComesFirst(t *testing.T) {
 	require.False(t, got.Eligible)
 	require.ErrorIs(t, got.Err(), sales.ErrAwaitingSubmissionForClosure)
 }
+
+func TestClosureIgnoresWithdrawnAllocations(t *testing.T) {
+	s := eligible()
+	s.Checks[0].Allocations[0].Submitted = false
+	s.Checks[0].Allocations[0].Withdrawn = true
+	got := sales.EvaluateClosureReadiness(s)
+	require.True(t, got.AllWorkSubmitted, "a withdrawn round is not unsent work")
+	require.Empty(t, got.UnsubmittedCommittedItemIDs)
+	require.True(t, got.Eligible)
+}

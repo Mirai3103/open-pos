@@ -457,6 +457,32 @@ func (s *Slices) handleStartNewDraft(c echo.Context) error {
 	return httpx.SendCommand(c, httpErrors.Map, actor, s.StartNewDraft.Handle, body)
 }
 
+// handleClearDraft godoc
+//
+//	@Summary		Clear the Order Draft
+//	@Description	Removes every item from the Service Session's editable Order Draft in one action. The draft stays open and no Order, Check or Payment is touched. Clearing an already empty draft is a no-op that returns 200 and writes no audit event.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string					true	"Service Session ID"
+//	@Param			body	body		ClearOrderDraftCommand	true	"Clear request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/draft/clear [post]
+func (s *Slices) handleClearDraft(c echo.Context) error {
+	actor, ids, body, err := httpx.BindCommand[ClearOrderDraftCommand](c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.ClearDraft.Handle, body)
+}
+
 // handleSetCheckTarget godoc
 //
 //	@Summary		Set the Order Draft's Check target
@@ -553,6 +579,53 @@ func (s *Slices) handleCancelAwaitingSubmission(c echo.Context) error {
 	return s.handleCheckoutRecovery(c, s.CancelAwaitingSubmission.Handle)
 }
 
+// handleWithdrawRound godoc
+//
+//	@Summary		Withdraw a committed round the kitchen never received
+//	@Description	Withdraws the charges of a committed round that was never sent to the kitchen, from an ACTIVE Session that already has an Order. Paid money becomes a pending Refund. Requires a reason (CUSTOMER_LEFT, CUSTOMER_REQUEST, SYSTEM_FAILURE, OTHER); OTHER requires a note. A Session with no Order uses cancel-awaiting-submission or abandon instead.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string					true	"Service Session ID"
+//	@Param			body	body		CheckoutRecoveryCommand	true	"Withdraw request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/withdraw-round [post]
+func (s *Slices) handleWithdrawRound(c echo.Context) error {
+	return s.handleCheckoutRecovery(c, s.WithdrawRound.Handle)
+}
+
+// handleMergeServiceSessions godoc
+//
+//	@Summary		Merge two dine-in Service Sessions into one bill
+//	@Description	Absorbs the Session in the path (Bàn 4) into into_service_session_id (Bàn 3). Drafts, Orders and Checks move to the survivor, the absorbed open Checks fold into the survivor's open Check, and the Tables move across. The absorbed Session ends MERGED and names its survivor. Both must be ACTIVE dine-in Sessions of the open Shift; the absorbed Session's draft must be empty and its rounds submitted; neither may be in checkout recovery or have an open Check with a Payment. Returns the surviving Session.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string						true	"Absorbed Service Session ID"
+//	@Param			body	body		MergeServiceSessionsCommand	true	"Merge request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/merge [post]
+func (s *Slices) handleMergeServiceSessions(c echo.Context) error {
+	actor, ids, body, err := httpx.BindCommand[MergeServiceSessionsCommand](c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	body.ServiceSessionID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.MergeSessions.Handle, body)
+}
+
 // handleAbandonCheckout godoc
 //
 //	@Summary		Abandon an unsubmitted checkout
@@ -574,8 +647,9 @@ func (s *Slices) handleAbandonCheckout(c echo.Context) error {
 	return s.handleCheckoutRecovery(c, s.AbandonCheckout.Handle)
 }
 
-// handleCheckoutRecovery is the shared request path of the two checkout
-// recovery commands, which take the same body and return the same projection.
+// handleCheckoutRecovery is the shared request path of the checkout
+// recovery commands and Withdraw Round, which take the same body and return
+// the same projection.
 func (s *Slices) handleCheckoutRecovery(c echo.Context,
 	handle func(context.Context, Actor, CheckoutRecoveryCommand) (int, ServiceSessionResponse, error),
 ) error {

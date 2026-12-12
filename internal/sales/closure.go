@@ -75,7 +75,7 @@ func EvaluateClosureReadiness(session ServiceSessionResponse) ClosureReadiness {
 			out.PendingRefundCheckIDs = append(out.PendingRefundCheckIDs, check.ID)
 		}
 		for _, allocation := range check.Allocations {
-			if !allocation.Submitted {
+			if !allocation.Submitted && !allocation.Withdrawn {
 				out.UnsubmittedCommittedItemIDs = append(
 					out.UnsubmittedCommittedItemIDs, allocation.CommittedItemID)
 			}

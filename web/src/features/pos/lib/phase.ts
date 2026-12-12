@@ -92,10 +92,15 @@ export function preparationProgress(session: MaybeSession): PreparationProgress 
   return { done: units.filter(isTerminalUnit).length, total: units.length };
 }
 
-/** A committed item the bar has not been told about yet. */
+/**
+ * A committed item the bar has not been told about yet. A withdrawn
+ * allocation never will be, so it is not work.
+ */
 export function hasUnsubmittedWork(session: MaybeSession): boolean {
   return listLiveChecks(session).some((check) =>
-    (check.allocations ?? []).some((allocation) => allocation.submitted !== true),
+    (check.allocations ?? []).some(
+      (allocation) => allocation.submitted !== true && allocation.withdrawn !== true,
+    ),
   );
 }
 

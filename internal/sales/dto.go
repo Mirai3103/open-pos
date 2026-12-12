@@ -258,6 +258,9 @@ type ServiceSessionResponse struct {
 	AwaitingSubmissionCommittedItemIDs []uuid.UUID `json:"awaiting_submission_committed_item_ids"`
 	// Phase 08: the terminal record, present only on an ABANDONED Session.
 	AbandonedCheckout *AbandonedCheckoutResponse `json:"abandoned_checkout"`
+	// BA-5: the surviving Session, present only on a MERGED Session, so a device
+	// still showing it can follow the party.
+	MergedIntoServiceSessionID *uuid.UUID `json:"merged_into_service_session_id"`
 }
 
 // CommittedModifierResponse is one frozen Modifier Option on a Committed Item.
@@ -685,6 +688,22 @@ type CheckoutRecoveryCommand struct {
 	Note             *string   `json:"note"`
 }
 
+// ClearOrderDraftCommand empties the Session's editable Order Draft in one
+// action. It carries nothing beyond the request id: the Session comes from the
+// path.
+type ClearOrderDraftCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+}
+
+// MergeServiceSessionsCommand merges the Session in the path (the absorbed
+// one) into IntoServiceSessionID (the survivor).
+type MergeServiceSessionsCommand struct {
+	RequestID            uuid.UUID `json:"request_id"`
+	ServiceSessionID     uuid.UUID `json:"-"`
+	IntoServiceSessionID uuid.UUID `json:"into_service_session_id"`
+}
+
 // IdempotencyKey is the request id the command pipeline keys on; it makes each
 // JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
 func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
@@ -695,6 +714,8 @@ func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID        { return b.Requ
 func (b SubmitOrderCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
 func (b CloseServiceSessionCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
 func (b CheckoutRecoveryCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b ClearOrderDraftCommand) IdempotencyKey() uuid.UUID       { return b.RequestID }
+func (b MergeServiceSessionsCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
 func (b PayCashCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
 func (b PayManualQRCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
 func (b SplitCheckCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }

@@ -105,6 +105,24 @@ func (q *Queries) CountPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UU
 	return payment_count, err
 }
 
+const countValidPaymentsForChecks = `-- name: CountValidPaymentsForChecks :one
+SELECT count(*)::BIGINT AS payment_count
+FROM payments AS p
+WHERE p.check_id = ANY($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv WHERE pv.payment_id = p.id)
+`
+
+// The Session Merge's open-Check-paid test. A voided Payment moved no money
+// (its Check owes the full amount again), so it must not block a merge; only a
+// standing Payment keeps a partly paid Check from silently growing. Kept apart
+// from CountPaymentsForChecks, whose other caller counts every Payment row.
+func (q *Queries) CountValidPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UUID) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countValidPaymentsForChecks, pq.Array(dollar_1))
+	var payment_count int64
+	err := row.Scan(&payment_count)
+	return payment_count, err
+}
+
 const deleteAllocations = `-- name: DeleteAllocations :exec
 DELETE FROM charge_allocations
 WHERE id = ANY($1::uuid[])
@@ -133,12 +151,61 @@ func (q *Queries) DeleteDraftItemModifierOptions(ctx context.Context, orderDraft
 	return err
 }
 
+const deleteEmptyOrderDraft = `-- name: DeleteEmptyOrderDraft :exec
+DELETE FROM order_drafts AS d
+WHERE d.id = $1
+  AND d.state = 'EDITABLE'
+  AND NOT EXISTS (SELECT 1 FROM order_draft_items AS i WHERE i.order_draft_id = d.id)
+`
+
+// The absorbed Session's empty editable draft: it has no Committed Items, and
+// keeping it would collide with the survivor's one editable draft. The item
+// guard makes a draft that is not empty impossible to delete.
+func (q *Queries) DeleteEmptyOrderDraft(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteEmptyOrderDraft, id)
+	return err
+}
+
+const deleteOrderDraftItems = `-- name: DeleteOrderDraftItems :many
+DELETE FROM order_draft_items
+WHERE order_draft_id = $1
+RETURNING id
+`
+
+// Empties one Order Draft in a single statement. The option rows go with their
+// items through the foreign key cascade; the ids come back for the audit event.
+func (q *Queries) DeleteOrderDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, deleteOrderDraftItems, orderDraftID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findBlockingDraft = `-- name: FindBlockingDraft :one
 SELECT id
 FROM order_drafts
 WHERE order_drafts.service_session_id = $1
   AND (
-        state IN ('EDITABLE', 'CANCELLED')
+        state = 'EDITABLE'
+     OR (state = 'CANCELLED'
+         AND NOT EXISTS (SELECT 1 FROM orders o2
+                         WHERE o2.service_session_id = order_drafts.service_session_id))
      OR (state = 'COMMITTED'
          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.order_draft_id = order_drafts.id))
   )
@@ -146,14 +213,15 @@ FOR UPDATE
 LIMIT 1
 `
 
-// A draft that prevents a new one opening: EDITABLE, CANCELLED, or COMMITTED
-// without a corresponding Order.
+// A draft that prevents a new one opening: EDITABLE, COMMITTED without a
+// corresponding Order, or CANCELLED in a Session that has no Order.
 //
-// CANCELLED blocks because Cancel Awaiting Submission withdrew the draft's
-// charge: an orderless cancelled draft's Session must be abandoned (Refund,
-// then Abandon), not re-ordered. A new round that got submitted would leave
-// the withdrawn allocations unsubmitted for closure forever and strand the
-// Session ACTIVE (ADR-066).
+// CANCELLED blocks only while the Session has no Order (ADR-072). Cancel
+// Awaiting Submission withdrew the draft's charge: an orderless cancelled
+// draft's Session must be abandoned (Refund, then Abandon), not re-ordered
+// (ADR-066). Once an Order exists that reason is gone: Withdraw Round cancels
+// a stuck round of such a Session and staff carry on with a new one, and
+// closure ignores the withdrawn allocations.
 //
 // 5D added the orders table and completed the second clause as 5B's comment
 // promised. The rule stops staff stacking rounds ahead of the kitchen; it does
@@ -442,20 +510,21 @@ func (q *Queries) GetSalesShiftStateByID(ctx context.Context, id uuid.UUID) (str
 
 const getServiceSession = `-- name: GetServiceSession :one
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at
+       created_by_staff_identity_id, created_at, merged_into_service_session_id
 FROM service_sessions
 WHERE id = $1
 `
 
 type GetServiceSessionRow struct {
-	ID                       uuid.UUID `json:"id"`
-	ServiceNumber            string    `json:"service_number"`
-	Sequence                 int32     `json:"sequence"`
-	ServiceMode              string    `json:"service_mode"`
-	State                    string    `json:"state"`
-	SalesShiftID             uuid.UUID `json:"sales_shift_id"`
-	CreatedByStaffIdentityID uuid.UUID `json:"created_by_staff_identity_id"`
-	CreatedAt                time.Time `json:"created_at"`
+	ID                         uuid.UUID     `json:"id"`
+	ServiceNumber              string        `json:"service_number"`
+	Sequence                   int32         `json:"sequence"`
+	ServiceMode                string        `json:"service_mode"`
+	State                      string        `json:"state"`
+	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
+	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time     `json:"created_at"`
+	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
 }
 
 func (q *Queries) GetServiceSession(ctx context.Context, id uuid.UUID) (GetServiceSessionRow, error) {
@@ -470,6 +539,7 @@ func (q *Queries) GetServiceSession(ctx context.Context, id uuid.UUID) (GetServi
 		&i.SalesShiftID,
 		&i.CreatedByStaffIdentityID,
 		&i.CreatedAt,
+		&i.MergedIntoServiceSessionID,
 	)
 	return i, err
 }
@@ -1226,6 +1296,56 @@ func (q *Queries) InsertServiceSession(ctx context.Context, arg InsertServiceSes
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertSessionMerge = `-- name: InsertSessionMerge :one
+INSERT INTO session_merges (
+    absorbed_service_session_id, surviving_service_session_id,
+    absorbed_service_number, sales_shift_id,
+    actor_staff_identity_id, staff_access_session_id, occurred_at,
+    moved_order_draft_ids, moved_order_ids, moved_check_ids, folded_check_ids
+) VALUES (
+    $1, $2,
+    $3, $4,
+    $5, $6,
+    $7,
+    $8::uuid[], $9::uuid[],
+    $10::uuid[], $11::uuid[]
+)
+RETURNING id
+`
+
+type InsertSessionMergeParams struct {
+	AbsorbedServiceSessionID  uuid.UUID   `json:"absorbed_service_session_id"`
+	SurvivingServiceSessionID uuid.UUID   `json:"surviving_service_session_id"`
+	AbsorbedServiceNumber     string      `json:"absorbed_service_number"`
+	SalesShiftID              uuid.UUID   `json:"sales_shift_id"`
+	ActorStaffIdentityID      uuid.UUID   `json:"actor_staff_identity_id"`
+	StaffAccessSessionID      uuid.UUID   `json:"staff_access_session_id"`
+	OccurredAt                time.Time   `json:"occurred_at"`
+	MovedOrderDraftIds        []uuid.UUID `json:"moved_order_draft_ids"`
+	MovedOrderIds             []uuid.UUID `json:"moved_order_ids"`
+	MovedCheckIds             []uuid.UUID `json:"moved_check_ids"`
+	FoldedCheckIds            []uuid.UUID `json:"folded_check_ids"`
+}
+
+func (q *Queries) InsertSessionMerge(ctx context.Context, arg InsertSessionMergeParams) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, insertSessionMerge,
+		arg.AbsorbedServiceSessionID,
+		arg.SurvivingServiceSessionID,
+		arg.AbsorbedServiceNumber,
+		arg.SalesShiftID,
+		arg.ActorStaffIdentityID,
+		arg.StaffAccessSessionID,
+		arg.OccurredAt,
+		pq.Array(arg.MovedOrderDraftIds),
+		pq.Array(arg.MovedOrderIds),
+		pq.Array(arg.MovedCheckIds),
+		pq.Array(arg.FoldedCheckIds),
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertTableAssignmentsBatch = `-- name: InsertTableAssignmentsBatch :many
@@ -2885,6 +3005,55 @@ func (q *Queries) ListSessionChecks(ctx context.Context, serviceSessionID uuid.U
 	return items, nil
 }
 
+const listSessionDraftFacts = `-- name: ListSessionDraftFacts :many
+SELECT d.id, d.state,
+       (SELECT count(*) FROM order_draft_items AS i
+        WHERE i.order_draft_id = d.id)::INT AS item_count,
+       EXISTS (SELECT 1 FROM orders AS o WHERE o.order_draft_id = d.id) AS has_order
+FROM order_drafts AS d
+WHERE d.service_session_id = $1
+ORDER BY d.created_at ASC, d.id ASC
+`
+
+type ListSessionDraftFactsRow struct {
+	ID        uuid.UUID `json:"id"`
+	State     string    `json:"state"`
+	ItemCount int32     `json:"item_count"`
+	HasOrder  bool      `json:"has_order"`
+}
+
+// One row per Order Draft of a Session: what Session Merge needs to tell an
+// empty editable draft from a typed one, and a committed round the kitchen has
+// from one it never received. Not locked itself: every draft mutation first
+// locks the Session row, which the caller already holds.
+func (q *Queries) ListSessionDraftFacts(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionDraftFactsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSessionDraftFacts, serviceSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionDraftFactsRow{}
+	for rows.Next() {
+		var i ListSessionDraftFactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.ItemCount,
+			&i.HasOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSessionOrders = `-- name: ListSessionOrders :many
 SELECT id, order_draft_id, submitted_by_staff_identity_id,
        submitted_staff_access_session_id, submitted_at
@@ -3863,6 +4032,57 @@ func (q *Queries) LockServiceSessionForUpdate(ctx context.Context, id uuid.UUID)
 	return i, err
 }
 
+const lockServiceSessionsForMerge = `-- name: LockServiceSessionsForMerge :many
+SELECT id, service_number, service_mode, state, sales_shift_id
+FROM service_sessions
+WHERE id = ANY($1::uuid[])
+ORDER BY id ASC
+FOR UPDATE
+`
+
+type LockServiceSessionsForMergeRow struct {
+	ID            uuid.UUID `json:"id"`
+	ServiceNumber string    `json:"service_number"`
+	ServiceMode   string    `json:"service_mode"`
+	State         string    `json:"state"`
+	SalesShiftID  uuid.UUID `json:"sales_shift_id"`
+}
+
+// Session Merge's first lock, taken after the open Sales Shift: both Sessions
+// FOR UPDATE in ascending id order, so two merges over the same pair, or over
+// crossed pairs, queue instead of deadlocking. ORDER BY runs below the row
+// locking, so the locks are taken in that order. The state is returned rather
+// than filtered so a missing, closed and takeaway Session each get their own
+// error.
+func (q *Queries) LockServiceSessionsForMerge(ctx context.Context, ids []uuid.UUID) ([]LockServiceSessionsForMergeRow, error) {
+	rows, err := q.db.QueryContext(ctx, lockServiceSessionsForMerge, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockServiceSessionsForMergeRow{}
+	for rows.Next() {
+		var i LockServiceSessionsForMergeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceNumber,
+			&i.ServiceMode,
+			&i.State,
+			&i.SalesShiftID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSessionChecksForRecovery = `-- name: LockSessionChecksForRecovery :many
 SELECT id, state, charge_vnd
 FROM checks
@@ -4060,6 +4280,22 @@ func (q *Queries) MarkOrderDraftCommitted(ctx context.Context, id uuid.UUID) err
 	return err
 }
 
+const markServiceSessionMerged = `-- name: MarkServiceSessionMerged :exec
+UPDATE service_sessions
+SET state = 'MERGED', merged_into_service_session_id = $1
+WHERE id = $2
+`
+
+type MarkServiceSessionMergedParams struct {
+	IntoSessionID uuid.NullUUID `json:"into_session_id"`
+	ID            uuid.UUID     `json:"id"`
+}
+
+func (q *Queries) MarkServiceSessionMerged(ctx context.Context, arg MarkServiceSessionMergedParams) error {
+	_, err := q.db.ExecContext(ctx, markServiceSessionMerged, arg.IntoSessionID, arg.ID)
+	return err
+}
+
 const moveAllocationsToCheck = `-- name: MoveAllocationsToCheck :exec
 UPDATE charge_allocations
 SET check_id = $1
@@ -4126,6 +4362,134 @@ WHERE id = $1 AND state = 'SETTLED'
 // caller has already recomputed the positive balance under the Check lock.
 func (q *Queries) ReopenCheckAfterPaymentVoid(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, reopenCheckAfterPaymentVoid, id)
+	return err
+}
+
+const reparentSessionChecks = `-- name: ReparentSessionChecks :many
+UPDATE checks
+SET service_session_id = $1
+WHERE service_session_id = $2
+RETURNING id
+`
+
+type ReparentSessionChecksParams struct {
+	ToSessionID   uuid.UUID `json:"to_session_id"`
+	FromSessionID uuid.UUID `json:"from_session_id"`
+}
+
+func (q *Queries) ReparentSessionChecks(ctx context.Context, arg ReparentSessionChecksParams) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, reparentSessionChecks, arg.ToSessionID, arg.FromSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reparentSessionDrafts = `-- name: ReparentSessionDrafts :many
+UPDATE order_drafts
+SET service_session_id = $1
+WHERE service_session_id = $2
+RETURNING id
+`
+
+type ReparentSessionDraftsParams struct {
+	ToSessionID   uuid.UUID `json:"to_session_id"`
+	FromSessionID uuid.UUID `json:"from_session_id"`
+}
+
+// Session Merge rewrites no column but service_session_id on drafts, Orders
+// and Checks. The ids come back for the Session Merge record.
+func (q *Queries) ReparentSessionDrafts(ctx context.Context, arg ReparentSessionDraftsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, reparentSessionDrafts, arg.ToSessionID, arg.FromSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reparentSessionOrders = `-- name: ReparentSessionOrders :many
+UPDATE orders
+SET service_session_id = $1
+WHERE service_session_id = $2
+RETURNING id
+`
+
+type ReparentSessionOrdersParams struct {
+	ToSessionID   uuid.UUID `json:"to_session_id"`
+	FromSessionID uuid.UUID `json:"from_session_id"`
+}
+
+func (q *Queries) ReparentSessionOrders(ctx context.Context, arg ReparentSessionOrdersParams) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, reparentSessionOrders, arg.ToSessionID, arg.FromSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const repointLiveChargeAdjustments = `-- name: RepointLiveChargeAdjustments :exec
+UPDATE charge_adjustments
+SET check_id = $1
+WHERE check_id = $2
+  AND scope = 'LIVE_CHECK'
+`
+
+type RepointLiveChargeAdjustmentsParams struct {
+	ToCheckID   uuid.UUID `json:"to_check_id"`
+	FromCheckID uuid.UUID `json:"from_check_id"`
+}
+
+// A folded Check's live Cancellation, Comp and Withdrawal adjustments follow
+// its allocations to the surviving Check. Amounts are never touched, and
+// POST_SALE adjustments belong to a Completed Sale, which an ACTIVE Session
+// cannot have.
+func (q *Queries) RepointLiveChargeAdjustments(ctx context.Context, arg RepointLiveChargeAdjustmentsParams) error {
+	_, err := q.db.ExecContext(ctx, repointLiveChargeAdjustments, arg.ToCheckID, arg.FromCheckID)
 	return err
 }
 

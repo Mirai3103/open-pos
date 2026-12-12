@@ -21,6 +21,19 @@ describe("shouldDropSessionPointer", () => {
     expect(shouldDropSessionPointer({ id: "s1" }, false)).toBe(false);
   });
 
+  it("follows a merged session instead of dropping it", () => {
+    expect(
+      shouldDropSessionPointer(
+        { id: "s1", state: "MERGED", merged_into_service_session_id: "s2" },
+        false,
+      ),
+    ).toBe(false);
+  });
+
+  it("drops a merged session that names no survivor", () => {
+    expect(shouldDropSessionPointer({ id: "s1", state: "MERGED" }, false)).toBe(true);
+  });
+
   it("drops the pointer on a read error or an unknown state", () => {
     expect(shouldDropSessionPointer(null, true)).toBe(true);
     expect(shouldDropSessionPointer({ id: "s1", state: "ABANDONED" }, false)).toBe(true);

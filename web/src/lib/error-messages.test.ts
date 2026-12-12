@@ -33,6 +33,27 @@ describe("messageForError", () => {
     );
   });
 
+  it("never shows axios's English text for a dead or failing server", () => {
+    const network = "Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.";
+    expect(messageForError(new ApiError(0, "NETWORK_ERROR", "Network Error"))).toBe(network);
+    for (const status of [502, 503, 504]) {
+      expect(messageForError(new ApiError(status, "UNKNOWN", `Request failed with status code ${status}`))).toBe(network);
+    }
+    expect(messageForError(new ApiError(500, "UNKNOWN", "Request failed with status code 500"))).toBe(
+      "Máy chủ gặp lỗi. Thử lại sau giây lát.",
+    );
+  });
+
+  it("keeps the mapped message when a gateway status carries a known code", () => {
+    expect(messageForError(new ApiError(503, "INTERNAL_ERROR", "x"))).toBe(
+      "Máy chủ gặp sự cố. Báo quản lý nếu tình trạng tiếp diễn.",
+    );
+  });
+
+  it("keeps the server message for an unmapped code on a client error", () => {
+    expect(messageForError(new ApiError(0, "SOME_ENVELOPE_CODE", "thông báo từ máy chủ"))).toBe("thông báo từ máy chủ");
+  });
+
   it("returns a generic message for a non-ApiError", () => {
     expect(messageForError(new Error("socket hang up"))).toBe(
       "Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.",
@@ -126,5 +147,33 @@ describe("catalog availability messages", () => {
   it("translates retirement and missing entities", () => {
     expect(messageForError(new ApiError(409, "ENTITY_RETIRED", "x"))).toBe("Mục này đã ngừng kinh doanh.");
     expect(messageForError(new ApiError(404, "CATALOG_NOT_FOUND", "x"))).toBe("Không tìm thấy mục trong thực đơn.");
+  });
+});
+
+describe("BA-5 service session operation messages", () => {
+  it("has an entry for every new code", () => {
+    for (const code of [
+      "NOTHING_TO_WITHDRAW",
+      "SESSION_MERGE_SAME_SESSION",
+      "SESSION_MERGE_DINE_IN_ONLY",
+      "SESSION_MERGE_DRAFT_PENDING",
+      "SESSION_MERGE_ROUND_UNSUBMITTED",
+      "SESSION_MERGE_RECOVERY_PENDING",
+      "SESSION_MERGE_OPEN_CHECK_PAID",
+    ]) {
+      expect(ERROR_MESSAGES[code]).toBeTruthy();
+    }
+  });
+
+  it("tells staff to send or clear the draft before merging", () => {
+    expect(messageForError(new ApiError(409, "SESSION_MERGE_DRAFT_PENDING", "x"))).toBe(
+      "Gửi bếp hoặc xóa món đang soạn ở bàn này trước",
+    );
+  });
+
+  it("tells staff to collect the rest of a partly paid table before merging", () => {
+    expect(messageForError(new ApiError(409, "SESSION_MERGE_OPEN_CHECK_PAID", "x"))).toBe(
+      "Hóa đơn đang mở đã thu một phần tiền, không gộp được. Thu đủ tiền bàn đó trước rồi gộp.",
+    );
   });
 });

@@ -50,6 +50,11 @@ describe("TicketCard", () => {
     expect(html).toContain("T1-01");
   });
 
+  it("shows merged Tables compactly", () => {
+    const html = renderToString(<TicketCard {...base} ticket={ticket({ tableNames: ["Bàn 3", "Bàn 4"] })} />);
+    expect(html).toContain("Bàn 3, 4");
+  });
+
   it("labels the primary action for its column", () => {
     expect(renderToString(<TicketCard {...base} ticket={ticket()} column="QUEUED" />)).toContain("Bắt đầu làm");
     expect(renderToString(<TicketCard {...base} ticket={ticket()} column="IN_PREPARATION" />)).toContain("Xong món");

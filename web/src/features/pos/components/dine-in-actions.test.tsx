@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { DineInActions } from "./dine-in-actions";
 import type { DineInStatus } from "../lib/dine-in";
+import type { CancelAction } from "../lib/session-actions";
 
 const idle: DineInStatus = {
   draftItemCount: 0,
@@ -15,9 +16,9 @@ const idle: DineInStatus = {
 };
 
 const noop = () => {};
-function render(status: DineInStatus) {
+function render(status: DineInStatus, cancelAction: CancelAction = null) {
   return renderToString(
-    <DineInActions status={status} isShiftOpen isSending={false} isClosing={false} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop} />,
+    <DineInActions status={status} isShiftOpen isSending={false} isClosing={false} cancelAction={cancelAction} onCancelAction={noop} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop} />,
   );
 }
 
@@ -46,5 +47,20 @@ describe("DineInActions", () => {
 
   it("offers Hoàn tất when the Session can close", () => {
     expect(render({ ...idle, canClose: true })).toContain("Hoàn tất (F9)");
+  });
+
+  it("offers Hủy bàn when the table can be abandoned", () => {
+    expect(render(idle, "abandon-table")).toContain("Hủy bàn");
+  });
+
+  it("does not offer Hủy bàn otherwise", () => {
+    expect(render(idle, null)).not.toContain("Hủy bàn");
+  });
+
+  it("disables Hủy bàn while the shift is closed", () => {
+    const html = renderToString(
+      <DineInActions status={idle} isShiftOpen={false} isSending={false} isClosing={false} cancelAction="abandon-table" onCancelAction={noop} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop} />,
+    );
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Hủy bàn/s);
   });
 });

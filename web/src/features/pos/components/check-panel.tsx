@@ -11,6 +11,7 @@ import {
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
+import { holdsMoneyWithoutOrder, type CancelAction } from "../lib/session-actions";
 import { CheckPanelActions } from "./check-panel-actions";
 
 export interface CheckPanelProps {
@@ -23,6 +24,9 @@ export interface CheckPanelProps {
   isSubmitting: boolean;
   isClosing: boolean;
   submitError: string | null;
+  cancelAction?: CancelAction;
+  onCancelAction?: () => void;
+  isShiftOpen?: boolean;
   className?: string;
 }
 
@@ -51,6 +55,9 @@ export function CheckPanel({
   isSubmitting,
   isClosing,
   submitError,
+  cancelAction,
+  onCancelAction,
+  isShiftOpen,
   className,
 }: CheckPanelProps) {
   const asideLayout =
@@ -204,6 +211,10 @@ export function CheckPanel({
         onSubmit={onSubmit}
         onClose={onClose}
         onNextCustomer={onNextCustomer}
+        cancelAction={cancelAction}
+        onCancelAction={onCancelAction}
+        cancelBlocked={holdsMoneyWithoutOrder(session)}
+        isShiftOpen={isShiftOpen}
       />
     </aside>
   );

@@ -113,7 +113,14 @@ var (
 
 	ErrNothingToSubmit                  = errors.New("no committed order draft awaits submission")
 	ErrNothingAwaitingSubmission        = errors.New("the service session is not awaiting submission")
+	ErrNothingToWithdraw                = errors.New("the service session has no unsent round to withdraw")
 	ErrSessionHasOrder                  = errors.New("the service session already has a submitted order")
+	ErrSessionMergeSameSession          = errors.New("a service session cannot be merged into itself")
+	ErrSessionMergeDineInOnly           = errors.New("only dine-in service sessions can be merged")
+	ErrSessionMergeDraftPending         = errors.New("the absorbed service session has items in its order draft")
+	ErrSessionMergeRoundUnsubmitted     = errors.New("the absorbed service session has a committed round the kitchen has not received")
+	ErrSessionMergeRecoveryPending      = errors.New("a service session in checkout recovery cannot be merged")
+	ErrSessionMergeOpenCheckPaid        = errors.New("an open check that has a payment cannot be merged")
 	ErrPaymentRequiresRefund            = errors.New("every payment must be fully refunded before the checkout is abandoned")
 	ErrCheckNotSettledForSubmission     = errors.New("every check must be settled before a takeaway order is submitted")
 	ErrCheckNotSettledForClosure        = errors.New("every check must be settled before the service session closes")
@@ -280,8 +287,15 @@ var httpErrors = response.ErrorMapper{
 	sentinelMessage(ErrCheckChargeOutOfRange, http.StatusUnprocessableEntity, "CHECK_CHARGE_OUT_OF_RANGE"),
 	sentinelMessage(ErrInvalidCheckTarget, http.StatusUnprocessableEntity, "INVALID_CHECK_TARGET"),
 	sentinelMessage(ErrNothingAwaitingSubmission, http.StatusConflict, "NOTHING_AWAITING_SUBMISSION"),
+	sentinelMessage(ErrNothingToWithdraw, http.StatusConflict, "NOTHING_TO_WITHDRAW"),
 	sentinelMessage(ErrPaymentRequiresRefund, http.StatusConflict, "PAYMENT_REQUIRES_REFUND"),
 	sentinelMessage(ErrSessionHasOrder, http.StatusConflict, "SESSION_HAS_ORDER"),
+	sentinelMessage(ErrSessionMergeSameSession, http.StatusConflict, "SESSION_MERGE_SAME_SESSION"),
+	sentinelMessage(ErrSessionMergeDineInOnly, http.StatusConflict, "SESSION_MERGE_DINE_IN_ONLY"),
+	sentinelMessage(ErrSessionMergeDraftPending, http.StatusConflict, "SESSION_MERGE_DRAFT_PENDING"),
+	sentinelMessage(ErrSessionMergeRoundUnsubmitted, http.StatusConflict, "SESSION_MERGE_ROUND_UNSUBMITTED"),
+	sentinelMessage(ErrSessionMergeRecoveryPending, http.StatusConflict, "SESSION_MERGE_RECOVERY_PENDING"),
+	sentinelMessage(ErrSessionMergeOpenCheckPaid, http.StatusConflict, "SESSION_MERGE_OPEN_CHECK_PAID"),
 	sentinelMessage(ErrNothingToSubmit, http.StatusConflict, "NOTHING_TO_SUBMIT"),
 	sentinelMessage(ErrCheckNotSettledForSubmission, http.StatusConflict, "CHECK_NOT_SETTLED_FOR_SUBMISSION"),
 	sentinelMessage(ErrCheckNotSettledForClosure, http.StatusConflict, "CHECK_NOT_SETTLED_FOR_CLOSURE"),
