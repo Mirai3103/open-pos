@@ -2,8 +2,8 @@
 
 **Status:** approved (2026-12-13)
 **Ticket:** [Phase 09, post-Shift corrections and Audit history](../../backlog/phase-09-post-shift-corrections-and-audit.md)
-**Packages:** `internal/sales` (list read), new read-only slice `internal/audit`,
-`internal/platform/command` (audit link), `internal/preparation` (audit link), one migration,
+**Packages:** `internal/sales` (list read), new read-only slice `internal/audit`, one
+migration (audit link),
 `sql/queries/sales.sql`, new `sql/queries/audit.sql`, `apps/web/src/features/history`,
 `spec/decisions.md`, `ROADMAP.md`, the Phase 09 ticket
 
@@ -83,7 +83,7 @@ payment events carry only `check_id`; preparation events carry unit ids.
 
 | Approach | Trade-off |
 | --- | --- |
-| **A. A nullable `service_session_id` column on `audit_events`**, set by the writer when the event concerns one Service Session, backfilled best-effort for existing rows, indexed. | One migration and a small change to the audit write path. Query is an index lookup. New sales/preparation events must set it; a test guards that. |
+| **A. A nullable `service_session_id` column on `audit_events`**, filled when the event concerns one Service Session (by a database trigger, §5.2), backfilled best-effort for existing rows, indexed. | One migration. Query is an index lookup. A guard test fails when a new event type cannot be resolved. |
 | B. Resolve at read time: collect the Session's check, payment, unit, refund ids and match them against `details` keys. | No schema change, but slow (JSON scans over the whole table), and every future event type silently drops out of the bill view unless its details happen to use a recognised key. |
 | C. No per-bill link. | Drops goal 3, which the operator approved. |
 
@@ -195,28 +195,35 @@ One migration, `000025_add_audit_service_session.sql`:
 - Index `(actor_id, occurred_at DESC, id DESC)`
 - Index `(occurred_at DESC, id DESC)` replacing `idx_audit_events_occurred_at` if the
   builder finds the tie-breaker needed for keyset paging.
-- **Backfill**, best effort, in the same migration: set the column from
-  `details->>'service_session_id'`; else via `check_id` → `checks`; else via
-  `payment_id` → `payments` → `checks`; else via `refund_id` → `refunds` → `checks`;
-  else via `preparation_unit_id` / `unit_id` → the unit's Order → Session. Rows that
-  resolve to nothing stay NULL. Ids that no longer exist are skipped, never failing the
-  migration. The builder confirms the actual key names by reading the audit detail
-  structs in `internal/sales` and `internal/preparation`.
+- **Backfill**, best effort, in the same migration: one `UPDATE` through the resolver
+  function of §5.2. Rows that resolve to nothing stay NULL; the migration never fails on
+  a dangling id.
 
 ### 5.2 Write path
 
-- `command.AuditRecord` gains an optional `ServiceSessionID uuid.NullUUID`; the shared
-  `ExecuteMutation` writes it. `InsertAuditEvent` and the batch inserts gain the column.
-- `sales.writeSalesAudit` and the preparation batch writer take it too.
-- **Rule:** every event the sales and preparation slices write that concerns exactly
-  one Service Session sets it. Events about no Session (shift, catalog, staff, inventory, store,
-  tables admin, auth, denials) leave it NULL.
-- A Session Merge (ADR-071) writes its event with the **surviving** Session's id; the
-  absorbed Session's earlier events keep the absorbed id. §6.3 handles the join.
+*Amended 2026-12-13 while planning:* setting the column from Go would touch about 280
+`AuditRecord` construction sites in sales and preparation, plus three batch inserts, and a
+missed site fails silently. The column is filled **in the database** instead:
+
+- One SQL function, `audit_event_service_session(details jsonb) RETURNS uuid`, resolves
+  the Session from the details, first match wins: `service_session_id`,
+  `surviving_service_session_id`, `into_service_session_id`, then a Check
+  (`check_id`, `surviving_check_id`, `source_check_id`) → `checks.service_session_id`,
+  then `payment_id` → payment's Check, `refund_id` → refund's Check,
+  `order_draft_id` → draft's Session, then a unit (`preparation_unit_id`, `unit_id`) →
+  order item → Order → Session. Unknown or missing ids resolve to NULL, never an error.
+  The builder confirms each key's table by reading the structs.
+- A `BEFORE INSERT` trigger on `audit_events` sets `service_session_id` from that function
+  when the inserted row leaves it NULL. The backfill (§5.1) is one `UPDATE` through the
+  same function. No Go writer changes.
+- A Session Merge event resolves to the **surviving** Session (its key comes first); the
+  absorbed Session's earlier events keep the absorbed id. §6.1 handles the join.
 - **Guard test:** an integration test drives one full dine-in sale (start, draft, commit,
-  pay cash and QR, submit, KDS transitions, comp, refund, close) and asserts every
-  row the sales and preparation slices produced (the `sales` and `preparation` areas of
-  §6.4), except an explicit allow-list, has `service_session_id` set to that Session.
+  split, pay cash and QR, void a payment, submit, KDS transitions, comp, refund, close) and
+  a Session Merge, and asserts every row the sales and preparation slices produced
+  (the `sales` and `preparation` areas of §6.4), except an explicit allow-list, has
+  `service_session_id` set to the right Session. A new event type whose details carry no
+  recognised key fails this test, and the fix is to add the key to its details.
 
 The column is a navigation aid, not a business fact: it is never used to authorise or
 compute money.
