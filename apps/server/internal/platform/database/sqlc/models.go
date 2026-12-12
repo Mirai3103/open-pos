@@ -31,6 +31,8 @@ type AuditEvent struct {
 	SessionID  uuid.NullUUID   `json:"session_id"`
 	Details    json.RawMessage `json:"details"`
 	OccurredAt time.Time       `json:"occurred_at"`
+	// Owned by the database (09a): the Service Session this Event belongs to, filled by audit_events_service_session_fill. A navigation aid, never an authorisation input.
+	ServiceSessionID uuid.NullUUID `json:"service_session_id"`
 }
 
 // Owned by internal/shift (Phase 4). Append-only: Phase 4 provides no edit, reverse, or delete operation. Direction is carried by method, never by a negative amount.

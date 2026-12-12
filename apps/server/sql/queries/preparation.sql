@@ -115,11 +115,14 @@ ORDER BY ta.service_session_id, ta.sequence, ta.id;
 -- name: LockPreparationServiceSessions :many
 -- Locks the owning Service Sessions before correction work. Callers pass
 -- unique ids; ORDER BY id makes the multi-Session lock order deterministic.
+-- FOR NO KEY UPDATE, not FOR UPDATE: the audit trigger's service_session_id
+-- reference makes every Audit Event insert take FOR KEY SHARE on the Session,
+-- which FOR UPDATE would block against a correction holding the Session.
 SELECT id, service_number, state
 FROM service_sessions
 WHERE id = ANY(sqlc.arg(service_session_ids)::uuid[])
 ORDER BY id ASC
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockPreparationOrderItem :one
 -- Locks the Order Item so Remake's max(unit_number) + 1 allocation
@@ -396,12 +399,14 @@ FOR UPDATE;
 
 -- name: LockPreparationSessionsForCancellation :many
 -- Step 2: the owning Service Sessions, after their Checks and before the
--- current Shift and the work rows.
+-- current Shift and the work rows. FOR NO KEY UPDATE for the same reason as
+-- LockPreparationServiceSessions: an Audit Event's FK check takes FOR KEY
+-- SHARE on the Session.
 SELECT id, service_number, state
 FROM service_sessions
 WHERE id = ANY(sqlc.arg(service_session_ids)::uuid[])
 ORDER BY id ASC
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockOpenSalesShiftForCancellation :one
 -- Step 3: the one open Sales Shift. FOR SHARE, because Cancellation only reads

@@ -120,10 +120,15 @@ FROM table_assignments
 WHERE service_session_id = $1;
 
 -- name: LockServiceSessionForUpdate :one
+-- FOR NO KEY UPDATE, not FOR UPDATE: every Audit Event insert whose details
+-- resolve to this Session takes FOR KEY SHARE on the row (the
+-- audit_events.service_session_id reference), which FOR UPDATE would block
+-- against a Sales mutation holding the Session. The exclusion between Sales
+-- mutations is unchanged; only FK reference creation is admitted.
 SELECT id, service_mode, state, sales_shift_id
 FROM service_sessions
 WHERE id = $1
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockCurrentTableAssignments :many
 SELECT id, table_id, sequence
@@ -216,7 +221,7 @@ WHERE s.id = $1
   AND s.state = 'ACTIVE'
   AND d.state = 'EDITABLE'
   AND sh.state = 'OPEN'
-FOR UPDATE OF d, s;
+FOR NO KEY UPDATE OF d, s;
 
 -- name: LockMenuItemForDraft :one
 -- Locked FOR UPDATE so the Item cannot be retired between validation and
@@ -746,7 +751,7 @@ WHERE committed_item_id = ANY(sqlc.arg(committed_item_ids)::uuid[]);
 SELECT id, service_number, service_mode, state
 FROM service_sessions
 WHERE id = $1
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockSubmittableDraft :one
 -- The committed-but-unsubmitted Order Draft of the Session the caller has
@@ -838,7 +843,7 @@ ORDER BY oi.id, cimo.modifier_option_id;
 SELECT id, state, service_number, service_mode, created_at
 FROM service_sessions
 WHERE id = $1
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: FindCompletedSaleByServiceSession :one
 SELECT id FROM completed_sales WHERE service_session_id = $1;
@@ -1354,7 +1359,7 @@ SELECT id, service_number, service_mode, state, sales_shift_id
 FROM service_sessions
 WHERE id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY id ASC
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: ListSessionDraftFacts :many
 -- One row per Order Draft of a Session: what Session Merge needs to tell an

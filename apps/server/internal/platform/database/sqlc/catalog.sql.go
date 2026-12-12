@@ -957,7 +957,16 @@ type InsertAuditEventParams struct {
 	OccurredAt time.Time       `json:"occurred_at"`
 }
 
-func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (AuditEvent, error) {
+type InsertAuditEventRow struct {
+	ID         uuid.UUID       `json:"id"`
+	EventType  string          `json:"event_type"`
+	ActorID    uuid.NullUUID   `json:"actor_id"`
+	SessionID  uuid.NullUUID   `json:"session_id"`
+	Details    json.RawMessage `json:"details"`
+	OccurredAt time.Time       `json:"occurred_at"`
+}
+
+func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error) {
 	row := q.db.QueryRowContext(ctx, insertAuditEvent,
 		arg.EventType,
 		arg.ActorID,
@@ -965,7 +974,7 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 		arg.Details,
 		arg.OccurredAt,
 	)
-	var i AuditEvent
+	var i InsertAuditEventRow
 	err := row.Scan(
 		&i.ID,
 		&i.EventType,
@@ -1500,15 +1509,24 @@ type ListAuditEventsParams struct {
 	EventType string `json:"event_type"`
 }
 
-func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error) {
+type ListAuditEventsRow struct {
+	ID         uuid.UUID       `json:"id"`
+	EventType  string          `json:"event_type"`
+	ActorID    uuid.NullUUID   `json:"actor_id"`
+	SessionID  uuid.NullUUID   `json:"session_id"`
+	Details    json.RawMessage `json:"details"`
+	OccurredAt time.Time       `json:"occurred_at"`
+}
+
+func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listAuditEvents, arg.Limit, arg.EventType)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AuditEvent{}
+	items := []ListAuditEventsRow{}
 	for rows.Next() {
-		var i AuditEvent
+		var i ListAuditEventsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.EventType,

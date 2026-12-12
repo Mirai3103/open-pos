@@ -265,7 +265,7 @@ type Querier interface {
 	GetStoreProfile(ctx context.Context) (StoreProfile, error)
 	GetTableForUpdate(ctx context.Context, id uuid.UUID) (Table, error)
 	InsertAbandonedCheckout(ctx context.Context, arg InsertAbandonedCheckoutParams) (uuid.UUID, error)
-	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (AuditEvent, error)
+	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error)
 	// Batches a per-entry audit-insert loop into one round trip for callers
 	// (Sales table-assignment audits) that write several events of the same type,
 	// actor, session, and timestamp in one mutation, differing only in details.
@@ -504,7 +504,7 @@ type Querier interface {
 	// The array argument is named through sqlc.arg so the generated params struct
 	// carries CommittedItemIds rather than a positional Column2.
 	ListAllocationsForItems(ctx context.Context, arg ListAllocationsForItemsParams) ([]ListAllocationsForItemsRow, error)
-	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
+	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error)
 	ListCategoryGroupIDs(ctx context.Context, menuCategoryID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryIDsWithGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
@@ -799,9 +799,14 @@ type Querier interface {
 	// they serialize with Service Session closure. Waste uses the unit lock.
 	// Locks the owning Service Sessions before correction work. Callers pass
 	// unique ids; ORDER BY id makes the multi-Session lock order deterministic.
+	// FOR NO KEY UPDATE, not FOR UPDATE: the audit trigger's service_session_id
+	// reference makes every Audit Event insert take FOR KEY SHARE on the Session,
+	// which FOR UPDATE would block against a correction holding the Session.
 	LockPreparationServiceSessions(ctx context.Context, serviceSessionIds []uuid.UUID) ([]LockPreparationServiceSessionsRow, error)
 	// Step 2: the owning Service Sessions, after their Checks and before the
-	// current Shift and the work rows.
+	// current Shift and the work rows. FOR NO KEY UPDATE for the same reason as
+	// LockPreparationServiceSessions: an Audit Event's FK check takes FOR KEY
+	// SHARE on the Session.
 	LockPreparationSessionsForCancellation(ctx context.Context, serviceSessionIds []uuid.UUID) ([]LockPreparationSessionsForCancellationRow, error)
 	// Preparation slice queries.
 	//
@@ -838,6 +843,11 @@ type Querier interface {
 	// rather than filtered so an unknown Session and a closed one map to their own
 	// errors instead of collapsing into ErrNothingToSubmit, per spec §9.3.
 	LockServiceSessionForSubmission(ctx context.Context, id uuid.UUID) (LockServiceSessionForSubmissionRow, error)
+	// FOR NO KEY UPDATE, not FOR UPDATE: every Audit Event insert whose details
+	// resolve to this Session takes FOR KEY SHARE on the row (the
+	// audit_events.service_session_id reference), which FOR UPDATE would block
+	// against a Sales mutation holding the Session. The exclusion between Sales
+	// mutations is unchanged; only FK reference creation is admitted.
 	LockServiceSessionForUpdate(ctx context.Context, id uuid.UUID) (LockServiceSessionForUpdateRow, error)
 	// Session Merge's first lock, taken after the open Sales Shift: both Sessions
 	// FOR UPDATE in ascending id order, so two merges over the same pair, or over

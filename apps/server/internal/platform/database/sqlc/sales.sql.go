@@ -3655,7 +3655,7 @@ WHERE s.id = $1
   AND s.state = 'ACTIVE'
   AND d.state = 'EDITABLE'
   AND sh.state = 'OPEN'
-FOR UPDATE OF d, s
+FOR NO KEY UPDATE OF d, s
 `
 
 type LockEditableDraftRow struct {
@@ -3953,7 +3953,7 @@ const lockServiceSessionForClosure = `-- name: LockServiceSessionForClosure :one
 SELECT id, state, service_number, service_mode, created_at
 FROM service_sessions
 WHERE id = $1
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockServiceSessionForClosureRow struct {
@@ -3981,7 +3981,7 @@ const lockServiceSessionForSubmission = `-- name: LockServiceSessionForSubmissio
 SELECT id, service_number, service_mode, state
 FROM service_sessions
 WHERE id = $1
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockServiceSessionForSubmissionRow struct {
@@ -4010,7 +4010,7 @@ const lockServiceSessionForUpdate = `-- name: LockServiceSessionForUpdate :one
 SELECT id, service_mode, state, sales_shift_id
 FROM service_sessions
 WHERE id = $1
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockServiceSessionForUpdateRow struct {
@@ -4020,6 +4020,11 @@ type LockServiceSessionForUpdateRow struct {
 	SalesShiftID uuid.UUID `json:"sales_shift_id"`
 }
 
+// FOR NO KEY UPDATE, not FOR UPDATE: every Audit Event insert whose details
+// resolve to this Session takes FOR KEY SHARE on the row (the
+// audit_events.service_session_id reference), which FOR UPDATE would block
+// against a Sales mutation holding the Session. The exclusion between Sales
+// mutations is unchanged; only FK reference creation is admitted.
 func (q *Queries) LockServiceSessionForUpdate(ctx context.Context, id uuid.UUID) (LockServiceSessionForUpdateRow, error) {
 	row := q.db.QueryRowContext(ctx, lockServiceSessionForUpdate, id)
 	var i LockServiceSessionForUpdateRow
@@ -4037,7 +4042,7 @@ SELECT id, service_number, service_mode, state, sales_shift_id
 FROM service_sessions
 WHERE id = ANY($1::uuid[])
 ORDER BY id ASC
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockServiceSessionsForMergeRow struct {
