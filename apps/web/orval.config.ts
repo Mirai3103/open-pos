@@ -3,7 +3,7 @@ import { defineConfig } from "orval";
 export default defineConfig({
   posCafe: {
     input: {
-      target: "../api/openapi/swagger.yaml",
+      target: "../server/api/openapi/swagger.yaml",
     },
     output: {
       mode: "tags-split",

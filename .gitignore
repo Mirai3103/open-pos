@@ -35,4 +35,11 @@ build/
 .pi/
 
 # Uploaded media (content-addressed files, backed up with the database)
-/data/
+apps/server/data/
+
+# Dependencies
+node_modules/
+
+# SPA build copied into the Go embed directory (kept: .gitkeep)
+apps/server/internal/webui/dist/*
+!apps/server/internal/webui/dist/.gitkeep
