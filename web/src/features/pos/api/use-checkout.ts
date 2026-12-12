@@ -237,7 +237,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
   const [submitStatus, setSubmitStatus] = React.useState<SubmitStatus>("idle");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
-  // Another session carries other work: forget this one's submit attempt.
+  // Another session carries other work: forget every request id of this one.
   React.useEffect(() => {
     idsRef.current = sessionChanged(idsRef.current);
     // oxlint-disable-next-line react/set-state-in-effect

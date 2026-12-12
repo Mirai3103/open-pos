@@ -3,6 +3,7 @@ import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import {
   canAbandon,
+  holdsMoneyWithoutOrder,
   canWithdrawRound,
   cancelActionFor,
   extendFollow,
@@ -119,6 +120,24 @@ describe("canAbandon", () => {
   it("refuses an Session that is not ACTIVE, and a missing one", () => {
     expect(canAbandon(session({ state: "CLOSED" }))).toBe(false);
     expect(canAbandon(null)).toBe(false);
+  });
+});
+
+describe("holdsMoneyWithoutOrder", () => {
+  const held = check({ effective_received_vnd: 60_000 });
+
+  it("is true for an ACTIVE takeaway with money and no Order", () => {
+    expect(holdsMoneyWithoutOrder(session({ checks: [held] }))).toBe(true);
+  });
+
+  it("is false when the takeaway can be abandoned", () => {
+    expect(holdsMoneyWithoutOrder(session())).toBe(false);
+  });
+
+  it("is false once an Order exists, for dine-in, and for no Session", () => {
+    expect(holdsMoneyWithoutOrder(session({ checks: [held], orders: [order] } as Partial<Session>))).toBe(false);
+    expect(holdsMoneyWithoutOrder(dineIn("Bàn 4", { checks: [held] }))).toBe(false);
+    expect(holdsMoneyWithoutOrder(null)).toBe(false);
   });
 });
 

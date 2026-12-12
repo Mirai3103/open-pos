@@ -41,6 +41,19 @@ export function canAbandon(session: MaybeSession): boolean {
   );
 }
 
+/** Why a takeaway that holds money keeps Hủy đơn disabled (spec §5). */
+export const REFUND_FIRST_HINT = "Hoàn tiền cho khách trước khi hủy đơn";
+
+/**
+ * A live takeaway that holds money but has no Order: Hủy đơn would end it,
+ * Abandon refuses, so the button stays visible but disabled until the money
+ * is refunded.
+ */
+export function holdsMoneyWithoutOrder(session: MaybeSession): boolean {
+  if (!session || session.state !== SESSION_ACTIVE || isDineIn(session)) return false;
+  return (session.orders?.length ?? 0) === 0 && !canAbandon(session);
+}
+
 /** The editable draft holds something Hủy đơn would remove. */
 function hasDraftItems(session: SalesServiceSessionResponse): boolean {
   return session.draft?.state === "EDITABLE" && (session.draft.items?.length ?? 0) > 0;

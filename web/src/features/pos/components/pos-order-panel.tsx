@@ -4,6 +4,7 @@ import type { CloseFlow } from "../api/use-close-session";
 import type { DineInFlow } from "../api/use-dine-in";
 import type { DraftEditor } from "../hooks/use-draft-editor";
 import type { DineInStatus } from "../lib/dine-in";
+import { cancelActionFor, type CancelSurface } from "../lib/session-actions";
 import { isPostPaymentPhase, type PosPhase } from "../lib/phase";
 import { CheckPanel } from "./check-panel";
 import { DineInPanel } from "./dine-in-panel";
@@ -21,6 +22,8 @@ export interface PosOrderPanelProps {
   editor: DraftEditor;
   onLeave: () => void;
   onChangeTables: () => void;
+  /** Asks to cancel from a surface; pos-view confirms and runs the command. */
+  onRequestCancel: (surface: CancelSurface) => void;
 }
 
 /**
@@ -39,6 +42,7 @@ export function PosOrderPanel({
   editor,
   onLeave,
   onChangeTables,
+  onRequestCancel,
 }: PosOrderPanelProps) {
   if (isDineIn && session) {
     return (
@@ -57,6 +61,7 @@ export function PosOrderPanel({
         onClose={() => void closeFlow.closeSession()}
         onLeave={onLeave}
         onChangeTables={onChangeTables}
+        onRequestCancel={onRequestCancel}
         className="w-full h-full flex-1"
       />
     );
@@ -74,6 +79,9 @@ export function PosOrderPanel({
         isSubmitting={checkout.submitStatus === "submitting"}
         isClosing={closeFlow.isClosing}
         submitError={checkout.submitError}
+        cancelAction={cancelActionFor(session, "check")}
+        onCancelAction={() => onRequestCancel("check")}
+        isShiftOpen={isShiftOpen}
         className="w-full h-full flex-1"
       />
     );
@@ -88,6 +96,8 @@ export function PosOrderPanel({
       onRemoveItem={editor.removeItem}
       onCheckout={checkout.openPaymentDialog}
       canCheckout={isShiftOpen && (session?.draft?.items ?? []).length > 0}
+      cancelAction={cancelActionFor(session, "draft")}
+      onCancelAction={() => onRequestCancel("draft")}
       className="w-full h-full flex-1"
     />
   );

@@ -13,14 +13,18 @@ import { usePosSession } from "../api/use-pos-session";
 import { useCheckoutFlow } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
 import { useDineInFlow } from "../api/use-dine-in";
+import { useSessionActions } from "../api/use-session-actions";
 import { useChangeTables } from "../hooks/use-change-tables";
 import { useDraftEditor } from "../hooks/use-draft-editor";
 import { usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
 import { deriveDineInStatus, isDineIn as isDineInSession } from "../lib/dine-in";
+import { confirmCopyFor } from "../lib/confirm-copy";
 import { derivePosPhase } from "../lib/phase";
+import { cancelActionFor, type CancelAction, type CancelSurface } from "../lib/session-actions";
 import { MenuGrid } from "./menu-grid";
 import { ChangeTablesDialog } from "./change-tables-dialog";
+import { ConfirmActionDialog } from "./confirm-action-dialog";
 import { CompletedSaleDialog } from "./completed-sale-dialog";
 import { ItemPickerDialog } from "./item-picker-dialog";
 import { PendingOrdersDrawer, PendingOrdersButton } from "./pending-orders-drawer";
@@ -40,8 +44,17 @@ export function PosView() {
 
   const isShiftOpen = shift?.state === "OPEN";
 
-  const { activeSessionId, session, ensureSessionId, clearSession, switchSession, ensureDraft, followIfMerged } =
-    usePosSession();
+  const {
+    activeSessionId,
+    session,
+    ensureSessionId,
+    clearSession,
+    switchSession,
+    ensureDraft,
+    followIfMerged,
+    followNotice,
+    dismissFollowNotice,
+  } = usePosSession();
 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const pendingOrders = usePendingOrders();
@@ -88,6 +101,59 @@ export function PosView() {
     void navigate({ to: "/tables" });
   };
 
+  // The one confirm shared by Hủy đơn, Xóa món and Hủy bàn: which button asked
+  // (the surface decides the abandon reason) and the command it will run.
+  const sessionActions = useSessionActions(activeSessionId ?? "");
+  const [cancelRequest, setCancelRequest] = React.useState<{
+    sessionId: string;
+    surface: CancelSurface;
+    action: NonNullable<CancelAction>;
+  } | null>(null);
+
+  // A confirm belongs to the Session it was opened on: if the pointer moves
+  // (another terminal merged it, or the cashier switched), drop it rather
+  // than let Xác nhận act on a different Session.
+  if (cancelRequest && cancelRequest.sessionId !== activeSessionId) setCancelRequest(null);
+
+  const requestCancel = (surface: CancelSurface) => {
+    const action = cancelActionFor(session, surface);
+    if (action && activeSessionId) setCancelRequest({ sessionId: activeSessionId, surface, action });
+  };
+
+  const confirmCancel = async () => {
+    if (!cancelRequest || cancelRequest.sessionId !== activeSessionId) return;
+    try {
+      switch (cancelRequest.action) {
+        case "abandon-takeaway":
+          await sessionActions.abandon(cancelRequest.surface === "check" ? "CUSTOMER_LEFT" : "CUSTOMER_REQUEST");
+          clearSession();
+          break;
+        case "clear-draft":
+          await sessionActions.clearDraft();
+          break;
+        case "abandon-table":
+          await sessionActions.abandon("CUSTOMER_REQUEST");
+          leaveToFloor();
+          break;
+      }
+    } catch (err) {
+      setErrorMessage(messageForError(err));
+    }
+    setCancelRequest(null);
+  };
+
+  // The follow notice is one-shot: shown for a moment, then cleared. The
+  // command that tipped this tab off (a 409 against the merged Session) left
+  // an error behind; it describes the Session the tab just left, and it would
+  // hide the notice, so the notice replaces it.
+  React.useEffect(() => {
+    if (!followNotice) return;
+    // oxlint-disable-next-line react/set-state-in-effect
+    setErrorMessage(null);
+    const timer = setTimeout(dismissFollowNotice, 5000);
+    return () => clearTimeout(timer);
+  }, [followNotice, dismissFollowNotice]);
+
   const handleSelectPendingOrder = (sessionId: string) => {
     pendingOrders.close();
     setErrorMessage(null);
@@ -101,6 +167,7 @@ export function PosView() {
       dineIn.isPaymentOpen ||
       changeTables.isOpen ||
       editor.isPickerOpen ||
+      cancelRequest !== null ||
       closeFlow.completedSale !== null,
     isDrawerOpen: pendingOrders.isOpen,
     onCheckout: checkout.openPaymentDialog,
@@ -173,6 +240,7 @@ export function PosView() {
             editor={editor}
             onLeave={leaveToFloor}
             onChangeTables={changeTables.open}
+            onRequestCancel={requestCancel}
           />
         </ResizablePanel>
       </ResizablePanelGroup>
@@ -215,7 +283,16 @@ export function PosView() {
         onRetry={pendingOrders.retry}
       />
 
+      <ConfirmActionDialog
+        open={cancelRequest !== null}
+        {...(cancelRequest ? confirmCopyFor(cancelRequest.action, session) : { title: "", confirmLabel: "" })}
+        isPending={sessionActions.isPending}
+        onConfirm={() => void confirmCancel()}
+        onClose={() => setCancelRequest(null)}
+      />
+
       <ErrorToast message={errorMessage} onDismiss={() => setErrorMessage(null)} />
+      {!errorMessage && <ErrorToast tone="info" message={followNotice} onDismiss={dismissFollowNotice} />}
     </div>
   );
 }

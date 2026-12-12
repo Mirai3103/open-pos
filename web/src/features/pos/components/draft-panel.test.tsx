@@ -16,6 +16,7 @@ import { DraftItemRow } from "./draft-item-row";
 import { DraftPanel } from "./draft-panel";
 import type { SalesDraftItemResponse, SalesServiceSessionResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
+import type { CancelAction } from "../lib/session-actions";
 
 const mockItem1: SalesDraftItemResponse = {
   id: "draft-item-1",
@@ -325,5 +326,44 @@ describe("DraftPanel checkout action", () => {
     expect(html).toContain("VietQR");
     expect(html).not.toContain("Sắp có");
     expect(html).toContain('aria-pressed="true"');
+  });
+});
+
+describe("DraftPanel Hủy đơn", () => {
+  const noop = () => {};
+  function render(cancelAction: CancelAction | undefined, session = mockSessionWithItems) {
+    return renderToString(
+      <DraftPanel
+        session={session}
+        isShiftOpen
+        onEditItem={noop}
+        onQuantityChange={noop}
+        onRemoveItem={noop}
+        onCheckout={noop}
+        canCheckout
+        cancelAction={cancelAction}
+        onCancelAction={noop}
+      />,
+    );
+  }
+  const button = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Hủy đơn<\/span><\/button>/s)?.[0] ?? "";
+
+  it("renders an enabled Hủy đơn for an abandonable takeaway", () => {
+    const html = button(render("abandon-takeaway"));
+    expect(html).toContain("Hủy đơn");
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it("renders Hủy đơn disabled when there is no cancel action", () => {
+    expect(button(render(null))).toContain('disabled=""');
+  });
+
+  it("tells the cashier to refund first when the takeaway holds money", () => {
+    const paid = { ...mockSessionWithItems, state: "ACTIVE", checks: [{ id: "c1", effective_received_vnd: 50000 }] } as SalesServiceSessionResponse;
+    expect(button(render(null, paid))).toContain("Hoàn tiền cho khách trước khi hủy đơn");
+  });
+
+  it("does not claim a refund is due when the cart is simply empty", () => {
+    expect(render(null, { ...mockEmptySession, state: "ACTIVE" })).not.toContain("Hoàn tiền cho khách");
   });
 });

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { ArrowLeft, Banknote, CheckCircle2, ChefHat } from "lucide-react";
+import { ArrowLeft, Banknote, CheckCircle2, ChefHat, Trash2 } from "lucide-react";
 import { canCollect, planSendToBar, resolveDineInF9, type DineInStatus } from "../lib/dine-in";
+import type { CancelAction } from "../lib/session-actions";
 
 export interface DineInActionsProps {
   status: DineInStatus;
@@ -11,6 +12,9 @@ export interface DineInActionsProps {
   onCollect: () => void;
   onClose: () => void;
   onLeave: () => void;
+  /** Hủy bàn, for a party with no Order and no money (cancelActionFor "dine-in-panel"). */
+  cancelAction?: CancelAction;
+  onCancelAction?: () => void;
 }
 
 const PRIMARY =
@@ -22,7 +26,7 @@ const SECONDARY =
  * Every action whose condition holds, the F9 one primary. The key label must
  * match resolveDineInF9, which use-pos-hotkeys.ts fires.
  */
-export function DineInActions({ status, isShiftOpen, isSending, isClosing, onSend, onCollect, onClose, onLeave }: DineInActionsProps) {
+export function DineInActions({ status, isShiftOpen, isSending, isClosing, onSend, onCollect, onClose, onLeave, cancelAction = null, onCancelAction }: DineInActionsProps) {
   const f9 = resolveDineInF9(status, false);
   const showSend = planSendToBar(status).submit;
   const showCollect = status.openCheck !== null && !status.hasMultipleOpenChecks;
@@ -54,6 +58,12 @@ export function DineInActions({ status, isShiftOpen, isSending, isClosing, onSen
         <button type="button" onClick={onClose} disabled={isClosing} className={f9 === "close" ? PRIMARY : SECONDARY}>
           <CheckCircle2 className="h-4 w-4" />
           {isClosing ? "Đang hoàn tất..." : key("close", "Hoàn tất")}
+        </button>
+      )}
+      {cancelAction === "abandon-table" && (
+        <button type="button" onClick={onCancelAction} disabled={!isShiftOpen} className={`${SECONDARY} text-destructive`}>
+          <Trash2 className="h-4 w-4" />
+          Hủy bàn
         </button>
       )}
       <button type="button" onClick={onLeave} className={SECONDARY}>

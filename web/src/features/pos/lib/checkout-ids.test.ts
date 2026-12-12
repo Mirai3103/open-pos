@@ -79,9 +79,17 @@ describe("checkout ids", () => {
     expect(nextCustomer()).toEqual(EMPTY_CHECKOUT_IDS);
   });
 
-  it("sessionChanged clears only submit", () => {
+  it("sessionChanged clears every id", () => {
     const ids: CheckoutIds = { commit: "c", submit: "s", pay: { id: "p", method: "CASH" } };
-    expect(sessionChanged(ids)).toEqual({ commit: "c", submit: null, pay: { id: "p", method: "CASH" } });
+    expect(sessionChanged(ids)).toEqual(EMPTY_CHECKOUT_IDS);
+  });
+
+  it("a commit id minted on one Session is not reused on the next", () => {
+    const mint = counter();
+    const onA = openPayment(EMPTY_CHECKOUT_IDS, mint);
+    expect(onA.commit).toBe("id-1");
+    const onB = openPayment(sessionChanged(onA), mint);
+    expect(onB.commit).toBe("id-2");
   });
 
   it("never mutates its input", () => {

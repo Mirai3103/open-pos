@@ -94,4 +94,46 @@ describe("DineInPanel", () => {
     expect(html).toContain("Bạc xỉu");
     expect(html).not.toContain("Trà đào");
   });
+
+  describe("Hủy đơn on the drafted round", () => {
+    const renderWith = (s: SalesServiceSessionResponse) =>
+      renderToString(
+        <DineInPanel
+          session={s}
+          status={deriveDineInStatus(s)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onRequestCancel={noop}
+        />,
+      );
+    const drafting = {
+      ...session,
+      draft: { state: "EDITABLE", items: [{ id: "i1", name: "Cà phê", price_vnd: 20_000, quantity: 1, available: true }] },
+    } as SalesServiceSessionResponse;
+
+    it("offers Hủy đơn when the editable draft has items", () => {
+      expect(renderWith(drafting)).toContain("Hủy đơn");
+    });
+
+    it("disables it while the shift is closed", () => {
+      const html = renderToString(
+        <DineInPanel session={drafting} status={deriveDineInStatus(drafting)} isShiftOpen={false} sendError={null} isSending={false} isClosing={false} onEditItem={noop} onQuantityChange={noop} onRemoveItem={noop} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop} onChangeTables={noop} onRequestCancel={noop} />,
+      );
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Hủy đơn/s);
+    });
+
+    it("hides it when the draft is empty", () => {
+      expect(renderWith(session)).not.toContain("Hủy đơn");
+    });
+  });
 });

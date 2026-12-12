@@ -49,7 +49,11 @@ export function nextCustomer(): CheckoutIds {
   return EMPTY_CHECKOUT_IDS;
 }
 
-/** Another Session carries other work: only its submit attempt is forgotten. */
-export function sessionChanged(ids: CheckoutIds): CheckoutIds {
-  return { ...ids, submit: null };
+/**
+ * Another Session carries other work: every id is forgotten. A commit or pay
+ * id kept from an abandoned (Hủy đơn) or merged Session would be replayed
+ * against the next one and answer REQUEST_CONFLICT.
+ */
+export function sessionChanged(_ids: CheckoutIds): CheckoutIds {
+  return EMPTY_CHECKOUT_IDS;
 }
