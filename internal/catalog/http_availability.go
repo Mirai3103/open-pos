@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/labstack/echo/v4"
 )
 
@@ -23,11 +24,11 @@ import (
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/availability [patch]
 func (s *Slices) handleSetItemAvailability(c echo.Context) error {
-	actor, ids, req, err := bindCommand[SetAvailabilityRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[SetAvailabilityRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetItemAvailability.Handle, SetItemAvailabilityCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetItemAvailability.Handle, SetItemAvailabilityCommand{
 		RequestID: req.RequestID,
 		ItemID:    ids[0],
 		Available: req.Available,
@@ -53,11 +54,11 @@ func (s *Slices) handleSetItemAvailability(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/sizes/{size_id}/availability [patch]
 func (s *Slices) handleSetSizeAvailability(c echo.Context) error {
-	actor, ids, req, err := bindCommand[SetAvailabilityRequest](c, "size_id")
+	actor, ids, req, err := httpx.BindCommand[SetAvailabilityRequest](c, "size_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetSizeAvailability.Handle, SetSizeAvailabilityCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetSizeAvailability.Handle, SetSizeAvailabilityCommand{
 		RequestID: req.RequestID,
 		SizeID:    ids[0],
 		Available: req.Available,
@@ -83,11 +84,11 @@ func (s *Slices) handleSetSizeAvailability(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-options/{option_id}/availability [patch]
 func (s *Slices) handleSetModifierOptionAvailability(c echo.Context) error {
-	actor, ids, req, err := bindCommand[SetAvailabilityRequest](c, "option_id")
+	actor, ids, req, err := httpx.BindCommand[SetAvailabilityRequest](c, "option_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetModifierOptionAvailability.Handle, SetModifierOptionAvailabilityCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetModifierOptionAvailability.Handle, SetModifierOptionAvailabilityCommand{
 		RequestID: req.RequestID,
 		OptionID:  ids[0],
 		Available: req.Available,
@@ -112,9 +113,9 @@ func (s *Slices) handleSetModifierOptionAvailability(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/availability/batch [post]
 func (s *Slices) handleSetAvailabilityBatch(c echo.Context) error {
-	actor, _, req, err := bindCommand[SetAvailabilityBatchRequest](c)
+	actor, _, req, err := httpx.BindCommand[SetAvailabilityBatchRequest](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetAvailabilityBatch.Handle, SetAvailabilityBatchCommand(req))
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetAvailabilityBatch.Handle, SetAvailabilityBatchCommand(req))
 }

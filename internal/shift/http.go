@@ -42,9 +42,10 @@ func checkRequiredString(v, field string) error {
 	return nil
 }
 
-// sendError writes err through the Shift error mapping.
+// sendError writes err through the Shift error mapping, then the shared
+// pipeline rows.
 func sendError(c echo.Context, err error) error {
-	return httpx.SendError(c, err, MapHTTPError)
+	return httpx.SendError(c, err, httpErrors.Map)
 }
 
 // handleGetCurrent returns the active Sales Shift, or null when none is open.
@@ -59,17 +60,9 @@ func sendError(c echo.Context, err error) error {
 //	@Failure		403	{object}	response.APIResponse	"Requires sales_shift.operate"
 //	@Router			/shifts/current [get]
 func (s *Slices) handleGetCurrent(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	res, err := s.Current.Handle(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
 	// A nil result serializes as data: null, which is the canonical
 	// "no Shift is open" response, not a 404.
-	return response.OK(c, res)
+	return httpx.SendRead(c, httpErrors.Map, s.Current.Handle)
 }
 
 // handleOpenShift opens a Sales Shift.
@@ -88,26 +81,14 @@ func (s *Slices) handleGetCurrent(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/shifts [post]
 func (s *Slices) handleOpenShift(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[OpenShiftCommand](c)
 	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[OpenShiftCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	if err := checkMoney(cmd.OpeningFloatVND, "opening_float_vnd"); err != nil {
 		return sendError(c, err)
 	}
-
-	status, res, err := s.OpenShift.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.OpenShift.Handle, cmd)
 }
 
 // handleRecordCashMovement records a Pay In or Pay Out.
@@ -127,19 +108,8 @@ func (s *Slices) handleOpenShift(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse
 //	@Router			/shifts/{shift_id}/cash-movements [post]
 func (s *Slices) handleRecordCashMovement(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RecordCashMovementCommand](c, "shift_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	shiftID, err := httpx.UUIDParam(c, "shift_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RecordCashMovementCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	if err := checkMoney(cmd.AmountVND, "amount_vnd"); err != nil {
@@ -159,13 +129,8 @@ func (s *Slices) handleRecordCashMovement(c echo.Context) error {
 	if err := auth.ValidatePinFormat(cmd.ManagerPIN); err != nil {
 		return sendError(c, fmt.Errorf("%w: manager_pin: %s", response.ErrInvalid, err.Error()))
 	}
-	cmd.ShiftID = shiftID
-
-	status, res, err := s.RecordCashMovement.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	cmd.ShiftID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RecordCashMovement.Handle, cmd)
 }
 
 // handleStartReconciliation starts a Sales Shift's blind reconciliation.
@@ -186,31 +151,15 @@ func (s *Slices) handleRecordCashMovement(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse	"SALES_SHIFT_ALREADY_CLOSING, SHIFT_UNSETTLED_CHECK, SHIFT_PENDING_REFUND, SHIFT_UNRESOLVED_CORRECTION, or SHIFT_ACTIVE_SERVICE_SESSION, in that precedence order"
 //	@Router			/shifts/{shift_id}/reconciliation [post]
 func (s *Slices) handleStartReconciliation(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[StartReconciliationCommand](c, "shift_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	shiftID, err := httpx.UUIDParam(c, "shift_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[StartReconciliationCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	if err := checkNonNegativeMoney(cmd.CountedCashVND, "counted_cash_vnd"); err != nil {
 		return sendError(c, err)
 	}
-	cmd.ShiftID = shiftID
-
-	status, res, err := s.StartReconciliation.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	cmd.ShiftID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.StartReconciliation.Handle, cmd)
 }
 
 // handleRecordCashCount appends a Cash Count attempt to a CLOSING Shift.
@@ -231,19 +180,8 @@ func (s *Slices) handleStartReconciliation(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse	"SHIFT_RECONCILIATION_NOT_STARTED, SALES_SHIFT_ALREADY_CLOSED, or REQUEST_CONFLICT"
 //	@Router			/shifts/{shift_id}/reconciliation/cash-counts [post]
 func (s *Slices) handleRecordCashCount(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RecordCashCountCommand](c, "shift_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	shiftID, err := httpx.UUIDParam(c, "shift_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RecordCashCountCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	// An omitted or negative amount is rejected before any domain
@@ -251,13 +189,8 @@ func (s *Slices) handleRecordCashCount(c echo.Context) error {
 	if err := checkNonNegativeMoney(cmd.CountedCashVND, "counted_cash_vnd"); err != nil {
 		return sendError(c, err)
 	}
-	cmd.ShiftID = shiftID
-
-	status, res, err := s.RecordCashCount.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	cmd.ShiftID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RecordCashCount.Handle, cmd)
 }
 
 // handleRecordQRObservation appends a Manual QR observation attempt to a
@@ -279,19 +212,8 @@ func (s *Slices) handleRecordCashCount(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse	"SHIFT_RECONCILIATION_NOT_STARTED, SALES_SHIFT_ALREADY_CLOSED, or REQUEST_CONFLICT"
 //	@Router			/shifts/{shift_id}/reconciliation/qr-observations [post]
 func (s *Slices) handleRecordQRObservation(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RecordQRObservationCommand](c, "shift_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	shiftID, err := httpx.UUIDParam(c, "shift_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RecordQRObservationCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	// Both values are mandatory together and non-negative: one without the
@@ -303,13 +225,8 @@ func (s *Slices) handleRecordQRObservation(c echo.Context) error {
 	if err := checkNonNegativeMoney(cmd.ObservedRefundedVND, "observed_refunded_vnd"); err != nil {
 		return sendError(c, err)
 	}
-	cmd.ShiftID = shiftID
-
-	status, res, err := s.RecordQRObservation.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	cmd.ShiftID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RecordQRObservation.Handle, cmd)
 }
 
 // parseClosedShiftListQuery parses and validates the history list query
@@ -488,29 +405,13 @@ func checkCloseShiftCommand(cmd CloseShiftCommand) error {
 //	@Failure		409			{object}	response.APIResponse	"Lifecycle, blocker, stale evidence, source mismatch, recount/recheck, or discrepancy reason conflicts"
 //	@Router			/shifts/{shift_id}/close [post]
 func (s *Slices) handleFinalClose(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[CloseShiftCommand](c, "shift_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	shiftID, err := httpx.UUIDParam(c, "shift_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[CloseShiftCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	if err := checkCloseShiftCommand(cmd); err != nil {
 		return sendError(c, err)
 	}
-	cmd.ShiftID = shiftID
-
-	status, res, err := s.Close.Handle(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, res)
+	cmd.ShiftID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.Close.Handle, cmd)
 }

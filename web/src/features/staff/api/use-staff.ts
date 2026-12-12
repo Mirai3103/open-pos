@@ -10,8 +10,7 @@ import {
 } from "@/api/generated/endpoints/staff/staff";
 import type { GetStaff200 } from "@/api/generated/models";
 import { fetchSessionState } from "@/features/auth";
-import { newRequestId } from "@/lib/command";
-import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
+import { newRequestId, runCommand } from "@/lib/command";
 import { ApiError, unwrap, unwrapNullable } from "@/lib/unwrap";
 import { useManagerApprovalStore, type ManagerApprovalRequest } from "@/stores/use-manager-approval-store";
 import { useSessionStore } from "@/stores/use-session-store";
@@ -49,16 +48,10 @@ export function useStaffCommands() {
       } catch {
         return { status: "cancelled" };
       }
-      try {
-        await send(pin);
-        playSuccessChirp();
-        return { status: "done" };
-      } catch (err) {
-        playErrorBuzz();
-        return { status: "failed", error: toApiError(err) };
-      } finally {
-        await queryClient.invalidateQueries({ queryKey: getGetStaffQueryKey() });
-      }
+      const result = await runCommand(() => send(pin), {
+        invalidate: () => queryClient.invalidateQueries({ queryKey: getGetStaffQueryKey() }),
+      });
+      return result.ok ? { status: "done" } : { status: "failed", error: toApiError(result.error) };
     },
     [queryClient],
   );

@@ -105,9 +105,6 @@ var httpErrors = response.ErrorMapper{
 	badRequest(ErrInvalidAdjustment, "INVALID_ADJUSTMENT"),
 	badRequest(ErrInvalidOccurredAt, "INVALID_OCCURRED_AT"),
 	badRequest(ErrInvalidNote, "INVALID_NOTE"),
-	{Target: ErrRequestConflict, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "REQUEST_CONFLICT"}},
-	{Target: ErrForbidden, Spec: response.ErrorSpec{Status: http.StatusForbidden, Code: "FORBIDDEN"}},
-	{Target: ErrUnauthorized, Spec: response.ErrorSpec{Status: http.StatusUnauthorized, Code: "UNAUTHORIZED"}},
 	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
 }
 

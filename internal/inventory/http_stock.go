@@ -36,22 +36,11 @@ func periodFromQuery(c echo.Context) (from, to time.Time, err error) {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/inventory/receipts [post]
 func (s *Slices) handleRecordReceipt(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[RecordReceiptCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	cmd, err := httpx.BindBody[RecordReceiptCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	status, out, err := s.Commands.RecordReceipt(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.RecordReceipt, cmd)
 }
 
 // handleVoidReceipt voids a Stock Receipt.
@@ -71,27 +60,12 @@ func (s *Slices) handleRecordReceipt(c echo.Context) error {
 //	@Failure		409			{object}	response.APIResponse
 //	@Router			/inventory/receipts/{receipt_id}/void [post]
 func (s *Slices) handleVoidReceipt(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[VoidCommand](c, "receipt_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "receipt_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[VoidCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.ID = id
-	status, out, err := s.Commands.VoidReceipt(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.ID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.VoidReceipt, cmd)
 }
 
 // handleListReceipts lists Stock Receipts in a period.
@@ -138,22 +112,11 @@ func (s *Slices) handleListReceipts(c echo.Context) error {
 //	@Failure		409		{object}	response.APIResponse
 //	@Router			/inventory/batch-productions [post]
 func (s *Slices) handleRecordProduction(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[RecordProductionCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	cmd, err := httpx.BindBody[RecordProductionCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	status, out, err := s.Commands.RecordProduction(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.RecordProduction, cmd)
 }
 
 // handleVoidProduction voids a Batch Production.
@@ -173,27 +136,12 @@ func (s *Slices) handleRecordProduction(c echo.Context) error {
 //	@Failure		409				{object}	response.APIResponse
 //	@Router			/inventory/batch-productions/{production_id}/void [post]
 func (s *Slices) handleVoidProduction(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[VoidCommand](c, "production_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "production_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[VoidCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.ID = id
-	status, out, err := s.Commands.VoidProduction(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.ID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.VoidProduction, cmd)
 }
 
 // handleListProductions lists Batch Productions in a period.
@@ -235,15 +183,7 @@ func (s *Slices) handleListProductions(c echo.Context) error {
 //	@Failure		403	{object}	response.APIResponse
 //	@Router			/inventory/batch-options [get]
 func (s *Slices) handleBatchOptions(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Reads.BatchOptions(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, MapHTTPError, s.Reads.BatchOptions)
 }
 
 // handleRecordAdjustment records a Stock Adjustment.
@@ -262,27 +202,12 @@ func (s *Slices) handleBatchOptions(c echo.Context) error {
 //	@Failure		404				{object}	response.APIResponse
 //	@Router			/inventory/ingredients/{ingredient_id}/adjustments [post]
 func (s *Slices) handleRecordAdjustment(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RecordAdjustmentCommand](c, "ingredient_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "ingredient_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RecordAdjustmentCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.IngredientID = id
-	status, out, err := s.Commands.RecordAdjustment(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.IngredientID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.RecordAdjustment, cmd)
 }
 
 // handleStock returns Current Stock of every Ingredient.
@@ -296,15 +221,7 @@ func (s *Slices) handleRecordAdjustment(c echo.Context) error {
 //	@Failure		403	{object}	response.APIResponse
 //	@Router			/inventory/stock [get]
 func (s *Slices) handleStock(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Stock(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, MapHTTPError, s.Reads.Stock)
 }
 
 // handleStockCard returns one Ingredient's stock card for a period.

@@ -15,7 +15,8 @@ import type {
   ShiftCloseDiscrepancyInputDimension,
   ShiftCloseDiscrepancyInputReason,
 } from "@/features/shift/lib/discrepancy";
-import { newRequestId } from "@/lib/command";
+import { closeShiftCommand } from "@/features/shift/lib/commands";
+import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 import { messageForError } from "@/lib/error-messages";
@@ -72,6 +73,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
 
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRetryableRequestId();
 
   if (!isOpen || !recon) return null;
 
@@ -145,14 +147,18 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
         managerPin = creds.managerPin;
       }
 
-      await closeShift({
-        request_id: newRequestId(),
-        final_cash_count_id: latestCashCount.id,
-        final_qr_observation_id: latestQR.id,
+      const command = closeShiftCommand({
+        finalCashCountId: latestCashCount.id,
+        finalQrObservationId: latestQR.id,
         discrepancies,
+      });
+      await closeShift({
+        request_id: requestId.idFor(command),
+        ...command,
         approver_login_code: approverLoginCode,
         manager_pin: managerPin,
       });
+      requestId.reset();
 
       playSuccess();
       onClose();

@@ -33,10 +33,10 @@ type Policy struct {
 	// ErrForbidden.
 	ApprovalDenied error
 
-	// SecurityDenials lists slice sentinels, beyond ErrUnauthorized and
-	// ErrForbidden, that count as security denials when a Gate returns them,
-	// so their evidence is recorded and committed. A wrong self-PIN is the
-	// typical member.
+	// SecurityDenials lists slice sentinels, beyond ErrUnauthorized,
+	// ErrForbidden and ErrInvalidManagerPIN (all built in), that count as
+	// security denials when a Gate returns them, so their evidence is recorded
+	// and committed.
 	SecurityDenials []error
 
 	// Idempotency stores claimed requests and their replayable results. Nil
@@ -72,13 +72,14 @@ const (
 )
 
 // IsSecurityDenial reports whether err is a denial whose evidence the
-// pipeline records: ErrUnauthorized, ErrForbidden, or one of the policy's
-// SecurityDenials.
+// pipeline records: ErrUnauthorized, ErrForbidden, ErrInvalidManagerPIN, or
+// one of the policy's SecurityDenials.
 func (p Policy) IsSecurityDenial(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) {
+	if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) ||
+		errors.Is(err, ErrInvalidManagerPIN) {
 		return true
 	}
 	for _, target := range p.SecurityDenials {

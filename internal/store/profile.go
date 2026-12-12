@@ -106,3 +106,7 @@ func ValidateProfile(p Profile, banks BankList) error {
 	}
 	return nil
 }
+
+// IdempotencyKey is the request id the command pipeline keys on; it makes each
+// JSON command DTO an httpx.CommandBody.
+func (b UpdateProfileCommand) IdempotencyKey() uuid.UUID { return b.RequestID }

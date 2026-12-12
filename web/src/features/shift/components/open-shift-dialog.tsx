@@ -8,7 +8,8 @@ import {
   calculateDenominationTotal,
 } from "@/features/shift/lib/denomination";
 import { useOpenShift } from "@/features/shift/api/use-shift";
-import { newRequestId } from "@/lib/command";
+import { openShiftCommand } from "@/features/shift/lib/commands";
+import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 
@@ -27,6 +28,7 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
     100_000: 1,
   });
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRetryableRequestId();
 
   if (!isOpen) return null;
 
@@ -43,10 +45,9 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
     }
 
     try {
-      await openShift({
-        request_id: newRequestId(),
-        opening_float_vnd: currentTotal,
-      });
+      const command = openShiftCommand(currentTotal);
+      await openShift({ request_id: requestId.idFor(command), ...command });
+      requestId.reset();
       playSuccess();
       onClose();
     } catch (err: unknown) {

@@ -6,7 +6,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/platform/command"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/internal/platform/features"
+	"github.com/Mirai3103/open-pos/internal/testdb/fixtures"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
@@ -22,22 +22,7 @@ import (
 
 func seedActor(t *testing.T, q *sqlc.Queries, roles ...string) command.Actor {
 	t.Helper()
-	ctx := context.Background()
-	code := "F" + strings.ReplaceAll(uuid.NewString(), "-", "")[:20]
-	row, err := q.CreateStaffIdentity(ctx, sqlc.CreateStaffIdentityParams{
-		DisplayName: "Features " + code, Btrim: code, PinHash: "", Enabled: true,
-	})
-	require.NoError(t, err)
-	for _, role := range roles {
-		require.NoError(t, q.AddStaffRole(ctx, sqlc.AddStaffRoleParams{StaffIdentityID: row.ID, Role: role}))
-	}
-	session, err := q.CreateStaffSession(ctx, sqlc.CreateStaffSessionParams{
-		TokenHash: "tok_" + uuid.NewString()[:16], StaffIdentityID: row.ID,
-		State: auth.SessionStateActive, LastAuthenticatedAt: time.Now(),
-		LastHumanActivityAt: time.Now(), ExpiresAt: time.Now().Add(8 * time.Hour),
-	})
-	require.NoError(t, err)
-	return command.Actor{StaffID: row.ID, SessionID: session.ID}
+	return fixtures.Actor(t, q, roles...)
 }
 
 func boolPtr(b bool) *bool { return &b }

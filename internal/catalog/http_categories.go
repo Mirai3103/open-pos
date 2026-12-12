@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/labstack/echo/v4"
 )
 
@@ -22,11 +23,11 @@ import (
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/categories [post]
 func (s *Slices) handleCreateCategory(c echo.Context) error {
-	actor, _, req, err := bindCommand[CreateCategoryCommand](c)
+	actor, _, req, err := httpx.BindCommand[CreateCategoryCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.CreateCategory.Handle, req)
+	return httpx.SendCommand(c, MapHTTPError, actor, s.CreateCategory.Handle, req)
 }
 
 // handleRenameCategory godoc
@@ -48,11 +49,11 @@ func (s *Slices) handleCreateCategory(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/categories/{category_id}/name [patch]
 func (s *Slices) handleRenameCategory(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RenameRequest](c, "category_id")
+	actor, ids, req, err := httpx.BindCommand[RenameRequest](c, "category_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RenameCategory.Handle, RenameCategoryCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RenameCategory.Handle, RenameCategoryCommand{
 		RequestID:  req.RequestID,
 		CategoryID: ids[0],
 		Name:       req.Name,
@@ -78,11 +79,11 @@ func (s *Slices) handleRenameCategory(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/categories/{category_id}/retirement [post]
 func (s *Slices) handleRetireCategory(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RetireRequest](c, "category_id")
+	actor, ids, req, err := httpx.BindCommand[RetireRequest](c, "category_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RetireCategory.Handle, RetireCategoryCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RetireCategory.Handle, RetireCategoryCommand{
 		RequestID:  req.RequestID,
 		CategoryID: ids[0],
 		Reason:     req.Reason,
@@ -109,11 +110,11 @@ func (s *Slices) handleRetireCategory(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/categories/{category_id}/details [patch]
 func (s *Slices) handleSetCategoryDetails(c echo.Context) error {
-	actor, ids, req, err := bindCommand[SetCategoryDetailsRequest](c, "category_id")
+	actor, ids, req, err := httpx.BindCommand[SetCategoryDetailsRequest](c, "category_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetCategoryDetails.Handle, SetCategoryDetailsCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetCategoryDetails.Handle, SetCategoryDetailsCommand{
 		RequestID: req.RequestID, CategoryID: ids[0], Icon: req.Icon, DisplayOrder: req.DisplayOrder,
 	})
 }

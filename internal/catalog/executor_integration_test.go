@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/catalog"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -428,6 +430,83 @@ func TestExecuteMutation_InvalidManagerPin(t *testing.T) {
 	)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, catalog.ErrInvalidManagerPin), "expected ErrInvalidManagerPin, got: %v", err)
+}
+
+// TestRepriceManagerPINGateIsCurrentManager pins the shared Manager PIN gate's
+// guarantees for a price-sensitive command: it runs for a current Manager,
+// denies once the MANAGER role is gone, holds the actor's identity row locked
+// for the whole body, and answers a wrong PIN over HTTP with the text clients
+// have always seen.
+func TestRepriceManagerPINGateIsCurrentManager(t *testing.T) {
+	db, q := openExecutorTestDB(t)
+	runner := catalog.NewRunner(db, q)
+	ctx := context.Background()
+
+	manager := createCatalogTestIdentity(t, db, q, []string{auth.RoleManager}, true, "1234")
+	actor := catalog.Actor{StaffID: manager.StaffID, SessionID: manager.SessionID}
+	spec := func(operation string) catalog.MutationSpec {
+		return catalog.MutationSpec{
+			RequestID:         uuid.New(),
+			Operation:         operation,
+			Fingerprint:       struct{}{},
+			Required:          []string{"catalog.change_price"},
+			ManagerPIN:        manager.PIN,
+			RequireManagerPIN: true,
+		}
+	}
+
+	t.Run("CurrentManagerRunsWithIdentityRowLocked", func(t *testing.T) {
+		called := false
+		status, _, err := catalog.ExecuteMutation(ctx, runner, actor, spec("test.reprice_gate.current"),
+			func(q *sqlc.Queries) (int, struct{}, catalog.AuditRecord, error) {
+				called = true
+				conn, err := db.Conn(ctx)
+				require.NoError(t, err)
+				defer conn.Close()
+				// NO KEY UPDATE, not UPDATE: the claim row's foreign key already
+				// holds FOR KEY SHARE on the identity, which would block a
+				// FOR UPDATE probe even with no gate lock at all.
+				_, lockErr := conn.ExecContext(ctx,
+					`SELECT id FROM staff_identities WHERE id = $1 FOR NO KEY UPDATE NOWAIT`, manager.StaffID)
+				var pgErr *pgconn.PgError
+				if assert.ErrorAs(t, lockErr, &pgErr, "the actor's identity row must be locked while the body runs") {
+					assert.Equal(t, "55P03", pgErr.Code)
+				}
+				return 200, struct{}{}, catalog.AuditRecord{}, nil
+			},
+		)
+		require.NoError(t, err)
+		assert.Equal(t, 200, status)
+		assert.True(t, called)
+	})
+
+	t.Run("RoleRemovedDenies", func(t *testing.T) {
+		require.NoError(t, q.ClearStaffRoles(ctx, manager.StaffID))
+
+		operation := "test.reprice_gate.role_removed"
+		_, _, err := catalog.ExecuteMutation(ctx, runner, actor, spec(operation),
+			func(q *sqlc.Queries) (int, struct{}, catalog.AuditRecord, error) {
+				t.Fatal("callback should not be called")
+				return 0, struct{}{}, catalog.AuditRecord{}, nil
+			},
+		)
+		require.Error(t, err)
+		assert.ErrorIs(t, err, catalog.ErrForbidden)
+		assert.Equal(t, 1, countAuthorizationDenials(t, db, operation))
+	})
+
+	t.Run("WrongPINOverHTTP", func(t *testing.T) {
+		tc := setupHTTPTest(t)
+		rec := doJSONRequest(t, tc.e, http.MethodPatch,
+			fmt.Sprintf("/api/v1/catalog/items/%s/price", uuid.New()), tc.managerToken,
+			catalog.RepriceRequest{RequestID: uuid.New(), PriceVND: 38000, ManagerPIN: "000000"})
+		require.Equal(t, http.StatusForbidden, rec.Code)
+		res, _ := parseAPIResponse[struct{}](t, rec)
+		require.NotNil(t, res.Error)
+		assert.Equal(t, "INVALID_MANAGER_PIN", res.Error.Code)
+		assert.Equal(t, "invalid manager pin: manager PIN verification failed", res.Error.Message)
+		assert.NotContains(t, rec.Body.String(), "000000")
+	})
 }
 
 func TestExecuteMutation_ManagerPINImplicitlyRequiresPriceCapability(t *testing.T) {

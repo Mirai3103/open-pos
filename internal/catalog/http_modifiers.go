@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/labstack/echo/v4"
 )
 
@@ -22,11 +23,11 @@ import (
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups [post]
 func (s *Slices) handleCreateModifierGroup(c echo.Context) error {
-	actor, _, req, err := bindCommand[CreateModifierGroupCommand](c)
+	actor, _, req, err := httpx.BindCommand[CreateModifierGroupCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.CreateModifierGroup.Handle, req)
+	return httpx.SendCommand(c, MapHTTPError, actor, s.CreateModifierGroup.Handle, req)
 }
 
 // handleRenameModifierGroup godoc
@@ -48,11 +49,11 @@ func (s *Slices) handleCreateModifierGroup(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups/{group_id}/name [patch]
 func (s *Slices) handleRenameModifierGroup(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RenameRequest](c, "group_id")
+	actor, ids, req, err := httpx.BindCommand[RenameRequest](c, "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RenameModifierGroup.Handle, RenameModifierGroupCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RenameModifierGroup.Handle, RenameModifierGroupCommand{
 		RequestID: req.RequestID,
 		GroupID:   ids[0],
 		Name:      req.Name,
@@ -78,11 +79,11 @@ func (s *Slices) handleRenameModifierGroup(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups/{group_id}/defaults [put]
 func (s *Slices) handleSetModifierGroupDefaults(c echo.Context) error {
-	actor, ids, req, err := bindCommand[SetModifierGroupDefaultsRequest](c, "group_id")
+	actor, ids, req, err := httpx.BindCommand[SetModifierGroupDefaultsRequest](c, "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetModifierGroupDefaults.Handle, SetModifierGroupDefaultsCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetModifierGroupDefaults.Handle, SetModifierGroupDefaultsCommand{
 		RequestID: req.RequestID,
 		GroupID:   ids[0],
 		OptionIDs: req.OptionIDs,
@@ -108,11 +109,11 @@ func (s *Slices) handleSetModifierGroupDefaults(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups/{group_id}/selection-rule [put]
 func (s *Slices) handleSetSelectionRule(c echo.Context) error {
-	actor, ids, req, err := bindCommand[SetSelectionRuleRequest](c, "group_id")
+	actor, ids, req, err := httpx.BindCommand[SetSelectionRuleRequest](c, "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.SetSelectionRule.Handle, SetSelectionRuleCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetSelectionRule.Handle, SetSelectionRuleCommand{
 		RequestID: req.RequestID, GroupID: ids[0], MinSelections: req.MinSelections, MaxSelections: req.MaxSelections, DefaultOptionIDs: req.DefaultOptionIDs,
 	})
 }
@@ -136,11 +137,11 @@ func (s *Slices) handleSetSelectionRule(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups/{group_id}/retirement [post]
 func (s *Slices) handleRetireModifierGroup(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RetireRequest](c, "group_id")
+	actor, ids, req, err := httpx.BindCommand[RetireRequest](c, "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RetireModifierGroup.Handle, RetireModifierGroupCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RetireModifierGroup.Handle, RetireModifierGroupCommand{
 		RequestID: req.RequestID,
 		GroupID:   ids[0],
 		Reason:    req.Reason,
@@ -167,11 +168,11 @@ func (s *Slices) handleRetireModifierGroup(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups/{group_id}/options [post]
 func (s *Slices) handleAddModifierOption(c echo.Context) error {
-	actor, ids, req, err := bindCommand[AddModifierOptionRequest](c, "group_id")
+	actor, ids, req, err := httpx.BindCommand[AddModifierOptionRequest](c, "group_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.AddModifierOption.Handle, AddModifierOptionCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.AddModifierOption.Handle, AddModifierOptionCommand{
 		RequestID: req.RequestID, GroupID: ids[0], Name: req.Name, SurchargeVND: req.SurchargeVND, ManagerPIN: req.ManagerPIN,
 	})
 }
@@ -195,11 +196,11 @@ func (s *Slices) handleAddModifierOption(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-options/{option_id}/name [patch]
 func (s *Slices) handleRenameModifierOption(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RenameRequest](c, "option_id")
+	actor, ids, req, err := httpx.BindCommand[RenameRequest](c, "option_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RenameModifierOption.Handle, RenameModifierOptionCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RenameModifierOption.Handle, RenameModifierOptionCommand{
 		RequestID: req.RequestID,
 		OptionID:  ids[0],
 		Name:      req.Name,
@@ -225,11 +226,11 @@ func (s *Slices) handleRenameModifierOption(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/catalog/modifier-options/{option_id}/price [patch]
 func (s *Slices) handleRepriceModifierOption(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RepriceModifierOptionRequest](c, "option_id")
+	actor, ids, req, err := httpx.BindCommand[RepriceModifierOptionRequest](c, "option_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RepriceModifierOption.Handle, RepriceModifierOptionCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RepriceModifierOption.Handle, RepriceModifierOptionCommand{
 		RequestID:    req.RequestID,
 		OptionID:     ids[0],
 		SurchargeVND: req.SurchargeVND,
@@ -256,11 +257,11 @@ func (s *Slices) handleRepriceModifierOption(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/modifier-options/{option_id}/retirement [post]
 func (s *Slices) handleRetireModifierOption(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RetireRequest](c, "option_id")
+	actor, ids, req, err := httpx.BindCommand[RetireRequest](c, "option_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RetireModifierOption.Handle, RetireModifierOptionCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RetireModifierOption.Handle, RetireModifierOptionCommand{
 		RequestID: req.RequestID,
 		OptionID:  ids[0],
 		Reason:    req.Reason,

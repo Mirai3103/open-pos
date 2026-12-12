@@ -100,6 +100,15 @@ type CloseShiftCommand struct {
 	ManagerPIN           string                  `json:"manager_pin"`
 }
 
+// IdempotencyKey is the request id the command pipeline keys on; it makes each
+// JSON command DTO an httpx.CommandBody.
+func (b OpenShiftCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
+func (b RecordCashMovementCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
+func (b StartReconciliationCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
+func (b RecordCashCountCommand) IdempotencyKey() uuid.UUID     { return b.RequestID }
+func (b RecordQRObservationCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
+func (b CloseShiftCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+
 // StaffSummary is the only staff representation that crosses the Shift
 // boundary. It carries exactly these three fields.
 type StaffSummary struct {

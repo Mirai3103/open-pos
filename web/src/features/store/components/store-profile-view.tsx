@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { StockToast, type StockToastMessage } from "@/components/feedback/stock-toast";
-import { newRequestId } from "@/lib/command";
+import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { ApiError } from "@/lib/unwrap";
 import { useSaveStoreProfile, useStoreBanks, useStoreProfile } from "../api/use-store-profile";
@@ -19,7 +19,7 @@ export function StoreProfileView(): ReactElement {
   const [isSaving, setIsSaving] = useState(false);
   const [toast, setToast] = useState<StockToastMessage | null>(null);
   // One request id per save intent, kept across a retry of the same draft.
-  const requestIdRef = useRef<string | null>(null);
+  const requestId = useRetryableRequestId();
 
   useEffect(() => {
     if (profile && saved === null) {
@@ -39,26 +39,25 @@ export function StoreProfileView(): ReactElement {
   });
 
   const onChange = useCallback((patch: Partial<StoreDraft>) => {
-    requestIdRef.current = null;
+    requestId.reset();
     setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
     setFieldErrors((prev) => {
       const next = { ...prev };
       for (const key of Object.keys(patch)) delete next[key as StoreField];
       return next;
     });
-  }, []);
+  }, [requestId]);
 
   const onSave = async () => {
     if (!draft || isSaving) return;
-    requestIdRef.current = requestIdRef.current ?? newRequestId();
     setIsSaving(true);
     try {
-      const result = await save(toUpdateCommand(draft, requestIdRef.current));
+      const result = await save(toUpdateCommand(draft, requestId.idFor(draft)));
       const next = draftFromProfile(result);
       setSaved(next);
       setDraft(next);
       setFieldErrors({});
-      requestIdRef.current = null;
+      requestId.reset();
       setToast({ text: "Đã lưu thông tin quán", tone: "success" });
     } catch (err) {
       const message = messageForError(err);

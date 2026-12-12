@@ -3,7 +3,8 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRecordQRObservation } from "@/features/shift/api/use-shift";
-import { newRequestId } from "@/lib/command";
+import { qrObservationCommand } from "@/features/shift/lib/commands";
+import { useRetryableRequestId } from "@/lib/command";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 
 interface QRObservationDialogProps {
@@ -25,6 +26,7 @@ export function QRObservationDialog({
   const [received, setReceived] = useState(initialReceived.toString());
   const [refunded, setRefunded] = useState(initialRefunded.toString());
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRetryableRequestId();
 
   useEffect(() => {
     if (isOpen) {
@@ -49,11 +51,9 @@ export function QRObservationDialog({
     }
 
     try {
-      await recordQRObservation({
-        request_id: newRequestId(),
-        observed_received_vnd: numReceived,
-        observed_refunded_vnd: numRefunded,
-      });
+      const command = qrObservationCommand(numReceived, numRefunded);
+      await recordQRObservation({ request_id: requestId.idFor(command), ...command });
+      requestId.reset();
       playSuccess();
       onClose();
     } catch (err: unknown) {

@@ -7,7 +7,8 @@ import {
   calculateDenominationTotal,
 } from "@/features/shift/lib/denomination";
 import { useRecordCashCount } from "@/features/shift/api/use-shift";
-import { newRequestId } from "@/lib/command";
+import { cashCountCommand } from "@/features/shift/lib/commands";
+import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 
@@ -21,6 +22,7 @@ export function CashCountDialog({ shiftId, isOpen, onClose }: CashCountDialogPro
   const { recordCashCount, isPending } = useRecordCashCount(shiftId);
   const [counts, setCounts] = useState<DenominationCounts>({});
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRetryableRequestId();
 
   useEffect(() => {
     if (isOpen) {
@@ -43,10 +45,9 @@ export function CashCountDialog({ shiftId, isOpen, onClose }: CashCountDialogPro
     }
 
     try {
-      await recordCashCount({
-        request_id: newRequestId(),
-        counted_cash_vnd: countedCash,
-      });
+      const command = cashCountCommand(counts);
+      await recordCashCount({ request_id: requestId.idFor(command), ...command });
+      requestId.reset();
       playSuccess();
       onClose();
     } catch (err: unknown) {

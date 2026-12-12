@@ -1,8 +1,8 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { newRequestId } from "@/lib/command";
+import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { ApiError } from "@/lib/unwrap";
 import { useTableAdmin } from "../api/use-tables";
@@ -25,20 +25,22 @@ function TableNameForm({ target, onClose }: { target: TableNameTarget; onClose: 
   const { createTable, renameTable, isPending } = useTableAdmin();
   const [name, setName] = useState(target.mode === "rename" ? target.table.name : "");
   const [error, setError] = useState<string | null>(null);
-  const requestIdRef = useRef(newRequestId());
+  // The form is keyed per target, so the target holds one id for the form's lifetime.
+  const requestId = useRetryableRequestId();
 
   async function handleSave() {
     const trimmed = name.trim();
     if (isPending || !trimmed) return;
     setError(null);
     try {
-      if (target.mode === "create") await createTable(trimmed, requestIdRef.current);
-      else await renameTable(target.table.id, trimmed, requestIdRef.current);
+      const id = requestId.idFor(target.mode === "create" ? "create" : target.table.id);
+      if (target.mode === "create") await createTable(trimmed, id);
+      else await renameTable(target.table.id, trimmed, id);
       onClose();
     } catch (err) {
       setError(messageForError(err));
       // The name was refused, so the next attempt carries a different name.
-      if (err instanceof ApiError && err.code === "TABLE_NAME_CONFLICT") requestIdRef.current = newRequestId();
+      if (err instanceof ApiError && err.code === "TABLE_NAME_CONFLICT") requestId.reset();
     }
   }
 

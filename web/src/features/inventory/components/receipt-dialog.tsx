@@ -2,6 +2,7 @@ import { useRef, useState, type ReactElement } from "react";
 import { PackagePlus, Search, Trash2 } from "lucide-react";
 import { Chip, INPUT_CLASS, ModalFrame } from "@/features/catalog/components/form-bits";
 import { BTN_PRIMARY, BTN_SECONDARY, FormAlert } from "@/features/staff/components/toggle-enabled-dialog";
+import { useRetryableRequestId } from "@/lib/command";
 import { cn, formatVND } from "@/lib/utils";
 import { useIngredients, useInventoryCommands, useStock } from "../api/use-inventory";
 import { inventoryErrorMessage } from "../lib/errors";
@@ -21,7 +22,7 @@ import {
   type ReceiptDraft,
   type ReceiptLineDraft,
 } from "../lib/receipt-draft";
-import { attemptClock, requestIdFor, type AttemptClock, type PendingRequest } from "../lib/request-id";
+import { attemptClock, type AttemptClock } from "../lib/attempt-clock";
 import { indexStock, type StockItem } from "../lib/stock";
 import { PickerResults } from "./recipe-lines-editor";
 
@@ -214,7 +215,7 @@ export function ReceiptDialog({ onClose, onSaved }: { onClose: () => void; onSav
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pending = useRef<PendingRequest | null>(null);
+  const requestId = useRetryableRequestId();
   const clock = useRef<AttemptClock<ReceiptDraft> | null>(null);
 
   const submit = async () => {
@@ -227,14 +228,13 @@ export function ReceiptDialog({ onClose, onSaved }: { onClose: () => void; onSav
     }
     setBusy(true);
     setError(null);
-    pending.current = requestIdFor(pending.current, check.command);
-    const result = await recordReceipt(check.command, pending.current.id);
+    const result = await recordReceipt(check.command, requestId.idFor(check.command));
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    pending.current = null;
+    requestId.reset();
     clock.current = null;
     onSaved(`Đã lưu phiếu nhập ${formatVND(check.totalVnd)}`);
     onClose();

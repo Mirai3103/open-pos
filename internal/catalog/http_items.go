@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"
 
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/internal/response"
 	"github.com/labstack/echo/v4"
 )
@@ -25,11 +26,11 @@ import (
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items [post]
 func (s *Slices) handleCreateItem(c echo.Context) error {
-	actor, _, req, err := bindCommand[CreateItemCommand](c)
+	actor, _, req, err := httpx.BindCommand[CreateItemCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.CreateItem.Handle, req)
+	return httpx.SendCommand(c, MapHTTPError, actor, s.CreateItem.Handle, req)
 }
 
 // handleRenameItem godoc
@@ -51,11 +52,11 @@ func (s *Slices) handleCreateItem(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/name [patch]
 func (s *Slices) handleRenameItem(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RenameRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[RenameRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RenameItem.Handle, RenameItemCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RenameItem.Handle, RenameItemCommand{
 		RequestID: req.RequestID,
 		ItemID:    ids[0],
 		Name:      req.Name,
@@ -81,11 +82,11 @@ func (s *Slices) handleRenameItem(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/price [patch]
 func (s *Slices) handleRepriceItem(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RepriceRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[RepriceRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RepriceItem.Handle, RepriceItemCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RepriceItem.Handle, RepriceItemCommand{
 		RequestID:  req.RequestID,
 		ItemID:     ids[0],
 		PriceVND:   req.PriceVND,
@@ -112,11 +113,11 @@ func (s *Slices) handleRepriceItem(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/retirement [post]
 func (s *Slices) handleRetireItem(c echo.Context) error {
-	actor, ids, req, err := bindCommand[RetireRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[RetireRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.RetireItem.Handle, RetireItemCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.RetireItem.Handle, RetireItemCommand{
 		RequestID: req.RequestID,
 		ItemID:    ids[0],
 		Reason:    req.Reason,
@@ -143,14 +144,14 @@ func (s *Slices) handleRetireItem(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/details [patch]
 func (s *Slices) handleSetItemDetails(c echo.Context) error {
-	actor, ids, req, err := bindCommand[SetItemDetailsRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[SetItemDetailsRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
 	if !req.Code.Present || !req.Badge.Present || !req.Description.Present {
 		return sendError(c, fmt.Errorf("%w: code, badge, and description are all required (null clears)", response.ErrInvalid))
 	}
-	return sendCommand(c, actor, s.SetItemDetails.Handle, SetItemDetailsCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetItemDetails.Handle, SetItemDetailsCommand{
 		RequestID: req.RequestID, ItemID: ids[0],
 		Code: req.Code.Value, Badge: req.Badge.Value, Description: req.Description.Value,
 	})
@@ -175,11 +176,11 @@ func (s *Slices) handleSetItemDetails(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/catalog/items/{item_id}/category [patch]
 func (s *Slices) handleMoveItemCategory(c echo.Context) error {
-	actor, ids, req, err := bindCommand[MoveItemCategoryRequest](c, "item_id")
+	actor, ids, req, err := httpx.BindCommand[MoveItemCategoryRequest](c, "item_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	return sendCommand(c, actor, s.MoveItemCategory.Handle, MoveItemCategoryCommand{
+	return httpx.SendCommand(c, MapHTTPError, actor, s.MoveItemCategory.Handle, MoveItemCategoryCommand{
 		RequestID: req.RequestID, ItemID: ids[0], CategoryID: req.CategoryID,
 	})
 }

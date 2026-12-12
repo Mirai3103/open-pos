@@ -6,10 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/inventory"
@@ -19,6 +17,7 @@ import (
 	"github.com/Mirai3103/open-pos/internal/platform/hooks"
 	"github.com/Mirai3103/open-pos/internal/preparation"
 	"github.com/Mirai3103/open-pos/internal/sales"
+	"github.com/Mirai3103/open-pos/internal/testdb/fixtures"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -27,25 +26,7 @@ func queries() *sqlc.Queries { return sqlc.New(invTestDB) }
 
 func seedActor(t *testing.T, roles ...string) command.Actor {
 	t.Helper()
-	ctx := context.Background()
-	q := queries()
-	code := "I" + strings.ReplaceAll(uuid.NewString(), "-", "")[:20]
-	hash, err := auth.HashPin("1234")
-	require.NoError(t, err)
-	row, err := q.CreateStaffIdentity(ctx, sqlc.CreateStaffIdentityParams{
-		DisplayName: "Inventory " + code, Btrim: code, PinHash: hash, Enabled: true,
-	})
-	require.NoError(t, err)
-	for _, role := range roles {
-		require.NoError(t, q.AddStaffRole(ctx, sqlc.AddStaffRoleParams{StaffIdentityID: row.ID, Role: role}))
-	}
-	session, err := q.CreateStaffSession(ctx, sqlc.CreateStaffSessionParams{
-		TokenHash: "tok_" + uuid.NewString()[:16], StaffIdentityID: row.ID,
-		State: auth.SessionStateActive, LastHumanActivityAt: time.Now(),
-		ExpiresAt: time.Now().Add(8 * time.Hour),
-	})
-	require.NoError(t, err)
-	return command.Actor{StaffID: row.ID, SessionID: session.ID}
+	return fixtures.Actor(t, queries(), roles...)
 }
 
 func uniqueName(prefix string) string { return prefix + " " + uuid.NewString()[:8] }

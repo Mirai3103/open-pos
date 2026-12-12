@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Mirai3103/open-pos/internal/auth"
 	"github.com/Mirai3103/open-pos/internal/platform/command"
 	"github.com/Mirai3103/open-pos/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -41,15 +40,14 @@ type MutationSpec struct {
 
 // policy is how the Catalog pipeline audits denials: the actor is attributed
 // only when the reloaded authority confirmed it, a denial whose own audit
-// insert fails surfaces as that failure, read denials are not audited, and a
-// wrong Manager PIN is recorded as a security denial. Requests are kept in
-// catalog_mutation_requests rather than the shared idempotency_keys table.
+// insert fails surfaces as that failure, and read denials are not audited.
+// Requests are kept in catalog_mutation_requests rather than the shared
+// idempotency_keys table.
 var policy = command.Policy{
 	DenialEventType:      EventAuthorizationDenied,
 	LogScope:             "catalog",
 	Attribution:          command.AttributeActorIfConfirmed,
 	OnDenialAuditFailure: command.ReturnAuditError,
-	SecurityDenials:      []error{ErrInvalidManagerPin},
 	Idempotency:          catalogRequests{},
 }
 
@@ -106,28 +104,12 @@ func (s MutationSpec) command() command.MutationSpec {
 	return spec
 }
 
-// managerPINGate guards a price-sensitive command. A missing
-// catalog.change_price capability and a wrong PIN are recorded denials; a
-// failure to load the staff row aborts the transaction unrecorded.
+// managerPINGate guards a price-sensitive command with the shared Manager PIN
+// gate: the initiator must be a current Manager holding catalog.change_price
+// and know their own PIN. A missing capability and a wrong PIN are recorded
+// denials; a failure to load the staff row aborts the transaction unrecorded.
 func managerPINGate(pin string) command.Gate {
-	return func(ctx context.Context, gc command.GateContext) error {
-		if err := command.VerifyCapabilities([]string{CapChangePrice}, gc.Capabilities); err != nil {
-			return err
-		}
-		return verifyManagerPIN(ctx, gc.Queries, gc.Authority.StaffIdentityID, pin)
-	}
-}
-
-// verifyManagerPIN checks the actor's freshly entered Manager PIN.
-func verifyManagerPIN(ctx context.Context, q *sqlc.Queries, staffID uuid.UUID, pin string) error {
-	staff, err := q.GetStaffByID(ctx, staffID)
-	if err != nil {
-		return fmt.Errorf("load staff for PIN verification: %w", err)
-	}
-	if !auth.VerifyPin(staff.PinHash, pin) {
-		return fmt.Errorf("%w: manager PIN verification failed", ErrInvalidManagerPin)
-	}
-	return nil
+	return command.ManagerPINGate(pin, CapChangePrice)
 }
 
 // catalogRequests is the command.IdempotencyStore backed by the

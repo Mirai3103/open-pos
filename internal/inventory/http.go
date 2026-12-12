@@ -30,15 +30,7 @@ func ownerFromPath(c echo.Context) (string, error) {
 //	@Failure	403	{object}	response.APIResponse
 //	@Router		/inventory/units [get]
 func (s *Slices) handleListUnits(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Reads.ListUnits(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, MapHTTPError, s.Reads.ListUnits)
 }
 
 // handleListIngredients lists Ingredients.
@@ -51,15 +43,7 @@ func (s *Slices) handleListUnits(c echo.Context) error {
 //	@Failure	403	{object}	response.APIResponse
 //	@Router		/inventory/ingredients [get]
 func (s *Slices) handleListIngredients(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Reads.ListIngredients(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, MapHTTPError, s.Reads.ListIngredients)
 }
 
 // handleGetIngredient returns one Ingredient.
@@ -101,22 +85,11 @@ func (s *Slices) handleGetIngredient(c echo.Context) error {
 //	@Failure	409		{object}	response.APIResponse
 //	@Router		/inventory/ingredients [post]
 func (s *Slices) handleCreateIngredient(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, cmd, err := httpx.BindCommand[CreateIngredientCommand](c)
 	if err != nil {
 		return sendError(c, err)
 	}
-	cmd, err := httpx.BindBody[CreateIngredientCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	status, out, err := s.Commands.CreateIngredient(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.CreateIngredient, cmd)
 }
 
 // handleRenameIngredient renames an Ingredient.
@@ -131,27 +104,12 @@ func (s *Slices) handleCreateIngredient(c echo.Context) error {
 //	@Success	200				{object}	response.APIResponse{data=IngredientResponse}
 //	@Router		/inventory/ingredients/{ingredient_id}/name [patch]
 func (s *Slices) handleRenameIngredient(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RenameIngredientCommand](c, "ingredient_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "ingredient_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RenameIngredientCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.IngredientID = id
-	status, out, err := s.Commands.RenameIngredient(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.IngredientID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.RenameIngredient, cmd)
 }
 
 // handleRetireIngredient retires an Ingredient.
@@ -166,27 +124,12 @@ func (s *Slices) handleRenameIngredient(c echo.Context) error {
 //	@Success	200				{object}	response.APIResponse{data=IngredientResponse}
 //	@Router		/inventory/ingredients/{ingredient_id}/retirement [post]
 func (s *Slices) handleRetireIngredient(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RetireIngredientCommand](c, "ingredient_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "ingredient_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RetireIngredientCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.IngredientID = id
-	status, out, err := s.Commands.RetireIngredient(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.IngredientID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.RetireIngredient, cmd)
 }
 
 // handleSetIngredientUnits replaces an Ingredient's units.
@@ -201,27 +144,12 @@ func (s *Slices) handleRetireIngredient(c echo.Context) error {
 //	@Success	200				{object}	response.APIResponse{data=IngredientResponse}
 //	@Router		/inventory/ingredients/{ingredient_id}/units [put]
 func (s *Slices) handleSetIngredientUnits(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[SetIngredientUnitsCommand](c, "ingredient_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "ingredient_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[SetIngredientUnitsCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.IngredientID = id
-	status, out, err := s.Commands.SetIngredientUnits(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.IngredientID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.SetIngredientUnits, cmd)
 }
 
 // handleRecordCost appends a cost entry.
@@ -236,27 +164,12 @@ func (s *Slices) handleSetIngredientUnits(c echo.Context) error {
 //	@Success	201				{object}	response.APIResponse{data=CostEntryResponse}
 //	@Router		/inventory/ingredients/{ingredient_id}/costs [post]
 func (s *Slices) handleRecordCost(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[RecordCostCommand](c, "ingredient_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "ingredient_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[RecordCostCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.IngredientID = id
-	status, out, err := s.Commands.RecordCost(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.IngredientID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.RecordCost, cmd)
 }
 
 // handleSetBatchRecipe replaces a Batch Recipe.
@@ -271,27 +184,12 @@ func (s *Slices) handleRecordCost(c echo.Context) error {
 //	@Success	200				{object}	response.APIResponse{data=RecipeResponse}
 //	@Router		/inventory/ingredients/{ingredient_id}/batch-recipe [put]
 func (s *Slices) handleSetBatchRecipe(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, cmd, err := httpx.BindCommand[SetBatchRecipeCommand](c, "ingredient_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	id, err := httpx.UUIDParam(c, "ingredient_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	cmd, err := httpx.BindBody[SetBatchRecipeCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	cmd.IngredientID = id
-	status, out, err := s.Commands.SetBatchRecipe(c.Request().Context(), actor, cmd)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, out)
+	cmd.IngredientID = ids[0]
+	return httpx.SendCommand(c, MapHTTPError, actor, s.Commands.SetBatchRecipe, cmd)
 }
 
 // handleGetRecipe returns a sale Recipe.
@@ -374,15 +272,7 @@ func (s *Slices) handleSetRecipe(c echo.Context) error {
 //	@Failure	403	{object}	response.APIResponse
 //	@Router		/inventory/costing/menu [get]
 func (s *Slices) handleMenuCosting(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Reads.MenuCosting(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, out)
+	return httpx.SendRead(c, MapHTTPError, s.Reads.MenuCosting)
 }
 
 // handleGrossProfit returns the gross-profit report.

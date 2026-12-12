@@ -1,9 +1,9 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import type { InventoryProductionResponse, InventoryReceiptResponse } from "@/api/generated/models";
 import { INPUT_CLASS } from "@/features/catalog/components/form-bits";
 import { BTN_DANGER, BTN_SECONDARY, FormAlert, ModalShell } from "@/features/staff/components/toggle-enabled-dialog";
+import { useRetryableRequestId } from "@/lib/command";
 import { useInventoryCommands } from "../api/use-inventory";
-import { requestIdFor, type PendingRequest } from "../lib/request-id";
 import { checkNote, namesSetAfter, voidKeepsStockNotice, type StockItem } from "../lib/stock";
 
 /** A receipt or production to void. at is its effective instant (spec §3.1). */
@@ -99,7 +99,7 @@ export function VoidDialog({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pending = useRef<PendingRequest | null>(null);
+  const requestId = useRetryableRequestId();
   const notice = voidKeepsStockNotice(namesSetAfter(target.ingredientIds, target.at, stockById));
 
   const confirm = async () => {
@@ -112,14 +112,13 @@ export function VoidDialog({
     setError(null);
     const send = target.kind === "receipt" ? voidReceipt : voidProduction;
     const voidReason = check.value ?? "";
-    pending.current = requestIdFor(pending.current, { id: target.id, reason: voidReason });
-    const result = await send(target.id, voidReason, pending.current.id);
+    const result = await send(target.id, voidReason, requestId.idFor({ id: target.id, reason: voidReason }));
     setBusy(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    pending.current = null;
+    requestId.reset();
     onDone(target.kind === "receipt" ? "Đã hủy phiếu nhập" : "Đã hủy mẻ nấu");
     onClose();
   };

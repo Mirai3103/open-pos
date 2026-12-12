@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRecordCashMovement } from "@/features/shift/api/use-shift";
 import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
-import { newRequestId } from "@/lib/command";
+import { cashMovementCommand } from "@/features/shift/lib/commands";
+import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 
@@ -42,6 +43,7 @@ export function CashMovementDialog({
   const [reason, setReason] = useState<ShiftRecordCashMovementCommandReason>("ADD_CHANGE_FUND");
   const [note, setNote] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRetryableRequestId();
 
   useEffect(() => {
     if (isOpen) {
@@ -79,15 +81,20 @@ export function CashMovementDialog({
         confirmLabel: "Phê duyệt biến động quỹ",
       });
 
-      await recordCashMovement({
-        request_id: newRequestId(),
+      // The PIN stays out of the command the id is keyed on.
+      const command = cashMovementCommand({
         method,
-        amount_vnd: numAmount,
+        amountVnd: numAmount,
         reason,
-        note: note.trim() ? note.trim() : undefined,
-        approver_login_code: creds.approverLoginCode,
+        note,
+        approverLoginCode: creds.approverLoginCode,
+      });
+      await recordCashMovement({
+        request_id: requestId.idFor(command),
+        ...command,
         manager_pin: creds.managerPin,
       });
+      requestId.reset();
 
       playSuccess();
       onClose();

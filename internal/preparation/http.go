@@ -9,9 +9,10 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// sendError writes err through the Preparation handler error mapping.
+// sendError writes err through the Preparation error mapping, then the shared
+// pipeline rows.
 func sendError(c echo.Context, err error) error {
-	return httpx.SendError(c, err, handlerErrors.Map)
+	return httpx.SendError(c, err, httpErrors.Map)
 }
 
 // validateCorrectionReasonAndNote is the Waste and Remake boundary check: it
@@ -76,15 +77,7 @@ func validateCorrectStateInput(cmd *CorrectStateCommand) (*string, error) {
 //	@Failure		500	{object}	response.APIResponse
 //	@Router			/preparation/queue [get]
 func (s *Slices) handleActiveQueue(c echo.Context) error {
-	actor, err := httpx.Actor(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	result, err := s.ActiveQueue.Handle(c.Request().Context(), actor)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return response.OK(c, result)
+	return httpx.SendRead(c, httpErrors.Map, s.ActiveQueue.Handle)
 }
 
 // handleBulkAdvance godoc
@@ -112,11 +105,7 @@ func (s *Slices) handleBulkAdvance(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	status, result, err := s.BulkAdvance.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.BulkAdvance.Handle, body)
 }
 
 // handleAdvanceUnit godoc
@@ -138,28 +127,12 @@ func (s *Slices) handleBulkAdvance(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/preparation/units/{unit_id}/advance [post]
 func (s *Slices) handleAdvanceUnit(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[AdvanceUnitCommand](c, "unit_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	unitID, err := httpx.UUIDParam(c, "unit_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[AdvanceUnitCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.UnitID = unitID
-
-	status, result, err := s.AdvanceUnit.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.UnitID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.AdvanceUnit.Handle, body)
 }
 
 // handleAcknowledgeAlert godoc
@@ -181,28 +154,12 @@ func (s *Slices) handleAdvanceUnit(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/preparation/alerts/{alert_id}/acknowledge [post]
 func (s *Slices) handleAcknowledgeAlert(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[AcknowledgeAlertCommand](c, "alert_id")
 	if err != nil {
 		return sendError(c, err)
 	}
-	alertID, err := httpx.UUIDParam(c, "alert_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[AcknowledgeAlertCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
-		return sendError(c, err)
-	}
-	body.AlertID = alertID
-
-	status, result, err := s.AcknowledgeAlert.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	body.AlertID = ids[0]
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.AcknowledgeAlert.Handle, body)
 }
 
 // handleWasteUnit godoc
@@ -224,33 +181,17 @@ func (s *Slices) handleAcknowledgeAlert(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/preparation/units/{unit_id}/waste [post]
 func (s *Slices) handleWasteUnit(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[WasteUnitCommand](c, "unit_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	unitID, err := httpx.UUIDParam(c, "unit_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[WasteUnitCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	note, err := validateCorrectionReasonAndNote(body.Reason, body.Note, ValidateWasteReason)
 	if err != nil {
 		return sendError(c, err)
 	}
-	body.UnitID = unitID
+	body.UnitID = ids[0]
 	body.Note = note
-
-	status, result, err := s.WasteUnit.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.WasteUnit.Handle, body)
 }
 
 // handleRemakeUnit godoc
@@ -272,33 +213,17 @@ func (s *Slices) handleWasteUnit(c echo.Context) error {
 //	@Failure		500			{object}	response.APIResponse
 //	@Router			/preparation/wastes/{waste_id}/remake [post]
 func (s *Slices) handleRemakeUnit(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, ids, body, err := httpx.BindCommand[RemakeUnitCommand](c, "waste_id")
 	if err != nil {
-		return sendError(c, err)
-	}
-	wasteID, err := httpx.UUIDParam(c, "waste_id")
-	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[RemakeUnitCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	note, err := validateCorrectionReasonAndNote(body.Reason, body.Note, ValidateRemakeReason)
 	if err != nil {
 		return sendError(c, err)
 	}
-	body.WasteID = wasteID
+	body.WasteID = ids[0]
 	body.Note = note
-
-	status, result, err := s.RemakeUnit.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RemakeUnit.Handle, body)
 }
 
 // handleCorrectState godoc
@@ -319,15 +244,8 @@ func (s *Slices) handleRemakeUnit(c echo.Context) error {
 //	@Failure		500		{object}	response.APIResponse
 //	@Router			/preparation/units/correct-state [post]
 func (s *Slices) handleCorrectState(c echo.Context) error {
-	actor, err := httpx.Actor(c)
+	actor, _, body, err := httpx.BindCommand[CorrectStateCommand](c)
 	if err != nil {
-		return sendError(c, err)
-	}
-	body, err := httpx.BindBody[CorrectStateCommand](c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	if err := httpx.RequireRequestID(body.RequestID); err != nil {
 		return sendError(c, err)
 	}
 	note, err := validateCorrectStateInput(&body)
@@ -336,11 +254,7 @@ func (s *Slices) handleCorrectState(c echo.Context) error {
 	}
 	body.Note = note
 
-	status, result, err := s.CorrectState.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.CorrectState.Handle, body)
 }
 
 // handleCancelUnits godoc
@@ -371,9 +285,5 @@ func (s *Slices) handleCancelUnits(c echo.Context) error {
 		return sendError(c, err)
 	}
 
-	status, result, err := s.CancelUnits.Handle(c.Request().Context(), actor, body)
-	if err != nil {
-		return sendError(c, err)
-	}
-	return httpx.SendResult(c, status, result)
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.CancelUnits.Handle, body)
 }

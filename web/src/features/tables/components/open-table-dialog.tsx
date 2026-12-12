@@ -1,8 +1,8 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Coffee, X } from "lucide-react";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
-import { newRequestId } from "@/lib/command";
+import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { isConflictError } from "@/lib/unwrap";
 import { useStartDineInSession } from "../api/use-tables";
@@ -30,8 +30,9 @@ function OpenTableForm({
   const { startDineIn, isPending } = useStartDineInSession();
   const [selected, setSelected] = useState<string[]>([initialTableId]);
   const [error, setError] = useState<string | null>(null);
-  // One seating is one intent: a retry after a lost response replays it.
-  const requestIdRef = useRef(newRequestId());
+  // One seating is one intent: a retry after a lost response replays it. The form
+  // is keyed by the tapped table, so that key holds the id for the form's lifetime.
+  const requestId = useRetryableRequestId();
 
   // Sharing a Table is legal, so the tapped one may already be occupied.
   const choices = tables.filter((t) => t.id === initialTableId || (t.available && t.state === "FREE"));
@@ -40,12 +41,12 @@ function OpenTableForm({
     if (isPending || selected.length === 0) return;
     setError(null);
     try {
-      const session = await startDineIn(selected, requestIdRef.current);
+      const session = await startDineIn(selected, requestId.idFor(initialTableId));
       if (session.id) onOpened(session.id);
     } catch (err) {
       setError(messageForError(err));
       if (isConflictError(err)) {
-        requestIdRef.current = newRequestId();
+        requestId.reset();
         void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
       }
     }

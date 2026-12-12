@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/Mirai3103/open-pos/internal/platform/httpx"
 	"github.com/labstack/echo/v4"
 )
 
@@ -23,7 +24,7 @@ import (
 //	@Failure		500	{object}	response.APIResponse
 //	@Router			/catalog/menu/sellable [get]
 func (s *Slices) handleGetSellableMenu(c echo.Context) error {
-	return sendRead(c, s.SellableMenu.Handle)
+	return httpx.SendRead(c, MapHTTPError, s.SellableMenu.Handle)
 }
 
 // handleGetManagementMenu godoc
@@ -42,7 +43,7 @@ func (s *Slices) handleGetSellableMenu(c echo.Context) error {
 //	@Failure		500	{object}	response.APIResponse
 //	@Router			/catalog/menu/manage [get]
 func (s *Slices) handleGetManagementMenu(c echo.Context) error {
-	return sendRead(c, s.ManagementMenu.Handle)
+	return httpx.SendRead(c, MapHTTPError, s.ManagementMenu.Handle)
 }
 
 // handleGetAvailabilityMenu godoc
@@ -61,7 +62,7 @@ func (s *Slices) handleGetManagementMenu(c echo.Context) error {
 //	@Failure		500	{object}	response.APIResponse
 //	@Router			/catalog/menu/availability [get]
 func (s *Slices) handleGetAvailabilityMenu(c echo.Context) error {
-	return sendRead(c, s.AvailabilityMenu.Handle)
+	return httpx.SendRead(c, MapHTTPError, s.AvailabilityMenu.Handle)
 }
 
 // handleGetModifierGroups godoc
@@ -80,7 +81,7 @@ func (s *Slices) handleGetAvailabilityMenu(c echo.Context) error {
 //	@Failure		500	{object}	response.APIResponse
 //	@Router			/catalog/modifier-groups [get]
 func (s *Slices) handleGetModifierGroups(c echo.Context) error {
-	return sendRead(c, s.ModifierGroups.Handle)
+	return httpx.SendRead(c, MapHTTPError, s.ModifierGroups.Handle)
 }
 
 // handleGetAuditEvents godoc
@@ -101,7 +102,7 @@ func (s *Slices) handleGetModifierGroups(c echo.Context) error {
 //	@Router			/catalog/audit-events [get]
 func (s *Slices) handleGetAuditEvents(c echo.Context) error {
 	limit := auditLimit(c.QueryParam("limit"))
-	return sendRead(c, func(ctx context.Context, actor Actor) ([]AuditEventResponse, error) {
+	return httpx.SendRead(c, MapHTTPError, func(ctx context.Context, actor Actor) ([]AuditEventResponse, error) {
 		return s.AuditEvents.Handle(ctx, actor, limit)
 	})
 }
