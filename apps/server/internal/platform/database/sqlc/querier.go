@@ -120,6 +120,11 @@ type Querier interface {
 	// reader dispatches on it: OPEN projects the redacted shape, CLOSING the
 	// frozen reconciliation (spec 9.5).
 	GetActiveSalesShift(ctx context.Context) (GetActiveSalesShiftRow, error)
+	// Phase 09a: the active Shift (OPEN or CLOSING) a Cashier's Completed Sales
+	// list is scoped to. A sales-owned query, so the slice never imports
+	// internal/shift. The active-Shift unique index permits at most one row in
+	// either state; the ordering and limit keep the read one-row by construction.
+	GetActiveSalesShiftForSalesRead(ctx context.Context) (uuid.UUID, error)
 	// Non-locking resolution for CHANGE. Returns no row when the replacement Order
 	// does not exist at all; the three boolean columns let the handler reject a
 	// cross-Session, source, or not-later Order with one typed error.
@@ -559,6 +564,36 @@ type Querier interface {
 	// zero placeholder. The immutable sale snapshot itself is never rebuilt from
 	// these rows.
 	ListCompletedSalePostSaleCorrections(ctx context.Context, completedSaleID uuid.UUID) ([]ListCompletedSalePostSaleCorrectionsRow, error)
+	// Phase 09a §4: one row per Completed Sale, newest first. The window is
+	// half-open [completed_from, completed_to) and optional; sales_shift_id scopes
+	// a Cashier to the active Shift in SQL; query matches the Service Number
+	// prefix or any assigned Table whose normalized name contains it, folding
+	// Vietnamese diacritics on both sides so "ban 2" finds "Bàn 2"; method requires
+	// at least one non-voided Payment of that method; completed_by names the
+	// closing identity. Keyset pagination compares the (completed_at, id) tuple
+	// against the cursor exactly as the descending ORDER BY sorts.
+	//
+	// Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
+	// charge_vnd is the sum over its Checks of base allocations minus every
+	// LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
+	// derives from its Checks (a POST_SALE correction never rewrites the closed
+	// sale's Check, so it is reported through refunded_vnd and has_corrections
+	// instead); paid_vnd sums non-voided Payments; refunded_vnd sums completed
+	// Refunds, live and post-sale; methods are the distinct methods of non-voided
+	// Payments. Every term is a correlated aggregate, so a sale with no Payment
+	// (fully comped, or every Payment voided) still yields one row with paid_vnd 0
+	// and an empty methods array. item_count sums only drafts that were not
+	// cancelled, so a withdrawn round's Committed Items never inflate a sale the
+	// customer actually received. has_corrections is true when the sale carries a
+	// Payment Void, a Refund, a Comp, or a post-sale Charge Adjustment.
+	//
+	// The Table fold uses one translate() mapping on both the stored normalized
+	// name and the already lower-case, whitespace-collapsed query: à á ả ã ạ ă ằ ắ
+	// ẳ ẵ ặ â ầ ấ ẩ ẫ ậ -> a, è é ẻ ẽ ẹ ê ề ế ể ễ ệ -> e, ì í ỉ ĩ ị -> i,
+	// ò ó ỏ õ ọ ô ồ ố ổ ỗ ộ ơ ờ ớ ở ỡ ợ -> o, ù ú ủ ũ ụ ư ừ ứ ử ữ ự -> u,
+	// ỳ ý ỷ ỹ ỵ -> y, đ -> d. Both sides share the same mapping, so the rule cannot
+	// drift; the mapping is textual only, never an extension or a migration.
+	ListCompletedSaleSummaries(ctx context.Context, arg ListCompletedSaleSummariesParams) ([]ListCompletedSaleSummariesRow, error)
 	ListCurrentPreparationTables(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListCurrentPreparationTablesRow, error)
 	// -- Occupancy (read-only view of Sales-owned tables) --
 	ListCurrentTableOccupants(ctx context.Context) ([]ListCurrentTableOccupantsRow, error)

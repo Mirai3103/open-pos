@@ -724,3 +724,44 @@ func (b CompWasteCommand) IdempotencyKey() uuid.UUID             { return b.Requ
 func (b RecordRefundCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
 func (b ConfirmManualQRRefundCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
 func (b VoidPaymentCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
+
+// StaffRef identifies one staff member in a projection that needs only the
+// name, such as the identity that completed a sale.
+type StaffRef struct {
+	ID          uuid.UUID `json:"id"`
+	DisplayName string    `json:"display_name"`
+}
+
+// CompletedSaleSummaryResponse is one row of the Completed Sales list
+// (spec 09a §4.3). ChargeVND is the final corrected charge across the sale's
+// Checks: base allocations minus every LIVE_CHECK adjustment, which is exactly
+// what LoadCompletedSale derives (a POST_SALE Comp never rewrites a closed
+// Check, so it is reported through RefundedVND and HasCorrections instead).
+// PaidVND is the non-voided Payments and RefundedVND the completed Refunds,
+// live and post-sale. Methods is the distinct set of non-voided Payment
+// methods and is never null.
+type CompletedSaleSummaryResponse struct {
+	ID               uuid.UUID `json:"id"`
+	ServiceSessionID uuid.UUID `json:"service_session_id"`
+	SalesShiftID     uuid.UUID `json:"sales_shift_id"`
+	ServiceNumber    string    `json:"service_number"`
+	ServiceMode      string    `json:"service_mode"`
+	TableNames       []string  `json:"table_names"`
+	CompletedAt      time.Time `json:"completed_at"`
+	CompletedBy      StaffRef  `json:"completed_by"`
+	ItemCount        int64     `json:"item_count"`
+	ChargeVND        int64     `json:"charge_vnd"`
+	PaidVND          int64     `json:"paid_vnd"`
+	RefundedVND      int64     `json:"refunded_vnd"`
+	Methods          []string  `json:"methods"`
+	HasCorrections   bool      `json:"has_corrections"`
+}
+
+// CompletedSaleListResponse is one keyset page of Completed Sales. Scope names
+// the rule the page was read under — "ALL" for a Manager, "CURRENT_SHIFT" for
+// a Cashier — so a client never infers scope from capabilities.
+type CompletedSaleListResponse struct {
+	Scope      string                         `json:"scope"`
+	Items      []CompletedSaleSummaryResponse `json:"items"`
+	NextCursor string                         `json:"next_cursor"`
+}

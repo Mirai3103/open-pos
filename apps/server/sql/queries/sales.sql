@@ -874,6 +874,157 @@ JOIN service_sessions ss ON ss.id = cs.service_session_id
 JOIN staff_identities si ON si.id = cs.completed_by_staff_identity_id
 WHERE cs.id = $1;
 
+-- name: GetActiveSalesShiftForSalesRead :one
+-- Phase 09a: the active Shift (OPEN or CLOSING) a Cashier's Completed Sales
+-- list is scoped to. A sales-owned query, so the slice never imports
+-- internal/shift. The active-Shift unique index permits at most one row in
+-- either state; the ordering and limit keep the read one-row by construction.
+SELECT id
+FROM sales_shifts
+WHERE state IN ('OPEN', 'CLOSING')
+ORDER BY opened_at DESC
+LIMIT 1;
+
+-- name: ListCompletedSaleSummaries :many
+-- Phase 09a §4: one row per Completed Sale, newest first. The window is
+-- half-open [completed_from, completed_to) and optional; sales_shift_id scopes
+-- a Cashier to the active Shift in SQL; query matches the Service Number
+-- prefix or any assigned Table whose normalized name contains it, folding
+-- Vietnamese diacritics on both sides so "ban 2" finds "Bàn 2"; method requires
+-- at least one non-voided Payment of that method; completed_by names the
+-- closing identity. Keyset pagination compares the (completed_at, id) tuple
+-- against the cursor exactly as the descending ORDER BY sorts.
+--
+-- Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
+-- charge_vnd is the sum over its Checks of base allocations minus every
+-- LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
+-- derives from its Checks (a POST_SALE correction never rewrites the closed
+-- sale's Check, so it is reported through refunded_vnd and has_corrections
+-- instead); paid_vnd sums non-voided Payments; refunded_vnd sums completed
+-- Refunds, live and post-sale; methods are the distinct methods of non-voided
+-- Payments. Every term is a correlated aggregate, so a sale with no Payment
+-- (fully comped, or every Payment voided) still yields one row with paid_vnd 0
+-- and an empty methods array. item_count sums only drafts that were not
+-- cancelled, so a withdrawn round's Committed Items never inflate a sale the
+-- customer actually received. has_corrections is true when the sale carries a
+-- Payment Void, a Refund, a Comp, or a post-sale Charge Adjustment.
+--
+-- The Table fold uses one translate() mapping on both the stored normalized
+-- name and the already lower-case, whitespace-collapsed query: à á ả ã ạ ă ằ ắ
+-- ẳ ẵ ặ â ầ ấ ẩ ẫ ậ -> a, è é ẻ ẽ ẹ ê ề ế ể ễ ệ -> e, ì í ỉ ĩ ị -> i,
+-- ò ó ỏ õ ọ ô ồ ố ổ ỗ ộ ơ ờ ớ ở ỡ ợ -> o, ù ú ủ ũ ụ ư ừ ứ ử ữ ự -> u,
+-- ỳ ý ỷ ỹ ỵ -> y, đ -> d. Both sides share the same mapping, so the rule cannot
+-- drift; the mapping is textual only, never an extension or a migration.
+WITH page AS (
+    SELECT cs.id, cs.service_session_id, cs.completed_by_staff_identity_id,
+           cs.completed_at, ss.service_number, ss.service_mode,
+           ss.sales_shift_id
+    FROM completed_sales AS cs
+    JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+    WHERE (sqlc.narg('completed_from')::timestamptz IS NULL
+           OR cs.completed_at >= sqlc.narg('completed_from')::timestamptz)
+      AND (sqlc.narg('completed_to')::timestamptz IS NULL
+           OR cs.completed_at < sqlc.narg('completed_to')::timestamptz)
+      AND (sqlc.narg('sales_shift_id')::uuid IS NULL
+           OR ss.sales_shift_id = sqlc.narg('sales_shift_id')::uuid)
+      AND (sqlc.narg('completed_by')::uuid IS NULL
+           OR cs.completed_by_staff_identity_id = sqlc.narg('completed_by')::uuid)
+      AND (sqlc.narg('query')::text IS NULL
+           OR ss.service_number ILIKE upper(sqlc.narg('query')::text) || '%'
+           OR EXISTS (SELECT 1
+                      FROM table_assignments AS a
+                      JOIN tables AS t ON t.id = a.table_id
+                      WHERE a.service_session_id = ss.id
+                        AND strpos(
+                                translate(t.normalized_name,
+                                          'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ',
+                                          'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd'),
+                                translate(sqlc.narg('query')::text,
+                                          'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ',
+                                          'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd')) > 0))
+      AND (sqlc.narg('method')::text IS NULL
+           OR EXISTS (SELECT 1
+                      FROM payments AS p
+                      JOIN checks AS c ON c.id = p.check_id
+                      WHERE c.service_session_id = ss.id
+                        AND p.method = sqlc.narg('method')::text
+                        AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
+                                        WHERE pv.payment_id = p.id)))
+      AND (sqlc.narg('cursor_completed_at')::timestamptz IS NULL
+           OR (cs.completed_at, cs.id) < (sqlc.narg('cursor_completed_at')::timestamptz,
+                                          sqlc.narg('cursor_id')::uuid))
+    ORDER BY cs.completed_at DESC, cs.id DESC
+    LIMIT sqlc.arg('row_limit')::int
+)
+SELECT p.id,
+       p.service_session_id,
+       p.service_number,
+       p.service_mode,
+       p.sales_shift_id,
+       p.completed_at,
+       p.completed_by_staff_identity_id,
+       si.display_name AS completed_by_display_name,
+       ARRAY(SELECT t.name
+             FROM table_assignments AS a
+             JOIN tables AS t ON t.id = a.table_id
+             WHERE a.service_session_id = p.service_session_id
+             ORDER BY a.sequence ASC, a.id ASC)::text[] AS table_names,
+       COALESCE((SELECT SUM(ci.quantity)::BIGINT
+                 FROM order_drafts AS d
+                 JOIN committed_items AS ci ON ci.order_draft_id = d.id
+                 WHERE d.service_session_id = p.service_session_id
+                   AND d.state <> 'CANCELLED'), 0)::BIGINT
+           AS item_count,
+       (COALESCE((SELECT SUM(ca.quantity::BIGINT * ci.unit_price_vnd)
+                  FROM checks AS c
+                  JOIN charge_allocations AS ca ON ca.check_id = c.id
+                  JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+                  WHERE c.service_session_id = p.service_session_id), 0)
+        - COALESCE((SELECT SUM(ca.amount_vnd)
+                    FROM checks AS c
+                    JOIN charge_adjustments AS ca ON ca.check_id = c.id
+                    WHERE c.service_session_id = p.service_session_id
+                      AND ca.scope = 'LIVE_CHECK'), 0))::BIGINT
+           AS charge_vnd,
+       COALESCE((SELECT SUM(pay.applied_amount_vnd)
+                 FROM payments AS pay
+                 JOIN checks AS c ON c.id = pay.check_id
+                 WHERE c.service_session_id = p.service_session_id
+                   AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
+                                   WHERE pv.payment_id = pay.id)), 0)::BIGINT
+           AS paid_vnd,
+       COALESCE((SELECT SUM(r.amount_vnd)
+                 FROM refunds AS r
+                 JOIN refund_completions AS rc ON rc.refund_id = r.id
+                 JOIN checks AS c ON c.id = r.check_id
+                 WHERE c.service_session_id = p.service_session_id), 0)::BIGINT
+           AS refunded_vnd,
+       ARRAY(SELECT DISTINCT pay.method
+             FROM payments AS pay
+             JOIN checks AS c ON c.id = pay.check_id
+             WHERE c.service_session_id = p.service_session_id
+               AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
+                               WHERE pv.payment_id = pay.id)
+             ORDER BY pay.method ASC)::text[] AS methods,
+       (EXISTS (SELECT 1
+                FROM payments AS pay
+                JOIN checks AS c ON c.id = pay.check_id
+                JOIN payment_voids AS pv ON pv.payment_id = pay.id
+                WHERE c.service_session_id = p.service_session_id)
+        OR EXISTS (SELECT 1
+                   FROM refunds AS r
+                   JOIN checks AS c ON c.id = r.check_id
+                   WHERE c.service_session_id = p.service_session_id)
+        OR EXISTS (SELECT 1
+                   FROM charge_adjustments AS ca
+                   JOIN checks AS c ON c.id = ca.check_id
+                   WHERE c.service_session_id = p.service_session_id
+                     AND (ca.kind = 'COMP' OR ca.scope = 'POST_SALE')))
+           AS has_corrections
+FROM page AS p
+JOIN staff_identities AS si ON si.id = p.completed_by_staff_identity_id
+ORDER BY p.completed_at DESC, p.id DESC;
+
 -- name: ListSessionPreparationTransitions :many
 SELECT put.id, put.preparation_unit_id, put.prior_state, put.resulting_state,
        put.actor_staff_identity_id, put.staff_access_session_id, put.occurred_at

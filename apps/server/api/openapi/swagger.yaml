@@ -2230,6 +2230,17 @@ definitions:
       total_voided_vnd:
         type: integer
     type: object
+  sales.CompletedSaleListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/sales.CompletedSaleSummaryResponse'
+        type: array
+      next_cursor:
+        type: string
+      scope:
+        type: string
+    type: object
   sales.CompletedSaleResponse:
     properties:
       checks:
@@ -2274,6 +2285,41 @@ definitions:
         type: string
       state:
         type: string
+    type: object
+  sales.CompletedSaleSummaryResponse:
+    properties:
+      charge_vnd:
+        type: integer
+      completed_at:
+        type: string
+      completed_by:
+        $ref: '#/definitions/sales.StaffRef'
+      has_corrections:
+        type: boolean
+      id:
+        type: string
+      item_count:
+        type: integer
+      methods:
+        items:
+          type: string
+        type: array
+      paid_vnd:
+        type: integer
+      refunded_vnd:
+        type: integer
+      sales_shift_id:
+        type: string
+      service_mode:
+        type: string
+      service_number:
+        type: string
+      service_session_id:
+        type: string
+      table_names:
+        items:
+          type: string
+        type: array
     type: object
   sales.ConfirmManualQRRefundCommand:
     properties:
@@ -2752,6 +2798,13 @@ definitions:
         type: string
       quantity:
         type: integer
+    type: object
+  sales.StaffRef:
+    properties:
+      display_name:
+        type: string
+      id:
+        type: string
     type: object
   sales.StartDineInSessionCommand:
     properties:
@@ -7684,6 +7737,77 @@ paths:
       security:
       - BearerAuth: []
       summary: Merge two Checks
+      tags:
+      - sales
+  /sales/completed-sales:
+    get:
+      description: Trả về một trang Completed Sale, mới nhất trước, sắp theo (completed_at
+        DESC, id DESC), trong khoảng nửa mở [completed_from, completed_to). Người
+        gọi có quyền audit.inspect (Quản lý) đọc toàn bộ lịch sử và bắt buộc phải
+        có khoảng thời gian tối đa 31 ngày; người không có quyền đó (Thu ngân) chỉ
+        thấy đơn thuộc ca đang mở/đang đối soát, khoảng thời gian là tuỳ chọn và nếu
+        có thì thu hẹp thêm. Response cho biết scope đã dùng. Phân trang bằng next_cursor
+        opaque gắn với đúng bộ lọc đã tạo ra nó.
+      parameters:
+      - description: Cận dưới (bao gồm), RFC 3339; bắt buộc với Quản lý
+        in: query
+        name: completed_from
+        type: string
+      - description: Cận trên (không bao gồm), RFC 3339; tối đa 31 ngày
+        in: query
+        name: completed_to
+        type: string
+      - description: Tiền tố số phục vụ hoặc tên bàn (không phân biệt hoa thường)
+        in: query
+        name: q
+        type: string
+      - description: Phương thức thanh toán còn hiệu lực
+        enum:
+        - CASH
+        - MANUAL_QR
+        in: query
+        name: method
+        type: string
+      - description: ID nhân viên chốt đơn
+        in: query
+        name: completed_by
+        type: string
+      - description: Kích thước trang, mặc định 50, tối đa 100
+        in: query
+        name: limit
+        type: integer
+      - description: next_cursor opaque của trang trước
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.CompletedSaleListResponse'
+              type: object
+        "400":
+          description: Khoảng thời gian thiếu hoặc quá 31 ngày, tham số không hợp
+            lệ, hoặc cursor lệch bộ lọc
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Yêu cầu quyền sales.operate
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Danh sách đơn đã bán (Completed Sales)
       tags:
       - sales
   /sales/completed-sales/{id}:

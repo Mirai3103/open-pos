@@ -6847,6 +6847,109 @@ const docTemplate = `{
                 }
             }
         },
+        "/sales/completed-sales": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Trả về một trang Completed Sale, mới nhất trước, sắp theo (completed_at DESC, id DESC), trong khoảng nửa mở [completed_from, completed_to). Người gọi có quyền audit.inspect (Quản lý) đọc toàn bộ lịch sử và bắt buộc phải có khoảng thời gian tối đa 31 ngày; người không có quyền đó (Thu ngân) chỉ thấy đơn thuộc ca đang mở/đang đối soát, khoảng thời gian là tuỳ chọn và nếu có thì thu hẹp thêm. Response cho biết scope đã dùng. Phân trang bằng next_cursor opaque gắn với đúng bộ lọc đã tạo ra nó.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Danh sách đơn đã bán (Completed Sales)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Cận dưới (bao gồm), RFC 3339; bắt buộc với Quản lý",
+                        "name": "completed_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cận trên (không bao gồm), RFC 3339; tối đa 31 ngày",
+                        "name": "completed_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tiền tố số phục vụ hoặc tên bàn (không phân biệt hoa thường)",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "CASH",
+                            "MANUAL_QR"
+                        ],
+                        "type": "string",
+                        "description": "Phương thức thanh toán còn hiệu lực",
+                        "name": "method",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID nhân viên chốt đơn",
+                        "name": "completed_by",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Kích thước trang, mặc định 50, tối đa 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "next_cursor opaque của trang trước",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.CompletedSaleListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Khoảng thời gian thiếu hoặc quá 31 ngày, tham số không hợp lệ, hoặc cursor lệch bộ lọc",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Yêu cầu quyền sales.operate",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/sales/completed-sales/{id}": {
             "get": {
                 "security": [
@@ -14264,6 +14367,23 @@ const docTemplate = `{
                 }
             }
         },
+        "sales.CompletedSaleListResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sales.CompletedSaleSummaryResponse"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                }
+            }
+        },
         "sales.CompletedSaleResponse": {
             "type": "object",
             "properties": {
@@ -14329,6 +14449,59 @@ const docTemplate = `{
                 },
                 "state": {
                     "type": "string"
+                }
+            }
+        },
+        "sales.CompletedSaleSummaryResponse": {
+            "type": "object",
+            "properties": {
+                "charge_vnd": {
+                    "type": "integer"
+                },
+                "completed_at": {
+                    "type": "string"
+                },
+                "completed_by": {
+                    "$ref": "#/definitions/sales.StaffRef"
+                },
+                "has_corrections": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item_count": {
+                    "type": "integer"
+                },
+                "methods": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "paid_vnd": {
+                    "type": "integer"
+                },
+                "refunded_vnd": {
+                    "type": "integer"
+                },
+                "sales_shift_id": {
+                    "type": "string"
+                },
+                "service_mode": {
+                    "type": "string"
+                },
+                "service_number": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -15052,6 +15225,17 @@ const docTemplate = `{
                 },
                 "quantity": {
                     "type": "integer"
+                }
+            }
+        },
+        "sales.StaffRef": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
                 }
             }
         },

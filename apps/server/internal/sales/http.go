@@ -2,9 +2,14 @@ package sales
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
+	"github.com/Mirai3103/open-pos/apps/server/internal/response"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 )
 
@@ -661,6 +666,42 @@ func (s *Slices) handleCheckoutRecovery(c echo.Context,
 	return httpx.SendCommand(c, httpErrors.Map, actor, handle, body)
 }
 
+// handleListCompletedSales pages through Completed Sales.
+//
+//	@Summary		Danh sách đơn đã bán (Completed Sales)
+//	@Description	Trả về một trang Completed Sale, mới nhất trước, sắp theo (completed_at DESC, id DESC), trong khoảng nửa mở [completed_from, completed_to). Người gọi có quyền audit.inspect (Quản lý) đọc toàn bộ lịch sử và bắt buộc phải có khoảng thời gian tối đa 31 ngày; người không có quyền đó (Thu ngân) chỉ thấy đơn thuộc ca đang mở/đang đối soát, khoảng thời gian là tuỳ chọn và nếu có thì thu hẹp thêm. Response cho biết scope đã dùng. Phân trang bằng next_cursor opaque gắn với đúng bộ lọc đã tạo ra nó.
+//	@Tags			sales
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			completed_from	query		string	false	"Cận dưới (bao gồm), RFC 3339; bắt buộc với Quản lý"
+//	@Param			completed_to	query		string	false	"Cận trên (không bao gồm), RFC 3339; tối đa 31 ngày"
+//	@Param			q				query		string	false	"Tiền tố số phục vụ hoặc tên bàn (không phân biệt hoa thường)"
+//	@Param			method			query		string	false	"Phương thức thanh toán còn hiệu lực"	Enums(CASH, MANUAL_QR)
+//	@Param			completed_by	query		string	false	"ID nhân viên chốt đơn"
+//	@Param			limit			query		int		false	"Kích thước trang, mặc định 50, tối đa 100"
+//	@Param			cursor			query		string	false	"next_cursor opaque của trang trước"
+//	@Success		200				{object}	response.APIResponse{data=CompletedSaleListResponse}
+//	@Failure		400				{object}	response.APIResponse	"Khoảng thời gian thiếu hoặc quá 31 ngày, tham số không hợp lệ, hoặc cursor lệch bộ lọc"
+//	@Failure		401				{object}	response.APIResponse
+//	@Failure		403				{object}	response.APIResponse	"Yêu cầu quyền sales.operate"
+//	@Router			/sales/completed-sales [get]
+func (s *Slices) handleListCompletedSales(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	query, err := parseListCompletedSalesQuery(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+
+	result, err := s.ListCompletedSales.Handle(c.Request().Context(), actor, query)
+	if err != nil {
+		return sendError(c, err)
+	}
+	return httpx.SendResult(c, http.StatusOK, result)
+}
+
 // handleGetCompletedSale returns one Completed Sale by id.
 //
 //	@Summary		Get a Completed Sale
@@ -930,4 +971,72 @@ func (s *Slices) handleVoidPayment(c echo.Context) error {
 	// PaymentID is json:"-": it comes from the path, never the body.
 	body.PaymentID = ids[0]
 	return httpx.SendCommand(c, httpErrors.Map, actor, s.VoidPayment.Handle, body)
+}
+
+// parseListCompletedSalesQuery parses the filter set at the HTTP boundary.
+// Window completeness, instant formats, the method enum, and the UUID are
+// validated here so a malformed request never opens a read transaction; the
+// handler re-checks the window and the method because a direct caller can
+// reach it without this parser.
+func parseListCompletedSalesQuery(c echo.Context) (ListCompletedSalesQuery, error) {
+	var query ListCompletedSalesQuery
+
+	completedFrom, err := parseOptionalSalesInstant(c.QueryParam("completed_from"), "completed_from")
+	if err != nil {
+		return query, err
+	}
+	completedTo, err := parseOptionalSalesInstant(c.QueryParam("completed_to"), "completed_to")
+	if err != nil {
+		return query, err
+	}
+	query.CompletedFrom = completedFrom
+	query.CompletedTo = completedTo
+
+	query.Query = c.QueryParam("q")
+	query.Method = c.QueryParam("method")
+	if query.Method != "" && query.Method != PaymentMethodCash &&
+		query.Method != PaymentMethodManualQR {
+		return query, fmt.Errorf("%w: method must be %s or %s", response.ErrInvalid,
+			PaymentMethodCash, PaymentMethodManualQR)
+	}
+
+	completedBy, err := parseOptionalSalesUUID(c.QueryParam("completed_by"), "completed_by")
+	if err != nil {
+		return query, err
+	}
+	query.CompletedBy = completedBy
+
+	if raw := c.QueryParam("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			return query, fmt.Errorf("%w: limit must be an integer of at least 1", response.ErrInvalid)
+		}
+		query.Limit = limit
+	}
+	query.Cursor = c.QueryParam("cursor")
+	return query, nil
+}
+
+// parseOptionalSalesInstant parses an optional RFC 3339 query instant.
+func parseOptionalSalesInstant(raw, name string) (*time.Time, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s must be an RFC 3339 instant", response.ErrInvalid, name)
+	}
+	return &parsed, nil
+}
+
+// parseOptionalSalesUUID parses an optional UUID query parameter.
+func parseOptionalSalesUUID(raw, name string) (*uuid.UUID, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	parsed, err := uuid.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s must be a UUID", response.ErrInvalid, name)
+	}
+	return &parsed, nil
 }
