@@ -47,9 +47,12 @@ import type {
   PostSalesServiceSessionsIdCancelAwaitingSubmission200,
   PostSalesServiceSessionsIdClose201,
   PostSalesServiceSessionsIdDraft200,
+  PostSalesServiceSessionsIdDraftClear200,
   PostSalesServiceSessionsIdDraftCommit200,
   PostSalesServiceSessionsIdDraftItems200,
+  PostSalesServiceSessionsIdMerge200,
   PostSalesServiceSessionsIdSubmit200,
+  PostSalesServiceSessionsIdWithdrawRound200,
   PostSalesServiceSessionsTakeaway201,
   PostSalesWastesWasteIdComp201,
   PutSalesServiceSessionsIdDraftCheckTarget200,
@@ -57,11 +60,13 @@ import type {
   ResponseAPIResponse,
   SalesAddDraftItemCommand,
   SalesCheckoutRecoveryCommand,
+  SalesClearOrderDraftCommand,
   SalesCloseServiceSessionCommand,
   SalesCommitOrderDraftCommand,
   SalesCompWasteCommand,
   SalesConfirmManualQRRefundCommand,
   SalesMergeChecksCommand,
+  SalesMergeServiceSessionsCommand,
   SalesPayCashCommand,
   SalesPayManualQRCommand,
   SalesRecordRefundCommand,
@@ -1301,6 +1306,75 @@ export const usePutSalesServiceSessionsIdDraftCheckTarget = <TError = ResponseAP
       return useMutation(getPutSalesServiceSessionsIdDraftCheckTargetMutationOptions(options), queryClient);
     }
     /**
+ * Removes every item from the Service Session's editable Order Draft in one action. The draft stays open and no Order, Check or Payment is touched. Clearing an already empty draft is a no-op that returns 200 and writes no audit event.
+ * @summary Clear the Order Draft
+ */
+export const postSalesServiceSessionsIdDraftClear = (
+    id: string,
+    salesClearOrderDraftCommand: SalesClearOrderDraftCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostSalesServiceSessionsIdDraftClear200>(
+      {url: `/sales/service-sessions/${id}/draft/clear`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: salesClearOrderDraftCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostSalesServiceSessionsIdDraftClearMutationKey = () => ['postSalesServiceSessionsIdDraftClear'] as const;
+
+export const getPostSalesServiceSessionsIdDraftClearMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdDraftClear>>, TError,PostSalesServiceSessionsIdDraftClearMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdDraftClear>>, TError,PostSalesServiceSessionsIdDraftClearMutationVariables, TContext> => {
+
+const mutationKey = getPostSalesServiceSessionsIdDraftClearMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postSalesServiceSessionsIdDraftClear>>, PostSalesServiceSessionsIdDraftClearMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  postSalesServiceSessionsIdDraftClear(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostSalesServiceSessionsIdDraftClearMutationResult = NonNullable<Awaited<ReturnType<typeof postSalesServiceSessionsIdDraftClear>>>
+    export type PostSalesServiceSessionsIdDraftClearMutationBody = SalesClearOrderDraftCommand
+    export type PostSalesServiceSessionsIdDraftClearMutationError = ResponseAPIResponse
+    export type PostSalesServiceSessionsIdDraftClearMutationVariables = {id: string;data: SalesClearOrderDraftCommand}
+
+    /**
+ * @summary Clear the Order Draft
+ */
+export const usePostSalesServiceSessionsIdDraftClear = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdDraftClear>>, TError,PostSalesServiceSessionsIdDraftClearMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postSalesServiceSessionsIdDraftClear>>,
+        TError,
+        PostSalesServiceSessionsIdDraftClearMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostSalesServiceSessionsIdDraftClearMutationOptions(options), queryClient);
+    }
+    /**
  * Revalidates the draft, freezes prices into immutable Committed Items, and charges a Check. The response's checks[].payments and checks[].total_applied_vnd are filled by Phase 5C; allocations[].submitted is filled by Phase 5D.
  * @summary Commit the Order Draft
  */
@@ -1791,6 +1865,75 @@ export const usePatchSalesServiceSessionsIdDraftItemsItemIdSize = <TError = Resp
       return useMutation(getPatchSalesServiceSessionsIdDraftItemsItemIdSizeMutationOptions(options), queryClient);
     }
     /**
+ * Absorbs the Session in the path (Bàn 4) into into_service_session_id (Bàn 3). Drafts, Orders and Checks move to the survivor, the absorbed open Checks fold into the survivor's open Check, and the Tables move across. The absorbed Session ends MERGED and names its survivor. Both must be ACTIVE dine-in Sessions of the open Shift; the absorbed Session's draft must be empty and its rounds submitted; neither may be in checkout recovery or have an open Check with a Payment. Returns the surviving Session.
+ * @summary Merge two dine-in Service Sessions into one bill
+ */
+export const postSalesServiceSessionsIdMerge = (
+    id: string,
+    salesMergeServiceSessionsCommand: SalesMergeServiceSessionsCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostSalesServiceSessionsIdMerge200>(
+      {url: `/sales/service-sessions/${id}/merge`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: salesMergeServiceSessionsCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostSalesServiceSessionsIdMergeMutationKey = () => ['postSalesServiceSessionsIdMerge'] as const;
+
+export const getPostSalesServiceSessionsIdMergeMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdMerge>>, TError,PostSalesServiceSessionsIdMergeMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdMerge>>, TError,PostSalesServiceSessionsIdMergeMutationVariables, TContext> => {
+
+const mutationKey = getPostSalesServiceSessionsIdMergeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postSalesServiceSessionsIdMerge>>, PostSalesServiceSessionsIdMergeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  postSalesServiceSessionsIdMerge(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostSalesServiceSessionsIdMergeMutationResult = NonNullable<Awaited<ReturnType<typeof postSalesServiceSessionsIdMerge>>>
+    export type PostSalesServiceSessionsIdMergeMutationBody = SalesMergeServiceSessionsCommand
+    export type PostSalesServiceSessionsIdMergeMutationError = ResponseAPIResponse
+    export type PostSalesServiceSessionsIdMergeMutationVariables = {id: string;data: SalesMergeServiceSessionsCommand}
+
+    /**
+ * @summary Merge two dine-in Service Sessions into one bill
+ */
+export const usePostSalesServiceSessionsIdMerge = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdMerge>>, TError,PostSalesServiceSessionsIdMergeMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postSalesServiceSessionsIdMerge>>,
+        TError,
+        PostSalesServiceSessionsIdMergeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostSalesServiceSessionsIdMergeMutationOptions(options), queryClient);
+    }
+    /**
  * Turns the Service Session's committed Order Draft into an Order, its Order Items, and one Preparation Unit per unit of ordered quantity, repricing nothing. A takeaway Session requires every Check settled first; a dine-in Session does not, because both Commit -> Submit -> Payment and Commit -> Payment -> Submit are valid service.
  * @summary Submit the committed round to the bar
  */
@@ -1927,6 +2070,75 @@ export const usePutSalesServiceSessionsIdTables = <TError = ResponseAPIResponse,
         TContext
       > => {
       return useMutation(getPutSalesServiceSessionsIdTablesMutationOptions(options), queryClient);
+    }
+    /**
+ * Withdraws the charges of a committed round that was never sent to the kitchen, from an ACTIVE Session that already has an Order. Paid money becomes a pending Refund. Requires a reason (CUSTOMER_LEFT, CUSTOMER_REQUEST, SYSTEM_FAILURE, OTHER); OTHER requires a note. A Session with no Order uses cancel-awaiting-submission or abandon instead.
+ * @summary Withdraw a committed round the kitchen never received
+ */
+export const postSalesServiceSessionsIdWithdrawRound = (
+    id: string,
+    salesCheckoutRecoveryCommand: SalesCheckoutRecoveryCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostSalesServiceSessionsIdWithdrawRound200>(
+      {url: `/sales/service-sessions/${id}/withdraw-round`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: salesCheckoutRecoveryCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostSalesServiceSessionsIdWithdrawRoundMutationKey = () => ['postSalesServiceSessionsIdWithdrawRound'] as const;
+
+export const getPostSalesServiceSessionsIdWithdrawRoundMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdWithdrawRound>>, TError,PostSalesServiceSessionsIdWithdrawRoundMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdWithdrawRound>>, TError,PostSalesServiceSessionsIdWithdrawRoundMutationVariables, TContext> => {
+
+const mutationKey = getPostSalesServiceSessionsIdWithdrawRoundMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postSalesServiceSessionsIdWithdrawRound>>, PostSalesServiceSessionsIdWithdrawRoundMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  postSalesServiceSessionsIdWithdrawRound(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostSalesServiceSessionsIdWithdrawRoundMutationResult = NonNullable<Awaited<ReturnType<typeof postSalesServiceSessionsIdWithdrawRound>>>
+    export type PostSalesServiceSessionsIdWithdrawRoundMutationBody = SalesCheckoutRecoveryCommand
+    export type PostSalesServiceSessionsIdWithdrawRoundMutationError = ResponseAPIResponse
+    export type PostSalesServiceSessionsIdWithdrawRoundMutationVariables = {id: string;data: SalesCheckoutRecoveryCommand}
+
+    /**
+ * @summary Withdraw a committed round the kitchen never received
+ */
+export const usePostSalesServiceSessionsIdWithdrawRound = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSalesServiceSessionsIdWithdrawRound>>, TError,PostSalesServiceSessionsIdWithdrawRoundMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postSalesServiceSessionsIdWithdrawRound>>,
+        TError,
+        PostSalesServiceSessionsIdWithdrawRoundMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostSalesServiceSessionsIdWithdrawRoundMutationOptions(options), queryClient);
     }
     /**
  * Opens a Dine-in Service Session assigned to one or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.

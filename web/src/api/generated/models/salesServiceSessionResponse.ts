@@ -27,6 +27,11 @@ export interface SalesServiceSessionResponse {
   customer_identity_id?: string;
   draft?: SalesOrderDraftResponse;
   id?: string;
+  /**
+     * BA-5: the surviving Session, present only on a MERGED Session, so a device
+     * still showing it can follow the party.
+     */
+  merged_into_service_session_id?: string;
   /** Filled from 5D. */
   orders?: SalesOrderResponse[];
   /** Filled from 5D. */
