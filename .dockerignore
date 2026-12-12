@@ -15,8 +15,12 @@ build/
 *.exe
 *.out
 *.db*
-web/node_modules/
-web/dist/
-data/media/catalog/
+**/node_modules/
+apps/web/dist/
+apps/server/data/
+**/.env
+# Local SPA build copied by `task build`: the image gets its own from the web stage
+apps/server/internal/webui/dist/*
+!apps/server/internal/webui/dist/.gitkeep
 resources/seeds/
 docs/
