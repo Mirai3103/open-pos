@@ -12,6 +12,7 @@ import (
 	"time"
 
 	_ "github.com/Mirai3103/open-pos/apps/server/api/openapi"
+	"github.com/Mirai3103/open-pos/apps/server/internal/audit"
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
@@ -185,6 +186,9 @@ func run(ctx context.Context) error {
 
 	shiftSlices := shift.NewSlices(db, queries)
 	shiftSlices.RegisterRoutes(v1, authSlices.Middleware)
+
+	auditSlices := audit.NewSlices(db, queries)
+	auditSlices.RegisterRoutes(v1, authSlices.Middleware)
 
 	salesSlices := sales.NewSlices(db, queries)
 	salesSlices.RegisterRoutes(v1, authSlices.Middleware)

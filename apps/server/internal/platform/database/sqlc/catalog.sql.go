@@ -1496,58 +1496,6 @@ func (q *Queries) ListAllModifierOptionsPaginated(ctx context.Context, arg ListA
 	return items, nil
 }
 
-const listAuditEvents = `-- name: ListAuditEvents :many
-SELECT id, event_type, actor_id, session_id, details, occurred_at
-FROM audit_events
-WHERE event_type LIKE btrim($2) || '%'
-ORDER BY occurred_at DESC, id DESC
-LIMIT $1
-`
-
-type ListAuditEventsParams struct {
-	Limit     int32  `json:"limit"`
-	EventType string `json:"event_type"`
-}
-
-type ListAuditEventsRow struct {
-	ID         uuid.UUID       `json:"id"`
-	EventType  string          `json:"event_type"`
-	ActorID    uuid.NullUUID   `json:"actor_id"`
-	SessionID  uuid.NullUUID   `json:"session_id"`
-	Details    json.RawMessage `json:"details"`
-	OccurredAt time.Time       `json:"occurred_at"`
-}
-
-func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAuditEvents, arg.Limit, arg.EventType)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListAuditEventsRow{}
-	for rows.Next() {
-		var i ListAuditEventsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.EventType,
-			&i.ActorID,
-			&i.SessionID,
-			&i.Details,
-			&i.OccurredAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listCategoryGroupIDs = `-- name: ListCategoryGroupIDs :many
 SELECT modifier_group_id FROM category_modifier_groups
 WHERE menu_category_id = $1 ORDER BY modifier_group_id

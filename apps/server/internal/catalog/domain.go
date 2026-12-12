@@ -15,7 +15,6 @@ const (
 	CapChangePrice         = "catalog.change_price"
 	CapViewPrices          = "catalog.view_prices"
 	CapManageAvailability  = "catalog.manage_availability"
-	CapAuditInspect        = "audit.inspect"
 )
 
 // Operations for catalog mutations.
@@ -95,7 +94,6 @@ const (
 	EventCategoryModifierGroupsReplaced     = "catalog.category.modifier_groups_replaced"
 	EventModifierGroupAssignmentsReplaced   = "catalog.modifier_group.assignments_replaced" //nolint:gosec // G101: audit event type name, not a credential
 	EventAuthorizationDenied                = "catalog.authorization_denied"
-	EventPrefixCatalog                      = "catalog."
 )
 
 // Retirement holds optional retirement metadata.

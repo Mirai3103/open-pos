@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -156,128 +155,6 @@ func parseAPIResponse[T any](t *testing.T, rec *httptest.ResponseRecorder) (resp
 		require.NoError(t, err)
 	}
 	return apiRes, data
-}
-
-func TestAuditEvents(t *testing.T) {
-	tc := setupHTTPTest(t)
-
-	// Seed audit events: one catalog event, one auth event
-	ctx := context.Background()
-	_, err := tc.q.InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		EventType:  "auth.signed_in",
-		ActorID:    uuid.NullUUID{UUID: tc.managerID.StaffID, Valid: true},
-		SessionID:  uuid.NullUUID{UUID: tc.managerID.SessionID, Valid: true},
-		Details:    []byte(`{"login_code":"test"}`),
-		OccurredAt: time.Now().Add(-5 * time.Minute),
-	})
-	require.NoError(t, err)
-
-	_, err = tc.q.InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		EventType:  "catalog.category.created",
-		ActorID:    uuid.NullUUID{UUID: tc.managerID.StaffID, Valid: true},
-		SessionID:  uuid.NullUUID{UUID: tc.managerID.SessionID, Valid: true},
-		Details:    []byte(`{"category_id":"` + uuid.New().String() + `","name":"Coffee"}`),
-		OccurredAt: time.Now().Add(-2 * time.Minute),
-	})
-	require.NoError(t, err)
-
-	_, err = tc.q.InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		EventType:  "catalog.item.created",
-		ActorID:    uuid.NullUUID{UUID: tc.managerID.StaffID, Valid: true},
-		SessionID:  uuid.NullUUID{UUID: tc.managerID.SessionID, Valid: true},
-		Details:    []byte(`{"item_id":"` + uuid.New().String() + `","name":"Espresso"}`),
-		OccurredAt: time.Now().Add(-1 * time.Minute),
-	})
-	require.NoError(t, err)
-
-	t.Run("Unauthenticated request rejected with 401", func(t *testing.T) {
-		rec := doJSONRequest(t, tc.e, http.MethodGet, "/api/v1/catalog/audit-events", "", nil)
-		assert.Equal(t, http.StatusUnauthorized, rec.Code)
-		var res response.APIResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-		assert.False(t, res.Success)
-		assert.NotNil(t, res.Error)
-		assert.Equal(t, "UNAUTHORIZED", res.Error.Code)
-	})
-
-	t.Run("Cashier lacking audit.inspect rejected with 403", func(t *testing.T) {
-		rec := doJSONRequest(t, tc.e, http.MethodGet, "/api/v1/catalog/audit-events", tc.cashierToken, nil)
-		assert.Equal(t, http.StatusForbidden, rec.Code)
-		var res response.APIResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-		assert.False(t, res.Success)
-		assert.NotNil(t, res.Error)
-		assert.Equal(t, "FORBIDDEN", res.Error.Code)
-	})
-
-	t.Run("Manager with audit.inspect succeeds newest-first", func(t *testing.T) {
-		rec := doJSONRequest(t, tc.e, http.MethodGet, "/api/v1/catalog/audit-events?limit=10", tc.managerToken, nil)
-		assert.Equal(t, http.StatusOK, rec.Code)
-
-		var res response.APIResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-		assert.True(t, res.Success)
-
-		dataBytes, err := json.Marshal(res.Data)
-		require.NoError(t, err)
-		var events []catalog.AuditEventResponse
-		require.NoError(t, json.Unmarshal(dataBytes, &events))
-
-		require.Len(t, events, 2)
-		assert.Equal(t, "catalog.item.created", events[0].EventType)
-		assert.Equal(t, "catalog.category.created", events[1].EventType)
-
-		// Manager PIN must not be in any event details or output
-		assert.NotContains(t, rec.Body.String(), "123456")
-		assert.NotContains(t, rec.Body.String(), "manager_pin")
-	})
-
-	t.Run("Direct domain handler capability check", func(t *testing.T) {
-		actorCashier := catalog.Actor{StaffID: tc.cashierID.StaffID, SessionID: tc.cashierID.SessionID}
-		_, err := tc.slices.AuditEvents.Handle(ctx, actorCashier, 10)
-		assert.Error(t, err)
-		assert.True(t, errors.Is(err, catalog.ErrForbidden))
-
-		actorMgr := catalog.Actor{StaffID: tc.managerID.StaffID, SessionID: tc.managerID.SessionID}
-		evs, err := tc.slices.AuditEvents.Handle(ctx, actorMgr, 10)
-		assert.NoError(t, err)
-		assert.Len(t, evs, 2)
-	})
-
-	t.Run("Audit limit clamped to maximum 100 and defaults to 50 on non-positive", func(t *testing.T) {
-		actorMgr := catalog.Actor{StaffID: tc.managerID.StaffID, SessionID: tc.managerID.SessionID}
-		for i := 0; i < 105; i++ {
-			_, err := tc.q.InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-				EventType:  catalog.EventItemCreated,
-				ActorID:    uuid.NullUUID{UUID: tc.managerID.StaffID, Valid: true},
-				SessionID:  uuid.NullUUID{UUID: tc.managerID.SessionID, Valid: true},
-				Details:    []byte(fmt.Sprintf(`{"index":%d}`, i)),
-				OccurredAt: time.Now(),
-			})
-			require.NoError(t, err)
-		}
-
-		// limit=200 should be clamped to 100
-		evs, err := tc.slices.AuditEvents.Handle(ctx, actorMgr, 200)
-		require.NoError(t, err)
-		assert.Len(t, evs, 100)
-
-		// HTTP endpoint with limit=150 should be clamped to 100
-		rec := doJSONRequest(t, tc.e, http.MethodGet, "/api/v1/catalog/audit-events?limit=150", tc.managerToken, nil)
-		assert.Equal(t, http.StatusOK, rec.Code)
-		var res response.APIResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
-		dataBytes, err := json.Marshal(res.Data)
-		require.NoError(t, err)
-		var httpEvs []catalog.AuditEventResponse
-		require.NoError(t, json.Unmarshal(dataBytes, &httpEvs))
-		assert.Len(t, httpEvs, 100)
-
-		// limit <= 0 defaults to 50
-		evsDefault, err := tc.slices.AuditEvents.Handle(ctx, actorMgr, 0)
-		require.NoError(t, err)
-		assert.Len(t, evsDefault, 50)
-	})
 }
 
 func TestCatalogRoutes(t *testing.T) {

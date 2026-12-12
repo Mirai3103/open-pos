@@ -1,10 +1,12 @@
-// Package audit owns the manager-only, read-only Audit Event history: the
-// event-to-area registry and, later, the list query behind GET /audit-events.
+// Package audit owns the manager-only Audit Event history: the event-to-area
+// registry and the list reads behind GET /audit-events and
+// GET /audit-events/actors.
 //
-// The slice is read-only. It writes no Audit Event and changes no business
-// state, because auditing a read of the audit log would feed itself. Its
-// requests are authenticated and authorized like any other read, but it never
-// records the refusal either.
+// The slice changes no business state and writes no business Audit Event,
+// because auditing a successful read of the audit log would feed itself. A
+// refused read is different: like every other slice's ExecuteRead, it records
+// its denial ("audit.authorization_denied") under the shared read policy, so a
+// Manager can see who tried to inspect the log and was turned away.
 //
 // It imports no other business slice; it may use platform/*, internal/auth,
 // internal/response and the generated sqlc package only. The area map is

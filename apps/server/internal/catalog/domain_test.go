@@ -378,9 +378,7 @@ func TestIsSellable(t *testing.T) {
 func TestCatalogConstants(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, "audit.inspect", catalog.CapAuditInspect)
 	assert.Equal(t, "catalog.authorization_denied", catalog.EventAuthorizationDenied)
-	assert.Equal(t, "catalog.", catalog.EventPrefixCatalog)
 	assert.Equal(t, "catalog.availability.set_batch", catalog.OpAvailabilitySetBatch)
 	assert.Equal(t, "catalog.availability.batch_changed", catalog.EventAvailabilityBatchChanged)
 }

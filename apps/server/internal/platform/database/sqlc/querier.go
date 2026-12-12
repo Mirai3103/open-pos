@@ -504,7 +504,25 @@ type Querier interface {
 	// The array argument is named through sqlc.arg so the generated params struct
 	// carries CommittedItemIds rather than a positional Column2.
 	ListAllocationsForItems(ctx context.Context, arg ListAllocationsForItemsParams) ([]ListAllocationsForItemsRow, error)
-	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error)
+	// The actor facet for the filter (spec 09a §6.2): every Staff Identity that
+	// appears as an Audit Event actor, all time, ordered by display name so the
+	// UI offers a stable list.
+	ListAuditActors(ctx context.Context) ([]ListAuditActorsRow, error)
+	// Audit Event history (spec 09a §6). The read is Manager-only and belongs to
+	// internal/audit; it joins the actor's Staff Identity for a display name and
+	// the linked Service Session for its number. Stored event types are never
+	// renamed, so this file only reads rows.
+	// One keyset page of Audit Events ordered (occurred_at DESC, id DESC). The
+	// window is half-open [occurred_from, occurred_to); either bound may be NULL
+	// for a Service Session-scoped read. actor_id is an optional exact filter.
+	// event_types and service_session_ids are cast arrays: an empty (or NULL)
+	// array means "no restriction", which lets the caller pass EventTypesIn's
+	// output and ListMergedSessionIDs' output directly.
+	//
+	// The cursor row-value comparison (occurred_at, id) < (cursor_occurred_at,
+	// cursor_id) matches the descending ORDER BY exactly, so rows sharing one
+	// occurred_at instant are never duplicated or skipped across a page boundary.
+	ListAuditEventsPage(ctx context.Context, arg ListAuditEventsPageParams) ([]ListAuditEventsPageRow, error)
 	ListCategoryGroupIDs(ctx context.Context, menuCategoryID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryIDsWithGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
@@ -597,6 +615,12 @@ type Querier interface {
 	ListMenuItemsByCategory(ctx context.Context, categoryID uuid.UUID) ([]MenuItem, error)
 	// -- Paginated Reads --
 	ListMenuItemsByCategoryPaginated(ctx context.Context, arg ListMenuItemsByCategoryPaginatedParams) ([]MenuItem, error)
+	// Every Service Session whose events belong to the requested session: the
+	// session itself plus every session absorbed into it, recursively, through the
+	// append-only session_merges ledger (spec 09a §6.1). A merge chain is
+	// followed downward (surviving -> absorbed), so filtering a survivor lists
+	// the whole merged family.
+	ListMergedSessionIDs(ctx context.Context, sessionID uuid.UUID) ([]uuid.UUID, error)
 	ListModifierGroupDefaultOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ListModifierGroupDefaultOptionsByGroupRow, error)
 	ListModifierGroups(ctx context.Context) ([]ModifierGroup, error)
 	ListModifierOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ModifierOption, error)

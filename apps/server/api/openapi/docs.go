@@ -15,6 +15,177 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/audit-events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Trả về một trang sự kiện audit, mới nhất trước, sắp theo (occurred_at DESC, id DESC). Khoảng thời gian nửa mở [occurred_from, occurred_to) tối đa 31 ngày và bắt buộc, trừ khi có service_session_id; khi đó trả cả các phiên đã gộp vào phiên đó, không giới hạn thời gian. Phân trang bằng next_cursor opaque gắn với đúng bộ lọc đã tạo ra nó. Yêu cầu quyền audit.inspect.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "Danh sách nhật ký kiểm toán (Audit Events)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Cận dưới (bao gồm), RFC 3339; bắt buộc khi không có service_session_id",
+                        "name": "occurred_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cận trên (không bao gồm), RFC 3339; tối đa 31 ngày",
+                        "name": "occurred_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID nhân viên thực hiện sự kiện",
+                        "name": "actor_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "sales",
+                                "shift",
+                                "preparation",
+                                "catalog",
+                                "staff",
+                                "inventory",
+                                "tables",
+                                "store"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Khu vực nghiệp vụ; lặp lại tham số để chọn nhiều",
+                        "name": "area",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Loại sự kiện chính xác",
+                        "name": "event_type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID phiên phục vụ; trả cả các phiên đã gộp vào nó, không cần khoảng thời gian",
+                        "name": "service_session_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Kích thước trang, mặc định 50, tối đa 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "next_cursor opaque của trang trước",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/audit.AuditEventPageResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Khoảng thời gian thiếu hoặc quá 31 ngày, area/service_session_id/limit không hợp lệ, hoặc cursor lệch bộ lọc",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Yêu cầu quyền audit.inspect",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/audit-events/actors": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Trả về danh sách nhân viên từng là tác nhân của ít nhất một sự kiện audit, sắp theo tên hiển thị, để bộ lọc nhật ký gợi ý tên. Yêu cầu quyền audit.inspect.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "Nhân viên có trong nhật ký kiểm toán",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/audit.ActorRef"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Yêu cầu quyền audit.inspect",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/activity": {
             "post": {
                 "security": [
@@ -519,90 +690,6 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/response.APIResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/response.APIResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/catalog/audit-events": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Trả về danh sách sự kiện audit của catalog theo thứ tự mới nhất trước. Yêu cầu quyền audit.inspect.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Catalog"
-                ],
-                "summary": "Danh sách nhật ký kiểm toán catalog",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "Số lượng bản ghi tối đa (mặc định 50, tối đa 100)",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/response.APIResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/definitions/catalog.AuditEventResponse"
-                                            }
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/response.APIResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/response.APIResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/response.APIResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/response.APIResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/response.APIResponse"
                         }
@@ -10802,6 +10889,88 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "audit.ActorRef": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "audit.Area": {
+            "type": "string",
+            "enum": [
+                "sales",
+                "shift",
+                "preparation",
+                "catalog",
+                "staff",
+                "inventory",
+                "tables",
+                "store",
+                "other"
+            ],
+            "x-enum-varnames": [
+                "AreaSales",
+                "AreaShift",
+                "AreaPreparation",
+                "AreaCatalog",
+                "AreaStaff",
+                "AreaInventory",
+                "AreaTables",
+                "AreaStore",
+                "AreaOther"
+            ]
+        },
+        "audit.AuditEventPageResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/audit.AuditEventResponse"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "audit.AuditEventResponse": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "$ref": "#/definitions/audit.ActorRef"
+                },
+                "area": {
+                    "$ref": "#/definitions/audit.Area"
+                },
+                "details": {
+                    "type": "object"
+                },
+                "event_type": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "service_number": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                },
+                "staff_session_id": {
+                    "type": "string"
+                }
+            }
+        },
         "auth.BootstrapManagerRequest": {
             "type": "object",
             "required": [
@@ -10989,29 +11158,6 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "request_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "catalog.AuditEventResponse": {
-            "type": "object",
-            "properties": {
-                "actor_id": {
-                    "type": "string"
-                },
-                "details": {
-                    "type": "object"
-                },
-                "event_type": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "occurred_at": {
-                    "type": "string"
-                },
-                "session_id": {
                     "type": "string"
                 }
             }

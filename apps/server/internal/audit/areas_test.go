@@ -42,7 +42,7 @@ func TestAreaOfMapsEveryDeclaredEventType(t *testing.T) {
 			t.Errorf("AreaOf(%q) = %q, want a business area", typ, got)
 		}
 		if strings.HasSuffix(typ, ".") {
-			continue // A prefix constant such as catalog.EventPrefixCatalog, not a type.
+			continue // A prefix constant rather than a type.
 		}
 		if !known[typ] {
 			t.Errorf("event type %q is mapped but missing from the registry used by EventTypesIn and the web JSON", typ)

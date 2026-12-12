@@ -1,9 +1,6 @@
 package catalog
 
 import (
-	"context"
-	"strconv"
-
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
 	"github.com/labstack/echo/v4"
 )
@@ -82,38 +79,4 @@ func (s *Slices) handleGetAvailabilityMenu(c echo.Context) error {
 //	@Router			/catalog/modifier-groups [get]
 func (s *Slices) handleGetModifierGroups(c echo.Context) error {
 	return httpx.SendRead(c, MapHTTPError, s.ModifierGroups.Handle)
-}
-
-// handleGetAuditEvents godoc
-//
-//	@Summary		Danh sách nhật ký kiểm toán catalog
-//	@Description	Trả về danh sách sự kiện audit của catalog theo thứ tự mới nhất trước. Yêu cầu quyền audit.inspect.
-//	@Tags			Catalog
-//	@Produce		json
-//	@Security		BearerAuth
-//	@Param			limit	query		int	false	"Số lượng bản ghi tối đa (mặc định 50, tối đa 100)"
-//	@Success		200		{object}	response.APIResponse{data=[]AuditEventResponse}
-//	@Failure		400		{object}	response.APIResponse
-//	@Failure		401		{object}	response.APIResponse
-//	@Failure		403		{object}	response.APIResponse
-//	@Failure		404		{object}	response.APIResponse
-//	@Failure		409		{object}	response.APIResponse
-//	@Failure		500		{object}	response.APIResponse
-//	@Router			/catalog/audit-events [get]
-func (s *Slices) handleGetAuditEvents(c echo.Context) error {
-	limit := auditLimit(c.QueryParam("limit"))
-	return httpx.SendRead(c, MapHTTPError, func(ctx context.Context, actor Actor) ([]AuditEventResponse, error) {
-		return s.AuditEvents.Handle(ctx, actor, limit)
-	})
-}
-
-// auditLimit parses the optional limit query parameter. A missing, malformed,
-// or non-positive value falls back to 50; the handler caps the upper bound.
-func auditLimit(raw string) int32 {
-	if raw != "" {
-		if parsed, err := strconv.ParseInt(raw, 10, 32); err == nil && parsed > 0 {
-			return int32(parsed)
-		}
-	}
-	return 50
 }

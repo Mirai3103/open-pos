@@ -1,5 +1,64 @@
 basePath: /api/v1
 definitions:
+  audit.ActorRef:
+    properties:
+      display_name:
+        type: string
+      id:
+        type: string
+    type: object
+  audit.Area:
+    enum:
+    - sales
+    - shift
+    - preparation
+    - catalog
+    - staff
+    - inventory
+    - tables
+    - store
+    - other
+    type: string
+    x-enum-varnames:
+    - AreaSales
+    - AreaShift
+    - AreaPreparation
+    - AreaCatalog
+    - AreaStaff
+    - AreaInventory
+    - AreaTables
+    - AreaStore
+    - AreaOther
+  audit.AuditEventPageResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/audit.AuditEventResponse'
+        type: array
+      next_cursor:
+        type: string
+    type: object
+  audit.AuditEventResponse:
+    properties:
+      actor:
+        $ref: '#/definitions/audit.ActorRef'
+      area:
+        $ref: '#/definitions/audit.Area'
+      details:
+        type: object
+      event_type:
+        type: string
+      id:
+        type: string
+      occurred_at:
+        type: string
+      service_number:
+        type: string
+      service_session_id:
+        type: string
+      staff_session_id:
+        type: string
+    type: object
   auth.BootstrapManagerRequest:
     properties:
       display_name:
@@ -128,21 +187,6 @@ definitions:
       price_vnd:
         type: integer
       request_id:
-        type: string
-    type: object
-  catalog.AuditEventResponse:
-    properties:
-      actor_id:
-        type: string
-      details:
-        type: object
-      event_type:
-        type: string
-      id:
-        type: string
-      occurred_at:
-        type: string
-      session_id:
         type: string
     type: object
   catalog.AvailabilityBatchResponse:
@@ -3391,6 +3435,121 @@ info:
   title: Open POS API
   version: "1.0"
 paths:
+  /audit-events:
+    get:
+      description: Trả về một trang sự kiện audit, mới nhất trước, sắp theo (occurred_at
+        DESC, id DESC). Khoảng thời gian nửa mở [occurred_from, occurred_to) tối đa
+        31 ngày và bắt buộc, trừ khi có service_session_id; khi đó trả cả các phiên
+        đã gộp vào phiên đó, không giới hạn thời gian. Phân trang bằng next_cursor
+        opaque gắn với đúng bộ lọc đã tạo ra nó. Yêu cầu quyền audit.inspect.
+      parameters:
+      - description: Cận dưới (bao gồm), RFC 3339; bắt buộc khi không có service_session_id
+        in: query
+        name: occurred_from
+        type: string
+      - description: Cận trên (không bao gồm), RFC 3339; tối đa 31 ngày
+        in: query
+        name: occurred_to
+        type: string
+      - description: ID nhân viên thực hiện sự kiện
+        in: query
+        name: actor_id
+        type: string
+      - collectionFormat: multi
+        description: Khu vực nghiệp vụ; lặp lại tham số để chọn nhiều
+        in: query
+        items:
+          enum:
+          - sales
+          - shift
+          - preparation
+          - catalog
+          - staff
+          - inventory
+          - tables
+          - store
+          type: string
+        name: area
+        type: array
+      - description: Loại sự kiện chính xác
+        in: query
+        name: event_type
+        type: string
+      - description: ID phiên phục vụ; trả cả các phiên đã gộp vào nó, không cần khoảng
+          thời gian
+        in: query
+        name: service_session_id
+        type: string
+      - description: Kích thước trang, mặc định 50, tối đa 100
+        in: query
+        name: limit
+        type: integer
+      - description: next_cursor opaque của trang trước
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/audit.AuditEventPageResponse'
+              type: object
+        "400":
+          description: Khoảng thời gian thiếu hoặc quá 31 ngày, area/service_session_id/limit
+            không hợp lệ, hoặc cursor lệch bộ lọc
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Yêu cầu quyền audit.inspect
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Danh sách nhật ký kiểm toán (Audit Events)
+      tags:
+      - Audit
+  /audit-events/actors:
+    get:
+      description: Trả về danh sách nhân viên từng là tác nhân của ít nhất một sự
+        kiện audit, sắp theo tên hiển thị, để bộ lọc nhật ký gợi ý tên. Yêu cầu quyền
+        audit.inspect.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/audit.ActorRef'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Yêu cầu quyền audit.inspect
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Nhân viên có trong nhật ký kiểm toán
+      tags:
+      - Audit
   /auth/activity:
     post:
       description: Cập nhật thời điểm hoạt động gần nhất để gia hạn tự động khóa do
@@ -3705,58 +3864,6 @@ paths:
       summary: Chọn khu vực làm việc (Workspace)
       tags:
       - Auth
-  /catalog/audit-events:
-    get:
-      description: Trả về danh sách sự kiện audit của catalog theo thứ tự mới nhất
-        trước. Yêu cầu quyền audit.inspect.
-      parameters:
-      - description: Số lượng bản ghi tối đa (mặc định 50, tối đa 100)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.APIResponse'
-            - properties:
-                data:
-                  items:
-                    $ref: '#/definitions/catalog.AuditEventResponse'
-                  type: array
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/response.APIResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/response.APIResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/response.APIResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/response.APIResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/response.APIResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.APIResponse'
-      security:
-      - BearerAuth: []
-      summary: Danh sách nhật ký kiểm toán catalog
-      tags:
-      - Catalog
   /catalog/availability/batch:
     post:
       consumes:
