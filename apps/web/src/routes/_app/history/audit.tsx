@@ -1,15 +1,33 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { requireCapability } from "@/lib/guards";
+import type { ReactElement } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { AuditTab } from "@/features/history/components/audit-tab";
+import { requireAnyCapability } from "@/lib/guards";
 
-/**
- * Placeholder so the "Nhật ký" tab has somewhere valid to land. Task 8
- * replaces the body with the audit history read.
- */
+function AuditHistory(): ReactElement {
+  const { session, number } = Route.useSearch();
+  const navigate = useNavigate();
+
+  return (
+    <AuditTab
+      sessionId={session}
+      sessionNumber={number}
+      onClearSession={() =>
+        void navigate({
+          to: "/history/audit",
+          search: { sale: undefined, session: undefined, number: undefined },
+        })
+      }
+    />
+  );
+}
+
 export const Route = createFileRoute("/_app/history/audit")({
-  beforeLoad: () => requireCapability("audit.inspect"),
-  component: () => (
-    <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-      Nhật ký hoạt động đang được hoàn thiện.
-    </div>
-  ),
+  beforeLoad: () => requireAnyCapability(["audit.inspect"]),
+  // The sale detail sheet links here with the Session it belongs to; `number`
+  // only labels the removable chip.
+  validateSearch: (search: Record<string, unknown>): { session?: string; number?: string } => ({
+    session: typeof search.session === "string" ? search.session : undefined,
+    number: typeof search.number === "string" ? search.number : undefined,
+  }),
+  component: AuditHistory,
 });
