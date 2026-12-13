@@ -31,6 +31,7 @@ import { unwrap, type ApiError } from "@/lib/unwrap";
 import type { FloorTable } from "../lib/floor";
 import {
   buildGuestTableUrl,
+  copyTextWithFallback,
   currentBrowserOrigin,
   GUEST_QR_CAPTION,
   isLocalhostUrl,
@@ -88,6 +89,8 @@ function TableQrDialogBody({
   const [rotateError, setRotateError] = React.useState<string | null>(null);
   const [statusNotice, setStatusNotice] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
+  const [copyError, setCopyError] = React.useState<string | null>(null);
+  const copiedTimerRef = React.useRef<number | null>(null);
 
   const validation = normalizeBaseUrl(baseUrlInput);
   const token = qrQuery.data?.token ?? "";
@@ -109,8 +112,18 @@ function TableQrDialogBody({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [confirmRotateOpen, onClose, rotateMutation.isPending]);
 
+  React.useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleBaseUrlChange = (nextValue: string) => {
     setBaseUrlInput(nextValue);
+    setCopyError(null);
     const check = normalizeBaseUrl(nextValue);
     if (check.ok) {
       saveGuestBaseUrl(check.url);
@@ -119,12 +132,24 @@ function TableQrDialogBody({
 
   const handleCopyUrl = async () => {
     if (!resolvedUrl) return;
-    try {
-      await navigator.clipboard.writeText(resolvedUrl);
+    setCopyError(null);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+
+    const ok = await copyTextWithFallback(resolvedUrl);
+    if (ok) {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard API may be unavailable on non-HTTPS LAN origins.
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copiedTimerRef.current = null;
+      }, 2000);
+    } else {
+      setCopied(false);
+      setCopyError(
+        "Không thể sao chép tự động trên trình duyệt này. Vui lòng chọn và sao chép đường dẫn thủ công.",
+      );
     }
   };
 
@@ -332,6 +357,15 @@ function TableQrDialogBody({
                         )}
                       </button>
                     </div>
+                  )}
+
+                  {copyError && (
+                    <p
+                      role="alert"
+                      className="mt-2 rounded-xl border border-destructive/30 bg-destructive-soft px-2.5 py-1.5 text-3xs font-semibold text-destructive"
+                    >
+                      {copyError}
+                    </p>
                   )}
 
                   {rotatedLabel && (

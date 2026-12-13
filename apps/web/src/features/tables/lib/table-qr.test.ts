@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   buildGuestTableUrl,
   chunkForPrintPages,
+  copyTextWithFallback,
   GUEST_QR_BASE_URL_STORAGE_KEY,
   isLocalhostUrl,
   loadSavedGuestBaseUrl,
@@ -112,5 +113,173 @@ describe("chunkForPrintPages", () => {
     expect(chunkForPrintPages([])).toEqual([]);
     expect(chunkForPrintPages([1, 2, 3])).toEqual([[1, 2, 3]]);
     expect(chunkForPrintPages([1, 2, 3, 4, 5])).toEqual([[1, 2, 3, 4], [5]]);
+  });
+});
+
+describe("copyTextWithFallback", () => {
+  function withDomGlobals(
+    overrides: { navigator?: unknown; document?: unknown },
+    fn: () => Promise<void>,
+  ): Promise<void> {
+    const prevNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    const prevDocumentDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+
+    if ("navigator" in overrides) {
+      Object.defineProperty(globalThis, "navigator", {
+        value: overrides.navigator,
+        configurable: true,
+        writable: true,
+      });
+    }
+    if ("document" in overrides) {
+      Object.defineProperty(globalThis, "document", {
+        value: overrides.document,
+        configurable: true,
+        writable: true,
+      });
+    }
+
+    return fn().finally(() => {
+      if (prevNavigatorDesc) {
+        Object.defineProperty(globalThis, "navigator", prevNavigatorDesc);
+      } else {
+        Reflect.deleteProperty(globalThis, "navigator");
+      }
+      if (prevDocumentDesc) {
+        Object.defineProperty(globalThis, "document", prevDocumentDesc);
+      } else {
+        Reflect.deleteProperty(globalThis, "document");
+      }
+    });
+  }
+
+  it("uses navigator.clipboard.writeText when available", async () => {
+    let copied = "";
+    await withDomGlobals(
+      {
+        navigator: {
+          clipboard: {
+            writeText: async (text: string) => {
+              copied = text;
+            },
+          },
+        },
+        document: undefined,
+      },
+      async () => {
+        const ok = await copyTextWithFallback("http://192.168.1.50:8080/guest/t/abc");
+        expect(ok).toBe(true);
+        expect(copied).toBe("http://192.168.1.50:8080/guest/t/abc");
+      },
+    );
+  });
+
+  it("falls back to off-screen textarea and execCommand when clipboard API rejects", async () => {
+    const appended: unknown[] = [];
+    const removed: unknown[] = [];
+    let selectedRange: [number, number] | null = null;
+    let execCommandName = "";
+
+    const fakeTextarea = {
+      value: "",
+      style: {} as Record<string, string>,
+      attributes: {} as Record<string, string>,
+      setAttribute(name: string, val: string) {
+        this.attributes[name] = val;
+      },
+      focus() {},
+      select() {},
+      setSelectionRange(start: number, end: number) {
+        selectedRange = [start, end];
+      },
+    };
+
+    const fakeDocument = {
+      body: {
+        appendChild(node: unknown) {
+          appended.push(node);
+        },
+        removeChild(node: unknown) {
+          removed.push(node);
+        },
+      },
+      createElement(tag: string) {
+        expect(tag).toBe("textarea");
+        return fakeTextarea;
+      },
+      execCommand(cmd: string) {
+        execCommandName = cmd;
+        return true;
+      },
+    };
+
+    await withDomGlobals(
+      {
+        navigator: {
+          clipboard: {
+            writeText: async () => {
+              throw new Error("NotAllowedError");
+            },
+          },
+        },
+        document: fakeDocument,
+      },
+      async () => {
+        const url = "http://192.168.1.50:8080/guest/t/tok123";
+        const ok = await copyTextWithFallback(url);
+        expect(ok).toBe(true);
+        expect(fakeTextarea.value).toBe(url);
+        expect(fakeTextarea.attributes.readonly).toBe("");
+        expect(selectedRange).toEqual([0, url.length]);
+        expect(execCommandName).toBe("copy");
+        expect(appended).toEqual([fakeTextarea]);
+        expect(removed).toEqual([fakeTextarea]);
+      },
+    );
+  });
+
+  it("returns false when both clipboard API and execCommand fallback fail", async () => {
+    const removed: unknown[] = [];
+    const fakeTextarea = {
+      value: "",
+      style: {} as Record<string, string>,
+      setAttribute() {},
+      focus() {},
+      select() {},
+      setSelectionRange() {},
+    };
+    const fakeDocument = {
+      body: {
+        appendChild() {},
+        removeChild(node: unknown) {
+          removed.push(node);
+        },
+      },
+      createElement: () => fakeTextarea,
+      execCommand: () => false,
+    };
+
+    await withDomGlobals(
+      {
+        navigator: {},
+        document: fakeDocument,
+      },
+      async () => {
+        const ok = await copyTextWithFallback("http://192.168.1.50:8080/guest/t/tok123");
+        expect(ok).toBe(false);
+        expect(removed).toEqual([fakeTextarea]);
+      },
+    );
+
+    await withDomGlobals(
+      {
+        navigator: {},
+        document: undefined,
+      },
+      async () => {
+        const ok = await copyTextWithFallback("http://192.168.1.50:8080/guest/t/tok123");
+        expect(ok).toBe(false);
+      },
+    );
   });
 });

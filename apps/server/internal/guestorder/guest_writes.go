@@ -184,12 +184,27 @@ func (s *GuestService) RequestGuestBill(ctx context.Context, token string) (Gues
 		return GuestBillRequestResponse{}, ErrTableUnavailable
 	}
 
-	row, err := qtx.InsertOpenGuestBillRequest(ctx, sqlc.InsertOpenGuestBillRequestParams{
-		ID:      uuid.New(),
-		TableID: tbl.ID,
-	})
-	if errors.Is(err, sql.ErrNoRows) {
+	const maxBillUpsertAttempts = 5
+
+	var row sqlc.GuestBillRequest
+	for range maxBillUpsertAttempts {
+		row, err = qtx.InsertOpenGuestBillRequest(ctx, sqlc.InsertOpenGuestBillRequestParams{
+			ID:      uuid.New(),
+			TableID: tbl.ID,
+		})
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return GuestBillRequestResponse{}, fmt.Errorf("insert open guest bill request: %w", err)
+		}
 		row, err = qtx.GetOpenGuestBillRequestForTable(ctx, tbl.ID)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return GuestBillRequestResponse{}, fmt.Errorf("get open guest bill request: %w", err)
+		}
 	}
 	if err != nil {
 		return GuestBillRequestResponse{}, fmt.Errorf("upsert open guest bill request: %w", err)

@@ -27,6 +27,7 @@ import {
 } from "./lib/cart-store";
 import {
   countTableOrderUnits,
+  formatBillRequestError,
   formatSubmitOrderError,
   generateClientRequestId,
   parseGuestTokenFromPath,
@@ -190,6 +191,7 @@ export function App() {
       if (result.status) {
         statusEpochRef.current += 1;
         setStatus(result.status);
+        setBillError(null);
       }
       setScreenState(result.screenState);
     } finally {
@@ -212,6 +214,7 @@ export function App() {
       if (result.status) {
         statusEpochRef.current += 1;
         setStatus(result.status);
+        setBillError(null);
       }
       setScreenState(result.screenState);
     });
@@ -253,6 +256,9 @@ export function App() {
           return;
         }
         setStatus(freshStatus);
+        if (freshStatus.bill_request.open) {
+          setBillError(null);
+        }
         if (!freshStatus.feature_enabled) {
           setCartOpen(false);
           setScreenState("feature_disabled");
@@ -506,7 +512,7 @@ export function App() {
           return;
         }
       }
-      setBillError(formatSubmitOrderError(error));
+      setBillError(formatBillRequestError(error));
     } finally {
       setRequestingBill(false);
     }

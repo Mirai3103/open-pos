@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { GuestApiError, type GuestTableStatusResponse } from "./api";
 import {
   countTableOrderUnits,
+  formatBillRequestError,
   formatGuestRejectionReason,
   formatOrderItemDetails,
   formatSubmitOrderError,
@@ -218,5 +219,30 @@ describe("formatSubmitOrderError", () => {
     expect(
       formatSubmitOrderError(new GuestApiError(0, "NETWORK_ERROR", "raw")),
     ).toContain("Giỏ hàng vẫn được giữ nguyên");
+  });
+});
+
+describe("formatBillRequestError", () => {
+  it("returns bill-specific copy on NETWORK_ERROR without mentioning the cart", () => {
+    const msg = formatBillRequestError(new GuestApiError(0, "NETWORK_ERROR", "raw"));
+    expect(msg).toContain("Wi-Fi");
+    expect(msg).toContain("thanh toán");
+    expect(msg).not.toContain("Giỏ hàng");
+  });
+
+  it("maps known API error codes and non-API errors to Vietnamese bill guidance", () => {
+    expect(
+      formatBillRequestError(new GuestApiError(429, "RATE_LIMITED", "raw")),
+    ).toContain("hơi nhanh");
+    expect(
+      formatBillRequestError(new GuestApiError(403, "GUEST_ORDER_DISABLED", "raw")),
+    ).toContain("tạm ngưng");
+    expect(
+      formatBillRequestError(new GuestApiError(409, "TABLE_UNAVAILABLE", "raw")),
+    ).toContain("nhân viên thanh toán");
+    expect(
+      formatBillRequestError(new GuestApiError(404, "GUEST_TABLE_NOT_FOUND", "raw")),
+    ).toContain("quét lại mã QR");
+    expect(formatBillRequestError(new Error("boom"))).toContain("yêu cầu thanh toán");
   });
 });

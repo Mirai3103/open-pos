@@ -297,3 +297,28 @@ export function formatSubmitOrderError(error: unknown): string {
       return error.message || "Không thể gửi yêu cầu lúc này. Vui lòng thử lại.";
   }
 }
+
+/** Translates guest bill-request errors into calm, actionable Vietnamese inline copy. */
+export function formatBillRequestError(error: unknown): string {
+  if (!isGuestApiError(error)) {
+    return "Không thể gửi yêu cầu thanh toán lúc này. Vui lòng thử lại hoặc báo trực tiếp nhân viên.";
+  }
+
+  switch (error.code) {
+    case "RATE_LIMITED":
+      return "Bạn gửi yêu cầu hơi nhanh, vui lòng chờ vài giây rồi thử lại.";
+    case "GUEST_ORDER_DISABLED":
+      return "Đặt món qua mã QR hiện đang tạm ngưng. Vui lòng gọi trực tiếp nhân viên thanh toán tại bàn.";
+    case "TABLE_UNAVAILABLE":
+      return "Bàn này hiện chưa sẵn sàng. Vui lòng gọi trực tiếp nhân viên thanh toán.";
+    case "GUEST_TABLE_NOT_FOUND":
+      return "Mã QR không còn hiệu lực. Vui lòng quét lại mã QR đặt trên bàn.";
+    case "NETWORK_ERROR":
+      return "Không thể kết nối đến máy chủ quán. Hãy kiểm tra Wi-Fi và thử gọi thanh toán lại, hoặc báo trực tiếp nhân viên.";
+    default:
+      return (
+        error.message ||
+        "Không thể gửi yêu cầu thanh toán lúc này. Vui lòng thử lại hoặc báo trực tiếp nhân viên."
+      );
+  }
+}

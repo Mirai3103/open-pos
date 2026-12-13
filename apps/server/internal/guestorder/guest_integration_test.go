@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -697,6 +698,82 @@ func TestRequestGuestBillAndSessionClosedHook(t *testing.T) {
 
 	_, err = q.GetOpenGuestBillRequestForTable(ctx, tbl.ID)
 	require.ErrorIs(t, err, sql.ErrNoRows, "bill request must be ACKNOWLEDGED once last active session closes")
+}
+
+func TestRequestGuestBillConcurrentAcknowledgeNoError(t *testing.T) {
+	ctx := context.Background()
+	q := sqlc.New(guestorderTestDB)
+	svc := guestorder.NewGuestService(guestorderTestDB, q, nil)
+
+	tbl, tok := createTableWithToken(t, q, "Concurrent Bill "+uuid.NewString()[:6])
+	setGuestFeature(t, true)
+
+	// Seed an initial OPEN bill request so callers immediately collide with
+	// ON CONFLICT DO NOTHING while staff concurrently acknowledges it.
+	_, err := svc.RequestGuestBill(ctx, tok)
+	require.NoError(t, err)
+
+	const (
+		guestWorkers = 4
+		guestCalls   = 15
+		ackWorkers   = 2
+		ackCalls     = 30
+	)
+
+	start := make(chan struct{})
+	var ready sync.WaitGroup
+	var done sync.WaitGroup
+	errCh := make(chan error, guestWorkers*guestCalls+ackWorkers*ackCalls)
+
+	ready.Add(guestWorkers + ackWorkers)
+	done.Add(guestWorkers + ackWorkers)
+
+	for range guestWorkers {
+		go func() {
+			defer done.Done()
+			ready.Done()
+			<-start
+			for range guestCalls {
+				resp, callErr := svc.RequestGuestBill(ctx, tok)
+				if callErr != nil {
+					errCh <- callErr
+					return
+				}
+				if resp.ID == uuid.Nil || resp.State != guestorder.BillStateOpen {
+					errCh <- sql.ErrNoRows
+					return
+				}
+			}
+		}()
+	}
+
+	for range ackWorkers {
+		go func() {
+			defer done.Done()
+			ready.Done()
+			<-start
+			for range ackCalls {
+				if ackErr := q.AcknowledgeOpenBillRequestsForTable(ctx, tbl.ID); ackErr != nil {
+					errCh <- ackErr
+					return
+				}
+			}
+		}()
+	}
+
+	ready.Wait()
+	close(start)
+	done.Wait()
+	close(errCh)
+
+	for workerErr := range errCh {
+		require.NoError(t, workerErr, "RequestGuestBill must not fail under concurrent conflict + acknowledge")
+	}
+
+	// Follow-up bill request still succeeds cleanly after concurrency churn.
+	finalBill, err := svc.RequestGuestBill(ctx, tok)
+	require.NoError(t, err)
+	require.Equal(t, guestorder.BillStateOpen, finalBill.State)
 }
 
 func TestGuestTableStatusPrivacyAndVietQR(t *testing.T) {
