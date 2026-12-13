@@ -2191,7 +2191,7 @@ WITH page AS (
       AND ($4::uuid IS NULL
            OR cs.completed_by_staff_identity_id = $4::uuid)
       AND ($5::text IS NULL
-           OR ss.service_number ILIKE upper($5::text) || '%'
+           OR starts_with(upper(ss.service_number), upper($5::text))
            OR EXISTS (SELECT 1
                       FROM table_assignments AS a
                       JOIN tables AS t ON t.id = a.table_id
@@ -2320,7 +2320,8 @@ type ListCompletedSaleSummariesRow struct {
 // Phase 09a §4: one row per Completed Sale, newest first. The window is
 // half-open [completed_from, completed_to) and optional; sales_shift_id scopes
 // a Cashier to the active Shift in SQL; query matches the Service Number
-// prefix or any assigned Table whose normalized name contains it, folding
+// prefix (starts_with, so % and _ in the query are literal) or any assigned
+// Table whose normalized name contains it, folding
 // Vietnamese diacritics on both sides so "ban 2" finds "Bàn 2"; method requires
 // at least one non-voided Payment of that method; completed_by names the
 // closing identity. Keyset pagination compares the (completed_at, id) tuple

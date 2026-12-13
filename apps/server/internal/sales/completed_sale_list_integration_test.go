@@ -338,6 +338,13 @@ func TestListCompletedSalesSearch(t *testing.T) {
 		"diacritics are folded on both the query and the stored Table name")
 	assert.Equal(t, []string{"Bàn 2"}, page.Items[0].TableNames)
 
+	for _, wildcard := range []string{"%", "_", takeaway.ServiceNumber[:1] + "%"} {
+		byWildcard := window
+		byWildcard.Query = wildcard
+		page = requireCompletedSaleList(t, env, env.Actor, byWildcard)
+		assert.Empty(t, page.Items, "%q is a literal, not a LIKE wildcard", wildcard)
+	}
+
 	byAccentedTable := window
 	byAccentedTable.Query = "Bàn 2"
 	page = requireCompletedSaleList(t, env, env.Actor, byAccentedTable)
