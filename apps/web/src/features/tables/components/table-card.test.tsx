@@ -93,4 +93,21 @@ describe("TableCard", () => {
     expect(htmlEmpty).not.toContain("chờ duyệt");
     expect(htmlEmpty).not.toContain("Gọi thanh toán");
   });
+
+  it("exposes the QR menu trigger for sales operators without leaking admin actions", () => {
+    const htmlWithQr = renderToString(
+      <TableCard
+        table={base}
+        canAdminister={false}
+        onOpen={noop}
+        onRename={noop}
+        onToggleAvailability={noop}
+        onShowQr={noop}
+      />,
+    );
+    expect(htmlWithQr).toContain("Mã QR gọi món");
+    expect(htmlWithQr).not.toContain("Đổi tên");
+
+    expect(render(base)).not.toContain("Mã QR gọi món");
+  });
 });

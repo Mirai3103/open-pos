@@ -231,3 +231,85 @@
     animation: none !important;
   }
 }
+
+/* Dedicated print portal for table QR tent cards (single & 2x2 batch print). */
+.qr-print-portal {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body:has(> .qr-print-portal) > :not(.qr-print-portal) {
+    display: none !important;
+  }
+
+  body:has(> .qr-print-portal) {
+    background: #ffffff !important;
+    color: #2b1810 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .qr-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #2b1810 !important;
+  }
+
+  .qr-print-single {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 8mm;
+  }
+
+  .qr-print-single .qr-print-card {
+    width: 115mm;
+    padding: 10mm;
+  }
+
+  .qr-print-page {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .qr-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .qr-print-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8mm;
+  }
+
+  .qr-print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    background: #ffffff !important;
+    color: #2b1810 !important;
+    border: 1.5pt solid #d8c9b6 !important;
+    border-radius: 16px;
+    padding: 7mm;
+    text-align: center;
+    box-shadow: none !important;
+  }
+
+  .qr-print-card-brand {
+    color: #4a2310 !important;
+  }
+
+  .qr-print-card-muted {
+    color: #6f5a4b !important;
+  }
+}

@@ -7,6 +7,7 @@ import {
   Pencil,
   PlusCircle,
   Power,
+  QrCode,
 } from "lucide-react";
 import * as React from "react";
 import type { TableInboxBadge } from "@/features/guest-orders/lib/inbox-helpers";
@@ -20,6 +21,7 @@ export interface TableCardProps {
   onToggleAvailability: (table: FloorTable) => void;
   guestInboxBadge?: TableInboxBadge;
   onOpenGuestInbox?: (table: FloorTable) => void;
+  onShowQr?: (table: FloorTable) => void;
 }
 
 export function TableCard({
@@ -30,9 +32,29 @@ export function TableCard({
   onToggleAvailability,
   guestInboxBadge,
   onOpenGuestInbox,
+  onShowQr,
 }: TableCardProps) {
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+  const menuRef = React.useRef<HTMLDivElement | null>(null);
   const switchedOff = !table.available && table.state === "OCCUPIED";
+
+  React.useEffect(() => {
+    if (!isMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMenuOpen]);
 
   // 1. Available Table (FREE / Trống)
   if (table.state === "FREE") {
@@ -204,13 +226,21 @@ export function TableCard({
   }
 
   function renderAdminMenu() {
-    if (!canAdminister) return null;
+    if (!canAdminister && !onShowQr) return null;
+    const titleParts: string[] = [];
+    if (onShowQr) titleParts.push("Mã QR gọi món");
+    if (canAdminister) {
+      titleParts.push("Đổi tên", table.available ? "Tạm ngưng" : "Mở lại");
+    }
+
     return (
-      <div className="absolute top-2 right-2">
+      <div ref={menuRef} className="absolute top-2 right-2">
         <button
           type="button"
           aria-label={`Tùy chọn ${table.name}`}
-          title={`Đổi tên / ${table.available ? "Tạm ngưng" : "Mở lại"}`}
+          aria-expanded={isMenuOpen}
+          aria-haspopup="menu"
+          title={titleParts.join(" / ")}
           onClick={() => setIsMenuOpen((open) => !open)}
           className="h-12 w-12 min-h-[48px] rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/80 active:scale-[0.98] transition focus:outline-none focus:ring-2 focus:ring-primary/20"
         >
@@ -219,32 +249,51 @@ export function TableCard({
         {isMenuOpen && (
           <div
             role="menu"
-            className="absolute right-0 z-20 mt-1 w-44 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
+            className="absolute right-0 z-20 mt-1 w-48 rounded-2xl border border-border bg-card p-1.5 shadow-xl"
           >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setIsMenuOpen(false);
-                onRename(table);
-              }}
-              className="w-full min-h-[48px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2 hover:bg-muted transition text-foreground"
-            >
-              <Pencil className="h-4 w-4 text-muted-foreground" />
-              <span>Đổi tên</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setIsMenuOpen(false);
-                onToggleAvailability(table);
-              }}
-              className="w-full min-h-[48px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2 hover:bg-muted transition text-foreground"
-            >
-              <Power className="h-4 w-4 text-muted-foreground" />
-              <span>{table.available ? "Tạm ngưng" : "Mở lại"}</span>
-            </button>
+            {onShowQr && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  onShowQr(table);
+                }}
+                className="w-full min-h-[48px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2 hover:bg-muted transition text-foreground"
+              >
+                <QrCode className="h-4 w-4 text-primary" />
+                <span>Mã QR gọi món</span>
+              </button>
+            )}
+            {onShowQr && canAdminister && <div className="my-1 h-px bg-border" />}
+            {canAdminister && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onRename(table);
+                  }}
+                  className="w-full min-h-[48px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2 hover:bg-muted transition text-foreground"
+                >
+                  <Pencil className="h-4 w-4 text-muted-foreground" />
+                  <span>Đổi tên</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onToggleAvailability(table);
+                  }}
+                  className="w-full min-h-[48px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2 hover:bg-muted transition text-foreground"
+                >
+                  <Power className="h-4 w-4 text-muted-foreground" />
+                  <span>{table.available ? "Tạm ngưng" : "Mở lại"}</span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
