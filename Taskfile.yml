@@ -9,6 +9,9 @@ includes:
   web:
     taskfile: apps/web
     dir: apps/web
+  guest:
+    taskfile: apps/guest
+    dir: apps/guest
   desktop:
     taskfile: apps/desktop
     dir: apps/desktop
@@ -27,10 +30,12 @@ tasks:
   # --- Cross-app ---
 
   build:
-    desc: Build the SPA, embed it, and build the Go binary into build/open-pos
+    desc: Build the SPAs, embed them, and build the Go binary into build/open-pos
     cmds:
       - task: web:build
       - bun scripts/copy-web-dist.ts
+      - task: guest:build
+      - bun scripts/copy-web-dist.ts guest
       - task: server:build
 
   codegen:
@@ -41,11 +46,13 @@ tasks:
       - task: web:codegen
 
   check:
-    desc: Everything CI enforces plus web lint/tests, before you push
+    desc: Everything CI enforces plus web and guest lint/tests, before you push
     cmds:
       - task: server:check
       - task: web:lint
       - task: web:test
+      - task: guest:lint
+      - task: guest:test
       - bun test scripts/
 
   clean:

@@ -1,0 +1,27 @@
+version: '3'
+
+tasks:
+  install:
+    desc: Install JS dependencies (bun workspace)
+    cmds:
+      - bun install
+
+  dev:
+    desc: Run the guest Vite dev server (port 5174)
+    cmds:
+      - bun run dev
+
+  build:
+    desc: Type-check and build the guest SPA into apps/guest/dist
+    cmds:
+      - bun run build
+
+  test:
+    desc: Run guest unit tests
+    cmds:
+      - bun run test
+
+  lint:
+    desc: Lint the guest SPA with oxlint
+    cmds:
+      - bun run lint
