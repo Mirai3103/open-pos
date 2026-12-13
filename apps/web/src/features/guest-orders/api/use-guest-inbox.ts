@@ -22,7 +22,6 @@ import { useFeatureEnabled } from "@/features/store-features/api/use-store-featu
 import { GUEST_QR_ORDER_FEATURE } from "@/features/store-features/lib/store-features";
 import { playNewOrderChime } from "@/lib/sound";
 import { isConflictError, unwrap, type ApiError } from "@/lib/unwrap";
-import { usePreferencesStore } from "@/stores/use-preferences-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { countInboxItems } from "../lib/inbox-helpers";
 
@@ -86,7 +85,7 @@ export function useGuestInbox(options: UseGuestInboxOptions = {}) {
     if (!enableChime || !query.data) return;
 
     const prev = prevCountRef.current;
-    if (prev !== null && totalCount > prev && usePreferencesStore.getState().soundEnabled) {
+    if (prev !== null && totalCount > prev) {
       playNewOrderChime();
     }
     prevCountRef.current = totalCount;

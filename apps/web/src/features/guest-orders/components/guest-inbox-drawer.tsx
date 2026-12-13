@@ -74,7 +74,10 @@ export function GuestInboxDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex h-full w-full flex-col p-0 sm:max-w-lg">
+      <SheetContent
+        side="right"
+        className="flex h-full w-full flex-col p-0 data-[side=right]:sm:max-w-lg"
+      >
         <SheetHeader className="border-b border-border px-5 py-4 pr-12">
           <div className="flex items-center gap-2.5">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-warning/35 bg-warning-soft text-warning">

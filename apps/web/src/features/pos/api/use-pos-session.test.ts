@@ -4,6 +4,7 @@ import {
   selectPosSession,
   shouldDropSessionPointer,
   shouldOpenNextRound,
+  subscribePosSessionSelect,
   usePosSession,
 } from "./use-pos-session";
 
@@ -51,6 +52,20 @@ describe("selectPosSession", () => {
     if (typeof sessionStorage === "undefined") return;
     selectPosSession("s-42");
     expect(sessionStorage.getItem("pos_active_session_id")).toBe("s-42");
+  });
+
+  it("notifies active subscribers immediately and stops after unsubscribe", () => {
+    const received: string[] = [];
+    const unsubscribe = subscribePosSessionSelect((id) => {
+      received.push(id);
+    });
+
+    selectPosSession("s-100");
+    selectPosSession("s-200");
+    unsubscribe();
+    selectPosSession("s-300");
+
+    expect(received).toEqual(["s-100", "s-200"]);
   });
 });
 

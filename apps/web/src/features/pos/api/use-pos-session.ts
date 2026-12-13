@@ -62,12 +62,28 @@ function writeStoredSessionId(id: string | null): void {
   }
 }
 
+type SessionSelectListener = (id: string) => void;
+const sessionSelectListeners = new Set<SessionSelectListener>();
+
+/** Subscribes to out-of-band session selections (e.g. floor view or guest inbox). */
+export function subscribePosSessionSelect(listener: SessionSelectListener): () => void {
+  sessionSelectListeners.add(listener);
+  return () => {
+    sessionSelectListeners.delete(listener);
+  };
+}
+
 /**
- * Points this tab's POS at a Session before navigating to it. The floor view
- * uses it to hand a seated party to the cashier terminal.
+ * Points this tab's POS at a Session before navigating to it, and notifies any
+ * already-mounted POS view so it switches immediately even when already on `/`.
+ * The floor view and guest inbox drawer use it to hand a seated party to the
+ * cashier terminal.
  */
 export function selectPosSession(id: string): void {
   writeStoredSessionId(id);
+  for (const listener of sessionSelectListeners) {
+    listener(id);
+  }
 }
 
 /**
@@ -200,6 +216,14 @@ export function usePosSession(): PosSessionHandle {
     },
     [pointTo],
   );
+
+  // Sync an already-mounted POS view whenever another surface (e.g. the guest
+  // inbox drawer in PosHeader) calls selectPosSession while already on `/`.
+  React.useEffect(() => {
+    return subscribePosSessionSelect((id) => {
+      switchSession(id);
+    });
+  }, [switchSession]);
 
   // Tables of Sessions seen ACTIVE: once merged, a Session no longer holds
   // its Tables, so the toast needs the label and ids from before.

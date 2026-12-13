@@ -151,9 +151,10 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
     }
   };
 
+  const effectiveRejectNote = rejectReason === "OTHER" ? rejectNote : "";
   const canSubmitReject =
     Boolean(order.id) &&
-    canRejectWithReason(rejectReason, rejectNote) &&
+    canRejectWithReason(rejectReason, effectiveRejectNote) &&
     !isRejecting &&
     !isConfirming;
 
@@ -161,7 +162,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
     if (!order.id || !canSubmitReject) return;
     setRejectError(null);
 
-    const trimmedNote = rejectNote.trim();
+    const trimmedNote = rejectReason === "OTHER" ? rejectNote.trim() : "";
     const payloadKey = `${rejectReason}::${trimmedNote}`;
     const requestId =
       rejectRequestRef.current?.key === payloadKey
@@ -462,6 +463,9 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
                     onClick={() => {
                       playTapChirp();
                       setRejectReason(reason.code);
+                      if (reason.code !== "OTHER") {
+                        setRejectNote("");
+                      }
                       setRejectError(null);
                     }}
                     aria-pressed={selected}
