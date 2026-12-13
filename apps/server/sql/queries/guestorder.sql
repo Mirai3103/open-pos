@@ -169,3 +169,66 @@ ORDER BY s.created_at ASC;
 SELECT EXISTS (
     SELECT 1 FROM sales_shifts WHERE state = 'OPEN'
 )::boolean;
+
+-- name: ListGuestModifierOptionsByIDs :many
+SELECT o.id, o.modifier_group_id, o.name, o.surcharge_vnd, o.available,
+       (o.retired_at IS NOT NULL)::boolean AS option_retired,
+       (g.retired_at IS NOT NULL)::boolean AS group_retired
+FROM modifier_options o
+JOIN modifier_groups g ON g.id = o.modifier_group_id
+WHERE o.id = ANY(sqlc.arg(option_ids)::uuid[])
+ORDER BY g.normalized_name ASC, o.normalized_name ASC, o.id ASC;
+
+-- name: ListGuestSessionOrderItems :many
+SELECT o.id AS order_id, o.service_session_id, o.submitted_at,
+       oi.id AS order_item_id, ci.id AS committed_item_id,
+       ci.item_name, ci.size_name, ci.quantity,
+       ci.unit_price_vnd, ci.total_vnd, ci.preparation_note
+FROM orders o
+JOIN service_sessions s ON s.id = o.service_session_id
+JOIN order_items oi ON oi.order_id = o.id
+JOIN committed_items ci ON ci.id = oi.committed_item_id
+WHERE o.service_session_id = ANY(sqlc.arg(session_ids)::uuid[])
+  AND s.state = 'ACTIVE'
+ORDER BY o.submitted_at ASC, o.id ASC, ci.committed_at ASC, oi.id ASC;
+
+-- name: ListGuestSessionPreparationUnits :many
+SELECT pu.id, pu.order_item_id, pu.unit_number, pu.state
+FROM preparation_units pu
+JOIN order_items oi ON oi.id = pu.order_item_id
+JOIN orders o ON o.id = oi.order_id
+JOIN service_sessions s ON s.id = o.service_session_id
+WHERE o.service_session_id = ANY(sqlc.arg(session_ids)::uuid[])
+  AND s.state = 'ACTIVE'
+ORDER BY pu.order_item_id ASC, pu.unit_number ASC, pu.queued_at ASC, pu.id ASC;
+
+-- name: ListGuestSessionChecksSummary :many
+SELECT c.id,
+       c.service_session_id,
+       c.state,
+       c.transfer_reference,
+       c.charge_vnd,
+       (
+           COALESCE((
+               SELECT SUM(p.applied_amount_vnd)::bigint
+               FROM payments p
+               WHERE p.check_id = c.id
+                 AND NOT EXISTS (
+                     SELECT 1 FROM payment_voids pv WHERE pv.payment_id = p.id
+                 )
+           ), 0)::bigint
+           -
+           COALESCE((
+               SELECT SUM(r.amount_vnd)::bigint
+               FROM refunds r
+               JOIN refund_completions rc ON rc.refund_id = r.id
+               WHERE r.check_id = c.id
+                 AND r.completed_sale_id IS NULL
+           ), 0)::bigint
+       )::bigint AS effective_received_vnd
+FROM checks c
+JOIN service_sessions s ON s.id = c.service_session_id
+WHERE c.service_session_id = ANY(sqlc.arg(session_ids)::uuid[])
+  AND s.state = 'ACTIVE'
+  AND c.state NOT IN ('MERGED', 'ABANDONED')
+ORDER BY c.created_at ASC, c.id ASC;

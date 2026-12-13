@@ -436,6 +436,22 @@
     "area": "store"
   },
   {
+    "type": "guest_bill.acknowledged",
+    "area": "sales"
+  },
+  {
+    "type": "guest_order.authorization_denied",
+    "area": "sales"
+  },
+  {
+    "type": "guest_order.confirmed",
+    "area": "sales"
+  },
+  {
+    "type": "guest_order.rejected",
+    "area": "sales"
+  },
+  {
     "type": "inventory.authorization_denied",
     "area": "inventory"
   },
@@ -458,6 +474,10 @@
   {
     "type": "store.authorization_denied",
     "area": "store"
+  },
+  {
+    "type": "table_qr.rotated",
+    "area": "tables"
   },
   {
     "type": "tables.authorization_denied",

@@ -549,6 +549,57 @@ func (q *Queries) ListAllTableQRTokens(ctx context.Context) ([]ListAllTableQRTok
 	return items, nil
 }
 
+const listGuestModifierOptionsByIDs = `-- name: ListGuestModifierOptionsByIDs :many
+SELECT o.id, o.modifier_group_id, o.name, o.surcharge_vnd, o.available,
+       (o.retired_at IS NOT NULL)::boolean AS option_retired,
+       (g.retired_at IS NOT NULL)::boolean AS group_retired
+FROM modifier_options o
+JOIN modifier_groups g ON g.id = o.modifier_group_id
+WHERE o.id = ANY($1::uuid[])
+ORDER BY g.normalized_name ASC, o.normalized_name ASC, o.id ASC
+`
+
+type ListGuestModifierOptionsByIDsRow struct {
+	ID              uuid.UUID `json:"id"`
+	ModifierGroupID uuid.UUID `json:"modifier_group_id"`
+	Name            string    `json:"name"`
+	SurchargeVnd    int64     `json:"surcharge_vnd"`
+	Available       bool      `json:"available"`
+	OptionRetired   bool      `json:"option_retired"`
+	GroupRetired    bool      `json:"group_retired"`
+}
+
+func (q *Queries) ListGuestModifierOptionsByIDs(ctx context.Context, optionIds []uuid.UUID) ([]ListGuestModifierOptionsByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGuestModifierOptionsByIDs, pq.Array(optionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGuestModifierOptionsByIDsRow{}
+	for rows.Next() {
+		var i ListGuestModifierOptionsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ModifierGroupID,
+			&i.Name,
+			&i.SurchargeVnd,
+			&i.Available,
+			&i.OptionRetired,
+			&i.GroupRetired,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGuestOrderRequestItems = `-- name: ListGuestOrderRequestItems :many
 SELECT id, guest_order_request_id, position, menu_item_id, item_name_snapshot, size_id, size_name_snapshot, modifier_option_ids, modifier_summary_snapshot, quantity, unit_price_vnd, line_total_vnd, preparation_note
 FROM guest_order_request_items
@@ -623,6 +674,186 @@ func (q *Queries) ListGuestOrderRequestItemsByRequestIDs(ctx context.Context, do
 			&i.UnitPriceVnd,
 			&i.LineTotalVnd,
 			&i.PreparationNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGuestSessionChecksSummary = `-- name: ListGuestSessionChecksSummary :many
+SELECT c.id,
+       c.service_session_id,
+       c.state,
+       c.transfer_reference,
+       c.charge_vnd,
+       (
+           COALESCE((
+               SELECT SUM(p.applied_amount_vnd)::bigint
+               FROM payments p
+               WHERE p.check_id = c.id
+                 AND NOT EXISTS (
+                     SELECT 1 FROM payment_voids pv WHERE pv.payment_id = p.id
+                 )
+           ), 0)::bigint
+           -
+           COALESCE((
+               SELECT SUM(r.amount_vnd)::bigint
+               FROM refunds r
+               JOIN refund_completions rc ON rc.refund_id = r.id
+               WHERE r.check_id = c.id
+                 AND r.completed_sale_id IS NULL
+           ), 0)::bigint
+       )::bigint AS effective_received_vnd
+FROM checks c
+JOIN service_sessions s ON s.id = c.service_session_id
+WHERE c.service_session_id = ANY($1::uuid[])
+  AND s.state = 'ACTIVE'
+  AND c.state NOT IN ('MERGED', 'ABANDONED')
+ORDER BY c.created_at ASC, c.id ASC
+`
+
+type ListGuestSessionChecksSummaryRow struct {
+	ID                   uuid.UUID `json:"id"`
+	ServiceSessionID     uuid.UUID `json:"service_session_id"`
+	State                string    `json:"state"`
+	TransferReference    string    `json:"transfer_reference"`
+	ChargeVnd            int64     `json:"charge_vnd"`
+	EffectiveReceivedVnd int64     `json:"effective_received_vnd"`
+}
+
+func (q *Queries) ListGuestSessionChecksSummary(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionChecksSummaryRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGuestSessionChecksSummary, pq.Array(sessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGuestSessionChecksSummaryRow{}
+	for rows.Next() {
+		var i ListGuestSessionChecksSummaryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceSessionID,
+			&i.State,
+			&i.TransferReference,
+			&i.ChargeVnd,
+			&i.EffectiveReceivedVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGuestSessionOrderItems = `-- name: ListGuestSessionOrderItems :many
+SELECT o.id AS order_id, o.service_session_id, o.submitted_at,
+       oi.id AS order_item_id, ci.id AS committed_item_id,
+       ci.item_name, ci.size_name, ci.quantity,
+       ci.unit_price_vnd, ci.total_vnd, ci.preparation_note
+FROM orders o
+JOIN service_sessions s ON s.id = o.service_session_id
+JOIN order_items oi ON oi.order_id = o.id
+JOIN committed_items ci ON ci.id = oi.committed_item_id
+WHERE o.service_session_id = ANY($1::uuid[])
+  AND s.state = 'ACTIVE'
+ORDER BY o.submitted_at ASC, o.id ASC, ci.committed_at ASC, oi.id ASC
+`
+
+type ListGuestSessionOrderItemsRow struct {
+	OrderID          uuid.UUID      `json:"order_id"`
+	ServiceSessionID uuid.UUID      `json:"service_session_id"`
+	SubmittedAt      time.Time      `json:"submitted_at"`
+	OrderItemID      uuid.UUID      `json:"order_item_id"`
+	CommittedItemID  uuid.UUID      `json:"committed_item_id"`
+	ItemName         string         `json:"item_name"`
+	SizeName         sql.NullString `json:"size_name"`
+	Quantity         int32          `json:"quantity"`
+	UnitPriceVnd     int64          `json:"unit_price_vnd"`
+	TotalVnd         int64          `json:"total_vnd"`
+	PreparationNote  sql.NullString `json:"preparation_note"`
+}
+
+func (q *Queries) ListGuestSessionOrderItems(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionOrderItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGuestSessionOrderItems, pq.Array(sessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGuestSessionOrderItemsRow{}
+	for rows.Next() {
+		var i ListGuestSessionOrderItemsRow
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.ServiceSessionID,
+			&i.SubmittedAt,
+			&i.OrderItemID,
+			&i.CommittedItemID,
+			&i.ItemName,
+			&i.SizeName,
+			&i.Quantity,
+			&i.UnitPriceVnd,
+			&i.TotalVnd,
+			&i.PreparationNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGuestSessionPreparationUnits = `-- name: ListGuestSessionPreparationUnits :many
+SELECT pu.id, pu.order_item_id, pu.unit_number, pu.state
+FROM preparation_units pu
+JOIN order_items oi ON oi.id = pu.order_item_id
+JOIN orders o ON o.id = oi.order_id
+JOIN service_sessions s ON s.id = o.service_session_id
+WHERE o.service_session_id = ANY($1::uuid[])
+  AND s.state = 'ACTIVE'
+ORDER BY pu.order_item_id ASC, pu.unit_number ASC, pu.queued_at ASC, pu.id ASC
+`
+
+type ListGuestSessionPreparationUnitsRow struct {
+	ID          uuid.UUID `json:"id"`
+	OrderItemID uuid.UUID `json:"order_item_id"`
+	UnitNumber  int32     `json:"unit_number"`
+	State       string    `json:"state"`
+}
+
+func (q *Queries) ListGuestSessionPreparationUnits(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionPreparationUnitsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGuestSessionPreparationUnits, pq.Array(sessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGuestSessionPreparationUnitsRow{}
+	for rows.Next() {
+		var i ListGuestSessionPreparationUnitsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderItemID,
+			&i.UnitNumber,
+			&i.State,
 		); err != nil {
 			return nil, err
 		}

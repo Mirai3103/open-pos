@@ -659,8 +659,12 @@ type Querier interface {
 	// single-item query is left alone: the draft path does not need min/max and
 	// should not pay for them. See ADR-012.
 	ListEffectiveModifierGroupsForCommit(ctx context.Context, menuItemIds []uuid.UUID) ([]ListEffectiveModifierGroupsForCommitRow, error)
+	ListGuestModifierOptionsByIDs(ctx context.Context, optionIds []uuid.UUID) ([]ListGuestModifierOptionsByIDsRow, error)
 	ListGuestOrderRequestItems(ctx context.Context, guestOrderRequestID uuid.UUID) ([]GuestOrderRequestItem, error)
 	ListGuestOrderRequestItemsByRequestIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GuestOrderRequestItem, error)
+	ListGuestSessionChecksSummary(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionChecksSummaryRow, error)
+	ListGuestSessionOrderItems(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionOrderItemsRow, error)
+	ListGuestSessionPreparationUnits(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionPreparationUnitsRow, error)
 	ListHeldTableAssignments(ctx context.Context, serviceSessionID uuid.UUID) ([]ListHeldTableAssignmentsRow, error)
 	// -- Replace-set Assignments (BA-1, ADR-059) --
 	ListItemDirectGroupIDs(ctx context.Context, menuItemID uuid.UUID) ([]uuid.UUID, error)
