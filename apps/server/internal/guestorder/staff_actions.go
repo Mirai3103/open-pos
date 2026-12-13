@@ -150,6 +150,13 @@ func (h *StaffActionsHandler) Confirm(
 				return 0, zero, AuditRecord{}, ErrRequestAlreadyResolved
 			}
 
+			// Serialize concurrent confirmations for the same table so two
+			// PENDING rounds on an empty table cannot both observe 0 active
+			// sessions and open duplicate dine-in Service Sessions.
+			if err := mc.Queries.AdvisoryXactLock(ctx, TableAdvisoryLockKey(req.TableID)); err != nil {
+				return 0, zero, AuditRecord{}, fmt.Errorf("lock guest table for confirm: %w", err)
+			}
+
 			origItems, err := mc.Queries.ListGuestOrderRequestItems(ctx, req.ID)
 			if err != nil {
 				return 0, zero, AuditRecord{}, fmt.Errorf("list guest order request items: %w", err)

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
@@ -908,4 +909,107 @@ func TestGuestPublicWriteRateLimiterReturns429(t *testing.T) {
 	// Different IP is unaffected.
 	otherIPRec := h.doRequest(t, http.MethodPost, "/api/v1/guest/t/"+tok+"/bill-request", "", "192.168.99.11:5000", nil)
 	require.Equal(t, http.StatusOK, otherIPRec.Code, otherIPRec.Body.String())
+}
+
+func TestStaffConfirmConcurrentEmptyTableOpensSingleSession(t *testing.T) {
+	h := newStaffTestHarness(t)
+	ctx := context.Background()
+
+	cashier1Token, cashier1ID := h.signIn(t, []string{auth.RoleCashier})
+	cashier2Token, _ := h.signIn(t, []string{auth.RoleCashier})
+	setGuestFeature(t, true)
+	shiftID := fixtures.OpenShift(t, h.q, cashier1ID)
+	cleanupShiftAndSessions(t, shiftID)
+	cat := seedTestCatalog(t, h.q)
+	tbl, tok := createTableWithToken(t, h.q, "Concurrent Confirm "+uuid.NewString()[:6])
+
+	// Guest submits two PENDING rounds on an empty table.
+	sub1Rec := h.doRequest(t, http.MethodPost, "/api/v1/guest/t/"+tok+"/orders", "", "10.0.8.1:1234",
+		guestorder.SubmitGuestOrderInput{
+			ClientRequestID: "concurrent-round-1",
+			Items: []guestorder.SubmitGuestOrderItemInput{
+				{MenuItemID: cat.directItemID, Quantity: 1},
+			},
+		})
+	require.Equal(t, http.StatusCreated, sub1Rec.Code, sub1Rec.Body.String())
+	_, round1 := decodeEnvelope[guestorder.GuestOrderRequestResponse](t, sub1Rec)
+
+	sub2Rec := h.doRequest(t, http.MethodPost, "/api/v1/guest/t/"+tok+"/orders", "", "10.0.8.2:1234",
+		guestorder.SubmitGuestOrderInput{
+			ClientRequestID: "concurrent-round-2",
+			Items: []guestorder.SubmitGuestOrderItemInput{
+				{
+					MenuItemID:        cat.sizedItemID,
+					SizeID:            &cat.sizeMID,
+					ModifierOptionIDs: []uuid.UUID{cat.reqOptNormalID},
+					Quantity:          1,
+				},
+			},
+		})
+	require.Equal(t, http.StatusCreated, sub2Rec.Code, sub2Rec.Body.String())
+	_, round2 := decodeEnvelope[guestorder.GuestOrderRequestResponse](t, sub2Rec)
+
+	body1, err := json.Marshal(guestorder.ConfirmGuestOrderCommand{RequestID: uuid.New()})
+	require.NoError(t, err)
+	body2, err := json.Marshal(guestorder.ConfirmGuestOrderCommand{RequestID: uuid.New()})
+	require.NoError(t, err)
+
+	type confirmAttempt struct {
+		path  string
+		token string
+		body  []byte
+		rec   *httptest.ResponseRecorder
+	}
+	attempts := []confirmAttempt{
+		{path: "/api/v1/guest-orders/" + round1.ID.String() + "/confirm", token: cashier1Token, body: body1},
+		{path: "/api/v1/guest-orders/" + round2.ID.String() + "/confirm", token: cashier2Token, body: body2},
+	}
+
+	// Barrier releases both concurrent confirmations simultaneously.
+	start := make(chan struct{})
+	var ready sync.WaitGroup
+	var done sync.WaitGroup
+	ready.Add(len(attempts))
+	done.Add(len(attempts))
+
+	for i := range attempts {
+		go func(idx int) {
+			defer done.Done()
+			req := httptest.NewRequest(http.MethodPost, attempts[idx].path, bytes.NewReader(attempts[idx].body))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			req.Header.Set("Authorization", "Bearer "+attempts[idx].token)
+			rec := httptest.NewRecorder()
+
+			ready.Done()
+			<-start
+			h.e.ServeHTTP(rec, req)
+			attempts[idx].rec = rec
+		}(i)
+	}
+
+	ready.Wait()
+	close(start)
+	done.Wait()
+
+	require.Equal(t, http.StatusOK, attempts[0].rec.Code, attempts[0].rec.Body.String())
+	require.Equal(t, http.StatusOK, attempts[1].rec.Code, attempts[1].rec.Body.String())
+
+	_, res1 := decodeEnvelope[guestorder.ConfirmGuestOrderResponse](t, attempts[0].rec)
+	_, res2 := decodeEnvelope[guestorder.ConfirmGuestOrderResponse](t, attempts[1].rec)
+
+	require.NotEqual(t, uuid.Nil, res1.ServiceSessionID)
+	require.Equal(t, res1.ServiceSessionID, res2.ServiceSessionID,
+		"concurrent confirms on an empty table must attach to the same single Service Session")
+	require.NotEqual(t, res1.OrderID, res2.OrderID,
+		"each confirmed round must produce its own distinct Order")
+
+	openSessions, err := h.q.ListOpenServiceSessionIDsForTable(ctx, tbl.ID)
+	require.NoError(t, err)
+	require.Len(t, openSessions, 1)
+	require.Equal(t, res1.ServiceSessionID, openSessions[0].ID)
+
+	var orderCount int
+	require.NoError(t, guestorderTestDB.QueryRowContext(ctx,
+		`SELECT count(*) FROM orders WHERE service_session_id = $1`, res1.ServiceSessionID).Scan(&orderCount))
+	require.Equal(t, 2, orderCount)
 }
