@@ -35,6 +35,8 @@ interface SheetContentProps {
 }
 
 const NOTE_COUNTER_THRESHOLD = 140;
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function ItemCustomizerSheetContent({
   item,
@@ -52,10 +54,15 @@ function ItemCustomizerSheetContent({
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
   const noteInputId = useId();
 
-  // Lock body scroll, capture & restore focus, and close on Escape key.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Lock body scroll, capture & restore focus, close on Escape, and trap Tab focus (mount-only).
   useEffect(() => {
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -66,7 +73,46 @@ function ItemCustomizerSheetContent({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const dialog = dialogRef.current;
+      if (!dialog) {
+        return;
+      }
+
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter(
+        (element) =>
+          element.tabIndex >= 0 && !element.closest('[hidden], [aria-hidden="true"]'),
+      );
+
+      if (focusables.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const activeInside = active !== null && dialog.contains(active);
+
+      if (event.shiftKey) {
+        if (!activeInside || active === dialog || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!activeInside || active === dialog || active === last) {
+        event.preventDefault();
+        first.focus();
       }
     }
 
@@ -76,7 +122,7 @@ function ItemCustomizerSheetContent({
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus();
     };
-  }, [onClose]);
+  }, []);
 
   const unitPriceVnd = calculateLineUnitPrice(item, sizeId, modifierOptionIds);
   const lineTotalVnd = calculateLineTotal(unitPriceVnd, quantity);
