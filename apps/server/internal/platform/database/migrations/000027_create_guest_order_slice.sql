@@ -16,9 +16,10 @@ CREATE TABLE IF NOT EXISTS table_qr_tokens (
     rotated_by_staff_id UUID NULL REFERENCES staff_identities(id)
 );
 
--- Backfill opaque 16-char tokens for any pre-existing tables.
+-- Backfill opaque 16-char tokens for any pre-existing tables. gen_random_uuid()
+-- is CSPRNG-backed (random() is not), so backfilled tokens are not guessable.
 INSERT INTO table_qr_tokens (table_id, token)
-SELECT id, substr(md5(id::text || random()::text || clock_timestamp()::text), 1, 16)
+SELECT id, substr(md5(gen_random_uuid()::text), 1, 16)
 FROM tables
 ON CONFLICT (table_id) DO NOTHING;
 
