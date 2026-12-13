@@ -35,6 +35,11 @@ function localMidnight(now: Date): number {
   return Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - VN_OFFSET_MS;
 }
 
+/** Milliseconds from `now` until the next local midnight, when "Hôm nay" moves on. */
+export function msUntilNextLocalDay(now: Date): number {
+  return localMidnight(now) + DAY_MS - now.getTime();
+}
+
 /** Parses a `YYYY-MM-DD` local date (what `<input type="date">` yields) into its local midnight. */
 function localDateMidnight(value: string): number {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

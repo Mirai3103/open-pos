@@ -5,6 +5,7 @@ import { messageForError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 import { useAuditActors, useAuditEvents } from "../api/use-audit-events";
 import { AREA_OPTIONS, toggleArea, type AuditFilters } from "../lib/audit-filters";
+import { useWindowClock } from "../lib/use-window-clock";
 import { PeriodPicker } from "./period-picker";
 import { AuditEventRow } from "./audit-row";
 
@@ -163,9 +164,8 @@ export interface AuditTabProps {
 export function AuditTab({ sessionId, sessionNumber, onClearSession }: AuditTabProps): ReactElement {
   const [filters, setFilters] = useState<AuditFilters>({ actorId: "", areas: [], period: "today" });
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  // The window is cut when a filter changes, not on every render: the query key
-  // stays stable and no clock read happens during render.
-  const [now, setNow] = useState<Date>(() => new Date());
+  // The window is cut when a filter changes and again at local midnight.
+  const [now, recutWindow] = useWindowClock();
 
   const { data, isPending, isError, error, hasNextPage, isFetchingNextPage, fetchNextPage, rangeError } =
     useAuditEvents(filters, now, sessionId);
@@ -177,7 +177,7 @@ export function AuditTab({ sessionId, sessionNumber, onClearSession }: AuditTabP
     <AuditTabPanel
       filters={filters}
       onFiltersChange={(patch) => {
-        setNow(new Date());
+        recutWindow();
         setFilters((prev) => ({ ...prev, ...patch }));
       }}
       session={sessionId ? { id: sessionId, number: sessionNumber } : undefined}

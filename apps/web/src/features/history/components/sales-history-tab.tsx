@@ -11,6 +11,7 @@ import { useSessionStore } from "@/stores/use-session-store";
 import { useCompletedSales } from "../api/use-completed-sales";
 import { METHOD_FILTERS, type SalesMethodFilter, type SalesViewer } from "../lib/sales-filters";
 import type { PeriodPreset } from "../lib/period";
+import { useWindowClock } from "../lib/use-window-clock";
 import { PeriodPicker } from "./period-picker";
 import { SalesHistoryRow } from "./sales-history-row";
 
@@ -181,9 +182,8 @@ export function SalesHistoryTab(): ReactElement {
     return () => clearTimeout(timer);
   }, [filters.query]);
 
-  // The window is cut when a filter changes, not on every keystroke render: the
-  // query key stays stable and no reading of the clock happens during render.
-  const [now, setNow] = useState<Date>(() => new Date());
+  // The window is cut when a filter changes and again at local midnight.
+  const [now, recutWindow] = useWindowClock();
   const queryFilters = useMemo(() => ({ ...filters, query: debouncedQuery, now }), [filters, debouncedQuery, now]);
   const { data, isPending, isError, error, hasNextPage, isFetchingNextPage, fetchNextPage, rangeError } =
     useCompletedSales(queryFilters, role);
@@ -213,7 +213,7 @@ export function SalesHistoryTab(): ReactElement {
       scope={scope}
       filters={filters}
       onFiltersChange={(patch) => {
-        setNow(new Date());
+        recutWindow();
         setFilters((prev) => ({ ...prev, ...patch }));
       }}
       staffOptions={actors.data ?? []}

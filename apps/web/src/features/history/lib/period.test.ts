@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { periodRange } from "./period";
+import { msUntilNextLocalDay, periodRange } from "./period";
 
 // 17:30Z on 13/12 is 00:30 on 14/12 in Vietnam (UTC+7, no DST), so a range
 // built from UTC midnight would land on the wrong local day.
@@ -48,5 +48,19 @@ describe("periodRange", () => {
 
   it("rejects a custom preset without a range", () => {
     expect(() => periodRange("custom", NOW)).toThrow();
+  });
+});
+
+describe("msUntilNextLocalDay", () => {
+  it("counts to the next local midnight, not UTC midnight", () => {
+    // 23:30 local on 13/12 is 16:30Z; local midnight is 17:00Z.
+    expect(msUntilNextLocalDay(new Date("2026-12-13T16:30:00Z"))).toBe(30 * 60 * 1000);
+    // 00:00 local exactly starts a new day: a full day remains.
+    expect(msUntilNextLocalDay(new Date("2026-12-13T17:00:00Z"))).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it("lands where today's window ends", () => {
+    const now = new Date("2026-12-13T03:15:00Z");
+    expect(new Date(now.getTime() + msUntilNextLocalDay(now)).toISOString()).toBe(periodRange("today", now).to);
   });
 });
