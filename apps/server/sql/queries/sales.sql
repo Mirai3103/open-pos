@@ -549,7 +549,7 @@ ORDER BY modifier_group_name ASC, modifier_option_name ASC;
 -- through LockServiceSessionForUpdate immediately afterwards, which is the same
 -- Check-then-Session order lockChecks uses for restructurings. See ADR-030.
 --
--- The Session is exclusive (FOR UPDATE, not FOR SHARE), because a Payment does
+-- The Session is exclusive (FOR NO KEY UPDATE, not FOR SHARE), because a Payment does
 -- not merely read the Session to evaluate a precondition -- it rebuilds the
 -- whole Service Session read model through LoadServiceSession inside the same
 -- READ COMMITTED transaction, and that rebuild is several statements. A sibling
