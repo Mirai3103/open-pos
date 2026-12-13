@@ -257,12 +257,23 @@ func resolveAddedOptionIDs(ctx context.Context, q *sqlc.Queries, menuItemID uuid
 func upsertDraftItem(ctx context.Context, q *sqlc.Queries, draftID, menuItemID uuid.UUID,
 	sizeID *uuid.UUID, note sql.NullString, modifierKey string, optionIDs []uuid.UUID,
 ) (uuid.UUID, int32, error) {
+	return upsertDraftItemQuantity(ctx, q, draftID, menuItemID, sizeID, note, modifierKey, optionIDs, 1)
+}
+
+// upsertDraftItemQuantity adds qty units of a composition into the draft,
+// merging into an existing matching line or inserting a new one.
+func upsertDraftItemQuantity(ctx context.Context, q *sqlc.Queries, draftID, menuItemID uuid.UUID,
+	sizeID *uuid.UUID, note sql.NullString, modifierKey string, optionIDs []uuid.UUID, qty int32,
+) (uuid.UUID, int32, error) {
+	if err := ValidateQuantity(qty); err != nil {
+		return uuid.Nil, 0, err
+	}
 	existing, err := findDraftItemByComposition(ctx, q, draftID, menuItemID, sizeID, note, modifierKey)
 	if err != nil {
 		return uuid.Nil, 0, err
 	}
 	if existing != nil {
-		next := existing.Quantity + 1
+		next := existing.Quantity + qty
 		if err := ValidateQuantity(next); err != nil {
 			return uuid.Nil, 0, err
 		}
@@ -285,10 +296,20 @@ func upsertDraftItem(ctx context.Context, q *sqlc.Queries, draftID, menuItemID u
 	if err != nil {
 		return uuid.Nil, 0, fmt.Errorf("insert draft item: %w", err)
 	}
+	quantity := row.Quantity
+	if qty > 1 {
+		updated, err := q.SetDraftItemQuantity(ctx, sqlc.SetDraftItemQuantityParams{
+			ID: row.ID, Quantity: qty,
+		})
+		if err != nil {
+			return uuid.Nil, 0, fmt.Errorf("set draft item quantity: %w", err)
+		}
+		quantity = updated.Quantity
+	}
 	if err := replaceDraftItemOptions(ctx, q, row.ID, optionIDs); err != nil {
 		return uuid.Nil, 0, err
 	}
-	return row.ID, row.Quantity, nil
+	return row.ID, quantity, nil
 }
 
 // nullUUID converts an optional id pointer to the nullable UUID type the

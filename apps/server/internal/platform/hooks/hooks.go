@@ -48,18 +48,29 @@ type PreparationUnitsCancelled struct {
 	At                 time.Time
 }
 
+// ServiceSessionClosed states that a Service Session transitioned to CLOSED
+// and released its held Tables.
+type ServiceSessionClosed struct {
+	ServiceSessionID uuid.UUID
+	TableIDs         []uuid.UUID
+}
+
 // CreatedHandler reacts to PreparationUnitsCreated.
 type CreatedHandler func(context.Context, *sqlc.Queries, PreparationUnitsCreated) error
 
 // CancelledHandler reacts to PreparationUnitsCancelled.
 type CancelledHandler func(context.Context, *sqlc.Queries, PreparationUnitsCancelled) error
 
+// SessionClosedHandler reacts to ServiceSessionClosed.
+type SessionClosedHandler func(context.Context, *sqlc.Queries, ServiceSessionClosed) error
+
 // Bus holds subscribers. Register every subscriber during wiring, before the
 // server serves: registration is not synchronized with publishing. A nil *Bus
 // is valid and publishes nothing.
 type Bus struct {
-	created   []CreatedHandler
-	cancelled []CancelledHandler
+	created       []CreatedHandler
+	cancelled     []CancelledHandler
+	sessionClosed []SessionClosedHandler
 }
 
 // New returns an empty Bus.
@@ -71,6 +82,11 @@ func (b *Bus) OnPreparationUnitsCreated(fn CreatedHandler) { b.created = append(
 // OnPreparationUnitsCancelled registers fn.
 func (b *Bus) OnPreparationUnitsCancelled(fn CancelledHandler) {
 	b.cancelled = append(b.cancelled, fn)
+}
+
+// OnServiceSessionClosed registers fn.
+func (b *Bus) OnServiceSessionClosed(fn SessionClosedHandler) {
+	b.sessionClosed = append(b.sessionClosed, fn)
 }
 
 // PublishPreparationUnitsCreated runs every created subscriber in
@@ -100,6 +116,22 @@ func (b *Bus) PublishPreparationUnitsCancelled(ctx context.Context, q *sqlc.Quer
 	for _, fn := range b.cancelled {
 		if err := fn(ctx, q, ev); err != nil {
 			return fmt.Errorf("preparation units cancelled subscriber: %w", err)
+		}
+	}
+	return nil
+}
+
+// PublishServiceSessionClosed runs every session-closed subscriber in
+// registration order and returns the first error.
+func (b *Bus) PublishServiceSessionClosed(ctx context.Context, q *sqlc.Queries,
+	ev ServiceSessionClosed,
+) error {
+	if b == nil {
+		return nil
+	}
+	for _, fn := range b.sessionClosed {
+		if err := fn(ctx, q, ev); err != nil {
+			return fmt.Errorf("service session closed subscriber: %w", err)
 		}
 	}
 	return nil
