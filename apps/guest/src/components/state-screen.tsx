@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import { Clock, Coffee, QrCode, RefreshCw, WifiOff } from "lucide-react";
 import { MayBrandMark } from "./guest-header";
 
@@ -130,7 +131,7 @@ export function StateScreen({
         )}
 
         {onRetry && kind !== "loading" && (
-          <button
+          <Button
             type="button"
             disabled={retrying}
             onClick={onRetry}
@@ -144,7 +145,7 @@ export function StateScreen({
             <span className="font-label text-label-lg">
               {retrying ? "Đang tải lại…" : "Thử tải lại"}
             </span>
-          </button>
+          </Button>
         )}
       </main>
 

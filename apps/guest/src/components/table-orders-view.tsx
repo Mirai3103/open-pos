@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import {
   AlertCircle,
   CheckCircle2,
@@ -89,26 +90,28 @@ export function TableOrdersView({
         <p className="font-body text-body-md text-on-surface-variant text-pretty max-w-[34ch] mb-7">
           Các món bạn gửi tại {tableName} sẽ hiển thị tại đây cùng trạng thái pha chế và tạm tính.
         </p>
-        <button
+        <Button
           type="button"
           onClick={onGoToMenu}
           className="min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change inline-flex items-center justify-center"
         >
           <span className="font-label text-label-lg">Xem thực đơn</span>
-        </button>
+        </Button>
       </main>
     );
   }
 
   return (
     <main className="flex-1 flex flex-col px-page-margin pb-10">
+      <h1 className="sr-only">Đơn của bàn {tableName}</h1>
+
       {/* Section 1: Chờ phục vụ xác nhận */}
       {hasPending && (
         <section className="pt-section-md pb-6 border-b border-outline-variant">
           <div className="flex items-center justify-between gap-3 mb-4">
-            <h1 className="font-headline text-headline-sm text-on-surface">
+            <h2 className="font-headline text-headline-sm text-on-surface">
               Chờ phục vụ xác nhận
-            </h1>
+            </h2>
             {status.pending_requests.length === 1 && (
               <span className="px-2.5 py-1 rounded-xs bg-warning-container text-on-warning-container font-label text-label-sm tabular-nums shrink-0">
                 Lượt {formatTimeHHMM(status.pending_requests[0].created_at) || "mới"}
@@ -380,11 +383,11 @@ export function TableOrdersView({
               </div>
             </div>
           ) : (
-            <button
+            <Button
               type="button"
               disabled={requestingBill}
               onClick={onRequestBill}
-              className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change inline-flex items-center justify-center gap-2"
+              className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-[color,background-color,border-color,transform] duration-state-change ease-state-change inline-flex items-center justify-center gap-2"
             >
               {requestingBill && (
                 <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
@@ -392,7 +395,7 @@ export function TableOrdersView({
               <span className="font-label text-label-lg">
                 {requestingBill ? "Đang báo nhân viên…" : "Gọi nhân viên thanh toán"}
               </span>
-            </button>
+            </Button>
           )}
         </section>
       )}
@@ -403,13 +406,13 @@ export function TableOrdersView({
       {/* Helpful menu link when only rejected rounds were shown */}
       {!hasActiveOrders && hasRejected && (
         <div className="pt-6">
-          <button
+          <Button
             type="button"
             onClick={onGoToMenu}
             className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change inline-flex items-center justify-center"
           >
             <span className="font-label text-label-lg">Quay lại thực đơn</span>
-          </button>
+          </Button>
         </div>
       )}
     </main>

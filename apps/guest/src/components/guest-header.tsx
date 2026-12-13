@@ -1,12 +1,10 @@
-import type { KeyboardEvent } from "react";
+import { Tabs } from "@base-ui/react/tabs";
 
 export type GuestTab = "menu" | "orders";
 
 export interface GuestHeaderProps {
   storeName: string;
   tableName: string;
-  activeTab: GuestTab;
-  onTabChange: (tab: GuestTab) => void;
   /** Number of active/pending items or rounds on the table; badge shown when > 0. */
   ordersCount?: number;
 }
@@ -54,22 +52,14 @@ export function MayBrandMark({ className = "w-6 h-6" }: MayBrandMarkProps) {
 
 /**
  * Sticky Zen Specialty top bar with inline The MAY Coffee mark, serif store title,
- * table label, and architectural underline navigation tabs (`Thực đơn` / `Đơn của bàn`).
+ * table label, and Base UI architectural underline navigation tabs (`Thực đơn` / `Đơn của bàn`).
+ * Must be rendered inside a Base UI `<Tabs.Root>`.
  */
 export function GuestHeader({
   storeName,
   tableName,
-  activeTab,
-  onTabChange,
   ordersCount = 0,
 }: GuestHeaderProps) {
-  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      onTabChange(activeTab === "menu" ? "orders" : "menu");
-    }
-  }
-
   return (
     <header className="bg-surface sticky top-0 z-20">
       <div className="px-page-margin h-12 pt-2 flex items-center justify-between gap-3">
@@ -85,49 +75,42 @@ export function GuestHeader({
       </div>
 
       <div className="px-page-margin">
-        <div
-          role="tablist"
+        <Tabs.List
+          activateOnFocus
           aria-label="Điều hướng bàn"
-          onKeyDown={handleTabKeyDown}
-          className="flex items-center gap-6 border-b border-outline-variant"
+          className="relative flex items-center gap-6 border-b border-outline-variant"
         >
-          <button
-            role="tab"
+          <Tabs.Tab
             id="tab-menu"
-            aria-selected={activeTab === "menu"}
-            tabIndex={activeTab === "menu" ? 0 : -1}
-            type="button"
-            onClick={() => onTabChange("menu")}
-            className={`min-h-11 py-2.5 border-b-2 whitespace-nowrap transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              activeTab === "menu"
-                ? "border-primary text-on-surface"
-                : "border-transparent text-on-surface-variant hover:text-on-surface"
-            }`}
+            value="menu"
+            className="min-h-11 py-2.5 whitespace-nowrap text-on-surface-variant hover:text-on-surface data-active:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
           >
             <span className="font-label text-label-lg">Thực đơn</span>
-          </button>
+          </Tabs.Tab>
 
-          <button
-            role="tab"
+          <Tabs.Tab
             id="tab-table-orders"
-            aria-selected={activeTab === "orders"}
-            tabIndex={activeTab === "orders" ? 0 : -1}
-            type="button"
-            onClick={() => onTabChange("orders")}
-            className={`min-h-11 py-2.5 border-b-2 whitespace-nowrap transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              activeTab === "orders"
-                ? "border-primary text-on-surface"
-                : "border-transparent text-on-surface-variant hover:text-on-surface"
-            }`}
+            value="orders"
+            className="min-h-11 py-2.5 whitespace-nowrap text-on-surface-variant hover:text-on-surface data-active:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
           >
             <span className="font-label text-label-lg inline-flex items-center gap-1.5">
               <span>Đơn của bàn</span>
               {ordersCount > 0 && (
-                <span className="tabular-nums">({ordersCount})</span>
+                <>
+                  <span className="tabular-nums" aria-hidden="true">
+                    ({ordersCount})
+                  </span>
+                  <span className="sr-only"> ({ordersCount} món)</span>
+                </>
               )}
             </span>
-          </button>
-        </div>
+          </Tabs.Tab>
+
+          <Tabs.Indicator
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-(--active-tab-width) translate-x-(--active-tab-left) bg-primary transition-[transform,width] duration-200 ease-surface-enter"
+          />
+        </Tabs.List>
       </div>
     </header>
   );

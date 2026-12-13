@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import { Check, Copy } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +21,7 @@ type CopyField = "account" | "reference";
  */
 export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
   const [copiedField, setCopiedField] = useState<CopyField | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -46,8 +48,10 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
   async function handleCopy(field: CopyField, value: string) {
     const ok = await copyTextWithFallback(value);
     if (!ok) {
+      setCopyError("Không thể tự sao chép — vui lòng chạm giữ để chép.");
       return;
     }
+    setCopyError(null);
     setCopiedField(field);
     if (resetTimerRef.current !== null) {
       clearTimeout(resetTimerRef.current);
@@ -102,10 +106,10 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
               Số tài khoản
             </span>
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-title text-title-sm text-on-surface tabular-nums truncate">
+              <span className="font-title text-title-sm text-on-surface tabular-nums text-right break-all">
                 {vietqr.account_number}
               </span>
-              <button
+              <Button
                 type="button"
                 onClick={() => void handleCopy("account", vietqr.account_number)}
                 aria-label="Sao chép số tài khoản"
@@ -122,7 +126,7 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
                     <span className="font-label text-label-sm">Chép</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -131,10 +135,10 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
               Nội dung
             </span>
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-title text-title-sm text-on-surface tabular-nums truncate">
+              <span className="font-title text-title-sm text-on-surface tabular-nums text-right [overflow-wrap:anywhere]">
                 {vietqr.transfer_reference}
               </span>
-              <button
+              <Button
                 type="button"
                 onClick={() => void handleCopy("reference", vietqr.transfer_reference)}
                 aria-label="Sao chép nội dung chuyển khoản"
@@ -151,7 +155,7 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
                     <span className="font-label text-label-sm">Chép</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -164,6 +168,20 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
             </span>
           </div>
         </div>
+
+        <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {copiedField === "account"
+            ? "Đã sao chép số tài khoản"
+            : copiedField === "reference"
+              ? "Đã sao chép nội dung chuyển khoản"
+              : ""}
+        </span>
+
+        {copyError && (
+          <p role="alert" className="w-full font-body text-body-sm text-error text-center">
+            {copyError}
+          </p>
+        )}
       </div>
 
       <p className="font-body text-body-sm text-on-surface-variant text-center text-pretty px-2">

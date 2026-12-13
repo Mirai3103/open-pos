@@ -153,7 +153,13 @@
     background-color: var(--color-surface);
     color: var(--color-on-surface);
     font-family: var(--font-body);
+    scroll-padding-top: 148px;
+    scroll-padding-bottom: 96px;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  #root {
+    isolation: isolate;
   }
 
   body {

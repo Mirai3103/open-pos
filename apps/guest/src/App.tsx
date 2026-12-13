@@ -1,3 +1,5 @@
+import { Tabs } from "@base-ui/react/tabs";
+import { Toast } from "@base-ui/react/toast";
 import { CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CartView } from "./components/cart-view";
@@ -33,9 +35,44 @@ import {
   parseGuestTokenFromPath,
 } from "./lib/guest-helpers";
 import { MAX_UNITS_PER_ROUND } from "./lib/pricing";
+import {
+  GUEST_TOAST_TIMEOUT_MS,
+  guestToastManager,
+  showGuestToast,
+} from "./lib/toast";
 
 const STATUS_POLL_INTERVAL_MS = 6000;
-const TOAST_DURATION_MS = 3200;
+
+function GuestToastViewport({ aboveCartBar }: { aboveCartBar: boolean }) {
+  const { toasts } = Toast.useToastManager();
+
+  return (
+    <Toast.Portal>
+      <Toast.Viewport
+        aria-label="Thông báo"
+        className={`fixed left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4 pointer-events-none flex flex-col items-center gap-2 transition-[bottom] duration-200 ease-surface-enter ${
+          aboveCartBar
+            ? "bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
+            : "bottom-[max(1.5rem,env(safe-area-inset-bottom))]"
+        }`}
+      >
+        {toasts.map((toast) => (
+          <Toast.Root
+            key={toast.id}
+            toast={toast}
+            swipeDirection={["down", "right"]}
+            className="pointer-events-auto max-w-full px-4 py-2.5 rounded-full bg-espresso-dark text-on-espresso-dark shadow-sm transform-[translate3d(var(--toast-swipe-movement-x,0px),var(--toast-swipe-movement-y,0px),0)] transition-[transform,opacity] duration-200 ease-surface-enter data-swiping:duration-0 data-starting-style:opacity-0 data-starting-style:transform-[translate3d(0,12px,0)] data-ending-style:opacity-0 data-ending-style:transform-[translate3d(0,12px,0)] data-limited:opacity-0"
+          >
+            <Toast.Content className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <Toast.Title className="font-label text-label-md" />
+            </Toast.Content>
+          </Toast.Root>
+        ))}
+      </Toast.Viewport>
+    </Toast.Portal>
+  );
+}
 
 type AppScreenState = StateScreenKind | "ready";
 
@@ -147,31 +184,15 @@ export function App() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [requestingBill, setRequestingBill] = useState(false);
   const [billError, setBillError] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Stable idempotency key per cart attempt; reset on cart mutation or successful submit.
   const clientRequestIdRef = useRef<string | null>(null);
   // Monotonic epoch & active AbortController prevent stale polls from overwriting newer mutations.
   const statusEpochRef = useRef(0);
   const activePollControllerRef = useRef<AbortController | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((message: string) => {
-    setToastMessage(message);
-    if (toastTimerRef.current !== null) {
-      clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = setTimeout(() => {
-      setToastMessage((current) => (current === message ? null : current));
-    }, TOAST_DURATION_MS);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        clearTimeout(toastTimerRef.current);
-      }
-    };
+    showGuestToast(message);
   }, []);
 
   const handleRetryInitialLoad = useCallback(async () => {
@@ -552,7 +573,11 @@ export function App() {
   }
 
   return (
-    <>
+    <Toast.Provider
+      toastManager={guestToastManager}
+      timeout={GUEST_TOAST_TIMEOUT_MS}
+      limit={1}
+    >
       {cartOpen ? (
         <CartView
           tableName={menu.table_name}
@@ -567,16 +592,22 @@ export function App() {
           onSubmit={() => void handleSubmitOrder()}
         />
       ) : (
-        <div className="min-h-dvh w-full max-w-md mx-auto bg-surface text-on-surface flex flex-col">
+        <Tabs.Root
+          value={activeTab}
+          onValueChange={(nextValue) => {
+            if (nextValue === "menu" || nextValue === "orders") {
+              handleTabChange(nextValue);
+            }
+          }}
+          className="min-h-dvh w-full max-w-md mx-auto bg-surface text-on-surface flex flex-col"
+        >
           <GuestHeader
             storeName={menu.store_name}
             tableName={menu.table_name}
-            activeTab={activeTab}
-            onTabChange={handleTabChange}
             ordersCount={ordersBadgeCount}
           />
 
-          {activeTab === "menu" ? (
+          <Tabs.Panel value="menu" className="flex-1 flex flex-col outline-none">
             <MenuView
               menu={menu}
               cartItemCount={cartItemCount}
@@ -588,7 +619,9 @@ export function App() {
                 setCartOpen(true);
               }}
             />
-          ) : (
+          </Tabs.Panel>
+
+          <Tabs.Panel value="orders" className="flex-1 flex flex-col outline-none">
             <TableOrdersView
               storeName={menu.store_name}
               tableName={menu.table_name}
@@ -598,8 +631,8 @@ export function App() {
               onRequestBill={() => void handleRequestBill()}
               onGoToMenu={() => setActiveTab("menu")}
             />
-          )}
-        </div>
+          </Tabs.Panel>
+        </Tabs.Root>
       )}
 
       <ItemCustomizerSheet
@@ -609,19 +642,10 @@ export function App() {
         onConfirm={handleConfirmCustomizer}
       />
 
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-[104px] left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 w-full max-w-md flex justify-center"
-        >
-          <div className="px-4 py-2.5 rounded-full bg-espresso-dark text-on-espresso-dark inline-flex items-center gap-2 shadow-sm">
-            <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            <span className="font-label text-label-md">{toastMessage}</span>
-          </div>
-        </div>
-      )}
-    </>
+      <GuestToastViewport
+        aboveCartBar={!cartOpen && activeTab === "menu" && cartItemCount >= 1}
+      />
+    </Toast.Provider>
   );
 }
 

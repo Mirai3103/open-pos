@@ -1,3 +1,4 @@
+import { Button } from "@base-ui/react/button";
 import {
   AlertCircle,
   ArrowLeft,
@@ -52,7 +53,7 @@ export function CartView({
       {/* Airy Header */}
       <header className="sticky top-0 z-20 bg-surface px-page-margin pt-4 pb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <button
+          <Button
             type="button"
             onClick={onBack}
             disabled={submitting}
@@ -60,7 +61,7 @@ export function CartView({
             className="w-11 h-11 -ml-2.5 rounded-sm text-on-surface hover:bg-surface-container disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change inline-flex items-center justify-center shrink-0"
           >
             <ArrowLeft className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
-          </button>
+          </Button>
           <h1 className="font-headline text-headline-md text-on-surface truncate">
             Giỏ hàng · {tableName}
           </h1>
@@ -140,13 +141,13 @@ export function CartView({
             <p className="font-body text-body-md text-on-surface-variant text-pretty mb-6 max-w-[32ch]">
               Chọn những món bạn thích từ thực đơn để gửi cho phục vụ tại {tableName}.
             </p>
-            <button
+            <Button
               type="button"
               onClick={onBack}
               className="min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change inline-flex items-center justify-center"
             >
               <span className="font-label text-label-lg">Quay lại thực đơn</span>
-            </button>
+            </Button>
           </div>
         ) : (
           <>
@@ -181,14 +182,14 @@ export function CartView({
 
                     <div className="flex items-center justify-between gap-3">
                       {editable ? (
-                        <button
+                        <Button
                           type="button"
                           disabled={submitting}
                           onClick={() => onEditItem(item)}
-                          className="min-h-11 py-2 text-on-surface-variant hover:text-primary disabled:opacity-50 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xs transition-colors duration-state-change"
+                          className="min-h-11 px-2 -ml-2 py-2 text-on-surface-variant hover:text-primary disabled:opacity-50 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xs transition-colors duration-state-change"
                         >
                           <span className="font-label text-label-md">Chỉnh sửa</span>
-                        </button>
+                        </Button>
                       ) : (
                         <span className="font-body text-body-sm text-on-surface-variant">
                           Món đã thay đổi
@@ -196,11 +197,13 @@ export function CartView({
                       )}
 
                       <div className="flex items-center gap-3">
-                        <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                          x{item.quantity}
-                        </span>
-                        <div className="h-11 px-0.5 rounded-sm border border-outline-variant flex items-center gap-0.5 bg-surface-container-lowest">
-                          <button
+                        {item.quantity > 1 && (
+                          <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                            {formatVND(item.unitPriceVnd)}/món
+                          </span>
+                        )}
+                        <div className="min-h-11 rounded-sm border border-outline-variant flex items-center bg-surface-container-lowest">
+                          <Button
                             type="button"
                             disabled={submitting}
                             onClick={() => onUpdateQuantity(item.key, item.quantity - 1)}
@@ -209,22 +212,27 @@ export function CartView({
                                 ? `Xóa ${item.itemName}`
                                 : `Giảm ${item.itemName}`
                             }
-                            className="w-10 h-10 rounded-xs inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+                            className="w-11 h-11 rounded-xs inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface active:bg-surface-container disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
                           >
                             <Minus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                          </button>
-                          <span className="w-6 text-center font-label text-label-md text-on-surface tabular-nums">
+                          </Button>
+                          <span
+                            aria-live="polite"
+                            aria-atomic="true"
+                            className="w-7 text-center font-label text-label-md text-on-surface tabular-nums"
+                          >
+                            <span className="sr-only">Số lượng {item.itemName}: </span>
                             {item.quantity}
                           </span>
-                          <button
+                          <Button
                             type="button"
                             disabled={submitting || item.quantity >= MAX_ITEM_QUANTITY}
                             onClick={() => onUpdateQuantity(item.key, item.quantity + 1)}
                             aria-label={`Tăng ${item.itemName}`}
-                            className="w-10 h-10 rounded-xs inline-flex items-center justify-center text-on-surface hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+                            className="w-11 h-11 rounded-xs inline-flex items-center justify-center text-on-surface hover:text-primary active:bg-surface-container disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
                           >
                             <Plus className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -235,7 +243,7 @@ export function CartView({
 
             {/* Add More Link */}
             <div className="py-4 border-t border-outline-variant">
-              <button
+              <Button
                 type="button"
                 disabled={submitting}
                 onClick={onBack}
@@ -243,7 +251,7 @@ export function CartView({
               >
                 <Plus className="w-[18px] h-[18px]" strokeWidth={1.5} aria-hidden="true" />
                 <span className="font-label text-label-md">Chọn thêm món khác</span>
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -261,11 +269,11 @@ export function CartView({
             </span>
           </div>
 
-          <button
+          <Button
             type="button"
             disabled={!canSubmit}
             onClick={onSubmit}
-            className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change inline-flex items-center justify-center gap-2"
+            className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-[color,background-color,border-color,transform] duration-state-change ease-state-change inline-flex items-center justify-center gap-2"
           >
             {submitting && (
               <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
@@ -273,7 +281,7 @@ export function CartView({
             <span className="font-label text-label-lg">
               {submitting ? "Đang gửi yêu cầu…" : "Gửi yêu cầu gọi món"}
             </span>
-          </button>
+          </Button>
         </footer>
       )}
     </div>
