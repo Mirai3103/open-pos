@@ -1,6 +1,6 @@
 # Phase 09: Post-Shift corrections and Audit history
 
-**Status:** 09a delivered (2026-12-13); 09b ready-for-design
+**Status:** 09a delivered (2026-12-13), UAT passed (2026-12-13); 09b ready-for-design
 **Blocked by:** none
 **Source:** cafe-pos `.scratch/opening-day-pos-v0/issues/14-record-post-shift-corrections-and-audit.md`
 
@@ -35,7 +35,8 @@ Approval, is ready for design and keeps this ticket open. Phase 10 stays blocked
 ## 09a (delivered): Sales history and Audit history
 
 Design: [Phase 09a spec](../superpowers/specs/2026-12-13-phase-09a-sales-history-and-audit-design.md);
-recorded in ADR-073.
+recorded in ADR-073. UAT passed 2026-12-13:
+[report](../reports/phase-09a-uat-report.md).
 
 - [x] A Manager can inspect complete authorized Audit Events by business identity
       (the sale's Service Number), actor, time, event type and area, and open a

@@ -46,7 +46,8 @@ When `CONTEXT.md` and an implementation disagree, `CONTEXT.md` states the intent
 | **07** | Close and reconcile a Sales Shift | [spec](docs/superpowers/specs/2026-09-18-shift-closure-reconciliation-design.md) |
 | **08** | Recover a failed or abandoned checkout | [spec](docs/superpowers/specs/2026-10-02-phase-08-checkout-recovery-design.md) |
 
-Phase 09a, sales and audit history (delivered, UAT pending):
+Phase 09a, sales and audit history (delivered in `724819c`, UAT passed 2026-12-13 —
+[report](docs/reports/phase-09a-uat-report.md)):
 [spec](docs/superpowers/specs/2026-12-13-phase-09a-sales-history-and-audit-design.md).
 
 Inventory Extension, outside the Core POS boundary:
