@@ -284,6 +284,10 @@
     "area": "tables"
   },
   {
+    "type": "audit.authorization_denied",
+    "area": "staff"
+  },
+  {
     "type": "catalog.authorization_denied",
     "area": "catalog"
   },

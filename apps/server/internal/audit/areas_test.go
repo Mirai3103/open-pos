@@ -62,6 +62,7 @@ func TestAreaOfBusinessMeaning(t *testing.T) {
 		"catalog.item.repriced":         AreaCatalog,
 		"features.authorization_denied": AreaStore,
 		"sales.authorization_denied":    AreaSales,
+		"audit.authorization_denied":    AreaStaff,
 		"X_UNKNOWN":                     AreaOther,
 	}
 

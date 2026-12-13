@@ -65,6 +65,7 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   STAFF_ROLES_REPLACED: "Đổi vai trò",
   STAFF_UPDATED: "Cập nhật nhân viên",
   "staff.authorization_denied": "Bị từ chối quyền",
+  "audit.authorization_denied": "Bị từ chối xem nhật ký",
 };
 
 /** The Vietnamese label for a stored event type; an unmapped type shows as stored. */

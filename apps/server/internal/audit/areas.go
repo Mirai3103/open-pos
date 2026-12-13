@@ -102,6 +102,10 @@ var eventAreas = map[string]Area{
 	"STAFF_DISABLED":             AreaStaff,
 	"STAFF_PIN_RESET":            AreaStaff,
 	"staff.authorization_denied": AreaStaff,
+	// A refused read of the audit log is a question of who may see what, the
+	// same access question the Nhân viên area answers; under "other" it could
+	// not be filtered for.
+	"audit.authorization_denied": AreaStaff,
 
 	// Inventory.
 	"INVENTORY_INGREDIENT_CREATED":      AreaInventory,
