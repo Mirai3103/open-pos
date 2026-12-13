@@ -14,7 +14,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/tables", label: "Sơ đồ bàn", icon: Grid2X2, capabilities: ["sales.operate"] },
   { to: "/kds", label: "Bếp KDS", icon: ChefHat, capabilities: ["preparation.operate"] },
   { to: "/shift", label: "Ca làm việc", icon: Clock, capabilities: ["sales_shift.operate"] },
-  { to: "/history", label: "Lịch sử", icon: Receipt },
+  { to: "/history", label: "Lịch sử", icon: Receipt, capabilities: ["sales.operate"] },
   { to: "/manage", label: "Quản lý", icon: LayoutDashboard, capabilities: MANAGE_CAPABILITIES },
   { to: "/settings", label: "Cài đặt", icon: Settings },
 ];

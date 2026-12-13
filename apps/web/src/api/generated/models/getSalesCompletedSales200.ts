@@ -5,9 +5,9 @@
  * Backend API for Cafe Point of Sale System built with Vertical Slice Architecture and Idiomatic Go.
  * OpenAPI spec version: 1.0
  */
-import type { CatalogAuditEventResponse } from './catalogAuditEventResponse';
 import type { ResponseAPIResponse } from './responseAPIResponse';
+import type { SalesCompletedSaleListResponse } from './salesCompletedSaleListResponse';
 
-export type GetCatalogAuditEvents200 = ResponseAPIResponse & {
-  data?: CatalogAuditEventResponse[];
+export type GetSalesCompletedSales200 = ResponseAPIResponse & {
+  data?: SalesCompletedSaleListResponse;
 };

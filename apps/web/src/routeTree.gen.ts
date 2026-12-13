@@ -20,6 +20,8 @@ import { Route as AppShiftRouteImport } from './routes/_app/shift'
 import { Route as AppTablesRouteImport } from './routes/_app/tables'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthWorkspaceRouteImport } from './routes/auth/workspace'
+import { Route as AppHistoryIndexRouteImport } from './routes/_app/history/index'
+import { Route as AppHistoryAuditRouteImport } from './routes/_app/history/audit'
 import { Route as AppManageIndexRouteImport } from './routes/_app/manage/index'
 import { Route as AppManageAvailabilityRouteImport } from './routes/_app/manage/availability'
 import { Route as AppManageCatalogRouteImport } from './routes/_app/manage/catalog'
@@ -83,6 +85,16 @@ const AuthWorkspaceRoute = AuthWorkspaceRouteImport.update({
   path: '/auth/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppHistoryIndexRoute = AppHistoryIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppHistoryRoute,
+} as any)
+const AppHistoryAuditRoute = AppHistoryAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AppHistoryRoute,
+} as any)
 const AppManageIndexRoute = AppManageIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -126,7 +138,7 @@ const AppManageStoreRoute = AppManageStoreRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
-  '/history': typeof AppHistoryRoute
+  '/history': typeof AppHistoryRouteWithChildren
   '/kds': typeof AppKdsRoute
   '/manage': typeof AppManageRouteWithChildren
   '/no-access': typeof AppNoAccessRoute
@@ -135,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/tables': typeof AppTablesRoute
   '/auth/login': typeof AuthLoginRoute
   '/auth/workspace': typeof AuthWorkspaceRoute
+  '/history/audit': typeof AppHistoryAuditRoute
   '/manage/availability': typeof AppManageAvailabilityRoute
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
@@ -142,10 +155,10 @@ export interface FileRoutesByFullPath {
   '/manage/staff': typeof AppManageStaffRoute
   '/manage/stock': typeof AppManageStockRoute
   '/manage/store': typeof AppManageStoreRoute
+  '/history/': typeof AppHistoryIndexRoute
   '/manage/': typeof AppManageIndexRoute
 }
 export interface FileRoutesByTo {
-  '/history': typeof AppHistoryRoute
   '/kds': typeof AppKdsRoute
   '/no-access': typeof AppNoAccessRoute
   '/settings': typeof AppSettingsRoute
@@ -154,6 +167,7 @@ export interface FileRoutesByTo {
   '/auth/login': typeof AuthLoginRoute
   '/auth/workspace': typeof AuthWorkspaceRoute
   '/': typeof AppIndexRoute
+  '/history/audit': typeof AppHistoryAuditRoute
   '/manage/availability': typeof AppManageAvailabilityRoute
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
@@ -161,12 +175,13 @@ export interface FileRoutesByTo {
   '/manage/staff': typeof AppManageStaffRoute
   '/manage/stock': typeof AppManageStockRoute
   '/manage/store': typeof AppManageStoreRoute
+  '/history': typeof AppHistoryIndexRoute
   '/manage': typeof AppManageIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
-  '/_app/history': typeof AppHistoryRoute
+  '/_app/history': typeof AppHistoryRouteWithChildren
   '/_app/kds': typeof AppKdsRoute
   '/_app/manage': typeof AppManageRouteWithChildren
   '/_app/no-access': typeof AppNoAccessRoute
@@ -176,6 +191,7 @@ export interface FileRoutesById {
   '/auth/login': typeof AuthLoginRoute
   '/auth/workspace': typeof AuthWorkspaceRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/history/audit': typeof AppHistoryAuditRoute
   '/_app/manage/availability': typeof AppManageAvailabilityRoute
   '/_app/manage/catalog': typeof AppManageCatalogRoute
   '/_app/manage/ingredients': typeof AppManageIngredientsRoute
@@ -183,6 +199,7 @@ export interface FileRoutesById {
   '/_app/manage/staff': typeof AppManageStaffRoute
   '/_app/manage/stock': typeof AppManageStockRoute
   '/_app/manage/store': typeof AppManageStoreRoute
+  '/_app/history/': typeof AppHistoryIndexRoute
   '/_app/manage/': typeof AppManageIndexRoute
 }
 export interface FileRouteTypes {
@@ -198,6 +215,7 @@ export interface FileRouteTypes {
     | '/tables'
     | '/auth/login'
     | '/auth/workspace'
+    | '/history/audit'
     | '/manage/availability'
     | '/manage/catalog'
     | '/manage/ingredients'
@@ -205,10 +223,10 @@ export interface FileRouteTypes {
     | '/manage/staff'
     | '/manage/stock'
     | '/manage/store'
+    | '/history/'
     | '/manage/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/history'
     | '/kds'
     | '/no-access'
     | '/settings'
@@ -217,6 +235,7 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/workspace'
     | '/'
+    | '/history/audit'
     | '/manage/availability'
     | '/manage/catalog'
     | '/manage/ingredients'
@@ -224,6 +243,7 @@ export interface FileRouteTypes {
     | '/manage/staff'
     | '/manage/stock'
     | '/manage/store'
+    | '/history'
     | '/manage'
   id:
     | '__root__'
@@ -238,6 +258,7 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/workspace'
     | '/_app/'
+    | '/_app/history/audit'
     | '/_app/manage/availability'
     | '/_app/manage/catalog'
     | '/_app/manage/ingredients'
@@ -245,6 +266,7 @@ export interface FileRouteTypes {
     | '/_app/manage/staff'
     | '/_app/manage/stock'
     | '/_app/manage/store'
+    | '/_app/history/'
     | '/_app/manage/'
   fileRoutesById: FileRoutesById
 }
@@ -333,6 +355,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/history/': {
+      id: '/_app/history/'
+      path: '/'
+      fullPath: '/history/'
+      preLoaderRoute: typeof AppHistoryIndexRouteImport
+      parentRoute: typeof AppHistoryRoute
+    }
+    '/_app/history/audit': {
+      id: '/_app/history/audit'
+      path: '/audit'
+      fullPath: '/history/audit'
+      preLoaderRoute: typeof AppHistoryAuditRouteImport
+      parentRoute: typeof AppHistoryRoute
+    }
     '/_app/manage/': {
       id: '/_app/manage/'
       path: '/'
@@ -392,6 +428,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppHistoryRouteChildren {
+  AppHistoryAuditRoute: typeof AppHistoryAuditRoute
+  AppHistoryIndexRoute: typeof AppHistoryIndexRoute
+}
+
+const AppHistoryRouteChildren: AppHistoryRouteChildren = {
+  AppHistoryAuditRoute: AppHistoryAuditRoute,
+  AppHistoryIndexRoute: AppHistoryIndexRoute,
+}
+
+const AppHistoryRouteWithChildren = AppHistoryRoute._addFileChildren(
+  AppHistoryRouteChildren,
+)
+
 interface AppManageRouteChildren {
   AppManageAvailabilityRoute: typeof AppManageAvailabilityRoute
   AppManageCatalogRoute: typeof AppManageCatalogRoute
@@ -419,7 +469,7 @@ const AppManageRouteWithChildren = AppManageRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
-  AppHistoryRoute: typeof AppHistoryRoute
+  AppHistoryRoute: typeof AppHistoryRouteWithChildren
   AppKdsRoute: typeof AppKdsRoute
   AppManageRoute: typeof AppManageRouteWithChildren
   AppNoAccessRoute: typeof AppNoAccessRoute
@@ -430,7 +480,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppHistoryRoute: AppHistoryRoute,
+  AppHistoryRoute: AppHistoryRouteWithChildren,
   AppKdsRoute: AppKdsRoute,
   AppManageRoute: AppManageRouteWithChildren,
   AppNoAccessRoute: AppNoAccessRoute,

@@ -6,4 +6,7 @@
  * OpenAPI spec version: 1.0
  */
 
-export type CatalogAuditEventResponseDetails = { [key: string]: unknown };
+export interface AuditActorRef {
+  display_name?: string;
+  id?: string;
+}

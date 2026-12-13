@@ -19,7 +19,7 @@ describe("visibleNavItems", () => {
     expect(labels(CASHIER)).toEqual(["Bán hàng", "Sơ đồ bàn", "Ca làm việc", "Lịch sử", "Quản lý", "Cài đặt"]);
   });
 
-  it("gives a barista the kitchen, manage, and settings; history stays unguarded until slice 8", () => {
-    expect(labels(BARISTA)).toEqual(["Bếp KDS", "Lịch sử", "Quản lý", "Cài đặt"]);
+  it("gives a barista the kitchen, manage, and settings, and no history", () => {
+    expect(labels(BARISTA)).toEqual(["Bếp KDS", "Quản lý", "Cài đặt"]);
   });
 });
