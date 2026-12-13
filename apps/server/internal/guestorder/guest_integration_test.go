@@ -905,3 +905,99 @@ func TestGuestTableStatusPrivacyAndVietQR(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, statusAmbiguousQR.VietQR, "vietqr must be nil when multiple unsettled checks exist")
 }
+
+func TestRetiredRequiredModifierGroupMarksItemUnavailable(t *testing.T) {
+	ctx := context.Background()
+	q := sqlc.New(guestorderTestDB)
+	svc := guestorder.NewGuestService(guestorderTestDB, q, nil)
+
+	actor := fixtures.Actor(t, q, auth.RoleManager)
+	_, tok := createTableWithToken(t, q, "Retired Group Table "+uuid.NewString()[:6])
+	setGuestFeature(t, true)
+	shiftID := fixtures.OpenShift(t, q, actor.StaffID)
+	t.Cleanup(func() {
+		_, _ = guestorderTestDB.ExecContext(ctx, `UPDATE sales_shifts SET state = 'CLOSED' WHERE id = $1`, shiftID)
+	})
+
+	suffix := uuid.NewString()[:8]
+	cat, err := q.CreateMenuCategory(ctx, sqlc.CreateMenuCategoryParams{
+		Name:           "Tea " + suffix,
+		NormalizedName: "tea " + suffix,
+	})
+	require.NoError(t, err)
+
+	reqGrp, err := q.CreateModifierGroup(ctx, sqlc.CreateModifierGroupParams{
+		Name:           "Milk Base " + suffix,
+		NormalizedName: "milk base " + suffix,
+		MinSelections:  1,
+		MaxSelections:  1,
+	})
+	require.NoError(t, err)
+
+	reqOpt, err := q.CreateModifierOption(ctx, sqlc.CreateModifierOptionParams{
+		ModifierGroupID: reqGrp.ID,
+		Name:            "Oat Milk",
+		NormalizedName:  "oat milk " + suffix,
+		SurchargeVnd:    5000,
+		Available:       true,
+	})
+	require.NoError(t, err)
+
+	item, err := q.CreateMenuItem(ctx, sqlc.CreateMenuItemParams{
+		CategoryID:     cat.ID,
+		Name:           "Matcha Latte " + suffix,
+		NormalizedName: "matcha latte " + suffix,
+		PriceVnd:       sql.NullInt64{Int64: 48000, Valid: true},
+		Available:      true,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, q.CreateItemModifierGroup(ctx, sqlc.CreateItemModifierGroupParams{
+		MenuItemID:      item.ID,
+		ModifierGroupID: reqGrp.ID,
+	}))
+
+	// Retire the required modifier group.
+	_, err = q.RetireModifierGroup(ctx, sqlc.RetireModifierGroupParams{
+		ID:               reqGrp.ID,
+		RetiredAt:        sql.NullTime{Time: time.Now(), Valid: true},
+		RetirementReason: sql.NullString{String: "NO_LONGER_OFFERED", Valid: true},
+	})
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM item_modifier_groups WHERE menu_item_id = $1`, item.ID)
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM modifier_options WHERE id = $1`, reqOpt.ID)
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM modifier_groups WHERE id = $1`, reqGrp.ID)
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM menu_items WHERE id = $1`, item.ID)
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM menu_categories WHERE id = $1`, cat.ID)
+	})
+
+	// Menu must mark the item available: false and omit the retired group.
+	menu, err := svc.GetGuestMenu(ctx, tok)
+	require.NoError(t, err)
+
+	var found *guestorder.GuestMenuItemResponse
+	for i := range menu.Categories {
+		if menu.Categories[i].ID == cat.ID {
+			for j := range menu.Categories[i].Items {
+				if menu.Categories[i].Items[j].ID == item.ID {
+					found = &menu.Categories[i].Items[j]
+					break
+				}
+			}
+		}
+	}
+	require.NotNil(t, found, "item with retired required group must still be listed")
+	require.False(t, found.Available, "item with retired required modifier group must be marked available: false")
+	require.Empty(t, found.ModifierGroups, "retired modifier group must not be projected")
+
+	// Submitting the item must fail with ErrItemUnavailable consistently.
+	_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
+		ClientRequestID: "retired-req-group-submit",
+		Items: []guestorder.SubmitGuestOrderItemInput{
+			{MenuItemID: item.ID, Quantity: 1},
+		},
+	})
+	require.ErrorIs(t, err, guestorder.ErrItemUnavailable)
+}

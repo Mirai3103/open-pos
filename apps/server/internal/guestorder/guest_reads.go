@@ -441,9 +441,7 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 
 	groupByID := make(map[uuid.UUID]sqlc.ModifierGroup, len(groups))
 	for _, g := range groups {
-		if !g.RetiredAt.Valid {
-			groupByID[g.ID] = g
-		}
+		groupByID[g.ID] = g
 	}
 
 	optionsByGroup := make(map[uuid.UUID][]sqlc.ModifierOption)
@@ -515,6 +513,12 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 		for _, gID := range effGroupIDs {
 			grp, ok := groupByID[gID]
 			if !ok {
+				continue
+			}
+			if grp.RetiredAt.Valid {
+				if grp.MinSelections > 0 {
+					requiredSatisfied = false
+				}
 				continue
 			}
 

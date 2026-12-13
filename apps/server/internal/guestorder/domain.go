@@ -183,6 +183,7 @@ type ipBucket struct {
 type WriteRateLimiter struct {
 	mu         sync.Mutex
 	limit      float64
+	burst      float64
 	window     time.Duration
 	buckets    map[string]*ipBucket
 	now        func() time.Time
@@ -192,14 +193,21 @@ type WriteRateLimiter struct {
 const rateLimiterEvictInterval = 256
 
 // NewWriteRateLimiter creates a per-IP token-bucket rate limiter that permits
-// up to limit writes per window.
+// up to limit writes per window with burst equal to limit.
 func NewWriteRateLimiter(limit int, window time.Duration) *WriteRateLimiter {
-	return newWriteRateLimiterWithClock(limit, window, time.Now)
+	return NewWriteRateLimiterWithBurst(limit, window, limit)
 }
 
-func newWriteRateLimiterWithClock(limit int, window time.Duration, nowFn func() time.Time) *WriteRateLimiter {
+// NewWriteRateLimiterWithBurst creates a per-IP token-bucket rate limiter that
+// refills at limit/window up to a maximum bucket capacity of burst.
+func NewWriteRateLimiterWithBurst(limit int, window time.Duration, burst int) *WriteRateLimiter {
+	return newWriteRateLimiterWithClock(limit, window, burst, time.Now)
+}
+
+func newWriteRateLimiterWithClock(limit int, window time.Duration, burst int, nowFn func() time.Time) *WriteRateLimiter {
 	return &WriteRateLimiter{
 		limit:   float64(limit),
+		burst:   float64(burst),
 		window:  window,
 		buckets: make(map[string]*ipBucket),
 		now:     nowFn,
@@ -209,7 +217,7 @@ func newWriteRateLimiterWithClock(limit int, window time.Duration, nowFn func() 
 // Allow consumes one write token for ip, returning false when the IP has
 // exhausted its allowance for the current window.
 func (l *WriteRateLimiter) Allow(ip string) bool {
-	if l.limit <= 0 {
+	if l.limit <= 0 || l.burst <= 0 {
 		return false
 	}
 	if l.window <= 0 {
@@ -228,8 +236,11 @@ func (l *WriteRateLimiter) Allow(ip string) bool {
 
 	b, ok := l.buckets[ip]
 	if !ok {
+		if l.burst < 1 {
+			return false
+		}
 		l.buckets[ip] = &ipBucket{
-			tokens:     l.limit - 1,
+			tokens:     l.burst - 1,
 			lastRefill: now,
 		}
 		return true
@@ -238,7 +249,7 @@ func (l *WriteRateLimiter) Allow(ip string) bool {
 	elapsed := now.Sub(b.lastRefill)
 	if elapsed > 0 {
 		refill := (float64(elapsed) / float64(l.window)) * l.limit
-		b.tokens = math.Min(l.limit, b.tokens+refill)
+		b.tokens = math.Min(l.burst, b.tokens+refill)
 		b.lastRefill = now
 	}
 
