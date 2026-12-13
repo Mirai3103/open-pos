@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { GuestMenuItem, GuestMenuResponse } from "../lib/api";
 import { formatVND } from "../lib/format";
 import { calculateItemDisplayPrice, itemNeedsCustomization } from "../lib/pricing";
-import { getFeaturedItems, hasMultipleSizePrices } from "./menu-helpers";
+import { hasMultipleSizePrices } from "./menu-helpers";
 
 export interface MenuViewProps {
   menu: GuestMenuResponse;
@@ -55,20 +55,18 @@ function MenuItemImage({
 interface ItemPriceDisplayProps {
   item: GuestMenuItem;
   muted?: boolean;
-  size?: "sm" | "md";
 }
 
-function ItemPriceDisplay({ item, muted = false, size = "sm" }: ItemPriceDisplayProps) {
+function ItemPriceDisplay({ item, muted = false }: ItemPriceDisplayProps) {
   const displayPrice = calculateItemDisplayPrice(item);
   if (displayPrice === null) {
     return null;
   }
   const isStartingPrice = hasMultipleSizePrices(item);
-  const priceTextClass = size === "md" ? "text-title-md" : "text-title-sm";
 
   return (
     <span
-      className={`inline-flex items-baseline gap-1 font-title ${priceTextClass} tabular-nums mt-1 ${
+      className={`inline-flex items-baseline gap-1 font-title text-title-sm tabular-nums mt-1 ${
         muted ? "text-on-surface-variant" : "text-on-surface"
       }`}
     >
@@ -84,8 +82,8 @@ function ItemPriceDisplay({ item, muted = false, size = "sm" }: ItemPriceDisplay
 
 /**
  * Zen Specialty (Tokyo Kissaten) table menu view:
- * editorial greeting, calm shift-paused banner when applicable, Tuyển chọn spotlight,
- * sticky underline category tabs, hairline-divided flat menu list, and floating cart bar.
+ * calm shift-paused banner when applicable, sticky underline category tabs,
+ * hairline-divided flat menu list, and floating cart bar.
  */
 export function MenuView({
   menu,
@@ -104,7 +102,6 @@ export function MenuView({
       ? selectedCategoryId
       : "ALL";
 
-  const featuredItems = getFeaturedItems(nonEmptyCategories);
   const visibleCategories =
     activeCategoryId === "ALL"
       ? nonEmptyCategories
@@ -129,22 +126,15 @@ export function MenuView({
 
   return (
     <main className={`flex-1 flex flex-col ${cartItemCount >= 1 ? "pb-24" : "pb-10"}`}>
-      {/* Quiet Editorial Header */}
-      <section className="px-page-margin pt-section-md pb-6 border-b border-outline-variant">
-        <p className="font-label text-label-md text-on-surface-variant mb-1">
-          {menu.store_name} · {menu.table_name}
-        </p>
-        <h1 className="font-headline text-headline-lg text-on-surface text-balance mb-2">
-          Hương vị hôm nay
-        </h1>
-        <p className="font-body text-body-md text-on-surface-variant text-pretty">
-          Chọn món bạn thích, phục vụ sẽ lại bàn xác nhận trước khi pha chế.
-        </p>
+      <h1 className="sr-only">
+        Thực đơn {menu.store_name} · {menu.table_name}
+      </h1>
 
-        {showPausedBanner && (
+      {showPausedBanner && (
+        <div className="px-page-margin pt-4 pb-2">
           <div
             role="status"
-            className="mt-4 px-3.5 py-3 rounded-card bg-warning-container border border-warning/25 text-on-warning-container flex items-start gap-2.5"
+            className="px-3.5 py-3 rounded-card bg-warning-container border border-warning/25 text-on-warning-container flex items-start gap-2.5"
           >
             <Clock
               className="w-4 h-4 shrink-0 mt-0.5 text-warning"
@@ -164,158 +154,14 @@ export function MenuView({
               </p>
             </div>
           </div>
-        )}
-      </section>
-
-      {/* Featured Spotlight ('Tuyển chọn') */}
-      {featuredItems.length > 0 && (
-        <section
-          aria-label="Món tuyển chọn"
-          className="px-page-margin py-section-md border-b border-outline-variant"
-        >
-          <div className="flex items-baseline justify-between mb-4">
-            <h2 className="font-label text-label-md text-on-surface-variant uppercase tracking-wider">
-              Tuyển chọn
-            </h2>
-            <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-              {featuredItems.length === 1
-                ? "01"
-                : `01 — ${String(featuredItems.length).padStart(2, "0")}`}
-            </span>
-          </div>
-
-          <div
-            className={
-              featuredItems.length > 1
-                ? "flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-page-margin px-page-margin"
-                : ""
-            }
-          >
-            {featuredItems.map((item, index) => {
-              const indexLabel = String(index + 1).padStart(2, "0");
-              const canOrder = item.available && menu.accepting_orders;
-              const badgeText = item.badge?.trim() ?? "";
-
-              return (
-                <article
-                  key={item.id}
-                  className={`flex flex-col gap-4 ${
-                    featuredItems.length > 1 ? "w-[86%] shrink-0 snap-start" : "w-full"
-                  }`}
-                >
-                  {canOrder ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectItem(item)}
-                      aria-label={`Xem chi tiết ${item.name}`}
-                      className="w-full aspect-[4/3] overflow-hidden rounded-card bg-surface-container text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                      <MenuItemImage
-                        src={item.image_url}
-                        alt={item.name}
-                        className="w-full h-full"
-                        iconClassName="w-9 h-9"
-                      />
-                    </button>
-                  ) : (
-                    <div
-                      className={`w-full aspect-[4/3] overflow-hidden rounded-card bg-surface-container ${
-                        !item.available ? "opacity-50" : ""
-                      }`}
-                    >
-                      <MenuItemImage
-                        src={item.image_url}
-                        alt={item.name}
-                        className="w-full h-full"
-                        iconClassName="w-9 h-9"
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex items-end justify-between gap-4">
-                    {canOrder ? (
-                      <button
-                        type="button"
-                        onClick={() => onSelectItem(item)}
-                        className="flex flex-col gap-1 min-w-0 flex-1 text-left rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        <div className="flex items-baseline gap-2.5 flex-wrap">
-                          <span className="font-label text-label-md text-primary tabular-nums">
-                            {indexLabel}
-                          </span>
-                          <h3 className="font-headline text-headline-md text-on-surface">
-                            {item.name}
-                          </h3>
-                          {badgeText && (
-                            <span className="px-2 py-0.5 rounded-xs bg-primary-container text-primary font-label text-label-sm">
-                              {badgeText}
-                            </span>
-                          )}
-                        </div>
-                        {item.description?.trim() && (
-                          <p className="font-body text-body-sm text-on-surface-variant line-clamp-2">
-                            {item.description}
-                          </p>
-                        )}
-                        <ItemPriceDisplay item={item} size="md" />
-                      </button>
-                    ) : (
-                      <div className="flex flex-col gap-1 min-w-0 flex-1">
-                        <div className="flex items-baseline gap-2.5 flex-wrap">
-                          <span className="font-label text-label-md text-primary tabular-nums">
-                            {indexLabel}
-                          </span>
-                          <h3
-                            className={`font-headline text-headline-md ${
-                              item.available ? "text-on-surface" : "text-on-surface-variant"
-                            }`}
-                          >
-                            {item.name}
-                          </h3>
-                          {!item.available ? (
-                            <span className="px-2 py-0.5 rounded-xs bg-error-container text-on-error-container font-label text-label-sm">
-                              Tạm hết
-                            </span>
-                          ) : (
-                            badgeText && (
-                              <span className="px-2 py-0.5 rounded-xs bg-primary-container text-primary font-label text-label-sm">
-                                {badgeText}
-                              </span>
-                            )
-                          )}
-                        </div>
-                        {item.description?.trim() && (
-                          <p className="font-body text-body-sm text-on-surface-variant line-clamp-2">
-                            {item.description}
-                          </p>
-                        )}
-                        <ItemPriceDisplay item={item} muted={!item.available} size="md" />
-                      </div>
-                    )}
-
-                    {canOrder && (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickAction(item)}
-                        aria-label={`Thêm ${item.name}`}
-                        className="w-11 h-11 shrink-0 rounded-sm bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-primary-container hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change inline-flex items-center justify-center"
-                      >
-                        <Plus className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        </div>
       )}
 
       {/* Sticky Underline Category Tabs */}
       {nonEmptyCategories.length > 0 && (
         <nav
           aria-label="Danh mục thức uống"
-          className="sticky top-[92px] z-10 bg-surface px-page-margin border-b border-outline-variant"
+          className="sticky top-[93px] z-10 bg-surface px-page-margin border-b border-outline-variant"
         >
           <div className="flex items-center gap-6 overflow-x-auto no-scrollbar">
             <button

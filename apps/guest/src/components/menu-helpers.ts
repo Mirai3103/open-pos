@@ -1,8 +1,4 @@
-import type {
-  GuestMenuCategory,
-  GuestMenuItem,
-  GuestMenuModifierGroup,
-} from "../lib/api";
+import type { GuestMenuItem, GuestMenuModifierGroup } from "../lib/api";
 import type { AddCartItemInput, CartItem, CartModifierSummary } from "../lib/cart-store";
 import {
   MAX_ITEM_QUANTITY,
@@ -10,37 +6,6 @@ import {
   calculateLineUnitPrice,
   getDefaultSelection,
 } from "../lib/pricing";
-
-const MAX_FEATURED_ITEMS = 3;
-
-/**
- * Picks up to 3 deduplicated items with a non-empty trimmed `badge` across categories,
- * preserving catalog order (prioritizing available items first).
- */
-export function getFeaturedItems(categories: readonly GuestMenuCategory[]): GuestMenuItem[] {
-  const seen = new Set<string>();
-  const availablePicks: GuestMenuItem[] = [];
-  const unavailablePicks: GuestMenuItem[] = [];
-
-  for (const category of categories) {
-    for (const item of category.items) {
-      if (seen.has(item.id)) {
-        continue;
-      }
-      if (!item.badge || item.badge.trim().length === 0) {
-        continue;
-      }
-      seen.add(item.id);
-      if (item.available) {
-        availablePicks.push(item);
-      } else {
-        unavailablePicks.push(item);
-      }
-    }
-  }
-
-  return [...availablePicks, ...unavailablePicks].slice(0, MAX_FEATURED_ITEMS);
-}
 
 /**
  * Returns true when an item exposes multiple sizes with distinct prices,

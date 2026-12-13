@@ -1,11 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import type { GuestMenuCategory, GuestMenuItem, GuestMenuModifierGroup } from "../lib/api";
+import type { GuestMenuItem, GuestMenuModifierGroup } from "../lib/api";
 import type { CartItem } from "../lib/cart-store";
 import {
   buildCartInputFromSelection,
   clampPreparationNote,
   formatModifierGroupHint,
-  getFeaturedItems,
   getInitialCustomizerState,
   hasMultipleSizePrices,
   toggleModifierSelection,
@@ -64,57 +63,6 @@ const saltCoffee: GuestMenuItem = {
   ],
   modifier_groups: [sugarGroup, optionalSingleGroup, toppingGroup],
 };
-
-describe("getFeaturedItems", () => {
-  it("picks up to 3 badged items, prioritizing available items and omitting blank badges", () => {
-    const mkItem = (id: string, badge: string | null, available = true): GuestMenuItem => ({
-      ...saltCoffee,
-      id,
-      name: id,
-      badge,
-      available,
-    });
-
-    const categories: GuestMenuCategory[] = [
-      {
-        id: "cat-1",
-        name: "Cà phê",
-        icon: null,
-        items: [
-          mkItem("a", "   ", true),
-          mkItem("b", "Tạm hết đặc biệt", false),
-          mkItem("c", "Signature", true),
-          mkItem("d", "Mới", true),
-        ],
-      },
-      {
-        id: "cat-2",
-        name: "Trà",
-        icon: null,
-        items: [
-          mkItem("c", "Signature", true), // duplicate id
-          mkItem("e", "Yêu thích", true),
-          mkItem("f", "Đặc biệt", true),
-        ],
-      },
-    ];
-
-    const featured = getFeaturedItems(categories);
-    expect(featured.map((i) => i.id)).toEqual(["c", "d", "e"]);
-  });
-
-  it("returns empty array when no items carry a badge", () => {
-    const categories: GuestMenuCategory[] = [
-      {
-        id: "cat-1",
-        name: "Cà phê",
-        icon: null,
-        items: [{ ...saltCoffee, badge: null }],
-      },
-    ];
-    expect(getFeaturedItems(categories)).toEqual([]);
-  });
-});
 
 describe("hasMultipleSizePrices", () => {
   it("returns true when available sizes have distinct prices", () => {
