@@ -1,6 +1,9 @@
 # Binaries
 bin/
 build/
+# Wails packaging assets (icons, installers, manifests) are source, not output.
+!/apps/desktop/build/
+.task/
 *.exe
 *.exe~
 *.dll

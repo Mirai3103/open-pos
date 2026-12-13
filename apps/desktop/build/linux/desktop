@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Open POS
+Comment=Open POS desktop app
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/pos-desktop.exe %u
+Terminal=false
+Type=Application
+Icon=pos-desktop.exe
+Categories=Utility;
+StartupWMClass=pos-desktop.exe
+
+ 

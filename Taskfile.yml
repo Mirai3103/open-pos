@@ -9,6 +9,9 @@ includes:
   web:
     taskfile: apps/web
     dir: apps/web
+  desktop:
+    taskfile: apps/desktop
+    dir: apps/desktop
 
 vars:
   COMPOSE_DEV: docker compose -f deploy/docker-compose.yml
