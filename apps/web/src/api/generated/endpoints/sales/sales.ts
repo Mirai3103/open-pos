@@ -27,7 +27,9 @@ import type {
 import type {
   DeleteSalesServiceSessionsIdDraftItemsItemId200,
   DeleteSalesServiceSessionsIdDraftItemsItemIdParams,
+  GetSalesCompletedSales200,
   GetSalesCompletedSalesId200,
+  GetSalesCompletedSalesParams,
   GetSalesServiceSessions200,
   GetSalesServiceSessionsId200,
   GetSalesServiceSessionsIdCompletedSale200,
@@ -383,6 +385,100 @@ export const usePostSalesChecksMerge = <TError = ResponseAPIResponse,
       return useMutation(getPostSalesChecksMergeMutationOptions(options), queryClient);
     }
     /**
+ * Trả về một trang Completed Sale, mới nhất trước, sắp theo (completed_at DESC, id DESC), trong khoảng nửa mở [completed_from, completed_to). Người gọi có quyền audit.inspect (Quản lý) đọc toàn bộ lịch sử và bắt buộc phải có khoảng thời gian tối đa 31 ngày; người không có quyền đó (Thu ngân) chỉ thấy đơn thuộc ca đang mở/đang đối soát, khoảng thời gian là tuỳ chọn và nếu có thì thu hẹp thêm. Response cho biết scope đã dùng. Phân trang bằng next_cursor opaque gắn với đúng bộ lọc đã tạo ra nó.
+ * @summary Danh sách đơn đã bán (Completed Sales)
+ */
+export const getSalesCompletedSales = (
+    params?: GetSalesCompletedSalesParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetSalesCompletedSales200>(
+      {url: `/sales/completed-sales`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetSalesCompletedSalesQueryKey = (params?: GetSalesCompletedSalesParams,) => {
+    return [
+    `/sales/completed-sales`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSalesCompletedSalesQueryOptions = <TData = Awaited<ReturnType<typeof getSalesCompletedSales>>, TError = ResponseAPIResponse>(params?: GetSalesCompletedSalesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesCompletedSales>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSalesCompletedSalesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSalesCompletedSales>>> = ({ signal }) => getSalesCompletedSales(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSalesCompletedSales>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSalesCompletedSalesQueryResult = NonNullable<Awaited<ReturnType<typeof getSalesCompletedSales>>>
+export type GetSalesCompletedSalesQueryError = ResponseAPIResponse
+
+
+export function useGetSalesCompletedSales<TData = Awaited<ReturnType<typeof getSalesCompletedSales>>, TError = ResponseAPIResponse>(
+ params: undefined |  GetSalesCompletedSalesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesCompletedSales>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSalesCompletedSales>>,
+          TError,
+          Awaited<ReturnType<typeof getSalesCompletedSales>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSalesCompletedSales<TData = Awaited<ReturnType<typeof getSalesCompletedSales>>, TError = ResponseAPIResponse>(
+ params?: GetSalesCompletedSalesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesCompletedSales>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSalesCompletedSales>>,
+          TError,
+          Awaited<ReturnType<typeof getSalesCompletedSales>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSalesCompletedSales<TData = Awaited<ReturnType<typeof getSalesCompletedSales>>, TError = ResponseAPIResponse>(
+ params?: GetSalesCompletedSalesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesCompletedSales>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Danh sách đơn đã bán (Completed Sales)
+ */
+
+export function useGetSalesCompletedSales<TData = Awaited<ReturnType<typeof getSalesCompletedSales>>, TError = ResponseAPIResponse>(
+ params?: GetSalesCompletedSalesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesCompletedSales>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSalesCompletedSalesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
  * Returns one immutable Completed Sale with its Checks, Orders, Preparation Units, and the recorded preparation history, by Completed Sale id.
  * @summary Get a Completed Sale
  */

@@ -120,6 +120,11 @@ type Querier interface {
 	// reader dispatches on it: OPEN projects the redacted shape, CLOSING the
 	// frozen reconciliation (spec 9.5).
 	GetActiveSalesShift(ctx context.Context) (GetActiveSalesShiftRow, error)
+	// Phase 09a: the active Shift (OPEN or CLOSING) a Cashier's Completed Sales
+	// list is scoped to. A sales-owned query, so the slice never imports
+	// internal/shift. The active-Shift unique index permits at most one row in
+	// either state; the ordering and limit keep the read one-row by construction.
+	GetActiveSalesShiftForSalesRead(ctx context.Context) (uuid.UUID, error)
 	// Non-locking resolution for CHANGE. Returns no row when the replacement Order
 	// does not exist at all; the three boolean columns let the handler reject a
 	// cross-Session, source, or not-later Order with one typed error.
@@ -265,7 +270,7 @@ type Querier interface {
 	GetStoreProfile(ctx context.Context) (StoreProfile, error)
 	GetTableForUpdate(ctx context.Context, id uuid.UUID) (Table, error)
 	InsertAbandonedCheckout(ctx context.Context, arg InsertAbandonedCheckoutParams) (uuid.UUID, error)
-	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (AuditEvent, error)
+	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error)
 	// Batches a per-entry audit-insert loop into one round trip for callers
 	// (Sales table-assignment audits) that write several events of the same type,
 	// actor, session, and timestamp in one mutation, differing only in details.
@@ -504,7 +509,25 @@ type Querier interface {
 	// The array argument is named through sqlc.arg so the generated params struct
 	// carries CommittedItemIds rather than a positional Column2.
 	ListAllocationsForItems(ctx context.Context, arg ListAllocationsForItemsParams) ([]ListAllocationsForItemsRow, error)
-	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
+	// The actor facet for the filter (spec 09a §6.2): every Staff Identity that
+	// appears as an Audit Event actor, all time, ordered by display name so the
+	// UI offers a stable list.
+	ListAuditActors(ctx context.Context) ([]ListAuditActorsRow, error)
+	// Audit Event history (spec 09a §6). The read is Manager-only and belongs to
+	// internal/audit; it joins the actor's Staff Identity for a display name and
+	// the linked Service Session for its number. Stored event types are never
+	// renamed, so this file only reads rows.
+	// One keyset page of Audit Events ordered (occurred_at DESC, id DESC). The
+	// window is half-open [occurred_from, occurred_to); either bound may be NULL
+	// for a Service Session-scoped read. actor_id is an optional exact filter.
+	// event_types and service_session_ids are cast arrays: an empty (or NULL)
+	// array means "no restriction", which lets the caller pass EventTypesIn's
+	// output and ListMergedSessionIDs' output directly.
+	//
+	// The cursor row-value comparison (occurred_at, id) < (cursor_occurred_at,
+	// cursor_id) matches the descending ORDER BY exactly, so rows sharing one
+	// occurred_at instant are never duplicated or skipped across a page boundary.
+	ListAuditEventsPage(ctx context.Context, arg ListAuditEventsPageParams) ([]ListAuditEventsPageRow, error)
 	ListCategoryGroupIDs(ctx context.Context, menuCategoryID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryIDsWithGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
@@ -541,6 +564,41 @@ type Querier interface {
 	// zero placeholder. The immutable sale snapshot itself is never rebuilt from
 	// these rows.
 	ListCompletedSalePostSaleCorrections(ctx context.Context, completedSaleID uuid.UUID) ([]ListCompletedSalePostSaleCorrectionsRow, error)
+	// Phase 09a §4: one row per Completed Sale, newest first. The window is
+	// half-open [completed_from, completed_to) and optional; sales_shift_id scopes
+	// a Cashier to the active Shift in SQL; query matches the Service Number
+	// prefix (starts_with, so % and _ in the query are literal) or any assigned
+	// Table whose normalized name contains it, folding
+	// Vietnamese diacritics on both sides so "ban 2" finds "Bàn 2"; method requires
+	// at least one non-voided Payment of that method; completed_by names the
+	// closing identity. Keyset pagination compares the (completed_at, id) tuple
+	// against the cursor exactly as the descending ORDER BY sorts.
+	//
+	// Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
+	// charge_vnd is the sum over its Checks of base allocations minus every
+	// LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
+	// derives from its Checks (a POST_SALE correction never rewrites the closed
+	// sale's Check, so it is reported through refunded_vnd and has_corrections
+	// instead); paid_vnd sums non-voided Payments; refunded_vnd sums completed
+	// Refunds, live and post-sale; methods are the distinct methods of non-voided
+	// Payments. Every term is a correlated aggregate, so a sale with no Payment
+	// (fully comped, or every Payment voided) still yields one row with paid_vnd 0
+	// and an empty methods array. item_count sums only drafts that were not
+	// cancelled, so a withdrawn round's Committed Items never inflate a sale the
+	// customer actually received. has_corrections is true when the sale carries a
+	// Payment Void, a Refund, a Comp, or a post-sale Charge Adjustment.
+	//
+	// The Table fold uses one translate() mapping on both the stored normalized
+	// name and the already lower-case, whitespace-collapsed query: à á ả ã ạ ă ằ ắ
+	// ẳ ẵ ặ â ầ ấ ẩ ẫ ậ -> a, è é ẻ ẽ ẹ ê ề ế ể ễ ệ -> e, ì í ỉ ĩ ị -> i,
+	// ò ó ỏ õ ọ ô ồ ố ổ ỗ ộ ơ ờ ớ ở ỡ ợ -> o, ù ú ủ ũ ụ ư ừ ứ ử ữ ự -> u,
+	// ỳ ý ỷ ỹ ỵ -> y, đ -> d. Both sides share the same mapping, so the rule cannot
+	// drift; the mapping is textual only, never an extension or a migration.
+	ListCompletedSaleSummaries(ctx context.Context, arg ListCompletedSaleSummariesParams) ([]ListCompletedSaleSummariesRow, error)
+	// Every Table the Session ever held. Closing releases each assignment, so a
+	// Completed Sale can only name its Tables from released rows. The order
+	// matches ListCompletedSaleSummaries: assignment sequence, then assignment id.
+	ListCompletedSaleTableNames(ctx context.Context, serviceSessionID uuid.UUID) ([]string, error)
 	ListCurrentPreparationTables(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListCurrentPreparationTablesRow, error)
 	// -- Occupancy (read-only view of Sales-owned tables) --
 	ListCurrentTableOccupants(ctx context.Context) ([]ListCurrentTableOccupantsRow, error)
@@ -597,6 +655,12 @@ type Querier interface {
 	ListMenuItemsByCategory(ctx context.Context, categoryID uuid.UUID) ([]MenuItem, error)
 	// -- Paginated Reads --
 	ListMenuItemsByCategoryPaginated(ctx context.Context, arg ListMenuItemsByCategoryPaginatedParams) ([]MenuItem, error)
+	// Every Service Session whose events belong to the requested session: the
+	// session itself plus every session absorbed into it, recursively, through the
+	// append-only session_merges ledger (spec 09a §6.1). A merge chain is
+	// followed downward (surviving -> absorbed), so filtering a survivor lists
+	// the whole merged family.
+	ListMergedSessionIDs(ctx context.Context, sessionID uuid.UUID) ([]uuid.UUID, error)
 	ListModifierGroupDefaultOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ListModifierGroupDefaultOptionsByGroupRow, error)
 	ListModifierGroups(ctx context.Context) ([]ModifierGroup, error)
 	ListModifierOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ModifierOption, error)
@@ -677,7 +741,7 @@ type Querier interface {
 	// through LockServiceSessionForUpdate immediately afterwards, which is the same
 	// Check-then-Session order lockChecks uses for restructurings. See ADR-030.
 	//
-	// The Session is exclusive (FOR UPDATE, not FOR SHARE), because a Payment does
+	// The Session is exclusive (FOR NO KEY UPDATE, not FOR SHARE), because a Payment does
 	// not merely read the Session to evaluate a precondition -- it rebuilds the
 	// whole Service Session read model through LoadServiceSession inside the same
 	// READ COMMITTED transaction, and that rebuild is several statements. A sibling
@@ -799,9 +863,14 @@ type Querier interface {
 	// they serialize with Service Session closure. Waste uses the unit lock.
 	// Locks the owning Service Sessions before correction work. Callers pass
 	// unique ids; ORDER BY id makes the multi-Session lock order deterministic.
+	// FOR NO KEY UPDATE, not FOR UPDATE: the audit trigger's service_session_id
+	// reference makes every Audit Event insert take FOR KEY SHARE on the Session,
+	// which FOR UPDATE would block against a correction holding the Session.
 	LockPreparationServiceSessions(ctx context.Context, serviceSessionIds []uuid.UUID) ([]LockPreparationServiceSessionsRow, error)
 	// Step 2: the owning Service Sessions, after their Checks and before the
-	// current Shift and the work rows.
+	// current Shift and the work rows. FOR NO KEY UPDATE for the same reason as
+	// LockPreparationServiceSessions: an Audit Event's FK check takes FOR KEY
+	// SHARE on the Session.
 	LockPreparationSessionsForCancellation(ctx context.Context, serviceSessionIds []uuid.UUID) ([]LockPreparationSessionsForCancellationRow, error)
 	// Preparation slice queries.
 	//
@@ -838,6 +907,11 @@ type Querier interface {
 	// rather than filtered so an unknown Session and a closed one map to their own
 	// errors instead of collapsing into ErrNothingToSubmit, per spec §9.3.
 	LockServiceSessionForSubmission(ctx context.Context, id uuid.UUID) (LockServiceSessionForSubmissionRow, error)
+	// FOR NO KEY UPDATE, not FOR UPDATE: every Audit Event insert whose details
+	// resolve to this Session takes FOR KEY SHARE on the row (the
+	// audit_events.service_session_id reference), which FOR UPDATE would block
+	// against a Sales mutation holding the Session. The exclusion between Sales
+	// mutations is unchanged; only FK reference creation is admitted.
 	LockServiceSessionForUpdate(ctx context.Context, id uuid.UUID) (LockServiceSessionForUpdateRow, error)
 	// Session Merge's first lock, taken after the open Sales Shift: both Sessions
 	// FOR UPDATE in ascending id order, so two merges over the same pair, or over

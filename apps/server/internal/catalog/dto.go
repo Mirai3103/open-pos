@@ -459,18 +459,6 @@ type AvailabilityMenuResponse struct {
 // ModifierGroupsManagementResponse is a slice of ManagementModifierGroupResponse.
 type ModifierGroupsManagementResponse = []ManagementModifierGroupResponse
 
-// === Audit Events Query ===
-
-// AuditEventResponse is the API response representation of an audit event.
-type AuditEventResponse struct {
-	ID         uuid.UUID       `json:"id"`
-	EventType  string          `json:"event_type"`
-	ActorID    *uuid.UUID      `json:"actor_id,omitempty"`
-	SessionID  *uuid.UUID      `json:"session_id,omitempty"`
-	Details    json.RawMessage `json:"details" swaggertype:"object"`
-	OccurredAt time.Time       `json:"occurred_at"`
-}
-
 // === HTTP Request Envelopes ===
 
 // RenameRequest carries the request ID and new name for entity rename operations.

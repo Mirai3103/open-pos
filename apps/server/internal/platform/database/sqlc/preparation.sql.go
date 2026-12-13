@@ -1180,7 +1180,7 @@ SELECT id, service_number, state
 FROM service_sessions
 WHERE id = ANY($1::uuid[])
 ORDER BY id ASC
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockPreparationServiceSessionsRow struct {
@@ -1196,6 +1196,9 @@ type LockPreparationServiceSessionsRow struct {
 // they serialize with Service Session closure. Waste uses the unit lock.
 // Locks the owning Service Sessions before correction work. Callers pass
 // unique ids; ORDER BY id makes the multi-Session lock order deterministic.
+// FOR NO KEY UPDATE, not FOR UPDATE: the audit trigger's service_session_id
+// reference makes every Audit Event insert take FOR KEY SHARE on the Session,
+// which FOR UPDATE would block against a correction holding the Session.
 func (q *Queries) LockPreparationServiceSessions(ctx context.Context, serviceSessionIds []uuid.UUID) ([]LockPreparationServiceSessionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, lockPreparationServiceSessions, pq.Array(serviceSessionIds))
 	if err != nil {
@@ -1224,7 +1227,7 @@ SELECT id, service_number, state
 FROM service_sessions
 WHERE id = ANY($1::uuid[])
 ORDER BY id ASC
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockPreparationSessionsForCancellationRow struct {
@@ -1234,7 +1237,9 @@ type LockPreparationSessionsForCancellationRow struct {
 }
 
 // Step 2: the owning Service Sessions, after their Checks and before the
-// current Shift and the work rows.
+// current Shift and the work rows. FOR NO KEY UPDATE for the same reason as
+// LockPreparationServiceSessions: an Audit Event's FK check takes FOR KEY
+// SHARE on the Session.
 func (q *Queries) LockPreparationSessionsForCancellation(ctx context.Context, serviceSessionIds []uuid.UUID) ([]LockPreparationSessionsForCancellationRow, error) {
 	rows, err := q.db.QueryContext(ctx, lockPreparationSessionsForCancellation, pq.Array(serviceSessionIds))
 	if err != nil {

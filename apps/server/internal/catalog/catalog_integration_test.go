@@ -534,35 +534,6 @@ func TestCatalogEndToEndLifecycle(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	_, modGroups := decodeBody[[]catalog.ManagementModifierGroupResponse](t, rec)
 	require.Len(t, modGroups, 2)
-
-	// 11.5 Audit Events (/api/v1/catalog/audit-events)
-	rec = doHTTP(t, app.e, http.MethodGet, "/api/v1/catalog/audit-events?limit=100", app.token, nil)
-	require.Equal(t, http.StatusOK, rec.Code)
-	_, auditList := decodeBody[[]catalog.AuditEventResponse](t, rec)
-	require.NotEmpty(t, auditList)
-
-	// Verify events are returned newest-first and have correct actor_id
-	for i := 1; i < len(auditList); i++ {
-		assert.False(t, auditList[i-1].OccurredAt.Before(auditList[i].OccurredAt), "Audit events must be in newest-first order")
-	}
-
-	eventTypes := make(map[string]bool)
-	for _, ev := range auditList {
-		eventTypes[ev.EventType] = true
-		if ev.ActorID != nil {
-			assert.Equal(t, app.staffID, *ev.ActorID)
-		}
-	}
-
-	assert.True(t, eventTypes[catalog.EventCategoryCreated], "must contain category created event")
-	assert.True(t, eventTypes[catalog.EventItemCreated], "must contain item created event")
-	assert.True(t, eventTypes[catalog.EventModifierGroupCreated], "must contain modifier group created event")
-	assert.True(t, eventTypes[catalog.EventItemRepriced], "must contain item repriced event")
-	assert.True(t, eventTypes[catalog.EventItemAvailabilityChanged], "must contain availability changed event")
-	assert.True(t, eventTypes[catalog.EventItemRetired], "must contain item retired event")
-	assert.True(t, eventTypes[catalog.EventCategoryModifierGroupAttached], "must contain category group attached event")
-	assert.True(t, eventTypes[catalog.EventItemModifierGroupAttached], "must contain item group attached event")
-	assert.True(t, eventTypes[catalog.EventItemInheritedModifierGroupExcluded], "must contain exclusion event")
 }
 
 // ============================================================================

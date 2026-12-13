@@ -57,7 +57,7 @@ command pipeline (ADR-070) and each staff command writes one Audit Event. UAT ra
 once from the Nhân viên tab plus one wrong Manager PIN: seven `audit_events` rows (six events and
 one `staff.authorization_denied`), right actor and session, no PIN anywhere, exact replay and a
 no-op update wrote nothing. Delivered in pull request #39.
-BA-5 done (UAT pending): staff can merge two dine-in Service Sessions into one bill ("Gộp bàn"),
+BA-5 done: UAT passed 2026-12-12; delivered in pull request #41. Staff can merge two dine-in Service Sessions into one bill ("Gộp bàn"),
 cancel a takeaway or empty a dine-in round in one tap ("Hủy đơn" / "Hủy bàn"), and withdraw a
 stuck unsubmitted round from a Session that already has an Order. Design:
 [spec](../superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md). "Tách món"

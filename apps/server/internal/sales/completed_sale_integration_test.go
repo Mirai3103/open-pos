@@ -32,6 +32,29 @@ func TestCompletedSaleReads(t *testing.T) {
 		require.Equal(t, byID, bySession)
 	})
 
+	t.Run("dine-in keeps the released table names", func(t *testing.T) {
+		session := readyToClose(t, env, 1)
+		sale := env.Close(t, session.ID)
+
+		require.Equal(t, []string{"Bàn 1"}, sale.TableNames)
+	})
+
+	t.Run("takeaway has no table names", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		env.AddDraftItem(t, session.ID, env.CoffeeID, nil)
+		env.Commit(t, session.ID)
+		checkID := env.soleCheckID(t, session.ID)
+		charge := env.checkCharge(t, checkID)
+		_, status, err := env.payCash(t, checkID, charge, charge)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, status)
+		env.Submit(t, session.ID)
+		env.FulfillAll(t, session.ID)
+		sale := env.Close(t, session.ID)
+
+		require.Empty(t, sale.TableNames)
+	})
+
 	t.Run("preparation history is in occurrence order", func(t *testing.T) {
 		session := readyToClose(t, env, 1)
 		sale := env.Close(t, session.ID)

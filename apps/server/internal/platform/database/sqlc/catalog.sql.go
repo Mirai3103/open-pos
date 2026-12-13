@@ -957,7 +957,16 @@ type InsertAuditEventParams struct {
 	OccurredAt time.Time       `json:"occurred_at"`
 }
 
-func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (AuditEvent, error) {
+type InsertAuditEventRow struct {
+	ID         uuid.UUID       `json:"id"`
+	EventType  string          `json:"event_type"`
+	ActorID    uuid.NullUUID   `json:"actor_id"`
+	SessionID  uuid.NullUUID   `json:"session_id"`
+	Details    json.RawMessage `json:"details"`
+	OccurredAt time.Time       `json:"occurred_at"`
+}
+
+func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error) {
 	row := q.db.QueryRowContext(ctx, insertAuditEvent,
 		arg.EventType,
 		arg.ActorID,
@@ -965,7 +974,7 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 		arg.Details,
 		arg.OccurredAt,
 	)
-	var i AuditEvent
+	var i InsertAuditEventRow
 	err := row.Scan(
 		&i.ID,
 		&i.EventType,
@@ -1473,49 +1482,6 @@ func (q *Queries) ListAllModifierOptionsPaginated(ctx context.Context, arg ListA
 			&i.RetirementNote,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAuditEvents = `-- name: ListAuditEvents :many
-SELECT id, event_type, actor_id, session_id, details, occurred_at
-FROM audit_events
-WHERE event_type LIKE btrim($2) || '%'
-ORDER BY occurred_at DESC, id DESC
-LIMIT $1
-`
-
-type ListAuditEventsParams struct {
-	Limit     int32  `json:"limit"`
-	EventType string `json:"event_type"`
-}
-
-func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error) {
-	rows, err := q.db.QueryContext(ctx, listAuditEvents, arg.Limit, arg.EventType)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AuditEvent{}
-	for rows.Next() {
-		var i AuditEvent
-		if err := rows.Scan(
-			&i.ID,
-			&i.EventType,
-			&i.ActorID,
-			&i.SessionID,
-			&i.Details,
-			&i.OccurredAt,
 		); err != nil {
 			return nil, err
 		}

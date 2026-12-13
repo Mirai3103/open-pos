@@ -33,6 +33,7 @@ type Slices struct {
 	WithdrawRound             *WithdrawRoundHandler
 	ClearDraft                *ClearOrderDraftHandler
 	MergeSessions             *MergeServiceSessionsHandler
+	ListCompletedSales        *ListCompletedSalesHandler
 	GetCompletedSale          *GetCompletedSaleHandler
 	GetCompletedSaleBySession *GetCompletedSaleBySessionHandler
 	PayCash                   *PayCashHandler
@@ -71,6 +72,7 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		WithdrawRound:             NewWithdrawRoundHandler(runner),
 		ClearDraft:                NewClearOrderDraftHandler(runner),
 		MergeSessions:             NewMergeServiceSessionsHandler(runner),
+		ListCompletedSales:        NewListCompletedSalesHandler(runner),
 		GetCompletedSale:          NewGetCompletedSaleHandler(runner),
 		GetCompletedSaleBySession: NewGetCompletedSaleBySessionHandler(runner),
 		PayCash:                   NewPayCashHandler(runner),
@@ -133,6 +135,10 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.POST("/sales/service-sessions/:id/abandon", s.handleAbandonCheckout,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/merge", s.handleMergeServiceSessions,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	// The static list route is registered before the /:id route so a literal
+	// segment is never shadowed by the parameter route.
+	v1.GET("/sales/completed-sales", s.handleListCompletedSales,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.GET("/sales/completed-sales/:id", s.handleGetCompletedSale,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))

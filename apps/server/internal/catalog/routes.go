@@ -52,7 +52,6 @@ type Slices struct {
 	ManagementMenu                    *ManagementMenuHandler
 	AvailabilityMenu                  *AvailabilityMenuHandler
 	ModifierGroups                    *ModifierGroupsHandler
-	AuditEvents                       *AuditEventsHandler
 }
 
 func NewSlices(db *sql.DB, queries *sqlc.Queries, media *MediaStore) *Slices {
@@ -100,7 +99,6 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries, media *MediaStore) *Slices {
 		ManagementMenu:                    NewManagementMenuHandler(runner),
 		AvailabilityMenu:                  NewAvailabilityMenuHandler(runner),
 		ModifierGroups:                    NewModifierGroupsHandler(runner),
-		AuditEvents:                       NewAuditEventsHandler(runner),
 	}
 }
 
@@ -113,7 +111,6 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	catalog.GET("/menu/manage", s.handleGetManagementMenu, authn.RequireCapability(CapViewPrices))
 	catalog.GET("/menu/availability", s.handleGetAvailabilityMenu, authn.RequireCapability(CapManageAvailability))
 	catalog.GET("/modifier-groups", s.handleGetModifierGroups, authn.RequireCapability(CapViewPrices))
-	catalog.GET("/audit-events", s.handleGetAuditEvents, authn.RequireCapability(CapAuditInspect))
 	catalog.POST("/availability/batch", s.handleSetAvailabilityBatch, authn.RequireCapability(CapManageAvailability)) // Bulk availability update
 
 	// Categories

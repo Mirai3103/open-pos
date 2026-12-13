@@ -43,12 +43,6 @@ INSERT INTO audit_events (event_type, actor_id, session_id, details, occurred_at
 SELECT sqlc.arg(event_type)::text, sqlc.arg(actor_id)::uuid, sqlc.arg(session_id)::uuid, d::jsonb, sqlc.arg(occurred_at)::timestamptz
 FROM unnest(sqlc.arg(details_batch)::text[]) AS d;
 
--- name: ListAuditEvents :many
-SELECT id, event_type, actor_id, session_id, details, occurred_at
-FROM audit_events
-WHERE event_type LIKE btrim(sqlc.arg('event_type')) || '%'
-ORDER BY occurred_at DESC, id DESC
-LIMIT $1;
 
 -- -- Menu Categories --
 

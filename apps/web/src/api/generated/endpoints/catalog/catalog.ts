@@ -46,8 +46,6 @@ import type {
   CatalogSetModifierGroupDefaultsRequest,
   CatalogSetSelectionRuleRequest,
   DeleteCatalogItemsItemIdImage200,
-  GetCatalogAuditEvents200,
-  GetCatalogAuditEventsParams,
   GetCatalogMenuAvailability200,
   GetCatalogMenuManage200,
   GetCatalogMenuSellable200,
@@ -111,100 +109,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
-
-/**
- * Trả về danh sách sự kiện audit của catalog theo thứ tự mới nhất trước. Yêu cầu quyền audit.inspect.
- * @summary Danh sách nhật ký kiểm toán catalog
- */
-export const getCatalogAuditEvents = (
-    params?: GetCatalogAuditEventsParams,
- options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
-) => {
-
-
-      return customAxiosInstance<GetCatalogAuditEvents200>(
-      {url: `/catalog/audit-events`, method: 'GET',
-        params, signal
-    },
-      options);
-    }
-
-
-
-
-export const getGetCatalogAuditEventsQueryKey = (params?: GetCatalogAuditEventsParams,) => {
-    return [
-    `/catalog/audit-events`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getGetCatalogAuditEventsQueryOptions = <TData = Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError = ResponseAPIResponse>(params?: GetCatalogAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetCatalogAuditEventsQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCatalogAuditEvents>>> = ({ signal }) => getCatalogAuditEvents(params, requestOptions, signal);
-
-
-
-
-
-   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetCatalogAuditEventsQueryResult = NonNullable<Awaited<ReturnType<typeof getCatalogAuditEvents>>>
-export type GetCatalogAuditEventsQueryError = ResponseAPIResponse
-
-
-export function useGetCatalogAuditEvents<TData = Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError = ResponseAPIResponse>(
- params: undefined |  GetCatalogAuditEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getCatalogAuditEvents>>,
-          TError,
-          Awaited<ReturnType<typeof getCatalogAuditEvents>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customAxiosInstance>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetCatalogAuditEvents<TData = Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError = ResponseAPIResponse>(
- params?: GetCatalogAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getCatalogAuditEvents>>,
-          TError,
-          Awaited<ReturnType<typeof getCatalogAuditEvents>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof customAxiosInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetCatalogAuditEvents<TData = Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError = ResponseAPIResponse>(
- params?: GetCatalogAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Danh sách nhật ký kiểm toán catalog
- */
-
-export function useGetCatalogAuditEvents<TData = Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError = ResponseAPIResponse>(
- params?: GetCatalogAuditEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogAuditEvents>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetCatalogAuditEventsQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
 
 /**
  * Bật hoặc tắt nhiều món, kích cỡ và tùy chọn trong một giao dịch. Thành công toàn bộ hoặc không thay đổi gì. Yêu cầu quyền catalog.manage_availability.

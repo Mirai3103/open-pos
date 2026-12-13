@@ -34,6 +34,7 @@ func LoadCompletedSale(ctx context.Context, q *sqlc.Queries, saleID uuid.UUID) (
 		PreparationUnits:    make([]PreparationUnitResponse, 0),
 		PreparationHistory:  make([]PreparationTransitionResponse, 0),
 		PostSaleCorrections: make([]PostSaleCorrectionResponse, 0),
+		TableNames:          make([]string, 0),
 	}
 
 	sale, err := q.GetCompletedSale(ctx, saleID)
@@ -57,6 +58,14 @@ func LoadCompletedSale(ctx context.Context, q *sqlc.Queries, saleID uuid.UUID) (
 	out.CompletedBySessionID = sale.CompletedStaffAccessSessionID
 	out.CompletedByName = sale.CompletedByDisplayName
 	out.CompletedAt = sale.CompletedAt
+
+	// Closing releases every Table assignment, so the immutable detail reads
+	// the Session's assignment history rather than the live occupancy.
+	tableNames, err := q.ListCompletedSaleTableNames(ctx, sale.ServiceSessionID)
+	if err != nil {
+		return out, fmt.Errorf("load completed sale table names: %w", err)
+	}
+	out.TableNames = tableNames
 
 	checks, err := loadChecksForSnapshot(ctx, q, sale.ServiceSessionID,
 		SnapshotCompletedSaleCore)

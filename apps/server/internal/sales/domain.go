@@ -32,6 +32,13 @@ import (
 // already derived for MANAGER and CASHIER by auth.DeriveCapabilities.
 const CapSalesOperate = "sales.operate"
 
+// CapAuditInspect marks a caller as a Manager for the Completed Sales list
+// scope: a caller holding it reads every sale in the request window, while a
+// caller without it is restricted to the active Sales Shift (spec 09a §4.2).
+// Only MANAGER holds it. The slice declares the string itself because slices
+// never import each other, and the value is the shared capability contract.
+const CapAuditInspect = "audit.inspect"
+
 // Idempotency action names, stored in idempotency_keys.action (VARCHAR(50)).
 const (
 	OpStartTakeawaySession      = "sales.start_takeaway_session"
@@ -52,6 +59,7 @@ const (
 	OpCloseServiceSession       = "sales.close_service_session"
 	OpGetCompletedSale          = "sales.get_completed_sale"
 	OpGetCompletedSaleBySession = "sales.get_completed_sale_by_session"
+	OpListCompletedSales        = "sales.list_completed_sales"
 )
 
 // Audit event types. Business events are UPPER_SNAKE_CASE and the denial event

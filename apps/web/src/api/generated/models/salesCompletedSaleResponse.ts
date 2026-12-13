@@ -28,4 +28,5 @@ export interface SalesCompletedSaleResponse {
   service_session_opened_at?: string;
   service_session_state?: string;
   state?: string;
+  table_names?: string[];
 }
