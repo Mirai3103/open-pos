@@ -154,6 +154,23 @@ func TestSPAHandlerLeavesMediaAlone(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "spa")
 }
 
+func TestSPAHandlerLeavesGuestAlone(t *testing.T) {
+	e := setupTestEcho(t, fstest.MapFS{"index.html": {Data: []byte("<html>pos-spa</html>")}})
+
+	for _, path := range []string{"/guest", "/guest/", "/guest/t/abc", "/guest/assets/app.js"} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusNotFound, rec.Code, "path: %s", path)
+		assert.NotContains(t, rec.Body.String(), "pos-spa", "path: %s", path)
+	}
+
+	// Paths that merely share the "/guest" prefix without "/" (e.g. /guestbook) must still be served by webui.
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/guestbook", nil))
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "pos-spa")
+}
+
 func TestRegisterFS_MissingIndexHTML(t *testing.T) {
 	emptyFS := fstest.MapFS{}
 	e := echo.New()

@@ -16,6 +16,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
 	"github.com/Mirai3103/open-pos/apps/server/internal/guestorder"
+	"github.com/Mirai3103/open-pos/apps/server/internal/guestui"
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/config"
@@ -224,7 +225,11 @@ func run(ctx context.Context) error {
 	guestOrderSlices.RegisterRoutes(v1, authSlices.Middleware)
 	guestorder.Subscribe(bus)
 
-	// 6. Register Embedded Web SPA & Static Assets
+	// 6. Register Embedded Guest & Web SPAs & Static Assets
+	// guestui must be registered before webui's catch-all /* fallback.
+	if err := guestui.RegisterHandlers(e); err != nil {
+		return fmt.Errorf("register guest static handlers: %w", err)
+	}
 	if err := webui.RegisterHandlers(e); err != nil {
 		return fmt.Errorf("register web static handlers: %w", err)
 	}
