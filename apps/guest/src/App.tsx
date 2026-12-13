@@ -150,7 +150,9 @@ export function App() {
 
   // Stable idempotency key per cart attempt; reset on cart mutation or successful submit.
   const clientRequestIdRef = useRef<string | null>(null);
-  const pollInFlightRef = useRef(false);
+  // Monotonic epoch & active AbortController prevent stale polls from overwriting newer mutations.
+  const statusEpochRef = useRef(0);
+  const activePollControllerRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -186,6 +188,7 @@ export function App() {
         setMenu(result.menu);
       }
       if (result.status) {
+        statusEpochRef.current += 1;
         setStatus(result.status);
       }
       setScreenState(result.screenState);
@@ -207,6 +210,7 @@ export function App() {
         setMenu(result.menu);
       }
       if (result.status) {
+        statusEpochRef.current += 1;
         setStatus(result.status);
       }
       setScreenState(result.screenState);
@@ -226,14 +230,26 @@ export function App() {
   }, [menu]);
 
   const refreshStatus = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!token || pollInFlightRef.current) {
+    async (options?: { force?: boolean }) => {
+      if (!token) {
         return;
       }
-      pollInFlightRef.current = true;
+      const force = options?.force ?? false;
+      if (activePollControllerRef.current) {
+        if (!force) {
+          return;
+        }
+        activePollControllerRef.current.abort();
+        activePollControllerRef.current = null;
+      }
+
+      const controller = new AbortController();
+      activePollControllerRef.current = controller;
+      const epoch = ++statusEpochRef.current;
+
       try {
-        const freshStatus = await fetchGuestStatus(token, signal);
-        if (signal?.aborted) {
+        const freshStatus = await fetchGuestStatus(token, controller.signal);
+        if (controller.signal.aborted || epoch !== statusEpochRef.current) {
           return;
         }
         setStatus(freshStatus);
@@ -242,7 +258,11 @@ export function App() {
           setScreenState("feature_disabled");
         }
       } catch (error) {
-        if (signal?.aborted || isAbortError(error)) {
+        if (
+          controller.signal.aborted ||
+          isAbortError(error) ||
+          epoch !== statusEpochRef.current
+        ) {
           return;
         }
         if (isGuestApiError(error)) {
@@ -255,7 +275,9 @@ export function App() {
           }
         }
       } finally {
-        pollInFlightRef.current = false;
+        if (activePollControllerRef.current === controller) {
+          activePollControllerRef.current = null;
+        }
       }
     },
     [token],
@@ -286,17 +308,15 @@ export function App() {
       return;
     }
 
-    const controller = new AbortController();
-
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        void refreshStatus(controller.signal);
+        void refreshStatus();
       }
     }, STATUS_POLL_INTERVAL_MS);
 
     function handleVisibilityChange() {
       if (document.visibilityState === "visible") {
-        void refreshStatus(controller.signal);
+        void refreshStatus();
       }
     }
 
@@ -304,7 +324,9 @@ export function App() {
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      controller.abort();
+      statusEpochRef.current += 1;
+      activePollControllerRef.current?.abort();
+      activePollControllerRef.current = null;
     };
   }, [token, screenState, refreshStatus]);
 
@@ -399,11 +421,12 @@ export function App() {
       });
 
       applyCartUpdate(cartStorage.clear());
+      statusEpochRef.current += 1;
       setStatus((prev) => mergePendingRequest(prev, created));
       setCartOpen(false);
       setActiveTab("orders");
       showToast("Đã gửi yêu cầu cho phục vụ");
-      void refreshStatus();
+      void refreshStatus({ force: true });
     } catch (error) {
       if (isGuestApiError(error)) {
         if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") {
@@ -455,6 +478,7 @@ export function App() {
 
     try {
       const res = await requestGuestBill(token);
+      statusEpochRef.current += 1;
       setStatus((prev) =>
         prev
           ? {
@@ -466,7 +490,7 @@ export function App() {
             }
           : prev,
       );
-      void refreshStatus();
+      void refreshStatus({ force: true });
     } catch (error) {
       if (isGuestApiError(error)) {
         if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") {
