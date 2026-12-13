@@ -4,7 +4,7 @@ Phases 0 through 6C are complete. The TypeScript-to-Go migration is **closed**
 (ADR-047): this repository has passed its source, and every phase from 07 onward is
 designed from [`CONTEXT.md`](CONTEXT.md) rather than ported from TypeScript code.
 
-Phase **09** is unblocked and is the next backend work to pick up. Phase **11**'s UI
+Phase **09b** is unblocked and is the next backend work to pick up. Phase **11**'s UI
 half is now in design and is being delivered as nine reviewable slices; see
 [the slice sequence](docs/superpowers/specs/2026-09-21-web-frontend-slice-sequence-design.md).
 
@@ -45,6 +45,9 @@ When `CONTEXT.md` and an implementation disagree, `CONTEXT.md` states the intent
 | **6C** | Cancellation, Comp, Refund, Payment Void, Shift reconciliation terms | [spec](docs/superpowers/specs/2026-09-18-preparation-financial-corrections-design.md) |
 | **07** | Close and reconcile a Sales Shift | [spec](docs/superpowers/specs/2026-09-18-shift-closure-reconciliation-design.md) |
 | **08** | Recover a failed or abandoned checkout | [spec](docs/superpowers/specs/2026-10-02-phase-08-checkout-recovery-design.md) |
+
+Phase 09a, sales and audit history (delivered, UAT pending):
+[spec](docs/superpowers/specs/2026-12-13-phase-09a-sales-history-and-audit-design.md).
 
 Inventory Extension, outside the Core POS boundary:
 
@@ -87,20 +90,21 @@ chime, build and server status) kept in localStorage. Print settings join it onc
 the receipt boundary is decided.
 
 Six vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
-`preparation`. Seventy-two architecture decisions are recorded.
+`preparation`. Seventy-three architecture decisions are recorded.
 
 ---
 
 ## Remaining
 
-Every phase below is `ready-for-design`: no approved Go design exists for any of
-them, so each begins with brainstorming rather than implementation. Acceptance
-criteria live in the ticket, not here.
+Every phase below still holds design work: 09's remaining half is
+`ready-for-design`, and the others have no approved Go design yet, so each begins
+with brainstorming rather than implementation. Acceptance criteria live in the
+ticket, not here.
 
 | Phase | Scope | Blocked by | Ticket |
 | :--- | :--- | :--- | :--- |
-| **09** | Post-Shift corrections and Audit history | none | [ticket](docs/backlog/phase-09-post-shift-corrections-and-audit.md) |
-| **10** | Recover numbered-paper outage Sales | 09 | [ticket](docs/backlog/phase-10-recover-numbered-paper-outage-sales.md) |
+| **09** | Post-Shift corrections and Audit history — 09a done, 09b ready-for-design | none | [ticket](docs/backlog/phase-09-post-shift-corrections-and-audit.md) |
+| **10** | Recover numbered-paper outage Sales | 09b | [ticket](docs/backlog/phase-10-recover-numbered-paper-outage-sales.md) |
 | **11** | Serve clients over LAN, single-binary packaging, frontend | none | [ticket](docs/backlog/phase-11-clients-over-lan-and-single-binary.md) |
 | **12** | Back up, restore, update, verify readiness | 10, 11 | [ticket](docs/backlog/phase-12-backup-restore-update-readiness.md) |
 | **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1, BA-2, BA-5 and BA-6 done, BA-3 deferred (one preparation area), BA-4 ready-for-design** | none | [ticket](docs/backlog/backend-alignment.md) |

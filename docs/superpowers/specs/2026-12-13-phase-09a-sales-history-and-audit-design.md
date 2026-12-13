@@ -1,6 +1,6 @@
 # Design Specification: Sales history and Audit history (Phase 09a)
 
-**Status:** approved (2026-12-13)
+**Status:** delivered (2026-12-13)
 **Ticket:** [Phase 09, post-Shift corrections and Audit history](../../backlog/phase-09-post-shift-corrections-and-audit.md)
 **Packages:** `internal/sales` (list read), new read-only slice `internal/audit`, one
 migration (audit link),

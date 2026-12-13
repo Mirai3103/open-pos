@@ -18,7 +18,7 @@ type ActorRef struct {
 // session is exposed as staff_session_id, because "session_id" collides with
 // the Service Session concept everywhere else in the API. Details are the
 // stored JSON, verbatim.
-type AuditEventResponse struct {
+type AuditEventResponse struct { //nolint:revive // the 09a plan fixes this OpenAPI schema name; audit.EventResponse would rename it
 	ID               uuid.UUID       `json:"id"`
 	EventType        string          `json:"event_type"`
 	Area             Area            `json:"area"`
@@ -32,7 +32,7 @@ type AuditEventResponse struct {
 
 // AuditEventPageResponse is one keyset page: the rows plus the opaque cursor
 // for the next page, empty when the page is the last.
-type AuditEventPageResponse struct {
+type AuditEventPageResponse struct { //nolint:revive // the 09a plan fixes this OpenAPI schema name; audit.EventPageResponse would rename it
 	Items      []AuditEventResponse `json:"items"`
 	NextCursor string               `json:"next_cursor"`
 }
