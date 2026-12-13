@@ -89,8 +89,9 @@ The admin area those three slices built is now "Quản lý" at `/manage`; `/sett
 chime, build and server status) kept in localStorage. Print settings join it once
 the receipt boundary is decided.
 
-Six vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
-`preparation`. Seventy-three architecture decisions are recorded.
+Nine vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
+`preparation`, `staff`, `store` and `audit`, plus the `inventory` extension.
+Seventy-three architecture decisions are recorded.
 
 ---
 
