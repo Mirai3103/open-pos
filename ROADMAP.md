@@ -61,7 +61,7 @@ Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-
 
 Backend alignment BA-2, Store Profile and VietQR (delivered in `d26821c`, UAT passed 2026-12-11): [spec](docs/superpowers/specs/2026-12-08-ba-2-store-profile-vietqr-design.md).
 
-Backend alignment BA-5, Service Session operations (UAT pending): [spec](docs/superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md).
+Backend alignment BA-5, Service Session operations (delivered in `aa2355f`, UAT passed 2026-12-12): [spec](docs/superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md).
 
 Frontend, all under Phase 11's UI half:
 [web architecture and placeholders](docs/superpowers/specs/2026-09-20-web-architecture-design.md) (delivered in `8bf00a9`),
