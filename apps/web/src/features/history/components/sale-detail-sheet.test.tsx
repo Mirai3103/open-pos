@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { isValidElement } from "react";
 import { renderToString } from "react-dom/server";
 import type { SalesCompletedSaleResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
@@ -134,6 +135,27 @@ const SALE: SalesCompletedSaleResponse = {
   ],
 };
 
+type Props = Record<string, unknown> & { children?: unknown };
+
+/** Depth-first search of a hook-free component's own element tree. */
+function findElement(node: unknown, match: (props: Props) => boolean): { props: Props } {
+  const found = (function walk(current: unknown): { props: Props } | undefined {
+    if (Array.isArray(current)) {
+      for (const child of current) {
+        const hit = walk(child);
+        if (hit) return hit;
+      }
+      return undefined;
+    }
+    if (!isValidElement(current)) return undefined;
+    const element = current as { props: Props };
+    if (match(element.props)) return element;
+    return walk(element.props.children);
+  })(node);
+  if (!found) throw new Error("element not found");
+  return found;
+}
+
 function render(canInspectAudit = true) {
   return renderToString(<SaleDetailContent sale={SALE} canInspectAudit={canInspectAudit} />);
 }
@@ -242,6 +264,24 @@ describe("SaleDetailContent", () => {
     const withoutAudit = render(false);
     expect(withoutAudit).not.toContain("Xem nhật ký của đơn này");
     expect(withoutAudit).not.toContain("/history/audit?session=");
+  });
+
+  it("opens the audit link in-app instead of reloading the page", () => {
+    const opened: [string, string][] = [];
+    const tree = SaleDetailContent({
+      sale: SALE,
+      canInspectAudit: true,
+      onOpenAudit: (session, number) => opened.push([session, number]),
+    });
+    const link = findElement(tree, (props) => typeof props.href === "string" && props.href.startsWith("/history/audit"));
+    let prevented = false;
+    (link.props.onClick as (event: { preventDefault: () => void }) => void)({
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(true);
+    expect(opened).toEqual([["session-1", "K7Q2M9"]]);
   });
 });
 

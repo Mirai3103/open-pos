@@ -16,6 +16,9 @@ function HistoryIndex(): ReactElement {
         saleId={sale}
         onClose={() => void navigate({ to: "/history", search: { sale: undefined } })}
         canInspectAudit={capabilities.includes("audit.inspect")}
+        onOpenAudit={(session, number) =>
+          void navigate({ to: "/history/audit", search: { sale: undefined, session, number } })
+        }
       />
     </>
   );

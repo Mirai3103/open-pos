@@ -168,13 +168,15 @@ function CheckBlock({
 export interface SaleDetailContentProps {
   sale: SalesCompletedSaleResponse;
   canInspectAudit: boolean;
+  /** Opens the sale's Nhật ký in-app; without it the link still carries the real URL. */
+  onOpenAudit?: (serviceSessionId: string, serviceNumber: string) => void;
 }
 
 /**
  * The whole sale detail as props, free of hooks so the SSR tests can render it
  * directly. Every figure is the server's frozen record.
  */
-export function SaleDetailContent({ sale, canInspectAudit }: SaleDetailContentProps): ReactElement {
+export function SaleDetailContent({ sale, canInspectAudit, onOpenAudit }: SaleDetailContentProps): ReactElement {
   // A withdrawn round keeps its allocations as history; they were never sold.
   const items = completedSaleItems(sale).filter((item) => !item.withdrawn);
   const unitsById = new Map((sale.preparation_units ?? []).map((unit) => [unit.id, unit]));
@@ -318,6 +320,11 @@ export function SaleDetailContent({ sale, canInspectAudit }: SaleDetailContentPr
       {canInspectAudit && sale.service_session_id && (
         <a
           href={auditHref}
+          onClick={(event) => {
+            if (!onOpenAudit) return;
+            event.preventDefault();
+            onOpenAudit(sale.service_session_id ?? "", sale.service_number ?? "");
+          }}
           className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground transition hover:bg-muted"
         >
           Xem nhật ký của đơn này
@@ -331,21 +338,23 @@ export interface SaleDetailSheetProps {
   saleId: string | undefined;
   onClose: () => void;
   canInspectAudit: boolean;
+  onOpenAudit?: SaleDetailContentProps["onOpenAudit"];
 }
 
 /**
  * A row's Completed Sale in a side sheet. The sheet only exists while a sale is
  * selected, so the hook wiring never runs without an id.
  */
-export function SaleDetailSheet({ saleId, onClose, canInspectAudit }: SaleDetailSheetProps): ReactElement | null {
+export function SaleDetailSheet({ saleId, ...rest }: SaleDetailSheetProps): ReactElement | null {
   if (!saleId) return null;
-  return <SaleDetailSheetBody saleId={saleId} onClose={onClose} canInspectAudit={canInspectAudit} />;
+  return <SaleDetailSheetBody saleId={saleId} {...rest} />;
 }
 
 function SaleDetailSheetBody({
   saleId,
   onClose,
   canInspectAudit,
+  onOpenAudit,
 }: SaleDetailSheetProps & { saleId: string }): ReactElement {
   const saleQuery = useGetSalesCompletedSalesId(saleId, { query: { select: unwrap } });
   const sale = saleQuery.data;
@@ -373,7 +382,7 @@ function SaleDetailSheetBody({
               {messageForError(saleQuery.error)}
             </div>
           ) : sale ? (
-            <SaleDetailContent sale={sale} canInspectAudit={canInspectAudit} />
+            <SaleDetailContent sale={sale} canInspectAudit={canInspectAudit} onOpenAudit={onOpenAudit} />
           ) : null}
         </div>
       </SheetContent>
