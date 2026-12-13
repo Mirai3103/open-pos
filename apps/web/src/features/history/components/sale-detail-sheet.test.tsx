@@ -1,0 +1,252 @@
+import { describe, expect, it } from "bun:test";
+import { renderToString } from "react-dom/server";
+import type { SalesCompletedSaleResponse } from "@/api/generated/models";
+import { formatVND } from "@/lib/utils";
+import { SaleDetailContent, SaleDetailSheet } from "./sale-detail-sheet";
+
+const SALE: SalesCompletedSaleResponse = {
+  id: "sale-1",
+  service_session_id: "session-1",
+  service_number: "K7Q2M9",
+  service_mode: "DINE_IN",
+  table_names: ["Bàn 02", "Bàn 05"],
+  completed_at: "2026-12-13T09:45:00Z",
+  completed_by_display_name: "Lan",
+  checks: [
+    {
+      id: "check-1",
+      charge_vnd: 65_000,
+      effective_received_vnd: 65_000,
+      allocations: [
+        {
+          id: "alloc-1",
+          name: "Cà phê sữa đá",
+          size_name: "L",
+          allocated_quantity: 2,
+          amount_vnd: 55_000,
+          preparation_note: "Không ống hút",
+          modifiers: [
+            { group_id: "g1", group_name: "Đường", option_id: "o1", option_name: "Ít đường" },
+            { group_id: "g2", group_name: "Đá", option_id: "o2", option_name: "Ít đá" },
+          ],
+        },
+        { id: "alloc-2", name: "Bánh mì", allocated_quantity: 1, amount_vnd: 10_000 },
+        {
+          id: "alloc-withdrawn",
+          name: "Trà sữa đã huỷ",
+          allocated_quantity: 1,
+          amount_vnd: 30_000,
+          withdrawn: true,
+        },
+      ],
+      payments: [
+        {
+          id: "p1",
+          method: "CASH",
+          applied_amount_vnd: 40_000,
+          cash_tendered_vnd: 50_000,
+          change_due_vnd: 10_000,
+        },
+        {
+          id: "p2",
+          method: "MANUAL_QR",
+          applied_amount_vnd: 25_000,
+          transaction_reference: "FT2401",
+          void: {
+            id: "void-1",
+            amount_vnd: 25_000,
+            reason: "Chuyển nhầm",
+            occurred_at: "2026-12-13T09:46:00Z",
+          },
+        },
+      ],
+      refunds: [],
+      charge_adjustments: [{ id: "adj-1", kind: "COMP", amount_vnd: 18_000 }],
+    },
+    {
+      id: "check-2",
+      charge_vnd: 44_000,
+      allocations: [
+        { id: "alloc-3", name: "Trà đào", size_name: "M", allocated_quantity: 1, amount_vnd: 44_000 },
+      ],
+      payments: [
+        { id: "p3", method: "MANUAL_QR", applied_amount_vnd: 44_000, transaction_reference: "FT2402" },
+      ],
+      refunds: [
+        {
+          id: "refund-1",
+          amount_vnd: 14_000,
+          method: "CASH",
+          reason: "Thiếu topping",
+          state: "COMPLETED",
+          completion: {
+            id: "refund-completion-1",
+            completed_at: "2026-12-13T10:05:00Z",
+            transaction_reference: "RF2401",
+          },
+        },
+      ],
+    },
+  ],
+  post_sale_corrections: [
+    {
+      comp: {
+        id: "comp-1",
+        amount_vnd: 20_000,
+        reason: "Khách phàn nàn",
+        note: "Tặng bánh",
+      },
+      refunds: [
+        {
+          id: "post-sale-refund-1",
+          amount_vnd: 15_000,
+          method: "MANUAL_QR",
+          state: "COMPLETED",
+          completion: {
+            id: "post-sale-refund-completion-1",
+            completed_at: "2026-12-13T10:20:00Z",
+            transaction_reference: "RF2402",
+          },
+        },
+      ],
+      outstanding_refund_vnd: 5_000,
+    },
+  ],
+  preparation_units: [
+    { id: "unit-1", item_name: "Cà phê sữa đá", state: "FULFILLED" },
+    { id: "unit-2", item_name: "Trà đào", state: "FULFILLED" },
+  ],
+  preparation_history: [
+    {
+      id: "transition-1",
+      preparation_unit_id: "unit-1",
+      prior_state: "READY",
+      resulting_state: "FULFILLED",
+      occurred_at: "2026-12-13T09:40:00Z",
+    },
+    {
+      id: "transition-2",
+      preparation_unit_id: "unit-2",
+      prior_state: "READY",
+      resulting_state: "FULFILLED",
+      occurred_at: "2026-12-13T09:42:00Z",
+    },
+  ],
+};
+
+function render(canInspectAudit = true) {
+  return renderToString(<SaleDetailContent sale={SALE} canInspectAudit={canInspectAudit} />);
+}
+
+describe("SaleDetailContent", () => {
+  it("renders the header: number, tables, local time and cashier", () => {
+    const html = render();
+    expect(html).toContain("K7Q2M9");
+    expect(html).toContain("Bàn 02");
+    expect(html).toContain("Bàn 05");
+    // 09:45 UTC is 16:45 in Asia/Ho_Chi_Minh.
+    expect(html).toContain("16:45");
+    expect(html).toContain("Lan");
+  });
+
+  it("renders Mang về for a takeaway sale instead of tables", () => {
+    const html = renderToString(
+      <SaleDetailContent sale={{ ...SALE, service_mode: "TAKEAWAY" }} canInspectAudit={false} />,
+    );
+    expect(html).toContain("Mang về");
+    expect(html).not.toContain("Bàn 02");
+  });
+
+  it("renders every item with size, quantity, modifiers, note and line amount", () => {
+    const html = render();
+    expect(html).toContain("Cà phê sữa đá");
+    expect(html).toContain("Bánh mì");
+    expect(html).toContain("Trà đào");
+    expect(html).toContain("L");
+    expect(html).toContain("M");
+    expect(html).toContain("2×");
+    expect(html).toContain("Đường");
+    expect(html).toContain("Ít đường");
+    expect(html).toContain("Đá");
+    expect(html).toContain("Ít đá");
+    expect(html).toContain("Không ống hút");
+    expect(html).toContain(formatVND(55_000));
+    expect(html).toContain(formatVND(44_000));
+  });
+
+  it("never renders a withdrawn allocation as a sold item", () => {
+    const html = render();
+    expect(html).not.toContain("Trà sữa đã huỷ");
+    expect(html).not.toContain(formatVND(30_000));
+  });
+
+  it("renders each Check's charge", () => {
+    const html = render();
+    expect(html).toContain(`Thu ${formatVND(65_000)}`);
+    expect(html).toContain(`Thu ${formatVND(44_000)}`);
+  });
+
+  it("renders payments with method and transaction reference", () => {
+    const html = render();
+    expect(html).toContain("Tiền mặt");
+    expect(html).toContain("VietQR");
+    expect(html).toContain("FT2401");
+    expect(html).toContain("FT2402");
+    expect(html).toContain(formatVND(40_000));
+  });
+
+  it("strikes through a voided payment and shows the void fact", () => {
+    const html = render();
+    expect(html).toMatch(/line-through[^>]*>[\s\S]*?VietQR/);
+    expect(html).toContain("Chuyển nhầm");
+    expect(html).toContain("Đã huỷ");
+  });
+
+  it("renders refunds with amount, method and completion state", () => {
+    const html = render();
+    expect(html).toContain("Hoàn tiền");
+    expect(html).toContain(formatVND(14_000));
+    expect(html).toContain("RF2401");
+    expect(html).toContain("RF2402");
+    expect(html).toContain(formatVND(15_000));
+    expect(html).toContain("Đã hoàn");
+  });
+
+  it("renders the live-Check comp and the post-sale comp as distinct lines", () => {
+    const html = render();
+    // The live Check comp has no reason and a unique amount.
+    expect(html).toMatch(/Miễn phí<\/span>[\s\S]{0,200}?18\.000/);
+    // The post-sale comp keeps its reason and note.
+    expect(html).toMatch(/Miễn phí sau bán[\s\S]{0,300}?20\.000/);
+    expect(html).toContain("Khách phàn nàn");
+    expect(html).toContain("Tặng bánh");
+    expect(html).toMatch(/Còn phải hoàn[\s\S]*?5\.000/);
+  });
+
+  it("renders the preparation timeline with local times and resulting states", () => {
+    const html = render();
+    expect(html).toContain("Chuẩn bị");
+    expect(html).toContain("Đã giao");
+    // 09:40 and 09:42 UTC are 16:40 and 16:42 in Asia/Ho_Chi_Minh.
+    expect(html).toContain("16:40");
+    expect(html).toContain("16:42");
+    expect(html).toContain("Cà phê sữa đá");
+    expect(html).toContain("Trà đào");
+  });
+
+  it("shows the audit link only when the viewer can inspect audit", () => {
+    const html = render(true);
+    expect(html).toContain("Xem nhật ký của đơn này");
+    expect(html).toContain('href="/history/audit?session=session-1&amp;number=K7Q2M9"');
+
+    const withoutAudit = render(false);
+    expect(withoutAudit).not.toContain("Xem nhật ký của đơn này");
+    expect(withoutAudit).not.toContain("/history/audit?session=");
+  });
+});
+
+describe("SaleDetailSheet", () => {
+  it("renders nothing without a sale id", () => {
+    expect(renderToString(<SaleDetailSheet saleId={undefined} onClose={() => {}} canInspectAudit />)).toBe("");
+  });
+});

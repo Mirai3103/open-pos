@@ -14449,6 +14449,12 @@ const docTemplate = `{
                 },
                 "state": {
                     "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

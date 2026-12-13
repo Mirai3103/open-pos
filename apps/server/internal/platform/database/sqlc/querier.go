@@ -594,6 +594,10 @@ type Querier interface {
 	// ỳ ý ỷ ỹ ỵ -> y, đ -> d. Both sides share the same mapping, so the rule cannot
 	// drift; the mapping is textual only, never an extension or a migration.
 	ListCompletedSaleSummaries(ctx context.Context, arg ListCompletedSaleSummariesParams) ([]ListCompletedSaleSummariesRow, error)
+	// Every Table the Session ever held. Closing releases each assignment, so a
+	// Completed Sale can only name its Tables from released rows. The order
+	// matches ListCompletedSaleSummaries: assignment sequence, then assignment id.
+	ListCompletedSaleTableNames(ctx context.Context, serviceSessionID uuid.UUID) ([]string, error)
 	ListCurrentPreparationTables(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListCurrentPreparationTablesRow, error)
 	// -- Occupancy (read-only view of Sales-owned tables) --
 	ListCurrentTableOccupants(ctx context.Context) ([]ListCurrentTableOccupantsRow, error)

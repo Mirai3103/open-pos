@@ -537,6 +537,7 @@ type CompletedSaleResponse struct {
 	ServiceMode            string                          `json:"service_mode"`
 	ServiceSessionState    string                          `json:"service_session_state"`
 	ServiceSessionOpenedAt time.Time                       `json:"service_session_opened_at"`
+	TableNames             []string                        `json:"table_names"`
 	CompletedByStaffID     uuid.UUID                       `json:"completed_by_staff_identity_id"`
 	CompletedBySessionID   uuid.UUID                       `json:"completed_staff_access_session_id"`
 	CompletedByName        string                          `json:"completed_by_display_name"`

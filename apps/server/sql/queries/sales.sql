@@ -20,6 +20,16 @@ JOIN tables t ON t.id = a.table_id
 WHERE a.service_session_id = $1 AND a.released_at IS NULL
 ORDER BY a.sequence ASC;
 
+-- name: ListCompletedSaleTableNames :many
+-- Every Table the Session ever held. Closing releases each assignment, so a
+-- Completed Sale can only name its Tables from released rows. The order
+-- matches ListCompletedSaleSummaries: assignment sequence, then assignment id.
+SELECT t.name
+FROM table_assignments AS a
+JOIN tables AS t ON t.id = a.table_id
+WHERE a.service_session_id = $1
+ORDER BY a.sequence ASC, a.id ASC;
+
 -- name: GetEditableDraft :one
 SELECT id, service_session_id, state, check_target, created_at
 FROM order_drafts

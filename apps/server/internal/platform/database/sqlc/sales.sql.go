@@ -2395,6 +2395,40 @@ func (q *Queries) ListCompletedSaleSummaries(ctx context.Context, arg ListComple
 	return items, nil
 }
 
+const listCompletedSaleTableNames = `-- name: ListCompletedSaleTableNames :many
+SELECT t.name
+FROM table_assignments AS a
+JOIN tables AS t ON t.id = a.table_id
+WHERE a.service_session_id = $1
+ORDER BY a.sequence ASC, a.id ASC
+`
+
+// Every Table the Session ever held. Closing releases each assignment, so a
+// Completed Sale can only name its Tables from released rows. The order
+// matches ListCompletedSaleSummaries: assignment sequence, then assignment id.
+func (q *Queries) ListCompletedSaleTableNames(ctx context.Context, serviceSessionID uuid.UUID) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listCompletedSaleTableNames, serviceSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDefaultModifierOptionIDs = `-- name: ListDefaultModifierOptionIDs :many
 SELECT DISTINCT o.id
 FROM modifier_group_default_options d

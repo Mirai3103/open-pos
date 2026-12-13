@@ -2285,6 +2285,10 @@ definitions:
         type: string
       state:
         type: string
+      table_names:
+        items:
+          type: string
+        type: array
     type: object
   sales.CompletedSaleSummaryResponse:
     properties:
