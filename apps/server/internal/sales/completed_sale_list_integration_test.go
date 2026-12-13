@@ -400,6 +400,54 @@ func TestListCompletedSalesPostSaleCompKeepsCharge(t *testing.T) {
 	assert.True(t, row.HasCorrections, "a post-sale Comp is a correction")
 }
 
+// TestListCompletedSalesPostSaleRefundCounts refunds a post-sale Comp after
+// closure. The detail keeps that Refund out of the per-Check totals and lists
+// it under post_sale_corrections; the list's refunded_vnd must count both, so
+// the row equals per-Check refunds plus post-sale refunds (spec §4.3).
+func TestListCompletedSalesPostSaleRefundCounts(t *testing.T) {
+	env := newRefundEnv(t)
+	session, _, wasteID := env.liveWastedUnit(t)
+	checkID := env.soleCheckID(t, session.ID)
+	_, status, err := env.payCash(t, checkID, 25000, 25000)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, status)
+	sale := env.Close(t, session.ID)
+
+	comp := env.compOK(t, env.compCommand(t, wasteID, sales.CompReasonCafeError, nil))
+	require.Equal(t, sales.CompScopePostSale, comp.Scope)
+	paymentID := env.paymentIDsForCheck(t, checkID)[0]
+	refund := env.refundOK(t, env.refundCommand(checkID, sales.RefundMethodCash,
+		paymentID, comp.Comp.ChargeAdjustmentID, 25000))
+	require.Equal(t, sales.CompScopePostSale, refund.Scope)
+
+	now := time.Now().UTC()
+	page := requireCompletedSaleList(t, env.salesEnv, env.Actor,
+		listWindow(now.Add(-time.Hour), now.Add(time.Hour)))
+	require.Len(t, page.Items, 1)
+	row := page.Items[0]
+	require.Equal(t, sale.ID, row.ID)
+
+	detail, status, err := env.GetCompletedSale(t, sale.ID)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, status)
+	var perCheckRefunded, postSaleRefunded int64
+	for _, check := range detail.Checks {
+		perCheckRefunded += check.TotalRefundedVND
+	}
+	for _, correction := range detail.PostSaleCorrections {
+		for _, r := range correction.Refunds {
+			if r.State == sales.RefundStateCompleted {
+				postSaleRefunded += r.AmountVND
+			}
+		}
+	}
+	assert.Zero(t, perCheckRefunded, "a post-sale Refund stays out of the frozen Checks")
+	assert.EqualValues(t, int64(25000), postSaleRefunded)
+	assert.EqualValues(t, perCheckRefunded+postSaleRefunded, row.RefundedVND)
+	assert.EqualValues(t, int64(25000), row.PaidVND)
+	assert.True(t, row.HasCorrections)
+}
+
 // TestListCompletedSalesItemCountExcludesCancelledRound lists a sale whose
 // middle round was committed and then withdrawn, and asserts item_count counts
 // only the rounds the customer actually received.
