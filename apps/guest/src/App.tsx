@@ -1,11 +1,597 @@
+import { CheckCircle2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CartView } from "./components/cart-view";
+import { GuestHeader, type GuestTab } from "./components/guest-header";
+import { ItemCustomizerSheet } from "./components/item-customizer-sheet";
+import { buildCartInputFromSelection } from "./components/menu-helpers";
+import { MenuView } from "./components/menu-view";
+import { StateScreen, type StateScreenKind } from "./components/state-screen";
+import { TableOrdersView } from "./components/table-orders-view";
+import {
+  type GuestMenuItem,
+  type GuestMenuResponse,
+  type GuestOrderRequest,
+  type GuestTableStatusResponse,
+  fetchGuestMenu,
+  fetchGuestStatus,
+  isGuestApiError,
+  requestGuestBill,
+  submitGuestOrder,
+} from "./lib/api";
+import {
+  type AddCartItemInput,
+  type CartItem,
+  calculateCartTotals,
+  createCartStorage,
+  toSubmitGuestOrderItems,
+} from "./lib/cart-store";
+import {
+  countTableOrderUnits,
+  formatSubmitOrderError,
+  generateClientRequestId,
+  parseGuestTokenFromPath,
+} from "./lib/guest-helpers";
+import { MAX_UNITS_PER_ROUND } from "./lib/pricing";
+
+const STATUS_POLL_INTERVAL_MS = 6000;
+const TOAST_DURATION_MS = 3200;
+
+type AppScreenState = StateScreenKind | "ready";
+
+interface CustomizerTarget {
+  item: GuestMenuItem;
+  editingCartItem: CartItem | null;
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException
+    ? error.name === "AbortError"
+    : error instanceof Error && error.name === "AbortError";
+}
+
+function mergePendingRequest(
+  prev: GuestTableStatusResponse | null,
+  submitted: GuestOrderRequest,
+): GuestTableStatusResponse | null {
+  if (!prev) {
+    return prev;
+  }
+  if (submitted.state !== "PENDING") {
+    return prev;
+  }
+  if (prev.pending_requests.some((req) => req.id === submitted.id)) {
+    return prev;
+  }
+  const nextPending = [...prev.pending_requests, submitted];
+  const pendingTotal = nextPending.reduce((sum, req) => sum + req.estimated_total_vnd, 0);
+  return {
+    ...prev,
+    pending_requests: nextPending,
+    totals: {
+      ...prev.totals,
+      pending_total_vnd: pendingTotal,
+    },
+  };
+}
+
+interface InitialSnapshotResult {
+  screenState: AppScreenState;
+  menu: GuestMenuResponse | null;
+  status: GuestTableStatusResponse | null;
+}
+
+async function fetchInitialSnapshot(
+  guestToken: string,
+  signal?: AbortSignal,
+): Promise<InitialSnapshotResult | null> {
+  try {
+    const [menuRes, statusRes] = await Promise.all([
+      fetchGuestMenu(guestToken, signal),
+      fetchGuestStatus(guestToken, signal),
+    ]);
+    if (signal?.aborted) {
+      return null;
+    }
+
+    let nextState: AppScreenState = "ready";
+    if (!menuRes.feature_enabled || !statusRes.feature_enabled) {
+      nextState = "feature_disabled";
+    } else if (menuRes.unavailable_reason === "TABLE_UNAVAILABLE") {
+      nextState = "table_unavailable";
+    }
+
+    return {
+      screenState: nextState,
+      menu: menuRes,
+      status: statusRes,
+    };
+  } catch (error) {
+    if (signal?.aborted || isAbortError(error)) {
+      return null;
+    }
+    if (isGuestApiError(error)) {
+      if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") {
+        return { screenState: "invalid_token", menu: null, status: null };
+      }
+      if (error.code === "GUEST_ORDER_DISABLED") {
+        return { screenState: "feature_disabled", menu: null, status: null };
+      }
+      if (error.code === "TABLE_UNAVAILABLE") {
+        return { screenState: "table_unavailable", menu: null, status: null };
+      }
+    }
+    return { screenState: "network_error", menu: null, status: null };
+  }
+}
+
 export function App() {
+  const token = useMemo(
+    () => (typeof window !== "undefined" ? parseGuestTokenFromPath(window.location.pathname) : null),
+    [],
+  );
+
+  const cartStorage = useMemo(() => (token ? createCartStorage(token) : null), [token]);
+
+  const [screenState, setScreenState] = useState<AppScreenState>(() =>
+    token ? "loading" : "invalid_token",
+  );
+  const [retrying, setRetrying] = useState(false);
+  const [menu, setMenu] = useState<GuestMenuResponse | null>(null);
+  const [status, setStatus] = useState<GuestTableStatusResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<GuestTab>("menu");
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => cartStorage?.load() ?? []);
+  const [customizer, setCustomizer] = useState<CustomizerTarget | null>(null);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [requestingBill, setRequestingBill] = useState(false);
+  const [billError, setBillError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Stable idempotency key per cart attempt; reset on cart mutation or successful submit.
+  const clientRequestIdRef = useRef<string | null>(null);
+  const pollInFlightRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToastMessage(message);
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage((current) => (current === message ? null : current));
+    }, TOAST_DURATION_MS);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRetryInitialLoad = useCallback(async () => {
+    if (!token) {
+      setScreenState("invalid_token");
+      return;
+    }
+    setRetrying(true);
+    try {
+      const result = await fetchInitialSnapshot(token);
+      if (!result) {
+        return;
+      }
+      if (result.menu) {
+        setMenu(result.menu);
+      }
+      if (result.status) {
+        setStatus(result.status);
+      }
+      setScreenState(result.screenState);
+    } finally {
+      setRetrying(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    const controller = new AbortController();
+    void fetchInitialSnapshot(token, controller.signal).then((result) => {
+      if (!result || controller.signal.aborted) {
+        return;
+      }
+      if (result.menu) {
+        setMenu(result.menu);
+      }
+      if (result.status) {
+        setStatus(result.status);
+      }
+      setScreenState(result.screenState);
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!menu) {
+      return;
+    }
+    const store = menu.store_name.trim() || "The MAY Coffee";
+    const table = menu.table_name.trim();
+    document.title = table ? `${store} · ${table}` : store;
+  }, [menu]);
+
+  const refreshStatus = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!token || pollInFlightRef.current) {
+        return;
+      }
+      pollInFlightRef.current = true;
+      try {
+        const freshStatus = await fetchGuestStatus(token, signal);
+        if (signal?.aborted) {
+          return;
+        }
+        setStatus(freshStatus);
+        if (!freshStatus.feature_enabled) {
+          setCartOpen(false);
+          setScreenState("feature_disabled");
+        }
+      } catch (error) {
+        if (signal?.aborted || isAbortError(error)) {
+          return;
+        }
+        if (isGuestApiError(error)) {
+          if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") {
+            setCartOpen(false);
+            setScreenState("invalid_token");
+          } else if (error.code === "GUEST_ORDER_DISABLED") {
+            setCartOpen(false);
+            setScreenState("feature_disabled");
+          }
+        }
+      } finally {
+        pollInFlightRef.current = false;
+      }
+    },
+    [token],
+  );
+
+  const refreshMenuSilently = useCallback(async () => {
+    if (!token) {
+      return;
+    }
+    try {
+      const freshMenu = await fetchGuestMenu(token);
+      setMenu(freshMenu);
+      if (!freshMenu.feature_enabled) {
+        setCartOpen(false);
+        setScreenState("feature_disabled");
+      } else if (freshMenu.unavailable_reason === "TABLE_UNAVAILABLE") {
+        setCartOpen(false);
+        setScreenState("table_unavailable");
+      }
+    } catch {
+      // Non-fatal background refresh.
+    }
+  }, [token]);
+
+  // Poll table status every 6 seconds while active & visible, plus immediate refresh on resume.
+  useEffect(() => {
+    if (!token || screenState !== "ready") {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refreshStatus(controller.signal);
+      }
+    }, STATUS_POLL_INTERVAL_MS);
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        void refreshStatus(controller.signal);
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      controller.abort();
+    };
+  }, [token, screenState, refreshStatus]);
+
+  const menuItemById = useMemo(() => {
+    const map = new Map<string, GuestMenuItem>();
+    if (!menu) {
+      return map;
+    }
+    for (const category of menu.categories) {
+      for (const item of category.items) {
+        map.set(item.id, item);
+      }
+    }
+    return map;
+  }, [menu]);
+
+  const applyCartUpdate = useCallback((nextItems: CartItem[]) => {
+    setCartItems(nextItems);
+    clientRequestIdRef.current = null;
+    setSubmitError(null);
+  }, []);
+
+  const handleQuickAdd = useCallback(
+    (item: GuestMenuItem) => {
+      if (!cartStorage) {
+        return;
+      }
+      const input = buildCartInputFromSelection(item, null, [], 1, "");
+      applyCartUpdate(cartStorage.add(input));
+      showToast(`Đã thêm ${item.name} vào giỏ`);
+    },
+    [cartStorage, applyCartUpdate, showToast],
+  );
+
+  const handleConfirmCustomizer = useCallback(
+    (input: AddCartItemInput, editingCartKey?: string) => {
+      if (!cartStorage) {
+        return;
+      }
+      const next = editingCartKey
+        ? cartStorage.replace(editingCartKey, input)
+        : cartStorage.add(input);
+      applyCartUpdate(next);
+      setCustomizer(null);
+      if (!editingCartKey) {
+        showToast(`Đã thêm ${input.itemName} vào giỏ`);
+      }
+    },
+    [cartStorage, applyCartUpdate, showToast],
+  );
+
+  const handleUpdateCartQuantity = useCallback(
+    (key: string, quantity: number) => {
+      if (!cartStorage) {
+        return;
+      }
+      applyCartUpdate(cartStorage.updateQuantity(key, quantity));
+    },
+    [cartStorage, applyCartUpdate],
+  );
+
+  const handleEditCartItem = useCallback(
+    (cartItem: CartItem) => {
+      const liveItem = menuItemById.get(cartItem.menuItemId);
+      if (!liveItem) {
+        return;
+      }
+      setCustomizer({ item: liveItem, editingCartItem: cartItem });
+    },
+    [menuItemById],
+  );
+
+  const handleSubmitOrder = useCallback(async () => {
+    if (!token || !cartStorage || submittingOrder || cartItems.length === 0) {
+      return;
+    }
+    const { totalItems } = calculateCartTotals(cartItems);
+    if (totalItems > MAX_UNITS_PER_ROUND) {
+      return;
+    }
+
+    const requestId = clientRequestIdRef.current ?? generateClientRequestId();
+    clientRequestIdRef.current = requestId;
+
+    setSubmittingOrder(true);
+    setSubmitError(null);
+
+    try {
+      const created = await submitGuestOrder(token, {
+        client_request_id: requestId,
+        items: toSubmitGuestOrderItems(cartItems),
+      });
+
+      applyCartUpdate(cartStorage.clear());
+      setStatus((prev) => mergePendingRequest(prev, created));
+      setCartOpen(false);
+      setActiveTab("orders");
+      showToast("Đã gửi yêu cầu cho phục vụ");
+      void refreshStatus();
+    } catch (error) {
+      if (isGuestApiError(error)) {
+        if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") {
+          setCartOpen(false);
+          setScreenState("invalid_token");
+          return;
+        }
+        if (error.code === "GUEST_ORDER_DISABLED") {
+          setCartOpen(false);
+          setScreenState("feature_disabled");
+          return;
+        }
+        if (error.code === "TABLE_UNAVAILABLE") {
+          setCartOpen(false);
+          setScreenState("table_unavailable");
+          return;
+        }
+        if (
+          error.code === "ITEM_UNAVAILABLE" ||
+          error.code === "INVALID_SELECTION" ||
+          error.code === "SHIFT_NOT_OPEN" ||
+          error.code === "SHIFT_CLOSED"
+        ) {
+          void refreshMenuSilently();
+        }
+      }
+      // Preserve cart & clientRequestIdRef so retrying on flaky Wi-Fi is idempotent.
+      setSubmitError(formatSubmitOrderError(error));
+    } finally {
+      setSubmittingOrder(false);
+    }
+  }, [
+    token,
+    cartStorage,
+    submittingOrder,
+    cartItems,
+    applyCartUpdate,
+    showToast,
+    refreshStatus,
+    refreshMenuSilently,
+  ]);
+
+  const handleRequestBill = useCallback(async () => {
+    if (!token || requestingBill) {
+      return;
+    }
+    setRequestingBill(true);
+    setBillError(null);
+
+    try {
+      const res = await requestGuestBill(token);
+      setStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              bill_request: {
+                open: true,
+                created_at: res.created_at,
+              },
+            }
+          : prev,
+      );
+      void refreshStatus();
+    } catch (error) {
+      if (isGuestApiError(error)) {
+        if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") {
+          setScreenState("invalid_token");
+          return;
+        }
+        if (error.code === "GUEST_ORDER_DISABLED") {
+          setScreenState("feature_disabled");
+          return;
+        }
+        if (error.code === "TABLE_UNAVAILABLE") {
+          setScreenState("table_unavailable");
+          return;
+        }
+      }
+      setBillError(formatSubmitOrderError(error));
+    } finally {
+      setRequestingBill(false);
+    }
+  }, [token, requestingBill, refreshStatus]);
+
+  const handleTabChange = useCallback(
+    (tab: GuestTab) => {
+      setActiveTab(tab);
+      if (tab === "orders") {
+        void refreshStatus();
+      }
+    },
+    [refreshStatus],
+  );
+
+  const { totalItems: cartItemCount, totalVnd: cartTotalVnd } = useMemo(
+    () => calculateCartTotals(cartItems),
+    [cartItems],
+  );
+  const ordersBadgeCount = useMemo(() => countTableOrderUnits(status), [status]);
+
+  if (screenState !== "ready" || !menu || !status) {
+    const stateKind: StateScreenKind = screenState === "ready" ? "loading" : screenState;
+    return (
+      <StateScreen
+        kind={stateKind}
+        storeName={menu?.store_name}
+        tableName={menu?.table_name ?? status?.table_name}
+        onRetry={
+          stateKind === "network_error" || stateKind === "table_unavailable"
+            ? () => void handleRetryInitialLoad()
+            : undefined
+        }
+        retrying={retrying}
+      />
+    );
+  }
+
   return (
-    <main className="min-h-dvh w-full max-w-md mx-auto bg-surface px-page-margin py-section-md text-on-surface">
-      <h1 className="font-headline text-headline-lg">The MAY Coffee</h1>
-      <p className="mt-2 font-body text-body-md text-on-surface-variant">
-        Đang tải thực đơn tại bàn…
-      </p>
-    </main>
+    <>
+      {cartOpen ? (
+        <CartView
+          tableName={menu.table_name}
+          items={cartItems}
+          acceptingOrders={menu.accepting_orders}
+          submitting={submittingOrder}
+          submitError={submitError}
+          canEditItem={(menuItemId) => menuItemById.has(menuItemId)}
+          onBack={() => setCartOpen(false)}
+          onEditItem={handleEditCartItem}
+          onUpdateQuantity={handleUpdateCartQuantity}
+          onSubmit={() => void handleSubmitOrder()}
+        />
+      ) : (
+        <div className="min-h-dvh w-full max-w-md mx-auto bg-surface text-on-surface flex flex-col">
+          <GuestHeader
+            storeName={menu.store_name}
+            tableName={menu.table_name}
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            ordersCount={ordersBadgeCount}
+          />
+
+          {activeTab === "menu" ? (
+            <MenuView
+              menu={menu}
+              cartItemCount={cartItemCount}
+              cartTotalVnd={cartTotalVnd}
+              onSelectItem={(item) => setCustomizer({ item, editingCartItem: null })}
+              onQuickAdd={handleQuickAdd}
+              onOpenCart={() => {
+                setSubmitError(null);
+                setCartOpen(true);
+              }}
+            />
+          ) : (
+            <TableOrdersView
+              storeName={menu.store_name}
+              tableName={menu.table_name}
+              status={status}
+              requestingBill={requestingBill}
+              billError={billError}
+              onRequestBill={() => void handleRequestBill()}
+              onGoToMenu={() => setActiveTab("menu")}
+            />
+          )}
+        </div>
+      )}
+
+      <ItemCustomizerSheet
+        item={customizer?.item ?? null}
+        initialCartItem={customizer?.editingCartItem ?? null}
+        onClose={() => setCustomizer(null)}
+        onConfirm={handleConfirmCustomizer}
+      />
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-[104px] left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 w-full max-w-md flex justify-center"
+        >
+          <div className="px-4 py-2.5 rounded-full bg-espresso-dark text-on-espresso-dark inline-flex items-center gap-2 shadow-sm">
+            <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <span className="font-label text-label-md">{toastMessage}</span>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
