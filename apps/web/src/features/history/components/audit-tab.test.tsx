@@ -144,8 +144,13 @@ describe("Nhật ký rows", () => {
     const html = renderToString(<AuditEventRow event={EVENT} expanded onToggle={() => {}} />);
     expect(html).toContain("Số tiền áp dụng");
     expect(html).toContain(formatVND(109000));
-    expect(html).toContain("123e4567");
-    expect(html).not.toContain("426614174000");
+    expect(html).toContain('title="123e4567-e89b-12d3-a456-426614174000">123e4567</span>');
+  });
+
+  it("offers a copy of the whole id behind a shortened one", () => {
+    const html = renderToString(<AuditEventRow event={EVENT} expanded onToggle={() => {}} />);
+    expect(html).toContain('aria-label="Sao chép mã 123e4567-e89b-12d3-a456-426614174000"');
+    expect(html).not.toContain('aria-label="Sao chép mã 109000"');
   });
 
   it("falls back to a neutral actor name and hides the number when unlinked", () => {

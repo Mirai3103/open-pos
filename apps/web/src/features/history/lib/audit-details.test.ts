@@ -11,14 +11,24 @@ describe("detailEntries", () => {
     ]);
   });
 
-  it("shortens a uuid to its first eight characters", () => {
+  it("shortens a uuid to its first eight characters and keeps the whole id for copying", () => {
     const entries = detailEntries({ refund_id: UUID });
-    expect(entries).toEqual([{ key: "refund_id", label: "Mã hoàn tiền", value: "123e4567" }]);
+    expect(entries).toEqual([{ key: "refund_id", label: "Mã hoàn tiền", value: "123e4567", fullValue: UUID }]);
+  });
+
+  it("keeps the whole id of a uuid inside an array", () => {
+    expect(detailEntries({ payment_ids: [UUID] })).toEqual([
+      {
+        key: "payment_ids",
+        label: "Payment ids",
+        value: [{ key: "0", label: "#1", value: "123e4567", fullValue: UUID }],
+      },
+    ]);
   });
 
   it("names a Service Session without assuming a table", () => {
     expect(detailEntries({ service_session_id: UUID })).toEqual([
-      { key: "service_session_id", label: "Mã phiên phục vụ", value: "123e4567" },
+      { key: "service_session_id", label: "Mã phiên phục vụ", value: "123e4567", fullValue: UUID },
     ]);
   });
 

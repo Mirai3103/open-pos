@@ -75,6 +75,8 @@ export interface DetailEntry {
   key: string;
   label: string;
   value: string | DetailEntry[];
+  /** The whole id when `value` shows it shortened, so the row can offer a copy. */
+  fullValue?: string;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,11 +122,7 @@ function formatDetailValue(key: string, value: unknown): string | DetailEntry[] 
   if (typeof value === "number") return key.endsWith("_vnd") ? formatVND(value) : String(value);
   if (typeof value === "boolean") return value ? "Có" : "Không";
   if (Array.isArray(value)) {
-    return value.map((item, index) => ({
-      key: String(index),
-      label: `#${index + 1}`,
-      value: formatDetailValue(key, item),
-    }));
+    return value.map((item, index) => detailEntry(String(index), `#${index + 1}`, key, item));
   }
   if (typeof value === "object") return detailEntries(value);
   return String(value);
@@ -132,7 +130,8 @@ function formatDetailValue(key: string, value: unknown): string | DetailEntry[] 
 
 /**
  * The stored `details` JSON as labelled rows, in insertion order. Money keys end
- * in `_vnd`, UUIDs shorten to eight characters, ISO instants render in local
+ * in `_vnd`, UUIDs shorten to eight characters (the whole id kept in
+ * `fullValue` for copying), ISO instants render in local
  * time, and nested objects and arrays become sub-entries.
  */
 export function detailEntries(details: unknown): DetailEntry[] {
@@ -140,9 +139,12 @@ export function detailEntries(details: unknown): DetailEntry[] {
   if (typeof details !== "object" || Array.isArray(details)) {
     return [{ key: "value", label: "Giá trị", value: formatDetailValue("value", details) }];
   }
-  return Object.entries(details).map(([key, value]) => ({
-    key,
-    label: detailLabel(key),
-    value: formatDetailValue(key, value),
-  }));
+  return Object.entries(details).map(([key, value]) => detailEntry(key, detailLabel(key), key, value));
+}
+
+/** One row; `formatKey` is the key whose rules format the value (an array item inherits its parent's). */
+function detailEntry(key: string, label: string, formatKey: string, raw: unknown): DetailEntry {
+  const value = formatDetailValue(formatKey, raw);
+  if (typeof raw === "string" && UUID_PATTERN.test(raw)) return { key, label, value, fullValue: raw };
+  return { key, label, value };
 }

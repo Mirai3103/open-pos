@@ -1,5 +1,5 @@
-import type { ReactElement } from "react";
-import { ChevronDown } from "lucide-react";
+import { useEffect, useState, type ReactElement } from "react";
+import { Check, ChevronDown, Copy } from "lucide-react";
 import type { AuditAuditEventResponse } from "@/api/generated/models";
 import { cn } from "@/lib/utils";
 import { auditEventLabel } from "../lib/audit-labels";
@@ -11,6 +11,30 @@ export interface AuditEventRowProps {
   onToggle: (id: string) => void;
 }
 
+/** Copies a whole id the row shows shortened; the icon confirms for a moment. */
+function CopyIdButton({ value }: { value: string }): ReactElement {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  return (
+    <button
+      type="button"
+      aria-label={copied ? "Đã sao chép mã" : `Sao chép mã ${value}`}
+      title={value}
+      onClick={() => {
+        void navigator.clipboard?.writeText(value).then(() => setCopied(true));
+      }}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
+    >
+      {copied ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
+    </button>
+  );
+}
+
 function DetailList({ entries }: { entries: readonly DetailEntry[] }): ReactElement {
   return (
     <dl className="space-y-1">
@@ -18,7 +42,18 @@ function DetailList({ entries }: { entries: readonly DetailEntry[] }): ReactElem
         <div key={entry.key} className="flex gap-2">
           <dt className="w-40 shrink-0 text-xs text-muted-foreground">{entry.label}</dt>
           {typeof entry.value === "string" ? (
-            <dd className="min-w-0 flex-1 break-words text-xs text-foreground">{entry.value}</dd>
+            <dd className="flex min-w-0 flex-1 items-center gap-1 break-words text-xs text-foreground">
+              {entry.fullValue ? (
+                <>
+                  <span className="font-mono" title={entry.fullValue}>
+                    {entry.value}
+                  </span>
+                  <CopyIdButton value={entry.fullValue} />
+                </>
+              ) : (
+                entry.value
+              )}
+            </dd>
           ) : (
             <dd className="min-w-0 flex-1">
               <DetailList entries={entry.value} />
