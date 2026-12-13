@@ -11,6 +11,7 @@ import { completedSaleItems } from "@/features/pos/lib/completed-sale";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap } from "@/lib/unwrap";
 import { cn, formatVND } from "@/lib/utils";
+import { compReasonLabel, refundReasonLabel, voidReasonLabel } from "../lib/correction-reasons";
 import { formatSaleTime } from "../lib/period";
 import { methodLabel } from "../lib/sales-filters";
 
@@ -60,7 +61,7 @@ function PaymentLine({ payment }: { payment: SalesPaymentResponse }): ReactEleme
       )}
       {payment.void && (
         <p className="mt-0.5 text-2xs font-semibold text-destructive">
-          {["Đã huỷ", payment.void.reason, payment.void.note].filter(Boolean).join(" · ")}
+          {["Đã huỷ", voidReasonLabel(payment.void.reason), payment.void.note].filter(Boolean).join(" · ")}
         </p>
       )}
     </li>
@@ -78,7 +79,7 @@ function RefundLine({ refund }: { refund: SalesRefundResponse }): ReactElement {
         </span>
       </div>
       <p className="mt-0.5 text-2xs text-muted-foreground">
-        {[completed ? "Đã hoàn" : "Chưa hoàn", refund.reason].filter(Boolean).join(" · ")}
+        {[completed ? "Đã hoàn" : "Chưa hoàn", refundReasonLabel(refund.reason)].filter(Boolean).join(" · ")}
       </p>
       {refund.completion?.transaction_reference && (
         <p className="mt-0.5 font-mono text-2xs text-muted-foreground">
@@ -105,7 +106,7 @@ function CompLine({
       <span className="min-w-0 text-foreground">
         <span className="font-semibold">{label}</span>
         {(reason || note) && (
-          <span className="block text-2xs text-muted-foreground">{[reason, note].filter(Boolean).join(" · ")}</span>
+          <span className="block text-2xs text-muted-foreground">{[compReasonLabel(reason), note].filter(Boolean).join(" · ")}</span>
         )}
       </span>
       <span className="shrink-0 font-mono tabular-nums font-semibold text-foreground">

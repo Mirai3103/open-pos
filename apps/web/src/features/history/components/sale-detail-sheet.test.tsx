@@ -56,7 +56,7 @@ const SALE: SalesCompletedSaleResponse = {
           void: {
             id: "void-1",
             amount_vnd: 25_000,
-            reason: "Chuyển nhầm",
+            reason: "WRONG_METHOD",
             occurred_at: "2026-12-13T09:46:00Z",
           },
         },
@@ -78,7 +78,7 @@ const SALE: SalesCompletedSaleResponse = {
           id: "refund-1",
           amount_vnd: 14_000,
           method: "CASH",
-          reason: "Thiếu topping",
+          reason: "CAFE_ERROR",
           state: "COMPLETED",
           completion: {
             id: "refund-completion-1",
@@ -94,7 +94,7 @@ const SALE: SalesCompletedSaleResponse = {
       comp: {
         id: "comp-1",
         amount_vnd: 20_000,
-        reason: "Khách phàn nàn",
+        reason: "SERVICE_RECOVERY",
         note: "Tặng bánh",
       },
       refunds: [
@@ -220,8 +220,8 @@ describe("SaleDetailContent", () => {
   it("strikes through a voided payment and shows the void fact", () => {
     const html = render();
     expect(html).toMatch(/line-through[^>]*>[\s\S]*?VietQR/);
-    expect(html).toContain("Chuyển nhầm");
-    expect(html).toContain("Đã huỷ");
+    expect(html).toContain("Đã huỷ · Sai phương thức");
+    expect(html).not.toContain("WRONG_METHOD");
   });
 
   it("renders refunds with amount, method and completion state", () => {
@@ -231,7 +231,8 @@ describe("SaleDetailContent", () => {
     expect(html).toContain("RF2401");
     expect(html).toContain("RF2402");
     expect(html).toContain(formatVND(15_000));
-    expect(html).toContain("Đã hoàn");
+    expect(html).toContain("Đã hoàn · Lỗi của quán");
+    expect(html).not.toContain("CAFE_ERROR");
   });
 
   it("renders the live-Check comp and the post-sale comp as distinct lines", () => {
@@ -240,7 +241,8 @@ describe("SaleDetailContent", () => {
     expect(html).toMatch(/Miễn phí<\/span>[\s\S]{0,200}?18\.000/);
     // The post-sale comp keeps its reason and note.
     expect(html).toMatch(/Miễn phí sau bán[\s\S]{0,300}?20\.000/);
-    expect(html).toContain("Khách phàn nàn");
+    expect(html).toContain("Bù đắp phục vụ");
+    expect(html).not.toContain("SERVICE_RECOVERY");
     expect(html).toContain("Tặng bánh");
     expect(html).toMatch(/Còn phải hoàn[\s\S]*?5\.000/);
   });
