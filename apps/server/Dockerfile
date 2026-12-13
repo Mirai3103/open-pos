@@ -1,17 +1,21 @@
 # Build context is the repo root (see deploy/docker-compose.prod.yml).
 
-# Stage 1: Build React SPA (bun workspace: root manifest + apps/web)
+# Stage 1: Build React SPAs (bun workspace: root manifest + apps/web + apps/guest)
 FROM oven/bun:1-alpine AS web-builder
 WORKDIR /build
 
 COPY package.json bun.lock ./
 COPY apps/web/package.json ./apps/web/
+COPY apps/guest/package.json ./apps/guest/
 RUN bun install --frozen-lockfile
 
 COPY apps/web/ ./apps/web/
 RUN bun run --cwd apps/web build
 
-# Stage 2: Build Go binary embedding the SPA build
+COPY apps/guest/ ./apps/guest/
+RUN bun run --cwd apps/guest build
+
+# Stage 2: Build Go binary embedding the SPA builds
 FROM golang:alpine AS backend-builder
 WORKDIR /build/apps/server
 ENV CGO_ENABLED=0 GOOS=linux
@@ -25,6 +29,7 @@ COPY apps/server/cmd/ ./cmd/
 COPY apps/server/internal/ ./internal/
 COPY apps/server/api/ ./api/
 COPY --from=web-builder /build/apps/web/dist ./internal/webui/dist
+COPY --from=web-builder /build/apps/guest/dist ./internal/guestui/dist
 
 RUN go build -trimpath -ldflags="-s -w" -o /build/bin/open-pos ./cmd/api
 
