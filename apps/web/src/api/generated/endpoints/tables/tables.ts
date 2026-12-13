@@ -25,10 +25,14 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  GetTablesIdQr200,
   GetTablesOverview200,
+  GetTablesQrCodes200,
+  GuestorderRotateTableQRCommand,
   PatchTablesTableIdAvailability200,
   PatchTablesTableIdName200,
   PostTables201,
+  PostTablesIdQrRotate200,
   ResponseAPIResponse,
   TablesCreateTableCommand,
   TablesRenameTableCommand,
@@ -124,6 +128,168 @@ export const usePostTables = <TError = ResponseAPIResponse,
         TContext
       > => {
       return useMutation(getPostTablesMutationOptions(options), queryClient);
+    }
+    /**
+ * Returns the Table's stable QR token and relative guest path, provisioning one if absent
+ * @summary Get table QR code
+ */
+export const getTablesIdQr = (
+    id: string,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetTablesIdQr200>(
+      {url: `/tables/${id}/qr`, method: 'GET', signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetTablesIdQrQueryKey = (id: string,) => {
+    return [
+    `/tables/${id}/qr`
+    ] as const;
+    }
+
+
+export const getGetTablesIdQrQueryOptions = <TData = Awaited<ReturnType<typeof getTablesIdQr>>, TError = ResponseAPIResponse>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesIdQr>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTablesIdQrQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTablesIdQr>>> = ({ signal }) => getTablesIdQr(id, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined,  staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTablesIdQr>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTablesIdQrQueryResult = NonNullable<Awaited<ReturnType<typeof getTablesIdQr>>>
+export type GetTablesIdQrQueryError = ResponseAPIResponse
+
+
+export function useGetTablesIdQr<TData = Awaited<ReturnType<typeof getTablesIdQr>>, TError = ResponseAPIResponse>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesIdQr>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTablesIdQr>>,
+          TError,
+          Awaited<ReturnType<typeof getTablesIdQr>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTablesIdQr<TData = Awaited<ReturnType<typeof getTablesIdQr>>, TError = ResponseAPIResponse>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesIdQr>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTablesIdQr>>,
+          TError,
+          Awaited<ReturnType<typeof getTablesIdQr>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTablesIdQr<TData = Awaited<ReturnType<typeof getTablesIdQr>>, TError = ResponseAPIResponse>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesIdQr>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get table QR code
+ */
+
+export function useGetTablesIdQr<TData = Awaited<ReturnType<typeof getTablesIdQr>>, TError = ResponseAPIResponse>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesIdQr>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTablesIdQrQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Replaces a Table's QR token atomically, immediately invalidating the previous QR code
+ * @summary Rotate table QR code
+ */
+export const postTablesIdQrRotate = (
+    id: string,
+    guestorderRotateTableQRCommand: GuestorderRotateTableQRCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostTablesIdQrRotate200>(
+      {url: `/tables/${id}/qr/rotate`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: guestorderRotateTableQRCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostTablesIdQrRotateMutationKey = () => ['postTablesIdQrRotate'] as const;
+
+export const getPostTablesIdQrRotateMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postTablesIdQrRotate>>, TError,PostTablesIdQrRotateMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postTablesIdQrRotate>>, TError,PostTablesIdQrRotateMutationVariables, TContext> => {
+
+const mutationKey = getPostTablesIdQrRotateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postTablesIdQrRotate>>, PostTablesIdQrRotateMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  postTablesIdQrRotate(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostTablesIdQrRotateMutationResult = NonNullable<Awaited<ReturnType<typeof postTablesIdQrRotate>>>
+    export type PostTablesIdQrRotateMutationBody = GuestorderRotateTableQRCommand
+    export type PostTablesIdQrRotateMutationError = ResponseAPIResponse
+    export type PostTablesIdQrRotateMutationVariables = {id: string;data: GuestorderRotateTableQRCommand}
+
+    /**
+ * @summary Rotate table QR code
+ */
+export const usePostTablesIdQrRotate = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postTablesIdQrRotate>>, TError,PostTablesIdQrRotateMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postTablesIdQrRotate>>,
+        TError,
+        PostTablesIdQrRotateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostTablesIdQrRotateMutationOptions(options), queryClient);
     }
     /**
  * Sets whether a Table is eligible for new work. Setting the current value again is a successful no-op.
@@ -345,6 +511,99 @@ export function useGetTablesOverview<TData = Awaited<ReturnType<typeof getTables
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetTablesOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Returns every Table's stable QR token and relative guest path for batch printing
+ * @summary List all table QR codes
+ */
+export const getTablesQrCodes = (
+
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetTablesQrCodes200>(
+      {url: `/tables/qr-codes`, method: 'GET', signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetTablesQrCodesQueryKey = () => {
+    return [
+    `/tables/qr-codes`
+    ] as const;
+    }
+
+
+export const getGetTablesQrCodesQueryOptions = <TData = Awaited<ReturnType<typeof getTablesQrCodes>>, TError = ResponseAPIResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesQrCodes>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTablesQrCodesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTablesQrCodes>>> = ({ signal }) => getTablesQrCodes(requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTablesQrCodes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTablesQrCodesQueryResult = NonNullable<Awaited<ReturnType<typeof getTablesQrCodes>>>
+export type GetTablesQrCodesQueryError = ResponseAPIResponse
+
+
+export function useGetTablesQrCodes<TData = Awaited<ReturnType<typeof getTablesQrCodes>>, TError = ResponseAPIResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesQrCodes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTablesQrCodes>>,
+          TError,
+          Awaited<ReturnType<typeof getTablesQrCodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTablesQrCodes<TData = Awaited<ReturnType<typeof getTablesQrCodes>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesQrCodes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTablesQrCodes>>,
+          TError,
+          Awaited<ReturnType<typeof getTablesQrCodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTablesQrCodes<TData = Awaited<ReturnType<typeof getTablesQrCodes>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesQrCodes>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List all table QR codes
+ */
+
+export function useGetTablesQrCodes<TData = Awaited<ReturnType<typeof getTablesQrCodes>>, TError = ResponseAPIResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTablesQrCodes>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTablesQrCodesQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
