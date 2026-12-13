@@ -10,7 +10,10 @@ import {
   RefreshCw,
   Table2,
 } from "lucide-react";
+import type { GuestorderStaffInboxResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
+import { useGuestInbox, useGuestInboxDrawerStore } from "@/features/guest-orders/api/use-guest-inbox";
+import { inboxBadgeForTable } from "@/features/guest-orders/lib/inbox-helpers";
 import { useCurrentShift } from "@/features/shift";
 import { selectPosSession } from "@/features/pos";
 import { useSessionStore } from "@/stores/use-session-store";
@@ -30,6 +33,8 @@ export interface FloorGridProps {
   onRename: (table: FloorTable) => void;
   onToggleAvailability: (table: FloorTable) => void;
   onCreate: () => void;
+  guestInbox?: GuestorderStaffInboxResponse;
+  onOpenGuestInbox?: (table: FloorTable) => void;
 }
 
 export function FloorGrid({
@@ -39,6 +44,8 @@ export function FloorGrid({
   onRename,
   onToggleAvailability,
   onCreate,
+  guestInbox,
+  onOpenGuestInbox,
 }: FloorGridProps) {
   if (tables.length === 0) {
     return (
@@ -65,6 +72,8 @@ export function FloorGrid({
           onOpen={onOpen}
           onRename={onRename}
           onToggleAvailability={onToggleAvailability}
+          guestInboxBadge={guestInbox ? inboxBadgeForTable(guestInbox, t.id) : undefined}
+          onOpenGuestInbox={onOpenGuestInbox}
         />
       ))}
     </div>
@@ -77,6 +86,8 @@ export function TablesView() {
   const { data: shift } = useCurrentShift();
   const canAdminister = useSessionStore((s) => s.capabilities.includes("tables.administer"));
   const { setAvailability } = useTableAdmin();
+  const guestInbox = useGuestInbox();
+  const openGuestInbox = useGuestInboxDrawerStore((s) => s.openDrawer);
 
   const [openTableId, setOpenTableId] = React.useState<string | null>(null);
   const [pickerTable, setPickerTable] = React.useState<FloorTable | null>(null);
@@ -213,6 +224,8 @@ export function TablesView() {
           onRename={(table) => setNameTarget({ mode: "rename", table })}
           onToggleAvailability={(table) => void handleToggle(table)}
           onCreate={() => setNameTarget({ mode: "create" })}
+          guestInbox={guestInbox.enabled ? guestInbox.data : undefined}
+          onOpenGuestInbox={guestInbox.enabled ? (table) => openGuestInbox(table.id) : undefined}
         />
       )}
 

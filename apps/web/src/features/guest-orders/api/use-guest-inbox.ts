@@ -1,0 +1,173 @@
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { create } from "zustand";
+import {
+  getGetGuestOrdersInboxQueryKey,
+  useGetGuestOrdersInbox,
+  usePostGuestOrdersBillRequestsIdAcknowledge,
+  usePostGuestOrdersIdConfirm,
+  usePostGuestOrdersIdReject,
+} from "@/api/generated/endpoints/guest-orders/guest-orders";
+import {
+  getGetSalesServiceSessionsIdQueryKey,
+  getGetSalesServiceSessionsQueryKey,
+} from "@/api/generated/endpoints/sales/sales";
+import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
+import type {
+  GuestorderConfirmGuestOrderCommand,
+  GuestorderRejectGuestOrderCommand,
+  GuestorderStaffInboxResponse,
+} from "@/api/generated/models";
+import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
+import { GUEST_QR_ORDER_FEATURE } from "@/features/store-features/lib/store-features";
+import { playNewOrderChime } from "@/lib/sound";
+import { isConflictError, unwrap, type ApiError } from "@/lib/unwrap";
+import { usePreferencesStore } from "@/stores/use-preferences-store";
+import { useSessionStore } from "@/stores/use-session-store";
+import { countInboxItems } from "../lib/inbox-helpers";
+
+/** Staff inbox polls every 5s while guest QR ordering is active for sales operators. */
+export const GUEST_INBOX_POLL_MS = 5_000;
+
+interface GuestInboxDrawerState {
+  open: boolean;
+  filterTableId: string | null;
+  openDrawer: (tableId?: string | null) => void;
+  setOpen: (open: boolean) => void;
+  clearFilter: () => void;
+}
+
+/**
+ * Shared drawer state so both PosHeader ("Từ bàn") and TablesView floor badges
+ * drive one single <GuestInboxDrawer /> instance mounted in the persistent POS shell.
+ */
+export const useGuestInboxDrawerStore = create<GuestInboxDrawerState>((set) => ({
+  open: false,
+  filterTableId: null,
+  openDrawer: (tableId = null) => set({ open: true, filterTableId: tableId ?? null }),
+  setOpen: (open) => set((prev) => ({ open, filterTableId: open ? prev.filterTableId : null })),
+  clearFilter: () => set({ filterTableId: null }),
+}));
+
+export function useGuestInboxEnabled(): boolean {
+  const authenticated = useSessionStore((s) => s.state === "authenticated");
+  const canOperateSales = useSessionStore((s) => s.capabilities.includes("sales.operate"));
+  const featureEnabled = useFeatureEnabled(GUEST_QR_ORDER_FEATURE);
+  return authenticated && canOperateSales && featureEnabled;
+}
+
+export interface UseGuestInboxOptions {
+  /** Only the single persistent header subscriber enables chime to avoid duplicate sounds. */
+  enableChime?: boolean;
+}
+
+export function useGuestInbox(options: UseGuestInboxOptions = {}) {
+  const { enableChime = false } = options;
+  const enabled = useGuestInboxEnabled();
+
+  const query = useGetGuestOrdersInbox<GuestorderStaffInboxResponse, ApiError>({
+    query: {
+      select: unwrap,
+      enabled,
+      refetchInterval: enabled ? GUEST_INBOX_POLL_MS : false,
+      staleTime: 0,
+    },
+  });
+
+  const totalCount = countInboxItems(query.data);
+
+  // Skip initial mount load so page load doesn't chime; chime only when total count increases.
+  const prevCountRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!enabled) {
+      prevCountRef.current = null;
+      return;
+    }
+    if (!enableChime || !query.data) return;
+
+    const prev = prevCountRef.current;
+    if (prev !== null && totalCount > prev && usePreferencesStore.getState().soundEnabled) {
+      playNewOrderChime();
+    }
+    prevCountRef.current = totalCount;
+  }, [enableChime, enabled, query.data, totalCount]);
+
+  return {
+    ...query,
+    enabled,
+    totalCount,
+  };
+}
+
+export function useGuestInboxActions() {
+  const queryClient = useQueryClient();
+  const confirmMutation = usePostGuestOrdersIdConfirm();
+  const rejectMutation = usePostGuestOrdersIdReject();
+  const acknowledgeMutation = usePostGuestOrdersBillRequestsIdAcknowledge();
+
+  const invalidateAfterMutation = (sessionId?: string | null) => {
+    void queryClient.invalidateQueries({ queryKey: getGetGuestOrdersInboxQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
+    if (sessionId) {
+      void queryClient.invalidateQueries({
+        queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
+      });
+    }
+  };
+
+  return {
+    isConfirming: confirmMutation.isPending,
+    isRejecting: rejectMutation.isPending,
+    isAcknowledging: acknowledgeMutation.isPending,
+
+    confirmOrder: async (orderId: string, data: GuestorderConfirmGuestOrderCommand) => {
+      try {
+        const res = await confirmMutation.mutateAsync({ id: orderId, data });
+        const payload = unwrap(res);
+        invalidateAfterMutation(payload.service_session_id);
+        return payload;
+      } catch (err) {
+        if (isConflictError(err)) {
+          void queryClient.invalidateQueries({ queryKey: getGetGuestOrdersInboxQueryKey() });
+        }
+        throw err;
+      }
+    },
+
+    rejectOrder: async (orderId: string, data: GuestorderRejectGuestOrderCommand) => {
+      try {
+        const res = await rejectMutation.mutateAsync({ id: orderId, data });
+        const payload = unwrap(res);
+        invalidateAfterMutation();
+        return payload;
+      } catch (err) {
+        if (isConflictError(err)) {
+          void queryClient.invalidateQueries({ queryKey: getGetGuestOrdersInboxQueryKey() });
+        }
+        throw err;
+      }
+    },
+
+    acknowledgeBill: async (
+      billRequestId: string,
+      requestId: string,
+      activeSessionId?: string | null,
+    ) => {
+      try {
+        const res = await acknowledgeMutation.mutateAsync({
+          id: billRequestId,
+          data: { request_id: requestId },
+        });
+        const payload = unwrap(res);
+        invalidateAfterMutation(activeSessionId);
+        return payload;
+      } catch (err) {
+        if (isConflictError(err)) {
+          void queryClient.invalidateQueries({ queryKey: getGetGuestOrdersInboxQueryKey() });
+        }
+        throw err;
+      }
+    },
+  };
+}

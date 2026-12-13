@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  BellRing,
   ChevronRight,
   MapPin,
   MoreHorizontal,
@@ -8,6 +9,7 @@ import {
   Power,
 } from "lucide-react";
 import * as React from "react";
+import type { TableInboxBadge } from "@/features/guest-orders/lib/inbox-helpers";
 import type { FloorTable } from "../lib/floor";
 
 export interface TableCardProps {
@@ -16,6 +18,8 @@ export interface TableCardProps {
   onOpen: (table: FloorTable) => void;
   onRename: (table: FloorTable) => void;
   onToggleAvailability: (table: FloorTable) => void;
+  guestInboxBadge?: TableInboxBadge;
+  onOpenGuestInbox?: (table: FloorTable) => void;
 }
 
 export function TableCard({
@@ -24,6 +28,8 @@ export function TableCard({
   onOpen,
   onRename,
   onToggleAvailability,
+  guestInboxBadge,
+  onOpenGuestInbox,
 }: TableCardProps) {
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
   const switchedOff = !table.available && table.state === "OCCUPIED";
@@ -61,6 +67,7 @@ export function TableCard({
           </div>
         </button>
 
+        {renderGuestInboxBar()}
         {renderAdminMenu()}
       </div>
     );
@@ -127,6 +134,7 @@ export function TableCard({
           </div>
         </button>
 
+        {renderGuestInboxBar()}
         {renderAdminMenu()}
       </div>
     );
@@ -162,9 +170,38 @@ export function TableCard({
         </div>
       </button>
 
+      {renderGuestInboxBar()}
       {renderAdminMenu()}
     </div>
   );
+
+  function renderGuestInboxBar() {
+    if (!guestInboxBadge) return null;
+    const { pendingOrders, billCallOpen } = guestInboxBadge;
+    if (pendingOrders <= 0 && !billCallOpen) return null;
+
+    return (
+      <div className="mt-2 pt-2 border-t border-warning/30">
+        <button
+          type="button"
+          onClick={() => onOpenGuestInbox?.(table)}
+          className="flex w-full min-h-[36px] flex-wrap items-center gap-1.5 rounded-xl border border-warning/40 bg-warning-soft px-2.5 py-1.5 text-left text-2xs font-bold text-warning transition hover:bg-warning/15 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-warning/30"
+        >
+          <BellRing className="size-3.5 shrink-0" />
+          {pendingOrders > 0 && (
+            <span className="rounded-full bg-warning px-1.5 py-0.5 font-mono text-3xs font-bold leading-none text-warning-foreground tabular-nums">
+              {`${pendingOrders} chờ duyệt`}
+            </span>
+          )}
+          {billCallOpen && (
+            <span className="rounded-full border border-warning/40 bg-card px-1.5 py-0.5 text-3xs font-bold leading-none text-warning">
+              Gọi thanh toán
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
 
   function renderAdminMenu() {
     if (!canAdminister) return null;

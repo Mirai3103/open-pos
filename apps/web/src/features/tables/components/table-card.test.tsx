@@ -63,4 +63,34 @@ describe("TableCard", () => {
     expect(render(base, true)).toContain("Tạm ngưng");
     expect(render({ ...base, available: false, state: "UNAVAILABLE" }, true)).toContain("Mở lại");
   });
+
+  it("renders compact guest inbox alert chips when pending orders or bill calls exist", () => {
+    const htmlWithAlerts = renderToString(
+      <TableCard
+        table={base}
+        canAdminister={false}
+        onOpen={noop}
+        onRename={noop}
+        onToggleAvailability={noop}
+        guestInboxBadge={{ pendingOrders: 2, billCallOpen: true }}
+        onOpenGuestInbox={noop}
+      />,
+    );
+    expect(htmlWithAlerts).toContain("2 chờ duyệt");
+    expect(htmlWithAlerts).toContain("Gọi thanh toán");
+
+    const htmlEmpty = renderToString(
+      <TableCard
+        table={base}
+        canAdminister={false}
+        onOpen={noop}
+        onRename={noop}
+        onToggleAvailability={noop}
+        guestInboxBadge={{ pendingOrders: 0, billCallOpen: false }}
+        onOpenGuestInbox={noop}
+      />,
+    );
+    expect(htmlEmpty).not.toContain("chờ duyệt");
+    expect(htmlEmpty).not.toContain("Gọi thanh toán");
+  });
 });
