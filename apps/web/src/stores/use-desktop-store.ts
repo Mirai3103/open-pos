@@ -9,6 +9,17 @@ interface DesktopStoreState extends DesktopConfig {
   closeChangeDialog: () => void;
 }
 
+function toDesktopConfig(state: DesktopStoreState): DesktopConfig {
+  return {
+    isDesktop: state.isDesktop,
+    serverUrl: state.serverUrl,
+    lockedByEnv: state.lockedByEnv,
+    appVersion: state.appVersion,
+  };
+}
+
+let loadPromise: Promise<DesktopConfig> | null = null;
+
 export const useDesktopStore = create<DesktopStoreState>((set) => ({
   loaded: false,
   isDesktop: false,
@@ -16,18 +27,25 @@ export const useDesktopStore = create<DesktopStoreState>((set) => ({
   lockedByEnv: false,
   appVersion: "",
   changeDialogOpen: false,
-  setConfig: (cfg) => set({ ...cfg, loaded: true }),
+  setConfig: (cfg) => {
+    loadPromise = Promise.resolve(cfg);
+    set({ ...cfg, loaded: true });
+  },
   openChangeDialog: () => set({ changeDialogOpen: true }),
   closeChangeDialog: () => set({ changeDialogOpen: false }),
 }));
 
-let loadPromise: Promise<DesktopConfig> | null = null;
-
 export function ensureDesktopConfigLoaded(): Promise<DesktopConfig> {
+  const state = useDesktopStore.getState();
+  if (state.loaded) {
+    return Promise.resolve(toDesktopConfig(state));
+  }
   if (!loadPromise) {
     loadPromise = fetchDesktopConfig().then((cfg) => {
-      useDesktopStore.getState().setConfig(cfg);
-      return cfg;
+      if (!useDesktopStore.getState().loaded) {
+        useDesktopStore.getState().setConfig(cfg);
+      }
+      return toDesktopConfig(useDesktopStore.getState());
     });
   }
   return loadPromise;

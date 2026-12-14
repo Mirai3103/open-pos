@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { isRedirect } from "@tanstack/react-router";
 import { useSessionStore } from "@/stores/use-session-store";
-import { requireAnyCapability, requireCapability } from "./guards";
+import { hydrateSession, requireAnyCapability, requireCapability, resetSessionHydration } from "./guards";
 
 function thrown(fn: () => void): unknown {
   try {
@@ -42,5 +42,22 @@ describe("requireAnyCapability", () => {
   it("keeps requireCapability behaving as before", () => {
     expect(thrown(() => requireCapability("catalog.manage_availability"))).toBeUndefined();
     expect(redirectTarget(thrown(() => requireCapability("staff.administer")))).toBe("/no-access");
+  });
+});
+
+describe("resetSessionHydration", () => {
+  it("clears the memoized hydration promise so hydrateSession runs again", async () => {
+    useSessionStore.setState({ state: "signed_out", token: null });
+    resetSessionHydration();
+
+    const first = hydrateSession();
+    const second = hydrateSession();
+    expect(second).toBe(first);
+    await first;
+
+    resetSessionHydration();
+    const third = hydrateSession();
+    expect(third).not.toBe(first);
+    await third;
   });
 });
