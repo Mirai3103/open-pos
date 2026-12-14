@@ -7,8 +7,10 @@ import { execSync } from "child_process";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 // Shown on the "Cài đặt" screen; "dev" when built outside a git checkout.
 function buildId(): string {
+  const fromEnv = process.env.VITE_APP_BUILD?.trim();
+  if (fromEnv) return fromEnv;
   try {
-    return execSync("git rev-parse --short HEAD").toString().trim();
+    return execSync("git rev-parse --short HEAD").toString().trim() || "dev";
   } catch {
     return "dev";
   }

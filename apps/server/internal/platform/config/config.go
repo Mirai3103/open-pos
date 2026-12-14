@@ -13,7 +13,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-const defaultDevDatabaseURL = "postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos?sslmode=disable"
+const defaultDevDatabaseURL = "postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos?sslmode=disable" //nolint:gosec // Local development default only; never used when APP_ENV=production.
 
 type Config struct {
 	BindHost           string

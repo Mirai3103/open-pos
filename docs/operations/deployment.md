@@ -88,7 +88,7 @@ Existing OS environment variables are never overwritten by `.env`.
 
 ## 4. First-Run Bootstrap & Sign-In
 
-On an empty database, create the initial manager account via `POST /api/v1/auth/bootstrap` (or the first-run UI):
+On an empty database, create the initial manager account via `POST /api/v1/auth/bootstrap`:
 
 ```sh
 curl -X POST http://127.0.0.1:8080/api/v1/auth/bootstrap \
@@ -112,7 +112,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/bootstrap \
 
 ## 6. Windows Desktop App (`pos-desktop`)
 
-1. Run the Windows NSIS installer (`pos-desktop-amd64-installer.exe`) on the cashier or kitchen workstation.
+1. Run the Windows NSIS installer (`open-pos-desktop-setup_<version>_windows_amd64.exe` from GitHub Releases, or `pos-desktop-amd64-installer.exe` when built locally with `task desktop:windows:package`) on the cashier or kitchen workstation.
 2. Launch **Open POS**.
 3. On first launch, enter the POS server base URL (e.g. `http://192.168.1.50:8080`). The desktop shell tests `<server-url>/health` and persists the URL to the per-user configuration directory (`%APPDATA%\Open POS\config.json`).
 4. All `/api`, `/media`, `/swagger`, and `/health` calls are proxied by the desktop shell to the configured server, so no `CORS_ALLOWED_ORIGINS` entry is needed for desktop terminals.
