@@ -112,8 +112,13 @@ func (s *GuestService) SubmitGuestOrder(
 		return 0, GuestOrderRequestResponse{}, err
 	}
 
+	reqID, err := newUUIDv7()
+	if err != nil {
+		return 0, GuestOrderRequestResponse{}, err
+	}
+
 	reqRow, err := qtx.InsertGuestOrderRequest(ctx, sqlc.InsertGuestOrderRequestParams{
-		ID:                uuid.New(),
+		ID:                reqID,
 		TableID:           tbl.ID,
 		ClientRequestID:   clientRequestID,
 		EstimatedTotalVnd: estimatedTotalVND,
@@ -124,8 +129,13 @@ func (s *GuestService) SubmitGuestOrder(
 
 	insertedItems := make([]sqlc.GuestOrderRequestItem, 0, len(validated))
 	for i, v := range validated {
+		itemID, err := newUUIDv7()
+		if err != nil {
+			return 0, GuestOrderRequestResponse{}, err
+		}
+
 		itemRow, err := qtx.InsertGuestOrderRequestItem(ctx, sqlc.InsertGuestOrderRequestItemParams{
-			ID:                      uuid.New(),
+			ID:                      itemID,
 			GuestOrderRequestID:     reqRow.ID,
 			Position:                int32(i), //nolint:gosec // G115: len(validated) <= MaxUnitsPerRound (30)
 			MenuItemID:              v.menuItemID,
@@ -188,8 +198,13 @@ func (s *GuestService) RequestGuestBill(ctx context.Context, token string) (Gues
 
 	var row sqlc.GuestBillRequest
 	for range maxBillUpsertAttempts {
+		billReqID, err := newUUIDv7()
+		if err != nil {
+			return GuestBillRequestResponse{}, err
+		}
+
 		row, err = qtx.InsertOpenGuestBillRequest(ctx, sqlc.InsertOpenGuestBillRequestParams{
-			ID:      uuid.New(),
+			ID:      billReqID,
 			TableID: tbl.ID,
 		})
 		if err == nil {
@@ -487,4 +502,12 @@ func sqlBool(v any, field string) (bool, error) {
 		return false, fmt.Errorf("unexpected %s type %T", field, v)
 	}
 	return b, nil
+}
+
+func newUUIDv7() (uuid.UUID, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("generate uuid v7: %w", err)
+	}
+	return id, nil
 }

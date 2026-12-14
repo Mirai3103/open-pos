@@ -9,7 +9,6 @@ import { isGuestApiError } from "./api";
 import { formatPreparationUnitStatus } from "./format";
 
 export interface CryptoLike {
-  randomUUID?: () => string;
   getRandomValues?: <T extends ArrayBufferView>(array: T) => T;
 }
 
@@ -39,9 +38,20 @@ export function parseGuestTokenFromPath(pathname: string): string | null {
   return trimmed;
 }
 
-function formatUuidBytes(bytes: Uint8Array): string {
-  // RFC 4122 version 4 & variant 10xx
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+function formatUuidV7Bytes(bytes: Uint8Array, nowMs: number): string {
+  const timestamp = Math.max(0, Math.floor(nowMs));
+  const high = Math.floor(timestamp / 0x100000000);
+  const low = timestamp >>> 0;
+
+  bytes[0] = (high >>> 8) & 0xff;
+  bytes[1] = high & 0xff;
+  bytes[2] = (low >>> 24) & 0xff;
+  bytes[3] = (low >>> 16) & 0xff;
+  bytes[4] = (low >>> 8) & 0xff;
+  bytes[5] = low & 0xff;
+
+  // RFC 9562 version 7 & variant 10xx
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
 
   const hex: string[] = [];
@@ -52,12 +62,12 @@ function formatUuidBytes(bytes: Uint8Array): string {
 }
 
 /**
- * Generates an RFC 4122 UUIDv4 for idempotent `client_request_id` submission.
+ * Generates an RFC 9562 UUIDv7 for idempotent `client_request_id` submission.
  *
- * `crypto.randomUUID` is unavailable on non-HTTPS LAN origins (e.g. `http://192.168.x.x:8080`),
- * so this safely falls back to `crypto.getRandomValues` and finally `Math.random`.
+ * Uses `crypto.getRandomValues` (available on both HTTPS and HTTP LAN origins)
+ * with a `Math.random` fallback when Web Crypto is unavailable.
  */
-export function generateClientRequestId(cryptoSource?: CryptoLike | null): string {
+export function generateClientRequestId(cryptoSource?: CryptoLike | null, nowMs = Date.now()): string {
   const source =
     cryptoSource === undefined
       ? typeof globalThis !== "undefined" && "crypto" in globalThis
@@ -65,20 +75,16 @@ export function generateClientRequestId(cryptoSource?: CryptoLike | null): strin
         : null
       : cryptoSource;
 
-  if (source && typeof source.randomUUID === "function") {
-    return source.randomUUID();
-  }
-
   const bytes = new Uint8Array(16);
   if (source && typeof source.getRandomValues === "function") {
     source.getRandomValues(bytes);
-    return formatUuidBytes(bytes);
+    return formatUuidV7Bytes(bytes, nowMs);
   }
 
-  for (let i = 0; i < bytes.length; i += 1) {
+  for (let i = 6; i < bytes.length; i += 1) {
     bytes[i] = Math.floor(Math.random() * 256);
   }
-  return formatUuidBytes(bytes);
+  return formatUuidV7Bytes(bytes, nowMs);
 }
 
 /**

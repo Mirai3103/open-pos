@@ -26,10 +26,10 @@ mock.module("@/lib/sound", () => ({
 import { createRetryableRequestId, newRequestId, runCommand, withRequestId } from "./command";
 
 describe("newRequestId", () => {
-  it("generates a valid UUID v4 string", () => {
+  it("generates a valid UUID v7 string", () => {
     const id = newRequestId();
     expect(id).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     );
   });
 
@@ -46,7 +46,7 @@ describe("withRequestId", () => {
     const wrapped = withRequestId(payload);
     expect(wrapped.amount).toBe(1000);
     expect(wrapped.request_id).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     );
   });
 
@@ -174,6 +174,6 @@ describe("createRetryableRequestId", () => {
   });
 
   it("mints a real request id by default", () => {
-    expect(createRetryableRequestId().idFor({})).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/i);
+    expect(createRetryableRequestId().idFor({})).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/i);
   });
 });
