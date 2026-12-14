@@ -1,6 +1,7 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
 import { ApiError } from "./unwrap";
 import { useSessionStore } from "@/stores/use-session-store";
+import { shouldReportNetworkDisruption, useConnectionStore } from "@/stores/use-connection-store";
 
 export const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
@@ -46,6 +47,9 @@ axiosInstance.interceptors.response.use(
     // locked session and an authority denial, and is resolved in query-client.
     if (apiError.status === 401) {
       useSessionStore.getState().clear();
+    }
+    if (shouldReportNetworkDisruption(apiError.status)) {
+      void useConnectionStore.getState().probeHealth();
     }
     return Promise.reject(apiError);
   },

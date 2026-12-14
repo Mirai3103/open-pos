@@ -9,6 +9,7 @@ import { usePreferencesStore } from "@/stores/use-preferences-store";
 import { ensureDesktopConfigLoaded, useDesktopStore } from "@/stores/use-desktop-store";
 import { DesktopServerSetup } from "@/features/desktop/components/desktop-server-setup";
 import { ChangeServerDialog } from "@/features/desktop/components/change-server-dialog";
+import { ConnectionBanner } from "@/components/connection-banner";
 
 export const Route = createRootRoute({
   beforeLoad: async () => {
@@ -52,6 +53,7 @@ function RootComponent() {
         ) : (
           <>
             <ChangeServerDialog />
+            <ConnectionBanner />
             <Outlet />
           </>
         )}
