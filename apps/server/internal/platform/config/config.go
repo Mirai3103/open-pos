@@ -2,7 +2,10 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -10,34 +13,87 @@ import (
 	"github.com/joho/godotenv"
 )
 
+const defaultDevDatabaseURL = "postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos?sslmode=disable"
+
 type Config struct {
+	BindHost           string
 	Port               string
 	DatabaseURL        string
 	MediaDir           string
 	Environment        string
 	CORSAllowedOrigins []string
+	StaffLANURL        string
 	ReadTimeout        time.Duration
 	WriteTimeout       time.Duration
 	IdleTimeout        time.Duration
 	ReadHeaderTimeout  time.Duration
 }
 
+// Load discovers a .env file (working directory first, then alongside the
+// running executable) without overriding existing OS environment variables,
+// then parses and validates the resulting configuration.
 func Load() (*Config, error) {
-	// Attempt to load .env file if present, ignore if not found
-	_ = godotenv.Load()
+	candidates := []string{".env"}
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		exeEnv := filepath.Join(filepath.Dir(exe), ".env")
+		candidates = append(candidates, exeEnv)
+	}
+	LoadDotEnvFiles(candidates...)
+	return LoadFromEnv()
+}
 
-	corsOriginsStr := getEnv("CORS_ALLOWED_ORIGINS", "*")
-	corsOrigins := strings.Split(corsOriginsStr, ",")
-	for i := range corsOrigins {
-		corsOrigins[i] = strings.TrimSpace(corsOrigins[i])
+// LoadDotEnvFiles loads the first existing .env file from candidates.
+// Existing OS environment variables are never overwritten.
+func LoadDotEnvFiles(candidates ...string) {
+	for _, path := range candidates {
+		if path == "" {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			_ = godotenv.Load(path)
+			return
+		}
+	}
+}
+
+// LoadFromEnv reads configuration solely from process environment variables.
+func LoadFromEnv() (*Config, error) {
+	env := strings.ToLower(strings.TrimSpace(getEnv("APP_ENV", "development")))
+
+	defaultDB := defaultDevDatabaseURL
+	if env == "production" {
+		defaultDB = ""
+	}
+
+	var corsOrigins []string
+	if raw, ok := os.LookupEnv("CORS_ALLOWED_ORIGINS"); ok && strings.TrimSpace(raw) != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				corsOrigins = append(corsOrigins, trimmed)
+			}
+		}
+	} else if env != "production" {
+		corsOrigins = []string{"*"}
+	}
+
+	rawStaffURL := strings.TrimSpace(getEnv("STAFF_LAN_URL", ""))
+	staffURL := ""
+	if rawStaffURL != "" {
+		normalized, err := NormalizeStaffLANURL(rawStaffURL)
+		if err != nil {
+			return nil, fmt.Errorf("config validation failed: %w", err)
+		}
+		staffURL = normalized
 	}
 
 	cfg := &Config{
-		Port:               getEnv("PORT", "8080"),
-		DatabaseURL:        getEnv("DATABASE_URL", "postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos?sslmode=disable"),
-		MediaDir:           getEnv("MEDIA_DIR", "./data/media"),
-		Environment:        getEnv("APP_ENV", "development"),
+		BindHost:           strings.TrimSpace(getEnv("BIND_HOST", "127.0.0.1")),
+		Port:               strings.TrimSpace(getEnv("PORT", "8080")),
+		DatabaseURL:        strings.TrimSpace(getEnv("DATABASE_URL", defaultDB)),
+		MediaDir:           strings.TrimSpace(getEnv("MEDIA_DIR", "./data/media")),
+		Environment:        env,
 		CORSAllowedOrigins: corsOrigins,
+		StaffLANURL:        staffURL,
 		ReadTimeout:        getEnvDuration("HTTP_READ_TIMEOUT", 15*time.Second),
 		WriteTimeout:       getEnvDuration("HTTP_WRITE_TIMEOUT", 15*time.Second),
 		IdleTimeout:        getEnvDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
@@ -51,7 +107,45 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
+// NormalizeStaffLANURL validates that raw is an http(s) URL with a host and no
+// credentials, query string, or fragment (per CONTEXT.md Local Access QR), and
+// trims trailing slashes.
+func NormalizeStaffLANURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("STAFF_LAN_URL is invalid: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("STAFF_LAN_URL must use http or https scheme, got: %q", u.Scheme)
+	}
+	if u.Host == "" {
+		return "", fmt.Errorf("STAFF_LAN_URL must include a host")
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("STAFF_LAN_URL must not contain credentials")
+	}
+	if u.RawQuery != "" || u.ForceQuery {
+		return "", fmt.Errorf("STAFF_LAN_URL must not contain a query string")
+	}
+	if u.Fragment != "" {
+		return "", fmt.Errorf("STAFF_LAN_URL must not contain a fragment")
+	}
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
+}
+
 func (c *Config) Validate() error {
+	switch c.Environment {
+	case "development", "production", "test":
+	default:
+		return fmt.Errorf("APP_ENV must be one of development, production, test; got: %q", c.Environment)
+	}
+
+	if err := validateBindHost(c.BindHost); err != nil {
+		return err
+	}
+
 	if c.DatabaseURL == "" {
 		return fmt.Errorf("DATABASE_URL must not be empty")
 	}
@@ -63,6 +157,26 @@ func (c *Config) Validate() error {
 	portNum, err := strconv.Atoi(c.Port)
 	if err != nil || portNum < 1 || portNum > 65535 {
 		return fmt.Errorf("PORT must be a valid port number (1-65535), got: %s", c.Port)
+	}
+
+	if c.Environment == "production" {
+		for _, origin := range c.CORSAllowedOrigins {
+			if origin == "*" {
+				return fmt.Errorf("CORS_ALLOWED_ORIGINS must not contain '*' in production")
+			}
+			u, parseErr := url.Parse(origin)
+			if parseErr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return fmt.Errorf("CORS_ALLOWED_ORIGINS contains invalid origin %q", origin)
+			}
+		}
+	}
+
+	if c.StaffLANURL != "" {
+		normalized, err := NormalizeStaffLANURL(c.StaffLANURL)
+		if err != nil {
+			return err
+		}
+		c.StaffLANURL = normalized
 	}
 
 	// A non-positive timeout means "no timeout" in net/http, which silently
@@ -84,6 +198,20 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+func validateBindHost(host string) error {
+	h := strings.TrimSpace(host)
+	if h == "" {
+		return fmt.Errorf("BIND_HOST must not be empty")
+	}
+	if strings.EqualFold(h, "localhost") {
+		return nil
+	}
+	if _, err := netip.ParseAddr(h); err != nil {
+		return fmt.Errorf("BIND_HOST must be a valid IP address or localhost, got: %q", host)
+	}
+	return nil
+}
+
 // getEnvDuration reads a Go duration string such as "15s" or "2m". An
 // unparseable value falls back to the default rather than failing startup: the
 // Validate pass below is what rejects genuinely unusable values.
@@ -92,7 +220,6 @@ func getEnvDuration(key string, defaultValue time.Duration) time.Duration {
 	if !ok || raw == "" {
 		return defaultValue
 	}
-
 	parsed, err := time.ParseDuration(raw)
 	if err != nil {
 		return defaultValue
