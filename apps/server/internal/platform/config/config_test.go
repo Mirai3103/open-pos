@@ -143,10 +143,47 @@ func TestConfigValidate(t *testing.T) {
 			"http://192.168.1.50:8080?token=abc",
 			"http://192.168.1.50:8080#pin=1234",
 			"http://",
+			"http://:8080",
 		}
 		for _, bad := range invalidCases {
 			_, err := config.NormalizeStaffLANURL(bad)
 			require.Error(t, err, "expected error for %q", bad)
+		}
+	})
+
+	t.Run("CORS_ALLOWED_ORIGINS validation across environments", func(t *testing.T) {
+		for _, env := range []string{"development", "test"} {
+			cfg := validBaseConfig(env)
+			cfg.CORSAllowedOrigins = []string{"*"}
+			require.NoError(t, cfg.Validate(), "wildcard should be allowed in %s", env)
+		}
+
+		invalidOrigins := []string{
+			"not-a-url",
+			"ftp://pos.local",
+			"http://",
+			"http://:8080",
+			"http://user:pass@pos.local:8080",
+			"http://pos.local:8080/",
+			"http://pos.local:8080/app",
+			"http://pos.local:8080?foo=bar",
+			"http://pos.local:8080?",
+			"http://pos.local:8080#frag",
+		}
+		for _, env := range []string{"development", "test", "production"} {
+			for _, bad := range invalidOrigins {
+				cfg := validBaseConfig(env)
+				cfg.CORSAllowedOrigins = []string{bad}
+				err := cfg.Validate()
+				require.Error(t, err, "expected error for env=%s origin=%q", env, bad)
+				assert.Contains(t, err.Error(), "CORS_ALLOWED_ORIGINS")
+			}
+		}
+
+		for _, env := range []string{"development", "test", "production"} {
+			cfg := validBaseConfig(env)
+			cfg.CORSAllowedOrigins = []string{"http://192.168.1.50:8080", "https://pos.local"}
+			require.NoError(t, cfg.Validate(), "valid origins should be allowed in %s", env)
 		}
 	})
 }

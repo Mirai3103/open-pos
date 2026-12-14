@@ -119,7 +119,7 @@ func NormalizeStaffLANURL(raw string) (string, error) {
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return "", fmt.Errorf("STAFF_LAN_URL must use http or https scheme, got: %q", u.Scheme)
 	}
-	if u.Host == "" {
+	if u.Hostname() == "" {
 		return "", fmt.Errorf("STAFF_LAN_URL must include a host")
 	}
 	if u.User != nil {
@@ -159,15 +159,23 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("PORT must be a valid port number (1-65535), got: %s", c.Port)
 	}
 
-	if c.Environment == "production" {
-		for _, origin := range c.CORSAllowedOrigins {
-			if origin == "*" {
+	for _, origin := range c.CORSAllowedOrigins {
+		if origin == "*" {
+			if c.Environment == "production" {
 				return fmt.Errorf("CORS_ALLOWED_ORIGINS must not contain '*' in production")
 			}
-			u, parseErr := url.Parse(origin)
-			if parseErr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-				return fmt.Errorf("CORS_ALLOWED_ORIGINS contains invalid origin %q", origin)
-			}
+			continue
+		}
+		u, parseErr := url.Parse(origin)
+		if parseErr != nil ||
+			(u.Scheme != "http" && u.Scheme != "https") ||
+			u.Hostname() == "" ||
+			u.User != nil ||
+			u.Path != "" ||
+			u.RawQuery != "" ||
+			u.ForceQuery ||
+			u.Fragment != "" {
+			return fmt.Errorf("CORS_ALLOWED_ORIGINS contains invalid origin %q", origin)
 		}
 	}
 
