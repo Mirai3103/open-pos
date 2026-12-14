@@ -51,11 +51,13 @@ function RootComponent() {
         {isDesktop && !serverUrl ? (
           <DesktopServerSetup />
         ) : (
-          <>
+          <div className="flex h-dvh w-screen flex-col overflow-hidden">
             <ChangeServerDialog />
             <ConnectionBanner />
-            <Outlet />
-          </>
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Outlet />
+            </div>
+          </div>
         )}
       </QueryClientProvider>
     </ThemeProvider>

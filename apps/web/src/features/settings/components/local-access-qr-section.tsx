@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
-import { Check, Copy, Printer } from "lucide-react";
+import { Check, Copy, Printer, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useGetSystemLocalAccess } from "@/api/generated/endpoints/system/system";
 import { useStoreName } from "@/features/store/api/use-store-profile";
 import { copyTextWithFallback } from "@/features/tables/lib/table-qr";
 
 export function LocalAccessQrSection(): ReactElement {
-  const { data, isPending } = useGetSystemLocalAccess();
+  const { data, isPending, isError, refetch } = useGetSystemLocalAccess();
   const storeName = useStoreName();
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
@@ -24,6 +24,21 @@ export function LocalAccessQrSection(): ReactElement {
 
   if (isPending) {
     return <p className="text-sm text-muted-foreground">Đang tải địa chỉ mạng LAN…</p>;
+  }
+
+  if (isError) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
+      >
+        <span>Không thể tải địa chỉ truy cập mạng LAN từ máy chủ.</span>
+        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+          Thử lại
+        </Button>
+      </div>
+    );
   }
 
   if (!data?.configured || !data.url) {

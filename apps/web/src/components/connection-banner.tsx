@@ -1,12 +1,13 @@
-import { useEffect, type ReactElement } from "react";
+import { useEffect, useRef, type ReactElement } from "react";
 import { RefreshCw, Server, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConnectionStore } from "@/stores/use-connection-store";
 import { useDesktopStore } from "@/stores/use-desktop-store";
 
 export function ConnectionBanner(): ReactElement | null {
-  const { status, checking, probeHealth, markBrowserOffline } = useConnectionStore();
-  const { isDesktop, lockedByEnv, openChangeDialog } = useDesktopStore();
+  const { status, checking, probeHealth, markBrowserOffline, resetForServerChange } = useConnectionStore();
+  const { isDesktop, serverUrl, lockedByEnv, openChangeDialog } = useDesktopStore();
+  const prevServerUrlRef = useRef(serverUrl);
 
   useEffect(() => {
     void probeHealth();
@@ -28,6 +29,13 @@ export function ConnectionBanner(): ReactElement | null {
     };
   }, [probeHealth, markBrowserOffline]);
 
+  useEffect(() => {
+    if (prevServerUrlRef.current === serverUrl) return;
+    prevServerUrlRef.current = serverUrl;
+    resetForServerChange();
+    void probeHealth({ force: true });
+  }, [serverUrl, resetForServerChange, probeHealth]);
+
   if (status === "connected") return null;
 
   const message =
@@ -38,7 +46,7 @@ export function ConnectionBanner(): ReactElement | null {
   return (
     <div
       role="alert"
-      className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-destructive px-4 py-2.5 text-sm text-destructive-foreground print:hidden"
+      className="sticky top-0 z-50 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-destructive px-4 py-2.5 text-sm text-destructive-foreground print:hidden"
     >
       <div className="flex items-center gap-2.5">
         <WifiOff className="h-4 w-4 shrink-0" />
