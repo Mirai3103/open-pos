@@ -141,3 +141,132 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
           govulncheck ./...
+
+  frontend:
+    name: Frontend & Scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint, Test & Build Web SPA
+        run: |
+          bun run --cwd apps/web lint
+          bun run --cwd apps/web test
+          bun run --cwd apps/web build
+
+      - name: Lint, Test & Build Guest SPA
+        run: |
+          bun run --cwd apps/guest lint
+          bun run --cwd apps/guest test
+          bun run --cwd apps/guest build
+
+      - name: Test Scripts
+        run: bun test scripts/
+
+      - name: Upload Web Dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 1
+
+      - name: Upload Guest Dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-dist
+          path: apps/guest/dist
+          retention-days: 1
+
+  desktop:
+    name: Desktop (Windows)
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        working-directory: apps/desktop
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+          cache-dependency-path: apps/desktop/go.sum
+
+      - name: Run Desktop Tests (-race)
+        run: go test -v -race ./...
+
+      - name: Verify Pure-Go Desktop Build
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o bin/pos-desktop.exe .
+
+  smoke:
+    name: Single-Binary Production Smoke Test
+    runs-on: ubuntu-latest
+    needs: [frontend, unit]
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cafe_pos
+          POSTGRES_PASSWORD: cafe_pos_dev
+          POSTGRES_DB: cafe_pos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cafe_pos -d cafe_pos_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+          cache-dependency-path: apps/server/go.sum
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Download Web Dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/server/internal/webui/dist
+
+      - name: Download Guest Dist
+        uses: actions/download-artifact@v4
+        with:
+          name: guest-dist
+          path: apps/server/internal/guestui/dist
+
+      - name: Build Single Binary
+        run: |
+          mkdir -p build
+          cd apps/server
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Version=ci -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Commit=${GITHUB_SHA::12}" -o ../../build/open-pos ./cmd/api
+
+      - name: Run Production Smoke Test
+        env:
+          SMOKE_DATABASE_URL: postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos_test?sslmode=disable
+        run: bun run scripts/prod-smoke-test.ts --binary build/open-pos --version ci

@@ -1,13 +1,17 @@
 import type { ReactElement, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { Info, Monitor, Moon, Palette, Store, Sun, Volume2 } from "lucide-react";
+import { AlertTriangle, Info, Monitor, Moon, Palette, QrCode, Store, Sun, Volume2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { LocalAccessQrSection } from "./local-access-qr-section";
 import { StoreFeaturesSection } from "@/features/store-features/components/store-features-section";
 import { canAdministerFeatures } from "@/features/store-features/lib/store-features";
 import { playNewOrderChime, playTapChirp } from "@/lib/sound";
 import { cn } from "@/lib/utils";
+import { useConnectionStore } from "@/stores/use-connection-store";
+import { useDesktopStore } from "@/stores/use-desktop-store";
 import { usePreferencesStore, ZOOM_LEVELS } from "@/stores/use-preferences-store";
 import { useSessionStore } from "@/stores/use-session-store";
 
@@ -25,6 +29,16 @@ export function SettingsView(): ReactElement {
   const { theme, setTheme } = useTheme();
   const { soundEnabled, newOrderChime, zoom, setSoundEnabled, setNewOrderChime, setZoom } = usePreferencesStore();
   const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
+  const serverVersion = useConnectionStore((s) => s.serverVersion);
+  const { isDesktop, serverUrl, lockedByEnv, appVersion, openChangeDialog } = useDesktopStore();
+  const webVersion = import.meta.env.VITE_APP_BUILD ?? "dev";
+  const hasVersionMismatch =
+    isDesktop &&
+    Boolean(appVersion) &&
+    appVersion !== "dev" &&
+    Boolean(serverVersion) &&
+    serverVersion !== "dev" &&
+    appVersion !== serverVersion;
 
   return (
     <div className="h-full overflow-y-auto bg-background">
@@ -82,12 +96,48 @@ export function SettingsView(): ReactElement {
           </Section>
         )}
 
+        <Section icon={<QrCode className="h-4 w-4" />} title="Truy cập qua mạng LAN" scope="store">
+          <LocalAccessQrSection />
+        </Section>
+
         <Section icon={<Info className="h-4 w-4" />} title="Thông tin" scope="device">
           <Row label="Phiên bản">
-            <span className="font-mono text-sm text-foreground">{import.meta.env.VITE_APP_BUILD ?? "dev"}</span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm text-foreground">
+              <span>{isDesktop ? `Desktop: ${appVersion || "dev"}` : webVersion}</span>
+              {serverVersion && (
+                <span className="text-xs text-muted-foreground">{`Máy chủ: ${serverVersion}`}</span>
+              )}
+            </div>
           </Row>
-          <Row label="Máy chủ">
-            <span className="font-mono text-sm text-foreground">{window.location.host}</span>
+          {hasVersionMismatch && (
+            <div className="py-3">
+              <div
+                role="note"
+                className="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs text-warning"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Phiên bản app Desktop (<span className="font-mono font-semibold">{appVersion}</span>) khác phiên bản
+                  máy chủ (<span className="font-mono font-semibold">{serverVersion}</span>). Nên cài bản Desktop khớp
+                  phiên bản máy chủ để tránh lỗi tương thích.
+                </span>
+              </div>
+            </div>
+          )}
+          <Row
+            label="Máy chủ"
+            hint={isDesktop && lockedByEnv ? "Đang khóa bởi biến môi trường OPENPOS_SERVER_URL" : undefined}
+          >
+            {isDesktop ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm text-foreground">{serverUrl ?? "Chưa cấu hình"}</span>
+                <Button type="button" variant="outline" size="sm" disabled={lockedByEnv} onClick={openChangeDialog}>
+                  Đổi địa chỉ máy chủ
+                </Button>
+              </div>
+            ) : (
+              <span className="font-mono text-sm text-foreground">{window.location.host}</span>
+            )}
           </Row>
           <Row label="Kết nối">
             <ServerStatus />

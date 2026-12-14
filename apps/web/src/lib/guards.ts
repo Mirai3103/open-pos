@@ -18,6 +18,14 @@ export function hydrateSession(): Promise<void> {
   return hydration;
 }
 
+/**
+ * Resets cached session hydration so the next navigation re-queries the
+ * active server (used after switching Desktop server targets).
+ */
+export function resetSessionHydration(): void {
+  hydration = null;
+}
+
 async function runHydration(): Promise<void> {
   const store = useSessionStore.getState();
   if (!store.token) {

@@ -6,9 +6,15 @@ import { queryClient } from "@/lib/query-client";
 import { hydrateSession } from "@/lib/guards";
 import { useSessionStore } from "@/stores/use-session-store";
 import { usePreferencesStore } from "@/stores/use-preferences-store";
+import { ensureDesktopConfigLoaded, useDesktopStore } from "@/stores/use-desktop-store";
+import { DesktopServerSetup } from "@/features/desktop/components/desktop-server-setup";
+import { ChangeServerDialog } from "@/features/desktop/components/change-server-dialog";
+import { ConnectionBanner } from "@/components/connection-banner";
 
 export const Route = createRootRoute({
   beforeLoad: async () => {
+    const desktop = await ensureDesktopConfigLoaded();
+    if (desktop.isDesktop && !desktop.serverUrl) return;
     await hydrateSession();
   },
   component: RootComponent,
@@ -16,6 +22,8 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const state = useSessionStore((s) => s.state);
+  const isDesktop = useDesktopStore((s) => s.isDesktop);
+  const serverUrl = useDesktopStore((s) => s.serverUrl);
   const router = useRouter();
   const zoom = usePreferencesStore((s) => s.zoom);
 
@@ -25,6 +33,9 @@ function RootComponent() {
   }, [zoom]);
 
   React.useEffect(() => {
+    // Wait until a Desktop client has a configured server before routing
+    // unauthenticated sessions to login.
+    if (isDesktop && !serverUrl) return;
     // Infrastructure paths (the 401 interceptor, the global 403 resolution,
     // sign-out from the lock overlay) end the session without a navigation
     // attached; this effect is the single place that routes a dead session
@@ -32,12 +43,22 @@ function RootComponent() {
     if (state === "signed_out") {
       void router.navigate({ to: "/auth/login" });
     }
-  }, [state, router]);
+  }, [state, isDesktop, serverUrl, router]);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="light" storageKey="pos_theme" disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <Outlet />
+        {isDesktop && !serverUrl ? (
+          <DesktopServerSetup />
+        ) : (
+          <div className="flex h-dvh w-screen flex-col overflow-hidden">
+            <ChangeServerDialog />
+            <ConnectionBanner />
+            <div className="min-h-0 flex-1 overflow-auto">
+              <Outlet />
+            </div>
+          </div>
+        )}
       </QueryClientProvider>
     </ThemeProvider>
   );

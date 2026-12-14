@@ -3,8 +3,10 @@ package main
 import (
 	"embed"
 	"log"
+	"net/http"
 	"net/url"
 	"os"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -16,25 +18,43 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// defaultServerURL is where the Open POS server listens in local development.
-const defaultServerURL = "http://localhost:8080"
+// appVersion is injected at build time via -ldflags="-X main.appVersion=<version>".
+var appVersion = "dev"
 
 func main() {
-	serverURL := os.Getenv("OPENPOS_SERVER_URL")
-	if serverURL == "" {
-		serverURL = defaultServerURL
+	cfgPath, err := DefaultConfigPath()
+	if err != nil {
+		log.Fatalf("resolve desktop config path: %v", err)
 	}
-	target, err := url.Parse(serverURL)
-	if err != nil || target.Scheme == "" || target.Host == "" {
-		log.Fatalf("OPENPOS_SERVER_URL %q is not an absolute URL", serverURL)
+
+	store := NewConfigStore(cfgPath, os.Getenv("OPENPOS_SERVER_URL"))
+	state, err := store.Load()
+	if err != nil {
+		log.Fatalf("load desktop config: %v", err)
 	}
+
+	var initialTarget *url.URL
+	if state.ServerURL != "" {
+		parsed, _, parseErr := NormalizeServerURL(state.ServerURL)
+		if parseErr != nil {
+			log.Fatalf("invalid server URL %q: %v", state.ServerURL, parseErr)
+		}
+		initialTarget = parsed
+	}
+
+	proxy := NewDynamicProxy(initialTarget)
+	probeClient := &http.Client{Timeout: 5 * time.Second}
 
 	app := application.New(application.Options{
 		Name:        "Open POS",
 		Description: "Open POS desktop app",
 		Assets: application.AssetOptions{
-			Handler:    application.AssetFileServerFS(assets),
-			Middleware: application.ChainMiddleware(serverProxy(target), spaFallback()),
+			Handler: application.AssetFileServerFS(assets),
+			Middleware: application.ChainMiddleware(
+				desktopConfigMiddleware(store, proxy, appVersion, probeClient),
+				proxy.Middleware(),
+				spaFallback(),
+			),
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,

@@ -48,6 +48,11 @@ RUN mkdir -p /app/data/media && chown -R nonroot:nonroot /app
 
 USER nonroot:nonroot
 
+# The server binds 127.0.0.1 unless told otherwise (ADR-076). Inside a
+# container that would make the published port unreachable, so listen on all
+# container interfaces; host exposure is still set by the port mapping.
+ENV BIND_HOST=0.0.0.0
+
 EXPOSE 8080
 
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 --start-period=5s \
