@@ -1,7 +1,9 @@
 name: Release
 
+# Read-only by default: only the publish job needs to write releases, and the
+# build jobs run third-party install scripts that could read a checkout token.
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:
@@ -294,6 +296,8 @@ jobs:
     name: Publish Release
     runs-on: ubuntu-latest
     needs: [frontend, server-build, smoke-test, desktop-windows]
+    permissions:
+      contents: write
 
     steps:
       - name: Download Linux amd64 Archive
