@@ -38,6 +38,12 @@ tasks:
       - bun scripts/copy-web-dist.ts guest
       - task: server:build
 
+  smoke:
+    desc: Build the single binary and run the production smoke test against local Postgres
+    cmds:
+      - task: build
+      - bun run scripts/prod-smoke-test.ts --binary build/open-pos{{exeExt}} --version dev
+
   codegen:
     desc: Regenerate sqlc, swagger and the orval API client
     cmds:

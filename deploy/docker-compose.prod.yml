@@ -32,11 +32,13 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      BIND_HOST: 0.0.0.0
       PORT: 8080
       APP_ENV: ${APP_ENV:-production}
       DATABASE_URL: postgres://${POSTGRES_USER:-cafe_pos}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cafe_pos}?sslmode=disable
       MEDIA_DIR: /app/data/media
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+      STAFF_LAN_URL: ${STAFF_LAN_URL:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
     ports:
       - "${APP_HOST_BIND:-127.0.0.1}:${APP_PORT:-8088}:8080"
     volumes:

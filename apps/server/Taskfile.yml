@@ -15,8 +15,14 @@ tasks:
 
   build:
     desc: Build the Go binary (embeds whatever is in internal/webui/dist) into build/open-pos
+    vars:
+      VERSION: '{{default "dev" .VERSION}}'
+      COMMIT: '{{default "unknown" .COMMIT}}'
+      BUILD_TIME: '{{default "unknown" .BUILD_TIME}}'
+    env:
+      CGO_ENABLED: "0"
     cmds:
-      - go build -o "{{.OUTPUT_BINARY}}" ./cmd/api
+      - go build -trimpath -ldflags="-s -w -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Version={{.VERSION}} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Commit={{.COMMIT}} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.BuildTime={{.BUILD_TIME}}" -o "{{.OUTPUT_BINARY}}" ./cmd/api
 
   fmt:
     desc: Format all Go code
