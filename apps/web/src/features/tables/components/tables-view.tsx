@@ -7,10 +7,14 @@ import {
   PieChart,
   Plus,
   Power,
+  QrCode,
   RefreshCw,
   Table2,
 } from "lucide-react";
+import type { GuestorderStaffInboxResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
+import { useGuestInbox, useGuestInboxDrawerStore } from "@/features/guest-orders/api/use-guest-inbox";
+import { inboxBadgeForTable } from "@/features/guest-orders/lib/inbox-helpers";
 import { useCurrentShift } from "@/features/shift";
 import { selectPosSession } from "@/features/pos";
 import { useSessionStore } from "@/stores/use-session-store";
@@ -22,6 +26,8 @@ import { TableCard } from "./table-card";
 import { OpenTableDialog } from "./open-table-dialog";
 import { SessionPicker } from "./session-picker";
 import { TableNameDialog, type TableNameTarget } from "./table-name-dialog";
+import { TableQrDialog } from "./table-qr-dialog";
+import { BatchQrPrintDialog } from "./batch-qr-print-dialog";
 
 export interface FloorGridProps {
   tables: FloorTable[];
@@ -30,6 +36,9 @@ export interface FloorGridProps {
   onRename: (table: FloorTable) => void;
   onToggleAvailability: (table: FloorTable) => void;
   onCreate: () => void;
+  guestInbox?: GuestorderStaffInboxResponse;
+  onOpenGuestInbox?: (table: FloorTable) => void;
+  onShowQr?: (table: FloorTable) => void;
 }
 
 export function FloorGrid({
@@ -39,6 +48,9 @@ export function FloorGrid({
   onRename,
   onToggleAvailability,
   onCreate,
+  guestInbox,
+  onOpenGuestInbox,
+  onShowQr,
 }: FloorGridProps) {
   if (tables.length === 0) {
     return (
@@ -65,6 +77,9 @@ export function FloorGrid({
           onOpen={onOpen}
           onRename={onRename}
           onToggleAvailability={onToggleAvailability}
+          guestInboxBadge={guestInbox ? inboxBadgeForTable(guestInbox, t.id) : undefined}
+          onOpenGuestInbox={onOpenGuestInbox}
+          onShowQr={onShowQr}
         />
       ))}
     </div>
@@ -77,11 +92,17 @@ export function TablesView() {
   const { data: shift } = useCurrentShift();
   const canAdminister = useSessionStore((s) => s.capabilities.includes("tables.administer"));
   const { setAvailability } = useTableAdmin();
+  const guestInbox = useGuestInbox();
+  const openGuestInbox = useGuestInboxDrawerStore((s) => s.openDrawer);
 
   const [openTableId, setOpenTableId] = React.useState<string | null>(null);
   const [pickerTable, setPickerTable] = React.useState<FloorTable | null>(null);
   const [nameTarget, setNameTarget] = React.useState<TableNameTarget | null>(null);
+  const [qrTable, setQrTable] = React.useState<FloorTable | null>(null);
+  const [batchQrOpen, setBatchQrOpen] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
+
+  const canShowGuestQr = guestInbox.enabled;
 
   const isShiftOpen = shift?.state === "OPEN";
   const tables = toFloorTables(overview.data);
@@ -128,10 +149,27 @@ export function TablesView() {
             <p className="text-xs text-muted-foreground font-medium">Sơ đồ Bàn &amp; Điều phối Phục vụ</p>
           </div>
         </div>
-        {canAdminister && tables.length > 0 && (
-          <Button onClick={() => setNameTarget({ mode: "create" })} className="h-12 min-h-[48px] rounded-xl font-bold">
-            <Plus className="h-4 w-4 mr-2" /> Thêm bàn
-          </Button>
+        {(canShowGuestQr || canAdminister) && tables.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {canShowGuestQr && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setQrTable(null);
+                  setBatchQrOpen(true);
+                }}
+                className="h-12 min-h-[48px] rounded-xl font-bold"
+              >
+                <QrCode className="h-4 w-4 mr-2" /> In tất cả QR bàn
+              </Button>
+            )}
+            {canAdminister && (
+              <Button onClick={() => setNameTarget({ mode: "create" })} className="h-12 min-h-[48px] rounded-xl font-bold">
+                <Plus className="h-4 w-4 mr-2" /> Thêm bàn
+              </Button>
+            )}
+          </div>
         )}
       </div>
 
@@ -213,6 +251,16 @@ export function TablesView() {
           onRename={(table) => setNameTarget({ mode: "rename", table })}
           onToggleAvailability={(table) => void handleToggle(table)}
           onCreate={() => setNameTarget({ mode: "create" })}
+          guestInbox={guestInbox.enabled ? guestInbox.data : undefined}
+          onOpenGuestInbox={guestInbox.enabled ? (table) => openGuestInbox(table.id) : undefined}
+          onShowQr={
+            canShowGuestQr
+              ? (table) => {
+                  setBatchQrOpen(false);
+                  setQrTable(table);
+                }
+              : undefined
+          }
         />
       )}
 
@@ -233,6 +281,12 @@ export function TablesView() {
         onClose={() => setPickerTable(null)}
       />
       <TableNameDialog target={nameTarget} onClose={() => setNameTarget(null)} />
+      <TableQrDialog table={qrTable} canAdminister={canAdminister} onClose={() => setQrTable(null)} />
+      <BatchQrPrintDialog
+        open={batchQrOpen}
+        tables={tables}
+        onClose={() => setBatchQrOpen(false)}
+      />
     </div>
   );
 }

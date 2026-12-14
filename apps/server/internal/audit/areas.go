@@ -73,6 +73,10 @@ var eventAreas = map[string]Area{
 	"REFUND_COMPLETED":                  AreaSales,
 	"MANUAL_QR_REFUND_COMPLETED":        AreaSales,
 	"sales.authorization_denied":        AreaSales,
+	"guest_order.confirmed":             AreaSales,
+	"guest_order.rejected":              AreaSales,
+	"guest_bill.acknowledged":           AreaSales,
+	"guest_order.authorization_denied":  AreaSales,
 
 	// Shift: shift lifecycle and cash drawer.
 	"SALES_SHIFT_OPENED":            AreaShift,
@@ -126,6 +130,7 @@ var eventAreas = map[string]Area{
 	"TABLE_CREATED":               AreaTables,
 	"TABLE_RENAMED":               AreaTables,
 	"TABLE_AVAILABILITY_CHANGED":  AreaTables,
+	"table_qr.rotated":            AreaTables,
 	"tables.authorization_denied": AreaTables,
 
 	// Store: profile and feature switches.
@@ -182,6 +187,7 @@ var catalogEventTypes = []string{
 // sliceAreas resolves the "<slice>.authorization_denied" family.
 var sliceAreas = map[string]Area{
 	"sales":       AreaSales,
+	"guest_order": AreaSales,
 	"shift":       AreaShift,
 	"preparation": AreaPreparation,
 	"catalog":     AreaCatalog,

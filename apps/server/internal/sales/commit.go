@@ -262,46 +262,9 @@ func applyCommitOrderDraft(ctx context.Context, q *sqlc.Queries, sessionID uuid.
 	ServiceSessionResponse, AuditRecord, error,
 ) {
 	var zero ServiceSessionResponse
-	draft, err := lockEditableDraft(ctx, q, sessionID)
+	details, err := commitOrderDraftCore(ctx, q, sessionID)
 	if err != nil {
 		return zero, AuditRecord{}, err
-	}
-
-	candidates, err := loadCommitCandidates(ctx, q, draft.OrderDraftID)
-	if err != nil {
-		return zero, AuditRecord{}, err
-	}
-
-	committedAt := time.Now()
-	snapshots, committedAmountVND, err := buildCommitSnapshots(candidates)
-	if err != nil {
-		return zero, AuditRecord{}, err
-	}
-
-	target, err := q.GetOrderDraftCheckTarget(ctx, draft.OrderDraftID)
-	if err != nil {
-		return zero, AuditRecord{}, fmt.Errorf("load draft check target: %w", err)
-	}
-	checkID, chargeVND, err := resolveTargetCheck(ctx, q, sessionID, target, committedAt)
-	if err != nil {
-		return zero, AuditRecord{}, err
-	}
-	chargeVND, err = AddCharge(chargeVND, committedAmountVND)
-	if err != nil {
-		return zero, AuditRecord{}, err
-	}
-
-	if err := persistSnapshots(ctx, q, draft.OrderDraftID, checkID,
-		snapshots, committedAt); err != nil {
-		return zero, AuditRecord{}, err
-	}
-	if err := q.RaiseCheckCharge(ctx, sqlc.RaiseCheckChargeParams{
-		ID: checkID, ChargeVnd: chargeVND,
-	}); err != nil {
-		return zero, AuditRecord{}, fmt.Errorf("raise check charge: %w", err)
-	}
-	if err := q.MarkOrderDraftCommitted(ctx, draft.OrderDraftID); err != nil {
-		return zero, AuditRecord{}, fmt.Errorf("mark draft committed: %w", err)
 	}
 
 	result, err := LoadServiceSession(ctx, q, sessionID)
@@ -310,13 +273,66 @@ func applyCommitOrderDraft(ctx context.Context, q *sqlc.Queries, sessionID uuid.
 	}
 	return result, AuditRecord{
 		EventType: EventOrderDraftCommitted,
-		Details: commitAudit{
-			ServiceSessionID:   sessionID,
-			OrderDraftID:       draft.OrderDraftID,
-			CheckID:            checkID,
-			CommittedAmountVND: committedAmountVND,
-			CommittedItemCount: len(snapshots),
-		},
+		Details:   details,
+	}, nil
+}
+
+// commitOrderDraftCore locks the editable draft, freezes every item into a
+// priced snapshot, charges the total to the target Check, and marks the draft
+// COMMITTED. Both CommitOrderDraftHandler and AcceptGuestOrderRound use it so
+// catalog validation and pricing never drift apart.
+func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
+	commitAudit, error,
+) {
+	var zero commitAudit
+	draft, err := lockEditableDraft(ctx, q, sessionID)
+	if err != nil {
+		return zero, err
+	}
+
+	candidates, err := loadCommitCandidates(ctx, q, draft.OrderDraftID)
+	if err != nil {
+		return zero, err
+	}
+
+	committedAt := time.Now()
+	snapshots, committedAmountVND, err := buildCommitSnapshots(candidates)
+	if err != nil {
+		return zero, err
+	}
+
+	target, err := q.GetOrderDraftCheckTarget(ctx, draft.OrderDraftID)
+	if err != nil {
+		return zero, fmt.Errorf("load draft check target: %w", err)
+	}
+	checkID, chargeVND, err := resolveTargetCheck(ctx, q, sessionID, target, committedAt)
+	if err != nil {
+		return zero, err
+	}
+	chargeVND, err = AddCharge(chargeVND, committedAmountVND)
+	if err != nil {
+		return zero, err
+	}
+
+	if err := persistSnapshots(ctx, q, draft.OrderDraftID, checkID,
+		snapshots, committedAt); err != nil {
+		return zero, err
+	}
+	if err := q.RaiseCheckCharge(ctx, sqlc.RaiseCheckChargeParams{
+		ID: checkID, ChargeVnd: chargeVND,
+	}); err != nil {
+		return zero, fmt.Errorf("raise check charge: %w", err)
+	}
+	if err := q.MarkOrderDraftCommitted(ctx, draft.OrderDraftID); err != nil {
+		return zero, fmt.Errorf("mark draft committed: %w", err)
+	}
+
+	return commitAudit{
+		ServiceSessionID:   sessionID,
+		OrderDraftID:       draft.OrderDraftID,
+		CheckID:            checkID,
+		CommittedAmountVND: committedAmountVND,
+		CommittedItemCount: len(snapshots),
 	}, nil
 }
 

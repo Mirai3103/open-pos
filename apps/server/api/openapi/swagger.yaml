@@ -965,6 +965,457 @@ definitions:
       request_id:
         type: string
     type: object
+  guestorder.AcknowledgeBillRequestCommand:
+    properties:
+      request_id:
+        type: string
+    type: object
+  guestorder.ConfirmGuestOrderCommand:
+    properties:
+      create_new_session:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/guestorder.ConfirmGuestOrderItemAdjustment'
+        type: array
+      request_id:
+        type: string
+      target_service_session_id:
+        type: string
+    type: object
+  guestorder.ConfirmGuestOrderItemAdjustment:
+    properties:
+      item_id:
+        type: string
+      quantity:
+        type: integer
+    type: object
+  guestorder.ConfirmGuestOrderResponse:
+    properties:
+      guest_order_request:
+        $ref: '#/definitions/guestorder.GuestOrderRequestResponse'
+      order_id:
+        type: string
+      service_session_id:
+        type: string
+    type: object
+  guestorder.GuestActiveSessionResponse:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      orders:
+        items:
+          $ref: '#/definitions/guestorder.GuestConfirmedOrderResponse'
+        type: array
+      service_number:
+        type: string
+    type: object
+  guestorder.GuestBillRequestResponse:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      state:
+        type: string
+    type: object
+  guestorder.GuestBillRequestStatus:
+    properties:
+      created_at:
+        type: string
+        x-nullable: true
+      open:
+        type: boolean
+    type: object
+  guestorder.GuestConfirmedOrderItemResponse:
+    properties:
+      id:
+        type: string
+      item_name:
+        type: string
+      modifiers:
+        items:
+          $ref: '#/definitions/guestorder.GuestModifierSnapshot'
+        type: array
+      preparation_note:
+        type: string
+      quantity:
+        type: integer
+      size_name:
+        type: string
+        x-nullable: true
+      total_vnd:
+        type: integer
+      unit_price_vnd:
+        type: integer
+      units:
+        items:
+          $ref: '#/definitions/guestorder.GuestPreparationUnitResponse'
+        type: array
+    type: object
+  guestorder.GuestConfirmedOrderResponse:
+    properties:
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/guestorder.GuestConfirmedOrderItemResponse'
+        type: array
+      submitted_at:
+        type: string
+    type: object
+  guestorder.GuestMenuCategoryResponse:
+    properties:
+      icon:
+        type: string
+        x-nullable: true
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/guestorder.GuestMenuItemResponse'
+        type: array
+      name:
+        type: string
+    type: object
+  guestorder.GuestMenuItemResponse:
+    properties:
+      available:
+        type: boolean
+      badge:
+        type: string
+        x-nullable: true
+      description:
+        type: string
+        x-nullable: true
+      direct_price_vnd:
+        type: integer
+        x-nullable: true
+      id:
+        type: string
+      image_url:
+        type: string
+        x-nullable: true
+      modifier_groups:
+        items:
+          $ref: '#/definitions/guestorder.GuestMenuModifierGroupResponse'
+        type: array
+      name:
+        type: string
+      sizes:
+        items:
+          $ref: '#/definitions/guestorder.GuestMenuSizeResponse'
+        type: array
+    type: object
+  guestorder.GuestMenuModifierGroupResponse:
+    properties:
+      default_option_ids:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      max_selections:
+        type: integer
+      min_selections:
+        type: integer
+      name:
+        type: string
+      options:
+        items:
+          $ref: '#/definitions/guestorder.GuestMenuModifierOptionResponse'
+        type: array
+    type: object
+  guestorder.GuestMenuModifierOptionResponse:
+    properties:
+      available:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      surcharge_vnd:
+        type: integer
+    type: object
+  guestorder.GuestMenuResponse:
+    properties:
+      accepting_orders:
+        type: boolean
+      categories:
+        items:
+          $ref: '#/definitions/guestorder.GuestMenuCategoryResponse'
+        type: array
+      feature_enabled:
+        type: boolean
+      store_name:
+        type: string
+      table_name:
+        type: string
+      unavailable_reason:
+        type: string
+        x-nullable: true
+    type: object
+  guestorder.GuestMenuSizeResponse:
+    properties:
+      available:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      price_vnd:
+        type: integer
+    type: object
+  guestorder.GuestModifierSnapshot:
+    properties:
+      name:
+        type: string
+      option_id:
+        type: string
+      surcharge_vnd:
+        type: integer
+    type: object
+  guestorder.GuestOrderRequestItemResponse:
+    properties:
+      id:
+        type: string
+      item_name:
+        type: string
+      line_total_vnd:
+        type: integer
+      menu_item_id:
+        type: string
+      modifier_option_ids:
+        items:
+          type: string
+        type: array
+      modifiers:
+        items:
+          $ref: '#/definitions/guestorder.GuestModifierSnapshot'
+        type: array
+      preparation_note:
+        type: string
+      quantity:
+        type: integer
+      size_id:
+        type: string
+        x-nullable: true
+      size_name:
+        type: string
+        x-nullable: true
+      unit_price_vnd:
+        type: integer
+    type: object
+  guestorder.GuestOrderRequestResponse:
+    properties:
+      client_request_id:
+        type: string
+      created_at:
+        type: string
+      estimated_total_vnd:
+        type: integer
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/guestorder.GuestOrderRequestItemResponse'
+        type: array
+      order_id:
+        type: string
+        x-nullable: true
+      rejection_note:
+        type: string
+        x-nullable: true
+      rejection_reason_code:
+        type: string
+        x-nullable: true
+      resolved_at:
+        type: string
+        x-nullable: true
+      service_session_id:
+        type: string
+        x-nullable: true
+      state:
+        type: string
+      table_id:
+        type: string
+    type: object
+  guestorder.GuestPreparationUnitResponse:
+    properties:
+      id:
+        type: string
+      status:
+        type: string
+      unit_number:
+        type: integer
+    type: object
+  guestorder.GuestTableStatusResponse:
+    properties:
+      active_sessions:
+        items:
+          $ref: '#/definitions/guestorder.GuestActiveSessionResponse'
+        type: array
+      bill_request:
+        $ref: '#/definitions/guestorder.GuestBillRequestStatus'
+      feature_enabled:
+        type: boolean
+      pending_requests:
+        items:
+          $ref: '#/definitions/guestorder.GuestOrderRequestResponse'
+        type: array
+      recent_rejected_requests:
+        items:
+          $ref: '#/definitions/guestorder.GuestOrderRequestResponse'
+        type: array
+      table_name:
+        type: string
+      totals:
+        $ref: '#/definitions/guestorder.GuestTableTotalsResponse'
+      vietqr:
+        allOf:
+        - $ref: '#/definitions/guestorder.GuestVietQRResponse'
+        x-nullable: true
+    type: object
+  guestorder.GuestTableTotalsResponse:
+    properties:
+      confirmed_total_vnd:
+        type: integer
+      paid_vnd:
+        type: integer
+      pending_total_vnd:
+        type: integer
+      unpaid_balance_vnd:
+        type: integer
+    type: object
+  guestorder.GuestVietQRResponse:
+    properties:
+      account_name:
+        type: string
+      account_number:
+        type: string
+      amount_vnd:
+        type: integer
+      bank_bin:
+        type: string
+      bank_short_name:
+        type: string
+      transfer_reference:
+        type: string
+    type: object
+  guestorder.RejectGuestOrderCommand:
+    properties:
+      note:
+        type: string
+      reason_code:
+        type: string
+      request_id:
+        type: string
+    type: object
+  guestorder.RotateTableQRCommand:
+    properties:
+      request_id:
+        type: string
+    type: object
+  guestorder.StaffInboxActiveSessionRef:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      service_number:
+        type: string
+    type: object
+  guestorder.StaffInboxBillRequestResponse:
+    properties:
+      active_session_id:
+        type: string
+        x-nullable: true
+      created_at:
+        type: string
+      id:
+        type: string
+      state:
+        type: string
+      table_id:
+        type: string
+      table_name:
+        type: string
+      unpaid_balance_vnd:
+        type: integer
+    type: object
+  guestorder.StaffInboxOrderResponse:
+    properties:
+      active_sessions:
+        items:
+          $ref: '#/definitions/guestorder.StaffInboxActiveSessionRef'
+        type: array
+      created_at:
+        type: string
+      estimated_total_vnd:
+        type: integer
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/guestorder.GuestOrderRequestItemResponse'
+        type: array
+      state:
+        type: string
+      table_id:
+        type: string
+      table_name:
+        type: string
+    type: object
+  guestorder.StaffInboxResponse:
+    properties:
+      bill_requests:
+        items:
+          $ref: '#/definitions/guestorder.StaffInboxBillRequestResponse'
+        type: array
+      pending_orders:
+        items:
+          $ref: '#/definitions/guestorder.StaffInboxOrderResponse'
+        type: array
+    type: object
+  guestorder.SubmitGuestOrderInput:
+    properties:
+      client_request_id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/guestorder.SubmitGuestOrderItemInput'
+        type: array
+    type: object
+  guestorder.SubmitGuestOrderItemInput:
+    properties:
+      menu_item_id:
+        type: string
+      modifier_option_ids:
+        items:
+          type: string
+        type: array
+      preparation_note:
+        type: string
+      quantity:
+        type: integer
+      size_id:
+        type: string
+    type: object
+  guestorder.TableQRResponse:
+    properties:
+      relative_path:
+        type: string
+      rotated_at:
+        type: string
+      table_id:
+        type: string
+      table_name:
+        type: string
+      token:
+        type: string
+    type: object
   inventory.AdjustmentResponse:
     properties:
       id:
@@ -6237,6 +6688,359 @@ paths:
       summary: Set a Store Feature
       tags:
       - features
+  /guest-orders/{id}/confirm:
+    post:
+      consumes:
+      - application/json
+      description: Confirms a pending guest order round into a dine-in Service Session,
+        Check, Order, and KDS Preparation Units
+      parameters:
+      - description: Guest Order Request ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Confirm options and optional item adjustments
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/guestorder.ConfirmGuestOrderCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.ConfirmGuestOrderResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Confirm guest order request
+      tags:
+      - guest-orders
+  /guest-orders/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      description: Marks a pending guest order request as REJECTED with a reason code
+        and optional note
+      parameters:
+      - description: Guest Order Request ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Rejection reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/guestorder.RejectGuestOrderCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.GuestOrderRequestResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Reject guest order request
+      tags:
+      - guest-orders
+  /guest-orders/bill-requests/{id}/acknowledge:
+    post:
+      consumes:
+      - application/json
+      description: Marks an open guest bill request as ACKNOWLEDGED
+      parameters:
+      - description: Guest Bill Request ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Acknowledge command
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/guestorder.AcknowledgeBillRequestCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.GuestBillRequestResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Acknowledge guest bill request
+      tags:
+      - guest-orders
+  /guest-orders/inbox:
+    get:
+      description: Lists all pending guest order requests (oldest first) and open
+        guest bill calls
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.StaffInboxResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Get staff guest-order inbox
+      tags:
+      - guest-orders
+  /guest/t/{token}/bill-request:
+    post:
+      description: Idempotently opens a guest bill call for the table
+      parameters:
+      - description: Table QR token
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.GuestBillRequestResponse'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      summary: Request bill at table
+      tags:
+      - guest
+  /guest/t/{token}/menu:
+    get:
+      description: Loads store name, table name, ordering availability, and live menu
+        for a table QR token
+      parameters:
+      - description: Table QR token
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.GuestMenuResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      summary: Get guest table menu
+      tags:
+      - guest
+  /guest/t/{token}/orders:
+    post:
+      consumes:
+      - application/json
+      description: Validates and submits a new pending guest ordering round idempotent
+        on (table_id, client_request_id)
+      parameters:
+      - description: Table QR token
+        in: path
+        name: token
+        required: true
+        type: string
+      - description: Guest order round
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/guestorder.SubmitGuestOrderInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.GuestOrderRequestResponse'
+              type: object
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.GuestOrderRequestResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      summary: Submit guest order round
+      tags:
+      - guest
+  /guest/t/{token}/status:
+    get:
+      description: Polls pending and recently rejected guest rounds, active confirmed
+        orders, preparation states, totals, bill call state, and optional VietQR
+      parameters:
+      - description: Table QR token
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.GuestTableStatusResponse'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      summary: Get guest table status
+      tags:
+      - guest
   /inventory/batch-options:
     get:
       description: Prepared Ingredients with a Batch Recipe. Carries no cost or amount.
@@ -10304,6 +11108,104 @@ paths:
       summary: Create a Table
       tags:
       - tables
+  /tables/{id}/qr:
+    get:
+      description: Returns the Table's stable QR token and relative guest path, provisioning
+        one if absent
+      parameters:
+      - description: Table ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.TableQRResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Get table QR code
+      tags:
+      - tables
+  /tables/{id}/qr/rotate:
+    post:
+      consumes:
+      - application/json
+      description: Replaces a Table's QR token atomically, immediately invalidating
+        the previous QR code
+      parameters:
+      - description: Table ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Rotate command
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/guestorder.RotateTableQRCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/guestorder.TableQRResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Rotate table QR code
+      tags:
+      - tables
   /tables/{table_id}/availability:
     patch:
       consumes:
@@ -10437,6 +11339,37 @@ paths:
       security:
       - BearerAuth: []
       summary: Table overview
+      tags:
+      - tables
+  /tables/qr-codes:
+    get:
+      description: Returns every Table's stable QR token and relative guest path for
+        batch printing
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/guestorder.TableQRResponse'
+                  type: array
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: List all table QR codes
       tags:
       - tables
 securityDefinitions:

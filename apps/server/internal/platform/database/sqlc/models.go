@@ -136,6 +136,46 @@ type CompletedSale struct {
 	CompletedAt                   time.Time `json:"completed_at"`
 }
 
+type GuestBillRequest struct {
+	ID                    uuid.UUID     `json:"id"`
+	TableID               uuid.UUID     `json:"table_id"`
+	State                 string        `json:"state"`
+	CreatedAt             time.Time     `json:"created_at"`
+	AcknowledgedAt        sql.NullTime  `json:"acknowledged_at"`
+	AcknowledgedByStaffID uuid.NullUUID `json:"acknowledged_by_staff_id"`
+}
+
+type GuestOrderRequest struct {
+	ID                  uuid.UUID      `json:"id"`
+	TableID             uuid.UUID      `json:"table_id"`
+	ClientRequestID     string         `json:"client_request_id"`
+	State               string         `json:"state"`
+	EstimatedTotalVnd   int64          `json:"estimated_total_vnd"`
+	CreatedAt           time.Time      `json:"created_at"`
+	ResolvedAt          sql.NullTime   `json:"resolved_at"`
+	ResolvedByStaffID   uuid.NullUUID  `json:"resolved_by_staff_id"`
+	RejectionReasonCode sql.NullString `json:"rejection_reason_code"`
+	RejectionNote       sql.NullString `json:"rejection_note"`
+	ServiceSessionID    uuid.NullUUID  `json:"service_session_id"`
+	OrderID             uuid.NullUUID  `json:"order_id"`
+}
+
+type GuestOrderRequestItem struct {
+	ID                      uuid.UUID       `json:"id"`
+	GuestOrderRequestID     uuid.UUID       `json:"guest_order_request_id"`
+	Position                int32           `json:"position"`
+	MenuItemID              uuid.UUID       `json:"menu_item_id"`
+	ItemNameSnapshot        string          `json:"item_name_snapshot"`
+	SizeID                  uuid.NullUUID   `json:"size_id"`
+	SizeNameSnapshot        sql.NullString  `json:"size_name_snapshot"`
+	ModifierOptionIds       []uuid.UUID     `json:"modifier_option_ids"`
+	ModifierSummarySnapshot json.RawMessage `json:"modifier_summary_snapshot"`
+	Quantity                int32           `json:"quantity"`
+	UnitPriceVnd            int64           `json:"unit_price_vnd"`
+	LineTotalVnd            int64           `json:"line_total_vnd"`
+	PreparationNote         string          `json:"preparation_note"`
+}
+
 type IdempotencyKey struct {
 	Key          uuid.UUID       `json:"key"`
 	ActorID      uuid.UUID       `json:"actor_id"`
@@ -801,4 +841,12 @@ type TableAssignment struct {
 	Sequence                  int32         `json:"sequence"`
 	ReleasedAt                sql.NullTime  `json:"released_at"`
 	ReleasedByStaffIdentityID uuid.NullUUID `json:"released_by_staff_identity_id"`
+}
+
+type TableQrToken struct {
+	TableID          uuid.UUID     `json:"table_id"`
+	Token            string        `json:"token"`
+	CreatedAt        time.Time     `json:"created_at"`
+	RotatedAt        time.Time     `json:"rotated_at"`
+	RotatedByStaffID uuid.NullUUID `json:"rotated_by_staff_id"`
 }

@@ -15,6 +15,8 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/audit"
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
+	"github.com/Mirai3103/open-pos/apps/server/internal/guestorder"
+	"github.com/Mirai3103/open-pos/apps/server/internal/guestui"
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/config"
@@ -211,7 +213,23 @@ func run(ctx context.Context) error {
 	inventorySlices.RegisterRoutes(v1, authSlices.Middleware)
 	inventory.Subscribe(bus)
 
-	// 6. Register Embedded Web SPA & Static Assets
+	// Guest QR Table Ordering Extension (ADR-074 / ADR-075; gated by guest_qr_order).
+	guestOrderSlices := guestorder.NewSlices(db, queries, salesRoundAdapter{s: salesSlices},
+		func(bin string) string {
+			if b, ok := storeSlices.Banks.Lookup(bin); ok {
+				return b.ShortName
+			}
+			return ""
+		},
+	)
+	guestOrderSlices.RegisterRoutes(v1, authSlices.Middleware)
+	guestorder.Subscribe(bus)
+
+	// 6. Register Embedded Guest & Web SPAs & Static Assets
+	// guestui must be registered before webui's catch-all /* fallback.
+	if err := guestui.RegisterHandlers(e); err != nil {
+		return fmt.Errorf("register guest static handlers: %w", err)
+	}
 	if err := webui.RegisterHandlers(e); err != nil {
 		return fmt.Errorf("register web static handlers: %w", err)
 	}
@@ -243,4 +261,54 @@ func run(ctx context.Context) error {
 
 	slog.Info("server exited cleanly")
 	return nil
+}
+
+// salesRoundAdapter bridges internal/guestorder's RoundAcceptor port to
+// internal/sales without creating a cross-slice package dependency (ADR-074).
+type salesRoundAdapter struct {
+	s *sales.Slices
+}
+
+func (a salesRoundAdapter) AcceptGuestOrderRound(
+	ctx context.Context,
+	q *sqlc.Queries,
+	actor guestorder.Actor,
+	in guestorder.AcceptRoundInput,
+) (guestorder.AcceptRoundResult, error) {
+	items := make([]sales.GuestRoundItemInput, len(in.Items))
+	for i, it := range in.Items {
+		items[i] = sales.GuestRoundItemInput{
+			MenuItemID:        it.MenuItemID,
+			SizeID:            it.SizeID,
+			ModifierOptionIDs: it.ModifierOptionIDs,
+			Quantity:          it.Quantity,
+			PreparationNote:   it.PreparationNote,
+		}
+	}
+	res, err := a.s.AcceptGuestOrderRound(ctx, q, actor, sales.AcceptGuestRoundInput{
+		TableID:                in.TableID,
+		TargetServiceSessionID: in.TargetServiceSessionID,
+		CreateNewSession:       in.CreateNewSession,
+		Items:                  items,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, sales.ErrAmbiguousTableSession):
+			return guestorder.AcceptRoundResult{}, guestorder.ErrAmbiguousTableSession
+		case errors.Is(err, sales.ErrOpenShiftRequired):
+			return guestorder.AcceptRoundResult{}, guestorder.ErrShiftClosed
+		case errors.Is(err, sales.ErrTableUnavailable):
+			return guestorder.AcceptRoundResult{}, guestorder.ErrTableUnavailable
+		case errors.Is(err, sales.ErrTableNotFound):
+			return guestorder.AcceptRoundResult{}, guestorder.ErrTableNotFound
+		default:
+			return guestorder.AcceptRoundResult{}, sales.MapHTTPError(err)
+		}
+	}
+	return guestorder.AcceptRoundResult{
+		ServiceSessionID: res.ServiceSessionID,
+		OrderID:          res.OrderID,
+		CheckID:          res.CheckID,
+		CreatedSession:   res.CreatedSession,
+	}, nil
 }

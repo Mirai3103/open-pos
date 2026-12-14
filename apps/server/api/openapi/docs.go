@@ -4410,6 +4410,579 @@ const docTemplate = `{
                 }
             }
         },
+        "/guest-orders/bill-requests/{id}/acknowledge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Marks an open guest bill request as ACKNOWLEDGED",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest-orders"
+                ],
+                "summary": "Acknowledge guest bill request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Guest Bill Request ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Acknowledge command",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/guestorder.AcknowledgeBillRequestCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.GuestBillRequestResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/guest-orders/inbox": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists all pending guest order requests (oldest first) and open guest bill calls",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest-orders"
+                ],
+                "summary": "Get staff guest-order inbox",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.StaffInboxResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/guest-orders/{id}/confirm": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Confirms a pending guest order round into a dine-in Service Session, Check, Order, and KDS Preparation Units",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest-orders"
+                ],
+                "summary": "Confirm guest order request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Guest Order Request ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Confirm options and optional item adjustments",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/guestorder.ConfirmGuestOrderCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.ConfirmGuestOrderResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/guest-orders/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Marks a pending guest order request as REJECTED with a reason code and optional note",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest-orders"
+                ],
+                "summary": "Reject guest order request",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Guest Order Request ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Rejection reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/guestorder.RejectGuestOrderCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.GuestOrderRequestResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/guest/t/{token}/bill-request": {
+            "post": {
+                "description": "Idempotently opens a guest bill call for the table",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest"
+                ],
+                "summary": "Request bill at table",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Table QR token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.GuestBillRequestResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/guest/t/{token}/menu": {
+            "get": {
+                "description": "Loads store name, table name, ordering availability, and live menu for a table QR token",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest"
+                ],
+                "summary": "Get guest table menu",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Table QR token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.GuestMenuResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/guest/t/{token}/orders": {
+            "post": {
+                "description": "Validates and submits a new pending guest ordering round idempotent on (table_id, client_request_id)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest"
+                ],
+                "summary": "Submit guest order round",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Table QR token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Guest order round",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/guestorder.SubmitGuestOrderInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.GuestOrderRequestResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.GuestOrderRequestResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/guest/t/{token}/status": {
+            "get": {
+                "description": "Polls pending and recently rejected guest rounds, active confirmed orders, preparation states, totals, bill call state, and optional VietQR",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guest"
+                ],
+                "summary": "Get guest table status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Table QR token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.GuestTableStatusResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/inventory/batch-options": {
             "get": {
                 "security": [
@@ -10820,6 +11393,216 @@ const docTemplate = `{
                 }
             }
         },
+        "/tables/qr-codes": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns every Table's stable QR token and relative guest path for batch printing",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tables"
+                ],
+                "summary": "List all table QR codes",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/guestorder.TableQRResponse"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tables/{id}/qr": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the Table's stable QR token and relative guest path, provisioning one if absent",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tables"
+                ],
+                "summary": "Get table QR code",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Table ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.TableQRResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tables/{id}/qr/rotate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Replaces a Table's QR token atomically, immediately invalidating the previous QR code",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tables"
+                ],
+                "summary": "Rotate table QR code",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Table ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Rotate command",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/guestorder.RotateTableQRCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/guestorder.TableQRResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/tables/{table_id}/availability": {
             "patch": {
                 "security": [
@@ -12447,6 +13230,692 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.AcknowledgeBillRequestCommand": {
+            "type": "object",
+            "properties": {
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.ConfirmGuestOrderCommand": {
+            "type": "object",
+            "properties": {
+                "create_new_session": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.ConfirmGuestOrderItemAdjustment"
+                    }
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "target_service_session_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.ConfirmGuestOrderItemAdjustment": {
+            "type": "object",
+            "properties": {
+                "item_id": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.ConfirmGuestOrderResponse": {
+            "type": "object",
+            "properties": {
+                "guest_order_request": {
+                    "$ref": "#/definitions/guestorder.GuestOrderRequestResponse"
+                },
+                "order_id": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.GuestActiveSessionResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "orders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestConfirmedOrderResponse"
+                    }
+                },
+                "service_number": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.GuestBillRequestResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.GuestBillRequestStatus": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "open": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "guestorder.GuestConfirmedOrderItemResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "item_name": {
+                    "type": "string"
+                },
+                "modifiers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestModifierSnapshot"
+                    }
+                },
+                "preparation_note": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "size_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "total_vnd": {
+                    "type": "integer"
+                },
+                "unit_price_vnd": {
+                    "type": "integer"
+                },
+                "units": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestPreparationUnitResponse"
+                    }
+                }
+            }
+        },
+        "guestorder.GuestConfirmedOrderResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestConfirmedOrderItemResponse"
+                    }
+                },
+                "submitted_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.GuestMenuCategoryResponse": {
+            "type": "object",
+            "properties": {
+                "icon": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestMenuItemResponse"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.GuestMenuItemResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "badge": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "description": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "direct_price_vnd": {
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "modifier_groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestMenuModifierGroupResponse"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sizes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestMenuSizeResponse"
+                    }
+                }
+            }
+        },
+        "guestorder.GuestMenuModifierGroupResponse": {
+            "type": "object",
+            "properties": {
+                "default_option_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "max_selections": {
+                    "type": "integer"
+                },
+                "min_selections": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestMenuModifierOptionResponse"
+                    }
+                }
+            }
+        },
+        "guestorder.GuestMenuModifierOptionResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "surcharge_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.GuestMenuResponse": {
+            "type": "object",
+            "properties": {
+                "accepting_orders": {
+                    "type": "boolean"
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestMenuCategoryResponse"
+                    }
+                },
+                "feature_enabled": {
+                    "type": "boolean"
+                },
+                "store_name": {
+                    "type": "string"
+                },
+                "table_name": {
+                    "type": "string"
+                },
+                "unavailable_reason": {
+                    "type": "string",
+                    "x-nullable": true
+                }
+            }
+        },
+        "guestorder.GuestMenuSizeResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "price_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.GuestModifierSnapshot": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "option_id": {
+                    "type": "string"
+                },
+                "surcharge_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.GuestOrderRequestItemResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "item_name": {
+                    "type": "string"
+                },
+                "line_total_vnd": {
+                    "type": "integer"
+                },
+                "menu_item_id": {
+                    "type": "string"
+                },
+                "modifier_option_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "modifiers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestModifierSnapshot"
+                    }
+                },
+                "preparation_note": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "size_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "size_name": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "unit_price_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.GuestOrderRequestResponse": {
+            "type": "object",
+            "properties": {
+                "client_request_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "estimated_total_vnd": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestOrderRequestItemResponse"
+                    }
+                },
+                "order_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "rejection_note": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "rejection_reason_code": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "resolved_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "service_session_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "state": {
+                    "type": "string"
+                },
+                "table_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.GuestPreparationUnitResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "unit_number": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.GuestTableStatusResponse": {
+            "type": "object",
+            "properties": {
+                "active_sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestActiveSessionResponse"
+                    }
+                },
+                "bill_request": {
+                    "$ref": "#/definitions/guestorder.GuestBillRequestStatus"
+                },
+                "feature_enabled": {
+                    "type": "boolean"
+                },
+                "pending_requests": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestOrderRequestResponse"
+                    }
+                },
+                "recent_rejected_requests": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestOrderRequestResponse"
+                    }
+                },
+                "table_name": {
+                    "type": "string"
+                },
+                "totals": {
+                    "$ref": "#/definitions/guestorder.GuestTableTotalsResponse"
+                },
+                "vietqr": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/guestorder.GuestVietQRResponse"
+                        }
+                    ],
+                    "x-nullable": true
+                }
+            }
+        },
+        "guestorder.GuestTableTotalsResponse": {
+            "type": "object",
+            "properties": {
+                "confirmed_total_vnd": {
+                    "type": "integer"
+                },
+                "paid_vnd": {
+                    "type": "integer"
+                },
+                "pending_total_vnd": {
+                    "type": "integer"
+                },
+                "unpaid_balance_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.GuestVietQRResponse": {
+            "type": "object",
+            "properties": {
+                "account_name": {
+                    "type": "string"
+                },
+                "account_number": {
+                    "type": "string"
+                },
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "bank_bin": {
+                    "type": "string"
+                },
+                "bank_short_name": {
+                    "type": "string"
+                },
+                "transfer_reference": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.RejectGuestOrderCommand": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "reason_code": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.RotateTableQRCommand": {
+            "type": "object",
+            "properties": {
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.StaffInboxActiveSessionRef": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "service_number": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.StaffInboxBillRequestResponse": {
+            "type": "object",
+            "properties": {
+                "active_session_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "table_id": {
+                    "type": "string"
+                },
+                "table_name": {
+                    "type": "string"
+                },
+                "unpaid_balance_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "guestorder.StaffInboxOrderResponse": {
+            "type": "object",
+            "properties": {
+                "active_sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.StaffInboxActiveSessionRef"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "estimated_total_vnd": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestOrderRequestItemResponse"
+                    }
+                },
+                "state": {
+                    "type": "string"
+                },
+                "table_id": {
+                    "type": "string"
+                },
+                "table_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.StaffInboxResponse": {
+            "type": "object",
+            "properties": {
+                "bill_requests": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.StaffInboxBillRequestResponse"
+                    }
+                },
+                "pending_orders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.StaffInboxOrderResponse"
+                    }
+                }
+            }
+        },
+        "guestorder.SubmitGuestOrderInput": {
+            "type": "object",
+            "properties": {
+                "client_request_id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.SubmitGuestOrderItemInput"
+                    }
+                }
+            }
+        },
+        "guestorder.SubmitGuestOrderItemInput": {
+            "type": "object",
+            "properties": {
+                "menu_item_id": {
+                    "type": "string"
+                },
+                "modifier_option_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "preparation_note": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "size_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.TableQRResponse": {
+            "type": "object",
+            "properties": {
+                "relative_path": {
+                    "type": "string"
+                },
+                "rotated_at": {
+                    "type": "string"
+                },
+                "table_id": {
+                    "type": "string"
+                },
+                "table_name": {
+                    "type": "string"
+                },
+                "token": {
                     "type": "string"
                 }
             }

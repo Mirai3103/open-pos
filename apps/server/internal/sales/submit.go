@@ -53,22 +53,66 @@ func (h *SubmitOrderHandler) Handle(ctx context.Context, actor Actor,
 		})
 }
 
+type submitOrderResult struct {
+	orderID              uuid.UUID
+	orderDraftID         uuid.UUID
+	checkIDs             []uuid.UUID
+	orderItemCount       int
+	preparationUnitCount int
+	occurredAt           time.Time
+}
+
+func (r submitOrderResult) auditDetails(sessionID uuid.UUID) map[string]any {
+	return map[string]any{
+		"service_session_id":     sessionID,
+		"order_draft_id":         r.orderDraftID,
+		"order_id":               r.orderID,
+		"check_ids":              r.checkIDs,
+		"order_item_count":       r.orderItemCount,
+		"preparation_unit_count": r.preparationUnitCount,
+	}
+}
+
 // applySubmitOrder is the Submit mutation body: it locks the source, appends
 // the Order, and fans each Committed Item out into its Preparation Units.
 func applySubmitOrder(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, actor Actor, cmd SubmitOrderCommand) (
 	ServiceSessionResponse, AuditRecord, error,
 ) {
-	source, draftID, checks, err := lockSubmissionSource(ctx, q, cmd.ServiceSessionID)
+	sub, err := submitOrderCore(ctx, q, bus, actor, cmd.ServiceSessionID)
 	if err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
+	out, err := LoadServiceSession(ctx, q, cmd.ServiceSessionID)
+	if err != nil {
+		return ServiceSessionResponse{}, AuditRecord{}, err
+	}
+
+	return out, AuditRecord{
+		EventType: EventOrderSubmitted,
+		Details:   sub.auditDetails(cmd.ServiceSessionID),
+	}, nil
+}
+
+// submitOrderCore locks the submission source, creates the Order, Order Items,
+// and Preparation Units, and publishes PreparationUnitsCreated on bus. Both
+// SubmitOrderHandler and AcceptGuestOrderRound use it so KDS queuing and
+// inventory consumption hooks fire identically.
+func submitOrderCore(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, actor Actor,
+	sessionID uuid.UUID,
+) (submitOrderResult, error) {
+	var zero submitOrderResult
+	source, draftID, checks, err := lockSubmissionSource(ctx, q, sessionID)
+	if err != nil {
+		return zero, err
+	}
+
 	occurredAt, err := q.GetSalesOccurredAt(ctx)
 	if err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("read submission occurrence time: %w", err)
+		return zero, fmt.Errorf("read submission occurrence time: %w", err)
 	}
 	orderID, err := q.InsertOrder(ctx, sqlc.InsertOrderParams{
-		ServiceSessionID:              cmd.ServiceSessionID,
+		ServiceSessionID:              sessionID,
 		OrderDraftID:                  draftID,
 		SubmittedByStaffIdentityID:    actor.StaffID,
 		SubmittedStaffAccessSessionID: actor.SessionID,
@@ -79,44 +123,34 @@ func applySubmitOrder(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, acto
 			// ON CONFLICT DO NOTHING returned no row: another transaction
 			// submitted this draft first. The row lock makes this
 			// unreachable; the branch is the backstop.
-			return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf(
-				"%w: %s", ErrNothingToSubmit, draftID)
+			return zero, fmt.Errorf("%w: %s", ErrNothingToSubmit, draftID)
 		}
-		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("insert order: %w", err)
+		return zero, fmt.Errorf("insert order: %w", err)
 	}
 
 	items, err := q.ListCommittedItemsForSubmission(ctx, draftID)
 	if err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("list committed items: %w", err)
+		return zero, fmt.Errorf("list committed items: %w", err)
 	}
 	created, err := insertOrderItems(ctx, q, orderID, source.ServiceNumber, items, occurredAt)
 	if err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, err
+		return zero, err
 	}
 	if err := bus.PublishCreatedUnits(ctx, q, hooks.OriginSubmit, created, occurredAt); err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, err
-	}
-	unitCount := len(created)
-
-	out, err := LoadServiceSession(ctx, q, cmd.ServiceSessionID)
-	if err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, err
+		return zero, err
 	}
 
 	checkIDs := make([]uuid.UUID, 0, len(checks))
 	for _, check := range checks {
 		checkIDs = append(checkIDs, check.ID)
 	}
-	return out, AuditRecord{
-		EventType: EventOrderSubmitted,
-		Details: map[string]any{
-			"service_session_id":     cmd.ServiceSessionID,
-			"order_draft_id":         draftID,
-			"order_id":               orderID,
-			"check_ids":              checkIDs,
-			"order_item_count":       len(items),
-			"preparation_unit_count": unitCount,
-		},
+	return submitOrderResult{
+		orderID:              orderID,
+		orderDraftID:         draftID,
+		checkIDs:             checkIDs,
+		orderItemCount:       len(items),
+		preparationUnitCount: len(created),
+		occurredAt:           occurredAt,
 	}, nil
 }
 

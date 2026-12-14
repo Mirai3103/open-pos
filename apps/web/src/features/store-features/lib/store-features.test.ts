@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "@/lib/unwrap";
 import {
+  GUEST_QR_ORDER_FEATURE,
   INVENTORY_FEATURE,
   STORE_FEATURES,
   canAdministerFeatures,
@@ -46,6 +47,19 @@ describe("store features", () => {
     expect(inventory?.label).toBe("Quản lý kho & giá vốn");
     expect(inventory?.hint).toBe(
       "Áp dụng cho toàn cửa hàng. Khi tắt: ngừng ghi tiêu hao, ẩn các màn hình kho; dữ liệu vẫn được giữ.",
+    );
+  });
+
+  it("describes the guest_qr_order switch with the spec copy", () => {
+    expect(GUEST_QR_ORDER_FEATURE).toBe("guest_qr_order");
+    const guestQr = STORE_FEATURES.find((f) => f.key === GUEST_QR_ORDER_FEATURE);
+    expect(guestQr).toBeDefined();
+    expect(guestQr?.label).toBe("Gọi món QR tại bàn");
+    expect(guestQr?.hint).toBe(
+      "Áp dụng cho toàn cửa hàng. Khi bật: khách quét QR tại bàn để gửi yêu cầu gọi món và gọi thanh toán; phục vụ xác nhận trên POS trước khi gửi pha chế.",
+    );
+    expect(guestQr?.offWarning).toBe(
+      "Khách quét QR tại bàn sẽ không gửi được yêu cầu mới. Các đơn đã xác nhận và phiên bàn đang mở vẫn hoạt động bình thường.",
     );
   });
 });

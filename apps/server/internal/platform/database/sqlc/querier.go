@@ -15,6 +15,8 @@ type Querier interface {
 	AbandonServiceSession(ctx context.Context, id uuid.UUID) error
 	// MERGED Checks keep their state; they already carry no charge.
 	AbandonSessionChecks(ctx context.Context, serviceSessionID uuid.UUID) ([]uuid.UUID, error)
+	AcknowledgeGuestBillRequest(ctx context.Context, arg AcknowledgeGuestBillRequestParams) (GuestBillRequest, error)
+	AcknowledgeOpenBillRequestsForTable(ctx context.Context, tableID uuid.UUID) error
 	// Fills the acknowledgment tuple together; the all-or-nothing check
 	// constraint rejects any partial write.
 	AcknowledgePreparationAlert(ctx context.Context, arg AcknowledgePreparationAlertParams) (AcknowledgePreparationAlertRow, error)
@@ -36,6 +38,7 @@ type Querier interface {
 	CountLiveChargeAdjustmentsForChecks(ctx context.Context, checkIds []uuid.UUID) (int64, error)
 	CountManagers(ctx context.Context) (int64, error)
 	CountPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UUID) (int64, error)
+	CountPendingGuestOrderRequestsForTable(ctx context.Context, tableID uuid.UUID) (int64, error)
 	// The Session Merge's open-Check-paid test. A voided Payment moved no money
 	// (its Check owes the full amount again), so it must not block a merge; only a
 	// standing Payment keeps a partly paid Check from silently growing. Kept apart
@@ -82,6 +85,7 @@ type Querier interface {
 	// items through the foreign key cascade; the ids come back for the audit event.
 	DeleteOrderDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]uuid.UUID, error)
 	DisableIdentity(ctx context.Context, arg DisableIdentityParams) error
+	EnsureTableQRToken(ctx context.Context, arg EnsureTableQRTokenParams) (EnsureTableQRTokenRow, error)
 	ExpireSession(ctx context.Context, arg ExpireSessionParams) error
 	// A draft that prevents a new one opening: EDITABLE, COMMITTED without a
 	// corresponding Order, or CANCELLED in a Session that has no Order.
@@ -153,6 +157,9 @@ type Querier interface {
 	// Charge Allocations' frozen unit prices.
 	// Phase 08 adds awaiting_submission_count: ACTIVE Sessions whose committed, orderless draft sits on a Check holding net money.
 	GetGlobalShiftClosureBlockers(ctx context.Context) (GetGlobalShiftClosureBlockersRow, error)
+	GetGuestBillRequestForUpdate(ctx context.Context, id uuid.UUID) (GuestBillRequest, error)
+	GetGuestOrderRequestByClientRequestID(ctx context.Context, arg GetGuestOrderRequestByClientRequestIDParams) (GuestOrderRequest, error)
+	GetGuestOrderRequestForUpdate(ctx context.Context, id uuid.UUID) (GuestOrderRequest, error)
 	// Includes released assignments, so a released sequence number is never
 	// reused and the audit trail stays unambiguous.
 	GetHighestAssignmentSequence(ctx context.Context, serviceSessionID uuid.UUID) (int32, error)
@@ -191,6 +198,7 @@ type Querier interface {
 	// a recount never advances this sequence, and a recheck never advances the
 	// Cash one.
 	GetNextShiftQRObservationSequence(ctx context.Context, reconciliationID uuid.UUID) (int32, error)
+	GetOpenGuestBillRequestForTable(ctx context.Context, tableID uuid.UUID) (GuestBillRequest, error)
 	// Single-table so the row lock is unambiguous; the opener is fetched separately
 	// with GetStaffSummary.
 	GetOpenSalesShiftForUpdate(ctx context.Context, id uuid.UUID) (GetOpenSalesShiftForUpdateRow, error)
@@ -268,7 +276,10 @@ type Querier interface {
 	GetStoreName(ctx context.Context) (string, error)
 	// Store Profile (BA-2). One row, id = 1, seeded by migration 000021.
 	GetStoreProfile(ctx context.Context) (StoreProfile, error)
+	GetTableByQRToken(ctx context.Context, token string) (GetTableByQRTokenRow, error)
 	GetTableForUpdate(ctx context.Context, id uuid.UUID) (Table, error)
+	GetTableQRToken(ctx context.Context, id uuid.UUID) (GetTableQRTokenRow, error)
+	HasOpenSalesShift(ctx context.Context) (bool, error)
 	InsertAbandonedCheckout(ctx context.Context, arg InsertAbandonedCheckoutParams) (uuid.UUID, error)
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error)
 	// Batches a per-entry audit-insert loop into one round trip for callers
@@ -300,7 +311,10 @@ type Querier interface {
 	InsertCompletedSale(ctx context.Context, arg InsertCompletedSaleParams) (uuid.UUID, error)
 	InsertDraftItem(ctx context.Context, arg InsertDraftItemParams) (InsertDraftItemRow, error)
 	InsertDraftItemModifierOption(ctx context.Context, arg InsertDraftItemModifierOptionParams) error
+	InsertGuestOrderRequest(ctx context.Context, arg InsertGuestOrderRequestParams) (GuestOrderRequest, error)
+	InsertGuestOrderRequestItem(ctx context.Context, arg InsertGuestOrderRequestItemParams) (GuestOrderRequestItem, error)
 	InsertIdempotencyKey(ctx context.Context, arg InsertIdempotencyKeyParams) error
+	InsertOpenGuestBillRequest(ctx context.Context, arg InsertOpenGuestBillRequestParams) (GuestBillRequest, error)
 	InsertOrder(ctx context.Context, arg InsertOrderParams) (uuid.UUID, error)
 	InsertOrderDraft(ctx context.Context, serviceSessionID uuid.UUID) (InsertOrderDraftRow, error)
 	InsertOrderDraftForSession(ctx context.Context, arg InsertOrderDraftForSessionParams) (InsertOrderDraftForSessionRow, error)
@@ -501,8 +515,11 @@ type Querier interface {
 	ListAllModifierGroupsPaginated(ctx context.Context, arg ListAllModifierGroupsPaginatedParams) ([]ModifierGroup, error)
 	ListAllModifierOptions(ctx context.Context) ([]ModifierOption, error)
 	ListAllModifierOptionsPaginated(ctx context.Context, arg ListAllModifierOptionsPaginatedParams) ([]ModifierOption, error)
+	ListAllOpenGuestBillRequests(ctx context.Context) ([]ListAllOpenGuestBillRequestsRow, error)
+	ListAllPendingGuestOrderRequests(ctx context.Context) ([]ListAllPendingGuestOrderRequestsRow, error)
 	ListAllStaff(ctx context.Context) ([]ListAllStaffRow, error)
 	ListAllStaffRoles(ctx context.Context) ([]StaffOperationalRole, error)
+	ListAllTableQRTokens(ctx context.Context) ([]ListAllTableQRTokensRow, error)
 	// One Check's allocations restricted to a set of Committed Items, with the
 	// frozen unit price the moved amount is computed from.
 	//
@@ -642,6 +659,12 @@ type Querier interface {
 	// single-item query is left alone: the draft path does not need min/max and
 	// should not pay for them. See ADR-012.
 	ListEffectiveModifierGroupsForCommit(ctx context.Context, menuItemIds []uuid.UUID) ([]ListEffectiveModifierGroupsForCommitRow, error)
+	ListGuestModifierOptionsByIDs(ctx context.Context, optionIds []uuid.UUID) ([]ListGuestModifierOptionsByIDsRow, error)
+	ListGuestOrderRequestItems(ctx context.Context, guestOrderRequestID uuid.UUID) ([]GuestOrderRequestItem, error)
+	ListGuestOrderRequestItemsByRequestIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GuestOrderRequestItem, error)
+	ListGuestSessionChecksSummary(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionChecksSummaryRow, error)
+	ListGuestSessionOrderItems(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionOrderItemsRow, error)
+	ListGuestSessionPreparationUnits(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionPreparationUnitsRow, error)
 	ListHeldTableAssignments(ctx context.Context, serviceSessionID uuid.UUID) ([]ListHeldTableAssignmentsRow, error)
 	// -- Replace-set Assignments (BA-1, ADR-059) --
 	ListItemDirectGroupIDs(ctx context.Context, menuItemID uuid.UUID) ([]uuid.UUID, error)
@@ -665,6 +688,7 @@ type Querier interface {
 	ListModifierGroups(ctx context.Context) ([]ModifierGroup, error)
 	ListModifierOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ModifierOption, error)
 	ListModifierOptionsForValidation(ctx context.Context, optionIds []uuid.UUID) ([]ListModifierOptionsForValidationRow, error)
+	ListOpenServiceSessionIDsForTable(ctx context.Context, tableID uuid.UUID) ([]ListOpenServiceSessionIDsForTableRow, error)
 	ListOrderItems(ctx context.Context, orderIds []uuid.UUID) ([]OrderItem, error)
 	// Every Refund allocation against the given Payments, with the owning Refund's
 	// scope and completion evidence, so the Check projection can derive each
@@ -673,6 +697,7 @@ type Querier interface {
 	// snapshot rule (a post-sale allocation belongs to history, not the live
 	// capacity) through refund_completed_sale_id.
 	ListPaymentRefundAllocations(ctx context.Context, paymentIds []uuid.UUID) ([]ListPaymentRefundAllocationsRow, error)
+	ListPendingGuestOrderRequestsForTable(ctx context.Context, tableID uuid.UUID) ([]GuestOrderRequest, error)
 	// The catalog identities each Order Item was sold as, one row per selected
 	// Modifier Option (one row with a NULL option when none), for Core hook
 	// payloads. committed_items deliberately has no size_id; the source draft
@@ -688,6 +713,7 @@ type Querier interface {
 	// UNION ALL, newest first, capped at 50. entry_kind discriminates the two
 	// row shapes; the nullable columns carry what each shape needs.
 	ListRecentPreparationCorrections(ctx context.Context) ([]ListRecentPreparationCorrectionsRow, error)
+	ListRecentRejectedGuestOrderRequestsForTable(ctx context.Context, arg ListRecentRejectedGuestOrderRequestsForTableParams) ([]GuestOrderRequest, error)
 	// One Refund's Charge Adjustment allocations, ordered by Adjustment id.
 	ListRefundAdjustmentAllocations(ctx context.Context, refundID uuid.UUID) ([]ListRefundAdjustmentAllocationsRow, error)
 	// Every Charge Adjustment allocation for the given Refunds, for a Check's
@@ -954,6 +980,8 @@ type Querier interface {
 	// The absorbed Check keeps no charge and points at the survivor, which is
 	// what the MERGED branch of check_settlement_evidence_valid requires.
 	MarkCheckMerged(ctx context.Context, arg MarkCheckMergedParams) error
+	MarkGuestOrderRequestConfirmed(ctx context.Context, arg MarkGuestOrderRequestConfirmedParams) (GuestOrderRequest, error)
+	MarkGuestOrderRequestRejected(ctx context.Context, arg MarkGuestOrderRequestRejectedParams) (GuestOrderRequest, error)
 	MarkOrderDraftCancelled(ctx context.Context, id uuid.UUID) error
 	MarkOrderDraftCommitted(ctx context.Context, id uuid.UUID) error
 	MarkServiceSessionMerged(ctx context.Context, arg MarkServiceSessionMergedParams) error
@@ -1088,6 +1116,7 @@ type Querier interface {
 	UpdateStaffPin(ctx context.Context, arg UpdateStaffPinParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) (UpdateStaffProfileRow, error)
 	UpdateStoreProfile(ctx context.Context, arg UpdateStoreProfileParams) (StoreProfile, error)
+	UpsertTableQRToken(ctx context.Context, arg UpsertTableQRTokenParams) (TableQrToken, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -3,6 +3,9 @@ export { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/lib/featur
 /** The Store Feature key INV-1 owns (internal/inventory FeatureKey). */
 export const INVENTORY_FEATURE = "inventory";
 
+/** The Store Feature key for guest QR table ordering (internal/guestorder FeatureKey). */
+export const GUEST_QR_ORDER_FEATURE = "guest_qr_order";
+
 /** Required by PUT /features/:key (spec §6.1). Manager only. */
 export const FEATURES_ADMIN_CAPABILITY = "features.administer";
 
@@ -46,5 +49,12 @@ export const STORE_FEATURES: readonly StoreFeatureDef[] = [
     hint: "Áp dụng cho toàn cửa hàng. Khi tắt: ngừng ghi tiêu hao, ẩn các màn hình kho; dữ liệu vẫn được giữ.",
     offWarning:
       "Món bán ra trong lúc tắt sẽ không có giá vốn, kể cả khi bật lại sau đó. Nguyên liệu, công thức và số liệu cũ vẫn được giữ.",
+  },
+  {
+    key: GUEST_QR_ORDER_FEATURE,
+    label: "Gọi món QR tại bàn",
+    hint: "Áp dụng cho toàn cửa hàng. Khi bật: khách quét QR tại bàn để gửi yêu cầu gọi món và gọi thanh toán; phục vụ xác nhận trên POS trước khi gửi pha chế.",
+    offWarning:
+      "Khách quét QR tại bàn sẽ không gửi được yêu cầu mới. Các đơn đã xác nhận và phiên bàn đang mở vẫn hoạt động bình thường.",
   },
 ];

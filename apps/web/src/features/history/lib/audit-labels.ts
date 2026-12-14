@@ -39,6 +39,10 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   TABLE_ASSIGNMENT_CREATED: "Gán bàn",
   TABLE_ASSIGNMENT_RELEASED: "Trả bàn",
   "sales.authorization_denied": "Bị từ chối quyền",
+  "guest_order.confirmed": "Xác nhận gọi món QR từ bàn",
+  "guest_order.rejected": "Từ chối gọi món QR từ bàn",
+  "guest_bill.acknowledged": "Tiếp nhận yêu cầu thanh toán từ bàn",
+  "guest_order.authorization_denied": "Bị từ chối quyền",
 
   CASH_MOVEMENT_RECORDED: "Ghi nhận thu/chi tiền mặt",
   SALES_SHIFT_OPENED: "Mở ca bán hàng",

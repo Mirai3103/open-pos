@@ -63,4 +63,51 @@ describe("TableCard", () => {
     expect(render(base, true)).toContain("Tạm ngưng");
     expect(render({ ...base, available: false, state: "UNAVAILABLE" }, true)).toContain("Mở lại");
   });
+
+  it("renders compact guest inbox alert chips when pending orders or bill calls exist", () => {
+    const htmlWithAlerts = renderToString(
+      <TableCard
+        table={base}
+        canAdminister={false}
+        onOpen={noop}
+        onRename={noop}
+        onToggleAvailability={noop}
+        guestInboxBadge={{ pendingOrders: 2, billCallOpen: true }}
+        onOpenGuestInbox={noop}
+      />,
+    );
+    expect(htmlWithAlerts).toContain("2 chờ duyệt");
+    expect(htmlWithAlerts).toContain("Gọi thanh toán");
+
+    const htmlEmpty = renderToString(
+      <TableCard
+        table={base}
+        canAdminister={false}
+        onOpen={noop}
+        onRename={noop}
+        onToggleAvailability={noop}
+        guestInboxBadge={{ pendingOrders: 0, billCallOpen: false }}
+        onOpenGuestInbox={noop}
+      />,
+    );
+    expect(htmlEmpty).not.toContain("chờ duyệt");
+    expect(htmlEmpty).not.toContain("Gọi thanh toán");
+  });
+
+  it("exposes the QR menu trigger for sales operators without leaking admin actions", () => {
+    const htmlWithQr = renderToString(
+      <TableCard
+        table={base}
+        canAdminister={false}
+        onOpen={noop}
+        onRename={noop}
+        onToggleAvailability={noop}
+        onShowQr={noop}
+      />,
+    );
+    expect(htmlWithQr).toContain("Mã QR gọi món");
+    expect(htmlWithQr).not.toContain("Đổi tên");
+
+    expect(render(base)).not.toContain("Mã QR gọi món");
+  });
 });

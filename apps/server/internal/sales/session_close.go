@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
 	"github.com/google/uuid"
 )
 
@@ -45,7 +46,7 @@ func (h *CloseServiceSessionHandler) Handle(ctx context.Context, actor Actor,
 
 	return ExecuteMutation(ctx, h.runner, actor, spec,
 		func(mc MutationContext) (int, CompletedSaleResponse, AuditRecord, error) {
-			out, audit, err := applyCloseServiceSession(ctx, mc.Queries, actor, cmd.ServiceSessionID)
+			out, audit, err := applyCloseServiceSession(ctx, mc.Queries, mc.Hooks, actor, cmd.ServiceSessionID)
 			if err != nil {
 				return 0, CompletedSaleResponse{}, AuditRecord{}, err
 			}
@@ -57,7 +58,7 @@ func (h *CloseServiceSessionHandler) Handle(ctx context.Context, actor Actor,
 // answers an already-closed Session with its existing sale, checks closure
 // readiness, then appends the Completed Sale, releases every held Table, and
 // closes the Session.
-func applyCloseServiceSession(ctx context.Context, q *sqlc.Queries, actor Actor, sessionID uuid.UUID) (
+func applyCloseServiceSession(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, actor Actor, sessionID uuid.UUID) (
 	CompletedSaleResponse, AuditRecord, error,
 ) {
 	var zero CompletedSaleResponse
@@ -112,6 +113,13 @@ func applyCloseServiceSession(ctx context.Context, q *sqlc.Queries, actor Actor,
 
 	if err := q.CloseServiceSession(ctx, sessionID); err != nil {
 		return zero, AuditRecord{}, fmt.Errorf("close service session: %w", err)
+	}
+
+	if err := bus.PublishServiceSessionClosed(ctx, q, hooks.ServiceSessionClosed{
+		ServiceSessionID: sessionID,
+		TableIDs:         releasedTableIDs,
+	}); err != nil {
+		return zero, AuditRecord{}, err
 	}
 
 	out, err := LoadCompletedSale(ctx, q, saleID)
