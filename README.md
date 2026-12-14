@@ -1,7 +1,7 @@
 # Open POS
 
 [![Go Version](https://img.shields.io/badge/Go-1.27+-00ADD8?style=flat&logo=go)](https://golang.org)
-[![Database](https://img.shields.io/badge/Database-PostgreSQL%2017-blue?style=flat&logo=postgresql)](https://www.postgresql.org)
+[![Database](https://img.shields.io/badge/Database-PostgreSQL%2018-blue?style=flat&logo=postgresql)](https://www.postgresql.org)
 [![Swagger](https://img.shields.io/badge/Swagger-OpenAPI%202.0-green?style=flat&logo=swagger)](https://swagger.io)
 
 **Open POS** is an open-source, self-hosted point-of-sale for cafés and small
@@ -57,7 +57,7 @@ status and remaining work in [`ROADMAP.md`](ROADMAP.md).
 | :--- | :--- |
 | **Language** | Go 1.27+ |
 | **HTTP** | [Echo v4](https://echo.labstack.com/) |
-| **Database** | PostgreSQL 17 via [jackc/pgx/v5](https://github.com/jackc/pgx) (`database/sql` compatibility) |
+| **Database** | PostgreSQL 18 via [jackc/pgx/v5](https://github.com/jackc/pgx) (`database/sql` compatibility) |
 | **Data access** | [sqlc](https://sqlc.dev/) |
 | **Validation** | [go-playground/validator v10](https://github.com/go-playground/validator) behind `e.Validator` (used by the auth handlers) |
 | **Logging** | `log/slog` (JSON) |

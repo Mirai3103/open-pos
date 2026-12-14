@@ -4,15 +4,39 @@ import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "./feature-di
 import { playErrorBuzz, playSuccessChirp } from "./sound";
 import { ApiError } from "./unwrap";
 
-export function newRequestId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
+function formatUuidV7Bytes(bytes: Uint8Array, nowMs: number): string {
+  const timestamp = Math.max(0, Math.floor(nowMs));
+  const high = Math.floor(timestamp / 0x100000000);
+  const low = timestamp >>> 0;
+
+  bytes[0] = (high >>> 8) & 0xff;
+  bytes[1] = high & 0xff;
+  bytes[2] = (low >>> 24) & 0xff;
+  bytes[3] = (low >>> 16) & 0xff;
+  bytes[4] = (low >>> 8) & 0xff;
+  bytes[5] = low & 0xff;
+
+  // RFC 9562 version 7 & variant 10xx
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+  const hex: string[] = [];
+  for (let i = 0; i < bytes.length; i += 1) {
+    hex.push(bytes[i].toString(16).padStart(2, "0"));
   }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === "x" ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+  return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10, 16).join("")}`;
+}
+
+export function newRequestId(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 6; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return formatUuidV7Bytes(bytes, Date.now());
 }
 
 export function withRequestId<T extends Record<string, unknown>>(

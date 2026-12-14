@@ -136,3 +136,10 @@ func TestTableAdvisoryLockKeyDeterministic(t *testing.T) {
 	require.Equal(t, TableAdvisoryLockKey(id1), TableAdvisoryLockKey(id1))
 	require.NotEqual(t, TableAdvisoryLockKey(id1), TableAdvisoryLockKey(id2))
 }
+
+func TestNewUUIDv7(t *testing.T) {
+	id, err := newUUIDv7()
+	require.NoError(t, err)
+	require.Equal(t, uuid.Version(7), id.Version())
+	require.Equal(t, uuid.RFC4122, id.Variant())
+}

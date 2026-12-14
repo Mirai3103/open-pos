@@ -11,8 +11,8 @@ import {
   summarizePreparationUnits,
 } from "./guest-helpers";
 
-const UUID_V4_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const UUID_V7_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe("parseGuestTokenFromPath", () => {
   it("parses valid /guest/t/:token paths with or without trailing slash", () => {
@@ -33,29 +33,26 @@ describe("parseGuestTokenFromPath", () => {
 });
 
 describe("generateClientRequestId", () => {
-  it("uses crypto.randomUUID when available", () => {
-    const id = generateClientRequestId({
-      randomUUID: () => "11111111-2222-4333-8444-555555555555",
-    });
-    expect(id).toBe("11111111-2222-4333-8444-555555555555");
-  });
-
-  it("falls back to crypto.getRandomValues UUIDv4 on non-HTTPS LAN browsers", () => {
-    const id = generateClientRequestId({
-      getRandomValues<T extends ArrayBufferView>(arr: T): T {
-        const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
-        for (let i = 0; i < bytes.length; i += 1) {
-          bytes[i] = (i * 17 + 3) & 0xff;
-        }
-        return arr;
+  it("generates an RFC 9562 UUIDv7 with the 48-bit timestamp prefix", () => {
+    const id = generateClientRequestId(
+      {
+        getRandomValues<T extends ArrayBufferView>(arr: T): T {
+          const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+          for (let i = 0; i < bytes.length; i += 1) {
+            bytes[i] = (i * 17 + 3) & 0xff;
+          }
+          return arr;
+        },
       },
-    });
-    expect(id).toMatch(UUID_V4_REGEX);
+      0x019b12345678
+    );
+    expect(id).toMatch(UUID_V7_REGEX);
+    expect(id.slice(0, 13)).toBe("019b1234-5678");
   });
 
   it("falls back safely when crypto is completely unavailable", () => {
     const id = generateClientRequestId(null);
-    expect(id).toMatch(UUID_V4_REGEX);
+    expect(id).toMatch(UUID_V7_REGEX);
   });
 });
 

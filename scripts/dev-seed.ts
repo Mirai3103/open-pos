@@ -71,7 +71,7 @@ async function apiRequest<T>(
 
 /** Auto-injects a request_id so every mutation body satisfies the command pipeline. */
 function mutationBody(body: Record<string, unknown>): Record<string, unknown> {
-  return { request_id: crypto.randomUUID(), ...body };
+  return { request_id: Bun.randomUUIDv7(), ...body };
 }
 
 interface IdResponse {
@@ -205,7 +205,7 @@ async function uploadImage(token: string, itemId: string, slug: string): Promise
     throw new Error(`image not found: ${imagePath}`);
   }
   const form = new FormData();
-  form.set("request_id", crypto.randomUUID());
+  form.set("request_id", Bun.randomUUIDv7());
   form.set("file", new File([readFileSync(imagePath)], `${slug}.jpg`, { type: "image/jpeg" }));
   await apiRequest(`/catalog/items/${itemId}/image`, { token, method: "PUT", form });
 }

@@ -2,7 +2,7 @@ name: cafe-pos
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     container_name: pos-cafe-db
     restart: unless-stopped
     environment:
@@ -12,7 +12,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       # Runs only on first boot of an empty volume. Creates cafe_pos_test so the
       # integration suite works without a manual setup step.
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
