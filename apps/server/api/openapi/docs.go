@@ -11266,6 +11266,37 @@ const docTemplate = `{
                 }
             }
         },
+        "/system/local-access": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the configured stable staff-LAN URL for the Local Access QR without any credential or token.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "Get configured Local Access QR URL",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/system.LocalAccessResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/tables": {
             "post": {
                 "security": [
@@ -17651,6 +17682,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "bank_bin": {
+                    "type": "string"
+                }
+            }
+        },
+        "system.LocalAccessResponse": {
+            "type": "object",
+            "properties": {
+                "configured": {
+                    "type": "boolean"
+                },
+                "url": {
                     "type": "string"
                 }
             }

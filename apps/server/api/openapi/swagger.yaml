@@ -3885,6 +3885,13 @@ definitions:
       bank_bin:
         type: string
     type: object
+  system.LocalAccessResponse:
+    properties:
+      configured:
+        type: boolean
+      url:
+        type: string
+    type: object
   tables.CreateTableCommand:
     properties:
       name:
@@ -11063,6 +11070,26 @@ paths:
       summary: Read the public Store Profile
       tags:
       - store
+  /system/local-access:
+    get:
+      description: Returns the configured stable staff-LAN URL for the Local Access
+        QR without any credential or token.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/system.LocalAccessResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Get configured Local Access QR URL
+      tags:
+      - system
   /tables:
     post:
       consumes:

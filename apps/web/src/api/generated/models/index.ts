@@ -444,6 +444,7 @@ export * from './storePublicProfileResponse';
 export * from './storeUpdateProfileCommand';
 export * from './storeVietQRBeneficiary';
 export * from './storeVietQRInput';
+export * from './systemLocalAccessResponse';
 export * from './tablesCreateTableCommand';
 export * from './tablesRenameTableCommand';
 export * from './tablesSetTableAvailabilityCommand';

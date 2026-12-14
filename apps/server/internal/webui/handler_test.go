@@ -171,6 +171,17 @@ func TestSPAHandlerLeavesGuestAlone(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "pos-spa")
 }
 
+func TestSPAHandlerLeavesDesktopAlone(t *testing.T) {
+	e := setupTestEcho(t, fstest.MapFS{"index.html": {Data: []byte("<html>pos-spa</html>")}})
+
+	for _, p := range []string{"/_desktop", "/_desktop/", "/_desktop/config", "/_desktop/test"} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		assert.Equal(t, http.StatusNotFound, rec.Code, "path: %s", p)
+		assert.NotContains(t, rec.Body.String(), "pos-spa", "path: %s", p)
+	}
+}
+
 func TestRegisterFS_MissingIndexHTML(t *testing.T) {
 	emptyFS := fstest.MapFS{}
 	e := echo.New()

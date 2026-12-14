@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,11 +21,13 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/guestui"
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/config"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/system"
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/shift"
@@ -46,6 +50,13 @@ import (
 // @name Authorization
 // @description Type "Bearer " followed by token
 func main() {
+	showVersion := flag.Bool("version", false, "print build version and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println(buildinfo.Summary())
+		return
+	}
+
 	// 1. Structured Logging Setup (Idiomatic slog)
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
@@ -69,7 +80,14 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
-	slog.Info("starting pos-cafe backend", "env", cfg.Environment, "port", cfg.Port)
+	bindAddr := net.JoinHostPort(cfg.BindHost, cfg.Port)
+	slog.Info("starting pos-cafe backend",
+		"version", buildinfo.Version,
+		"commit", buildinfo.Commit,
+		"env", cfg.Environment,
+		"bind_addr", bindAddr,
+		"staff_lan_configured", cfg.StaffLANURL != "",
+	)
 
 	// 2. Database Initialization (PostgreSQL + Embedded Auto-Migrations)
 	dbCtx, dbCancel := context.WithTimeout(ctx, 15*time.Second)
@@ -102,11 +120,7 @@ func run(ctx context.Context) error {
 	// Essential Middlewares
 	e.Use(middleware.Recover())
 	e.Use(middleware.RequestID())
-	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins: cfg.CORSAllowedOrigins,
-		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
-		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
-	}))
+	configureCORS(e, cfg.CORSAllowedOrigins)
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
 		LogStatus:   true,
 		LogURI:      true,
@@ -136,33 +150,10 @@ func run(ctx context.Context) error {
 	}))
 
 	// Health Check / Readiness Probe
-	e.GET("/health", func(c echo.Context) error {
-		pingCtx, pingCancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
-		defer pingCancel()
+	e.GET("/health", healthHandler(db.PingContext))
 
-		dbStatus := "up"
-		if pingErr := db.PingContext(pingCtx); pingErr != nil {
-			// The ping error can name the database host, user, and driver
-			// internals, so it is logged rather than returned on this
-			// unauthenticated endpoint.
-			slog.Error("health check database ping failed", "error", pingErr)
-			dbStatus = "down"
-			return c.JSON(http.StatusServiceUnavailable, map[string]any{
-				"status":   "unhealthy",
-				"database": dbStatus,
-				"time":     time.Now().UTC().Format(time.RFC3339),
-			})
-		}
-
-		return c.JSON(http.StatusOK, map[string]any{
-			"status":   "healthy",
-			"database": dbStatus,
-			"time":     time.Now().UTC().Format(time.RFC3339),
-		})
-	})
-
-	// Swagger UI Documentation
-	e.GET("/swagger/*", echoSwagger.WrapHandler)
+	// Swagger UI Documentation (disabled in production)
+	registerSwagger(e, cfg.Environment)
 
 	// Catalog images (ADR-057): content-addressed files served without auth.
 	mediaStore, err := catalog.NewMediaStore(cfg.MediaDir)
@@ -207,6 +198,7 @@ func run(ctx context.Context) error {
 	featuresSlices.RegisterRoutes(v1, authSlices.Middleware)
 	storeSlices := store.NewSlices(db, queries)
 	storeSlices.RegisterRoutes(v1, authSlices.Middleware)
+	system.RegisterRoutes(v1, authSlices.Middleware, cfg.StaffLANURL)
 
 	// Inventory Extension (outside the Core POS; gated by its Store Feature).
 	inventorySlices := inventory.NewSlices(db, queries)
@@ -237,7 +229,7 @@ func run(ctx context.Context) error {
 	// 7. Start Server with Graceful Shutdown error propagation
 	serverErrChan := make(chan error, 1)
 	go func() {
-		addr := fmt.Sprintf(":%s", cfg.Port)
+		addr := net.JoinHostPort(cfg.BindHost, cfg.Port)
 		slog.Info("server listening", "address", addr)
 		if err := e.Start(addr); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErrChan <- err
@@ -261,6 +253,51 @@ func run(ctx context.Context) error {
 
 	slog.Info("server exited cleanly")
 	return nil
+}
+
+func configureCORS(e *echo.Echo, allowedOrigins []string) {
+	if len(allowedOrigins) == 0 {
+		return
+	}
+	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+		AllowOrigins: allowedOrigins,
+		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
+	}))
+}
+
+func registerSwagger(e *echo.Echo, env string) {
+	if env == "production" {
+		return
+	}
+	e.GET("/swagger/*", echoSwagger.WrapHandler)
+}
+
+func healthHandler(ping func(context.Context) error) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		pingCtx, pingCancel := context.WithTimeout(c.Request().Context(), 2*time.Second)
+		defer pingCancel()
+
+		if pingErr := ping(pingCtx); pingErr != nil {
+			// The ping error can name the database host, user, and driver
+			// internals, so it is logged rather than returned on this
+			// unauthenticated endpoint.
+			slog.Error("health check database ping failed", "error", pingErr)
+			return c.JSON(http.StatusServiceUnavailable, map[string]any{
+				"status":   "unhealthy",
+				"database": "down",
+				"version":  buildinfo.Version,
+				"time":     time.Now().UTC().Format(time.RFC3339),
+			})
+		}
+
+		return c.JSON(http.StatusOK, map[string]any{
+			"status":   "healthy",
+			"database": "up",
+			"version":  buildinfo.Version,
+			"time":     time.Now().UTC().Format(time.RFC3339),
+		})
+	}
 }
 
 // salesRoundAdapter bridges internal/guestorder's RoundAcceptor port to
