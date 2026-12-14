@@ -4,8 +4,10 @@ Phases 0 through 6C are complete. The TypeScript-to-Go migration is **closed**
 (ADR-047): this repository has passed its source, and every phase from 07 onward is
 designed from [`CONTEXT.md`](CONTEXT.md) rather than ported from TypeScript code.
 
-Phase **09b** is unblocked and is the next backend work to pick up. Phase **11**'s UI
-half is now in design and is being delivered as nine reviewable slices; see
+Phase **09b** is unblocked and is the next backend work to pick up. Phase **11**'s
+LAN serving, single-binary packaging, Windows desktop setup, and CI/CD release half
+is delivered (see [the Phase 11 packaging spec](docs/superpowers/specs/2026-12-14-phase-11-lan-packaging-and-cicd-design.md)),
+and its UI half is in design/delivery as nine reviewable slices; see
 [the slice sequence](docs/superpowers/specs/2026-09-21-web-frontend-slice-sequence-design.md).
 
 ---
@@ -92,7 +94,7 @@ the receipt boundary is decided.
 
 Nine vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
 `preparation`, `staff`, `store` and `audit`, plus the `inventory` extension.
-Seventy-three architecture decisions are recorded.
+Seventy-seven architecture decisions are recorded.
 
 ---
 
@@ -107,7 +109,7 @@ ticket, not here.
 | :--- | :--- | :--- | :--- |
 | **09** | Post-Shift corrections and Audit history — 09a done, 09b ready-for-design | none | [ticket](docs/backlog/phase-09-post-shift-corrections-and-audit.md) |
 | **10** | Recover numbered-paper outage Sales | 09b | [ticket](docs/backlog/phase-10-recover-numbered-paper-outage-sales.md) |
-| **11** | Serve clients over LAN, single-binary packaging, frontend | none | [ticket](docs/backlog/phase-11-clients-over-lan-and-single-binary.md) |
+| **11** | Serve clients over LAN, single-binary packaging, frontend (packaging/LAN/desktop/CI done; UI slices 1–7, 9a–9c shipped, slice 8 remaining) | none | [ticket](docs/backlog/phase-11-clients-over-lan-and-single-binary.md) · [spec](docs/superpowers/specs/2026-12-14-phase-11-lan-packaging-and-cicd-design.md) |
 | **12** | Back up, restore, update, verify readiness | 10, 11 | [ticket](docs/backlog/phase-12-backup-restore-update-readiness.md) |
 | **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1, BA-2, BA-5 and BA-6 done, BA-3 deferred (one preparation area), BA-4 ready-for-design** | none | [ticket](docs/backlog/backend-alignment.md) |
 
@@ -118,10 +120,14 @@ The Inventory Extension continues in the table below.
 | **INV-3** | Stock counts and variance against Current Stock | none | not yet designed |
 | **INV-4** | Minimum levels, low-stock alerts, automatic Availability changes | none | not yet designed |
 
-Phase 11 is the one exception to "no approved Go design exists": its UI half has a
-design, and slices 1 through 6 of the sequence satisfy its Sign-in, Cashier, and
-Preparation Queue criteria; slice 7 adds Tables and dine-in. Its packaging,
-LAN-binding, and Local Access QR half is still `ready-for-design`.
+Phase 11 has approved designs for both halves: its UI slice sequence covers
+Sign-in, Cashier, Preparation Queue, Tables/dine-in, and Settings/Admin, while its
+[LAN, packaging, Windows desktop, and CI/CD spec](docs/superpowers/specs/2026-12-14-phase-11-lan-packaging-and-cicd-design.md)
+covers explicit `BIND_HOST`, production hardening, `buildinfo` (`--version` and
+`/health`), Local Access QR, offline-queue-free connection-lost banner, Windows Desktop
+`/_desktop/*` setup & NSIS installer, and GitHub Actions release workflows.
+Wait for manual LAN & Windows installer UAT on target hardware before closing the
+Phase 11 ticket completely.
 
 ```
 07 ─┐

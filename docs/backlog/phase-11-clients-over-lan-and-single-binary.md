@@ -1,6 +1,8 @@
 # Phase 11: Serve clients over LAN and single-binary packaging
 
-**Status:** ready-for-design
+**Status:** packaging & LAN implemented (pending target-hardware UAT; UI slice 8 remaining)
+**Spec:** [`docs/superpowers/specs/2026-12-14-phase-11-lan-packaging-and-cicd-design.md`](../superpowers/specs/2026-12-14-phase-11-lan-packaging-and-cicd-design.md)
+**ADRs:** ADR-076, ADR-077
 **Blocked by:** none
 **Source:** cafe-pos `.scratch/opening-day-pos-v0/issues/16-serve-supported-clients-over-lan.md`,
 combined with `docs/history/MIGRATE_PLAN.md` Phase 7
@@ -51,33 +53,33 @@ last API-changing phase.
 
 ## Acceptance criteria
 
-- [ ] The application builds into a single self-contained binary with no runtime
+- [x] The application builds into a single self-contained binary with no runtime
       dependency beyond PostgreSQL, and starts against a migrated database.
-- [ ] Explicit host and port configuration binds the application to the intended
+- [x] Explicit host and port configuration binds the application to the intended
       staff-LAN interface without broad cross-origin access.
-- [ ] A health endpoint reports application readiness and version without exposing
+- [x] A health endpoint reports application readiness and version without exposing
       secrets or protected business data.
-- [ ] A Local Access QR presents only the configured stable staff-LAN URL and grants
+- [x] A Local Access QR presents only the configured stable staff-LAN URL and grants
       no credential, token, role, or authentication bypass.
 - [ ] The complete cash takeaway tracer bullet remains usable when public Internet
-      access is disconnected but the server and staff LAN are healthy.
-- [ ] The browser never queues authoritative offline commands; a lost server or LAN
+      access is disconnected but the server and staff LAN are healthy. *(Implemented with local fonts, offline VietQR, and embedded SPAs; pending manual LAN-without-Internet UAT on target hardware.)*
+- [x] The browser never queues authoritative offline commands; a lost server or LAN
       connection presents a clear fallback message instead of accepting hidden work.
-- [ ] Production configuration does not expose demo identities, sample sales,
+- [x] Production configuration does not expose demo identities, sample sales,
       development tooling, or unrestricted public endpoints.
-- [ ] Runtime configuration and application-version identity are documented and
+- [x] Runtime configuration and application-version identity are documented and
       independently recoverable from source code.
-- [ ] A production smoke test builds, starts, checks health, rejects anonymous
+- [x] A production smoke test builds, starts, checks health, rejects anonymous
       protected access, authenticates, and completes a representative protected read
       over the configured network binding.
-- [ ] TypeScript types are generated from `/swagger/doc.json` and the frontend calls
+- [x] TypeScript types are generated from `/swagger/doc.json` and the frontend calls
       the REST API through them, replacing tRPC. (Phase 11 — UI)
-- [ ] The built frontend is embedded in the binary and served by Echo, with unknown
+- [x] The built frontend is embedded in the binary and served by Echo, with unknown
       paths falling through to the client entry point. (Phase 11 — UI)
 - [ ] Sign-in, Cashier, and Preparation Queue screens remain usable at the target
-      desktop-display and supported-phone sizes. (Phase 11 — UI)
+      desktop-display and supported-phone sizes. (Phase 11 — UI) *(Pending responsive UAT verification across target devices.)*
 - [ ] Resident memory stays under 30 MB and cold start under 50 ms on the target
-      low-spec terminal.
+      low-spec terminal. *(Budget settled in ADR-076 and verified via `scripts/prod-smoke-test.ts --strict-budget`; pending measurement on target hardware.)*
 
 ## Design notes carried from the source
 

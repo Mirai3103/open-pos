@@ -1,0 +1,342 @@
+name: Release
+
+permissions:
+  contents: write
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version override (defaults to v0.0.0-dev.<short-sha>)'
+        required: false
+        type: string
+
+jobs:
+  frontend:
+    name: Build Frontend Assets
+    runs-on: ubuntu-latest
+
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build_time: ${{ steps.meta.outputs.build_time }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Resolve Version & Build Time
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_VERSION}" ]]; then
+            VERSION="${INPUT_VERSION}"
+          else
+            VERSION="v0.0.0-dev.${GITHUB_SHA::7}"
+          fi
+          BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_time=${BUILD_TIME}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Web SPA
+        env:
+          VITE_APP_BUILD: ${{ steps.meta.outputs.version }}
+        run: bun run --cwd apps/web build
+
+      - name: Build Guest SPA
+        run: bun run --cwd apps/guest build
+
+      - name: Upload Web Dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 1
+
+      - name: Upload Guest Dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-dist
+          path: apps/guest/dist
+          retention-days: 1
+
+  server-build:
+    name: Build Server (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    needs: [frontend]
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            ext: ''
+            archive: tar.gz
+          - goos: linux
+            goarch: arm64
+            ext: ''
+            archive: tar.gz
+          - goos: windows
+            goarch: amd64
+            ext: '.exe'
+            archive: zip
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+          cache-dependency-path: apps/server/go.sum
+
+      - name: Download Web Dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/server/internal/webui/dist
+
+      - name: Download Guest Dist
+        uses: actions/download-artifact@v4
+        with:
+          name: guest-dist
+          path: apps/server/internal/guestui/dist
+
+      - name: Build & Package Server Binary
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+          BUILD_TIME: ${{ needs.frontend.outputs.build_time }}
+        run: |
+          set -euo pipefail
+          COMMIT="${GITHUB_SHA::12}"
+          STAGE_DIR="dist/stage-${{ matrix.goos }}-${{ matrix.goarch }}"
+          mkdir -p "$STAGE_DIR" dist/archives
+
+          pushd apps/server >/dev/null
+          CGO_ENABLED=0 GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" \
+            go build -trimpath \
+            -ldflags="-s -w -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Version=${VERSION} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Commit=${COMMIT} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.BuildTime=${BUILD_TIME}" \
+            -o "../../${STAGE_DIR}/open-pos${{ matrix.ext }}" ./cmd/api
+          popd >/dev/null
+
+          if [[ "${{ matrix.goos }}" == "linux" && "${{ matrix.goarch }}" == "amd64" ]]; then
+            ver_out="$("./${STAGE_DIR}/open-pos" --version)"
+            echo "$ver_out"
+            [[ "$ver_out" == *"$VERSION"* ]]
+          fi
+
+          cp deploy/release/.env.example "${STAGE_DIR}/.env.example"
+          cp deploy/release/README.txt "${STAGE_DIR}/README.txt"
+
+          ARCHIVE_NAME="open-pos_${VERSION}_${{ matrix.goos }}_${{ matrix.goarch }}.${{ matrix.archive }}"
+          if [[ "${{ matrix.archive }}" == "zip" ]]; then
+            (cd "$STAGE_DIR" && zip -q -r "../archives/${ARCHIVE_NAME}" .)
+          else
+            tar -C "$STAGE_DIR" -czf "dist/archives/${ARCHIVE_NAME}" .
+          fi
+
+      - name: Upload Server Archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/archives/open-pos_${{ needs.frontend.outputs.version }}_${{ matrix.goos }}_${{ matrix.goarch }}.${{ matrix.archive }}
+          retention-days: 1
+
+  smoke-test:
+    name: Production Smoke Test
+    runs-on: ubuntu-latest
+    needs: [frontend, server-build]
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cafe_pos
+          POSTGRES_PASSWORD: cafe_pos_dev
+          POSTGRES_DB: cafe_pos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cafe_pos -d cafe_pos_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Download Linux Server Archive
+        uses: actions/download-artifact@v4
+        with:
+          name: server-linux-amd64
+          path: dist
+
+      - name: Run Production Smoke Test
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+          SMOKE_DATABASE_URL: postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos_test?sslmode=disable
+        run: |
+          set -euo pipefail
+          mkdir -p dist/extracted
+          tar -xzf "dist/open-pos_${VERSION}_linux_amd64.tar.gz" -C dist/extracted
+          echo "### Production Smoke Test (${VERSION})" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          bun run scripts/prod-smoke-test.ts --binary ./dist/extracted/open-pos --version "${VERSION}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  desktop-windows:
+    name: Build Windows Desktop Installer
+    runs-on: windows-latest
+    needs: [frontend]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+          cache-dependency-path: apps/desktop/go.sum
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Download Web Dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/desktop/frontend/dist
+
+      - name: Run Desktop Tests
+        working-directory: apps/desktop
+        run: go test -v ./...
+
+      - name: Install Wails v3 CLI & NSIS
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $goBin = Join-Path (go env GOPATH) "bin"
+          Add-Content -Path $env:GITHUB_PATH -Value $goBin
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            foreach ($p in @("C:\Program Files (x86)\NSIS", "C:\Program Files\NSIS")) {
+              if (Test-Path $p) {
+                Add-Content -Path $env:GITHUB_PATH -Value $p
+              }
+            }
+          }
+
+      - name: Build Desktop Binary & NSIS Installer
+        env:
+          VERSION: ${{ needs.frontend.outputs.version }}
+        run: |
+          $NUMERIC_VER = (bun run scripts/stamp-desktop-version.ts $env:VERSION).Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Push-Location apps/desktop/build
+          wails3 generate syso -arch amd64 -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_amd64.syso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
+          wails3 generate webview2bootstrapper -dir apps/desktop/build/windows/nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Push-Location apps/desktop
+          $env:CGO_ENABLED = "0"
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.appVersion=$env:VERSION" -o bin/pos-desktop.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -Force -ErrorAction SilentlyContinue wails_windows_amd64.syso
+          Pop-Location
+
+          $binPath = (Resolve-Path "apps/desktop/bin/pos-desktop.exe").Path
+          Push-Location apps/desktop/build/windows/nsis
+          makensis "-DINFO_PRODUCTVERSION=$NUMERIC_VER" "-DARG_WAILS_AMD64_BINARY=$binPath" project.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "apps/desktop/bin/pos-desktop-amd64-installer.exe" "dist/open-pos-desktop-setup_$($env:VERSION)_windows_amd64.exe" -Force
+
+      - name: Upload Windows Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-amd64
+          path: dist/open-pos-desktop-setup_${{ needs.frontend.outputs.version }}_windows_amd64.exe
+          retention-days: 1
+
+  publish:
+    name: Publish Release
+    runs-on: ubuntu-latest
+    needs: [frontend, server-build, smoke-test, desktop-windows]
+
+    steps:
+      - name: Download Linux amd64 Archive
+        uses: actions/download-artifact@v4
+        with:
+          name: server-linux-amd64
+          path: release-assets
+
+      - name: Download Linux arm64 Archive
+        uses: actions/download-artifact@v4
+        with:
+          name: server-linux-arm64
+          path: release-assets
+
+      - name: Download Windows amd64 Archive
+        uses: actions/download-artifact@v4
+        with:
+          name: server-windows-amd64
+          path: release-assets
+
+      - name: Download Windows Desktop Installer
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows-amd64
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum open-pos* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+      - name: Upload Release Dry-Run Artifacts
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-pos-release-dry-run
+          path: release-assets/*
+          retention-days: 7
