@@ -1,0 +1,464 @@
+package supervisor
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
+)
+
+type crashTracker struct {
+	mu      sync.Mutex
+	max     int
+	window  time.Duration
+	stamps  []time.Time
+	backoff []time.Duration
+}
+
+func newCrashTracker(max int, window time.Duration) *crashTracker {
+	return &crashTracker{
+		max:     max,
+		window:  window,
+		backoff: []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second},
+	}
+}
+
+func (c *crashTracker) NextDelay(now time.Time) (time.Duration, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cutoff := now.Add(-c.window)
+	kept := c.stamps[:0]
+	for _, ts := range c.stamps {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	c.stamps = kept
+	if len(c.stamps) >= c.max {
+		return 0, false
+	}
+	idx := len(c.stamps)
+	if idx >= len(c.backoff) {
+		idx = len(c.backoff) - 1
+	}
+	c.stamps = append(c.stamps, now)
+	return c.backoff[idx], true
+}
+
+type ProcessSupervisor struct {
+	layout       workspace.Layout
+	backend      runtimeBackend
+	onCrashAlert func(msg string)
+
+	mu            sync.Mutex
+	cfg           config.Config
+	snap          SystemSnapshot
+	serverDesired bool
+	pgLogs        *LogBuffer
+	serverLogs    *LogBuffer
+	serverSink    *RotatingFileWriter
+	subs          map[int]func(SystemSnapshot)
+	nextSub       int
+	crashes       *crashTracker
+	opMu          sync.Mutex
+	bgCtx         context.Context
+	bgCancel      context.CancelFunc
+}
+
+func NewProcessSupervisor(layout workspace.Layout, cfg config.Config, onCrashAlert func(string)) (*ProcessSupervisor, error) {
+	if err := layout.EnsureDirs(); err != nil {
+		return nil, err
+	}
+	sink, err := NewRotatingFileWriter(layout.ServerLog, 10*1024*1024, 5)
+	if err != nil {
+		return nil, err
+	}
+	serverBuf := NewLogBuffer(1000, sink)
+	be, err := newLocalBackend(layout, cfg, serverBuf)
+	if err != nil {
+		_ = sink.Close()
+		return nil, err
+	}
+	sup := newProcessSupervisorWithBackend(layout, cfg, be, onCrashAlert)
+	sup.serverLogs = serverBuf
+	sup.serverSink = sink
+	go TailFile(sup.bgCtx, layout.PostgresLog, sup.pgLogs)
+	return sup, nil
+}
+
+func newProcessSupervisorWithBackend(layout workspace.Layout, cfg config.Config, be runtimeBackend, onCrashAlert func(string)) *ProcessSupervisor {
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	s := &ProcessSupervisor{
+		layout:       layout,
+		backend:      be,
+		onCrashAlert: onCrashAlert,
+		cfg:          cfg,
+		snap: SystemSnapshot{
+			Postgres: ServiceStatus{ID: ServicePostgres, State: StateStopped, Port: cfg.Postgres.Port},
+			Server:   ServiceStatus{ID: ServiceServer, State: StateStopped, Port: cfg.Server.Port},
+		},
+		pgLogs:     NewLogBuffer(1000, nil),
+		serverLogs: NewLogBuffer(1000, nil),
+		subs:       make(map[int]func(SystemSnapshot)),
+		crashes:    newCrashTracker(3, 2*time.Minute),
+		bgCtx:      bgCtx,
+		bgCancel:   bgCancel,
+	}
+	go s.healthLoop()
+	return s
+}
+
+func (s *ProcessSupervisor) UpdateConfig(cfg config.Config) {
+	s.mu.Lock()
+	s.cfg = cfg
+	s.snap.Postgres.Port = cfg.Postgres.Port
+	s.snap.Server.Port = cfg.Server.Port
+	s.mu.Unlock()
+	if lb, ok := s.backend.(*localBackend); ok {
+		lb.updateConfig(cfg)
+	}
+	s.emit()
+}
+
+func (s *ProcessSupervisor) StartAll(ctx context.Context) error {
+	if err := s.Start(ctx, ServicePostgres); err != nil {
+		return err
+	}
+	return s.Start(ctx, ServiceServer)
+}
+
+func (s *ProcessSupervisor) StopAll(ctx context.Context) error {
+	srvErr := s.Stop(ctx, ServiceServer)
+	pgErr := s.Stop(ctx, ServicePostgres)
+	if srvErr != nil {
+		return srvErr
+	}
+	return pgErr
+}
+
+func (s *ProcessSupervisor) Start(ctx context.Context, id ServiceID) error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+
+	switch id {
+	case ServicePostgres:
+		s.setPG(func(st *ServiceStatus) { st.State = StateStarting; st.LastError = "" })
+		pid, err := s.backend.startPG(ctx)
+		if err != nil {
+			s.setPG(func(st *ServiceStatus) { st.State = StateError; st.Healthy = false; st.LastError = err.Error() })
+			return err
+		}
+		if err := waitUntil(ctx, 15*time.Second, func() bool {
+			ok, _ := s.backend.checkPG(ctx)
+			return ok
+		}); err != nil {
+			s.setPG(func(st *ServiceStatus) {
+				st.State = StateError
+				st.Healthy = false
+				st.LastError = "PostgreSQL không phản hồi pg_isready"
+			})
+			return err
+		}
+		s.setPG(func(st *ServiceStatus) {
+			st.State = StateRunning
+			st.PID = pid
+			st.Healthy = true
+			st.StartedAt = time.Now()
+			st.LastCheckedAt = time.Now()
+			st.LastError = ""
+		})
+		return nil
+
+	case ServiceServer:
+		if ok, _ := s.backend.checkPG(ctx); !ok {
+			return fmt.Errorf("PostgreSQL chưa chạy; hãy khởi động PostgreSQL trước")
+		}
+		s.mu.Lock()
+		s.serverDesired = true
+		s.mu.Unlock()
+		s.setServer(func(st *ServiceStatus) { st.State = StateStarting; st.LastError = "" })
+
+		pid, err := s.backend.startServer(ctx, s.handleServerExit)
+		if err != nil {
+			s.setServer(func(st *ServiceStatus) { st.State = StateError; st.Healthy = false; st.LastError = err.Error() })
+			return err
+		}
+		var ver string
+		if err := waitUntil(ctx, 30*time.Second, func() bool {
+			ok, v := s.backend.checkServer(ctx)
+			if v != "" {
+				ver = v
+			}
+			return ok
+		}); err != nil {
+			s.setServer(func(st *ServiceStatus) {
+				st.State = StateError
+				st.Healthy = false
+				st.LastError = "Open POS Server không vượt qua kiểm tra /health"
+			})
+			return err
+		}
+		s.setServer(func(st *ServiceStatus) {
+			st.State = StateRunning
+			st.PID = pid
+			st.Version = ver
+			st.Healthy = true
+			st.StartedAt = time.Now()
+			st.LastCheckedAt = time.Now()
+			st.LastError = ""
+		})
+		return nil
+	default:
+		return fmt.Errorf("unknown service %q", id)
+	}
+}
+
+func (s *ProcessSupervisor) Stop(ctx context.Context, id ServiceID) error {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+
+	switch id {
+	case ServiceServer:
+		s.mu.Lock()
+		s.serverDesired = false
+		s.mu.Unlock()
+		s.setServer(func(st *ServiceStatus) { st.State = StateStopping })
+		err := s.backend.stopServer(ctx)
+		s.setServer(func(st *ServiceStatus) {
+			st.State = StateStopped
+			st.PID = 0
+			st.Healthy = false
+			st.StartedAt = time.Time{}
+			if err != nil {
+				st.LastError = err.Error()
+			}
+		})
+		return err
+
+	case ServicePostgres:
+		s.setPG(func(st *ServiceStatus) { st.State = StateStopping })
+		err := s.backend.stopPG(ctx)
+		s.setPG(func(st *ServiceStatus) {
+			st.State = StateStopped
+			st.PID = 0
+			st.Healthy = false
+			st.StartedAt = time.Time{}
+			if err != nil {
+				st.LastError = err.Error()
+			}
+		})
+		return err
+	default:
+		return fmt.Errorf("unknown service %q", id)
+	}
+}
+
+func (s *ProcessSupervisor) Restart(ctx context.Context, id ServiceID) error {
+	if err := s.Stop(ctx, id); err != nil {
+		return err
+	}
+	return s.Start(ctx, id)
+}
+
+func (s *ProcessSupervisor) handleServerExit(exitErr error) {
+	s.mu.Lock()
+	desired := s.serverDesired
+	autoRestart := s.cfg.Behavior.AutoRestartOnCrash
+	s.mu.Unlock()
+
+	if !desired {
+		return
+	}
+	msg := "Open POS Server dừng bất ngờ"
+	if exitErr != nil {
+		msg = fmt.Sprintf("Open POS Server thoát bất thường: %v", exitErr)
+	}
+	if !autoRestart {
+		s.setServer(func(st *ServiceStatus) {
+			st.State = StateError
+			st.PID = 0
+			st.Healthy = false
+			st.LastError = msg
+		})
+		if s.onCrashAlert != nil {
+			s.onCrashAlert(msg)
+		}
+		return
+	}
+
+	delay, ok := s.crashes.NextDelay(time.Now())
+	if !ok {
+		s.setServer(func(st *ServiceStatus) {
+			st.State = StateError
+			st.PID = 0
+			st.Healthy = false
+			st.LastError = "Server gặp sự cố liên tục (quá 3 lần trong 2 phút). Vui lòng xem Nhật ký."
+		})
+		if s.onCrashAlert != nil {
+			s.onCrashAlert("Open POS Server gặp sự cố liên tục — cần kiểm tra Nhật ký.")
+		}
+		return
+	}
+
+	s.setServer(func(st *ServiceStatus) {
+		st.State = StateStarting
+		st.PID = 0
+		st.Healthy = false
+		st.LastError = fmt.Sprintf("%s — tự khởi động lại sau %s...", msg, delay)
+	})
+
+	go func() {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-s.bgCtx.Done():
+			return
+		case <-timer.C:
+			s.mu.Lock()
+			desired := s.serverDesired
+			s.mu.Unlock()
+			if !desired {
+				return
+			}
+			_ = s.Start(s.bgCtx, ServiceServer)
+		}
+	}()
+}
+
+func (s *ProcessSupervisor) healthLoop() {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.bgCtx.Done():
+			return
+		case <-ticker.C:
+			s.pollOnce()
+		}
+	}
+}
+
+func (s *ProcessSupervisor) pollOnce() {
+	snap := s.Snapshot()
+	if snap.Postgres.State == StateRunning {
+		ok, pid := s.backend.checkPG(s.bgCtx)
+		s.setPG(func(st *ServiceStatus) {
+			st.Healthy = ok
+			st.LastCheckedAt = time.Now()
+			if pid > 0 {
+				st.PID = pid
+			}
+			if !ok {
+				st.State = StateError
+				st.LastError = "PostgreSQL không phản hồi"
+			}
+		})
+	}
+	if snap.Server.State == StateRunning {
+		ok, ver := s.backend.checkServer(s.bgCtx)
+		s.setServer(func(st *ServiceStatus) {
+			st.Healthy = ok
+			st.LastCheckedAt = time.Now()
+			if ver != "" {
+				st.Version = ver
+			}
+			if !ok {
+				st.LastError = "Kiểm tra /health thất bại"
+			} else {
+				st.LastError = ""
+			}
+		})
+	}
+}
+
+func (s *ProcessSupervisor) Snapshot() SystemSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.snap
+}
+
+func (s *ProcessSupervisor) Subscribe(fn func(SystemSnapshot)) func() {
+	s.mu.Lock()
+	id := s.nextSub
+	s.nextSub++
+	s.subs[id] = fn
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.subs, id)
+		s.mu.Unlock()
+	}
+}
+
+func (s *ProcessSupervisor) Logs(id ServiceID) LogReader {
+	if id == ServicePostgres {
+		return s.pgLogs
+	}
+	return s.serverLogs
+}
+
+func (s *ProcessSupervisor) Close() error {
+	s.mu.Lock()
+	s.serverDesired = false
+	s.mu.Unlock()
+	s.bgCancel()
+	if lb, ok := s.backend.(*localBackend); ok {
+		_ = lb.close()
+	}
+	if s.serverSink != nil {
+		return s.serverSink.Close()
+	}
+	return nil
+}
+
+func (s *ProcessSupervisor) setPG(fn func(*ServiceStatus)) {
+	s.mu.Lock()
+	fn(&s.snap.Postgres)
+	s.mu.Unlock()
+	s.emit()
+}
+
+func (s *ProcessSupervisor) setServer(fn func(*ServiceStatus)) {
+	s.mu.Lock()
+	fn(&s.snap.Server)
+	s.mu.Unlock()
+	s.emit()
+}
+
+func (s *ProcessSupervisor) emit() {
+	s.mu.Lock()
+	snap := s.snap
+	subs := make([]func(SystemSnapshot), 0, len(s.subs))
+	for _, fn := range s.subs {
+		subs = append(subs, fn)
+	}
+	s.mu.Unlock()
+	for _, fn := range subs {
+		fn(snap)
+	}
+}
+
+func waitUntil(ctx context.Context, timeout time.Duration, check func() bool) error {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	if check() {
+		return nil
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return fmt.Errorf("timeout after %s", timeout)
+		case <-tick.C:
+			if check() {
+				return nil
+			}
+		}
+	}
+}
