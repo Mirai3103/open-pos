@@ -84,7 +84,7 @@ func main() {
 				res, err := mygo.Dialog.Message(mygo.MessageOptions{
 					Parent:             mainWin,
 					Type:               mygo.MessageWarning,
-					Message:            "Dừng Open POS và thoát Launcher?",
+					Message:            "Open POS đang chạy. Dừng tất cả dịch vụ và thoát?",
 					Detail:             "PostgreSQL và Open POS Server đang chạy. Thoát hẳn sẽ dừng phục vụ toàn bộ máy bán hàng trong quán.",
 					Buttons:            []string{"Hủy", "Dừng & Thoát"},
 					DestructiveButtons: []int{1},
@@ -107,6 +107,7 @@ func main() {
 			requestQuit()
 			return
 		}
+		explicitQuit.Store(true)
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		if err := coord.Shutdown(ctx); err != nil {
@@ -154,8 +155,12 @@ func main() {
 		})
 
 		mainWin.OnClose(func(e *mygo.CloseEvent) {
-			if explicitQuit.Load() || !coord.Config().Behavior.MinimizeToTrayOnClose {
-				explicitQuit.Store(true)
+			if explicitQuit.Load() {
+				return
+			}
+			if !coord.Config().Behavior.MinimizeToTrayOnClose {
+				e.PreventDefault()
+				requestQuit()
 				return
 			}
 			e.PreventDefault()
