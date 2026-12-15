@@ -174,6 +174,66 @@ func TestCoordinator_RunWizardSetupReportsStageFailureWithoutLeakingPassword(t *
 	}
 }
 
+func TestCoordinator_ApplySettingsFailsWithoutValidEnv(t *testing.T) {
+	cases := []struct {
+		name       string
+		envContent *string
+	}{
+		{name: "missing env"},
+		{name: "malformed env", envContent: func() *string {
+			s := "DATABASE_URL=postgres://cafe_pos:secretpass%zz@127.0.0.1:5432/cafe_pos\n"
+			return &s
+		}()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			layout := workspace.NewLayout(dir)
+			if err := layout.EnsureDirs(); err != nil {
+				t.Fatal(err)
+			}
+			cfg := config.Default()
+			if err := config.Save(layout.ConfigFile, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if tc.envContent != nil {
+				if err := os.WriteFile(layout.ServerEnvFile, []byte(*tc.envContent), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c := NewCoordinator(HostHooks{
+				ExeDir:  t.TempDir(),
+				GetPref: func(string) (string, bool) { return "", false },
+				SetPref: func(string, string) error { return nil },
+			})
+			defer c.Shutdown(context.Background())
+			if err := c.OpenExistingWorkspace(context.Background(), dir); err != nil {
+				t.Fatal(err)
+			}
+
+			updated := c.Config()
+			updated.Server.Port = 8099
+			err := c.ApplySettings(context.Background(), updated, false)
+			if err == nil {
+				t.Fatal("expected ApplySettings to fail without a valid .env")
+			}
+			if strings.Contains(err.Error(), "secretpass") {
+				t.Fatalf("ApplySettings error leaked DB password: %v", err)
+			}
+			reloaded, loadErr := config.Load(layout.ConfigFile)
+			if loadErr != nil {
+				t.Fatal(loadErr)
+			}
+			if reloaded.Server.Port != cfg.Server.Port {
+				t.Fatalf("config must not be saved on env error: port=%d want=%d", reloaded.Server.Port, cfg.Server.Port)
+			}
+			if c.Config().Server.Port != cfg.Server.Port {
+				t.Fatalf("in-memory config must not change on env error: port=%d", c.Config().Server.Port)
+			}
+		})
+	}
+}
+
 func TestFirewallStageWarningIsNonFatal(t *testing.T) {
 	orig := openFirewallRule
 	openFirewallRule = func(int) error { return errors.New("UAC cancelled") }
