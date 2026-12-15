@@ -142,7 +142,10 @@ func (s *ProcessSupervisor) StopAll(ctx context.Context) error {
 func (s *ProcessSupervisor) Start(ctx context.Context, id ServiceID) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
+	return s.startLocked(ctx, id)
+}
 
+func (s *ProcessSupervisor) startLocked(ctx context.Context, id ServiceID) error {
 	switch id {
 	case ServicePostgres:
 		s.setPG(func(st *ServiceStatus) { st.State = StateStarting; st.LastError = "" })
@@ -155,6 +158,9 @@ func (s *ProcessSupervisor) Start(ctx context.Context, id ServiceID) error {
 			ok, _ := s.backend.checkPG(ctx)
 			return ok
 		}); err != nil {
+			stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			_ = s.backend.stopPG(stopCtx)
+			cancel()
 			s.setPG(func(st *ServiceStatus) {
 				st.State = StateError
 				st.Healthy = false
@@ -183,7 +189,15 @@ func (s *ProcessSupervisor) Start(ctx context.Context, id ServiceID) error {
 
 		pid, err := s.backend.startServer(ctx, s.handleServerExit)
 		if err != nil {
-			s.setServer(func(st *ServiceStatus) { st.State = StateError; st.Healthy = false; st.LastError = err.Error() })
+			s.mu.Lock()
+			s.serverDesired = false
+			s.mu.Unlock()
+			s.setServer(func(st *ServiceStatus) {
+				st.State = StateError
+				st.PID = 0
+				st.Healthy = false
+				st.LastError = err.Error()
+			})
 			return err
 		}
 		var ver string
@@ -194,8 +208,15 @@ func (s *ProcessSupervisor) Start(ctx context.Context, id ServiceID) error {
 			}
 			return ok
 		}); err != nil {
+			s.mu.Lock()
+			s.serverDesired = false
+			s.mu.Unlock()
+			stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			_ = s.backend.stopServer(stopCtx)
+			cancel()
 			s.setServer(func(st *ServiceStatus) {
 				st.State = StateError
+				st.PID = 0
 				st.Healthy = false
 				st.LastError = "Open POS Server không vượt qua kiểm tra /health"
 			})
@@ -277,12 +298,15 @@ func (s *ProcessSupervisor) handleServerExit(exitErr error) {
 		msg = fmt.Sprintf("Open POS Server thoát bất thường: %v", exitErr)
 	}
 	if !autoRestart {
-		s.setServer(func(st *ServiceStatus) {
+		if !s.mutateServerIfDesired(func(st *ServiceStatus) bool {
 			st.State = StateError
 			st.PID = 0
 			st.Healthy = false
 			st.LastError = msg
-		})
+			return true
+		}) {
+			return
+		}
 		if s.onCrashAlert != nil {
 			s.onCrashAlert(msg)
 		}
@@ -291,24 +315,30 @@ func (s *ProcessSupervisor) handleServerExit(exitErr error) {
 
 	delay, ok := s.crashes.NextDelay(time.Now())
 	if !ok {
-		s.setServer(func(st *ServiceStatus) {
+		if !s.mutateServerIfDesired(func(st *ServiceStatus) bool {
 			st.State = StateError
 			st.PID = 0
 			st.Healthy = false
 			st.LastError = "Server gặp sự cố liên tục (quá 3 lần trong 2 phút). Vui lòng xem Nhật ký."
-		})
+			return true
+		}) {
+			return
+		}
 		if s.onCrashAlert != nil {
 			s.onCrashAlert("Open POS Server gặp sự cố liên tục — cần kiểm tra Nhật ký.")
 		}
 		return
 	}
 
-	s.setServer(func(st *ServiceStatus) {
+	if !s.mutateServerIfDesired(func(st *ServiceStatus) bool {
 		st.State = StateStarting
 		st.PID = 0
 		st.Healthy = false
 		st.LastError = fmt.Sprintf("%s — tự khởi động lại sau %s...", msg, delay)
-	})
+		return true
+	}) {
+		return
+	}
 
 	go func() {
 		timer := time.NewTimer(delay)
@@ -317,13 +347,29 @@ func (s *ProcessSupervisor) handleServerExit(exitErr error) {
 		case <-s.bgCtx.Done():
 			return
 		case <-timer.C:
-			s.mu.Lock()
-			desired := s.serverDesired
-			s.mu.Unlock()
-			if !desired {
-				return
-			}
-			_ = s.Start(s.bgCtx, ServiceServer)
+		}
+		// Serialize the restart with Stop/Restart so a stop during backoff
+		// cannot be overwritten by a late auto-restart.
+		s.opMu.Lock()
+		s.mu.Lock()
+		desired := s.serverDesired
+		s.mu.Unlock()
+		if !desired {
+			s.opMu.Unlock()
+			return
+		}
+		err := s.startLocked(s.bgCtx, ServiceServer)
+		if err != nil {
+			s.setServer(func(st *ServiceStatus) {
+				st.State = StateError
+				st.PID = 0
+				st.Healthy = false
+				st.LastError = err.Error()
+			})
+		}
+		s.opMu.Unlock()
+		if err != nil && s.onCrashAlert != nil {
+			s.onCrashAlert(fmt.Sprintf("Open POS Server không tự khởi động lại được: %v", err))
 		}
 	}()
 }
@@ -345,21 +391,29 @@ func (s *ProcessSupervisor) pollOnce() {
 	snap := s.Snapshot()
 	if snap.Postgres.State == StateRunning {
 		ok, pid := s.backend.checkPG(s.bgCtx)
-		s.setPG(func(st *ServiceStatus) {
+		s.mutatePG(func(st *ServiceStatus) bool {
+			if st.State != StateRunning {
+				return false
+			}
 			st.Healthy = ok
 			st.LastCheckedAt = time.Now()
 			if pid > 0 {
 				st.PID = pid
 			}
 			if !ok {
-				st.State = StateError
 				st.LastError = "PostgreSQL không phản hồi"
+			} else {
+				st.LastError = ""
 			}
+			return true
 		})
 	}
 	if snap.Server.State == StateRunning {
 		ok, ver := s.backend.checkServer(s.bgCtx)
-		s.setServer(func(st *ServiceStatus) {
+		s.mutateServer(func(st *ServiceStatus) bool {
+			if st.State != StateRunning {
+				return false
+			}
 			st.Healthy = ok
 			st.LastCheckedAt = time.Now()
 			if ver != "" {
@@ -370,6 +424,7 @@ func (s *ProcessSupervisor) pollOnce() {
 			} else {
 				st.LastError = ""
 			}
+			return true
 		})
 	}
 }
@@ -415,17 +470,51 @@ func (s *ProcessSupervisor) Close() error {
 }
 
 func (s *ProcessSupervisor) setPG(fn func(*ServiceStatus)) {
+	s.mutatePG(func(st *ServiceStatus) bool {
+		fn(st)
+		return true
+	})
+}
+
+func (s *ProcessSupervisor) mutatePG(fn func(*ServiceStatus) bool) bool {
 	s.mu.Lock()
-	fn(&s.snap.Postgres)
+	applied := fn(&s.snap.Postgres)
 	s.mu.Unlock()
-	s.emit()
+	if applied {
+		s.emit()
+	}
+	return applied
 }
 
 func (s *ProcessSupervisor) setServer(fn func(*ServiceStatus)) {
+	s.mutateServer(func(st *ServiceStatus) bool {
+		fn(st)
+		return true
+	})
+}
+
+func (s *ProcessSupervisor) mutateServer(fn func(*ServiceStatus) bool) bool {
 	s.mu.Lock()
-	fn(&s.snap.Server)
+	applied := fn(&s.snap.Server)
 	s.mu.Unlock()
-	s.emit()
+	if applied {
+		s.emit()
+	}
+	return applied
+}
+
+func (s *ProcessSupervisor) mutateServerIfDesired(fn func(*ServiceStatus) bool) bool {
+	s.mu.Lock()
+	if !s.serverDesired {
+		s.mu.Unlock()
+		return false
+	}
+	applied := fn(&s.snap.Server)
+	s.mu.Unlock()
+	if applied {
+		s.emit()
+	}
+	return applied
 }
 
 func (s *ProcessSupervisor) emit() {
