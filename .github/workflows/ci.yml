@@ -213,6 +213,35 @@ jobs:
           CGO_ENABLED: "0"
         run: go build -o bin/pos-desktop.exe .
 
+  launcher:
+    name: Launcher (Windows)
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        working-directory: apps/launcher
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+          cache-dependency-path: apps/launcher/go.sum
+
+      - name: Run MyGo Vet
+        run: go tool mygo vet
+
+      - name: Run Launcher Tests (-race)
+        run: go test -v -race ./...
+
+      - name: Verify Portable Windows Build
+        run: go tool mygo build -platform windows/amd64 -skip-installer -o build
+
   smoke:
     name: Single-Binary Production Smoke Test
     runs-on: ubuntu-latest

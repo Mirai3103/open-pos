@@ -15,25 +15,52 @@ on:
         description: 'Release version override (defaults to v0.0.0-dev.<short-sha>)'
         required: false
         type: string
+      force_all:
+        description: 'Force rebuilding all components (ignore diff against previous release)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
-  frontend:
-    name: Build Frontend Assets
+  detect:
+    name: Detect Release Changes
     runs-on: ubuntu-latest
 
     outputs:
-      version: ${{ steps.meta.outputs.version }}
-      build_time: ${{ steps.meta.outputs.build_time }}
+      version: ${{ steps.plan.outputs.version }}
+      build_time: ${{ steps.plan.outputs.build_time }}
+      prev_release_tag: ${{ steps.plan.outputs.prev_release_tag }}
+      build_server: ${{ steps.plan.outputs.build_server }}
+      build_desktop: ${{ steps.plan.outputs.build_desktop }}
+      build_launcher: ${{ steps.plan.outputs.build_launcher }}
+      build_web: ${{ steps.plan.outputs.build_web }}
+      build_guest: ${{ steps.plan.outputs.build_guest }}
+      build_frontend: ${{ steps.plan.outputs.build_frontend }}
+      server_version: ${{ steps.plan.outputs.server_version }}
+      desktop_version: ${{ steps.plan.outputs.desktop_version }}
+      launcher_version: ${{ steps.plan.outputs.launcher_version }}
+      server_reason: ${{ steps.plan.outputs.server_reason }}
+      desktop_reason: ${{ steps.plan.outputs.desktop_reason }}
+      launcher_reason: ${{ steps.plan.outputs.launcher_reason }}
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Resolve Version & Build Time
-        id: meta
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Resolve Version & Changed Components
+        id: plan
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_FORCE_ALL: ${{ inputs.force_all }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+
           INPUT_VERSION="$(printf '%s' "${INPUT_VERSION}" | xargs)"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME}"
@@ -43,8 +70,100 @@ jobs:
             VERSION="v0.0.0-dev.${GITHUB_SHA::7}"
           fi
           BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "build_time=${BUILD_TIME}" >> "$GITHUB_OUTPUT"
+
+          FORCE_ALL="false"
+          if [[ "${INPUT_FORCE_ALL}" == "true" ]]; then
+            FORCE_ALL="true"
+          fi
+
+          PREV_TAG=""
+          PREV_ASSETS_JSON="[]"
+          if [[ "${FORCE_ALL}" != "true" ]]; then
+            IS_PRERELEASE="false"
+            if [[ "${VERSION}" == *-* ]]; then
+              IS_PRERELEASE="true"
+            fi
+
+            while IFS= read -r candidate; do
+              [[ -z "${candidate}" ]] && continue
+              [[ "${candidate}" == "${VERSION}" ]] && continue
+              if [[ "${IS_PRERELEASE}" == "false" && "${candidate}" == *-* ]]; then
+                continue
+              fi
+
+              if rel_json="$(gh release view "${candidate}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease,assets 2>/dev/null)"; then
+                is_draft="$(printf '%s' "${rel_json}" | jq -r '.isDraft')"
+                is_pre="$(printf '%s' "${rel_json}" | jq -r '.isPrerelease')"
+                if [[ "${is_draft}" == "true" ]]; then
+                  continue
+                fi
+                if [[ "${IS_PRERELEASE}" == "false" && "${is_pre}" == "true" ]]; then
+                  continue
+                fi
+                PREV_TAG="${candidate}"
+                PREV_ASSETS_JSON="$(printf '%s' "${rel_json}" | jq -c '[.assets[].name]')"
+                break
+              fi
+            done < <(git -c versionsort.suffix=- tag --merged HEAD --sort=-v:refname 'v*')
+          fi
+
+          : > changed-files.txt
+          if [[ -n "${PREV_TAG}" ]]; then
+            git diff --name-only "${PREV_TAG}..HEAD" > changed-files.txt
+          fi
+
+          bun run scripts/detect-release-changes.ts \
+            --version "${VERSION}" \
+            --prev-tag "${PREV_TAG}" \
+            --prev-assets-json "${PREV_ASSETS_JSON}" \
+            --changed-files changed-files.txt \
+            --force-all "${FORCE_ALL}" > plan.json
+
+          cat plan.json
+
+          {
+            echo "version=${VERSION}"
+            echo "build_time=${BUILD_TIME}"
+            echo "prev_release_tag=$(jq -r '.prevReleaseTag' plan.json)"
+            echo "build_server=$(jq -r '.server.build' plan.json)"
+            echo "build_desktop=$(jq -r '.desktop.build' plan.json)"
+            echo "build_launcher=$(jq -r '.launcher.build' plan.json)"
+            echo "build_web=$(jq -r '.buildWeb' plan.json)"
+            echo "build_guest=$(jq -r '.buildGuest' plan.json)"
+            echo "build_frontend=$(jq -r '.buildFrontend' plan.json)"
+            echo "server_version=$(jq -r '.server.version' plan.json)"
+            echo "desktop_version=$(jq -r '.desktop.version' plan.json)"
+            echo "launcher_version=$(jq -r '.launcher.version' plan.json)"
+            echo "server_reason=$(jq -r '.server.reason' plan.json)"
+            echo "desktop_reason=$(jq -r '.desktop.reason' plan.json)"
+            echo "launcher_reason=$(jq -r '.launcher.reason' plan.json)"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Release Build Plan (${VERSION})"
+            echo ""
+            if [[ -n "${PREV_TAG}" ]]; then
+              echo "Compared against previous release: \`${PREV_TAG}\`"
+            else
+              echo "Compared against previous release: _none (full build)_"
+            fi
+            echo ""
+            echo "| Component | Build | Version | Reason |"
+            echo "| --- | --- | --- | --- |"
+            echo "| Server | \`$(jq -r '.server.build' plan.json)\` | \`$(jq -r '.server.version' plan.json)\` | $(jq -r '.server.reason' plan.json) |"
+            echo "| Desktop (Windows Installer) | \`$(jq -r '.desktop.build' plan.json)\` | \`$(jq -r '.desktop.version' plan.json)\` | $(jq -r '.desktop.reason' plan.json) |"
+            echo "| Launcher (Windows Portable) | \`$(jq -r '.launcher.build' plan.json)\` | \`$(jq -r '.launcher.version' plan.json)\` | $(jq -r '.launcher.reason' plan.json) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: Build Frontend Assets
+    runs-on: ubuntu-latest
+    needs: [detect]
+    if: needs.detect.outputs.build_frontend == 'true'
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -53,14 +172,17 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build Web SPA
+        if: needs.detect.outputs.build_web == 'true'
         env:
-          VITE_APP_BUILD: ${{ steps.meta.outputs.version }}
+          VITE_APP_BUILD: ${{ needs.detect.outputs.version }}
         run: bun run --cwd apps/web build
 
       - name: Build Guest SPA
+        if: needs.detect.outputs.build_guest == 'true'
         run: bun run --cwd apps/guest build
 
       - name: Upload Web Dist
+        if: needs.detect.outputs.build_web == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: web-dist
@@ -68,6 +190,7 @@ jobs:
           retention-days: 1
 
       - name: Upload Guest Dist
+        if: needs.detect.outputs.build_guest == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: guest-dist
@@ -77,7 +200,8 @@ jobs:
   server-build:
     name: Build Server (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest
-    needs: [frontend]
+    needs: [detect, frontend]
+    if: needs.detect.outputs.build_server == 'true'
 
     strategy:
       fail-fast: false
@@ -122,8 +246,8 @@ jobs:
 
       - name: Build & Package Server Binary
         env:
-          VERSION: ${{ needs.frontend.outputs.version }}
-          BUILD_TIME: ${{ needs.frontend.outputs.build_time }}
+          VERSION: ${{ needs.detect.outputs.version }}
+          BUILD_TIME: ${{ needs.detect.outputs.build_time }}
         run: |
           set -euo pipefail
           COMMIT="${GITHUB_SHA::12}"
@@ -157,13 +281,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: server-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/archives/open-pos_${{ needs.frontend.outputs.version }}_${{ matrix.goos }}_${{ matrix.goarch }}.${{ matrix.archive }}
+          path: dist/archives/open-pos_${{ needs.detect.outputs.version }}_${{ matrix.goos }}_${{ matrix.goarch }}.${{ matrix.archive }}
           retention-days: 1
 
   smoke-test:
     name: Production Smoke Test
     runs-on: ubuntu-latest
-    needs: [frontend, server-build]
+    needs: [detect, server-build]
+    if: needs.detect.outputs.build_server == 'true'
 
     services:
       postgres:
@@ -195,7 +320,7 @@ jobs:
 
       - name: Run Production Smoke Test
         env:
-          VERSION: ${{ needs.frontend.outputs.version }}
+          VERSION: ${{ needs.detect.outputs.version }}
           SMOKE_DATABASE_URL: postgres://cafe_pos:cafe_pos_dev@localhost:5432/cafe_pos_test?sslmode=disable
         run: |
           set -euo pipefail
@@ -209,7 +334,8 @@ jobs:
   desktop-windows:
     name: Build Windows Desktop Installer
     runs-on: windows-latest
-    needs: [frontend]
+    needs: [detect, frontend]
+    if: needs.detect.outputs.build_desktop == 'true'
 
     steps:
       - name: Checkout Code
@@ -254,7 +380,7 @@ jobs:
 
       - name: Build Desktop Binary & NSIS Installer
         env:
-          VERSION: ${{ needs.frontend.outputs.version }}
+          VERSION: ${{ needs.detect.outputs.version }}
         run: |
           $NUMERIC_VER = (bun run scripts/stamp-desktop-version.ts $env:VERSION).Trim()
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -289,52 +415,208 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: desktop-windows-amd64
-          path: dist/open-pos-desktop-setup_${{ needs.frontend.outputs.version }}_windows_amd64.exe
+          path: dist/open-pos-desktop-setup_${{ needs.detect.outputs.version }}_windows_amd64.exe
+          retention-days: 1
+
+  launcher-windows:
+    name: Build Windows Portable Launcher
+    runs-on: windows-latest
+    needs: [detect]
+    if: needs.detect.outputs.build_launcher == 'true'
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+          cache-dependency-path: apps/launcher/go.sum
+
+      - name: Run MyGo Vet
+        working-directory: apps/launcher
+        run: go tool mygo vet
+
+      - name: Run Launcher Tests
+        working-directory: apps/launcher
+        run: go test -v ./...
+
+      - name: Build Portable Windows Executable
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: |
+          Push-Location apps/launcher
+          go tool mygo build -platform windows/amd64 -skip-installer -version $env:VERSION -o build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "apps/launcher/build/windows-amd64/Open POS Launcher.exe" "dist/open-pos-launcher_$($env:VERSION)_windows_amd64.exe" -Force
+
+      - name: Upload Windows Portable Launcher
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-windows-amd64
+          path: dist/open-pos-launcher_${{ needs.detect.outputs.version }}_windows_amd64.exe
           retention-days: 1
 
   publish:
     name: Publish Release
     runs-on: ubuntu-latest
-    needs: [frontend, server-build, smoke-test, desktop-windows]
+    needs: [detect, frontend, server-build, smoke-test, desktop-windows, launcher-windows]
+    if: >-
+      always() &&
+      needs.detect.result == 'success' &&
+      (needs.frontend.result == 'success' || needs.frontend.result == 'skipped') &&
+      (needs.server-build.result == 'success' || needs.server-build.result == 'skipped') &&
+      (needs.smoke-test.result == 'success' || needs.smoke-test.result == 'skipped') &&
+      (needs.desktop-windows.result == 'success' || needs.desktop-windows.result == 'skipped') &&
+      (needs.launcher-windows.result == 'success' || needs.launcher-windows.result == 'skipped')
     permissions:
       contents: write
 
     steps:
       - name: Download Linux amd64 Archive
+        if: needs.detect.outputs.build_server == 'true'
         uses: actions/download-artifact@v4
         with:
           name: server-linux-amd64
           path: release-assets
 
       - name: Download Linux arm64 Archive
+        if: needs.detect.outputs.build_server == 'true'
         uses: actions/download-artifact@v4
         with:
           name: server-linux-arm64
           path: release-assets
 
       - name: Download Windows amd64 Archive
+        if: needs.detect.outputs.build_server == 'true'
         uses: actions/download-artifact@v4
         with:
           name: server-windows-amd64
           path: release-assets
 
+      - name: Carry Forward Previous Server Archives
+        if: needs.detect.outputs.build_server != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV_TAG: ${{ needs.detect.outputs.prev_release_tag }}
+          SERVER_VER: ${{ needs.detect.outputs.server_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          gh release download "${PREV_TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --pattern "open-pos_${SERVER_VER}_linux_amd64.tar.gz" \
+            --pattern "open-pos_${SERVER_VER}_linux_arm64.tar.gz" \
+            --pattern "open-pos_${SERVER_VER}_windows_amd64.zip" \
+            --dir release-assets
+
       - name: Download Windows Desktop Installer
+        if: needs.detect.outputs.build_desktop == 'true'
         uses: actions/download-artifact@v4
         with:
           name: desktop-windows-amd64
           path: release-assets
 
-      - name: Generate SHA256SUMS.txt
+      - name: Carry Forward Previous Windows Desktop Installer
+        if: needs.detect.outputs.build_desktop != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV_TAG: ${{ needs.detect.outputs.prev_release_tag }}
+          DESKTOP_VER: ${{ needs.detect.outputs.desktop_version }}
         run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          gh release download "${PREV_TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --pattern "open-pos-desktop-setup_${DESKTOP_VER}_windows_amd64.exe" \
+            --dir release-assets
+
+      - name: Download Windows Portable Launcher
+        if: needs.detect.outputs.build_launcher == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: launcher-windows-amd64
+          path: release-assets
+
+      - name: Carry Forward Previous Windows Portable Launcher
+        if: needs.detect.outputs.build_launcher != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV_TAG: ${{ needs.detect.outputs.prev_release_tag }}
+          LAUNCHER_VER: ${{ needs.detect.outputs.launcher_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          gh release download "${PREV_TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --pattern "open-pos-launcher_${LAUNCHER_VER}_windows_amd64.exe" \
+            --dir release-assets
+
+      - name: Verify Assets & Generate SHA256SUMS.txt
+        env:
+          SERVER_VER: ${{ needs.detect.outputs.server_version }}
+          DESKTOP_VER: ${{ needs.detect.outputs.desktop_version }}
+          LAUNCHER_VER: ${{ needs.detect.outputs.launcher_version }}
+        run: |
+          set -euo pipefail
           cd release-assets
-          sha256sum open-pos* > SHA256SUMS.txt
+          expected=(
+            "open-pos_${SERVER_VER}_linux_amd64.tar.gz"
+            "open-pos_${SERVER_VER}_linux_arm64.tar.gz"
+            "open-pos_${SERVER_VER}_windows_amd64.zip"
+            "open-pos-desktop-setup_${DESKTOP_VER}_windows_amd64.exe"
+            "open-pos-launcher_${LAUNCHER_VER}_windows_amd64.exe"
+          )
+          for f in "${expected[@]}"; do
+            if [[ ! -f "$f" ]]; then
+              echo "Missing expected release asset: $f" >&2
+              ls -la
+              exit 1
+            fi
+          done
+          sha256sum "${expected[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: Build Release Notes Summary
+        env:
+          BUILD_SERVER: ${{ needs.detect.outputs.build_server }}
+          BUILD_DESKTOP: ${{ needs.detect.outputs.build_desktop }}
+          BUILD_LAUNCHER: ${{ needs.detect.outputs.build_launcher }}
+          SERVER_VER: ${{ needs.detect.outputs.server_version }}
+          DESKTOP_VER: ${{ needs.detect.outputs.desktop_version }}
+          LAUNCHER_VER: ${{ needs.detect.outputs.launcher_version }}
+          SERVER_REASON: ${{ needs.detect.outputs.server_reason }}
+          DESKTOP_REASON: ${{ needs.detect.outputs.desktop_reason }}
+          LAUNCHER_REASON: ${{ needs.detect.outputs.launcher_reason }}
+        run: |
+          set -euo pipefail
+          server_status="Rebuilt"
+          [[ "${BUILD_SERVER}" != "true" ]] && server_status="${SERVER_REASON}"
+          desktop_status="Rebuilt"
+          [[ "${BUILD_DESKTOP}" != "true" ]] && desktop_status="${DESKTOP_REASON}"
+          launcher_status="Rebuilt"
+          [[ "${BUILD_LAUNCHER}" != "true" ]] && launcher_status="${LAUNCHER_REASON}"
+
+          cat <<EOF > release-body.md
+          ### Included Components
+
+          | Component | Version | Status |
+          | --- | --- | --- |
+          | Server (Linux amd64/arm64, Windows amd64) | \`${SERVER_VER}\` | ${server_status} |
+          | Desktop Installer (Windows amd64) | \`${DESKTOP_VER}\` | ${desktop_status} |
+          | Launcher Portable (Windows amd64) | \`${LAUNCHER_VER}\` | ${launcher_status} |
+          EOF
+          cat release-body.md
 
       - name: Publish GitHub Release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
+          body_path: release-body.md
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
 
@@ -343,5 +625,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: open-pos-release-dry-run
-          path: release-assets/*
+          path: |
+            release-assets/*
+            release-body.md
           retention-days: 7
