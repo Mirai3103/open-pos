@@ -113,14 +113,17 @@ func (c *Coordinator) ApplySettings(ctx context.Context, newCfg config.Config, r
 	svc := c.svc
 	c.mu.Unlock()
 
+	// Validate and preserve the existing DB password before persisting anything so
+	// a missing/malformed .env never leaves launcher.json updated with a stale runtime env.
+	pw, err := config.ReadDBPassword(layout.ServerEnvFile)
+	if err != nil {
+		return fmt.Errorf("không thể đọc mật khẩu cơ sở dữ liệu từ tệp .env; vui lòng chạy lại trình thiết lập: %s", config.RedactSecrets(err.Error()))
+	}
 	if err := config.Save(layout.ConfigFile, newCfg); err != nil {
 		return err
 	}
-	// Preserve existing DB password when regenerating server .env.
-	if pw, err := config.ReadDBPassword(layout.ServerEnvFile); err == nil {
-		if err := config.WriteServerEnv(layout.ServerEnvFile, newCfg, layout.MediaDir, pw); err != nil {
-			return err
-		}
+	if err := config.WriteServerEnv(layout.ServerEnvFile, newCfg, layout.MediaDir, pw); err != nil {
+		return err
 	}
 	if c.hooks.SetOpenAtLogin != nil && oldCfg.Behavior.OpenAtLogin != newCfg.Behavior.OpenAtLogin {
 		_ = c.hooks.SetOpenAtLogin(newCfg.Behavior.OpenAtLogin)
