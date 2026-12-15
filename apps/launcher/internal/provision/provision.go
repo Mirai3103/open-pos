@@ -120,8 +120,7 @@ func ProvisionPostgres(
 	if err := verifyPostgresDir(ctx, srcRoot); err != nil {
 		return err
 	}
-	_ = os.RemoveAll(layout.PostgresDir)
-	return os.Rename(srcRoot, layout.PostgresDir)
+	return installReplacing(srcRoot, layout.PostgresDir)
 }
 
 func ProvisionServer(
@@ -192,7 +191,43 @@ func ProvisionServer(
 	if err := verifyServerExe(ctx, candidateExe); err != nil {
 		return err
 	}
-	return copyFile(candidateExe, layout.ServerExe, 0o755)
+	return installReplacing(candidateExe, layout.ServerExe)
+}
+
+// installReplacing moves src into dst, backing up any existing dst first so a
+// failed move leaves the previous installation intact. src and dst must be on
+// the same filesystem for os.Rename to be atomic.
+func installReplacing(src, dst string) error {
+	backup := dst + ".bak"
+	if err := os.RemoveAll(backup); err != nil {
+		return fmt.Errorf("remove stale backup %s: %w", backup, err)
+	}
+
+	hadExisting := false
+	if _, err := os.Lstat(dst); err == nil {
+		if err := os.Rename(dst, backup); err != nil {
+			return fmt.Errorf("move existing %s to backup: %w", dst, err)
+		}
+		hadExisting = true
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("stat existing %s: %w", dst, err)
+	}
+
+	if err := os.Rename(src, dst); err != nil {
+		if hadExisting {
+			if rerr := os.Rename(backup, dst); rerr != nil {
+				return fmt.Errorf("install %s: %w (restore backup failed: %v)", dst, err, rerr)
+			}
+		}
+		return fmt.Errorf("install %s: %w", dst, err)
+	}
+
+	if hadExisting {
+		if err := os.RemoveAll(backup); err != nil {
+			return fmt.Errorf("remove backup %s: %w", backup, err)
+		}
+	}
+	return nil
 }
 
 func httpGet(ctx context.Context, client *http.Client, rawURL string) (*http.Response, error) {

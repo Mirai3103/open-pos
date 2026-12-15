@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 var ErrChecksumMismatch = errors.New("sha256 checksum mismatch")
@@ -70,6 +71,25 @@ func DownloadWithSHA256(
 	mw := io.MultiWriter(f, h)
 	buf := make([]byte, 64*1024)
 	var downloaded int64
+	var lastEmit time.Time
+	var lastBytes int64
+	const progressInterval = 200 * time.Millisecond
+	reportProgress := func(force bool) {
+		if onProgress == nil {
+			return
+		}
+		now := time.Now()
+		step := int64(0)
+		if resp.ContentLength > 0 {
+			step = resp.ContentLength / 100
+		}
+		if !force && !lastEmit.IsZero() && now.Sub(lastEmit) < progressInterval && (step <= 0 || downloaded-lastBytes < step) {
+			return
+		}
+		onProgress(downloaded, resp.ContentLength)
+		lastEmit = now
+		lastBytes = downloaded
+	}
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
@@ -78,9 +98,7 @@ func DownloadWithSHA256(
 				return fmt.Errorf("write download: %w", werr)
 			}
 			downloaded += int64(n)
-			if onProgress != nil {
-				onProgress(downloaded, resp.ContentLength)
-			}
+			reportProgress(false)
 		}
 		if errors.Is(rerr, io.EOF) {
 			break
@@ -99,6 +117,7 @@ func DownloadWithSHA256(
 	if wantHash == "" || gotHash != wantHash {
 		return fmt.Errorf("%w: got %s want %s", ErrChecksumMismatch, gotHash, wantHash)
 	}
+	reportProgress(true)
 	cleanup = false
 	return nil
 }
