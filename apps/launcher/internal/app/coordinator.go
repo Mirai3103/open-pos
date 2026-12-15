@@ -35,6 +35,12 @@ type Coordinator struct {
 	svcUnsub func()
 	subs     map[int]func()
 	nextSub  int
+
+	ops    chan struct{}
+	closed bool
+
+	autoStartCancel context.CancelFunc
+	autoStartDone   chan struct{}
 }
 
 func NewCoordinator(hooks HostHooks) *Coordinator {

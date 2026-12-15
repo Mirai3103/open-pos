@@ -248,3 +248,88 @@ func TestWizardView_SeedsPendingDirAfterSwitchDataDir(t *testing.T) {
 	}
 	assertCleanTester(t, tt)
 }
+
+func TestSettings_SaveNetworkShowsBusyPortError(t *testing.T) {
+	coord := newConfiguredCoordinator(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	busyPort := ln.Addr().(*net.TCPAddr).Port
+	if busyPort == 8080 || busyPort == 5432 {
+		t.Skipf("random busy port collided with defaults: %d", busyPort)
+	}
+
+	tt := ui.NewTester(func() {
+		AppView(coord, DialogHooks{})
+	}, 960, 1500)
+	if err := tt.Click("Cài đặt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Cổng Open POS"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type(strconv.Itoa(busyPort))
+	if err := tt.Click("Lưu cấu hình mạng"); err != nil {
+		t.Fatal(err)
+	}
+	want := "Cổng Open POS " + strconv.Itoa(busyPort) + " đang được ứng dụng khác sử dụng."
+	if !tt.HasText(want) {
+		t.Fatalf("expected busy port inline error %q, texts=%q", want, tt.Texts())
+	}
+	assertCleanTester(t, tt)
+}
+
+type uiFakeService struct {
+	snap supervisor.SystemSnapshot
+}
+
+func (f *uiFakeService) StartAll(context.Context) error                      { return nil }
+func (f *uiFakeService) StopAll(context.Context) error                       { return nil }
+func (f *uiFakeService) Start(context.Context, supervisor.ServiceID) error   { return nil }
+func (f *uiFakeService) Stop(context.Context, supervisor.ServiceID) error    { return nil }
+func (f *uiFakeService) Restart(context.Context, supervisor.ServiceID) error { return nil }
+func (f *uiFakeService) Snapshot() supervisor.SystemSnapshot                 { return f.snap }
+func (f *uiFakeService) Subscribe(func(supervisor.SystemSnapshot)) func()    { return func() {} }
+func (f *uiFakeService) Logs(supervisor.ServiceID) supervisor.LogReader {
+	return supervisor.NewLogBuffer(10, nil)
+}
+func (f *uiFakeService) UpdateConfig(config.Config) {}
+func (f *uiFakeService) Close() error               { return nil }
+
+func TestSettings_SwitchDataDirConfirmCancelLeavesDirectory(t *testing.T) {
+	coord := newConfiguredCoordinator(t)
+	coord.AttachServiceManager(&uiFakeService{snap: supervisor.SystemSnapshot{
+		Server:   supervisor.ServiceStatus{ID: supervisor.ServiceServer, State: supervisor.StateRunning},
+		Postgres: supervisor.ServiceStatus{ID: supervisor.ServicePostgres, State: supervisor.StateRunning},
+	}})
+	oldRoot := coord.Layout().Root
+	target := filepath.Join(t.TempDir(), "NewPOSData")
+	confirmCalls := 0
+	dialogs := DialogHooks{
+		PickDir: func(string) string { return target },
+		Confirm: func(string, string, string) bool {
+			confirmCalls++
+			return false
+		},
+	}
+	tt := ui.NewTester(func() {
+		AppView(coord, dialogs)
+	}, 960, 1500)
+	if err := tt.Click("Cài đặt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Chuyển thư mục dữ liệu..."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if confirmCalls != 1 {
+		t.Fatalf("confirm calls = %d, want 1", confirmCalls)
+	}
+	if coord.Layout().Root != oldRoot {
+		t.Fatalf("directory changed despite cancelled confirmation: %q -> %q", oldRoot, coord.Layout().Root)
+	}
+	assertCleanTester(t, tt)
+}

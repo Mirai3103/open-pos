@@ -14,12 +14,16 @@ import (
 )
 
 type fakeBackend struct {
-	mu         sync.Mutex
-	order      []string
-	pgRunning  bool
-	srvRunning bool
-	srvCrashCh chan error
-	healthURL  string
+	mu            sync.Mutex
+	order         []string
+	pgRunning     bool
+	srvRunning    bool
+	srvCrashCh    chan error
+	healthURL     string
+	stopPGErr     error
+	stopServerErr error
+	startPGNotify chan struct{}
+	startPGGate   chan struct{}
 }
 
 func (f *fakeBackend) startPG(ctx context.Context) (int, error) {
