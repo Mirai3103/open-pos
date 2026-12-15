@@ -7,7 +7,10 @@ tool (
 	github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
 )
 
-require github.com/egoist/mygo v1.0.0-beta.13
+require (
+	github.com/egoist/mygo v1.0.0-beta.13
+	golang.org/x/sys v0.50.0
+)
 
 require (
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
@@ -21,6 +24,5 @@ require (
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
