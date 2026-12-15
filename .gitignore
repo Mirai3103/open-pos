@@ -1,6 +1,7 @@
 # Binaries
 bin/
 build/
+.mygo/
 # Wails packaging assets (icons, installers, manifests) are source, not output.
 !/apps/desktop/build/
 .task/

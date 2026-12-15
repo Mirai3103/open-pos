@@ -1,0 +1,32 @@
+version: '3'
+
+tasks:
+  dev:
+    desc: Run Open POS Launcher in development mode with live reload
+    cmds:
+      - go tool mygo dev
+
+  build:
+    desc: Package Open POS Launcher for Windows
+    cmds:
+      - go tool mygo build
+
+  build:e2e:
+    desc: Build Open POS Launcher with the automation plugin enabled for E2E/agent driving
+    cmds:
+      - go build -tags e2e -o build/open-pos-launcher-e2e.exe .
+
+  test:
+    desc: Run launcher unit tests (including ui.NewTester view tests)
+    cmds:
+      - go test -v ./...
+
+  vet:
+    desc: Run go vet and MyGo 1.0 Native UI static checks
+    cmds:
+      - go tool mygo vet
+
+  doctor:
+    desc: Check host toolchain readiness for MyGo
+    cmds:
+      - go tool mygo doctor
