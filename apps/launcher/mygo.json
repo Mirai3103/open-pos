@@ -1,0 +1,6 @@
+{
+  "name": "Open POS Launcher",
+  "identifier": "com.openpos.launcher",
+  "version": "0.0.1",
+  "out": "build"
+}
