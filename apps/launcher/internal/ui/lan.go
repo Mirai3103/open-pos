@@ -5,12 +5,22 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+)
+
+type firewallCheckState int
+
+const (
+	firewallChecking firewallCheckState = iota
+	firewallOpen
+	firewallClosed
 )
 
 func lanIPOptions(adapters []sysnet.LANAdapter, current string) []string {
@@ -28,24 +38,75 @@ func lanIPOptions(adapters []sysnet.LANAdapter, current string) []string {
 	return out
 }
 
+func lanAdapterLabel(adapters []sysnet.LANAdapter, ip string) string {
+	for _, a := range adapters {
+		if a.IP == ip {
+			if name := strings.TrimSpace(a.Name); name != "" {
+				return name + " — " + a.IP
+			}
+			return a.IP
+		}
+	}
+	return ip
+}
+
 func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 	c := ui.Current()
-	fwOpen := ui.NewSignal(false)
+	fwState := ui.NewSignal(firewallChecking)
 	qrBitmap := ui.NewSignal[*ui.Bitmap](nil)
-	alive := true
-	ui.OnCleanup(func() { alive = false })
+	var alive atomic.Bool
+	alive.Store(true)
+	ui.OnCleanup(func() { alive.Store(false) })
 
-	refreshFW := func() {
+	checkFW := func() {
 		go func() {
 			ok := coord.FirewallStatus(context.Background())
 			c.Post(func() {
-				if alive {
-					fwOpen.Set(ok)
+				if !alive.Load() {
+					return
+				}
+				if ok {
+					fwState.Set(firewallOpen)
+				} else {
+					fwState.Set(firewallClosed)
 				}
 			})
 		}()
 	}
-	refreshFW()
+	refreshFW := func() {
+		fwState.Set(firewallChecking)
+		checkFW()
+	}
+	// After the elevated netsh call returns, poll briefly until the rule shows
+	// up or the recheck times out.
+	recheckFW := func() {
+		go func() {
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				if !alive.Load() {
+					return
+				}
+				if coord.FirewallStatus(context.Background()) {
+					c.Post(func() {
+						if alive.Load() {
+							fwState.Set(firewallOpen)
+						}
+					})
+					return
+				}
+				if time.Now().After(deadline) {
+					c.Post(func() {
+						if alive.Load() {
+							fwState.Set(firewallClosed)
+						}
+					})
+					return
+				}
+				time.Sleep(400 * time.Millisecond)
+			}
+		}()
+	}
+	checkFW()
 
 	lanURL := ui.NewMemo(func() string {
 		return config.StaffLANURL(cfgSig.Get())
@@ -73,12 +134,15 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 
 	curCfg := cfgSig.Peek()
 	initAdapters, _ := sysnet.DiscoverLANIPs()
+	adaptersSig := ui.NewSignalFunc(initAdapters, slices.Equal)
+	ipOpts := ui.NewMemoFunc(func() []string {
+		return lanIPOptions(adaptersSig.Get(), cfgSig.Get().Server.LANIP)
+	}, slices.Equal)
 	initIPs := lanIPOptions(initAdapters, curCfg.Server.LANIP)
 	initIP := strings.TrimSpace(curCfg.Server.LANIP)
 	if initIP == "" && len(initIPs) > 0 {
 		initIP = initIPs[0]
 	}
-	ipOpts := ui.NewSignalFunc(initIPs, slices.Equal)
 	selectedIP := ui.NewSignal(initIP)
 	lanErr := ui.NewSignal("")
 	saving := ui.NewSignal(false)
@@ -87,13 +151,14 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 		go func() {
 			adapters, _ := sysnet.DiscoverLANIPs()
 			c.Post(func() {
-				if !alive {
+				if !alive.Load() {
 					return
 				}
-				ips := lanIPOptions(adapters, cfgSig.Peek().Server.LANIP)
-				ipOpts.Set(ips)
-				if selectedIP.Peek() == "" && len(ips) > 0 {
-					selectedIP.Set(ips[0])
+				adaptersSig.Set(adapters)
+				if selectedIP.Peek() == "" {
+					if ips := lanIPOptions(adapters, cfgSig.Peek().Server.LANIP); len(ips) > 0 {
+						selectedIP.Set(ips[0])
+					}
 				}
 			})
 		}()
@@ -115,7 +180,7 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 		go func() {
 			err := coord.ApplySettings(context.Background(), next, false)
 			c.Post(func() {
-				if !alive {
+				if !alive.Load() {
 					return
 				}
 				saving.Set(false)
@@ -175,7 +240,9 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 				ui.Text("Bộ chuyển mạng & địa chỉ LAN").Style(sectionHeadStyle)
 				ui.Text("Chọn địa chỉ IP của card mạng Wi-Fi hoặc Ethernet dùng chung với thiết bị nhân viên.").Style(mutedTextStyle)
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-					ui.Select(selectedIP, ipOpts).Label("Bộ chuyển mạng / IP LAN").Style(s.Grow(1))
+					ui.SelectNamed(selectedIP, ipOpts, func(ip string) string {
+						return lanAdapterLabel(adaptersSig.Get(), ip)
+					}).Label("Bộ chuyển mạng / IP LAN").Style(s.Grow(1))
 					ui.Button("Làm mới").OnClick(refreshAdapters)
 					ui.Button("Lưu địa chỉ LAN").Disabled(saving).OnClick(applyLANIP)
 				})
@@ -190,10 +257,14 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 							ui.Text("Windows Firewall").Style(sectionHeadStyle)
 							ui.Text(func() string {
 								port := cfgSig.Get().Server.Port
-								if fwOpen.Get() {
+								switch fwState.Get() {
+								case firewallOpen:
 									return fmt.Sprintf("Đã mở cổng TCP %d cho mạng Private nội bộ.", port)
+								case firewallClosed:
+									return fmt.Sprintf("Chưa thấy rule cho cổng TCP %d — thiết bị khác có thể không truy cập được.", port)
+								default:
+									return fmt.Sprintf("Đang kiểm tra rule Windows Firewall cho cổng TCP %d...", port)
 								}
-								return fmt.Sprintf("Chưa thấy rule cho cổng TCP %d — thiết bị khác có thể không truy cập được.", port)
 							}).Style(mutedTextStyle)
 						})
 					})
@@ -203,14 +274,15 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 							go func() {
 								err := coord.OpenFirewall()
 								c.Post(func() {
-									if !alive {
+									if !alive.Load() {
 										return
 									}
 									if err != nil {
 										c.AddToast(ui.Toast{Title: "Không mở được Firewall", Description: err.Error(), Type: "error"})
 									} else {
 										c.Toast("Đã gửi yêu cầu mở cổng Firewall")
-										refreshFW()
+										fwState.Set(firewallChecking)
+										recheckFW()
 									}
 								})
 							}()

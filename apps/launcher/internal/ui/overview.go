@@ -19,7 +19,7 @@ func overviewState(cur supervisor.SystemSnapshot) supervisor.ServiceState {
 		return supervisor.StateStarting
 	case cur.Postgres.State == supervisor.StateStopping || cur.Server.State == supervisor.StateStopping:
 		return supervisor.StateStopping
-	case cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped:
+	case cur.Postgres.State == supervisor.StateStopped || cur.Server.State == supervisor.StateStopped:
 		return supervisor.StateStopped
 	default:
 		return supervisor.StateRunning

@@ -37,14 +37,9 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 	lanEnabled := ui.NewSignal(cur.Server.LANEnabled)
 	serverPortStr := ui.NewSignal(strconv.Itoa(cur.Server.Port))
 	pgPortStr := ui.NewSignal(strconv.Itoa(cur.Postgres.Port))
-	initIP := strings.TrimSpace(cur.Server.LANIP)
 	adapters, _ := sysnet.DiscoverLANIPs()
-	ips := lanIPOptions(adapters, cur.Server.LANIP)
-	if initIP == "" && len(ips) > 0 {
-		initIP = ips[0]
-	}
-	lanIP := ui.NewSignal(initIP)
-	ipOpts := ui.NewSignalFunc(ips, slices.Equal)
+	lanIP := ui.NewSignal(strings.TrimSpace(cur.Server.LANIP))
+	ipOpts := ui.NewSignalFunc(lanIPOptions(adapters, cur.Server.LANIP), slices.Equal)
 	advancedNet := ui.NewSignal(false)
 	netErr := ui.NewSignal("")
 
@@ -56,27 +51,15 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 	l3WinService := ui.NewSignal(cur.ServiceMode.Enabled)
 
 	var saveMu sync.Mutex
-	saveConfig := func(restart bool) {
-		sp, serr := strconv.Atoi(strings.TrimSpace(serverPortStr.Peek()))
-		pp, perr := strconv.Atoi(strings.TrimSpace(pgPortStr.Peek()))
-		if serr != nil || perr != nil || sp < 1 || sp > 65535 || pp < 1 || pp > 65535 || sp == pp {
-			netErr.Set("Cổng Open POS và PostgreSQL phải nằm trong khoảng 1–65535 và không trùng nhau.")
-			return
-		}
-		netErr.Set("")
-		next := cfgSig.Peek()
-		next.Behavior.OpenAtLogin = openAtLogin.Peek()
-		next.Behavior.AutoStartServices = autoStart.Peek()
-		next.Behavior.MinimizeToTrayOnClose = minToTray.Peek()
-		next.Behavior.AutoRestartOnCrash = autoRestart.Peek()
-		next.Server.LANEnabled = lanEnabled.Peek()
-		next.Server.Port = sp
-		next.Server.LANIP = strings.TrimSpace(lanIP.Peek())
-		next.Postgres.Port = pp
-		next.UI.Theme = indexToTheme(themeIdx.Peek())
-
+	runSave := func(root string, restart bool, mutate func(next *config.Config)) {
 		go func() {
 			saveMu.Lock()
+			if coord.Layout().Root != root {
+				saveMu.Unlock()
+				return
+			}
+			next := coord.Config()
+			mutate(&next)
 			err := coord.ApplySettings(context.Background(), next, restart)
 			saveMu.Unlock()
 			c.Post(func() {
@@ -94,6 +77,37 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 		}()
 	}
 
+	// Instant-save switches and theme only; never commit unsaved network/port edits.
+	saveBehavior := func() {
+		open, auto, tray, crashRestart := openAtLogin.Peek(), autoStart.Peek(), minToTray.Peek(), autoRestart.Peek()
+		theme := indexToTheme(themeIdx.Peek())
+		runSave(coord.Layout().Root, false, func(next *config.Config) {
+			next.Behavior.OpenAtLogin = open
+			next.Behavior.AutoStartServices = auto
+			next.Behavior.MinimizeToTrayOnClose = tray
+			next.Behavior.AutoRestartOnCrash = crashRestart
+			next.UI.Theme = theme
+		})
+	}
+
+	saveNetwork := func(restart bool) {
+		sp, serr := strconv.Atoi(strings.TrimSpace(serverPortStr.Peek()))
+		pp, perr := strconv.Atoi(strings.TrimSpace(pgPortStr.Peek()))
+		if serr != nil || perr != nil || sp < 1 || sp > 65535 || pp < 1 || pp > 65535 || sp == pp {
+			netErr.Set("Cổng Open POS và PostgreSQL phải nằm trong khoảng 1–65535 và không trùng nhau.")
+			return
+		}
+		netErr.Set("")
+		enabled := lanEnabled.Peek()
+		ip := strings.TrimSpace(lanIP.Peek())
+		runSave(coord.Layout().Root, restart, func(next *config.Config) {
+			next.Server.LANEnabled = enabled
+			next.Server.Port = sp
+			next.Server.LANIP = ip
+			next.Postgres.Port = pp
+		})
+	}
+
 	// Instant-apply switches & theme via Watch (apply may write; skip initial mount).
 	firstBehavior := true
 	ui.Watch(func() settingsWatchKey {
@@ -109,7 +123,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 			firstBehavior = false
 			return
 		}
-		saveConfig(false)
+		saveBehavior()
 	})
 
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
@@ -137,7 +151,9 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 					})
 					ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 						ui.Text("IP LAN (STAFF_LAN_URL)").Style(labelStyle)
-						ui.Select(lanIP, ipOpts).Label("IP LAN").Style(s.Width(s.Fill))
+						ui.SelectNamed(lanIP, ipOpts, func(ip string) string {
+							return lanAdapterLabel(adapters, ip)
+						}).Label("IP LAN").Style(s.Width(s.Fill))
 					})
 				})
 				ui.Collapsible("Nâng cao (Cổng PostgreSQL)", advancedNet, func() {
@@ -148,8 +164,8 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				})
 				FieldError(netErr.Get)
 				ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Width(s.Fill)).Children(func() {
-					ui.Button("Lưu cấu hình mạng").OnClick(func() { saveConfig(false) })
-					ui.PrimaryButton("Lưu & Khởi động lại dịch vụ").OnClick(func() { saveConfig(true) })
+					ui.Button("Lưu cấu hình mạng").OnClick(func() { saveNetwork(false) })
+					ui.PrimaryButton("Lưu & Khởi động lại dịch vụ").OnClick(func() { saveNetwork(true) })
 				})
 			})
 

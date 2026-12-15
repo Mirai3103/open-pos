@@ -54,7 +54,11 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 	step := ui.NewSignal(1)
 
 	// Step 1 state
-	dataDir := ui.NewSignal(workspace.DefaultWindowsDir)
+	initialDir := workspace.DefaultWindowsDir
+	if root := strings.TrimSpace(coord.Layout().Root); root != "" {
+		initialDir = root
+	}
+	dataDir := ui.NewSignal(initialDir)
 	dirValidation := ui.NewMemoFunc(func() workspace.ValidationResult {
 		return workspace.ValidateTarget(dataDir.Get())
 	}, func(a, b workspace.ValidationResult) bool {
