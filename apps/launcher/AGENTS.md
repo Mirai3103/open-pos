@@ -86,14 +86,22 @@ Driving a built E2E binary with `mygo-automation` (PowerShell):
 cd apps/launcher
 go build -tags e2e -o build/open-pos-launcher-e2e.exe .
 $env:MYGO_AUTOMATION = "$env:TEMP\open-pos-launcher.sock"
+Remove-Item $env:MYGO_AUTOMATION -ErrorAction SilentlyContinue
 Start-Process .\build\open-pos-launcher-e2e.exe
+$deadline = (Get-Date).AddSeconds(10)
+while (-not (Test-Path $env:MYGO_AUTOMATION) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+if (-not (Test-Path $env:MYGO_AUTOMATION)) { throw "Timed out waiting for $env:MYGO_AUTOMATION" }
 go tool mygo-automation open --socket $env:MYGO_AUTOMATION
 ```
 
 ## Pre-selected Go plugins
 
-All five pre-selected plugins are subpackages of `github.com/egoist/mygo` (pure
-Go, no npm package, no `mygo.Use` registration required for Native UI):
+All five pre-selected plugins are pure-Go subpackages of `github.com/egoist/mygo` (no
+npm package). Four of them (`automation` via blank import, `preferences`, `loading`,
+`glass`) require no `mygo.Use` call; **`plugins/updater` requires calling
+`mygo.Use(updater.Plugin)` (or `mygo.Use(updater.New(...))`) before `mygo.App.Run()`**
+(otherwise `updater.MenuItem()`, `updater.CheckForUpdates()`, `updater.AutomaticChecks()`,
+etc. panic and background update checks never start):
 
 | Plugin | Import path | Notes |
 | --- | --- | --- |
@@ -101,12 +109,12 @@ Go, no npm package, no `mygo.Use` registration required for Native UI):
 | Preferences | `github.com/egoist/mygo/plugins/preferences` | Thread-safe JSON settings in `mygo.PathUserData` (`preferences.Get`, `preferences.Set`, `preferences.Delete`). |
 | Loading | `github.com/egoist/mygo/plugins/loading` | 29 Native UI animated loading indicators. |
 | Glass | `github.com/egoist/mygo/plugins/glass` | GPU/CPU shader blur, scroll edges, and Liquid Glass surfaces. |
-| Updater | `github.com/egoist/mygo/plugins/updater` | Native UI update window (Sparkle-style) without a webview. |
+| Updater | `github.com/egoist/mygo/plugins/updater` | Requires `mygo.Use(updater.Plugin)` or `mygo.Use(updater.New(...))` before `mygo.App.Run()`. Native UI update window (Sparkle-style) without a webview. |
 
 ## Native UI rules
 
-- **MyGo 1.0 retained model:** a view function runs once when mounted. Read signals only inside reactive bindings (`ui.Bind`, `s.Dynamic`, `ui.Watch`, `ui.NewMemo`), never bare in the view body.
+- **MyGo 1.0 retained model:** a view function runs once when mounted. Read signals only inside reactive bindings — passing signals, memos, or `func() T` closures to element properties (e.g., `ui.Text(sig)`, `ui.Textf("%d", sig)`, `.Disabled(func() bool { ... })`, `.Style(...)`), `s.Dynamic`, structural primitives (`ui.Show`, `ui.For`, `ui.ForStore`, `ui.Dynamic`, `ui.DynamicOn`), or reactive primitives (`ui.NewMemo`, `ui.Watch`, `ui.Effect`) — never bare in the view body.
 - **No elements outside views:** never construct UI elements inside event handlers, goroutines, `init()`, or package globals.
-- **Background work -> `Window.Update`:** service/process polling, HTTP health checks, and file I/O must run in goroutines and push signal mutations back to the main UI thread via `win.Update(func() { ... })`.
+- **Background work -> UI thread:** service/process polling, HTTP health checks, and file I/O must run in goroutines and marshal signal mutations back to the main UI thread via `c := ui.Current()` before starting the goroutine and `c.Post(func() { ... })` (inside views/components where `*mygo.Window` is not in scope), or `win.Update(func() { ... })` (outside a view).
 - **Always run `go tool mygo vet`:** catches untracked signal reads, off-thread signal writes, and unstable `For` keys statically.
-- **Always test views with `ui.NewTester`:** keep view tests fast and headless in `*_test.go`, and assert `len(tt.Untracked()) == 0` in every view test.
+- **Always test views with `ui.NewTester`:** keep view tests fast and headless in `*_test.go`, and assert `len(tt.Untracked()) == 0`, `len(tt.StaticEffects()) == 0`, and `len(tt.OwnedWrites()) == 0` in every view test.
