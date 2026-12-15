@@ -101,17 +101,32 @@ func ValidateTarget(dir string) ValidationResult {
 		return ValidationResult{Error: fmt.Sprintf("Đường dẫn không hợp lệ: %v", err)}
 	}
 
-	probeDir := existingAncestor(abs)
-	if probeDir == "" {
-		return ValidationResult{Error: "Ổ đĩa hoặc thư mục cha không tồn tại."}
+	probeDir := ""
+	cur := abs
+	for {
+		st, err := os.Stat(cur)
+		if err == nil {
+			if !st.IsDir() {
+				if cur == abs {
+					return ValidationResult{Error: fmt.Sprintf("Đường dẫn %q đã tồn tại nhưng là tệp tin, không phải thư mục.", abs)}
+				}
+				return ValidationResult{Error: fmt.Sprintf("Không thể dùng %q làm thư mục dữ liệu vì %q là tệp tin.", abs, cur)}
+			}
+			probeDir = cur
+			break
+		}
+		if !os.IsNotExist(err) {
+			return ValidationResult{Error: fmt.Sprintf("Không kiểm tra được đường dẫn %q: %v", cur, err)}
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return ValidationResult{Error: "Ổ đĩa hoặc thư mục cha không tồn tại."}
+		}
+		cur = parent
 	}
 
 	// Probe write permissions without leaving artifacts behind.
-	targetExists := dirExists(abs)
 	checkDir := probeDir
-	if targetExists {
-		checkDir = abs
-	}
 	if err := probeWritable(checkDir); err != nil {
 		return ValidationResult{Error: fmt.Sprintf("Không có quyền ghi vào thư mục này: %v", err)}
 	}
@@ -188,19 +203,6 @@ func hasPostgresExecutables(binDir string) bool {
 	return true
 }
 
-func existingAncestor(path string) string {
-	cur := filepath.Clean(path)
-	for {
-		if dirExists(cur) {
-			return cur
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return ""
-		}
-		cur = parent
-	}
-}
 
 func dirExists(p string) bool {
 	st, err := os.Stat(p)

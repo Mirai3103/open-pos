@@ -7,6 +7,10 @@ import (
 )
 
 var (
+	// warningTextColor meets WCAG AA contrast on light surfaces and dark
+	// surfaces while Palette.Warning stays for dots and borders.
+	warningTextColor = s.LightDark(s.Hex("#8A5A12"), s.Hex("#F2C14E"))
+
 	mayCoffeeLight = func() *ui.Theme {
 		t := ui.LightTheme()
 		t.Dark = false

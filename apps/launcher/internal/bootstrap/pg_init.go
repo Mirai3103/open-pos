@@ -20,8 +20,11 @@ func InitPostgresCluster(
 	pgPort int,
 	dbUser, dbPassword string,
 ) error {
+	confPath := filepath.Join(layout.PGDataDir, "postgresql.conf")
 	if _, err := os.Stat(filepath.Join(layout.PGDataDir, "PG_VERSION")); err == nil {
-		return nil // Already initialized.
+		// Already initialized: ensure the launcher-managed settings still exist
+		// and reflect the requested port without duplicating the block.
+		return ensureManagedPostgresConf(confPath, pgPort)
 	}
 	if err := os.MkdirAll(layout.TmpDir, 0o755); err != nil {
 		return err
@@ -60,15 +63,46 @@ func InitPostgresCluster(
 		return fmt.Errorf("initdb failed: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 
-	confPath := filepath.Join(layout.PGDataDir, "postgresql.conf")
-	f, err := os.OpenFile(confPath, os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return fmt.Errorf("open postgresql.conf: %w", err)
-	}
-	defer f.Close()
+	return ensureManagedPostgresConf(confPath, pgPort)
+}
 
-	managed := fmt.Sprintf("\n# Managed by Open POS Launcher\nlisten_addresses = '127.0.0.1'\nport = %d\n", pgPort)
-	if _, err := f.WriteString(managed); err != nil {
+const pgManagedMarker = "# Managed by Open POS Launcher"
+
+// ensureManagedPostgresConf writes the launcher-managed listen/port block
+// exactly once and updates it in place on reprovision.
+func ensureManagedPostgresConf(confPath string, pgPort int) error {
+	raw, err := os.ReadFile(confPath)
+	if err != nil {
+		return fmt.Errorf("read postgresql.conf: %w", err)
+	}
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines)+4)
+	for i := 0; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) == pgManagedMarker {
+			j := i + 1
+			for j < len(lines) {
+				trimmed := strings.TrimSpace(lines[j])
+				if trimmed == "listen_addresses = '127.0.0.1'" || strings.HasPrefix(trimmed, "port = ") {
+					j++
+					continue
+				}
+				break
+			}
+			i = j - 1
+			continue
+		}
+		out = append(out, lines[i])
+	}
+	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+		out = out[:len(out)-1]
+	}
+	content := strings.Join(out, "\n")
+	if content != "" {
+		content += "\n"
+	}
+	content += fmt.Sprintf("\n%s\nlisten_addresses = '127.0.0.1'\nport = %d\n", pgManagedMarker, pgPort)
+	if err := os.WriteFile(confPath, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write postgresql.conf: %w", err)
 	}
 	return nil

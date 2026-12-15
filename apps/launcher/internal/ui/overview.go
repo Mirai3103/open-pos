@@ -63,12 +63,12 @@ func OverviewView(coord *app.Coordinator, snap *ui.Signal[supervisor.SystemSnaps
 	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
 			// Header + single Primary CTA
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-				ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
+				ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
 					ui.Text("Tổng quan dịch vụ").Style(pageTitleStyle)
 					ui.Text("Quản lý PostgreSQL 18 và máy chủ Open POS tại quán.").Style(mutedTextStyle)
 				})
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0), s.Wrap(true)).Children(func() {
 					StatusBadge(
 						func() supervisor.ServiceState { return overviewState(snap.Get()) },
 						func() bool { return allRunning.Get() },

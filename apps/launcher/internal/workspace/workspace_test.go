@@ -51,6 +51,23 @@ func TestValidateTarget_WritableAndRiskyPathWarning(t *testing.T) {
 	}
 }
 
+func TestValidateTarget_RejectsExistingFileAndFileAncestor(t *testing.T) {
+	root := t.TempDir()
+	filePath := filepath.Join(root, "not-a-dir")
+	if err := os.WriteFile(filePath, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := ValidateTarget(filePath)
+	if res.Valid || res.Error == "" {
+		t.Fatalf("expected file target to be invalid, got %+v", res)
+	}
+
+	res = ValidateTarget(filepath.Join(filePath, "child"))
+	if res.Valid || res.Error == "" {
+		t.Fatalf("expected file ancestor target to be invalid, got %+v", res)
+	}
+}
+
 func TestInspect_ExistingInstallation(t *testing.T) {
 	root := t.TempDir()
 	l := NewLayout(root)

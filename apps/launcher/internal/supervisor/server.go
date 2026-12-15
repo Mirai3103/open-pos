@@ -27,7 +27,12 @@ func (b *localBackend) startServer(_ context.Context, onExit func(error)) (int, 
 		return 0, fmt.Errorf("start open-pos.exe: %w", err)
 	}
 	pid := cmd.Process.Pid
-	_ = b.job.AssignPID(pid)
+	if err := b.job.AssignPID(pid); err != nil {
+		_ = cmd.Process.Kill()
+		b.mu.Unlock()
+		_ = cmd.Wait()
+		return 0, fmt.Errorf("gán open-pos.exe vào job object: %w", err)
+	}
 	done := make(chan struct{})
 	b.serverCmd = cmd
 	b.serverDone = done

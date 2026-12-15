@@ -56,7 +56,9 @@ func main() {
 	}
 
 	var mainWin *mygo.Window
+	var tc *trayController
 	var explicitQuit atomic.Bool
+	var quitting atomic.Bool
 	var notifiedMinimize atomic.Bool
 
 	showWindow := func() {
@@ -108,6 +110,10 @@ func main() {
 			return
 		}
 		explicitQuit.Store(true)
+		quitting.Store(true)
+		if tc != nil {
+			tc.Stop()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		if err := coord.Shutdown(ctx); err != nil {
@@ -139,6 +145,19 @@ func main() {
 				}
 				return paths[0]
 			},
+			Confirm: func(title, message, detail string) bool {
+				res, err := mygo.Dialog.Message(mygo.MessageOptions{
+					Parent:             mainWin,
+					Type:               mygo.MessageWarning,
+					Title:              title,
+					Message:            message,
+					Detail:             detail,
+					Buttons:            []string{"Hủy", "Tiếp tục"},
+					CancelButton:       0,
+					DestructiveButtons: []int{1},
+				})
+				return err == nil && res.Button == 1
+			},
 		}
 
 		mainWin = mygo.NewWindow(mygo.WindowOptions{
@@ -158,7 +177,7 @@ func main() {
 			if explicitQuit.Load() {
 				return
 			}
-			if !coord.Config().Behavior.MinimizeToTrayOnClose {
+			if tc == nil || !coord.Config().Behavior.MinimizeToTrayOnClose {
 				e.PreventDefault()
 				requestQuit()
 				return
@@ -173,8 +192,11 @@ func main() {
 			}
 		})
 
-		tc := setupTray(coord, showWindow, requestQuit)
+		tc = setupTray(coord, showWindow, requestQuit)
 		coord.Subscribe(func() {
+			if quitting.Load() {
+				return
+			}
 			if tc != nil {
 				tc.Sync(coord.Snapshot())
 			}

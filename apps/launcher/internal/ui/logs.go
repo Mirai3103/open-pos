@@ -70,7 +70,7 @@ func LogsView(coord *app.Coordinator) {
 			lvlColor := s.Palette.TextMuted
 			switch e.Level {
 			case supervisor.LevelWarn:
-				lvlColor = s.Palette.Warning
+				lvlColor = warningTextColor
 			case supervisor.LevelError:
 				lvlColor = s.Palette.Danger
 			}

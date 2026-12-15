@@ -50,7 +50,7 @@ func lanAdapterLabel(adapters []sysnet.LANAdapter, ip string) string {
 	return ip
 }
 
-func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
+func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], dialogs DialogHooks) {
 	c := ui.Current()
 	fwState := ui.NewSignal(firewallChecking)
 	qrBitmap := ui.NewSignal[*ui.Bitmap](nil)
@@ -175,10 +175,38 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 		}
 		lanErr.Set("")
 		saving.Set(true)
-		next := cfgSig.Peek()
+		root := coord.Layout().Root
+		cur := coord.Config()
+		next := cur
 		next.Server.LANIP = ip
+		changed := cur.Server.LANIP != ip
 		go func() {
-			err := coord.ApplySettings(context.Background(), next, false)
+			if coord.Layout().Root != root {
+				c.Post(func() {
+					if alive.Load() {
+						saving.Set(false)
+					}
+				})
+				return
+			}
+			restart := false
+			if changed && snapshotBusy(coord.Snapshot()) {
+				if dialogs.Confirm == nil || dialogs.Confirm(
+					"Thay đổi địa chỉ mạng LAN",
+					"Open POS Server đang chạy và cần khởi động lại để áp dụng địa chỉ LAN mới.",
+					"Dịch vụ sẽ tạm dừng trong giây lát rồi tự khởi động lại.",
+				) {
+					restart = true
+				} else {
+					c.Post(func() {
+						if alive.Load() {
+							saving.Set(false)
+						}
+					})
+					return
+				}
+			}
+			err := coord.ApplySettings(context.Background(), next, restart)
 			c.Post(func() {
 				if !alive.Load() {
 					return
@@ -188,7 +216,11 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config]) {
 					c.AddToast(ui.Toast{Title: "Lưu địa chỉ LAN thất bại", Description: err.Error(), Type: "error"})
 					return
 				}
-				c.Toast("Đã lưu địa chỉ mạng LAN")
+				if restart {
+					c.Toast("Đã lưu và khởi động lại dịch vụ")
+				} else {
+					c.Toast("Đã lưu địa chỉ mạng LAN")
+				}
 			})
 		}()
 	}

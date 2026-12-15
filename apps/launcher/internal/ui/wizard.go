@@ -22,6 +22,7 @@ import (
 type DialogHooks struct {
 	PickDir  func(title string) string
 	PickFile func(title string, exts []string) string
+	Confirm  func(title, message, detail string) bool
 }
 
 func initialStepStates() []app.SetupStepState {
@@ -100,6 +101,7 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 		defaultIP = ipList[0]
 	}
 	lanIP := ui.NewSignal(defaultIP)
+	ipListSig := ui.NewSignalFunc(ipList, slices.Equal)
 
 	advancedOpen := ui.NewSignal(false)
 	initPW, _ := config.GenerateDBPassword()
@@ -111,6 +113,24 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 	errPin := ui.NewSignal("")
 	errConfirmPin := ui.NewSignal("")
 	errPorts := ui.NewSignal("")
+
+	seedNetworkFromExisting := func(dir string) {
+		cfg, err := config.Load(workspace.NewLayout(strings.TrimSpace(dir)).ConfigFile)
+		if err != nil {
+			return
+		}
+		serverPortStr.Set(strconv.Itoa(cfg.Server.Port))
+		pgPortStr.Set(strconv.Itoa(cfg.Postgres.Port))
+		lanEnabled.Set(cfg.Server.LANEnabled)
+		if ip := strings.TrimSpace(cfg.Server.LANIP); ip != "" {
+			lanIP.Set(ip)
+			opts := slices.Clone(ipListSig.Peek())
+			if !slices.Contains(opts, ip) {
+				opts = append([]string{ip}, opts...)
+				ipListSig.Set(opts)
+			}
+		}
+	}
 
 	// Step 4 state
 	stepStates := ui.NewSignalFunc(initialStepStates(), nil)
@@ -262,7 +282,7 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 						ui.Show(func() bool { return len(dirValidation.Get().Warnings) > 0 }, func() {
 							ui.Text(func() string {
 								return strings.Join(dirValidation.Get().Warnings, " ")
-							}).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+							}).Style(s.FontSize(12), s.TextColor(warningTextColor))
 						})
 						ui.Show(func() bool { return dirInspection.Get().HasExistingInstallation }, func() {
 							ui.Row().Style(s.Padding(12), s.Radius(8), s.Background(s.Palette.Selection), s.Align(s.Center), s.Gap(12), s.Width(s.Fill)).Children(func() {
@@ -272,6 +292,12 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 								})
 								ui.Button("Mở lại dữ liệu có sẵn").OnClick(func() {
 									dir := dataDir.Peek()
+									insp := workspace.Inspect(dir)
+									if !insp.HasPostgresBin || !insp.HasServerExe {
+										seedNetworkFromExisting(dir)
+										step.Set(2)
+										return
+									}
 									gen := openGen.Add(1)
 									go func() {
 										err := coord.OpenExistingWorkspace(context.Background(), dir)
@@ -296,6 +322,7 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 						})
 						ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
 							ui.PrimaryButton("Tiếp tục").Disabled(func() bool { return !dirValidation.Get().Valid }).OnClick(func() {
+								seedNetworkFromExisting(dataDir.Peek())
 								step.Set(2)
 							})
 						})
@@ -395,13 +422,13 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 							})
 							ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 								ui.Text("Địa chỉ IP mạng LAN").Style(labelStyle)
-								if len(ipList) > 0 {
-									ui.Select(lanIP, ipList).Label("Địa chỉ IP mạng LAN").Style(s.Width(s.Fill)).Disabled(func() bool {
+								ui.Show(func() bool { return len(ipListSig.Get()) > 0 }, func() {
+									ui.Select(lanIP, ipListSig).Label("Địa chỉ IP mạng LAN").Style(s.Width(s.Fill)).Disabled(func() bool {
 										return !lanEnabled.Get()
 									})
-								} else {
+								}, func() {
 									ui.Text("Không phát hiện địa chỉ mạng LAN; máy vẫn dùng được ở chế độ cục bộ.").Style(mutedTextStyle)
-								}
+								})
 							})
 						})
 						ui.Checkbox(lanEnabled, "Cho phép thiết bị nhân viên truy cập qua mạng LAN")
@@ -483,7 +510,7 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 										case "done":
 											col = s.Palette.Success
 										case "warning":
-											col = s.Palette.Warning
+											col = warningTextColor
 										case "error":
 											col = s.Palette.Danger
 										case "running":
@@ -493,7 +520,7 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 									}))
 								})
 								if st.Detail != "" {
-									ui.Text(st.Detail).Style(mutedTextStyle)
+									ui.Text(config.RedactSecrets(st.Detail)).Style(mutedTextStyle)
 								}
 								if st.Status == "running" {
 									ui.ProgressBar(st.Progress).Label(st.Title)

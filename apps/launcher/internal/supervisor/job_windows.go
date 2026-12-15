@@ -5,6 +5,7 @@ package supervisor
 import (
 	"fmt"
 	"os/exec"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -12,7 +13,9 @@ import (
 )
 
 type processJob struct {
+	mu     sync.Mutex
 	handle windows.Handle
+	closed bool
 }
 
 func newKillOnCloseJob() (*processJob, error) {
@@ -36,23 +39,42 @@ func newKillOnCloseJob() (*processJob, error) {
 }
 
 func (j *processJob) AssignPID(pid int) error {
-	if j == nil || j.handle == 0 || pid <= 0 {
-		return nil
+	if j == nil {
+		return fmt.Errorf("process job is not initialized")
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.closed || j.handle == 0 {
+		return fmt.Errorf("process job is closed")
+	}
+	if pid <= 0 {
+		return fmt.Errorf("invalid process id %d", pid)
 	}
 	proc, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(pid))
 	if err != nil {
-		return err
+		return fmt.Errorf("OpenProcess(%d): %w", pid, err)
 	}
 	defer windows.CloseHandle(proc)
-	return windows.AssignProcessToJobObject(j.handle, proc)
+	if err := windows.AssignProcessToJobObject(j.handle, proc); err != nil {
+		return fmt.Errorf("AssignProcessToJobObject: %w", err)
+	}
+	return nil
 }
 
 func (j *processJob) Close() error {
-	if j == nil || j.handle == 0 {
+	if j == nil {
+		return nil
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.closed || j.handle == 0 {
+		j.closed = true
+		j.handle = 0
 		return nil
 	}
 	err := windows.CloseHandle(j.handle)
 	j.handle = 0
+	j.closed = true
 	return err
 }
 

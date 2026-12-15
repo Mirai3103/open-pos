@@ -30,6 +30,7 @@ func Card(children func()) {
 func StatusBadge(state func() supervisor.ServiceState, healthy func() bool) {
 	ui.Row().Style(
 		s.Align(s.Center),
+		s.Shrink(0),
 		s.Gap(6),
 		s.Padding(4, 10),
 		s.Radius(999),
@@ -69,8 +70,16 @@ func StatusBadge(state func() supervisor.ServiceState, healthy func() bool) {
 			default:
 				return "Đã dừng"
 			}
-		}).Style(s.FontSize(12), s.FontWeight(s.Medium))
+		}).Style(s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true))
 	})
+}
+
+func serviceStateBusy(st supervisor.ServiceState) bool {
+	return st == supervisor.StateRunning || st == supervisor.StateStarting || st == supervisor.StateStopping
+}
+
+func snapshotBusy(snap supervisor.SystemSnapshot) bool {
+	return serviceStateBusy(snap.Server.State) || serviceStateBusy(snap.Postgres.State)
 }
 
 func FieldError(msg func() string) {

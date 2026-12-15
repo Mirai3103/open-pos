@@ -2,13 +2,16 @@ package launcherui
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 	"github.com/egoist/mygo/ui"
 )
@@ -24,6 +27,20 @@ func writeWorkspace(t *testing.T, cfg config.Config) string {
 		t.Fatal(err)
 	}
 	if err := config.WriteServerEnv(l.ServerEnvFile, cfg, l.MediaDir, "testsecretpassword12345678901234"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(l.PostgresBinDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(l.ServerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pg_ctl.exe", "initdb.exe", "postgres.exe", "pg_isready.exe", "createdb.exe"} {
+		if err := os.WriteFile(filepath.Join(l.PostgresBinDir, name), []byte("stub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(l.ServerExe, []byte("stub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return dir

@@ -92,7 +92,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 						LogsView(coord)
 					})
 					ui.Show(func() bool { return activeNav.Get() == "lan" }, func() {
-						LANView(coord, cfgSig)
+						LANView(coord, cfgSig, dialogs)
 					})
 					ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
 						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {

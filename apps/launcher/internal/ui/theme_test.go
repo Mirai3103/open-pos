@@ -1,10 +1,12 @@
 package launcherui
 
 import (
+	"math"
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,6 +22,50 @@ func TestResolveTheme_LightAndDarkTokens(t *testing.T) {
 	sysDark := ResolveTheme(config.ThemeSystem, true)
 	if !sysDark.Dark {
 		t.Fatalf("expected system dark theme")
+	}
+}
+
+func relativeLuminance(c s.Color) float64 {
+	lin := func(v uint8) float64 {
+		x := float64(v) / 255
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
+}
+
+func contrastRatio(a, b s.Color) float64 {
+	la, lb := relativeLuminance(a), relativeLuminance(b)
+	hi, lo := math.Max(la, lb), math.Min(la, lb)
+	return (hi + 0.05) / (lo + 0.05)
+}
+
+func TestWarningTextContrast(t *testing.T) {
+	lightColor, darkColor, ok := warningTextColor.Pair()
+	if !ok {
+		t.Fatal("warningTextColor must be a LightDark pair")
+	}
+	light := ResolveTheme(config.ThemeLight, false)
+	dark := ResolveTheme(config.ThemeDark, true)
+	for name, bg := range map[string]s.Color{
+		"Surface":      light.Surface,
+		"SurfaceHover": light.SurfaceHover,
+		"Background":   light.Background,
+	} {
+		if ratio := contrastRatio(lightColor, bg); ratio < 4.5 {
+			t.Errorf("light warning text on %s contrast = %.2f, want >= 4.5", name, ratio)
+		}
+	}
+	for name, bg := range map[string]s.Color{
+		"Surface":      dark.Surface,
+		"SurfaceHover": dark.SurfaceHover,
+		"Background":   dark.Background,
+	} {
+		if ratio := contrastRatio(darkColor, bg); ratio < 4.5 {
+			t.Errorf("dark warning text on %s contrast = %.2f, want >= 4.5", name, ratio)
+		}
 	}
 }
 

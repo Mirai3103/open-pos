@@ -2,6 +2,8 @@ package launcherui
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,6 +44,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 	ipOpts := ui.NewSignalFunc(lanIPOptions(adapters, cur.Server.LANIP), slices.Equal)
 	advancedNet := ui.NewSignal(false)
 	netErr := ui.NewSignal("")
+	switchingDir := ui.NewSignal(false)
 
 	themeIdx := ui.NewSignal(themeToIndex(cur.UI.Theme))
 
@@ -67,7 +70,11 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 					return
 				}
 				if err != nil {
-					c.AddToast(ui.Toast{Title: "Lưu cài đặt thất bại", Description: err.Error(), Type: "error"})
+					title := "Lưu cài đặt thất bại"
+					if errors.Is(err, app.ErrRestartRequired) {
+						title = "Cần khởi động lại dịch vụ"
+					}
+					c.AddToast(ui.Toast{Title: title, Description: err.Error(), Type: "error"})
 				} else if restart {
 					c.Toast("Đã lưu và khởi động lại dịch vụ")
 				} else {
@@ -95,6 +102,15 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 		pp, perr := strconv.Atoi(strings.TrimSpace(pgPortStr.Peek()))
 		if serr != nil || perr != nil || sp < 1 || sp > 65535 || pp < 1 || pp > 65535 || sp == pp {
 			netErr.Set("Cổng Open POS và PostgreSQL phải nằm trong khoảng 1–65535 và không trùng nhau.")
+			return
+		}
+		curCfg := coord.Config()
+		if sp != curCfg.Server.Port && !sysnet.IsTCPPortAvailable("127.0.0.1", sp) {
+			netErr.Set(fmt.Sprintf("Cổng Open POS %d đang được ứng dụng khác sử dụng.", sp))
+			return
+		}
+		if pp != curCfg.Postgres.Port && !sysnet.IsTCPPortAvailable("127.0.0.1", pp) {
+			netErr.Set(fmt.Sprintf("Cổng PostgreSQL %d đang được ứng dụng khác sử dụng.", pp))
 			return
 		}
 		netErr.Set("")
@@ -184,25 +200,49 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 								_ = coord.Hooks().OpenPath(coord.Layout().Root)
 							}
 						})
-						ui.Button("Chuyển thư mục dữ liệu...").OnClick(func() {
-							if dialogs.PickDir == nil {
+						ui.Button("Chuyển thư mục dữ liệu...").Disabled(switchingDir).OnClick(func() {
+							if switchingDir.Peek() || dialogs.PickDir == nil {
 								return
 							}
-							if nextDir := dialogs.PickDir("Chọn thư mục dữ liệu mới"); nextDir != "" {
-								go func() {
-									err := coord.SwitchDataDir(context.Background(), nextDir)
-									c.Post(func() {
-										if !alive {
-											return
-										}
-										if err != nil {
-											c.AddToast(ui.Toast{Title: "Không chuyển được thư mục", Description: err.Error(), Type: "error"})
-										} else {
-											c.Toast("Đã chuyển thư mục dữ liệu")
-										}
-									})
-								}()
+							nextDir := dialogs.PickDir("Chọn thư mục dữ liệu mới")
+							if nextDir == "" {
+								return
 							}
+							val := workspace.ValidateTarget(nextDir)
+							if !val.Valid {
+								c.AddToast(ui.Toast{Title: "Thư mục không hợp lệ", Description: val.Error, Type: "error"})
+								return
+							}
+							if snapshotBusy(coord.Snapshot()) {
+								if dialogs.Confirm != nil && !dialogs.Confirm(
+									"Chuyển thư mục dữ liệu",
+									"Dịch vụ đang chạy sẽ bị dừng để chuyển sang thư mục dữ liệu mới.",
+									"Open POS Server và PostgreSQL sẽ tạm dừng. Bạn có muốn tiếp tục?",
+								) {
+									return
+								}
+							}
+							root := coord.Layout().Root
+							switchingDir.Set(true)
+							go func() {
+								var err error
+								if coord.Layout().Root != root {
+									err = fmt.Errorf("thư mục dữ liệu đã thay đổi trong lúc chuyển")
+								} else {
+									err = coord.SwitchDataDir(context.Background(), nextDir)
+								}
+								c.Post(func() {
+									if !alive {
+										return
+									}
+									switchingDir.Set(false)
+									if err != nil {
+										c.AddToast(ui.Toast{Title: "Không chuyển được thư mục", Description: err.Error(), Type: "error"})
+									} else {
+										c.Toast("Đã chuyển thư mục dữ liệu")
+									}
+								})
+							}()
 						})
 					})
 				})

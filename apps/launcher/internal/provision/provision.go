@@ -26,7 +26,9 @@ func ParsePGMajorVersion(output string) (int, error) {
 
 func verifyPostgresDir(ctx context.Context, pgDir string) error {
 	exe := filepath.Join(pgDir, "bin", "postgres.exe")
-	out, err := exec.CommandContext(ctx, exe, "--version").CombinedOutput()
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	hideConsoleWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("verify postgres.exe: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -41,7 +43,9 @@ func verifyPostgresDir(ctx context.Context, pgDir string) error {
 }
 
 func verifyServerExe(ctx context.Context, serverExe string) error {
-	out, err := exec.CommandContext(ctx, serverExe, "--version").CombinedOutput()
+	cmd := exec.CommandContext(ctx, serverExe, "--version")
+	hideConsoleWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("verify open-pos.exe: %w (%s)", err, strings.TrimSpace(string(out)))
 	}

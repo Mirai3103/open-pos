@@ -1,8 +1,10 @@
 package launcherui
 
 import (
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
@@ -68,6 +70,73 @@ func TestWizardView_DetectsExistingDataBanner(t *testing.T) {
 	}
 	if !tt.HasText("Mở lại dữ liệu có sẵn") {
 		t.Errorf("expected existing installation banner, texts=%q", tt.Texts())
+	}
+	assertCleanTester(t, tt)
+}
+
+func TestWizardView_ExistingMissingRuntimesContinuesProvisioningWithConfigPrefill(t *testing.T) {
+	dir := t.TempDir()
+	l := workspace.NewLayout(dir)
+	_ = l.EnsureDirs()
+	_ = os.MkdirAll(l.PGDataDir, 0o755)
+	_ = os.WriteFile(filepath.Join(l.PGDataDir, "PG_VERSION"), []byte("18\n"), 0o644)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	busyPort := ln.Addr().(*net.TCPAddr).Port
+	cfg := config.Default()
+	cfg.Server.Port = busyPort
+	cfg.Postgres.Port = 5544
+	cfg.Server.LANEnabled = false
+	cfg.Server.LANIP = "192.168.1.77"
+	if err := config.Save(l.ConfigFile, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	coord := app.NewCoordinator(app.HostHooks{ExeDir: t.TempDir()})
+	tt := ui.NewTester(func() {
+		ui.Themed(ResolveTheme(config.ThemeLight, false)).Children(func() {
+			WizardView(coord, DialogHooks{PickDir: func(string) string { return dir }})
+		})
+	}, 960, 900)
+
+	if err := tt.Click("Chọn thư mục..."); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Mở lại dữ liệu có sẵn"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if coord.Mode() != app.ModeWizard {
+		t.Fatalf("mode = %s, want wizard (must not open broken control panel)", coord.Mode())
+	}
+	if !tt.HasText("Thành phần cài đặt (Hybrid)") {
+		t.Fatalf("expected step 2 for provisioning, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("Tiếp tục"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("192.168.1.77") {
+		t.Errorf("expected prefilled LAN IP on step 3, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("Mã PIN"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("123456")
+	if err := tt.Click("Xác nhận mã PIN"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("123456")
+	if err := tt.Click("Bắt đầu cài đặt"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	wantErr := "Cổng " + strconv.Itoa(busyPort) + " đang được ứng dụng khác sử dụng."
+	if !tt.HasText(wantErr) {
+		t.Fatalf("expected prefilled server port %d to be validated as busy; texts=%q", busyPort, tt.Texts())
 	}
 	assertCleanTester(t, tt)
 }

@@ -55,14 +55,22 @@ func TestInitPostgresCluster_IdempotentAndCleansPwFile(t *testing.T) {
 		t.Errorf("unexpected postgresql.conf:\n%s", string(conf))
 	}
 
-	// Second call skips initdb because PG_VERSION already exists.
+	// Second call skips initdb because PG_VERSION already exists, but still
+	// keeps the launcher-managed block up to date without duplicating it.
 	called := false
 	err := InitPostgresCluster(context.Background(), func(context.Context, string, []string, []string) ([]byte, error) {
 		called = true
 		return nil, nil
-	}, layout, 5439, "cafe_pos", "secretpw")
+	}, layout, 5440, "cafe_pos", "secretpw")
 	if err != nil || called {
 		t.Fatalf("expected idempotent skip, called=%v err=%v", called, err)
+	}
+	conf, _ = os.ReadFile(filepath.Join(layout.PGDataDir, "postgresql.conf"))
+	if strings.Count(string(conf), "# Managed by Open POS Launcher") != 1 {
+		t.Fatalf("managed block duplicated:\n%s", string(conf))
+	}
+	if !strings.Contains(string(conf), "port = 5440") || strings.Contains(string(conf), "port = 5439") {
+		t.Fatalf("managed port not updated:\n%s", string(conf))
 	}
 }
 
