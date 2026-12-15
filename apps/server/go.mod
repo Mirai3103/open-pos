@@ -1,8 +1,6 @@
 module github.com/Mirai3103/open-pos/apps/server
 
-go 1.27.0
-
-toolchain go1.27.1
+go 1.27.3
 
 require (
 	github.com/go-playground/validator/v10 v10.30.4
