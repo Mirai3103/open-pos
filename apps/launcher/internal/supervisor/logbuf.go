@@ -64,8 +64,11 @@ func NewLogBuffer(capacity int, sink io.Writer) *LogBuffer {
 func (b *LogBuffer) Write(p []byte) (int, error) {
 	if b.sink != nil {
 		b.mu.Lock()
-		_, _ = b.sink.Write(p)
+		_, err := b.sink.Write(p)
 		b.mu.Unlock()
+		if err != nil {
+			return 0, err
+		}
 	}
 	b.mu.Lock()
 	text := b.partial + string(p)
@@ -259,6 +262,12 @@ func (w *RotatingFileWriter) rotateLocked() error {
 		w.file = nil
 	}
 	if err := rotateFiles(w.path, w.maxBackups); err != nil {
+		if f, openErr := os.OpenFile(w.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); openErr == nil {
+			w.file = f
+			if st, statErr := f.Stat(); statErr == nil {
+				w.size = st.Size()
+			}
+		}
 		return err
 	}
 	f, err := os.OpenFile(w.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
@@ -286,15 +295,24 @@ func RotateIfLarger(path string, maxBytes int64, maxBackups int) error {
 
 func rotateFiles(path string, maxBackups int) error {
 	if maxBackups <= 0 {
-		return os.Remove(path)
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
 	}
-	_ = os.Remove(fmt.Sprintf("%s.%d", path, maxBackups))
+	if err := os.Remove(fmt.Sprintf("%s.%d", path, maxBackups)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	for i := maxBackups - 1; i >= 1; i-- {
 		old := fmt.Sprintf("%s.%d", path, i)
 		dst := fmt.Sprintf("%s.%d", path, i+1)
-		_ = os.Rename(old, dst)
+		if err := os.Rename(old, dst); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	_ = os.Rename(path, path+".1")
+	if err := os.Rename(path, path+".1"); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 

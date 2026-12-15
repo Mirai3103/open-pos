@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,18 @@ func TestLogBuffer_RedactsSecretsAndSubscribes(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Errorf("expected subscriber not called after unsubscribe, got %d", calls)
+	}
+}
+
+type failingWriter struct{ err error }
+
+func (f failingWriter) Write(p []byte) (int, error) { return 0, f.err }
+
+func TestLogBuffer_WritePropagatesSinkError(t *testing.T) {
+	sinkErr := errors.New("disk full")
+	buf := NewLogBuffer(10, failingWriter{err: sinkErr})
+	if _, err := buf.Write([]byte("line\n")); !errors.Is(err, sinkErr) {
+		t.Fatalf("expected sink error %v, got %v", sinkErr, err)
 	}
 }
 
