@@ -1,62 +1,181 @@
 package main
 
 import (
+	"context"
+	"flag"
 	"log"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"time"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	launcherui "github.com/Mirai3103/open-pos/apps/launcher/internal/ui"
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/plugins/preferences"
 	"github.com/egoist/mygo/ui"
 )
 
-// app is the state the window shows, in signals: the elements that show
-// them change as they do.
-type app struct {
-	name  *ui.Signal[string]
-	count *ui.Signal[int]
-}
-
-func newApp() *app { return &app{name: ui.NewSignal(""), count: ui.NewSignal(0)} }
-
-var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(24))
-	title = s.Of(s.FontSize(26), s.FontWeight(s.Bold))
-	muted = s.TextColor(s.Palette.TextMuted)
-)
-
-// view makes the window's interface. It runs once, as the window opens.
-func (a *app) view() {
-	ui.Column().Style(page).Children(func() {
-		ui.Text("Open POS Launcher").Style(title)
-		ui.TextInput(a.name).Placeholder("Your name").Label("Name").Style(s.Width(240))
-		ui.Text(func() string {
-			if n := a.name.Get(); n != "" {
-				return "Hello, " + n + "!"
-			}
-			return "Hello!"
-		}).Style(muted)
-		ui.Row().Style(s.Gap(10)).Children(func() {
-			ui.Button("−").Style(s.Width(44)).OnClick(func() { a.count.Update(func(n int) int { return n - 1 }) })
-			ui.Textf("%d", a.count).Style(s.FontSize(20), s.Width(48), s.TextAlign(s.Center))
-			ui.PrimaryButton("+").Style(s.Width(44)).OnClick(func() { a.count.Update(func(n int) int { return n + 1 }) })
-		})
-	})
-}
-
 func main() {
-	a := newApp()
+	autostart := flag.Bool("autostart", false, "start minimized and auto-start services")
+	flag.Parse()
+	openedAtLogin := *autostart || mygo.App.WasOpenedAtLogin()
+
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
+	exePath, _ := os.Executable()
+	exeDir := filepath.Dir(exePath)
+
+	coord := app.NewCoordinator(app.HostHooks{
+		ExeDir: exeDir,
+		GetPref: func(key string) (string, bool) {
+			var v string
+			ok := preferences.Get(key, &v)
+			return v, ok
+		},
+		SetPref: func(key, val string) error {
+			return preferences.Set(key, val)
+		},
+		SetOpenAtLogin: func(enabled bool) error {
+			return mygo.App.SetOpenAtLogin(enabled)
+		},
+		OpenExternal: func(u string) error { return mygo.Shell.OpenExternal(u) },
+		OpenPath:     func(p string) error { return mygo.Shell.OpenPath(p) },
+		CopyText:     func(t string) { mygo.Clipboard.WriteText(t) },
+		Notify: func(title, body string) {
+			_ = mygo.NewNotification(mygo.NotificationOptions{Title: title, Body: body}).Show()
+		},
+	})
+
+	if err := coord.Boot(context.Background(), openedAtLogin); err != nil {
+		slog.Error("launcher boot error", "error", err)
+	}
+
+	var mainWin *mygo.Window
+	var explicitQuit atomic.Bool
+	var notifiedMinimize atomic.Bool
+
+	showWindow := func() {
+		if mainWin == nil {
+			return
+		}
+		mainWin.Show()
+		mainWin.Restore()
+		mainWin.Focus()
+	}
+
+	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+		showWindow()
+	})
+
+	mygo.App.OnWindowAllClosed(func() {
+		// Keep running in system tray until explicit quit.
+	})
+
+	requestQuit := func() {
+		snap := coord.Snapshot()
+		anyRunning := snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
+		if anyRunning {
+			go func() {
+				res, err := mygo.Dialog.Message(mygo.MessageOptions{
+					Parent:             mainWin,
+					Type:               mygo.MessageWarning,
+					Message:            "Dừng Open POS và thoát Launcher?",
+					Detail:             "PostgreSQL và Open POS Server đang chạy. Thoát hẳn sẽ dừng phục vụ toàn bộ máy bán hàng trong quán.",
+					Buttons:            []string{"Hủy", "Dừng & Thoát"},
+					DestructiveButtons: []int{1},
+				})
+				if err != nil || res.Button != 1 {
+					return
+				}
+				explicitQuit.Store(true)
+				mygo.App.Quit()
+			}()
+			return
+		}
+		explicitQuit.Store(true)
+		mygo.App.Quit()
+	}
+
+	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		if !e.SessionEnding && !explicitQuit.Load() {
+			e.PreventDefault()
+			requestQuit()
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := coord.Shutdown(ctx); err != nil {
+			slog.Warn("shutdown warning", "error", err)
+		}
+	})
+
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
+		dialogs := launcherui.DialogHooks{
+			PickDir: func(title string) string {
+				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Parent:    mainWin,
+					Title:     title,
+					Directory: true,
+				})
+				if err != nil || len(paths) == 0 {
+					return ""
+				}
+				return paths[0]
+			},
+			PickFile: func(title string, exts []string) string {
+				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+					Parent:  mainWin,
+					Title:   title,
+					Filters: []mygo.FileFilter{{Name: "Supported Files", Extensions: exts}},
+				})
+				if err != nil || len(paths) == 0 {
+					return ""
+				}
+				return paths[0]
+			},
+		}
+
+		mainWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Open POS Launcher",
-			Width:     480,
-			Height:    360,
-			MinWidth:  320,
-			MinHeight: 280,
-			// Opens where the user left it last time.
-			StateKey: "main",
-			// The window shows the interface MyGo draws, not a web page.
-			Content: ui.View(a.view),
+			Width:     960,
+			Height:    640,
+			MinWidth:  800,
+			MinHeight: 540,
+			StateKey:  "main",
+			Hidden:    openedAtLogin && coord.Mode() == app.ModeControlPanel,
+			Content: ui.View(func() {
+				launcherui.AppView(coord, dialogs)
+			}),
+		})
+
+		mainWin.OnClose(func(e *mygo.CloseEvent) {
+			if explicitQuit.Load() || !coord.Config().Behavior.MinimizeToTrayOnClose {
+				explicitQuit.Store(true)
+				return
+			}
+			e.PreventDefault()
+			mainWin.Hide()
+			if notifiedMinimize.CompareAndSwap(false, true) {
+				_ = mygo.NewNotification(mygo.NotificationOptions{
+					Title: "Open POS vẫn đang chạy ngầm",
+					Body:  "Bấm chuột phải vào biểu tượng Open POS ở khay hệ thống để mở lại hoặc thoát hẳn.",
+				}).Show()
+			}
+		})
+
+		tc := setupTray(coord, showWindow, requestQuit)
+		coord.Subscribe(func() {
+			if tc != nil {
+				tc.Sync(coord.Snapshot())
+			}
 		})
 	})
+
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
