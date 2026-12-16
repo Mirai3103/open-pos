@@ -1,7 +1,7 @@
 # Open POS Windows Launcher — Phase L3b (Windows Service Mode) Design
 
 **Date:** 2026-12-17
-**Status:** Draft (pending user review)
+**Status:** Approved
 **Scope:** Functional Phase L3b of `apps/launcher` — optional Windows Service Mode running PostgreSQL 18 and `open-pos.exe` under the Windows Service Control Manager (SCM) before user login, with least-privilege `NT AUTHORITY\NetworkService` execution, scoped Service DACLs for zero-UAC daily control, seamless L2 Backup/Restore and L3a Updater compatibility, drift recovery, and Uninstall integration.
 **Predecessors:**
 - [`2026-12-15-launcher-l1-core-design.md`](2026-12-15-launcher-l1-core-design.md) (`supervisor.ServiceManager` seam, `config.ServiceModeConfig` reserved block, non-elevated privilege separation)
