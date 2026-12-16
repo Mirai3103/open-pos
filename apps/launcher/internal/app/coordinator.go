@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
@@ -440,6 +441,12 @@ func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Con
 }
 
 func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if c.updater.isBusy() {
 		return fmt.Errorf("đang cập nhật %s; không thể chuyển thư mục dữ liệu lúc này", brand.Current().AppName)
 	}
@@ -459,15 +466,34 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 		return fmt.Errorf("thư mục dữ liệu không hợp lệ: %s", val.Error)
 	}
 
+	updaterActive := c.updater.hasLoop()
+	backupActive := c.backup.hasScheduler()
+	restoreLoops := func() {
+		if c.isClosed() {
+			return
+		}
+		if updaterActive {
+			c.updater.resumeAfterFailedStop()
+		}
+		if backupActive && !c.backup.hasScheduler() {
+			c.backup.startAfterRecovery()
+		}
+	}
+
 	if err := c.updater.stop(ctx); err != nil {
+		restoreLoops()
 		return err
 	}
-	c.backup.stop()
+	if err := c.backup.stopContext(ctx); err != nil {
+		restoreLoops()
+		return err
+	}
 	c.mu.Lock()
 	svc := c.svc
 	c.mu.Unlock()
 	if svc != nil {
 		if err := svc.StopAll(ctx); err != nil {
+			restoreLoops()
 			return fmt.Errorf("không thể dừng dịch vụ trước khi chuyển thư mục: %w", err)
 		}
 	}
@@ -601,6 +627,9 @@ func (c *Coordinator) notifyChange() {
 }
 
 func (c *Coordinator) Shutdown(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -613,6 +642,7 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 	c.autoStartDone = nil
 	c.mu.Unlock()
 
+	var errs []error
 	if cancel != nil {
 		cancel()
 	}
@@ -620,16 +650,25 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 		select {
 		case <-done:
 		case <-ctx.Done():
+			errs = append(errs, ctx.Err())
 		}
 	}
 	if err := c.updater.stop(ctx); err != nil {
-		return err
+		errs = append(errs, err)
 	}
-	c.backup.stop()
+	if err := c.backup.stopContext(ctx); err != nil {
+		errs = append(errs, err)
+	}
+
+	opsAcquired := false
 	if err := c.acquireOps(ctx); err != nil {
-		return err
+		errs = append(errs, err)
+	} else {
+		opsAcquired = true
 	}
-	defer c.releaseOps()
+	if opsAcquired {
+		defer c.releaseOps()
+	}
 
 	c.mu.Lock()
 	svc := c.svc
@@ -642,17 +681,25 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 	if unsub != nil {
 		unsub()
 	}
-	var stopErr, closeErr error
 	if svc != nil {
-		stopErr = svc.StopAll(ctx)
-		closeErr = svc.Close()
+		stopCtx := ctx
+		var stopCancel context.CancelFunc
+		if stopCtx.Err() != nil {
+			stopCtx, stopCancel = context.WithTimeout(context.Background(), 5*time.Second)
+		}
+		if stopErr := svc.StopAll(stopCtx); stopErr != nil {
+			errs = append(errs, stopErr)
+		}
+		if stopCancel != nil {
+			stopCancel()
+		}
+		if closeErr := svc.Close(); closeErr != nil {
+			errs = append(errs, closeErr)
+		}
 	}
 	slog.Info("launcher shutdown")
 	if layout.Root != "" {
 		closeWorkspaceLog(layout.LauncherLog)
 	}
-	if stopErr != nil {
-		return stopErr
-	}
-	return closeErr
+	return errors.Join(errs...)
 }

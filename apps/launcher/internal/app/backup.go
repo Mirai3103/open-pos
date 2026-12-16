@@ -554,6 +554,13 @@ func (b *backupController) start(ctx context.Context) {
 }
 
 func (b *backupController) stop() {
+	_ = b.stopContext(context.Background())
+}
+
+func (b *backupController) stopContext(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	b.mu.Lock()
 	sched := b.sched
 	b.sched = nil
@@ -562,13 +569,29 @@ func (b *backupController) stop() {
 	if sched != nil {
 		sched.Stop()
 	}
-	b.runMu.Lock()
-	b.runMu.Unlock()
+	runDone := make(chan struct{})
+	go func() {
+		b.runMu.Lock()
+		b.runMu.Unlock()
+		close(runDone)
+	}()
+	select {
+	case <-runDone:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	b.mu.Lock()
 	b.lastFailure = time.Time{}
 	b.healthySince = time.Time{}
 	b.status = BackupStatus{SecondaryState: SecondaryUnset}
 	b.mu.Unlock()
+	return nil
+}
+
+func (b *backupController) hasScheduler() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.sched != nil
 }
 
 // ---- Coordinator API ----

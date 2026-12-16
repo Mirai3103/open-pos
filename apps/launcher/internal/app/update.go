@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -98,20 +100,24 @@ type updateController struct {
 	checkInterval time.Duration
 	newEngine     func(updater.Deps) *updater.Engine
 
-	stageMu sync.Mutex     // serializes CheckForUpdates, background StageRelease, and StageLocalUpdate
-	bgWg    sync.WaitGroup // tracks spawned settings-triggered staging goroutines
+	stageLock chan struct{}  // serializes CheckForUpdates, background StageRelease, and StageLocalUpdate
+	bgWg      sync.WaitGroup // tracks spawned settings-triggered staging and loop-recovery goroutines
 
-	mu          sync.Mutex
-	status      UpdateStatus
-	lastETag    string
-	hasRelease  bool
-	cachedRel   updater.ReleaseInfo
-	stageCancel context.CancelFunc
-	stageDone   chan struct{}
-	loopCtx     context.Context
-	loopCancel  context.CancelFunc
-	loopDone    chan struct{}
-	applyDone   chan struct{}
+	mu              sync.Mutex
+	epoch           uint64
+	stopping        bool
+	onlinePreparing int
+	autoStaging     bool
+	status          UpdateStatus
+	lastETag        string
+	hasRelease      bool
+	cachedRel       updater.ReleaseInfo
+	stageCancel     context.CancelFunc
+	stageDone       chan struct{}
+	loopCtx         context.Context
+	loopCancel      context.CancelFunc
+	loopDone        chan struct{}
+	applyDone       chan struct{}
 }
 
 func newUpdateController(c *Coordinator) *updateController {
@@ -125,6 +131,7 @@ func newUpdateController(c *Coordinator) *updateController {
 		initialDelay:  defaultUpdateInitialDelay,
 		checkInterval: defaultUpdateCheckInterval,
 		newEngine:     updater.NewEngine,
+		stageLock:     make(chan struct{}, 1),
 	}
 	u.status.InstalledLauncherVersion = normalizedLauncherVersion(c.hooks.LauncherVersion)
 	return u
@@ -178,7 +185,7 @@ func (u *updateController) setProgress(p updater.Progress) {
 func (u *updateController) isBusy() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.status.Staging || u.status.Applying
+	return u.status.Staging || u.status.Applying || u.onlinePreparing > 0
 }
 
 func (u *updateController) isApplying() bool {
@@ -187,26 +194,80 @@ func (u *updateController) isApplying() bool {
 	return u.status.Applying
 }
 
-func (u *updateController) beginStageCtx(parent context.Context) (context.Context, func()) {
-	if parent == nil {
-		parent = context.Background()
-	}
-	ctx, cancel := context.WithCancel(parent)
-	done := make(chan struct{})
+func (u *updateController) isApplyBusy() bool {
 	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.status.Applying || u.onlinePreparing > 0
+}
+
+func (u *updateController) currentEpoch() uint64 {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.epoch
+}
+
+func (u *updateController) hasLoop() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.loopDone != nil
+}
+
+func (u *updateController) acquireStage(ctx context.Context) (context.Context, func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	u.mu.Lock()
+	if u.c.isClosed() {
+		u.mu.Unlock()
+		return nil, nil, errCoordinatorClosed
+	}
+	if u.stopping {
+		u.mu.Unlock()
+		return nil, nil, context.Canceled
+	}
+	startEpoch := u.epoch
+	u.mu.Unlock()
+
+	select {
+	case u.stageLock <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
+
+	sCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	u.mu.Lock()
+	if u.c.isClosed() {
+		u.mu.Unlock()
+		cancel()
+		close(done)
+		<-u.stageLock
+		return nil, nil, errCoordinatorClosed
+	}
+	if u.stopping || u.epoch != startEpoch {
+		u.mu.Unlock()
+		cancel()
+		close(done)
+		<-u.stageLock
+		return nil, nil, context.Canceled
+	}
 	u.stageCancel = cancel
 	u.stageDone = done
 	u.mu.Unlock()
-	return ctx, func() {
+
+	release := func() {
 		cancel()
 		u.mu.Lock()
-		u.stageCancel = nil
 		if u.stageDone == done {
+			u.stageCancel = nil
 			u.stageDone = nil
 		}
 		u.mu.Unlock()
 		close(done)
+		<-u.stageLock
 	}
+	return sCtx, release, nil
 }
 
 func (u *updateController) cancelStage() {
@@ -218,15 +279,41 @@ func (u *updateController) cancelStage() {
 	}
 }
 
-func (u *updateController) beginApply() {
+func (u *updateController) beginApply(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	done := make(chan struct{})
 	u.mu.Lock()
 	u.applyDone = done
 	u.status.Applying = true
 	u.status.LastApplyError = ""
-	u.status.Progress = updater.Progress{Stage: updater.StageVerify, Message: "Đang chuẩn bị cập nhật..."}
+	var cancelStage context.CancelFunc
+	var stageDone chan struct{}
+	if u.autoStaging {
+		cancelStage = u.stageCancel
+		stageDone = u.stageDone
+	} else if !u.status.Staging {
+		u.status.Progress = updater.Progress{Stage: updater.StageVerify, Message: "Đang chuẩn bị cập nhật..."}
+	}
 	u.mu.Unlock()
 	u.c.notifyChange()
+
+	if cancelStage != nil {
+		cancelStage()
+	}
+	if stageDone != nil {
+		select {
+		case <-stageDone:
+		case <-ctx.Done():
+			u.endApply()
+			return ctx.Err()
+		}
+	}
+	u.update(func(st *UpdateStatus) {
+		st.Progress = updater.Progress{Stage: updater.StageVerify, Message: "Đang chuẩn bị cập nhật..."}
+	})
+	return nil
 }
 
 func (u *updateController) endApply() {
@@ -240,6 +327,30 @@ func (u *updateController) endApply() {
 		close(done)
 	}
 	u.c.notifyChange()
+}
+
+func (u *updateController) beginOnlinePrepare() (uint64, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.c.isClosed() {
+		return 0, errCoordinatorClosed
+	}
+	if u.stopping {
+		return 0, context.Canceled
+	}
+	if u.status.Applying || u.onlinePreparing > 0 {
+		return 0, updater.ErrUpdateBusy
+	}
+	u.onlinePreparing++
+	return u.epoch, nil
+}
+
+func (u *updateController) endOnlinePrepare() {
+	u.mu.Lock()
+	if u.onlinePreparing > 0 {
+		u.onlinePreparing--
+	}
+	u.mu.Unlock()
 }
 
 // ---- crash recovery & lifecycle ----
@@ -282,14 +393,68 @@ func (u *updateController) start() {
 	}
 	u.refreshLocalStatus(context.Background())
 
+	u.mu.Lock()
+	if u.c.isClosed() {
+		u.mu.Unlock()
+		return
+	}
+	u.stopping = false
+	u.epoch++
+	u.startLoopLocked()
+	u.mu.Unlock()
+}
+
+func (u *updateController) startLoopLocked() {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	u.mu.Lock()
 	u.loopCtx = ctx
 	u.loopCancel = cancel
 	u.loopDone = done
-	u.mu.Unlock()
 	go u.loop(ctx, done)
+}
+
+func (u *updateController) resumeAfterFailedStop() {
+	u.mu.Lock()
+	if u.c.isClosed() {
+		u.mu.Unlock()
+		return
+	}
+	u.stopping = false
+	oldDone := u.loopDone
+	if oldDone == nil {
+		u.startLoopLocked()
+		u.mu.Unlock()
+		return
+	}
+	select {
+	case <-oldDone:
+		u.loopCtx = nil
+		u.loopCancel = nil
+		u.loopDone = nil
+		u.startLoopLocked()
+		u.mu.Unlock()
+		return
+	default:
+	}
+	u.bgWg.Add(1)
+	u.mu.Unlock()
+	go func() {
+		defer u.bgWg.Done()
+		<-oldDone
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if u.c.isClosed() || u.stopping {
+			return
+		}
+		if u.loopDone == oldDone {
+			u.loopCtx = nil
+			u.loopCancel = nil
+			u.loopDone = nil
+		}
+		if u.loopDone == nil {
+			u.startLoopLocked()
+		}
+	}()
 }
 
 func (u *updateController) stop(ctx context.Context) error {
@@ -297,11 +462,10 @@ func (u *updateController) stop(ctx context.Context) error {
 		ctx = context.Background()
 	}
 	u.mu.Lock()
+	u.stopping = true
+	u.epoch++
 	loopCancel := u.loopCancel
 	loopDone := u.loopDone
-	u.loopCtx = nil
-	u.loopCancel = nil
-	u.loopDone = nil
 	stageCancel := u.stageCancel
 	stageDone := u.stageDone
 	applyDone := u.applyDone
@@ -316,6 +480,13 @@ func (u *updateController) stop(ctx context.Context) error {
 	if loopDone != nil {
 		select {
 		case <-loopDone:
+			u.mu.Lock()
+			if u.loopDone == loopDone {
+				u.loopCtx = nil
+				u.loopCancel = nil
+				u.loopDone = nil
+			}
+			u.mu.Unlock()
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -337,6 +508,12 @@ func (u *updateController) stop(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
+	select {
+	case u.stageLock <- struct{}{}:
+		<-u.stageLock
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	if applyDone != nil {
 		select {
 		case <-applyDone:
@@ -346,6 +523,7 @@ func (u *updateController) stop(ctx context.Context) error {
 	}
 
 	u.mu.Lock()
+	u.stopping = false
 	u.status = UpdateStatus{
 		InstalledLauncherVersion: normalizedLauncherVersion(u.c.hooks.LauncherVersion),
 	}
@@ -406,7 +584,9 @@ func (u *updateController) onSettingsApplied(oldCfg, newCfg config.Config) {
 		return
 	}
 	u.mu.Lock()
-	ready := u.hasRelease && u.status.ServerUpdateAvailable && updater.IsReleaseVersion(u.status.InstalledServerVersion)
+	ready := u.hasRelease && u.status.ServerUpdateAvailable &&
+		updater.IsReleaseVersion(u.status.InstalledServerVersion) &&
+		!u.status.Applying && u.onlinePreparing == 0 && !u.stopping
 	loopCtx := u.loopCtx
 	if !ready || loopCtx == nil {
 		u.mu.Unlock()
@@ -419,13 +599,14 @@ func (u *updateController) onSettingsApplied(oldCfg, newCfg config.Config) {
 		if loopCtx.Err() != nil || u.c.isClosed() {
 			return
 		}
-		u.stageMu.Lock()
-		defer u.stageMu.Unlock()
-		if loopCtx.Err() != nil || u.c.isClosed() {
+		sCtx, releaseStage, err := u.acquireStage(loopCtx)
+		if err != nil {
 			return
 		}
-		sCtx, endStage := u.beginStageCtx(loopCtx)
-		defer endStage()
+		defer releaseStage()
+		if u.isApplyBusy() {
+			return
+		}
 		e, layout, cfg, err := u.engine()
 		if err != nil || !cfg.Update.AutoApply {
 			return
@@ -459,17 +640,11 @@ func (u *updateController) refreshLocalStatus(ctx context.Context) {
 }
 
 func (u *updateController) check(ctx context.Context, background, allowAutoStage bool) (UpdateStatus, error) {
-	if u.c.isClosed() {
-		return UpdateStatus{}, errCoordinatorClosed
+	sCtx, releaseStage, err := u.acquireStage(ctx)
+	if err != nil {
+		return u.snapshot(), err
 	}
-	u.stageMu.Lock()
-	defer u.stageMu.Unlock()
-	if u.c.isClosed() {
-		return UpdateStatus{}, errCoordinatorClosed
-	}
-
-	sCtx, endStage := u.beginStageCtx(ctx)
-	defer endStage()
+	defer releaseStage()
 
 	e, layout, cfg, err := u.engine()
 	if err != nil {
@@ -484,7 +659,7 @@ func (u *updateController) check(ctx context.Context, background, allowAutoStage
 	if err := u.checkLocked(sCtx, e, layout, background); err != nil {
 		return u.snapshot(), err
 	}
-	if allowAutoStage && cfg.Update.AutoApply && sCtx.Err() == nil && !u.c.isClosed() {
+	if allowAutoStage && cfg.Update.AutoApply && !u.isApplyBusy() && sCtx.Err() == nil && !u.c.isClosed() {
 		u.maybeAutoStageLocked(sCtx, e, layout)
 	}
 	return u.snapshot(), nil
@@ -498,11 +673,15 @@ func (u *updateController) checkLocked(ctx context.Context, e *updater.Engine, l
 	u.update(func(st *UpdateStatus) {
 		st.Checking = true
 		st.LastCheckError = ""
-		st.Progress = updater.Progress{Stage: updater.StageCheck, Message: "Đang kiểm tra bản cập nhật..."}
+		if !st.Applying && !st.Staging {
+			st.Progress = updater.Progress{Stage: updater.StageCheck, Message: "Đang kiểm tra bản cập nhật..."}
+		}
 	})
 	defer u.update(func(st *UpdateStatus) {
 		st.Checking = false
-		st.Progress = updater.Progress{}
+		if !st.Applying && !st.Staging {
+			st.Progress = updater.Progress{}
+		}
 	})
 
 	res, err := e.Check(ctx, u.c.Snapshot().Server.Version, etag)
@@ -583,9 +762,10 @@ func (u *updateController) maybeAutoStageLocked(ctx context.Context, e *updater.
 	rel := u.cachedRel
 	srvAvail := u.status.ServerUpdateAvailable
 	installedVer := u.status.InstalledServerVersion
+	applyBusy := u.status.Applying || u.onlinePreparing > 0
 	u.mu.Unlock()
 
-	if !hasRel || !srvAvail || !updater.IsReleaseVersion(installedVer) {
+	if applyBusy || !hasRel || !srvAvail || !updater.IsReleaseVersion(installedVer) {
 		return
 	}
 	if isFailedVersion(layout.UpdatesDir, rel.ServerVersion) {
@@ -601,44 +781,67 @@ func (u *updateController) maybeAutoStageLocked(ctx context.Context, e *updater.
 		return
 	}
 
-	u.update(func(st *UpdateStatus) {
-		st.Staging = true
-		st.Progress = updater.Progress{Stage: updater.StageDownload, Message: "Đang tải sẵn bản cập nhật..."}
-	})
-	staged, err := e.StageRelease(ctx, rel, u.setProgress)
-	if err != nil {
-		msg := config.RedactSecrets(err.Error())
-		slog.Warn("tải sẵn bản cập nhật thất bại", "version", rel.ServerVersion, "error", msg)
-		u.update(func(st *UpdateStatus) {
-			st.Staging = false
-			st.Progress = updater.Progress{}
-			st.LastCheckError = msg
-		})
+	u.mu.Lock()
+	if u.status.Applying || u.onlinePreparing > 0 {
+		u.mu.Unlock()
 		return
 	}
-	u.update(func(st *UpdateStatus) {
-		st.Staging = false
-		st.Progress = updater.Progress{}
-		st.StagedReady = true
-		st.StagedVersion = staged.Version
+	u.autoStaging = true
+	u.status.Staging = true
+	u.status.Progress = updater.Progress{Stage: updater.StageDownload, Message: "Đang tải sẵn bản cập nhật..."}
+	u.mu.Unlock()
+	u.c.notifyChange()
+
+	staged, err := e.StageRelease(ctx, rel, func(p updater.Progress) {
+		u.mu.Lock()
+		if !u.status.Applying {
+			u.status.Progress = p
+		}
+		u.mu.Unlock()
+		u.c.notifyChange()
 	})
+	if err != nil {
+		msg := config.RedactSecrets(err.Error())
+		abortedForApply := errors.Is(err, context.Canceled) && u.isApplyBusy()
+		if !abortedForApply {
+			slog.Warn("tải sẵn bản cập nhật thất bại", "version", rel.ServerVersion, "error", msg)
+		}
+		u.mu.Lock()
+		u.autoStaging = false
+		u.status.Staging = false
+		if !u.status.Applying {
+			u.status.Progress = updater.Progress{}
+			if !abortedForApply {
+				u.status.LastCheckError = msg
+			}
+		}
+		u.mu.Unlock()
+		u.c.notifyChange()
+		return
+	}
+
+	u.mu.Lock()
+	u.autoStaging = false
+	u.status.Staging = false
+	if !u.status.Applying {
+		u.status.Progress = updater.Progress{}
+	}
+	u.status.StagedReady = true
+	u.status.StagedVersion = staged.Version
+	u.mu.Unlock()
+	u.c.notifyChange()
 }
 
 func (u *updateController) stageLocal(ctx context.Context, filePath string) (updater.StagedUpdate, error) {
-	if u.c.isClosed() {
-		return updater.StagedUpdate{}, errCoordinatorClosed
+	sCtx, releaseStage, err := u.acquireStage(ctx)
+	if err != nil {
+		return updater.StagedUpdate{}, err
 	}
-	u.stageMu.Lock()
-	defer u.stageMu.Unlock()
-	if u.c.isClosed() {
-		return updater.StagedUpdate{}, errCoordinatorClosed
-	}
-	if u.isApplying() {
+	defer releaseStage()
+
+	if u.isApplyBusy() {
 		return updater.StagedUpdate{}, updater.ErrUpdateBusy
 	}
-
-	sCtx, endStage := u.beginStageCtx(ctx)
-	defer endStage()
 
 	e, _, _, err := u.engine()
 	if err != nil {
@@ -669,21 +872,19 @@ func (u *updateController) stageLocal(ctx context.Context, filePath string) (upd
 	return staged, nil
 }
 
-func (u *updateController) prepareOnlineStage(ctx context.Context) (updater.StagedUpdate, error) {
-	if u.c.isClosed() {
-		return updater.StagedUpdate{}, errCoordinatorClosed
+func (u *updateController) prepareOnlineStage(ctx context.Context, expectedEpoch uint64) (updater.StagedUpdate, error) {
+	sCtx, releaseStage, err := u.acquireStage(ctx)
+	if err != nil {
+		return updater.StagedUpdate{}, err
 	}
-	u.stageMu.Lock()
-	defer u.stageMu.Unlock()
-	if u.c.isClosed() {
-		return updater.StagedUpdate{}, errCoordinatorClosed
-	}
+	defer releaseStage()
+
 	if u.isApplying() {
 		return updater.StagedUpdate{}, updater.ErrUpdateBusy
 	}
-
-	sCtx, endStage := u.beginStageCtx(ctx)
-	defer endStage()
+	if u.currentEpoch() != expectedEpoch {
+		return updater.StagedUpdate{}, context.Canceled
+	}
 
 	e, layout, _, err := u.engine()
 	if err != nil {
@@ -751,14 +952,27 @@ func (u *updateController) prepareOnlineStage(ctx context.Context) (updater.Stag
 // ---- apply & boot auto-apply ----
 
 func (u *updateController) applyOnline(ctx context.Context) (updater.ApplyResult, error) {
-	st, err := u.prepareOnlineStage(ctx)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	epoch, err := u.beginOnlinePrepare()
 	if err != nil {
 		return updater.ApplyResult{}, err
 	}
-	return u.applyStaged(ctx, st)
+	defer u.endOnlinePrepare()
+
+	st, err := u.prepareOnlineStage(ctx, epoch)
+	if err != nil {
+		return updater.ApplyResult{}, err
+	}
+	return u.applyStagedWithEpoch(ctx, st, epoch)
 }
 
 func (u *updateController) applyStaged(ctx context.Context, st updater.StagedUpdate) (updater.ApplyResult, error) {
+	return u.applyStagedWithEpoch(ctx, st, 0)
+}
+
+func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.StagedUpdate, expectedEpoch uint64) (updater.ApplyResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -769,15 +983,26 @@ func (u *updateController) applyStaged(ctx context.Context, st updater.StagedUpd
 	if u.c.isClosed() {
 		return updater.ApplyResult{}, errCoordinatorClosed
 	}
+	if expectedEpoch != 0 && expectedEpoch != u.currentEpoch() {
+		return updater.ApplyResult{}, context.Canceled
+	}
 
 	e, layout, _, err := u.engine()
 	if err != nil {
 		msg := config.RedactSecrets(err.Error())
-		u.update(func(st *UpdateStatus) { st.LastApplyError = msg })
+		u.update(func(status *UpdateStatus) { status.LastApplyError = msg })
+		return updater.ApplyResult{}, err
+	}
+	if !isWithinDir(layout.UpdatesDir, st.ExePath) || (strings.TrimSpace(st.Dir) != "" && !isWithinDir(layout.UpdatesDir, st.Dir)) {
+		err := fmt.Errorf("%w: gói cập nhật không thuộc thư mục dữ liệu hiện tại", updater.ErrInvalidPackage)
+		msg := config.RedactSecrets(err.Error())
+		u.update(func(status *UpdateStatus) { status.LastApplyError = msg })
 		return updater.ApplyResult{}, err
 	}
 
-	u.beginApply()
+	if err := u.beginApply(ctx); err != nil {
+		return updater.ApplyResult{}, err
+	}
 	defer u.endApply()
 
 	u.c.backup.pauseScheduler()
@@ -785,6 +1010,9 @@ func (u *updateController) applyStaged(ctx context.Context, st updater.StagedUpd
 	u.c.backup.lockRun()
 	defer u.c.backup.unlockRun()
 
+	if u.c.isClosed() {
+		return updater.ApplyResult{}, errCoordinatorClosed
+	}
 	if err := ctx.Err(); err != nil {
 		return updater.ApplyResult{}, err
 	}
@@ -936,6 +1164,29 @@ func detectStagedStatus(updatesDir, installedVer string) (bool, string) {
 		return false, ""
 	}
 	return true, st.Version
+}
+
+func isWithinDir(baseDir, target string) bool {
+	if strings.TrimSpace(baseDir) == "" || strings.TrimSpace(target) == "" {
+		return false
+	}
+	absBase, err := filepath.Abs(filepath.Clean(baseDir))
+	if err != nil {
+		return false
+	}
+	absTarget, err := filepath.Abs(filepath.Clean(target))
+	if err != nil {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		absBase = strings.ToLower(absBase)
+		absTarget = strings.ToLower(absTarget)
+	}
+	rel, err := filepath.Rel(absBase, absTarget)
+	if err != nil {
+		return false
+	}
+	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func anyServiceActive(snap supervisor.SystemSnapshot) bool {
