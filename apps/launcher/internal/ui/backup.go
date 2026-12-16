@@ -12,6 +12,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	s "github.com/egoist/mygo/style"
@@ -341,7 +342,7 @@ func BackupView(coord *app.Coordinator, statusSig *ui.Signal[app.BackupStatus], 
 							if dialogs.PickFile == nil {
 								return
 							}
-							if p := dialogs.PickFile("Chọn bản sao lưu Open POS", []string{"opbak"}); p != "" {
+							if p := dialogs.PickFile("Chọn bản sao lưu "+brand.Current().AppName, []string{"opbak"}); p != "" {
 								startRestore(p)
 							}
 						})
@@ -498,7 +499,7 @@ func BackupView(coord *app.Coordinator, statusSig *ui.Signal[app.BackupStatus], 
 				// Settings.
 				Card(func() {
 					ui.Text("Cài đặt sao lưu").Style(sectionHeadStyle)
-					SettingSwitchRow("Tự động sao lưu theo lịch", "Chạy khi PostgreSQL và Open POS đang hoạt động.", autoSig, false, "")
+					SettingSwitchRow("Tự động sao lưu theo lịch", fmt.Sprintf("Chạy khi PostgreSQL và %s đang hoạt động.", brand.Current().AppName), autoSig, false, "")
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 						ui.Text("Chu kỳ").Style(labelStyle)
 						ui.SelectNamed(intervalSig, intervalOpts, func(h string) string { return "Mỗi " + h + " giờ" }).Label("Chu kỳ sao lưu").Style(s.Width(160))
@@ -576,7 +577,7 @@ func restoreErrorBanner(restoreErr *ui.Signal[string], onViewLogs, onBack func()
 func restoreScreen(restoreSteps *ui.Memo[[]restoreStepView], progressMsg func() string, restoreErr *ui.Signal[string], errorBanner func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
 		ui.Text("Đang khôi phục dữ liệu").Style(pageTitleStyle)
-		ui.Text("Vui lòng không tắt máy. Open POS sẽ tạm ngưng phục vụ trong lúc khôi phục.").Style(mutedTextStyle)
+		ui.Text(fmt.Sprintf("Vui lòng không tắt máy. %s sẽ tạm ngưng phục vụ trong lúc khôi phục.", brand.Current().AppName)).Style(mutedTextStyle)
 		Card(func() {
 			ui.For(restoreSteps, func(v restoreStepView) int { return v.Index }, func(v restoreStepView) {
 				ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Padding(6, 0)).Children(func() {

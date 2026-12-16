@@ -45,9 +45,11 @@ func main() {
 	proxy := NewDynamicProxy(initialTarget)
 	probeClient := &http.Client{Timeout: 5 * time.Second}
 
+	brand := loadDesktopBrand()
+
 	app := application.New(application.Options{
-		Name:        "Open POS",
-		Description: "Open POS desktop app",
+		Name:        brand.AppName,
+		Description: brand.Description,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 			Middleware: application.ChainMiddleware(
@@ -62,7 +64,7 @@ func main() {
 	})
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Open POS",
+		Title:  brand.WindowTitle,
 		Width:  1280,
 		Height: 800,
 		Mac: application.MacWindow{

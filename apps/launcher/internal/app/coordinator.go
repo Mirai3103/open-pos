@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
@@ -187,7 +188,7 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 func (c *Coordinator) attachSupervisor(layout workspace.Layout, cfg config.Config) error {
 	sup, err := supervisor.NewProcessSupervisor(layout, cfg, func(msg string) {
 		if c.hooks.Notify != nil {
-			c.hooks.Notify("Open POS Launcher", msg)
+			c.hooks.Notify(brand.Current().LauncherName, msg)
 		}
 	})
 	if err != nil {
@@ -394,7 +395,7 @@ func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Con
 		if restartServices {
 			if err := svc.StartAll(ctx); err != nil {
 				c.notifyChange()
-				return fmt.Errorf("không thể khởi động lại dịch vụ trên cổng mới (Open POS %d, PostgreSQL %d): %w", newCfg.Server.Port, newCfg.Postgres.Port, err)
+				return fmt.Errorf("không thể khởi động lại dịch vụ trên cổng mới (%s %d, PostgreSQL %d): %w", brand.Current().AppName, newCfg.Server.Port, newCfg.Postgres.Port, err)
 			}
 		}
 	}

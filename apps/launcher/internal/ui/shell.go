@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -122,7 +123,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 							ui.Icon(IconCoffee).Style(s.Width(20), s.Height(20), s.TextColor(s.Palette.Accent))
 						})
 						ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
-							ui.Text("OPEN POS").Style(s.FontSize(15), s.FontWeight(s.Bold))
+							ui.Text(strings.ToUpper(brand.Current().AppName)).Style(s.FontSize(15), s.FontWeight(s.Bold))
 							ui.Text("Launcher v1.0").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 						})
 					})

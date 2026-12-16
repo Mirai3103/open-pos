@@ -4,9 +4,11 @@ import "fmt"
 
 // Injected at build time via -ldflags "-X .../buildinfo.<Field>=...".
 var (
-	Version   = "dev"
-	Commit    = "unknown"
-	BuildTime = "unknown"
+	Version               = "dev"
+	Commit                = "unknown"
+	BuildTime             = "unknown"
+	DefaultStoreName      = "The MAY Coffee"
+	DefaultTransferPrefix = "MAY"
 )
 
 // Summary returns the human-readable single-line build identity for CLI --version.

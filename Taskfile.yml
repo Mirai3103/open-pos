@@ -30,11 +30,29 @@ tasks:
     cmds:
       - task --list
 
+  # --- Brand ---
+
+  brand:sync:
+    desc: Sync brand.json (or brand.local.json / BRAND_CONFIG) into desktop and launcher build files
+    cmds:
+      - bun run scripts/apply-brand.ts
+
+  brand:check:
+    desc: Verify desktop and launcher build files are in sync with brand config
+    cmds:
+      - bun run scripts/apply-brand.ts --check
+
+  brand:reset:
+    desc: Reset desktop and launcher build files back to default brand.json
+    cmds:
+      - bun run scripts/apply-brand.ts --reset
+
   # --- Cross-app ---
 
   build:
     desc: Build the SPAs, embed them, and build the Go binary into build/open-pos
     cmds:
+      - task: brand:sync
       - task: web:build
       - bun scripts/copy-web-dist.ts
       - task: guest:build
@@ -63,6 +81,7 @@ tasks:
       - task: guest:lint
       - task: guest:test
       - bun test scripts/
+      - task: brand:check
 
   clean:
     desc: Remove build artifacts (build/, bin/)

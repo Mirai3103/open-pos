@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/bootstrap"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
@@ -45,12 +46,13 @@ var (
 )
 
 func initialStepStates() []app.SetupStepState {
+	appName := brand.Current().AppName
 	return []app.SetupStepState{
-		{Index: 0, Title: "Cài đặt PostgreSQL 18 & Open POS Server", Status: "pending"},
+		{Index: 0, Title: fmt.Sprintf("Cài đặt PostgreSQL 18 & %s Server", appName), Status: "pending"},
 		{Index: 1, Title: "Khởi tạo cơ sở dữ liệu PostgreSQL 18", Status: "pending"},
 		{Index: 2, Title: "Lưu cấu hình & tạo cơ sở dữ liệu cafe_pos", Status: "pending"},
 		{Index: 3, Title: "Cấu hình Windows Firewall cho mạng LAN", Status: "pending"},
-		{Index: 4, Title: "Khởi động Open POS Server & tạo Quản lý đầu tiên", Status: "pending"},
+		{Index: 4, Title: fmt.Sprintf("Khởi động %s Server & tạo Quản lý đầu tiên", appName), Status: "pending"},
 	}
 }
 
@@ -253,7 +255,7 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 				if err != nil {
 					setupErr.Set(config.RedactSecrets(err.Error()))
 				} else {
-					c.Toast("Thiết lập Open POS hoàn tất!")
+					c.Toast(fmt.Sprintf("Thiết lập %s hoàn tất!", brand.Current().AppName))
 				}
 			})
 		}()
@@ -276,11 +278,11 @@ func WizardView(coord *app.Coordinator, dialogs DialogHooks) {
 		pErr := ""
 		switch {
 		case serr != nil || srvPort < 1 || srvPort > 65535:
-			pErr = "Cổng Open POS không hợp lệ (1–65535)."
+			pErr = fmt.Sprintf("Cổng %s không hợp lệ (1–65535).", brand.Current().AppName)
 		case perr != nil || pgPort < 1 || pgPort > 65535:
 			pErr = "Cổng PostgreSQL không hợp lệ (1–65535)."
 		case srvPort == pgPort:
-			pErr = "Cổng Open POS và PostgreSQL không được trùng nhau."
+			pErr = fmt.Sprintf("Cổng %s và PostgreSQL không được trùng nhau.", brand.Current().AppName)
 		case !sysnet.IsTCPPortAvailable("127.0.0.1", srvPort):
 			pErr = fmt.Sprintf("Cổng %d đang được ứng dụng khác sử dụng.", srvPort)
 		case !sysnet.IsTCPPortAvailable("127.0.0.1", pgPort):
@@ -403,8 +405,9 @@ func wizardSidebar(step *ui.Signal[int], runningSetup *ui.Signal[bool]) {
 				ui.Icon(IconCoffee).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.Accent))
 			})
 			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-				ui.Text("OPEN POS").Style(s.FontSize(16), s.FontWeight(s.Bold))
-				ui.Text("Thiết lập Open POS Launcher").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				b := brand.Current()
+				ui.Text(strings.ToUpper(b.AppName)).Style(s.FontSize(16), s.FontWeight(s.Bold))
+				ui.Text("Thiết lập "+b.LauncherName).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			})
 		})
 
@@ -516,7 +519,7 @@ func wizardSidebar(step *ui.Signal[int], runningSetup *ui.Signal[bool]) {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 			ui.Text("[GÓI CÀI ĐẶT]").Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
 			ui.Text("• PostgreSQL 18 Engine").Style(monoTextStyle, s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.Text("• Open POS Local Server").Style(monoTextStyle, s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Text(fmt.Sprintf("• %s Local Server", brand.Current().AppName)).Style(monoTextStyle, s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
@@ -539,7 +542,7 @@ func wizardStep1(
 			ui.TextInput(dataDir).Label("Thư mục dữ liệu").Style(s.Grow(1), monoTextStyle)
 			ui.Button("Chọn thư mục...").Style(wizardBtnShadow).OnClick(func() {
 				if dialogs.PickDir != nil {
-					if picked := dialogs.PickDir("Chọn thư mục dữ liệu Open POS"); picked != "" {
+					if picked := dialogs.PickDir("Chọn thư mục dữ liệu " + brand.Current().AppName); picked != "" {
 						dataDir.Set(picked)
 					}
 				}
@@ -602,7 +605,7 @@ func wizardStep1(
 			s.Gap(12),
 		).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-				ui.Text("Phát hiện dữ liệu Open POS có sẵn").Style(s.FontWeight(s.Semibold))
+				ui.Text(fmt.Sprintf("Phát hiện dữ liệu %s có sẵn", brand.Current().AppName)).Style(s.FontWeight(s.Semibold))
 				ui.Text("Bạn có thể kết nối lại dữ liệu cũ mà không khởi tạo lại cơ sở dữ liệu.").Style(mutedTextStyle)
 			})
 			ui.Button("Mở lại dữ liệu có sẵn").Style(wizardBtnShadow).OnClick(openExisting)
@@ -680,7 +683,7 @@ func wizardStep2(
 
 	componentCard(
 		IconServer,
-		"Open POS Server",
+		brand.Current().AppName+" Server",
 		srvOverride,
 		func() string { return detection.Get().Server.Detail },
 		"Chọn open-pos.exe hoặc gói .zip",
@@ -738,8 +741,9 @@ func wizardStep3(
 		ui.Text("Cổng & Mạng LAN").Style(sectionHeadStyle)
 		ui.Row().Style(s.Gap(12), s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Width(160), s.Gap(4)).Children(func() {
-				ui.Text("Cổng Open POS").Style(labelStyle)
-				ui.TextInput(serverPortStr).Label("Cổng Open POS").Style(s.Width(s.Fill))
+				portLabel := "Cổng " + brand.Current().AppName
+				ui.Text(portLabel).Style(labelStyle)
+				ui.TextInput(serverPortStr).Label(portLabel).Style(s.Width(s.Fill))
 			})
 			ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 				ui.Text("Địa chỉ IP mạng LAN").Style(labelStyle)
@@ -782,7 +786,7 @@ func wizardStep3(
 func wizardStep4(stepStates *ui.Signal[[]app.SetupStepState]) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Text("Đang khởi tạo hệ thống").Style(pageTitleStyle)
-		ui.Text("Launcher đang cài đặt thành phần, khởi tạo PostgreSQL 18 và kích hoạt máy chủ Open POS.").Style(mutedTextStyle)
+		ui.Text(fmt.Sprintf("Launcher đang cài đặt thành phần, khởi tạo PostgreSQL 18 và kích hoạt máy chủ %s.", brand.Current().AppName)).Style(mutedTextStyle)
 	})
 
 	Card(func() {

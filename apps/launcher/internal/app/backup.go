@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -411,7 +412,7 @@ func (b *backupController) start(ctx context.Context) {
 		case rerr != nil:
 			slog.Error("không xử lý được lần khôi phục dở dang", "error", config.RedactSecrets(rerr.Error()))
 		case out == backup.RecoveryRolledBack && b.c.hooks.Notify != nil:
-			b.c.hooks.Notify("Open POS Launcher", "Khôi phục bị gián đoạn, đã quay về dữ liệu trước đó.")
+			b.c.hooks.Notify(brand.Current().LauncherName, "Khôi phục bị gián đoạn, đã quay về dữ liệu trước đó.")
 		}
 		dirs := []string{backup.PartialDir(layout)}
 		if d := strings.TrimSpace(cfg.Backup.SecondaryDir); d != "" {

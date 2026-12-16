@@ -1,16 +1,34 @@
-import { BRAND_NAME } from "@/lib/brand";
+import { BRAND_LOGOS, BRAND_NAME, type BrandLogoAsset } from "@/lib/brand";
 import { cn } from "@/lib/utils";
-import { LOGO_FULL, LOGO_MARK } from "./logo-paths";
 
 export type BrandLogoVariant = "full" | "mark";
 
 /**
- * The MAY Coffee logo, single colour (`currentColor`, default `text-brand`).
- * `full` carries "The" and "COFFEE"; use `mark` under ~48px, where they are illegible.
- * Size it with `className` (e.g. `size-9`).
+ * Brand logo driven by root `brand.json` (via Vite plugin).
+ * - Monochrome SVG renders inline with `fill="currentColor"` (inherits `text-brand`).
+ * - PNG or color SVG renders as `<img>` preserving original brand colors.
  */
-export function BrandLogo({ variant = "full", className }: { variant?: BrandLogoVariant; className?: string }) {
-  const logo = variant === "full" ? LOGO_FULL : LOGO_MARK;
+export function BrandLogo({
+  variant = "full",
+  className,
+  assetOverride,
+}: {
+  variant?: BrandLogoVariant;
+  className?: string;
+  assetOverride?: BrandLogoAsset;
+}) {
+  const logo = assetOverride ?? (variant === "full" ? BRAND_LOGOS.full : BRAND_LOGOS.mark);
+
+  if (logo.kind === "img") {
+    return (
+      <img
+        src={logo.src}
+        alt={BRAND_NAME}
+        className={cn("shrink-0 object-contain", className)}
+      />
+    );
+  }
+
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -19,10 +37,7 @@ export function BrandLogo({ variant = "full", className }: { variant?: BrandLogo
       aria-label={BRAND_NAME}
       fill="currentColor"
       className={cn("shrink-0 text-brand", className)}
-    >
-      {logo.paths.map((p, i) => (
-        <path key={i} d={p.d} fillRule={p.fillRule} transform={p.transform} />
-      ))}
-    </svg>
+      dangerouslySetInnerHTML={{ __html: logo.innerHtml }}
+    />
   );
 }

@@ -21,11 +21,13 @@ tasks:
   build:
     summary: Builds the application
     cmds:
+      - bun run ../../scripts/apply-brand.ts
       - task: "{{.GOOS}}:build"
 
   package:
     summary: Packages a production build of the application
     cmds:
+      - bun run ../../scripts/apply-brand.ts
       - task: "{{.GOOS}}:package"
 
   run:
@@ -36,6 +38,7 @@ tasks:
   dev:
     summary: Runs the application in development mode
     cmds:
+      - bun run ../../scripts/apply-brand.ts
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
   install:msix:tools:

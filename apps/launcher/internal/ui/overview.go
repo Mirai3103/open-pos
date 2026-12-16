@@ -9,6 +9,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -189,18 +190,19 @@ func OverviewView(
 						}))
 					})
 				})
-				ui.Text("Quản lý PostgreSQL 18 và máy chủ Open POS tại quán.").Style(mutedTextStyle)
+				ui.Text(fmt.Sprintf("Quản lý PostgreSQL 18 và máy chủ %s tại quán.", brand.Current().AppName)).Style(mutedTextStyle)
 			})
 
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0), s.Wrap(true), s.MaxWidth(320), s.Justify(s.Start)).Children(func() {
 				ui.Show(allRunning.Get, func() {
-					ui.PrimaryButton("").Label("Mở Open POS").Style(wizardBtnShadow).OnClick(func() {
+					openLabel := "Mở " + brand.Current().AppName
+					ui.PrimaryButton("").Label(openLabel).Style(wizardBtnShadow).OnClick(func() {
 						if coord.Hooks().OpenExternal != nil {
 							_ = coord.Hooks().OpenExternal(coord.LocalPOSURL())
 						}
 					}).Children(func() {
 						ui.Icon(IconExternal).Style(s.Width(14), s.Height(14))
-						ui.Text("Mở Open POS")
+						ui.Text(openLabel)
 					})
 				}, func() {
 					ui.PrimaryButton("").Label("Khởi động tất cả").Style(wizardBtnShadow).Disabled(func() bool {
@@ -267,7 +269,7 @@ func OverviewView(
 					serviceCard(coord, supervisor.ServicePostgres, "PostgreSQL 18", "Cơ sở dữ liệu cục bộ", IconDatabase, func() supervisor.ServiceStatus {
 						return snap.Get().Postgres
 					}, busy, statusSig, runAction, goLogs)
-					serviceCard(coord, supervisor.ServiceServer, "Open POS Server", "Máy chủ bán hàng & Web", IconServer, func() supervisor.ServiceStatus {
+					serviceCard(coord, supervisor.ServiceServer, brand.Current().AppName+" Server", "Máy chủ bán hàng & Web", IconServer, func() supervisor.ServiceStatus {
 						return snap.Get().Server
 					}, busy, statusSig, runAction, goLogs)
 				})

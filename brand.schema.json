@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open POS Brand Configuration",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "store": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "transferPrefix": { "type": "string", "pattern": "^[A-Z]{2,5}$" }
+      },
+      "additionalProperties": false
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "copyright": { "type": "string", "maxLength": 120 },
+        "desktop": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "description": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "windowTitle": { "type": "string", "minLength": 1, "maxLength": 80 }
+          },
+          "additionalProperties": false
+        },
+        "launcher": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "description": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "windowTitle": { "type": "string", "minLength": 1, "maxLength": 80 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "assets": {
+      "type": "object",
+      "properties": {
+        "logoFull": { "type": "string", "minLength": 1 },
+        "logoMark": { "type": "string", "minLength": 1 },
+        "logoMonochrome": { "type": "boolean" },
+        "favicon": { "type": "string", "minLength": 1 },
+        "desktopIcon": { "type": "string", "minLength": 1 },
+        "launcherIcon": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

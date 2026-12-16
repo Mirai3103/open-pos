@@ -211,4 +211,45 @@ describe("planRelease", () => {
     expect(forced.launcher.build).toBe(true);
     expect(forced.server.reason).toBe("forced rebuild");
   });
+
+  it("rebuilds all components (and frontends) when brand config, assets, or sync scripts change", () => {
+    for (const file of [
+      "brand.json",
+      "resources/brand/logo.png",
+      "scripts/brand-config.ts",
+      "scripts/apply-brand.ts",
+    ]) {
+      const plan = planRelease({
+        version: "v0.0.2",
+        prevReleaseTag: "v0.0.1",
+        prevReleaseAssets: FULL_V001_ASSETS,
+        changedFiles: [file],
+        forceAll: false,
+      });
+
+      expect(plan.server.build).toBe(true);
+      expect(plan.desktop.build).toBe(true);
+      expect(plan.launcher.build).toBe(true);
+      expect(plan.buildWeb).toBe(true);
+      expect(plan.buildGuest).toBe(true);
+      expect(plan.buildFrontend).toBe(true);
+    }
+  });
+
+  it("rebuilds server and desktop (but not launcher) when scripts/vite-brand-plugin.ts changes", () => {
+    const plan = planRelease({
+      version: "v0.0.2",
+      prevReleaseTag: "v0.0.1",
+      prevReleaseAssets: FULL_V001_ASSETS,
+      changedFiles: ["scripts/vite-brand-plugin.ts"],
+      forceAll: false,
+    });
+
+    expect(plan.server.build).toBe(true);
+    expect(plan.desktop.build).toBe(true);
+    expect(plan.launcher.build).toBe(false);
+    expect(plan.buildWeb).toBe(true);
+    expect(plan.buildGuest).toBe(true);
+    expect(plan.buildFrontend).toBe(true);
+  });
 });

@@ -131,6 +131,10 @@ func run(ctx context.Context) error {
 		}
 	}()
 
+	if err := store.SyncDefaultProfile(dbCtx, db, buildinfo.DefaultStoreName, buildinfo.DefaultTransferPrefix); err != nil {
+		return fmt.Errorf("sync default store profile: %w", err)
+	}
+
 	// 3. Initialize Data Access Layer (sqlc)
 	queries := sqlc.New(db)
 

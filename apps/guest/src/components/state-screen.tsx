@@ -1,6 +1,7 @@
 import { Button } from "@base-ui/react/button";
 import { Clock, Coffee, QrCode, RefreshCw, WifiOff } from "lucide-react";
-import { MayBrandMark } from "./guest-header";
+import { BRAND_NAME } from "../lib/brand";
+import { BrandMark } from "./guest-header";
 
 export type StateScreenKind =
   | "loading"
@@ -81,14 +82,14 @@ export function StateScreen({
   retrying = false,
 }: StateScreenProps) {
   const copy = DEFAULT_COPY[kind];
-  const resolvedStore = storeName?.trim() || "The MAY Coffee";
+  const resolvedStore = storeName?.trim() || BRAND_NAME;
   const resolvedTable = tableName?.trim() || null;
 
   return (
     <div className="min-h-dvh w-full max-w-md mx-auto bg-surface text-on-surface px-page-margin py-6 flex flex-col justify-between">
       <header className="pb-4 border-b border-outline-variant flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <MayBrandMark className="w-6 h-6" />
+          <BrandMark className="w-6 h-6" />
           <span className="font-headline text-headline-sm text-on-surface tracking-tight truncate">
             {resolvedStore}
           </span>

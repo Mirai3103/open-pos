@@ -4,11 +4,13 @@ tasks:
   dev:
     desc: Run Open POS Launcher in development mode with live reload
     cmds:
+      - bun run ../../scripts/apply-brand.ts
       - go tool mygo dev
 
   build:
     desc: Package Open POS Launcher for Windows
     cmds:
+      - bun run ../../scripts/apply-brand.ts
       - go tool mygo build
 
   build:e2e:

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
 	s "github.com/egoist/mygo/style"
@@ -193,7 +194,7 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], dialogs D
 			if changed && snapshotBusy(coord.Snapshot()) {
 				if dialogs.Confirm == nil || dialogs.Confirm(
 					"Thay đổi địa chỉ mạng LAN",
-					"Open POS Server đang chạy và cần khởi động lại để áp dụng địa chỉ LAN mới.",
+					fmt.Sprintf("%s Server đang chạy và cần khởi động lại để áp dụng địa chỉ LAN mới.", brand.Current().AppName),
 					"Dịch vụ sẽ tạm dừng trong giây lát rồi tự khởi động lại.",
 				) {
 					restart = true
@@ -245,7 +246,7 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], dialogs D
 							})
 						})
 						ui.Column().Style(s.Grow(1), s.Gap(10)).Children(func() {
-							ui.Text("Địa chỉ Open POS nội bộ").Style(sectionHeadStyle)
+							ui.Text(fmt.Sprintf("Địa chỉ %s nội bộ", brand.Current().AppName)).Style(sectionHeadStyle)
 							ui.Text(lanURL).Style(monoTextStyle, s.FontSize(16), s.FontWeight(s.Semibold))
 							ui.Text("Mã QR chỉ chứa địa chỉ LAN và không kèm mật khẩu. Nhân viên vẫn phải đăng nhập bằng mã PIN cá nhân.").Style(mutedTextStyle)
 							ui.Row().Style(s.Gap(8)).Children(func() {

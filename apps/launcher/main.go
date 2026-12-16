@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"log/slog"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	launcherui "github.com/Mirai3103/open-pos/apps/launcher/internal/ui"
 	"github.com/egoist/mygo"
@@ -98,8 +100,8 @@ func main() {
 				res, err := mygo.Dialog.Message(mygo.MessageOptions{
 					Parent:             mainWin,
 					Type:               mygo.MessageWarning,
-					Message:            "Open POS đang chạy. Dừng tất cả dịch vụ và thoát?",
-					Detail:             "PostgreSQL và Open POS Server đang chạy. Thoát hẳn sẽ dừng phục vụ toàn bộ máy bán hàng trong quán.",
+					Message:            fmt.Sprintf("%s đang chạy. Dừng tất cả dịch vụ và thoát?", brand.Current().AppName),
+					Detail:             fmt.Sprintf("PostgreSQL và %s Server đang chạy. Thoát hẳn sẽ dừng phục vụ toàn bộ máy bán hàng trong quán.", brand.Current().AppName),
 					Buttons:            []string{"Hủy", "Dừng & Thoát"},
 					DestructiveButtons: []int{1},
 				})
@@ -169,7 +171,7 @@ func main() {
 		}
 
 		mainWin = mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Open POS Launcher",
+			Title:     brand.Current().WindowTitle,
 			Width:     960,
 			Height:    640,
 			MinWidth:  800,
@@ -194,8 +196,8 @@ func main() {
 			mainWin.Hide()
 			if notifiedMinimize.CompareAndSwap(false, true) {
 				_ = mygo.NewNotification(mygo.NotificationOptions{
-					Title: "Open POS vẫn đang chạy ngầm",
-					Body:  "Bấm chuột phải vào biểu tượng Open POS ở khay hệ thống để mở lại hoặc thoát hẳn.",
+					Title: fmt.Sprintf("%s vẫn đang chạy ngầm", brand.Current().AppName),
+					Body:  fmt.Sprintf("Bấm chuột phải vào biểu tượng %s ở khay hệ thống để mở lại hoặc thoát hẳn.", brand.Current().AppName),
 				}).Show()
 			}
 		})

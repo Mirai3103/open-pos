@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -116,7 +117,7 @@ func LogsView(coord *app.Coordinator) {
 		})
 
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-			ui.Segmented(sourceTab, "Open POS Server", "PostgreSQL 18").Label("Nguồn nhật ký")
+			ui.Segmented(sourceTab, brand.Current().AppName+" Server", "PostgreSQL 18").Label("Nguồn nhật ký")
 			ui.Segmented(levelTab, "Tất cả", "Cảnh báo & Lỗi").Label("Mức độ")
 			ui.TextInput(query).Search().Placeholder("Tìm nhanh...").Label("Tìm nhật ký").Style(s.Grow(1))
 			ui.Checkbox(autoScroll, "Tự cuộn")

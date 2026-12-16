@@ -20,6 +20,9 @@ build/
 # Environment files
 .env
 
+# Local brand override (untracked)
+brand.local.json
+
 # Test artifacts
 *.out
 *.test

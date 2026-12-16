@@ -3,6 +3,7 @@ import { Check, Copy } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GuestVietQR } from "../lib/api";
+import { BRAND_NAME } from "../lib/brand";
 import { formatVND } from "../lib/format";
 import { copyTextWithFallback } from "../lib/guest-helpers";
 import { buildVietQrPayload } from "../lib/vietqr";
@@ -84,7 +85,7 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
               level="M"
               fgColor="#261710"
               bgColor="#FFFFFF"
-              title={`Mã VietQR thanh toán ${storeName?.trim() || "The MAY Coffee"}`}
+              title={`Mã VietQR thanh toán ${storeName?.trim() || BRAND_NAME}`}
             />
           </div>
         )}

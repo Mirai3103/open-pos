@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/egoist/mygo"
 )
@@ -42,7 +43,7 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "Mở bảng điều khiển", Click: func(*mygo.MenuItem, *mygo.Window) { showWindow() }},
-		{ID: "open-pos", Label: "Mở Open POS (Trình duyệt)", Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {
+		{ID: "open-pos", Label: fmt.Sprintf("Mở %s (Trình duyệt)", brand.Current().AppName), Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {
 			_ = mygo.Shell.OpenExternal(coord.LocalPOSURL())
 		}},
 		{ID: "backup-now", Label: "Sao lưu ngay", Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -67,7 +68,7 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 
 	tray, err := mygo.NewTray(mygo.TrayOptions{
 		Icon:    appIconPNG,
-		ToolTip: "Open POS Launcher",
+		ToolTip: brand.Current().LauncherName,
 		Menu:    menu,
 	})
 	if err != nil {
@@ -135,19 +136,20 @@ func (tc *trayController) syncLoop() {
 }
 
 func trayTooltip(snap supervisor.SystemSnapshot, st app.BackupStatus) string {
+	launcherName := brand.Current().LauncherName
 	switch {
 	case st.Restoring:
-		return "Open POS Launcher — Đang khôi phục..."
+		return launcherName + " — Đang khôi phục..."
 	case st.ConsecutiveFailures >= backup.FailureNotifyThreshold:
-		return "Open POS Launcher — Sao lưu lỗi"
+		return launcherName + " — Sao lưu lỗi"
 	case snap.Server.State == supervisor.StateRunning && snap.Server.Healthy:
-		return fmt.Sprintf("Open POS Launcher — Đang chạy (Cổng %d)", snap.Server.Port)
+		return fmt.Sprintf("%s — Đang chạy (Cổng %d)", launcherName, snap.Server.Port)
 	case snap.Server.State == supervisor.StateError || snap.Postgres.State == supervisor.StateError:
-		return "Open POS Launcher — Gặp lỗi"
+		return launcherName + " — Gặp lỗi"
 	case snap.Server.State == supervisor.StateStarting || snap.Postgres.State == supervisor.StateStarting:
-		return "Open POS Launcher — Đang khởi động..."
+		return launcherName + " — Đang khởi động..."
 	}
-	return "Open POS Launcher — Đã dừng"
+	return launcherName + " — Đã dừng"
 }
 
 func (tc *trayController) applySync(snap supervisor.SystemSnapshot, st app.BackupStatus) {

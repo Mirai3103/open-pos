@@ -7,6 +7,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	s "github.com/egoist/mygo/style"
 )
@@ -174,16 +175,17 @@ func buildRestoreSteps(idx int, failed bool) []restoreStepView {
 
 func restoreConfirmDetail(ins backup.Inspection) string {
 	m := ins.Manifest
+	appName := brand.Current().AppName
 	lines := []string{
 		"Thời điểm sao lưu: " + m.CreatedAt.In(time.Local).Format("15:04 02/01/2006"),
 		"Loại: " + backupKindLabel(m.Kind),
-		"Phiên bản Open POS: " + valueOr(m.AppVersion, "không rõ"),
+		fmt.Sprintf("Phiên bản %s: %s", appName, valueOr(m.AppVersion, "không rõ")),
 		fmt.Sprintf("Ảnh món: %d ảnh", m.MediaCount),
 		"",
 		"Dữ liệu phát sinh sau thời điểm này sẽ bị thay thế. Launcher sẽ tạo bản an toàn trước khi khôi phục.",
 	}
 	if ins.SchemaFromLiveDB {
-		lines = append(lines, "", "Không xác định chính xác phiên bản Open POS; nên cập nhật Open POS trước khi khôi phục.")
+		lines = append(lines, "", fmt.Sprintf("Không xác định chính xác phiên bản %s; nên cập nhật %s trước khi khôi phục.", appName, appName))
 	}
 	return strings.Join(lines, "\n")
 }

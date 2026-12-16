@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { execSync } from "child_process";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
+import { openPosBrandPlugin } from "../../scripts/vite-brand-plugin.ts";
 // Shown on the "Cài đặt" screen; "dev" when built outside a git checkout.
 function buildId(): string {
   const fromEnv = process.env.VITE_APP_BUILD?.trim();
@@ -19,6 +20,7 @@ function buildId(): string {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    openPosBrandPlugin(),
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,

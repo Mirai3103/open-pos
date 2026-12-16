@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -100,12 +101,12 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 		sp, serr := strconv.Atoi(strings.TrimSpace(serverPortStr.Peek()))
 		pp, perr := strconv.Atoi(strings.TrimSpace(pgPortStr.Peek()))
 		if serr != nil || perr != nil || sp < 1 || sp > 65535 || pp < 1 || pp > 65535 || sp == pp {
-			netErr.Set("Cổng Open POS và PostgreSQL phải nằm trong khoảng 1–65535 và không trùng nhau.")
+			netErr.Set(fmt.Sprintf("Cổng %s và PostgreSQL phải nằm trong khoảng 1–65535 và không trùng nhau.", brand.Current().AppName))
 			return
 		}
 		curCfg := coord.Config()
 		if sp != curCfg.Server.Port && !sysnet.IsTCPPortAvailable("127.0.0.1", sp) {
-			netErr.Set(fmt.Sprintf("Cổng Open POS %d đang được ứng dụng khác sử dụng.", sp))
+			netErr.Set(fmt.Sprintf("Cổng %s %d đang được ứng dụng khác sử dụng.", brand.Current().AppName, sp))
 			return
 		}
 		if pp != curCfg.Postgres.Port && !sysnet.IsTCPPortAvailable("127.0.0.1", pp) {
@@ -151,9 +152,9 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 			Card(func() {
 				ui.Text("Khởi động & Khay hệ thống").Style(sectionHeadStyle)
 				SettingSwitchRow("Khởi động Launcher cùng Windows", "Tự chạy ngầm dưới khay hệ thống khi mở máy tính quán.", openAtLogin, false, "")
-				SettingSwitchRow("Tự bật PostgreSQL & Open POS khi mở Launcher", "Mở máy lên là sẵn sàng bán hàng ngay không cần bấm tay.", autoStart, false, "")
+				SettingSwitchRow(fmt.Sprintf("Tự bật PostgreSQL & %s khi mở Launcher", brand.Current().AppName), "Mở máy lên là sẵn sàng bán hàng ngay không cần bấm tay.", autoStart, false, "")
 				SettingSwitchRow("Thu gọn xuống khay hệ thống khi bấm đóng (X)", "Tránh nhân viên lỡ tay tắt nhầm máy chủ POS giữa ca.", minToTray, false, "")
-				SettingSwitchRow("Tự khởi động lại Open POS Server khi gặp sự cố", "Tự thử bật lại tối đa 3 lần trong 2 phút và gửi thông báo nếu lỗi tiếp diễn.", autoRestart, false, "")
+				SettingSwitchRow(fmt.Sprintf("Tự khởi động lại %s Server khi gặp sự cố", brand.Current().AppName), "Tự thử bật lại tối đa 3 lần trong 2 phút và gửi thông báo nếu lỗi tiếp diễn.", autoRestart, false, "")
 			})
 
 			Card(func() {
@@ -161,8 +162,9 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				SettingSwitchRow("Cho phép truy cập qua mạng LAN", "Lắng nghe trên 0.0.0.0 và kích hoạt mã QR nội bộ cho thiết bị nhân viên.", lanEnabled, false, "")
 				ui.Row().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
 					ui.Column().Style(s.Width(160), s.Gap(4)).Children(func() {
-						ui.Text("Cổng Open POS").Style(labelStyle)
-						ui.TextInput(serverPortStr).Label("Cổng Open POS").Style(s.Width(s.Fill))
+						portLabel := "Cổng " + brand.Current().AppName
+						ui.Text(portLabel).Style(labelStyle)
+						ui.TextInput(serverPortStr).Label(portLabel).Style(s.Width(s.Fill))
 					})
 					ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 						ui.Text("IP LAN (STAFF_LAN_URL)").Style(labelStyle)
@@ -216,7 +218,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 								if dialogs.Confirm != nil && !dialogs.Confirm(
 									"Chuyển thư mục dữ liệu",
 									"Dịch vụ đang chạy sẽ bị dừng để chuyển sang thư mục dữ liệu mới.",
-									"Open POS Server và PostgreSQL sẽ tạm dừng. Bạn có muốn tiếp tục?",
+									fmt.Sprintf("%s Server và PostgreSQL sẽ tạm dừng. Bạn có muốn tiếp tục?", brand.Current().AppName),
 								) {
 									return
 								}
@@ -261,8 +263,8 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 					})
 				})
 				ui.Text("Các tùy chọn dưới đây sẽ được kích hoạt ở Chặng L3.").Style(mutedTextStyle)
-				SettingSwitchRow("Tự động kiểm tra & cập nhật Open POS", "Tải bản mới từ GitHub Releases kèm sao lưu và tự hoàn tác khi lỗi.", l3AutoUpdate, true, "Chặng L3")
-				SettingSwitchRow("Chạy ở chế độ Windows Service", "Tự chạy PostgreSQL và Open POS trước cả khi đăng nhập Windows.", l3WinService, true, "Chặng L3")
+				SettingSwitchRow("Tự động kiểm tra & cập nhật "+brand.Current().AppName, "Tải bản mới từ GitHub Releases kèm sao lưu và tự hoàn tác khi lỗi.", l3AutoUpdate, true, "Chặng L3")
+				SettingSwitchRow("Chạy ở chế độ Windows Service", fmt.Sprintf("Tự chạy PostgreSQL và %s trước cả khi đăng nhập Windows.", brand.Current().AppName), l3WinService, true, "Chặng L3")
 			})
 		})
 	})

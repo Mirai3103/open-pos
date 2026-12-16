@@ -1,0 +1,30 @@
+{
+  "$schema": "./brand.schema.json",
+  "store": {
+    "name": "The MAY Coffee",
+    "transferPrefix": "MAY"
+  },
+  "app": {
+    "name": "Open POS",
+    "companyName": "Open POS",
+    "copyright": "(c) 2026, Open POS",
+    "desktop": {
+      "name": "Open POS",
+      "description": "Open POS desktop app",
+      "windowTitle": "Open POS"
+    },
+    "launcher": {
+      "name": "Open POS Launcher",
+      "description": "Open POS Launcher",
+      "windowTitle": "Open POS Launcher"
+    }
+  },
+  "assets": {
+    "logoFull": "resources/brand/default/logo-full.svg",
+    "logoMark": "resources/brand/default/logo-mark.svg",
+    "logoMonochrome": true,
+    "favicon": "resources/brand/default/favicon.svg",
+    "desktopIcon": "resources/brand/default/desktop-icon.png",
+    "launcherIcon": "resources/brand/default/launcher-icon.png"
+  }
+}

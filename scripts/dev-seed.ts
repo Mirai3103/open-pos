@@ -24,6 +24,7 @@
 import { SQL } from "bun";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
+import { resolveBrandConfig } from "./brand-config";
 import {
   PIN,
   seedCategories,
@@ -81,8 +82,13 @@ interface AuthResponse {
   data?: { token?: string };
 }
 
+function escapeSqlLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
 /** Truncates every business table (keeps schema_migrations) and wipes old catalog images. */
 async function resetDatabaseAndMedia(): Promise<void> {
+  const brand = resolveBrandConfig();
   const sql = new SQL(DATABASE_URL);
   try {
     await sql.unsafe(`DO $$
@@ -111,7 +117,7 @@ async function resetDatabaseAndMedia(): Promise<void> {
             ('g', 'MASS', 'g', 1), ('ml', 'VOLUME', 'ml', 1), ('piece', 'COUNT', 'piece', 1),
             ('kg', 'MASS', 'g', 1000), ('l', 'VOLUME', 'ml', 1000)
         ON CONFLICT (code) DO NOTHING;
-        INSERT INTO store_profile (id, store_name, transfer_prefix) VALUES (1, 'The MAY Coffee', 'MAY')
+        INSERT INTO store_profile (id, store_name, transfer_prefix) VALUES (1, ${escapeSqlLiteral(brand.store.name)}, ${escapeSqlLiteral(brand.store.transferPrefix)})
         ON CONFLICT (id) DO NOTHING;`);
     console.log("Database truncated (all business tables).");
   } finally {

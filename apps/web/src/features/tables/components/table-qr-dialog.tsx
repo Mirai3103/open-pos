@@ -22,6 +22,7 @@ import {
 } from "@/api/generated/endpoints/tables/tables";
 import type { GuestorderTableQRResponse } from "@/api/generated/models";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { BRAND_NAME } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useStoreName } from "@/features/store/api/use-store-profile";
@@ -544,7 +545,7 @@ function composeTentCardPng(
   ctx.fillStyle = "#4a2310";
   ctx.textAlign = "center";
   ctx.font = '600 40px "Cormorant Garamond", Georgia, serif';
-  ctx.fillText(storeName.trim() || "The MAY Coffee", width / 2, 118, width - 120);
+  ctx.fillText(storeName.trim() || BRAND_NAME, width / 2, 118, width - 120);
 
   // Divider line
   ctx.fillStyle = "#e2d6c6";

@@ -20,6 +20,7 @@ import {
   requestGuestBill,
   submitGuestOrder,
 } from "./lib/api";
+import { BRAND_NAME } from "./lib/brand";
 import {
   type AddCartItemInput,
   type CartItem,
@@ -248,7 +249,7 @@ export function App() {
     if (!menu) {
       return;
     }
-    const store = menu.store_name.trim() || "The MAY Coffee";
+    const store = menu.store_name.trim() || BRAND_NAME;
     const table = menu.table_name.trim();
     document.title = table ? `${store} · ${table}` : store;
   }, [menu]);

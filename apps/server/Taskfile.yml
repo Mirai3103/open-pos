@@ -19,10 +19,14 @@ tasks:
       VERSION: '{{default "dev" .VERSION}}'
       COMMIT: '{{default "unknown" .COMMIT}}'
       BUILD_TIME: '{{default "unknown" .BUILD_TIME}}'
+      BRAND_STORE_NAME:
+        sh: bun run ../../scripts/apply-brand.ts --print store.name
+      BRAND_TRANSFER_PREFIX:
+        sh: bun run ../../scripts/apply-brand.ts --print store.transferPrefix
     env:
       CGO_ENABLED: "0"
     cmds:
-      - go build -trimpath -ldflags="-s -w -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Version={{.VERSION}} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Commit={{.COMMIT}} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.BuildTime={{.BUILD_TIME}}" -o "{{.OUTPUT_BINARY}}" ./cmd/api
+      - go build -trimpath -ldflags="-s -w -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Version={{.VERSION}} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Commit={{.COMMIT}} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.BuildTime={{.BUILD_TIME}} -X 'github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.DefaultStoreName={{.BRAND_STORE_NAME}}' -X 'github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.DefaultTransferPrefix={{.BRAND_TRANSFER_PREFIX}}'" -o "{{.OUTPUT_BINARY}}" ./cmd/api
 
   fmt:
     desc: Format all Go code

@@ -40,8 +40,21 @@ function isMarkdownDoc(filePath: string): boolean {
   return MARKDOWN_RE.test(filePath);
 }
 
+function isBrandSharedFile(filePath: string): boolean {
+  return (
+    filePath === "brand.json" ||
+    filePath.startsWith("resources/brand/") ||
+    filePath === "scripts/brand-config.ts" ||
+    filePath === "scripts/apply-brand.ts"
+  );
+}
+
 function isFrontendSharedFile(filePath: string): boolean {
-  return filePath === "package.json" || filePath === "bun.lock";
+  return (
+    filePath === "package.json" ||
+    filePath === "bun.lock" ||
+    filePath === "scripts/vite-brand-plugin.ts"
+  );
 }
 
 function affectsServer(filePath: string): boolean {
@@ -51,7 +64,8 @@ function affectsServer(filePath: string): boolean {
     filePath.startsWith("apps/web/") ||
     filePath.startsWith("apps/guest/") ||
     filePath.startsWith("deploy/release/") ||
-    isFrontendSharedFile(filePath)
+    isFrontendSharedFile(filePath) ||
+    isBrandSharedFile(filePath)
   );
 }
 
@@ -61,13 +75,14 @@ function affectsDesktop(filePath: string): boolean {
     filePath.startsWith("apps/desktop/") ||
     filePath.startsWith("apps/web/") ||
     filePath === "scripts/stamp-desktop-version.ts" ||
-    isFrontendSharedFile(filePath)
+    isFrontendSharedFile(filePath) ||
+    isBrandSharedFile(filePath)
   );
 }
 
 function affectsLauncher(filePath: string): boolean {
   if (isMarkdownDoc(filePath)) return false;
-  return filePath.startsWith("apps/launcher/");
+  return filePath.startsWith("apps/launcher/") || isBrandSharedFile(filePath);
 }
 
 function matchAssetVersion(assets: string[], pattern: RegExp): string | null {

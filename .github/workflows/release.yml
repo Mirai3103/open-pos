@@ -232,6 +232,9 @@ jobs:
           cache: true
           cache-dependency-path: apps/server/go.sum
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Download Web Dist
         uses: actions/download-artifact@v4
         with:
@@ -251,13 +254,15 @@ jobs:
         run: |
           set -euo pipefail
           COMMIT="${GITHUB_SHA::12}"
+          BRAND_STORE_NAME="$(bun run scripts/apply-brand.ts --print store.name)"
+          BRAND_TRANSFER_PREFIX="$(bun run scripts/apply-brand.ts --print store.transferPrefix)"
           STAGE_DIR="dist/stage-${{ matrix.goos }}-${{ matrix.goarch }}"
           mkdir -p "$STAGE_DIR" dist/archives
 
           pushd apps/server >/dev/null
           CGO_ENABLED=0 GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.goarch }}" \
             go build -trimpath \
-            -ldflags="-s -w -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Version=${VERSION} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Commit=${COMMIT} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.BuildTime=${BUILD_TIME}" \
+            -ldflags="-s -w -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Version=${VERSION} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.Commit=${COMMIT} -X github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.BuildTime=${BUILD_TIME} -X 'github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.DefaultStoreName=${BRAND_STORE_NAME}' -X 'github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo.DefaultTransferPrefix=${BRAND_TRANSFER_PREFIX}'" \
             -o "../../${STAGE_DIR}/open-pos${{ matrix.ext }}" ./cmd/api
           popd >/dev/null
 
@@ -382,10 +387,15 @@ jobs:
         env:
           VERSION: ${{ needs.detect.outputs.version }}
         run: |
+          bun run scripts/apply-brand.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           $NUMERIC_VER = (bun run scripts/stamp-desktop-version.ts $env:VERSION).Trim()
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           Push-Location apps/desktop/build
+          wails3 generate icons -input appicon.png -windowsfilename windows/icon.ico
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           wails3 generate syso -arch amd64 -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_amd64.syso
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
@@ -436,6 +446,9 @@ jobs:
           cache: true
           cache-dependency-path: apps/launcher/go.sum
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Run MyGo Vet
         working-directory: apps/launcher
         run: go tool mygo vet
@@ -448,13 +461,19 @@ jobs:
         env:
           VERSION: ${{ needs.detect.outputs.version }}
         run: |
+          bun run scripts/apply-brand.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           Push-Location apps/launcher
           go tool mygo build -platform windows/amd64 -skip-installer -version $env:VERSION -o build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
+          $LAUNCHER_NAME = (bun run scripts/apply-brand.ts --print app.launcher.name).Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "apps/launcher/build/windows-amd64/Open POS Launcher.exe" "dist/open-pos-launcher_$($env:VERSION)_windows_amd64.exe" -Force
+          Copy-Item "apps/launcher/build/windows-amd64/$LAUNCHER_NAME.exe" "dist/open-pos-launcher_$($env:VERSION)_windows_amd64.exe" -Force
 
       - name: Upload Windows Portable Launcher
         uses: actions/upload-artifact@v4
