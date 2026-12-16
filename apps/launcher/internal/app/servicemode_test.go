@@ -991,3 +991,75 @@ func TestCoordinator_UninstallDrifted_AbortsOnSCMProbeError(t *testing.T) {
 		}
 	})
 }
+
+func TestCoordinator_ApplySettingsPreservesServiceModeConfig(t *testing.T) {
+	l, exe := seedServiceModeWorkspace(t, true)
+	loadedCfg, err := config.Load(l.ConfigFile)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	if err := config.WriteServerEnv(l.ServerEnvFile, loadedCfg, l.MediaDir, "passwordA123456789012345678901234"); err != nil {
+		t.Fatalf("WriteServerEnv: %v", err)
+	}
+
+	winMgr := &svcModeFakeMgr{
+		isWinSvc: true,
+		snap: supervisor.SystemSnapshot{
+			Postgres: supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true},
+			Server:   supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true},
+		},
+	}
+	c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe), LauncherVersion: "v1.0.0"})
+	t.Cleanup(func() { _ = c.Shutdown(context.Background()) })
+	c.svcMode.supported = func() bool { return true }
+	c.svcMode.exePath = func() (string, error) { return exe, nil }
+	c.svcMode.isDevExe = func(string) bool { return false }
+	c.svcMode.openSCM = func() (winservice.SCMClient, error) {
+		return matchingWorkspaceSCM(l, winservice.StateRunning, winservice.StateRunning), nil
+	}
+	c.svcMode.newWinManager = func(workspace.Layout, config.Config, winservice.ServiceNames) (supervisor.ServiceManager, error) {
+		return winMgr, nil
+	}
+
+	if err := c.OpenExistingWorkspace(context.Background(), l.Root); err != nil {
+		t.Fatalf("OpenExistingWorkspace: %v", err)
+	}
+	wantSvcMode := config.ServiceModeConfig{
+		Enabled:             true,
+		PostgresServiceName: "OpenPOS-PostgreSQL",
+		ServerServiceName:   "OpenPOS-Server",
+	}
+	if got := c.Config().ServiceMode; got != wantSvcMode {
+		t.Fatalf("precondition: ServiceMode = %+v, want %+v", got, wantSvcMode)
+	}
+
+	// Simulate a stale settings snapshot captured before Service Mode was enabled.
+	stale := c.Config()
+	stale.UI.Theme = config.ThemeDark
+	stale.ServiceMode = config.ServiceModeConfig{Enabled: false}
+
+	if err := c.ApplySettings(context.Background(), stale, false); err != nil {
+		t.Fatalf("ApplySettings: %v", err)
+	}
+
+	// Verify in-memory config preserved ServiceMode while applying the settings update.
+	memCfg := c.Config()
+	if memCfg.UI.Theme != config.ThemeDark {
+		t.Fatalf("in-memory UI.Theme = %q, want %q", memCfg.UI.Theme, config.ThemeDark)
+	}
+	if memCfg.ServiceMode != wantSvcMode {
+		t.Fatalf("in-memory ServiceMode = %+v, want %+v", memCfg.ServiceMode, wantSvcMode)
+	}
+
+	// Verify persisted launcher.json on disk preserved ServiceMode as well.
+	diskCfg, err := config.Load(l.ConfigFile)
+	if err != nil {
+		t.Fatalf("config.Load after ApplySettings: %v", err)
+	}
+	if diskCfg.UI.Theme != config.ThemeDark {
+		t.Fatalf("persisted UI.Theme = %q, want %q", diskCfg.UI.Theme, config.ThemeDark)
+	}
+	if diskCfg.ServiceMode != wantSvcMode {
+		t.Fatalf("persisted ServiceMode = %+v, want %+v", diskCfg.ServiceMode, wantSvcMode)
+	}
+}

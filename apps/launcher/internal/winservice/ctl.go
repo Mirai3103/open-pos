@@ -200,6 +200,12 @@ func execInstall(ctx context.Context, layout workspace.Layout, sourceExe string,
 	if err := validateInstallWorkspace(layout); err != nil {
 		return ctlFailure("validate_workspace", err)
 	}
+	if err := stopAndWait(ctx, scm, names.ServerName, 20*time.Second, deps.PollDelay); err != nil {
+		return ctlFailure("stop_server", err)
+	}
+	if err := stopAndWait(ctx, scm, names.PostgresName, 35*time.Second, deps.PollDelay); err != nil {
+		return ctlFailure("stop_postgres", err)
+	}
 	if err := CopyShimAtomic(sourceExe, layout.ServiceExe); err != nil {
 		return ctlFailure("copy_shim", err)
 	}

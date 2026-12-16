@@ -5,6 +5,7 @@ package winservice
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -138,6 +139,9 @@ func (p *pgManagedProcess) Start(ctx context.Context) (<-chan error, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := os.MkdirAll(p.layout.LogsDir, 0o755); err != nil {
+		return nil, fmt.Errorf("tạo thư mục logs: %w", err)
+	}
 	rotateIfLarger(p.layout.PostgresLog, 10*1024*1024, 5)
 
 	pgCtl := filepath.Join(p.layout.PostgresBinDir, "pg_ctl.exe")
@@ -183,7 +187,9 @@ func (p *pgManagedProcess) Stop(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, pgCtl, "-D", p.layout.PGDataDir, "-m", "fast", "-w", "-t", "25", "stop")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	if err := cmd.Run(); err != nil {
-		imm := exec.CommandContext(ctx, pgCtl, "-D", p.layout.PGDataDir, "-m", "immediate", "-w", "-t", "10", "stop")
+		immCtx, immCancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer immCancel()
+		imm := exec.CommandContext(immCtx, pgCtl, "-D", p.layout.PGDataDir, "-m", "immediate", "-w", "-t", "10", "stop")
 		imm.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 		_ = imm.Run()
 	}

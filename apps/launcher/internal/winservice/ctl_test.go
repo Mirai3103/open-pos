@@ -18,6 +18,8 @@ type fakeSCM struct {
 	failCreateName string
 	stopState      ServiceState
 	onQuery        func(name string, call int)
+	onStop         func(name string)
+	onCreate       func(name string)
 	queryCalls     int
 	created        []ServiceConfigSpec
 	deleted        []string
@@ -49,6 +51,9 @@ func (f *fakeSCM) Start(_ context.Context, name string) error {
 }
 
 func (f *fakeSCM) Stop(_ context.Context, name string) error {
+	if f.onStop != nil {
+		f.onStop(name)
+	}
 	f.stopped = append(f.stopped, name)
 	info := f.services[name]
 	if f.stopState != StateUnknown {
@@ -61,6 +66,9 @@ func (f *fakeSCM) Stop(_ context.Context, name string) error {
 }
 
 func (f *fakeSCM) CreateOrUpdate(_ context.Context, spec ServiceConfigSpec) error {
+	if f.onCreate != nil {
+		f.onCreate(spec.Name)
+	}
 	if spec.Name == f.failCreateName {
 		return errors.New("simulated create failure")
 	}
@@ -376,5 +384,75 @@ func TestStopAndWait_StopPendingAndContextCancellationWithZeroPollDelay(t *testi
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("stopAndWait with pollDelay=0 took too long on cancel: %v", elapsed)
+	}
+}
+
+func TestExecuteCtl_InstallStopsRunningServicesBeforeCopyingShim(t *testing.T) {
+	l, srcExe := seedFakeWorkspace(t)
+	if err := os.MkdirAll(filepath.Dir(l.ServiceExe), 0o755); err != nil {
+		t.Fatalf("MkdirAll ServiceDir: %v", err)
+	}
+	const oldShimContent = "old-shim-v0"
+	if err := os.WriteFile(l.ServiceExe, []byte(oldShimContent), 0o755); err != nil {
+		t.Fatalf("WriteFile old shim: %v", err)
+	}
+
+	var events []string
+	scm := newFakeSCM()
+	scm.services["OpenPOS-PostgreSQL"] = ServiceInfo{Name: "OpenPOS-PostgreSQL", Exists: true, State: StateRunning}
+	scm.services["OpenPOS-Server"] = ServiceInfo{Name: "OpenPOS-Server", Exists: true, State: StateRunning}
+	scm.onStop = func(name string) {
+		raw, err := os.ReadFile(l.ServiceExe)
+		if err != nil {
+			t.Errorf("ReadFile shim during stop(%s): %v", name, err)
+		} else if string(raw) != oldShimContent {
+			t.Errorf("shim was already overwritten before stop(%s): got %q, want %q", name, string(raw), oldShimContent)
+		}
+		events = append(events, "stop:"+name)
+	}
+	scm.onCreate = func(name string) {
+		events = append(events, "create:"+name)
+	}
+
+	res := ExecuteCtl(context.Background(), CtlRequest{
+		Action:    ActionInstall,
+		DataDir:   l.Root,
+		SourceExe: srcExe,
+	}, CtlDeps{
+		OpenSCM: func() (SCMClient, error) { return scm, nil },
+		GrantACLs: func(layout workspace.Layout) error {
+			match, err := FilesSHA256Match(srcExe, layout.ServiceExe)
+			if err != nil || !match {
+				t.Errorf("expected shim already copied before GrantACLs, match=%v err=%v", match, err)
+			}
+			events = append(events, "grant_acls")
+			return nil
+		},
+		GrantShim: func(string) error { return nil },
+		AppName:   "Open POS",
+		PollDelay: 0,
+	})
+	if !res.OK {
+		t.Fatalf("expected ActionInstall to succeed, got %+v", res)
+	}
+
+	want := []string{
+		"stop:OpenPOS-Server",
+		"stop:OpenPOS-PostgreSQL",
+		"grant_acls",
+		"create:OpenPOS-PostgreSQL",
+		"create:OpenPOS-Server",
+	}
+	if len(events) != len(want) {
+		t.Fatalf("event order = %v, want %v", events, want)
+	}
+	for i := range want {
+		if events[i] != want[i] {
+			t.Fatalf("event[%d] = %q, want %q (full=%v)", i, events[i], want[i], events)
+		}
+	}
+	match, err := FilesSHA256Match(srcExe, l.ServiceExe)
+	if err != nil || !match {
+		t.Fatalf("expected final shim to match source exe, match=%v err=%v", match, err)
 	}
 }

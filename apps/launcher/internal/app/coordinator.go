@@ -479,6 +479,9 @@ func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Con
 	if layout.Root == "" {
 		return fmt.Errorf("chưa có thư mục dữ liệu")
 	}
+	// Service Mode persistence is exclusively owned by EnableServiceMode/DisableServiceMode;
+	// preserve the current config so a stale settings snapshot cannot revert service_mode.
+	newCfg.ServiceMode = oldCfg.ServiceMode
 	if err := newCfg.Validate(); err != nil {
 		return err
 	}

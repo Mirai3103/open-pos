@@ -26,9 +26,8 @@ const (
 func IsSupported() bool { return true }
 
 type windowsSCMClient struct {
-	m      *mgr.Mgr
-	admin  bool
-	access uint32
+	m     *mgr.Mgr
+	admin bool
 }
 
 // OpenSCMReadControl connects to the local SCM without Administrator privileges,
@@ -39,9 +38,8 @@ func OpenSCMReadControl() (SCMClient, error) {
 		return nil, fmt.Errorf("mở Windows SCM: %w", err)
 	}
 	return &windowsSCMClient{
-		m:      &mgr.Mgr{Handle: h},
-		admin:  false,
-		access: nonElevatedServiceAccess,
+		m:     &mgr.Mgr{Handle: h},
+		admin: false,
 	}, nil
 }
 
@@ -52,9 +50,8 @@ func OpenSCMAdmin() (SCMClient, error) {
 		return nil, fmt.Errorf("kết nối quản trị Windows SCM: %w", err)
 	}
 	return &windowsSCMClient{
-		m:      m,
-		admin:  true,
-		access: windows.SERVICE_ALL_ACCESS,
+		m:     m,
+		admin: true,
 	}, nil
 }
 
@@ -203,6 +200,9 @@ func (c *windowsSCMClient) CreateOrUpdate(ctx context.Context, spec ServiceConfi
 	}
 	if err := s.SetRecoveryActions(actions, 86400); err != nil {
 		return fmt.Errorf("thiết lập tự khôi phục cho %s: %w", spec.Name, err)
+	}
+	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
+		return fmt.Errorf("bật tự khôi phục khi thoát lỗi cho %s: %w", spec.Name, err)
 	}
 	if err := applyScopedServiceDACL(s.Handle); err != nil {
 		return fmt.Errorf("cấp quyền điều khiển cho %s: %w", spec.Name, err)
