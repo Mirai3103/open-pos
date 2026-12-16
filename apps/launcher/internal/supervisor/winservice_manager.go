@@ -51,6 +51,7 @@ type WindowsServiceManager struct {
 	closeOnce         sync.Once
 	scmCloseOnce      sync.Once
 	scmCloseErr       error
+	opActive          bool
 	closeSCMOnRelease bool
 	closeWaitTimeout  time.Duration
 }
@@ -153,10 +154,14 @@ func (m *WindowsServiceManager) acquireOp(ctx context.Context) error {
 	}
 	select {
 	case m.opGate <- struct{}{}:
-		if m.isClosed() {
+		m.mu.Lock()
+		if m.closed {
+			m.mu.Unlock()
 			<-m.opGate
 			return ErrClosed
 		}
+		m.opActive = true
+		m.mu.Unlock()
 		return nil
 	case <-m.bgCtx.Done():
 		return ErrClosed
@@ -170,9 +175,11 @@ func (m *WindowsServiceManager) acquireOp(ctx context.Context) error {
 
 func (m *WindowsServiceManager) releaseOp() {
 	m.mu.Lock()
-	closePending := m.closeSCMOnRelease
+	m.opActive = false
+	shouldClose := m.closeSCMOnRelease
+	m.closeSCMOnRelease = false
 	m.mu.Unlock()
-	if closePending {
+	if shouldClose {
 		_ = m.closeSCM()
 	}
 	<-m.opGate
@@ -670,14 +677,13 @@ func (m *WindowsServiceManager) Close() error {
 			<-m.opGate
 		case <-acquireCtx.Done():
 			m.mu.Lock()
-			m.closeSCMOnRelease = true
-			m.mu.Unlock()
-			select {
-			case m.opGate <- struct{}{}:
-				m.closeErr = m.closeSCM()
-				<-m.opGate
-			default:
+			if m.opActive {
+				m.closeSCMOnRelease = true
+				m.mu.Unlock()
 				m.closeErr = fmt.Errorf("close windows service manager: %w", acquireCtx.Err())
+			} else {
+				m.mu.Unlock()
+				m.closeErr = m.closeSCM()
 			}
 		}
 	})

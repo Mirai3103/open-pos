@@ -842,4 +842,49 @@ func TestWindowsServiceManager_CloseRacesInFlightStartAndStop(t *testing.T) {
 			t.Fatalf("event order = %v, want [stop-exit scm-close]", got)
 		}
 	})
+
+	t.Run("Concurrent Start and Close with tiny closeWaitTimeout never leaks SCM handle", func(t *testing.T) {
+		layout := workspace.NewLayout(t.TempDir())
+		if err := layout.EnsureDirs(); err != nil {
+			t.Fatalf("EnsureDirs: %v", err)
+		}
+		names := winservice.DefaultNames("Open POS")
+
+		for i := 0; i < 50; i++ {
+			scm := newFakeManagerSCM(winservice.StateStopped, winservice.StateStopped)
+			mgr := NewWindowsServiceManagerWithDeps(layout, config.Default(), names, WinServiceManagerDeps{
+				SCM: scm,
+				ProbePG: func(_ context.Context, _ config.Config) (bool, int) {
+					return true, 4242
+				},
+				ProbeServer: func(_ context.Context, _ config.Config) (bool, string) {
+					return true, "v1"
+				},
+				PollInterval:   time.Hour,
+				StatePollDelay: time.Millisecond,
+			})
+			mgr.mu.Lock()
+			mgr.closeWaitTimeout = time.Nanosecond
+			mgr.mu.Unlock()
+
+			var wg sync.WaitGroup
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				_ = mgr.Start(context.Background(), ServicePostgres)
+			}()
+			go func() {
+				defer wg.Done()
+				_ = mgr.Close()
+			}()
+			wg.Wait()
+
+			scm.mu.Lock()
+			cc := scm.closeCount
+			scm.mu.Unlock()
+			if cc != 1 {
+				t.Fatalf("iteration %d: SCM.Close called %d times, want 1", i, cc)
+			}
+		}
+	})
 }
