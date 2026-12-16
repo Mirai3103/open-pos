@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -34,6 +36,9 @@ func (c *Coordinator) checkUninstallJobsIdle() error {
 	}
 	if c.updater.isBusy() {
 		return fmt.Errorf("đang tải hoặc cài bản cập nhật, vui lòng chờ hoàn tất trước khi gỡ cài đặt")
+	}
+	if c.ServiceModeStatus().Switching {
+		return fmt.Errorf("đang chuyển chế độ Windows Service, vui lòng chờ hoàn tất trước khi gỡ cài đặt")
 	}
 	return nil
 }
@@ -155,30 +160,109 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 		return uninstall.Result{}, fmt.Errorf("không thể dừng trình sao lưu tự động: %w", err)
 	}
 
-	c.mu.Lock()
-	svc := c.svc
-	c.mu.Unlock()
+	svcUninstalledViaCtl := false
+	if c.svcMode.supported() {
+		names, probe := c.svcMode.probeWorkspaceServices(ctx, layout, cfg)
+		if probe.probeErr != nil {
+			if c.ServiceModeActive() {
+				restoreLoops()
+				return uninstall.Result{}, fmt.Errorf("không thể kiểm tra Windows Service trước khi gỡ cài đặt: %w", probe.probeErr)
+			}
+			if cfg.ServiceMode.Enabled && !errors.Is(probe.probeErr, winservice.ErrUnsupportedPlatform) {
+				slog.Warn("không kiểm tra được Windows Service khi gỡ cài đặt", "error", config.RedactSecrets(probe.probeErr.Error()))
+			}
+		} else if probe.pgMatches || probe.srvMatches {
+			exe, exeErr := c.svcMode.exePath()
+			if exeErr != nil || strings.TrimSpace(exe) == "" {
+				restoreLoops()
+				return uninstall.Result{}, errors.New("không xác định được tệp thực thi Launcher")
+			}
+			// If a local ProcessSupervisor was attached alongside a matching SCM service
+			// (partial drift), stop its child processes before detaching. When active in
+			// Service Mode, leave Windows Services running until --service-ctl uninstall
+			// succeeds so cancelling UAC does not interrupt running services.
+			if !c.ServiceModeActive() {
+				c.mu.Lock()
+				curSvc := c.svc
+				c.mu.Unlock()
+				if curSvc != nil {
+					if err := curSvc.StopAll(ctx); err != nil {
+						restoreLoops()
+						return uninstall.Result{}, fmt.Errorf("không thể dừng các dịch vụ đang chạy: %w", err)
+					}
+				}
+			}
 
-	if svc != nil {
-		if err := svc.StopAll(ctx); err != nil {
-			restoreLoops()
-			return uninstall.Result{}, fmt.Errorf("không thể dừng các dịch vụ đang chạy: %w", err)
+			// Detach and close supervisor so SCM handles (and log handles) are released
+			// before invoking the elevated --service-ctl uninstall helper.
+			c.mu.Lock()
+			svc := c.svc
+			unsub := c.svcUnsub
+			c.svc = nil
+			c.svcUnsub = nil
+			c.mu.Unlock()
+			if unsub != nil {
+				unsub()
+			}
+			if svc != nil {
+				if err := svc.Close(); err != nil {
+					slog.Warn("đóng supervisor trước khi gỡ Windows Service gặp cảnh báo", "error", config.RedactSecrets(err.Error()))
+				}
+			}
+
+			_, ctlErr := c.svcMode.runCtl(ctx, exe, winservice.CtlRequest{
+				Action:          winservice.ActionUninstall,
+				DataDir:         layout.Root,
+				PostgresService: names.PostgresName,
+				ServerService:   names.ServerName,
+			})
+			if ctlErr != nil {
+				_ = c.attachSupervisorContext(context.Background(), layout, cfg)
+				restoreLoops()
+				return uninstall.Result{}, ctlErr
+			}
+			svcUninstalledViaCtl = true
+			supported := c.svcMode.supported()
+			c.svcMode.setStatus(func(st *ServiceModeStatus) {
+				st.Supported = supported
+				st.Enabled = false
+				st.Active = false
+				st.Drifted = false
+				st.DriftReason = ""
+				st.ShimOutdated = false
+				st.PostgresServiceName = ""
+				st.ServerServiceName = ""
+				st.LastError = ""
+			})
 		}
 	}
 
-	// Detach and close supervisor so server.log / postgres.log handles release before deleting logs/.
-	c.mu.Lock()
-	svc = c.svc
-	unsub := c.svcUnsub
-	c.svc = nil
-	c.svcUnsub = nil
-	c.mu.Unlock()
-	if unsub != nil {
-		unsub()
-	}
-	if svc != nil {
-		if err := svc.Close(); err != nil {
-			slog.Warn("đóng supervisor khi gỡ cài đặt gặp cảnh báo", "error", config.RedactSecrets(err.Error()))
+	if !svcUninstalledViaCtl {
+		c.mu.Lock()
+		svc := c.svc
+		c.mu.Unlock()
+
+		if svc != nil {
+			if err := svc.StopAll(ctx); err != nil {
+				restoreLoops()
+				return uninstall.Result{}, fmt.Errorf("không thể dừng các dịch vụ đang chạy: %w", err)
+			}
+		}
+
+		// Detach and close supervisor so server.log / postgres.log handles release before deleting logs/.
+		c.mu.Lock()
+		svc = c.svc
+		unsub := c.svcUnsub
+		c.svc = nil
+		c.svcUnsub = nil
+		c.mu.Unlock()
+		if unsub != nil {
+			unsub()
+		}
+		if svc != nil {
+			if err := svc.Close(); err != nil {
+				slog.Warn("đóng supervisor khi gỡ cài đặt gặp cảnh báo", "error", config.RedactSecrets(err.Error()))
+			}
 		}
 	}
 

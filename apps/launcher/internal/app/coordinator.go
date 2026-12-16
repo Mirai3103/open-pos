@@ -15,6 +15,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -47,6 +48,7 @@ type Coordinator struct {
 	autoStartDone     chan struct{}
 	backup            *backupController
 	updater           *updateController
+	svcMode           *serviceModeController
 	newServiceManager func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error)
 }
 
@@ -63,6 +65,7 @@ func NewCoordinator(hooks HostHooks) *Coordinator {
 	}
 	c.backup = newBackupController(c)
 	c.updater = newUpdateController(c)
+	c.svcMode = newServiceModeController(c)
 	return c
 }
 
@@ -133,9 +136,21 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 		return err
 	}
 
+	svcModeActive := c.ServiceModeActive()
+	bootSnap := c.Snapshot()
 	c.mu.Lock()
 	autoStart := c.cfg.Behavior.AutoStartServices && !c.closed
 	autoApply := c.cfg.Update.AutoApply && !c.closed
+	if svcModeActive {
+		// In Windows Service Mode, never stop or restart an already-running
+		// Server service for L3a boot auto_apply; only auto_apply when Stopped.
+		if bootSnap.Server.State != supervisor.StateStopped && bootSnap.Server.State != "" {
+			autoApply = false
+		}
+		if bootSnap.Postgres.State == supervisor.StateRunning && bootSnap.Server.State == supervisor.StateRunning {
+			autoStart = false
+		}
+	}
 	if autoStart || autoApply {
 		var cancel context.CancelFunc
 		var autoCtx context.Context
@@ -200,7 +215,7 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 		return err
 	}
 	c.backup.stop()
-	if err := c.attachSupervisor(layout, cfg); err != nil {
+	if err := c.attachSupervisorContext(ctx, layout, cfg); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -215,6 +230,80 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 }
 
 func (c *Coordinator) attachSupervisor(layout workspace.Layout, cfg config.Config) error {
+	return c.attachSupervisorContext(context.Background(), layout, cfg)
+}
+
+func (c *Coordinator) attachSupervisorContext(ctx context.Context, layout workspace.Layout, cfg config.Config) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if cfg.ServiceMode.Enabled {
+		names, probe := c.svcMode.probeWorkspaceServices(ctx, layout, cfg)
+		if probe.probeErr == nil && probe.pgMatches && probe.srvMatches {
+			return c.attachWindowsServiceManager(layout, cfg, names)
+		}
+		slog.Warn("windows service mode drifted; falling back to process supervisor",
+			"pg_exists", probe.pgExists,
+			"srv_exists", probe.srvExists,
+			"pg_matches", probe.pgMatches,
+			"srv_matches", probe.srvMatches,
+			"error", probeErrString(probe.probeErr),
+		)
+		return c.attachProcessSupervisor(layout, cfg)
+	}
+	return c.attachProcessSupervisor(layout, cfg)
+}
+
+func (c *Coordinator) attachWindowsServiceManager(layout workspace.Layout, cfg config.Config, names winservice.ServiceNames) error {
+	mkWin := c.svcMode.newWinManager
+	if mkWin == nil {
+		mkWin = func(l workspace.Layout, cfg config.Config, names winservice.ServiceNames) (supervisor.ServiceManager, error) {
+			return supervisor.NewWindowsServiceManager(l, cfg, names)
+		}
+	}
+	sup, err := mkWin(layout, cfg, names)
+	if err != nil {
+		return err
+	}
+	if err := openWorkspaceLog(layout.LauncherLog); err != nil {
+		_ = sup.Close()
+		return fmt.Errorf("không mở được nhật ký launcher: %w", err)
+	}
+
+	c.mu.Lock()
+	oldUnsub := c.svcUnsub
+	oldSvc := c.svc
+	c.layout = layout
+	c.cfg = cfg
+	c.svc = sup
+	c.svcUnsub = sup.Subscribe(func(supervisor.SystemSnapshot) { c.notifyChange() })
+	c.mu.Unlock()
+
+	if oldUnsub != nil {
+		oldUnsub()
+	}
+	if oldSvc != nil && oldSvc != sup {
+		_ = oldSvc.Close()
+	}
+
+	supported := c.svcMode.supported()
+	shimOutdated := c.svcMode.checkShimOutdated(layout)
+	c.svcMode.setStatus(func(st *ServiceModeStatus) {
+		st.Supported = supported
+		st.Enabled = true
+		st.Active = true
+		st.Drifted = false
+		st.DriftReason = ""
+		st.ShimOutdated = shimOutdated
+		st.PostgresServiceName = names.PostgresName
+		st.ServerServiceName = names.ServerName
+		st.LastError = ""
+	})
+	slog.Info("windows service manager attached", "root", layout.Root, "pg_service", names.PostgresName, "server_service", names.ServerName, "shim_outdated", shimOutdated)
+	return nil
+}
+
+func (c *Coordinator) attachProcessSupervisor(layout workspace.Layout, cfg config.Config) error {
 	mkSvc := c.newServiceManager
 	if mkSvc == nil {
 		mkSvc = func(l workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error) {
@@ -246,8 +335,37 @@ func (c *Coordinator) attachSupervisor(layout workspace.Layout, cfg config.Confi
 	if oldUnsub != nil {
 		oldUnsub()
 	}
-	if oldSvc != nil {
+	if oldSvc != nil && oldSvc != sup {
 		_ = oldSvc.Close()
+	}
+
+	supported := c.svcMode.supported()
+	if cfg.ServiceMode.Enabled {
+		names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName)
+		c.svcMode.setStatus(func(st *ServiceModeStatus) {
+			st.Supported = supported
+			st.Enabled = true
+			st.Active = false
+			st.Drifted = true
+			if st.DriftReason == "" {
+				st.DriftReason = defaultServiceDriftReason
+			}
+			st.ShimOutdated = false
+			st.PostgresServiceName = names.PostgresName
+			st.ServerServiceName = names.ServerName
+		})
+	} else {
+		c.svcMode.setStatus(func(st *ServiceModeStatus) {
+			st.Supported = supported
+			st.Enabled = false
+			st.Active = false
+			st.Drifted = false
+			st.DriftReason = ""
+			st.ShimOutdated = false
+			st.PostgresServiceName = ""
+			st.ServerServiceName = ""
+			st.LastError = ""
+		})
 	}
 	slog.Info("supervisor attached", "root", layout.Root)
 	return nil
@@ -467,6 +585,9 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 	if c.updater.isBusy() {
 		return fmt.Errorf("đang cập nhật %s; không thể chuyển thư mục dữ liệu lúc này", brand.Current().AppName)
 	}
+	if c.Config().ServiceMode.Enabled || c.ServiceModeActive() {
+		return errors.New("vui lòng tắt chế độ Windows Service trước khi chuyển thư mục dữ liệu")
+	}
 	if err := c.acquireOps(ctx); err != nil {
 		return err
 	}
@@ -479,6 +600,9 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 	}
 	if c.updater.isBusy() {
 		return fmt.Errorf("đang cập nhật %s; không thể chuyển thư mục dữ liệu lúc này", brand.Current().AppName)
+	}
+	if c.Config().ServiceMode.Enabled || c.ServiceModeActive() {
+		return errors.New("vui lòng tắt chế độ Windows Service trước khi chuyển thư mục dữ liệu")
 	}
 
 	val := workspace.ValidateTarget(newDir)
@@ -689,6 +813,8 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 		defer c.releaseOps()
 	}
 
+	keepRunning := c.ServiceModeActive()
+
 	c.mu.Lock()
 	svc := c.svc
 	unsub := c.svcUnsub
@@ -701,16 +827,18 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 		unsub()
 	}
 	if svc != nil {
-		stopCtx := ctx
-		var stopCancel context.CancelFunc
-		if stopCtx.Err() != nil {
-			stopCtx, stopCancel = context.WithTimeout(context.Background(), 5*time.Second)
-		}
-		if stopErr := svc.StopAll(stopCtx); stopErr != nil {
-			errs = append(errs, stopErr)
-		}
-		if stopCancel != nil {
-			stopCancel()
+		if !keepRunning {
+			stopCtx := ctx
+			var stopCancel context.CancelFunc
+			if stopCtx.Err() != nil {
+				stopCtx, stopCancel = context.WithTimeout(context.Background(), 5*time.Second)
+			}
+			if stopErr := svc.StopAll(stopCtx); stopErr != nil {
+				errs = append(errs, stopErr)
+			}
+			if stopCancel != nil {
+				stopCancel()
+			}
 		}
 		if closeErr := svc.Close(); closeErr != nil {
 			errs = append(errs, closeErr)
