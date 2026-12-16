@@ -525,6 +525,14 @@ func (b *backupController) recoverInterrupted(ctx context.Context) (backup.Recov
 	return out, nil
 }
 
+func (b *backupController) startSchedulerLocked() {
+	sched := backup.NewScheduler(b.tick, b.scheduleInput, func(ctx context.Context) {
+		_, _ = b.run(ctx, backup.KindAuto)
+	})
+	b.sched = sched
+	sched.Start()
+}
+
 func (b *backupController) startAfterRecovery() {
 	b.stop()
 	layout, cfg := b.c.Layout(), b.c.Config()
@@ -536,14 +544,27 @@ func (b *backupController) startAfterRecovery() {
 		backup.CleanupPartials(b.clock.Now(), time.Hour, dirs...)
 	}
 	b.refresh()
-	sched := backup.NewScheduler(b.tick, b.scheduleInput, func(ctx context.Context) {
-		_, _ = b.run(ctx, backup.KindAuto)
-	})
 	b.mu.Lock()
-	b.sched = sched
 	b.healthySince = time.Time{}
+	b.startSchedulerLocked()
 	b.mu.Unlock()
-	sched.Start()
+}
+
+func (b *backupController) resumeAfterFailedStop() {
+	if b.c.isClosed() {
+		return
+	}
+	b.mu.Lock()
+	started := false
+	if b.sched == nil {
+		b.startSchedulerLocked()
+		started = true
+	}
+	needRefresh := started && !b.status.HasLastSuccess
+	b.mu.Unlock()
+	if needRefresh {
+		b.refresh()
+	}
 }
 
 // start runs after a workspace opens: crash recovery, housekeeping, catalog refresh, scheduler.

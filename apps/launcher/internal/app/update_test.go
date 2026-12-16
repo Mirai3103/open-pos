@@ -2197,3 +2197,103 @@ func TestBackgroundAutoStageDoesNotRunConcurrentlyWithApplyStaged(t *testing.T) 
 		}
 	})
 }
+
+type blockingDumpPG struct {
+	backup.PGTools
+	started chan struct{}
+	release chan struct{}
+}
+
+func (p *blockingDumpPG) Dump(_ context.Context, db, out string) error {
+	select {
+	case p.started <- struct{}{}:
+	default:
+	}
+	<-p.release
+	return os.WriteFile(out, []byte("PGDUMP"), 0o644)
+}
+
+func TestSwitchDataDirTimeoutWhileBackupRunMuHeldReturnsPromptlyAndRestoresScheduler(t *testing.T) {
+	dirA, _ := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, true, false)
+	dirB, _ := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, true, false)
+
+	basePG := newUpdateFakePG("000028_init.sql", 28)
+	dumpStarted := make(chan struct{}, 1)
+	dumpRelease := make(chan struct{})
+	var releaseOnce sync.Once
+	defer releaseOnce.Do(func() { close(dumpRelease) })
+
+	blockingPG := &blockingDumpPG{
+		PGTools: basePG,
+		started: dumpStarted,
+		release: dumpRelease,
+	}
+
+	c, _ := wireUpdateCoordinator(t, dirA, "v1.2.0", basePG, func(l workspace.Layout) *updateFakeService {
+		return newUpdateFakeService(l, supervisor.SystemSnapshot{
+			Postgres: supervisor.ServiceStatus{ID: supervisor.ServicePostgres, State: supervisor.StateRunning, Healthy: true},
+			Server:   supervisor.ServiceStatus{ID: supervisor.ServiceServer, State: supervisor.StateRunning, Healthy: true, Version: "v1.2.0"},
+		})
+	}, nil, nil)
+	c.backup.newTools = func(workspace.Layout, config.Config, string) backup.PGTools { return blockingPG }
+	defer func() {
+		releaseOnce.Do(func() { close(dumpRelease) })
+		_ = c.Shutdown(context.Background())
+	}()
+
+	if err := c.Boot(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if !c.backup.hasScheduler() || !c.updater.hasLoop() {
+		t.Fatal("precondition: expected both backup scheduler and updater loop active")
+	}
+
+	backupErrCh := make(chan error, 1)
+	go func() {
+		_, err := c.BackupNow(context.Background())
+		backupErrCh <- err
+	}()
+
+	select {
+	case <-dumpStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("BackupNow did not enter Dump")
+	}
+
+	shortCtx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	switchDone := make(chan error, 1)
+	go func() {
+		switchDone <- c.SwitchDataDir(shortCtx, dirB)
+	}()
+
+	select {
+	case err := <-switchDone:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("SwitchDataDir(shortCtx) error = %v, want context.DeadlineExceeded", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("SwitchDataDir blocked on backup runMu inside restoreLoops instead of returning promptly on ctx timeout")
+	}
+
+	if c.Layout().Root != dirA {
+		t.Fatalf("expected coordinator to remain on %q, got %q", dirA, c.Layout().Root)
+	}
+	if !c.backup.hasScheduler() {
+		t.Fatal("expected backup scheduler to be restored after failed SwitchDataDir")
+	}
+	waitForCondition(t, 2*time.Second, "updater loop restored after failed SwitchDataDir", func() bool {
+		return c.updater.hasLoop()
+	})
+
+	// Unblock the in-flight backup and verify ops lock and backup job still complete cleanly.
+	releaseOnce.Do(func() { close(dumpRelease) })
+	if berr := <-backupErrCh; berr != nil {
+		t.Fatalf("in-flight BackupNow() error = %v", berr)
+	}
+	if err := c.acquireOps(context.Background()); err != nil {
+		t.Fatalf("expected ops lock to be released: %v", err)
+	}
+	c.releaseOps()
+}

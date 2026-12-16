@@ -475,8 +475,8 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 		if updaterActive {
 			c.updater.resumeAfterFailedStop()
 		}
-		if backupActive && !c.backup.hasScheduler() {
-			c.backup.startAfterRecovery()
+		if backupActive {
+			c.backup.resumeAfterFailedStop()
 		}
 	}
 
