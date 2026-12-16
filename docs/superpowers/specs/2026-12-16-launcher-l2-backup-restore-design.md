@@ -221,7 +221,7 @@ Triggered when the user chooses **"Dừng tất cả"** (UI or tray) or confirms
 - Skipped when a successful backup finished within the last **10 minutes**.
 - If a backup is already in progress, wait for it; it satisfies the 10-minute rule.
 - The UI shows progress with **"Bỏ qua & Dừng ngay"**, which cancels the backup and proceeds with `StopAll`.
-- A pre-stop backup failure shows the error and still proceeds with `StopAll` after the user acknowledges (stopping is never blocked by backup).
+- A pre-stop backup failure is recorded in the backup status, shown as an error toast, and `StopAll` proceeds immediately (stopping is never blocked by backup).
 - **Not** run on Windows logoff/shutdown (`SessionEnding`), on individual service Stop, or on Restart.
 
 ### 5.4 Configuration (`launcher.json`, `schema_version: 2`)
@@ -277,7 +277,7 @@ Holds the `ops` lock; scheduler paused; Start/Stop controls and sidebar navigati
    - `pg_terminate_backend` any remaining connections to `<db>`;
    - `ALTER DATABASE <db> RENAME TO <db>_prev_<ts>`; `ALTER DATABASE <db>_restore RENAME TO <db>`;
    - rename `data/media` → `data/media.prev`, `data/media.restore-staging` → `data/media`.
-6. **Start Open POS Server** (always, even if it was stopped before the restore, because health verification requires it; it is left running afterwards) and wait for `/health` `healthy` + `database: up` for up to **60 seconds** (migrations may run).
+6. **Start Open POS Server** (always, even if it was stopped before the restore, because health verification requires it; it is left running afterwards) and wait for `/health` `healthy` + `database: up` using the supervisor's existing L1 start path (30-second health timeout; pending migrations run inside it).
 7. **Commit**: drop `<db>_prev_<ts>`, delete `data/media.prev`, delete the journal, resume scheduler, toast + notification *"Khôi phục thành công"*.
    **Rollback** (step 6 failed): stop server, drop the restored `<db>`, rename `<db>_prev_<ts>` → `<db>` and `media.prev` → `media`, start server, report the error with **"Xem nhật ký"**. The safety backup remains as a second safety net.
 
@@ -295,8 +295,12 @@ Before each step, `backups/.restore-journal.json` is written atomically:
 Stages, in order: `started` → `safety_done` → `restored_temp` → `media_staged` → `swapped` → `committed`. A stage is recorded **after** its step completes, except `swapped`, which is recorded after the database rename and updated (`swapped_media`) after the media rename, so recovery knows which renames happened.
 
 `RecoverInterrupted` runs on workspace open, **before** auto-start (starting PostgreSQL only if needed):
-- Stage before `swapped` → drop `temp_db` if present, delete `media_staging`, delete journal.
-- Stage `swapped` / `swapped_media` (not committed) → conservative rollback to `prev_db` / `media_prev` (dropping the restored DB), delete journal, notify *"Khôi phục bị gián đoạn, đã quay về dữ liệu trước đó."*
+- Any stage other than `committed` → one generic, existence-driven rollback (the journal is written at `started` with every name precomputed, so a crash between two renames is covered even before `swapped` is recorded):
+  - if `prev_db` exists: drop `database` if it exists, rename `prev_db` → `database`;
+  - drop `temp_db` if it exists;
+  - if `media_prev` exists: remove `media` if it exists, rename `media_prev` → `media`;
+  - remove `media_staging`; delete the journal.
+  - If `prev_db` or `media_prev` existed, notify *"Khôi phục bị gián đoạn, đã quay về dữ liệu trước đó."*; otherwise the cleanup is silent.
 - Stage `committed` → finish cleanup of `prev_db` / `media_prev`, delete journal.
 
 Every recovery action is idempotent (checks existence before rename/drop), so a crash during recovery is itself recoverable.
@@ -341,7 +345,7 @@ A step list matching Wizard Step 4 styling: `Dừng Server` → `Tạo bản an 
 | Backup from a newer schema | Refused with guidance to update Open POS first. |
 | Safety backup fails | Restore aborted, server restarted (or explicit second confirmation if current DB is broken). |
 | `pg_restore` fails | Temp DB dropped, server restarted; live DB never touched. |
-| Server unhealthy after swap | Automatic rollback to `prev`; error shown with "Xem nhật ký". |
+| Server unhealthy after swap (30 s supervisor timeout) | Automatic rollback to `prev`; error shown with "Xem nhật ký". |
 | Power loss / crash mid-restore | Journal-driven recovery on next open, before auto-start. |
 | Backup running when "Dừng tất cả" pressed | Wait for it (it satisfies pre-stop) or "Bỏ qua & Dừng ngay". |
 | 3 consecutive automatic failures | Windows Notification + tray tooltip; retries continue. |
