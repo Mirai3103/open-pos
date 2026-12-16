@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -58,6 +60,7 @@ type backupController struct {
 	healthySince time.Time
 	lastFailure  time.Time
 	sched        *backup.Scheduler
+	schedPaused  int
 	probe        backup.SchemaProbe
 	probeExe     string
 }
@@ -254,11 +257,42 @@ func (b *backupController) isRestoring() bool {
 	return b.status.Restoring
 }
 
+func (b *backupController) pauseScheduler() {
+	b.mu.Lock()
+	b.schedPaused++
+	b.mu.Unlock()
+}
+
+func (b *backupController) resumeScheduler() {
+	b.mu.Lock()
+	if b.schedPaused > 0 {
+		b.schedPaused--
+	}
+	b.mu.Unlock()
+}
+
+func (b *backupController) isPaused() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.schedPaused > 0
+}
+
+func (b *backupController) lockRun() {
+	b.runMu.Lock()
+}
+
+func (b *backupController) unlockRun() {
+	b.runMu.Unlock()
+}
+
 func (b *backupController) run(ctx context.Context, kind backup.Kind) (backup.CreateResult, error) {
-	if b.isRestoring() || !b.runMu.TryLock() {
+	if b.isRestoring() || b.isPaused() || !b.runMu.TryLock() {
 		return backup.CreateResult{}, backup.ErrBusy
 	}
 	defer b.runMu.Unlock()
+	if b.isRestoring() || b.isPaused() {
+		return backup.CreateResult{}, backup.ErrBusy
+	}
 	return b.runLocked(ctx, kind)
 }
 
@@ -374,6 +408,70 @@ func (b *backupController) restore(ctx context.Context, path string, allow bool)
 	return res, err
 }
 
+func (b *backupController) createSafety(ctx context.Context, onProgress func(backup.Progress)) (backup.Entry, error) {
+	e, _, _, err := b.engine()
+	if err != nil {
+		return backup.Entry{}, err
+	}
+	res, err := e.Create(ctx, backup.CreateOptions{
+		Kind:         backup.KindSafety,
+		SecondaryDir: "",
+		Prune:        false,
+		Progress:     onProgress,
+	})
+	if err != nil {
+		return backup.Entry{}, err
+	}
+	b.refresh()
+	return res.Entry, nil
+}
+
+func (b *backupController) restoreSafety(ctx context.Context, safetyPath string, onProgress func(backup.Progress)) error {
+	e, layout, _, err := b.engine()
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.probe = nil
+	b.mu.Unlock()
+	_, err = e.Restore(ctx, safetyPath, backup.RestoreOptions{
+		SkipSafetyBackup: true,
+		Probe:            b.schemaProbe(layout),
+		Services:         supervisorControl{b.c},
+		Progress:         onProgress,
+	})
+	b.refresh()
+	return err
+}
+
+func (b *backupController) queryLiveSchema(ctx context.Context) (string, int, error) {
+	layout, cfg := b.c.Layout(), b.c.Config()
+	if layout.Root == "" {
+		return "", 0, errors.New("chưa có thư mục dữ liệu")
+	}
+	pw, err := config.ReadDBPassword(layout.ServerEnvFile)
+	if err != nil {
+		return "", 0, fmt.Errorf("không đọc được mật khẩu cơ sở dữ liệu: %s", config.RedactSecrets(err.Error()))
+	}
+	tools := b.newTools(layout, cfg, pw)
+	if err := tools.Available(); err != nil {
+		return "", 0, err
+	}
+	raw, err := tools.QueryScalar(ctx, cfg.Postgres.Database, "SELECT COALESCE(max(version), '') || '|' || count(*) FROM schema_migrations")
+	if err != nil {
+		return "", 0, err
+	}
+	ver, countStr, ok := strings.Cut(strings.TrimSpace(raw), "|")
+	if !ok {
+		return "", 0, fmt.Errorf("kết quả truy vấn lược đồ không hợp lệ: %q", config.RedactSecrets(raw))
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(countStr))
+	if err != nil {
+		return "", 0, fmt.Errorf("không đọc được số lượng migration: %w", err)
+	}
+	return strings.TrimSpace(ver), count, nil
+}
+
 // ---- scheduler & lifecycle ----
 
 func (b *backupController) scheduleInput() backup.ScheduleInput {
@@ -392,8 +490,8 @@ func (b *backupController) scheduleInput() backup.ScheduleInput {
 		b.healthySince = time.Time{}
 	}
 	in := backup.ScheduleInput{
-		Now: now, Enabled: cfg.Backup.AutoEnabled, HealthySince: b.healthySince,
-		Busy:        b.status.Job != "" || b.status.Restoring,
+		Now: now, Enabled: cfg.Backup.AutoEnabled && b.schedPaused == 0, HealthySince: b.healthySince,
+		Busy:        b.status.Job != "" || b.status.Restoring || b.schedPaused > 0,
 		LastFailure: b.lastFailure, ConsecutiveFailures: b.status.ConsecutiveFailures,
 		Interval: time.Duration(cfg.Backup.IntervalHours) * time.Hour,
 	}
@@ -403,24 +501,39 @@ func (b *backupController) scheduleInput() backup.ScheduleInput {
 	return in
 }
 
-// start runs after a workspace opens: crash recovery, housekeeping, catalog refresh, scheduler.
-func (b *backupController) start(ctx context.Context) {
-	b.stop()
-	if e, layout, cfg, err := b.engine(); err == nil {
-		out, rerr := e.RecoverInterrupted(ctx, supervisorControl{b.c})
-		switch {
-		case rerr != nil:
-			slog.Error("không xử lý được lần khôi phục dở dang", "error", config.RedactSecrets(rerr.Error()))
-		case out == backup.RecoveryRolledBack && b.c.hooks.Notify != nil:
+func (b *backupController) recoverInterrupted(ctx context.Context) (backup.RecoveryOutcome, error) {
+	e, layout, _, err := b.engine()
+	if err != nil {
+		if layout.Root != "" {
+			if _, ok, jerr := backup.ReadJournal(backup.JournalPath(layout)); ok || jerr != nil {
+				return backup.RecoveryNone, err
+			}
+		}
+		slog.Warn("sao lưu chưa sẵn sàng", "error", err)
+		return backup.RecoveryNone, nil
+	}
+	out, rerr := e.RecoverInterrupted(ctx, supervisorControl{b.c})
+	if rerr != nil {
+		slog.Error("không xử lý được lần khôi phục dở dang", "error", config.RedactSecrets(rerr.Error()))
+		return out, rerr
+	}
+	if out == backup.RecoveryRolledBack && b.c.hooks.Notify != nil {
+		if _, hasUpdate, _ := updater.ReadJournal(layout.UpdateJournalFile); !hasUpdate {
 			b.c.hooks.Notify(brand.Current().LauncherName, "Khôi phục bị gián đoạn, đã quay về dữ liệu trước đó.")
 		}
+	}
+	return out, nil
+}
+
+func (b *backupController) startAfterRecovery() {
+	b.stop()
+	layout, cfg := b.c.Layout(), b.c.Config()
+	if layout.Root != "" {
 		dirs := []string{backup.PartialDir(layout)}
 		if d := strings.TrimSpace(cfg.Backup.SecondaryDir); d != "" {
 			dirs = append(dirs, d)
 		}
 		backup.CleanupPartials(b.clock.Now(), time.Hour, dirs...)
-	} else {
-		slog.Warn("sao lưu chưa sẵn sàng", "error", err)
 	}
 	b.refresh()
 	sched := backup.NewScheduler(b.tick, b.scheduleInput, func(ctx context.Context) {
@@ -431,6 +544,13 @@ func (b *backupController) start(ctx context.Context) {
 	b.healthySince = time.Time{}
 	b.mu.Unlock()
 	sched.Start()
+}
+
+// start runs after a workspace opens: crash recovery, housekeeping, catalog refresh, scheduler.
+func (b *backupController) start(ctx context.Context) {
+	b.stop()
+	_, _ = b.recoverInterrupted(ctx)
+	b.startAfterRecovery()
 }
 
 func (b *backupController) stop() {

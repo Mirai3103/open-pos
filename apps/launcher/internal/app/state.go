@@ -10,8 +10,9 @@ const (
 )
 
 type HostHooks struct {
-	ExeDir         string
-	GetPref        func(key string) (string, bool)
+	ExeDir          string
+	LauncherVersion string
+	GetPref         func(key string) (string, bool)
 	SetPref        func(key, val string) error
 	SetOpenAtLogin func(enabled bool) error
 	OpenExternal   func(url string) error

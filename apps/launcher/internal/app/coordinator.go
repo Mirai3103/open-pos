@@ -13,6 +13,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -40,9 +41,11 @@ type Coordinator struct {
 	ops    chan struct{}
 	closed bool
 
-	autoStartCancel context.CancelFunc
-	autoStartDone   chan struct{}
-	backup          *backupController
+	autoStartCancel   context.CancelFunc
+	autoStartDone     chan struct{}
+	backup            *backupController
+	updater           *updateController
+	newServiceManager func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error)
 }
 
 func NewCoordinator(hooks HostHooks) *Coordinator {
@@ -52,8 +55,12 @@ func NewCoordinator(hooks HostHooks) *Coordinator {
 		cfg:   config.Default(),
 		subs:  make(map[int]func()),
 		ops:   make(chan struct{}, 1),
+		newServiceManager: func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error) {
+			return supervisor.NewProcessSupervisor(layout, cfg, onCrash)
+		},
 	}
 	c.backup = newBackupController(c)
+	c.updater = newUpdateController(c)
 	return c
 }
 
@@ -106,8 +113,9 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 		slog.Info("boot mode", "mode", string(ModeWizard), "reason", "no_existing_installation", "root", dir)
 		return nil
 	}
-	if !insp.HasPostgresBin || !insp.HasServerExe {
-		layout := workspace.NewLayout(dir)
+	layout := workspace.NewLayout(dir)
+	recoverable := !insp.HasServerExe && updater.HasRecoverableJournal(layout)
+	if !insp.HasPostgresBin || (!insp.HasServerExe && !recoverable) {
 		c.mu.Lock()
 		c.mode = ModeWizard
 		c.layout = layout
@@ -125,9 +133,10 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 
 	c.mu.Lock()
 	autoStart := c.cfg.Behavior.AutoStartServices && !c.closed
-	var autoCtx context.Context
-	if autoStart {
+	autoApply := c.cfg.Update.AutoApply && !c.closed
+	if autoStart || autoApply {
 		var cancel context.CancelFunc
+		var autoCtx context.Context
 		autoCtx, cancel = context.WithCancel(context.Background())
 		done := make(chan struct{})
 		c.autoStartCancel = cancel
@@ -135,6 +144,12 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 		go func() {
 			defer close(done)
 			if c.isClosed() || autoCtx.Err() != nil {
+				return
+			}
+			if autoApply {
+				c.updater.applyStagedAtBoot(autoCtx, autoStart)
+			}
+			if !autoStart || c.isClosed() || autoCtx.Err() != nil {
 				return
 			}
 			svc := c.Services()
@@ -147,7 +162,7 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 		}()
 	}
 	c.mu.Unlock()
-	slog.Info("boot mode", "mode", string(ModeControlPanel), "root", dir, "auto_start", autoStart)
+	slog.Info("boot mode", "mode", string(ModeControlPanel), "root", dir, "auto_start", autoStart, "auto_apply", autoApply)
 	return nil
 }
 
@@ -173,6 +188,10 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 			slog.Warn("không lưu được thư mục dữ liệu", "error", config.RedactSecrets(err.Error()))
 		}
 	}
+	if err := c.updater.stop(ctx); err != nil {
+		return err
+	}
+	c.backup.stop()
 	if err := c.attachSupervisor(layout, cfg); err != nil {
 		return err
 	}
@@ -181,12 +200,20 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 	c.mu.Unlock()
 	slog.Info("workspace opened", "root", layout.Root)
 	c.notifyChange()
-	c.backup.start(ctx)
+	c.updater.recoverInterrupted(ctx)
+	c.backup.startAfterRecovery()
+	c.updater.start()
 	return nil
 }
 
 func (c *Coordinator) attachSupervisor(layout workspace.Layout, cfg config.Config) error {
-	sup, err := supervisor.NewProcessSupervisor(layout, cfg, func(msg string) {
+	mkSvc := c.newServiceManager
+	if mkSvc == nil {
+		mkSvc = func(l workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error) {
+			return supervisor.NewProcessSupervisor(l, cfg, onCrash)
+		}
+	}
+	sup, err := mkSvc(layout, cfg, func(msg string) {
 		if c.hooks.Notify != nil {
 			c.hooks.Notify(brand.Current().LauncherName, msg)
 		}
@@ -240,6 +267,7 @@ func (c *Coordinator) AttachServiceManager(svc supervisor.ServiceManager) {
 }
 
 func (c *Coordinator) detachSupervisor() {
+	_ = c.updater.stop(context.Background())
 	c.backup.stop()
 	c.mu.Lock()
 	svc := c.svc
@@ -407,10 +435,14 @@ func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Con
 		"theme", newCfg.UI.Theme,
 	)
 	c.notifyChange()
+	c.updater.onSettingsApplied(oldCfg, newCfg)
 	return nil
 }
 
 func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
+	if c.updater.isBusy() {
+		return fmt.Errorf("đang cập nhật %s; không thể chuyển thư mục dữ liệu lúc này", brand.Current().AppName)
+	}
 	if err := c.acquireOps(ctx); err != nil {
 		return err
 	}
@@ -418,12 +450,18 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 	if c.isClosed() {
 		return errCoordinatorClosed
 	}
+	if c.updater.isBusy() {
+		return fmt.Errorf("đang cập nhật %s; không thể chuyển thư mục dữ liệu lúc này", brand.Current().AppName)
+	}
 
 	val := workspace.ValidateTarget(newDir)
 	if !val.Valid {
 		return fmt.Errorf("thư mục dữ liệu không hợp lệ: %s", val.Error)
 	}
 
+	if err := c.updater.stop(ctx); err != nil {
+		return err
+	}
 	c.backup.stop()
 	c.mu.Lock()
 	svc := c.svc
@@ -437,7 +475,8 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 
 	newLayout := workspace.NewLayout(newDir)
 	insp := workspace.Inspect(newDir)
-	if insp.HasExistingInstallation && insp.HasPostgresBin && insp.HasServerExe {
+	recoverable := !insp.HasServerExe && updater.HasRecoverableJournal(newLayout)
+	if insp.HasExistingInstallation && insp.HasPostgresBin && (insp.HasServerExe || recoverable) {
 		return c.openExistingWorkspaceLocked(ctx, newDir)
 	}
 	if insp.HasExistingInstallation {
@@ -582,6 +621,9 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 		case <-done:
 		case <-ctx.Done():
 		}
+	}
+	if err := c.updater.stop(ctx); err != nil {
+		return err
 	}
 	c.backup.stop()
 	if err := c.acquireOps(ctx); err != nil {
