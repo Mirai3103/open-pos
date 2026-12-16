@@ -33,7 +33,8 @@ func main() {
 	exeDir := filepath.Dir(exePath)
 
 	coord := app.NewCoordinator(app.HostHooks{
-		ExeDir: exeDir,
+		ExeDir:          exeDir,
+		LauncherVersion: mygo.App.Version(),
 		GetPref: func(key string) (string, bool) {
 			var v string
 			ok := preferences.Get(key, &v)
@@ -83,6 +84,7 @@ func main() {
 	requestQuit := func() {
 		runQuitRequest(quitDeps{
 			restoring: func() bool { return coord.BackupStatus().Restoring },
+			updating:  func() bool { return coord.UpdateStatus().Applying },
 			anyRunning: func() bool {
 				snap := coord.Snapshot()
 				return snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
@@ -94,6 +96,16 @@ func main() {
 					Title:   "Đang khôi phục dữ liệu",
 					Message: "Đang khôi phục dữ liệu",
 					Detail:  "Vui lòng chờ quá trình khôi phục hoàn tất trước khi thoát Launcher.",
+				})
+			},
+			warnUpdating: func() {
+				msg := "Đang cập nhật " + brand.Current().AppName
+				_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+					Parent:  mainWin,
+					Type:    mygo.MessageWarning,
+					Title:   msg,
+					Message: msg,
+					Detail:  "Vui lòng chờ quá trình cập nhật hoàn tất trước khi thoát Launcher.",
 				})
 			},
 			confirmQuit: func() bool {
@@ -208,7 +220,7 @@ func main() {
 				return
 			}
 			if tc != nil {
-				tc.Sync(coord.Snapshot(), coord.BackupStatus())
+				tc.Sync(coord.Snapshot(), coord.BackupStatus(), coord.UpdateStatus())
 			}
 		})
 	})
@@ -220,23 +232,34 @@ func main() {
 
 type quitDeps struct {
 	restoring     func() bool
+	updating      func() bool
 	anyRunning    func() bool
 	warnRestoring func()
+	warnUpdating  func()
 	confirmQuit   func() bool
 	preStopBackup func(context.Context) error
 	doQuit        func()
 	spawn         func(func())
 }
 
-// runQuitRequest enforces the mid-restore quit guard, asks confirmation when
-// services are running, and runs the pre-stop backup before exiting.
+// runQuitRequest enforces the mid-restore and mid-update quit guards, asks
+// confirmation when services are running, and runs the pre-stop backup before
+// exiting.
 func runQuitRequest(deps quitDeps) {
 	spawn := deps.spawn
 	if spawn == nil {
 		spawn = func(fn func()) { go fn() }
 	}
-	if deps.restoring() {
-		spawn(deps.warnRestoring)
+	if deps.updating != nil && deps.updating() {
+		if deps.warnUpdating != nil {
+			spawn(deps.warnUpdating)
+		}
+		return
+	}
+	if deps.restoring != nil && deps.restoring() {
+		if deps.warnRestoring != nil {
+			spawn(deps.warnRestoring)
+		}
 		return
 	}
 	if deps.anyRunning() {
@@ -244,8 +267,16 @@ func runQuitRequest(deps quitDeps) {
 			if !deps.confirmQuit() {
 				return
 			}
-			if deps.restoring() {
-				deps.warnRestoring()
+			if deps.updating != nil && deps.updating() {
+				if deps.warnUpdating != nil {
+					deps.warnUpdating()
+				}
+				return
+			}
+			if deps.restoring != nil && deps.restoring() {
+				if deps.warnRestoring != nil {
+					deps.warnRestoring()
+				}
 				return
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)

@@ -29,6 +29,7 @@ type trayController struct {
 	syncMu        sync.Mutex
 	pending       supervisor.SystemSnapshot
 	pendingBackup app.BackupStatus
+	pendingUpdate app.UpdateStatus
 	hasPending    bool
 	kick          chan struct{}
 	stopCh        chan struct{}
@@ -81,19 +82,19 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 	tc.stopItem = menu.ItemByID("stop-all")
 	tc.backupItem = menu.ItemByID("backup-now")
 	go tc.syncLoop()
-	tc.Sync(coord.Snapshot(), coord.BackupStatus())
+	tc.Sync(coord.Snapshot(), coord.BackupStatus(), coord.UpdateStatus())
 	return tc
 }
 
-// Sync queues the latest snapshot and backup status for the tray worker. It
-// never blocks the caller, so supervisor and coordinator shutdown paths cannot
-// stall on the UI thread.
-func (tc *trayController) Sync(snap supervisor.SystemSnapshot, st app.BackupStatus) {
+// Sync queues the latest snapshot, backup status, and update status for the
+// tray worker. It never blocks the caller, so supervisor and coordinator
+// shutdown paths cannot stall on the UI thread.
+func (tc *trayController) Sync(snap supervisor.SystemSnapshot, st app.BackupStatus, up app.UpdateStatus) {
 	if tc == nil || tc.tray == nil || tc.stopped.Load() {
 		return
 	}
 	tc.syncMu.Lock()
-	tc.pending, tc.pendingBackup = snap, st
+	tc.pending, tc.pendingBackup, tc.pendingUpdate = snap, st, up
 	tc.hasPending = true
 	tc.syncMu.Unlock()
 	select {
@@ -124,20 +125,22 @@ func (tc *trayController) syncLoop() {
 				return
 			}
 			tc.syncMu.Lock()
-			snap, st, ok := tc.pending, tc.pendingBackup, tc.hasPending
+			snap, st, up, ok := tc.pending, tc.pendingBackup, tc.pendingUpdate, tc.hasPending
 			tc.hasPending = false
 			tc.syncMu.Unlock()
 			if !ok {
 				continue
 			}
-			tc.applySync(snap, st)
+			tc.applySync(snap, st, up)
 		}
 	}
 }
 
-func trayTooltip(snap supervisor.SystemSnapshot, st app.BackupStatus) string {
+func trayTooltip(snap supervisor.SystemSnapshot, st app.BackupStatus, up app.UpdateStatus) string {
 	launcherName := brand.Current().LauncherName
 	switch {
+	case up.Applying:
+		return launcherName + " — Đang cập nhật..."
 	case st.Restoring:
 		return launcherName + " — Đang khôi phục..."
 	case st.ConsecutiveFailures >= backup.FailureNotifyThreshold:
@@ -152,24 +155,25 @@ func trayTooltip(snap supervisor.SystemSnapshot, st app.BackupStatus) string {
 	return launcherName + " — Đã dừng"
 }
 
-func (tc *trayController) applySync(snap supervisor.SystemSnapshot, st app.BackupStatus) {
+func (tc *trayController) applySync(snap supervisor.SystemSnapshot, st app.BackupStatus, up app.UpdateStatus) {
 	if tc == nil || tc.tray == nil || tc.stopped.Load() {
 		return
 	}
 	running := snap.Server.State == supervisor.StateRunning && snap.Server.Healthy
 	anyRunning := snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
 	pgHealthy := snap.Postgres.State == supervisor.StateRunning && snap.Postgres.Healthy
-	tc.tray.SetToolTip(trayTooltip(snap, st))
+	busy := st.Restoring || up.Applying
+	tc.tray.SetToolTip(trayTooltip(snap, st, up))
 	if tc.openPOS != nil {
 		tc.openPOS.SetEnabled(running)
 	}
 	if tc.startItem != nil {
-		tc.startItem.SetEnabled(!running && !st.Restoring)
+		tc.startItem.SetEnabled(!running && !busy)
 	}
 	if tc.stopItem != nil {
-		tc.stopItem.SetEnabled(anyRunning && !st.Restoring)
+		tc.stopItem.SetEnabled(anyRunning && !busy)
 	}
 	if tc.backupItem != nil {
-		tc.backupItem.SetEnabled(pgHealthy && st.Job == "" && !st.Restoring)
+		tc.backupItem.SetEnabled(pgHealthy && st.Job == "" && !busy)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	launcherui "github.com/Mirai3103/open-pos/apps/launcher/internal/ui"
 	"github.com/egoist/mygo/ui"
@@ -48,7 +49,7 @@ func TestTrayTooltip(t *testing.T) {
 		{"stopped", supervisor.SystemSnapshot{}, app.BackupStatus{}, "Open POS Launcher — Đã dừng"},
 	}
 	for _, tc := range cases {
-		if got := trayTooltip(tc.snap, tc.st); got != tc.want {
+		if got := trayTooltip(tc.snap, tc.st, app.UpdateStatus{}); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -163,6 +164,85 @@ func TestRunQuitRequest(t *testing.T) {
 		})
 		if !warned || backedUp || quit {
 			t.Fatalf("expected warn without backup/quit, got warned=%v backedUp=%v quit=%v", warned, backedUp, quit)
+		}
+	})
+}
+
+func TestTrayTooltipWhileUpdating(t *testing.T) {
+	want := brand.Current().LauncherName + " — Đang cập nhật..."
+	running := supervisor.SystemSnapshot{Server: supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true, Port: 8080}}
+	cases := []struct {
+		name string
+		snap supervisor.SystemSnapshot
+		st   app.BackupStatus
+		up   app.UpdateStatus
+	}{
+		{"running overridden by updating", running, app.BackupStatus{}, app.UpdateStatus{Applying: true}},
+		{"stopped overridden by updating", supervisor.SystemSnapshot{}, app.BackupStatus{}, app.UpdateStatus{Applying: true}},
+		{"backup failing overridden by updating", running, app.BackupStatus{ConsecutiveFailures: 3}, app.UpdateStatus{Applying: true}},
+	}
+	for _, tc := range cases {
+		if got := trayTooltip(tc.snap, tc.st, tc.up); got != want {
+			t.Errorf("%s: %q, want %q", tc.name, got, want)
+		}
+	}
+}
+
+func TestRunQuitRequestBlocksWhileUpdating(t *testing.T) {
+	syncSpawn := func(fn func()) { fn() }
+
+	t.Run("updating blocks quit and warns", func(t *testing.T) {
+		var warnedUpdating, warnedRestoring, confirmed, backedUp, quit bool
+		runQuitRequest(quitDeps{
+			restoring:     func() bool { return false },
+			updating:      func() bool { return true },
+			anyRunning:    func() bool { return true },
+			warnRestoring: func() { warnedRestoring = true },
+			warnUpdating:  func() { warnedUpdating = true },
+			confirmQuit:   func() bool { confirmed = true; return true },
+			preStopBackup: func(context.Context) error { backedUp = true; return nil },
+			doQuit:        func() { quit = true },
+			spawn:         syncSpawn,
+		})
+		if !warnedUpdating || warnedRestoring || confirmed || backedUp || quit {
+			t.Fatalf("unexpected calls: warnedUpdating=%v warnedRestoring=%v confirmed=%v backedUp=%v quit=%v", warnedUpdating, warnedRestoring, confirmed, backedUp, quit)
+		}
+	})
+
+	t.Run("updating blocks quit even when services stopped", func(t *testing.T) {
+		var warnedUpdating, confirmed, backedUp, quit bool
+		runQuitRequest(quitDeps{
+			restoring:     func() bool { return false },
+			updating:      func() bool { return true },
+			anyRunning:    func() bool { return false },
+			warnRestoring: func() {},
+			warnUpdating:  func() { warnedUpdating = true },
+			confirmQuit:   func() bool { confirmed = true; return true },
+			preStopBackup: func(context.Context) error { backedUp = true; return nil },
+			doQuit:        func() { quit = true },
+			spawn:         syncSpawn,
+		})
+		if !warnedUpdating || confirmed || backedUp || quit {
+			t.Fatalf("unexpected calls: warnedUpdating=%v confirmed=%v backedUp=%v quit=%v", warnedUpdating, confirmed, backedUp, quit)
+		}
+	})
+
+	t.Run("update started during confirm blocks quit", func(t *testing.T) {
+		isUpdating := false
+		var warnedUpdating, backedUp, quit bool
+		runQuitRequest(quitDeps{
+			restoring:     func() bool { return false },
+			updating:      func() bool { return isUpdating },
+			anyRunning:    func() bool { return true },
+			warnRestoring: func() {},
+			warnUpdating:  func() { warnedUpdating = true },
+			confirmQuit:   func() bool { isUpdating = true; return true },
+			preStopBackup: func(context.Context) error { backedUp = true; return nil },
+			doQuit:        func() { quit = true },
+			spawn:         syncSpawn,
+		})
+		if !warnedUpdating || backedUp || quit {
+			t.Fatalf("expected warnUpdating without backup/quit, got warnedUpdating=%v backedUp=%v quit=%v", warnedUpdating, backedUp, quit)
 		}
 	})
 }
