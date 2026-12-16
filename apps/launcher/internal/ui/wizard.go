@@ -20,9 +20,10 @@ import (
 )
 
 type DialogHooks struct {
-	PickDir  func(title string) string
-	PickFile func(title string, exts []string) string
-	Confirm  func(title, message, detail string) bool
+	PickDir       func(title string) string
+	PickFile      func(title string, exts []string) string
+	Confirm       func(title, message, detail string) bool
+	ConfirmAction func(title, message, detail, actionLabel string) bool
 }
 
 type wizardStepMeta struct {

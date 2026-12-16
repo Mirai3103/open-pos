@@ -1036,4 +1036,14 @@ CREATE TABLE idempotency_keys (
 * **Rejected:** Using Wails Go-to-JS generated bindings inside `apps/web` (couples browser SPA code and build pipeline to Wails); requiring app restarts after changing server IP; storing the server URL in `localStorage` (cannot reconfigure the Go reverse proxy without an API).
 * **Consequences:** One `apps/web` build runs unchanged in browsers and inside `pos-desktop.exe`. Staff can configure or switch the server LAN URL on first run, from `/settings`, or directly from the `ConnectionBanner` when a server IP changes, with zero Wails runtime imports in `apps/web`.
 
+## ADR-078: `open-pos --schema-version` CLI contract for launcher restore compatibility
+
+* **Decision Date:** 2026-12-16
+* **Status:** Accepted
+* **Context:** Launcher L2 restores `.opbak` backups produced by possibly different `open-pos.exe` versions. The migrator skips applied migrations but does not reject databases containing migrations unknown to the binary, so restoring a backup from a newer build onto an older binary would silently run on an incompatible schema.
+* **Decision:** `open-pos.exe --schema-version` (and `-schema-version`) prints exactly one line to stdout — the newest embedded migration filename as stored in `schema_migrations.version` (e.g. `000028_use_uuidv7_defaults.sql`) — and exits `0`; failures print to stderr and exit `1`. It is handled before logger setup, `.env` loading, and database access. The value comes from `database.LatestEmbeddedMigration()`, which reads the same embedded FS and sorted listing as `runMigrations`. Versions compare by their 6-digit numeric prefix. `/health` does not expose schema identity.
+* **Rejected:** Adding schema identity to `/health` (unauthenticated surface, server must be running); comparing against the live database's max migration only (wrong when the live DB is empty or damaged — kept only as the Launcher's fallback for older binaries).
+* **Consequences:** The Launcher refuses restoring backups from newer schemas. Phase 12's startup compatibility check and the L3 updater reuse the same function and comparison rule.
+
+
 

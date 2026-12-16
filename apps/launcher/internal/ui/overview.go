@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -65,6 +66,7 @@ func OverviewView(
 	snap *ui.Signal[supervisor.SystemSnapshot],
 	cfgSig *ui.Signal[config.Config],
 	layoutSig *ui.Signal[workspace.Layout],
+	statusSig *ui.Signal[app.BackupStatus],
 	goLogs func(),
 ) {
 	c := ui.Current()
@@ -201,7 +203,9 @@ func OverviewView(
 						ui.Text("Mở Open POS")
 					})
 				}, func() {
-					ui.PrimaryButton("").Label("Khởi động tất cả").Style(wizardBtnShadow).Disabled(busy).OnClick(func() {
+					ui.PrimaryButton("").Label("Khởi động tất cả").Style(wizardBtnShadow).Disabled(func() bool {
+						return busy.Get() || statusSig.Get().Restoring
+					}).OnClick(func() {
 						runAction(func(ctx context.Context) error {
 							return coord.Services().StartAll(ctx)
 						}, "Đã khởi động toàn bộ dịch vụ")
@@ -210,7 +214,9 @@ func OverviewView(
 						ui.Text("Khởi động tất cả")
 					})
 				})
-				ui.Button("").Label("Khởi động lại").Style(wizardBtnShadow).Disabled(busy).OnClick(func() {
+				ui.Button("").Label("Khởi động lại").Style(wizardBtnShadow).Disabled(func() bool {
+					return busy.Get() || statusSig.Get().Restoring
+				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						svc := coord.Services()
 						if err := svc.StopAll(ctx); err != nil {
@@ -224,15 +230,32 @@ func OverviewView(
 				})
 				ui.Button("").Label("Dừng tất cả").Style(wizardBtnShadow).Disabled(func() bool {
 					cur := snap.Get()
-					return busy.Get() || (cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped)
+					return busy.Get() || statusSig.Get().Restoring || (cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped)
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
-						return coord.Services().StopAll(ctx)
+						warn, err := coord.StopAllServices(ctx)
+						if warn != nil {
+							c.Post(func() {
+								if alive {
+									c.AddToast(ui.Toast{Title: "Sao lưu trước khi dừng thất bại", Description: warn.Error(), Type: "error"})
+								}
+							})
+						}
+						return err
 					}, "Đã dừng dịch vụ")
 				}).Children(func() {
 					ui.Icon(IconSquare).Style(s.Width(12), s.Height(12))
 					ui.Text("Dừng tất cả")
 				})
+			})
+		})
+
+		ui.Show(func() bool { return statusSig.Get().Job == backup.KindPreStop }, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(10, 24), s.Gap(12), s.Align(s.Center), s.Background(s.Palette.SurfaceHover)).Children(func() {
+				ui.Text(func() string {
+					return valueOr(statusSig.Get().Progress.Message, "Đang sao lưu trước khi dừng…")
+				}).Style(labelStyle, s.Grow(1))
+				ui.Button("Bỏ qua & Dừng ngay").OnClick(coord.CancelBackup)
 			})
 		})
 
@@ -243,10 +266,10 @@ func OverviewView(
 				ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(16), s.Width(s.Fill)).Children(func() {
 					serviceCard(coord, supervisor.ServicePostgres, "PostgreSQL 18", "Cơ sở dữ liệu cục bộ", IconDatabase, func() supervisor.ServiceStatus {
 						return snap.Get().Postgres
-					}, busy, runAction, goLogs)
+					}, busy, statusSig, runAction, goLogs)
 					serviceCard(coord, supervisor.ServiceServer, "Open POS Server", "Máy chủ bán hàng & Web", IconServer, func() supervisor.ServiceStatus {
 						return snap.Get().Server
-					}, busy, runAction, goLogs)
+					}, busy, statusSig, runAction, goLogs)
 				})
 
 				// Bottom Asymmetric Grid: Quick Access (3fr) + Recent Events (2fr)
@@ -267,6 +290,7 @@ func serviceCard(
 	icon *ui.SVG,
 	get func() supervisor.ServiceStatus,
 	busy *ui.Signal[bool],
+	statusSig *ui.Signal[app.BackupStatus],
 	runAction func(func(context.Context) error, string),
 	goLogs func(),
 ) {
@@ -372,13 +396,15 @@ func serviceCard(
 
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Shrink(0)).Children(func() {
 				ui.PrimaryButton("Bật").Style(s.Padding(4, 10)).Disabled(func() bool {
-					return busy.Get() || get().State == supervisor.StateRunning
+					return busy.Get() || statusSig.Get().Restoring || get().State == supervisor.StateRunning
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						return coord.Services().Start(ctx, id)
 					}, title+" đã chạy")
 				})
-				ui.Button("").Label("Khởi động lại").Style(s.Padding(4, 8)).Disabled(busy).OnClick(func() {
+				ui.Button("").Label("Khởi động lại").Style(s.Padding(4, 8)).Disabled(func() bool {
+					return busy.Get() || statusSig.Get().Restoring
+				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						return coord.Services().Restart(ctx, id)
 					}, "Đã khởi động lại "+title)
@@ -386,7 +412,7 @@ func serviceCard(
 					ui.Icon(IconRefresh).Style(s.Width(13), s.Height(13))
 				})
 				ui.Button("Dừng").Style(s.Padding(4, 10)).Disabled(func() bool {
-					return busy.Get() || get().State == supervisor.StateStopped
+					return busy.Get() || statusSig.Get().Restoring || get().State == supervisor.StateStopped
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						return coord.Services().Stop(ctx, id)

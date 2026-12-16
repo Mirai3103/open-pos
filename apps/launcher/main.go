@@ -79,10 +79,22 @@ func main() {
 	})
 
 	requestQuit := func() {
-		snap := coord.Snapshot()
-		anyRunning := snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
-		if anyRunning {
-			go func() {
+		runQuitRequest(quitDeps{
+			restoring: func() bool { return coord.BackupStatus().Restoring },
+			anyRunning: func() bool {
+				snap := coord.Snapshot()
+				return snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
+			},
+			warnRestoring: func() {
+				_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+					Parent:  mainWin,
+					Type:    mygo.MessageWarning,
+					Title:   "Đang khôi phục dữ liệu",
+					Message: "Đang khôi phục dữ liệu",
+					Detail:  "Vui lòng chờ quá trình khôi phục hoàn tất trước khi thoát Launcher.",
+				})
+			},
+			confirmQuit: func() bool {
 				res, err := mygo.Dialog.Message(mygo.MessageOptions{
 					Parent:             mainWin,
 					Type:               mygo.MessageWarning,
@@ -91,16 +103,14 @@ func main() {
 					Buttons:            []string{"Hủy", "Dừng & Thoát"},
 					DestructiveButtons: []int{1},
 				})
-				if err != nil || res.Button != 1 {
-					return
-				}
+				return err == nil && res.Button == 1
+			},
+			preStopBackup: coord.PreStopBackup,
+			doQuit: func() {
 				explicitQuit.Store(true)
 				mygo.App.Quit()
-			}()
-			return
-		}
-		explicitQuit.Store(true)
-		mygo.App.Quit()
+			},
+		})
 	}
 
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
@@ -122,6 +132,13 @@ func main() {
 	})
 
 	mygo.App.WhenReady(func() {
+		confirmAction := func(title, message, detail, action string) bool {
+			res, err := mygo.Dialog.Message(mygo.MessageOptions{
+				Parent: mainWin, Type: mygo.MessageWarning, Title: title, Message: message, Detail: detail,
+				Buttons: []string{"Hủy", action}, CancelButton: 0, DestructiveButtons: []int{1},
+			})
+			return err == nil && res.Button == 1
+		}
 		dialogs := launcherui.DialogHooks{
 			PickDir: func(title string) string {
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
@@ -146,18 +163,9 @@ func main() {
 				return paths[0]
 			},
 			Confirm: func(title, message, detail string) bool {
-				res, err := mygo.Dialog.Message(mygo.MessageOptions{
-					Parent:             mainWin,
-					Type:               mygo.MessageWarning,
-					Title:              title,
-					Message:            message,
-					Detail:             detail,
-					Buttons:            []string{"Hủy", "Tiếp tục"},
-					CancelButton:       0,
-					DestructiveButtons: []int{1},
-				})
-				return err == nil && res.Button == 1
+				return confirmAction(title, message, detail, "Tiếp tục")
 			},
+			ConfirmAction: confirmAction,
 		}
 
 		mainWin = mygo.NewWindow(mygo.WindowOptions{
@@ -198,7 +206,7 @@ func main() {
 				return
 			}
 			if tc != nil {
-				tc.Sync(coord.Snapshot())
+				tc.Sync(coord.Snapshot(), coord.BackupStatus())
 			}
 		})
 	})
@@ -206,4 +214,46 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+type quitDeps struct {
+	restoring     func() bool
+	anyRunning    func() bool
+	warnRestoring func()
+	confirmQuit   func() bool
+	preStopBackup func(context.Context) error
+	doQuit        func()
+	spawn         func(func())
+}
+
+// runQuitRequest enforces the mid-restore quit guard, asks confirmation when
+// services are running, and runs the pre-stop backup before exiting.
+func runQuitRequest(deps quitDeps) {
+	spawn := deps.spawn
+	if spawn == nil {
+		spawn = func(fn func()) { go fn() }
+	}
+	if deps.restoring() {
+		spawn(deps.warnRestoring)
+		return
+	}
+	if deps.anyRunning() {
+		spawn(func() {
+			if !deps.confirmQuit() {
+				return
+			}
+			if deps.restoring() {
+				deps.warnRestoring()
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+			if err := deps.preStopBackup(ctx); err != nil {
+				slog.Warn("pre-stop backup before quit failed", "error", err)
+			}
+			cancel()
+			deps.doQuit()
+		})
+		return
+	}
+	deps.doQuit()
 }

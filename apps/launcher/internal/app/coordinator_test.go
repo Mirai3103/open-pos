@@ -39,6 +39,7 @@ type fakeServiceManager struct {
 	order        []string
 	snap         supervisor.SystemSnapshot
 	stopAllErr   error
+	onStopAll    func()
 	startAllErr  error
 	updateCfg    config.Config
 	updateCalled int
@@ -67,8 +68,13 @@ func (f *fakeServiceManager) StartAll(context.Context) error {
 func (f *fakeServiceManager) StopAll(context.Context) error {
 	f.record("stop-all")
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.stopAllErr
+	onStopAll := f.onStopAll
+	err := f.stopAllErr
+	f.mu.Unlock()
+	if onStopAll != nil {
+		onStopAll()
+	}
+	return err
 }
 
 func (f *fakeServiceManager) Start(context.Context, supervisor.ServiceID) error {

@@ -66,6 +66,8 @@ Backend alignment BA-2, Store Profile and VietQR (delivered in `d26821c`, UAT pa
 
 Backend alignment BA-5, Service Session operations (delivered in `aa2355f`, UAT passed 2026-12-12): [spec](docs/superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md).
 
+Open POS Launcher L2, backup and restore (`.opbak` manual/scheduled/pre-stop backups, tiered retention, secondary destination, journaled in-place restore with rollback; server `--schema-version`, ADR-078): [spec](docs/superpowers/specs/2026-12-16-launcher-l2-backup-restore-design.md).
+
 Frontend, all under Phase 11's UI half:
 [web architecture and placeholders](docs/superpowers/specs/2026-09-20-web-architecture-design.md) (delivered in `8bf00a9`),
 [cashier screen prototype](docs/superpowers/specs/2026-09-20-cashier-screen-design.md),
@@ -94,7 +96,7 @@ the receipt boundary is decided.
 
 Nine vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
 `preparation`, `staff`, `store` and `audit`, plus the `inventory` extension.
-Seventy-seven architecture decisions are recorded.
+Seventy-eight architecture decisions are recorded.
 
 ---
 

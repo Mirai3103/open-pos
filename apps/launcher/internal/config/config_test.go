@@ -1,8 +1,10 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -104,5 +106,134 @@ func TestRedactSecrets(t *testing.T) {
 	out := RedactSecrets(in)
 	if strings.Contains(out, "SuperSecret123") {
 		t.Errorf("secret leaked: %q", out)
+	}
+}
+
+func TestLoad_MigratesV1BackupBlockToV2Defaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launcher.json")
+	v1 := `{"schema_version":1,"postgres":{"port":5432,"user":"cafe_pos","database":"cafe_pos"},
+	"server":{"port":8080,"lan_enabled":true,"lan_ip":""},"behavior":{},"ui":{"theme":"system"},
+	"backup":{"auto_enabled":false},"update":{},"service_mode":{}}`
+	if err := os.WriteFile(path, []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.SchemaVersion != 2 {
+		t.Fatalf("schema_version = %d, want 2", cfg.SchemaVersion)
+	}
+	if cfg.Backup != DefaultBackup() || !cfg.Backup.AutoEnabled {
+		t.Fatalf("backup = %+v, want defaults with auto enabled", cfg.Backup)
+	}
+}
+
+func TestLoad_KeepsV2BackupChoices(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launcher.json")
+	cfg := Default()
+	cfg.Backup.AutoEnabled = false
+	cfg.Backup.IntervalHours = 6
+	cfg.Backup.SecondaryDir = `E:\Backup`
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Backup != cfg.Backup {
+		t.Fatalf("backup = %+v, want %+v", got.Backup, cfg.Backup)
+	}
+}
+
+func TestLoad_RejectsNewerSchema(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launcher.json")
+	raw, _ := json.Marshal(map[string]any{"schema_version": 3})
+	_ = os.WriteFile(path, raw, 0o644)
+	if _, err := Load(path); err == nil {
+		t.Fatal("expected error for newer schema_version")
+	}
+}
+
+func TestBackupConfigValidate(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*BackupConfig)
+		ok     bool
+	}{
+		{"defaults", func(*BackupConfig) {}, true},
+		{"interval 3 rejected", func(b *BackupConfig) { b.IntervalHours = 3 }, false},
+		{"interval 24 ok", func(b *BackupConfig) { b.IntervalHours = 24 }, true},
+		{"keep_all 23 rejected", func(b *BackupConfig) { b.KeepAllHours = 23 }, false},
+		{"keep_all 168 ok", func(b *BackupConfig) { b.KeepAllHours = 168 }, true},
+		{"keep_daily 0 rejected", func(b *BackupConfig) { b.KeepDailyDays = 0 }, false},
+		{"keep_daily 91 rejected", func(b *BackupConfig) { b.KeepDailyDays = 91 }, false},
+		{"relative secondary rejected", func(b *BackupConfig) { b.SecondaryDir = `backup` }, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := DefaultBackup()
+			tc.mutate(&b)
+			if err := b.Validate(); (err == nil) != tc.ok {
+				t.Fatalf("Validate() err = %v, ok want %v", err, tc.ok)
+			}
+		})
+	}
+}
+
+func TestBackupConfigValidateLocation_RejectsInsideDataDir(t *testing.T) {
+	root := t.TempDir()
+	b := DefaultBackup()
+	b.SecondaryDir = filepath.Join(root, "backups-copy")
+	if err := b.ValidateLocation(root); err == nil {
+		t.Fatal("expected error for secondary inside data dir")
+	}
+	b.SecondaryDir = root
+	if err := b.ValidateLocation(root); err == nil {
+		t.Fatal("expected error for secondary equal to data dir")
+	}
+	b.SecondaryDir = filepath.Join(filepath.Dir(root), "elsewhere-"+filepath.Base(root))
+	if err := b.ValidateLocation(root); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestBackupConfigValidateLocation_WindowsMixedCase(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("windows-only case-insensitive path test")
+	}
+	b := DefaultBackup()
+	b.SecondaryDir = `C:\OpenPOS\sub`
+	if err := b.ValidateLocation(`c:\openpos`); err == nil {
+		t.Fatal("expected error for mixed-case secondary inside data dir")
+	}
+	b.SecondaryDir = `C:\OpenPOS`
+	if err := b.ValidateLocation(`c:\openpos`); err == nil {
+		t.Fatal("expected error for mixed-case secondary equal to data dir")
+	}
+	b.SecondaryDir = `C:\OpenPOS-backups`
+	if err := b.ValidateLocation(`c:\openpos`); err != nil {
+		t.Fatalf("unexpected error for sibling dir: %v", err)
+	}
+}
+
+func TestSameVolume(t *testing.T) {
+	if SameVolume("", "") {
+		t.Fatal("expected false for empty paths")
+	}
+	if SameVolume("relative/a", "relative/b") {
+		t.Fatal("expected false for relative paths")
+	}
+	if SameVolume(`C:\OpenPOS`, "relative") {
+		t.Fatal("expected false when one path has empty volume")
+	}
+	if runtime.GOOS == "windows" {
+		if !SameVolume(`c:\openpos`, `C:\Backup`) {
+			t.Fatal("expected true for same Windows drive with different case")
+		}
+		if SameVolume(`c:\openpos`, `D:\Backup`) {
+			t.Fatal("expected false for different Windows drives")
+		}
 	}
 }

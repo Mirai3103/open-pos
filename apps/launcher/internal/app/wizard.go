@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -129,14 +128,7 @@ func (c *Coordinator) RunWizardSetup(ctx context.Context, in WizardInput, onStep
 	// Stage 2: initdb PostgreSQL 18.
 	report(1, "Khởi tạo cơ sở dữ liệu PostgreSQL 18", "running", "Đang chạy initdb (UTF-8 / scram-sha-256)...", -1)
 
-	cmdRunner := func(rctx context.Context, name string, args []string, env []string) ([]byte, error) {
-		cmd := exec.CommandContext(rctx, name, args...)
-		supervisor.HideConsoleWindow(cmd)
-		if len(env) > 0 {
-			cmd.Env = env
-		}
-		return cmd.CombinedOutput()
-	}
+	cmdRunner := hiddenCmdRunner
 	if err := bootstrap.InitPostgresCluster(ctx, cmdRunner, layout, cfg.Postgres.Port, cfg.Postgres.User, dbPassword); err != nil {
 		slog.Error("wizard stage 2 failed", "error", config.RedactSecrets(err.Error()))
 		report(1, "Khởi tạo cơ sở dữ liệu PostgreSQL 18", "error", err.Error(), 0)
@@ -208,6 +200,7 @@ func (c *Coordinator) RunWizardSetup(ctx context.Context, in WizardInput, onStep
 	c.mu.Unlock()
 	slog.Info("wizard setup complete", "root", layout.Root)
 	c.notifyChange()
+	c.backup.start(ctx)
 	return nil
 }
 

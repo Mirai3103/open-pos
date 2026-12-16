@@ -41,16 +41,19 @@ type Coordinator struct {
 
 	autoStartCancel context.CancelFunc
 	autoStartDone   chan struct{}
+	backup          *backupController
 }
 
 func NewCoordinator(hooks HostHooks) *Coordinator {
-	return &Coordinator{
+	c := &Coordinator{
 		hooks: hooks,
 		mode:  ModeWizard,
 		cfg:   config.Default(),
 		subs:  make(map[int]func()),
 		ops:   make(chan struct{}, 1),
 	}
+	c.backup = newBackupController(c)
+	return c
 }
 
 func (c *Coordinator) acquireOps(ctx context.Context) error {
@@ -158,7 +161,7 @@ func (c *Coordinator) OpenExistingWorkspace(ctx context.Context, dir string) err
 	return c.openExistingWorkspaceLocked(ctx, dir)
 }
 
-func (c *Coordinator) openExistingWorkspaceLocked(_ context.Context, dir string) error {
+func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir string) error {
 	layout := workspace.NewLayout(dir)
 	cfg, err := config.Load(layout.ConfigFile)
 	if err != nil {
@@ -177,6 +180,7 @@ func (c *Coordinator) openExistingWorkspaceLocked(_ context.Context, dir string)
 	c.mu.Unlock()
 	slog.Info("workspace opened", "root", layout.Root)
 	c.notifyChange()
+	c.backup.start(ctx)
 	return nil
 }
 
@@ -235,6 +239,7 @@ func (c *Coordinator) AttachServiceManager(svc supervisor.ServiceManager) {
 }
 
 func (c *Coordinator) detachSupervisor() {
+	c.backup.stop()
 	c.mu.Lock()
 	svc := c.svc
 	unsub := c.svcUnsub
@@ -418,6 +423,7 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 		return fmt.Errorf("thư mục dữ liệu không hợp lệ: %s", val.Error)
 	}
 
+	c.backup.stop()
 	c.mu.Lock()
 	svc := c.svc
 	c.mu.Unlock()
@@ -576,6 +582,7 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 		case <-ctx.Done():
 		}
 	}
+	c.backup.stop()
 	if err := c.acquireOps(ctx); err != nil {
 		return err
 	}

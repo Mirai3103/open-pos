@@ -25,7 +25,7 @@ type settingsWatchKey struct {
 	theme       int
 }
 
-func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], dialogs DialogHooks) {
+func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], dialogs DialogHooks, openBackup func()) {
 	c := ui.Current()
 	cur := cfgSig.Peek()
 	alive := true
@@ -48,8 +48,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 
 	themeIdx := ui.NewSignal(themeToIndex(cur.UI.Theme))
 
-	// L2 & L3 preview switches (disabled in L1, schema already persisted in launcher.json).
-	l2AutoBackup := ui.NewSignal(cur.Backup.AutoEnabled)
+	// L3 preview switches (disabled in L1, schema already persisted in launcher.json).
 	l3AutoUpdate := ui.NewSignal(cur.Update.AutoCheck)
 	l3WinService := ui.NewSignal(cur.ServiceMode.Enabled)
 
@@ -249,9 +248,19 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 			})
 
 			Card(func() {
-				ui.Text("Vận hành nâng cao (Lộ trình tiếp theo)").Style(sectionHeadStyle)
-				ui.Text("Các tùy chọn dưới đây đã sẵn cấu trúc lưu trữ và sẽ được kích hoạt ở Chặng L2 & L3.").Style(mutedTextStyle)
-				SettingSwitchRow("Sao lưu tự động định kỳ (DB + Media)", "Tự động sao lưu theo lịch ra ổ đĩa ngoài hoặc thư mục đồng bộ.", l2AutoBackup, true, "Chặng L2")
+				ui.Text("Vận hành nâng cao").Style(sectionHeadStyle)
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(6, 0)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+						ui.Text("Sao lưu tự động (DB + Media)").Style(s.FontSize(14), s.FontWeight(s.Medium))
+						ui.Text("Lịch tự động, đích phụ và khôi phục nằm ở tab Sao lưu.").Style(mutedTextStyle)
+					})
+					ui.Button("Mở tab Sao lưu").OnClick(func() {
+						if openBackup != nil {
+							openBackup()
+						}
+					})
+				})
+				ui.Text("Các tùy chọn dưới đây sẽ được kích hoạt ở Chặng L3.").Style(mutedTextStyle)
 				SettingSwitchRow("Tự động kiểm tra & cập nhật Open POS", "Tải bản mới từ GitHub Releases kèm sao lưu và tự hoàn tác khi lỗi.", l3AutoUpdate, true, "Chặng L3")
 				SettingSwitchRow("Chạy ở chế độ Windows Service", "Tự chạy PostgreSQL và Open POS trước cả khi đăng nhập Windows.", l3WinService, true, "Chặng L3")
 			})

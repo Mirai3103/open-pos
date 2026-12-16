@@ -1,0 +1,548 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
+)
+
+type SecondaryState string
+
+const (
+	SecondaryUnset   SecondaryState = "unset"
+	SecondaryOK      SecondaryState = "ok"
+	SecondaryMissing SecondaryState = "missing"
+)
+
+type BackupStatus struct {
+	Job                 backup.Kind // "" when idle
+	Restoring           bool
+	Progress            backup.Progress
+	LastSuccess         backup.Entry
+	HasLastSuccess      bool
+	LastError           string
+	LastErrorAt         time.Time
+	ConsecutiveFailures int
+	AutoEnabled         bool
+	NextDue             time.Time
+	SecondaryDir        string
+	SecondaryState      SecondaryState
+	SecondaryDetail     string
+	ToolsError          string
+}
+
+type backupController struct {
+	c        *Coordinator
+	clock    backup.Clock
+	runner   backup.CmdRunner
+	tick     time.Duration
+	newTools func(l workspace.Layout, cfg config.Config, password string) backup.PGTools
+
+	runMu sync.Mutex // one backup/restore job at a time (spec "backupMu")
+
+	mu           sync.Mutex
+	status       BackupStatus
+	cancel       context.CancelFunc
+	healthySince time.Time
+	lastFailure  time.Time
+	sched        *backup.Scheduler
+	probe        backup.SchemaProbe
+	probeExe     string
+}
+
+func newBackupController(c *Coordinator) *backupController {
+	b := &backupController{c: c, clock: backup.SystemClock{}, runner: hiddenCmdRunner, tick: backup.SchedulerTick}
+	b.newTools = func(l workspace.Layout, cfg config.Config, pw string) backup.PGTools {
+		return &backup.ExecPGTools{BinDir: l.PostgresBinDir, User: cfg.Postgres.User, Password: pw, Port: cfg.Postgres.Port, Run: b.runner}
+	}
+	b.status.SecondaryState = SecondaryUnset
+	return b
+}
+
+// ---- engine wiring ----
+
+func (b *backupController) engine() (*backup.Engine, workspace.Layout, config.Config, error) {
+	layout, cfg := b.c.Layout(), b.c.Config()
+	if layout.Root == "" {
+		return nil, layout, cfg, errors.New("chưa có thư mục dữ liệu")
+	}
+	pw, err := config.ReadDBPassword(layout.ServerEnvFile)
+	if err != nil {
+		return nil, layout, cfg, fmt.Errorf("không đọc được mật khẩu cơ sở dữ liệu: %s", config.RedactSecrets(err.Error()))
+	}
+	e := backup.NewEngine(backup.Deps{
+		Layout: layout, Database: cfg.Postgres.Database, DBUser: cfg.Postgres.User,
+		Tools: b.newTools(layout, cfg, pw), Now: b.clock.Now, Loc: time.Local, AppVersion: b.appVersion,
+	})
+	return e, layout, cfg, nil
+}
+
+func (b *backupController) appVersion(ctx context.Context) string {
+	if v := strings.TrimSpace(b.c.Snapshot().Server.Version); v != "" {
+		return v
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, err := b.runner(cctx, b.c.Layout().ServerExe, []string{"--version"}, nil)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func (b *backupController) schemaProbe(l workspace.Layout) backup.SchemaProbe {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.probe == nil || b.probeExe != l.ServerExe {
+		b.probe, b.probeExe = backup.BinarySchemaProbe(b.runner, l.ServerExe), l.ServerExe
+	}
+	return b.probe
+}
+
+type supervisorControl struct{ c *Coordinator }
+
+func (s supervisorControl) svc() (supervisor.ServiceManager, error) {
+	if svc := s.c.Services(); svc != nil {
+		return svc, nil
+	}
+	return nil, errors.New("dịch vụ chưa sẵn sàng")
+}
+
+func (s supervisorControl) EnsurePostgres(ctx context.Context) error {
+	svc, err := s.svc()
+	if err != nil {
+		return err
+	}
+	if snap := svc.Snapshot(); snap.Postgres.State == supervisor.StateRunning && snap.Postgres.Healthy {
+		return nil
+	}
+	return svc.Start(ctx, supervisor.ServicePostgres)
+}
+
+func (s supervisorControl) StopServer(ctx context.Context) error {
+	svc, err := s.svc()
+	if err != nil {
+		return err
+	}
+	return svc.Stop(ctx, supervisor.ServiceServer)
+}
+
+func (s supervisorControl) StartServer(ctx context.Context) error {
+	svc, err := s.svc()
+	if err != nil {
+		return err
+	}
+	return svc.Start(ctx, supervisor.ServiceServer)
+}
+
+// ---- status ----
+
+func (b *backupController) snapshot() BackupStatus {
+	cfg := b.c.Config()
+	b.mu.Lock()
+	st := b.status
+	b.mu.Unlock()
+	st.AutoEnabled = cfg.Backup.AutoEnabled
+	st.SecondaryDir = strings.TrimSpace(cfg.Backup.SecondaryDir)
+	if st.SecondaryDir == "" {
+		st.SecondaryState, st.SecondaryDetail = SecondaryUnset, ""
+	}
+	if st.HasLastSuccess {
+		st.NextDue = backup.NextDue(st.LastSuccess.CreatedAt, time.Duration(cfg.Backup.IntervalHours)*time.Hour)
+	}
+	return st
+}
+
+func (b *backupController) update(fn func(st *BackupStatus)) {
+	b.mu.Lock()
+	fn(&b.status)
+	b.mu.Unlock()
+	b.c.notifyChange()
+}
+
+func (b *backupController) setProgress(p backup.Progress) {
+	b.update(func(st *BackupStatus) { st.Progress = p })
+}
+
+// refresh rescans the local catalog and tool availability.
+func (b *backupController) refresh() {
+	layout := b.c.Layout()
+	if layout.Root == "" {
+		return
+	}
+	entries, err := backup.Scan(layout.BackupsDir, backup.LocationLocal, time.Local)
+	if err != nil {
+		slog.Warn("không quét được thư mục sao lưu", "error", err)
+	}
+	last, ok := backup.NewestSuccess(entries)
+	toolsErr := ""
+	if err := (&backup.ExecPGTools{BinDir: layout.PostgresBinDir}).Available(); err != nil {
+		toolsErr = err.Error()
+	}
+	secState, secDetail := SecondaryUnset, ""
+	if d := strings.TrimSpace(b.c.Config().Backup.SecondaryDir); d != "" {
+		if _, err := os.Stat(d); err != nil {
+			secState, secDetail = SecondaryMissing, "Không truy cập được "+d
+		} else if ok {
+			if p := filepath.Join(d, last.Name); fileExists(p) {
+				secState, secDetail = SecondaryOK, p
+			}
+		}
+	}
+	b.update(func(st *BackupStatus) {
+		st.LastSuccess, st.HasLastSuccess, st.ToolsError = last, ok, toolsErr
+		st.SecondaryState, st.SecondaryDetail = secState, secDetail
+	})
+}
+
+func (b *backupController) recordSuccess(res backup.CreateResult, secondaryDir string) {
+	b.update(func(st *BackupStatus) {
+		st.LastSuccess, st.HasLastSuccess = res.Entry, true
+		st.LastError, st.ConsecutiveFailures = "", 0
+		switch {
+		case secondaryDir == "":
+			st.SecondaryState, st.SecondaryDetail = SecondaryUnset, ""
+		case res.SecondaryErr != nil:
+			st.SecondaryState, st.SecondaryDetail = SecondaryMissing, res.SecondaryErr.Error()
+		default:
+			st.SecondaryState, st.SecondaryDetail = SecondaryOK, res.SecondaryPath
+		}
+	})
+	b.mu.Lock()
+	b.lastFailure = time.Time{}
+	b.mu.Unlock()
+	slog.Info("backup created", "kind", string(res.Entry.Kind), "file", res.Entry.Name, "bytes", res.Entry.SizeBytes, "pruned", len(res.Pruned))
+	if res.SecondaryErr != nil {
+		slog.Warn("secondary backup copy failed", "error", res.SecondaryErr)
+	}
+}
+
+func (b *backupController) recordFailure(kind backup.Kind, err error) {
+	now := b.clock.Now()
+	msg := config.RedactSecrets(err.Error())
+	var n int
+	b.mu.Lock()
+	b.lastFailure = now
+	b.status.ConsecutiveFailures++
+	n = b.status.ConsecutiveFailures
+	b.status.LastError, b.status.LastErrorAt = msg, now
+	b.mu.Unlock()
+	b.c.notifyChange()
+	slog.Warn("backup failed", "kind", string(kind), "consecutive", n, "error", msg)
+	if n == backup.FailureNotifyThreshold && b.c.hooks.Notify != nil {
+		b.c.hooks.Notify("Sao lưu thất bại", fmt.Sprintf("Sao lưu đã lỗi %d lần liên tiếp: %s", n, msg))
+	}
+}
+
+// ---- jobs ----
+
+func (b *backupController) isRestoring() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.status.Restoring
+}
+
+func (b *backupController) run(ctx context.Context, kind backup.Kind) (backup.CreateResult, error) {
+	if b.isRestoring() || !b.runMu.TryLock() {
+		return backup.CreateResult{}, backup.ErrBusy
+	}
+	defer b.runMu.Unlock()
+	return b.runLocked(ctx, kind)
+}
+
+func (b *backupController) runLocked(ctx context.Context, kind backup.Kind) (backup.CreateResult, error) {
+	var res backup.CreateResult
+	if b.isRestoring() {
+		return res, backup.ErrBusy
+	}
+	if snap := b.c.Snapshot(); snap.Postgres.State != supervisor.StateRunning || !snap.Postgres.Healthy {
+		b.recordFailure(kind, backup.ErrPostgresNotRunning)
+		return res, backup.ErrPostgresNotRunning
+	}
+	e, _, cfg, err := b.engine()
+	if err != nil {
+		b.recordFailure(kind, err)
+		return res, err
+	}
+	jobCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	b.update(func(st *BackupStatus) { st.Job, st.Progress = kind, backup.Progress{} })
+	b.mu.Lock()
+	b.cancel = cancel
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		b.cancel = nil
+		b.mu.Unlock()
+		b.update(func(st *BackupStatus) { st.Job, st.Progress = "", backup.Progress{} })
+	}()
+
+	secondary := strings.TrimSpace(cfg.Backup.SecondaryDir)
+	res, err = e.Create(jobCtx, backup.CreateOptions{
+		Kind: kind, SecondaryDir: secondary, Policy: backup.PolicyFromConfig(cfg.Backup),
+		Prune: kind != backup.KindSafety, Progress: b.setProgress,
+	})
+	if err != nil {
+		if jobCtx.Err() != nil {
+			slog.Info("backup cancelled", "kind", string(kind))
+			return res, context.Canceled
+		}
+		b.recordFailure(kind, err)
+		return res, err
+	}
+	b.recordSuccess(res, secondary)
+	return res, nil
+}
+
+func (b *backupController) cancelJob() {
+	b.mu.Lock()
+	cancel := b.cancel
+	b.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (b *backupController) freshSuccess() bool {
+	st := b.snapshot()
+	return st.HasLastSuccess && b.clock.Now().Sub(st.LastSuccess.CreatedAt) < backup.PreStopFreshness
+}
+
+func (b *backupController) preStop(ctx context.Context) error {
+	if !b.c.Config().Backup.BackupBeforeStop {
+		return nil
+	}
+	if snap := b.c.Snapshot(); snap.Postgres.State != supervisor.StateRunning || !snap.Postgres.Healthy {
+		return nil
+	}
+	if b.freshSuccess() {
+		return nil
+	}
+	b.runMu.Lock() // waits for an in-flight backup, which then satisfies freshness
+	defer b.runMu.Unlock()
+	if b.freshSuccess() {
+		return nil
+	}
+	_, err := b.runLocked(ctx, backup.KindPreStop)
+	if errors.Is(err, context.Canceled) {
+		return nil // "Bỏ qua & Dừng ngay"
+	}
+	return err
+}
+
+func (b *backupController) restore(ctx context.Context, path string, allow bool) (backup.RestoreResult, error) {
+	b.runMu.Lock()
+	defer b.runMu.Unlock()
+	e, layout, _, err := b.engine()
+	if err != nil {
+		return backup.RestoreResult{}, err
+	}
+	b.update(func(st *BackupStatus) { st.Restoring, st.Progress = true, backup.Progress{} })
+	defer b.update(func(st *BackupStatus) { st.Restoring, st.Progress = false, backup.Progress{} })
+
+	res, err := e.Restore(ctx, path, backup.RestoreOptions{
+		AllowWithoutSafety: allow, Probe: b.schemaProbe(layout), Services: supervisorControl{b.c}, Progress: b.setProgress,
+	})
+	b.refresh()
+	notify := b.c.hooks.Notify
+	switch {
+	case err == nil:
+		slog.Info("restore completed", "source", path)
+		if notify != nil {
+			notify("Khôi phục thành công", "Dữ liệu đã được khôi phục. Các máy trạm có thể cần đăng nhập lại.")
+		}
+	case errors.Is(err, backup.ErrSafetyBackupFailed):
+		slog.Warn("restore aborted: safety backup failed", "error", config.RedactSecrets(err.Error()))
+	default:
+		slog.Error("restore failed", "rolled_back", res.RolledBack, "error", config.RedactSecrets(err.Error()))
+		if notify != nil {
+			notify("Khôi phục thất bại", config.RedactSecrets(err.Error()))
+		}
+	}
+	return res, err
+}
+
+// ---- scheduler & lifecycle ----
+
+func (b *backupController) scheduleInput() backup.ScheduleInput {
+	now := b.clock.Now()
+	snap := b.c.Snapshot()
+	cfg := b.c.Config()
+	healthy := snap.Postgres.State == supervisor.StateRunning && snap.Postgres.Healthy &&
+		snap.Server.State == supervisor.StateRunning && snap.Server.Healthy
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if healthy {
+		if b.healthySince.IsZero() {
+			b.healthySince = now
+		}
+	} else {
+		b.healthySince = time.Time{}
+	}
+	in := backup.ScheduleInput{
+		Now: now, Enabled: cfg.Backup.AutoEnabled, HealthySince: b.healthySince,
+		Busy:        b.status.Job != "" || b.status.Restoring,
+		LastFailure: b.lastFailure, ConsecutiveFailures: b.status.ConsecutiveFailures,
+		Interval: time.Duration(cfg.Backup.IntervalHours) * time.Hour,
+	}
+	if b.status.HasLastSuccess {
+		in.LastSuccess = b.status.LastSuccess.CreatedAt
+	}
+	return in
+}
+
+// start runs after a workspace opens: crash recovery, housekeeping, catalog refresh, scheduler.
+func (b *backupController) start(ctx context.Context) {
+	b.stop()
+	if e, layout, cfg, err := b.engine(); err == nil {
+		out, rerr := e.RecoverInterrupted(ctx, supervisorControl{b.c})
+		switch {
+		case rerr != nil:
+			slog.Error("không xử lý được lần khôi phục dở dang", "error", config.RedactSecrets(rerr.Error()))
+		case out == backup.RecoveryRolledBack && b.c.hooks.Notify != nil:
+			b.c.hooks.Notify("Open POS Launcher", "Khôi phục bị gián đoạn, đã quay về dữ liệu trước đó.")
+		}
+		dirs := []string{backup.PartialDir(layout)}
+		if d := strings.TrimSpace(cfg.Backup.SecondaryDir); d != "" {
+			dirs = append(dirs, d)
+		}
+		backup.CleanupPartials(b.clock.Now(), time.Hour, dirs...)
+	} else {
+		slog.Warn("sao lưu chưa sẵn sàng", "error", err)
+	}
+	b.refresh()
+	sched := backup.NewScheduler(b.tick, b.scheduleInput, func(ctx context.Context) {
+		_, _ = b.run(ctx, backup.KindAuto)
+	})
+	b.mu.Lock()
+	b.sched = sched
+	b.healthySince = time.Time{}
+	b.mu.Unlock()
+	sched.Start()
+}
+
+func (b *backupController) stop() {
+	b.mu.Lock()
+	sched := b.sched
+	b.sched = nil
+	b.mu.Unlock()
+	b.cancelJob()
+	if sched != nil {
+		sched.Stop()
+	}
+	b.runMu.Lock()
+	b.runMu.Unlock()
+	b.mu.Lock()
+	b.lastFailure = time.Time{}
+	b.healthySince = time.Time{}
+	b.status = BackupStatus{SecondaryState: SecondaryUnset}
+	b.mu.Unlock()
+}
+
+// ---- Coordinator API ----
+
+func (c *Coordinator) BackupStatus() BackupStatus { return c.backup.snapshot() }
+
+func (c *Coordinator) BackupNow(ctx context.Context) (backup.CreateResult, error) {
+	return c.backup.run(ctx, backup.KindManual)
+}
+
+func (c *Coordinator) CancelBackup() { c.backup.cancelJob() }
+
+func (c *Coordinator) PreStopBackup(ctx context.Context) error { return c.backup.preStop(ctx) }
+
+// StopAllServices runs the pre-stop backup (spec §5.3) and then StopAll. A backup
+// failure never blocks stopping; it is returned as preStopWarning.
+func (c *Coordinator) StopAllServices(ctx context.Context) (preStopWarning error, err error) {
+	preStopWarning = c.backup.preStop(ctx)
+	if svc := c.Services(); svc != nil {
+		err = svc.StopAll(ctx)
+	}
+	return preStopWarning, err
+}
+
+func (c *Coordinator) ListBackups() ([]backup.Listed, error) {
+	layout, cfg := c.Layout(), c.Config()
+	local, err := backup.Scan(layout.BackupsDir, backup.LocationLocal, time.Local)
+	if err != nil {
+		return nil, err
+	}
+	var secondary []backup.Entry
+	if d := strings.TrimSpace(cfg.Backup.SecondaryDir); d != "" {
+		secondary, _ = backup.Scan(d, backup.LocationSecondary, time.Local)
+	}
+	return backup.Merge(local, secondary), nil
+}
+
+func (c *Coordinator) DeleteBackup(item backup.Listed) error {
+	local, err := backup.Scan(c.Layout().BackupsDir, backup.LocationLocal, time.Local)
+	if err != nil {
+		return err
+	}
+	if newest, ok := backup.NewestSuccess(local); ok && newest.Name == item.Name {
+		return backup.ErrProtectedBackup
+	}
+	var errs []error
+	if item.OnLocal {
+		if err := os.Remove(item.Path); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
+		}
+	}
+	if item.OnSecondary && item.SecondaryPath != "" {
+		if err := os.Remove(item.SecondaryPath); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
+		}
+	}
+	c.backup.refresh()
+	return errors.Join(errs...)
+}
+
+func (c *Coordinator) InspectBackup(ctx context.Context, path string) (backup.Inspection, error) {
+	e, layout, _, err := c.backup.engine()
+	if err != nil {
+		return backup.Inspection{}, err
+	}
+	if err := (supervisorControl{c: c}).EnsurePostgres(ctx); err != nil {
+		return backup.Inspection{}, fmt.Errorf("không bật được PostgreSQL: %w", err)
+	}
+	return e.Inspect(ctx, path, c.backup.schemaProbe(layout))
+}
+
+func (c *Coordinator) RestoreBackup(ctx context.Context, path string, allowWithoutSafety bool) (backup.RestoreResult, error) {
+	if err := c.acquireOps(ctx); err != nil {
+		return backup.RestoreResult{}, err
+	}
+	defer c.releaseOps()
+	if c.isClosed() {
+		return backup.RestoreResult{}, errCoordinatorClosed
+	}
+	return c.backup.restore(ctx, path, allowWithoutSafety)
+}
+
+func (c *Coordinator) SaveBackupSettings(ctx context.Context, nb config.BackupConfig) error {
+	nb.SecondaryDir = strings.TrimSpace(nb.SecondaryDir)
+	if err := nb.Validate(); err != nil {
+		return err
+	}
+	if err := nb.ValidateLocation(c.Layout().Root); err != nil {
+		return err
+	}
+	next := c.Config()
+	next.Backup = nb
+	if err := c.ApplySettings(ctx, next, false); err != nil {
+		return err
+	}
+	c.backup.refresh()
+	return nil
+}

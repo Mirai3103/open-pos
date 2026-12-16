@@ -1,7 +1,7 @@
 # Open POS Windows Launcher — Phase L2 (Backup & Restore) Design
 
 **Date:** 2026-12-16
-**Status:** Draft (pending user review)
+**Status:** Approved (implemented)
 **Scope:** Functional Phase L2 of `apps/launcher` — 1-click manual backup, scheduled automatic backup, pre-stop backup, tiered retention, secondary (USB / other drive) destination, and safe in-place restore with automatic rollback and crash recovery.
 **Predecessors:**
 - [`2026-12-15-launcher-l1-core-design.md`](2026-12-15-launcher-l1-core-design.md) (Workspace `<DataDir>`, `ProcessSupervisor`, Coordinator, Native UI, reserved `backup` config block)

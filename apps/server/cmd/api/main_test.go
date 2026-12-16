@@ -1,15 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -108,5 +111,49 @@ func TestRegisterSwagger(t *testing.T) {
 		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/swagger/index.html", nil))
 
 		assert.NotEqual(t, http.StatusNotFound, rec.Code)
+	})
+}
+
+func TestHandleCLIFlags(t *testing.T) {
+	t.Run("schema-version prints latest embedded migration and exits 0 without env", func(t *testing.T) {
+		t.Setenv("DATABASE_URL", "")
+		var out, errOut bytes.Buffer
+		handled, code := handleCLIFlags([]string{"--schema-version"}, &out, &errOut)
+		require.True(t, handled)
+		assert.Equal(t, 0, code)
+		want, err := database.LatestEmbeddedMigration()
+		require.NoError(t, err)
+		assert.Equal(t, want+"\n", out.String())
+		assert.Empty(t, errOut.String())
+	})
+
+	t.Run("single-dash form works", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		handled, code := handleCLIFlags([]string{"-schema-version"}, &out, &errOut)
+		require.True(t, handled)
+		assert.Equal(t, 0, code)
+		assert.Equal(t, 1, strings.Count(out.String(), "\n"))
+	})
+
+	t.Run("version keeps its existing output", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		handled, code := handleCLIFlags([]string{"--version"}, &out, &errOut)
+		require.True(t, handled)
+		assert.Equal(t, 0, code)
+		assert.Equal(t, buildinfo.Summary()+"\n", out.String())
+	})
+
+	t.Run("no flags continues to server startup", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		handled, _ := handleCLIFlags(nil, &out, &errOut)
+		assert.False(t, handled)
+		assert.Empty(t, out.String())
+	})
+
+	t.Run("unknown flag exits 2", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		handled, code := handleCLIFlags([]string{"--nope"}, &out, &errOut)
+		require.True(t, handled)
+		assert.Equal(t, 2, code)
 	})
 }

@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/egoist/mygo"
 )
@@ -17,18 +19,20 @@ import (
 var appIconPNG []byte
 
 type trayController struct {
-	tray      *mygo.Tray
-	openPOS   *mygo.MenuItem
-	startItem *mygo.MenuItem
-	stopItem  *mygo.MenuItem
+	tray       *mygo.Tray
+	openPOS    *mygo.MenuItem
+	backupItem *mygo.MenuItem
+	startItem  *mygo.MenuItem
+	stopItem   *mygo.MenuItem
 
-	syncMu     sync.Mutex
-	pending    supervisor.SystemSnapshot
-	hasPending bool
-	kick       chan struct{}
-	stopCh     chan struct{}
-	stopOnce   sync.Once
-	stopped    atomic.Bool
+	syncMu        sync.Mutex
+	pending       supervisor.SystemSnapshot
+	pendingBackup app.BackupStatus
+	hasPending    bool
+	kick          chan struct{}
+	stopCh        chan struct{}
+	stopOnce      sync.Once
+	stopped       atomic.Bool
 }
 
 func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *trayController {
@@ -41,6 +45,13 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 		{ID: "open-pos", Label: "Mở Open POS (Trình duyệt)", Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {
 			_ = mygo.Shell.OpenExternal(coord.LocalPOSURL())
 		}},
+		{ID: "backup-now", Label: "Sao lưu ngay", Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {
+			go func() {
+				if _, err := coord.BackupNow(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
+					slog.Warn("tray backup failed", "error", err)
+				}
+			}()
+		}},
 		mygo.Separator(),
 		{ID: "start-all", Label: "Khởi động tất cả", Click: func(*mygo.MenuItem, *mygo.Window) {
 			if svc := coord.Services(); svc != nil {
@@ -48,9 +59,7 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 			}
 		}},
 		{ID: "stop-all", Label: "Dừng tất cả", Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {
-			if svc := coord.Services(); svc != nil {
-				go func() { _ = svc.StopAll(context.Background()) }()
-			}
+			go func() { _, _ = coord.StopAllServices(context.Background()) }()
 		}},
 		mygo.Separator(),
 		{Label: "Thoát hẳn Launcher", Click: func(*mygo.MenuItem, *mygo.Window) { requestQuit() }},
@@ -69,20 +78,21 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 	tc.openPOS = menu.ItemByID("open-pos")
 	tc.startItem = menu.ItemByID("start-all")
 	tc.stopItem = menu.ItemByID("stop-all")
+	tc.backupItem = menu.ItemByID("backup-now")
 	go tc.syncLoop()
-	tc.Sync(coord.Snapshot())
+	tc.Sync(coord.Snapshot(), coord.BackupStatus())
 	return tc
 }
 
-// Sync queues the latest snapshot for the tray worker. It never blocks the
-// caller, so supervisor and coordinator shutdown paths cannot stall on the UI
-// thread.
-func (tc *trayController) Sync(snap supervisor.SystemSnapshot) {
+// Sync queues the latest snapshot and backup status for the tray worker. It
+// never blocks the caller, so supervisor and coordinator shutdown paths cannot
+// stall on the UI thread.
+func (tc *trayController) Sync(snap supervisor.SystemSnapshot, st app.BackupStatus) {
 	if tc == nil || tc.tray == nil || tc.stopped.Load() {
 		return
 	}
 	tc.syncMu.Lock()
-	tc.pending = snap
+	tc.pending, tc.pendingBackup = snap, st
 	tc.hasPending = true
 	tc.syncMu.Unlock()
 	select {
@@ -113,41 +123,51 @@ func (tc *trayController) syncLoop() {
 				return
 			}
 			tc.syncMu.Lock()
-			snap, ok := tc.pending, tc.hasPending
+			snap, st, ok := tc.pending, tc.pendingBackup, tc.hasPending
 			tc.hasPending = false
 			tc.syncMu.Unlock()
 			if !ok {
 				continue
 			}
-			tc.applySync(snap)
+			tc.applySync(snap, st)
 		}
 	}
 }
 
-func (tc *trayController) applySync(snap supervisor.SystemSnapshot) {
+func trayTooltip(snap supervisor.SystemSnapshot, st app.BackupStatus) string {
+	switch {
+	case st.Restoring:
+		return "Open POS Launcher — Đang khôi phục..."
+	case st.ConsecutiveFailures >= backup.FailureNotifyThreshold:
+		return "Open POS Launcher — Sao lưu lỗi"
+	case snap.Server.State == supervisor.StateRunning && snap.Server.Healthy:
+		return fmt.Sprintf("Open POS Launcher — Đang chạy (Cổng %d)", snap.Server.Port)
+	case snap.Server.State == supervisor.StateError || snap.Postgres.State == supervisor.StateError:
+		return "Open POS Launcher — Gặp lỗi"
+	case snap.Server.State == supervisor.StateStarting || snap.Postgres.State == supervisor.StateStarting:
+		return "Open POS Launcher — Đang khởi động..."
+	}
+	return "Open POS Launcher — Đã dừng"
+}
+
+func (tc *trayController) applySync(snap supervisor.SystemSnapshot, st app.BackupStatus) {
 	if tc == nil || tc.tray == nil || tc.stopped.Load() {
 		return
 	}
 	running := snap.Server.State == supervisor.StateRunning && snap.Server.Healthy
 	anyRunning := snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
-
-	tip := "Open POS Launcher — Đã dừng"
-	switch {
-	case running:
-		tip = fmt.Sprintf("Open POS Launcher — Đang chạy (Cổng %d)", snap.Server.Port)
-	case snap.Server.State == supervisor.StateError || snap.Postgres.State == supervisor.StateError:
-		tip = "Open POS Launcher — Gặp lỗi"
-	case snap.Server.State == supervisor.StateStarting || snap.Postgres.State == supervisor.StateStarting:
-		tip = "Open POS Launcher — Đang khởi động..."
-	}
-	tc.tray.SetToolTip(tip)
+	pgHealthy := snap.Postgres.State == supervisor.StateRunning && snap.Postgres.Healthy
+	tc.tray.SetToolTip(trayTooltip(snap, st))
 	if tc.openPOS != nil {
 		tc.openPOS.SetEnabled(running)
 	}
 	if tc.startItem != nil {
-		tc.startItem.SetEnabled(!running)
+		tc.startItem.SetEnabled(!running && !st.Restoring)
 	}
 	if tc.stopItem != nil {
-		tc.stopItem.SetEnabled(anyRunning)
+		tc.stopItem.SetEnabled(anyRunning && !st.Restoring)
+	}
+	if tc.backupItem != nil {
+		tc.backupItem.SetEnabled(pgHealthy && st.Job == "" && !st.Restoring)
 	}
 }

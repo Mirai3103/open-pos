@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 )
 
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 const (
 	ThemeSystem = "system"
@@ -20,7 +24,7 @@ type Config struct {
 	Server        ServerConfig      `json:"server"`
 	Behavior      BehaviorConfig    `json:"behavior"`
 	UI            UIConfig          `json:"ui"`
-	Backup        BackupConfig      `json:"backup"`       // Reserved for L2
+	Backup        BackupConfig      `json:"backup"`
 	Update        UpdateConfig      `json:"update"`       // Reserved for L3
 	ServiceMode   ServiceModeConfig `json:"service_mode"` // Reserved for L3
 }
@@ -49,7 +53,72 @@ type UIConfig struct {
 }
 
 type BackupConfig struct {
-	AutoEnabled bool `json:"auto_enabled"`
+	AutoEnabled      bool   `json:"auto_enabled"`
+	IntervalHours    int    `json:"interval_hours"`
+	BackupBeforeStop bool   `json:"backup_before_stop"`
+	KeepAllHours     int    `json:"keep_all_hours"`
+	KeepDailyDays    int    `json:"keep_daily_days"`
+	SecondaryDir     string `json:"secondary_dir"`
+}
+
+var AllowedBackupIntervals = []int{1, 2, 4, 6, 12, 24}
+
+func DefaultBackup() BackupConfig {
+	return BackupConfig{
+		AutoEnabled:      true,
+		IntervalHours:    2,
+		BackupBeforeStop: true,
+		KeepAllHours:     48,
+		KeepDailyDays:    14,
+	}
+}
+
+func (b BackupConfig) Validate() error {
+	if !slices.Contains(AllowedBackupIntervals, b.IntervalHours) {
+		return fmt.Errorf("chu kỳ sao lưu không hợp lệ: %d giờ", b.IntervalHours)
+	}
+	if b.KeepAllHours < 24 || b.KeepAllHours > 168 {
+		return fmt.Errorf("số giờ giữ mọi bản phải từ 24 đến 168 (nhận %d)", b.KeepAllHours)
+	}
+	if b.KeepDailyDays < 1 || b.KeepDailyDays > 90 {
+		return fmt.Errorf("số ngày giữ bản hằng ngày phải từ 1 đến 90 (nhận %d)", b.KeepDailyDays)
+	}
+	if dir := strings.TrimSpace(b.SecondaryDir); dir != "" && !filepath.IsAbs(dir) {
+		return fmt.Errorf("thư mục sao lưu phụ phải là đường dẫn tuyệt đối: %s", dir)
+	}
+	return nil
+}
+
+// ValidateLocation rejects a secondary directory equal to or inside dataRoot.
+func (b BackupConfig) ValidateLocation(dataRoot string) error {
+	dir := strings.TrimSpace(b.SecondaryDir)
+	if dir == "" || dataRoot == "" {
+		return nil
+	}
+	cleanRoot := filepath.Clean(dataRoot)
+	cleanDir := filepath.Clean(dir)
+	if runtime.GOOS == "windows" {
+		cleanRoot = strings.ToLower(cleanRoot)
+		cleanDir = strings.ToLower(cleanDir)
+	}
+	rel, err := filepath.Rel(cleanRoot, cleanDir)
+	if err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))) {
+		return fmt.Errorf("thư mục sao lưu phụ không được nằm trong thư mục dữ liệu %s", dataRoot)
+	}
+	return nil
+}
+
+// SameVolume reports whether two absolute paths share a volume (drive letter / UNC share).
+func SameVolume(a, b string) bool {
+	if strings.TrimSpace(a) == "" || strings.TrimSpace(b) == "" {
+		return false
+	}
+	va := filepath.VolumeName(filepath.Clean(a))
+	vb := filepath.VolumeName(filepath.Clean(b))
+	if va == "" || vb == "" {
+		return false
+	}
+	return strings.EqualFold(va, vb)
 }
 
 type UpdateConfig struct {
@@ -82,6 +151,7 @@ func Default() Config {
 		UI: UIConfig{
 			Theme: ThemeSystem,
 		},
+		Backup: DefaultBackup(),
 	}
 }
 
@@ -103,6 +173,9 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("invalid theme: %q", c.UI.Theme)
 	}
+	if err := c.Backup.Validate(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -111,13 +184,24 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %s: %w", path, err)
 	}
+	var probe struct {
+		SchemaVersion int `json:"schema_version"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if probe.SchemaVersion > CurrentSchemaVersion {
+		return Config{}, fmt.Errorf("launcher.json (schema %d) được tạo bởi Launcher mới hơn; hãy cập nhật Launcher", probe.SchemaVersion)
+	}
 	cfg := Default()
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
 	}
-	if cfg.SchemaVersion == 0 {
-		cfg.SchemaVersion = CurrentSchemaVersion
+	if probe.SchemaVersion < 2 {
+		// v1 only had a locked preview switch; its stored value was never a user choice.
+		cfg.Backup = DefaultBackup()
 	}
+	cfg.SchemaVersion = CurrentSchemaVersion
 	if cfg.UI.Theme == "" {
 		cfg.UI.Theme = ThemeSystem
 	}

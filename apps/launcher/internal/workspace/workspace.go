@@ -223,3 +223,6 @@ func probeWritable(dir string) error {
 	_ = os.Remove(name)
 	return nil
 }
+
+// FreeDiskSpace returns bytes available to the current user on dir's volume.
+func FreeDiskSpace(dir string) (uint64, error) { return freeDiskSpace(dir) }

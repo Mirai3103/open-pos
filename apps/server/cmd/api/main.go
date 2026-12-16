@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -50,11 +51,8 @@ import (
 // @name Authorization
 // @description Type "Bearer " followed by token
 func main() {
-	showVersion := flag.Bool("version", false, "print build version and exit")
-	flag.Parse()
-	if *showVersion {
-		fmt.Println(buildinfo.Summary())
-		return
+	if handled, code := handleCLIFlags(os.Args[1:], os.Stdout, os.Stderr); handled {
+		os.Exit(code)
 	}
 
 	// 1. Structured Logging Setup (Idiomatic slog)
@@ -72,6 +70,36 @@ func main() {
 		slog.Error("application terminated unexpectedly", "error", err)
 		os.Exit(1)
 	}
+}
+
+// handleCLIFlags processes informational flags before any side effect
+// (logger, .env, database). handled=true means the process must exit with code.
+func handleCLIFlags(args []string, stdout, stderr io.Writer) (handled bool, code int) {
+	fs := flag.NewFlagSet("open-pos", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	showVersion := fs.Bool("version", false, "print build version and exit")
+	showSchema := fs.Bool("schema-version", false,
+		"print the newest embedded database migration (one line, e.g. 000028_use_uuidv7_defaults.sql) and exit")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return true, 0
+		}
+		return true, 2
+	}
+	switch {
+	case *showVersion:
+		fmt.Fprintln(stdout, buildinfo.Summary())
+		return true, 0
+	case *showSchema:
+		v, err := database.LatestEmbeddedMigration()
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return true, 1
+		}
+		fmt.Fprintln(stdout, v)
+		return true, 0
+	}
+	return false, 0
 }
 
 func run(ctx context.Context) error {

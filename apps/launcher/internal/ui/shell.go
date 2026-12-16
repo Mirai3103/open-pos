@@ -2,6 +2,7 @@ package launcherui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
@@ -19,8 +20,14 @@ var shellNavItems = []shellNavItem{
 	{id: "overview", icon: IconHome, label: "Tổng quan"},
 	{id: "logs", icon: IconTerminal, label: "Nhật ký"},
 	{id: "lan", icon: IconWifi, label: "Mạng LAN & QR"},
+	{id: "backup", icon: IconArchive, label: "Sao lưu"},
 	{id: "settings", icon: IconSettings, label: "Cài đặt"},
 }
+
+var (
+	sidebarClock        = time.Now
+	sidebarTickInterval = 30 * time.Second
+)
 
 func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 	c := ui.Current()
@@ -28,8 +35,35 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 	cfgSig := ui.NewSignal(coord.Config())
 	layoutSig := ui.NewSignal(coord.Layout())
 	snapSig := ui.NewSignal(coord.Snapshot())
+	statusSig := ui.NewSignal(coord.BackupStatus())
 	activeNav := ui.NewSignal("overview")
+	ui.Watch(func() bool { return statusSig.Get().Restoring }, func(restoring, _ bool) {
+		if restoring {
+			activeNav.Set("backup")
+		}
+	})
 	alive := true
+	done := make(chan struct{})
+	nowSig := ui.NewSignal(sidebarClock())
+	tickInterval := sidebarTickInterval
+	clock := sidebarClock
+	go func() {
+		t := time.NewTicker(tickInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				now := clock()
+				c.Post(func() {
+					if alive {
+						nowSig.Set(now)
+					}
+				})
+			}
+		}
+	}()
 
 	unsub := coord.Subscribe(func() {
 		c.Post(func() {
@@ -40,10 +74,12 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 			cfgSig.Set(coord.Config())
 			layoutSig.Set(coord.Layout())
 			snapSig.Set(coord.Snapshot())
+			statusSig.Set(coord.BackupStatus())
 		})
 	})
 	ui.OnCleanup(func() {
 		alive = false
+		close(done)
 		unsub()
 	})
 
@@ -125,7 +161,12 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 									s.Shadow(s.BoxShadow{}),
 									s.Hover(s.Background(s.Palette.SurfaceHover)),
 								)
-							})).Label(it.label).OnClick(func() {
+							})).Label(it.label).Disabled(func() bool {
+								return statusSig.Get().Restoring
+							}).OnClick(func() {
+								if statusSig.Peek().Restoring {
+									return
+								}
 								activeNav.Set(it.id)
 							}).Children(func() {
 								ui.Icon(it.icon).Style(s.Width(16), s.Height(16), s.Dynamic(func() s.Attr {
@@ -201,6 +242,30 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 							}).Style(monoTextStyle, s.FontSize(11), s.FontWeight(s.Semibold))
 						})
 
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
+							ui.Text("SAO LƯU").Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+							ui.Text(func() string {
+								st := statusSig.Get()
+								switch {
+								case st.Restoring:
+									return "Đang khôi phục"
+								case st.Job != "":
+									return "Đang chạy"
+								case st.ConsecutiveFailures > 0 && st.LastError != "":
+									return "Lỗi"
+								case !st.HasLastSuccess:
+									return "—"
+								}
+								return shortAgo(nowSig.Get(), st.LastSuccess.CreatedAt)
+							}).Style(monoTextStyle, s.FontSize(11), s.FontWeight(s.Semibold), s.Dynamic(func() s.Attr {
+								_, tone := backupBadge(statusSig.Get(), nowSig.Get())
+								if tone == toneSuccess || tone == toneInfo {
+									return s.TextColor(s.Palette.Text)
+								}
+								return s.TextColor(toneColor(tone))
+							}))
+						})
+
 						ui.Text(func() string {
 							root := strings.TrimSpace(layoutSig.Get().Root)
 							if root == "" {
@@ -214,7 +279,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 				// Main content pane
 				ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 					ui.Show(func() bool { return activeNav.Get() == "overview" }, func() {
-						OverviewView(coord, snapSig, cfgSig, layoutSig, func() { activeNav.Set("logs") })
+						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, func() { activeNav.Set("logs") })
 					})
 					ui.Show(func() bool { return activeNav.Get() == "logs" }, func() {
 						LogsView(coord)
@@ -222,9 +287,14 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 					ui.Show(func() bool { return activeNav.Get() == "lan" }, func() {
 						LANView(coord, cfgSig, dialogs)
 					})
+					ui.Show(func() bool { return activeNav.Get() == "backup" }, func() {
+						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
+							BackupView(coord, statusSig, snapSig, cfgSig, dialogs, func() { activeNav.Set("logs") })
+						})
+					})
 					ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
 						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
-							SettingsView(coord, cfgSig, layoutSig, dialogs)
+							SettingsView(coord, cfgSig, layoutSig, dialogs, func() { activeNav.Set("backup") })
 						})
 					})
 				})
