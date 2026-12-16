@@ -1566,3 +1566,133 @@ func TestEngineRecoverInterruptedAllStages(t *testing.T) {
 		}
 	})
 }
+
+func TestEngineApplyStagedRefusesUnresolvedJournals(t *testing.T) {
+	t.Run("refuses valid unresolved update journal without overwriting", func(t *testing.T) {
+		oldBytes := []byte("old-server-v1.2.0")
+		newBytes := []byte("new-server-v1.3.0")
+		layout, st, runner := newApplyFixture(t, oldBytes, newBytes)
+
+		safetyPath := filepath.Join(layout.BackupsDir, "safety-keep.opbak")
+		if err := WriteJournal(layout.UpdateJournalFile, Journal{
+			Stage:               JournalSwapped,
+			FromVersion:         "v1.2.0",
+			ToVersion:           "v1.3.0",
+			PreDBSchema:         "000028_init.sql",
+			PreDBMigrationCount: 28,
+			ServerExe:           layout.ServerExe,
+			PrevExe:             layout.ServerPrevExe,
+			SafetyBackup:        safetyPath,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		wantJournal, err := os.ReadFile(layout.UpdateJournalFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		bc := &fakeBackupControl{}
+		sc := &fakeServiceControl{}
+		sq := &fakeSchemaQuerier{}
+		e := NewEngine(Deps{Layout: layout, Runner: runner, Backup: bc, Services: sc, Schema: sq})
+
+		if _, err := e.ApplyStaged(context.Background(), st, nil); !errors.Is(err, ErrUpdateBusy) {
+			t.Fatalf("ApplyStaged() error = %v, want ErrUpdateBusy", err)
+		}
+		if len(bc.calls) != 0 || len(sc.calls) != 0 || sq.calls != 0 {
+			t.Fatalf("expected zero side effects, got backup=%v svc=%v schema=%d", bc.calls, sc.calls, sq.calls)
+		}
+		gotJournal, err := os.ReadFile(layout.UpdateJournalFile)
+		if err != nil || string(gotJournal) != string(wantJournal) {
+			t.Fatalf("update journal modified: err=%v got=%s want=%s", err, gotJournal, wantJournal)
+		}
+		if gotExe, _ := os.ReadFile(layout.ServerExe); string(gotExe) != string(oldBytes) {
+			t.Fatalf("ServerExe modified: %q", gotExe)
+		}
+		if _, err := os.Stat(st.Dir); err != nil {
+			t.Fatalf("staged dir should remain intact: %v", err)
+		}
+	})
+
+	t.Run("refuses corrupt update journal without overwriting", func(t *testing.T) {
+		oldBytes := []byte("old-server-v1.2.0")
+		newBytes := []byte("new-server-v1.3.0")
+		layout, st, runner := newApplyFixture(t, oldBytes, newBytes)
+
+		if err := os.MkdirAll(filepath.Dir(layout.UpdateJournalFile), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		corrupt := []byte("{corrupt-update-journal")
+		if err := os.WriteFile(layout.UpdateJournalFile, corrupt, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		bc := &fakeBackupControl{}
+		sc := &fakeServiceControl{}
+		sq := &fakeSchemaQuerier{}
+		e := NewEngine(Deps{Layout: layout, Runner: runner, Backup: bc, Services: sc, Schema: sq})
+
+		if _, err := e.ApplyStaged(context.Background(), st, nil); !errors.Is(err, ErrUpdateBusy) {
+			t.Fatalf("ApplyStaged() error = %v, want ErrUpdateBusy", err)
+		}
+		if len(bc.calls) != 0 || len(sc.calls) != 0 || sq.calls != 0 {
+			t.Fatalf("expected zero side effects, got backup=%v svc=%v schema=%d", bc.calls, sc.calls, sq.calls)
+		}
+		gotJournal, err := os.ReadFile(layout.UpdateJournalFile)
+		if err != nil || string(gotJournal) != string(corrupt) {
+			t.Fatalf("corrupt update journal overwritten: err=%v got=%q", err, gotJournal)
+		}
+	})
+
+	t.Run("refuses valid or corrupt restore journal without creating update journal", func(t *testing.T) {
+		for _, corrupt := range []bool{false, true} {
+			oldBytes := []byte("old-server-v1.2.0")
+			newBytes := []byte("new-server-v1.3.0")
+			layout, st, runner := newApplyFixture(t, oldBytes, newBytes)
+
+			restorePath := backup.JournalPath(layout)
+			if err := os.MkdirAll(filepath.Dir(restorePath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			var wantRestore []byte
+			if corrupt {
+				wantRestore = []byte("{corrupt-restore-journal")
+				if err := os.WriteFile(restorePath, wantRestore, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := backup.WriteJournal(restorePath, backup.Journal{
+					Stage:    backup.JournalSwapped,
+					Database: "cafe_pos",
+					Safety:   filepath.Join(layout.BackupsDir, "safety.opbak"),
+				}); err != nil {
+					t.Fatal(err)
+				}
+				var rerr error
+				wantRestore, rerr = os.ReadFile(restorePath)
+				if rerr != nil {
+					t.Fatal(rerr)
+				}
+			}
+
+			bc := &fakeBackupControl{}
+			sc := &fakeServiceControl{}
+			sq := &fakeSchemaQuerier{}
+			e := NewEngine(Deps{Layout: layout, Runner: runner, Backup: bc, Services: sc, Schema: sq})
+
+			if _, err := e.ApplyStaged(context.Background(), st, nil); !errors.Is(err, ErrUpdateBusy) {
+				t.Fatalf("ApplyStaged(corrupt=%v) error = %v, want ErrUpdateBusy", corrupt, err)
+			}
+			if len(bc.calls) != 0 || len(sc.calls) != 0 || sq.calls != 0 {
+				t.Fatalf("expected zero side effects, got backup=%v svc=%v schema=%d", bc.calls, sc.calls, sq.calls)
+			}
+			if _, ok, _ := ReadJournal(layout.UpdateJournalFile); ok {
+				t.Fatal("expected no update journal created")
+			}
+			gotRestore, err := os.ReadFile(restorePath)
+			if err != nil || string(gotRestore) != string(wantRestore) {
+				t.Fatalf("restore journal modified: err=%v got=%q", err, gotRestore)
+			}
+		}
+	})
+}

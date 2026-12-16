@@ -256,6 +256,9 @@ func (e *Engine) ApplyStaged(ctx context.Context, st StagedUpdate, onProgress fu
 	if e.d.Schema == nil {
 		return res, errors.New("thiếu bộ truy vấn lược đồ cơ sở dữ liệu")
 	}
+	if err := CheckUnresolvedJournals(e.d.Layout); err != nil {
+		return res, err
+	}
 
 	// 1. Re-verify staged artifact before touching Server, PG, or safety backup.
 	emitProgress(onProgress, StageVerify, 0, 0, "Đang kiểm tra tính toàn vẹn tệp cập nhật...")

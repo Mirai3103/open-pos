@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
@@ -96,4 +97,24 @@ func HasRecoverableJournal(layout workspace.Layout) bool {
 		return false
 	}
 	return isRegularFile(layout.ServerPrevExe)
+}
+
+// CheckUnresolvedJournals returns an error wrapping ErrUpdateBusy if an update
+// or backup restore journal is still present on disk (including corrupt or unreadable files).
+func CheckUnresolvedJournals(layout workspace.Layout) error {
+	if _, ok, err := ReadJournal(layout.UpdateJournalFile); ok || err != nil {
+		if err != nil {
+			return fmt.Errorf("%w: nhật ký cập nhật dở dang không đọc được (%s)", ErrUpdateBusy, config.RedactSecrets(err.Error()))
+		}
+		return fmt.Errorf("%w: còn nhật ký cập nhật dở dang chưa được xử lý", ErrUpdateBusy)
+	}
+	if strings.TrimSpace(layout.BackupsDir) != "" {
+		if _, ok, err := backup.ReadJournal(backup.JournalPath(layout)); ok || err != nil {
+			if err != nil {
+				return fmt.Errorf("%w: nhật ký khôi phục dữ liệu dở dang không đọc được (%s)", ErrUpdateBusy, config.RedactSecrets(err.Error()))
+			}
+			return fmt.Errorf("%w: còn nhật ký khôi phục dữ liệu dở dang chưa được xử lý", ErrUpdateBusy)
+		}
+	}
+	return nil
 }

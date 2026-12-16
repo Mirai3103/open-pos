@@ -127,6 +127,7 @@ type updateFakeService struct {
 	nextSub      int
 	startErr     func(ctx context.Context, exeBytes []byte) (string, error)
 	onStartAfter func()
+	stopAllErr   error
 	closed       bool
 }
 
@@ -174,6 +175,9 @@ func (f *updateFakeService) StopAll(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.order = append(f.order, "stop-all")
+	if f.stopAllErr != nil {
+		return f.stopAllErr
+	}
 	f.snap.Server.State = supervisor.StateStopped
 	f.snap.Server.Healthy = false
 	f.snap.Server.Version = ""
@@ -2296,4 +2300,816 @@ func TestSwitchDataDirTimeoutWhileBackupRunMuHeldReturnsPromptlyAndRestoresSched
 		t.Fatalf("expected ops lock to be released: %v", err)
 	}
 	c.releaseOps()
+}
+
+func TestBootAutoApplyAndBackgroundCheckOverlapDoesNotClobberOrRestage(t *testing.T) {
+	t.Run("background check started before applyStagedAtBoot enters beginApply", func(t *testing.T) {
+		dir, layout := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, true, true)
+		stageFakeUpdateOnDisk(t, layout, "v1.3.0", "000029_next.sql")
+		zipBytes, zipHash := newTestUpdateZip(t, fakeExePayload("v1.3.0", "000029_next.sql"))
+
+		httpEntered := make(chan struct{}, 1)
+		httpRelease := make(chan struct{})
+		var releaseOnce sync.Once
+		defer releaseOnce.Do(func() { close(httpRelease) })
+
+		var dlMu sync.Mutex
+		zipDownloads := 0
+
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/repos/Mirai3103/open-pos/releases/latest":
+				select {
+				case httpEntered <- struct{}{}:
+				default:
+				}
+				select {
+				case <-r.Context().Done():
+					return
+				case <-httpRelease:
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprintf(w, `{
+					"tag_name": "v1.3.0",
+					"assets": [
+						{"name": "open-pos_v1.3.0_windows_amd64.zip", "browser_download_url": "%s/dl/open-pos.zip"},
+						{"name": "SHA256SUMS.txt", "browser_download_url": "%s/dl/SHA256SUMS.txt"}
+					]
+				}`, srv.URL, srv.URL)
+			case "/dl/SHA256SUMS.txt":
+				_, _ = fmt.Fprintf(w, "%s  open-pos_v1.3.0_windows_amd64.zip\n", zipHash)
+			case "/dl/open-pos.zip":
+				dlMu.Lock()
+				zipDownloads++
+				dlMu.Unlock()
+				_, _ = w.Write(zipBytes)
+			}
+		}))
+		defer srv.Close()
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, _ := wireUpdateCoordinator(t, dir, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{})
+		}, nil, nil)
+		c.updater.httpClient = srv.Client()
+		c.updater.manifest = provision.Manifest{GitHubAPIBase: srv.URL, GitHubOwner: "Mirai3103", GitHubRepo: "open-pos"}
+		c.updater.initialDelay = 5 * time.Millisecond
+		c.updater.checkInterval = time.Hour
+		defer func() {
+			releaseOnce.Do(func() { close(httpRelease) })
+			_ = c.Shutdown(context.Background())
+		}()
+
+		if err := c.OpenExistingWorkspace(context.Background(), dir); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-httpEntered:
+		case <-time.After(3 * time.Second):
+			t.Fatal("background check did not enter HTTP handler")
+		}
+
+		applyDone := make(chan struct{})
+		go func() {
+			defer close(applyDone)
+			c.updater.applyStagedAtBoot(context.Background(), false)
+		}()
+
+		select {
+		case <-applyDone:
+		case <-time.After(500 * time.Millisecond):
+			// If applyStagedAtBoot didn't cancel or wait, or finished already, release HTTP to expose stale write.
+		}
+		releaseOnce.Do(func() { close(httpRelease) })
+		<-applyDone
+
+		waitForCondition(t, 2*time.Second, "background check loop settled", func() bool {
+			return !c.UpdateStatus().Checking && !c.UpdateStatus().Staging && !c.UpdateStatus().Applying
+		})
+
+		st := c.UpdateStatus()
+		if st.InstalledServerVersion != "v1.3.0" {
+			t.Fatalf("InstalledServerVersion = %q, want v1.3.0 (must not be clobbered by pre-swap check)", st.InstalledServerVersion)
+		}
+		if st.ServerUpdateAvailable {
+			t.Fatalf("ServerUpdateAvailable = true after upgrading to v1.3.0: %+v", st)
+		}
+		if st.StagedReady {
+			t.Fatalf("StagedReady = true after upgrading to v1.3.0: %+v", st)
+		}
+		if st.LastCheckError != "" {
+			t.Fatalf("LastCheckError = %q, want empty after apply canceled background check", st.LastCheckError)
+		}
+		dlMu.Lock()
+		gotDownloads := zipDownloads
+		dlMu.Unlock()
+		if gotDownloads != 0 {
+			t.Fatalf("zipDownloads = %d, want 0 (must not re-download already-applied v1.3.0)", gotDownloads)
+		}
+	})
+
+	t.Run("background check triggered during Boot auto-apply does not probe pre-swap or restage", func(t *testing.T) {
+		dir, layout := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, true, true)
+		stageFakeUpdateOnDisk(t, layout, "v1.3.0", "000029_next.sql")
+		zipBytes, zipHash := newTestUpdateZip(t, fakeExePayload("v1.3.0", "000029_next.sql"))
+
+		var dlMu sync.Mutex
+		releaseHits := 0
+		zipDownloads := 0
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/repos/Mirai3103/open-pos/releases/latest":
+				dlMu.Lock()
+				releaseHits++
+				dlMu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprintf(w, `{
+					"tag_name": "v1.3.0",
+					"assets": [
+						{"name": "open-pos_v1.3.0_windows_amd64.zip", "browser_download_url": "%s/dl/open-pos.zip"},
+						{"name": "SHA256SUMS.txt", "browser_download_url": "%s/dl/SHA256SUMS.txt"}
+					]
+				}`, srv.URL, srv.URL)
+			case "/dl/SHA256SUMS.txt":
+				_, _ = fmt.Fprintf(w, "%s  open-pos_v1.3.0_windows_amd64.zip\n", zipHash)
+			case "/dl/open-pos.zip":
+				dlMu.Lock()
+				zipDownloads++
+				dlMu.Unlock()
+				_, _ = w.Write(zipBytes)
+			}
+		}))
+		defer srv.Close()
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		applyStarted := make(chan struct{}, 1)
+		applyRelease := make(chan struct{})
+		var releaseOnce sync.Once
+		defer releaseOnce.Do(func() { close(applyRelease) })
+
+		c, _ := wireUpdateCoordinator(t, dir, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			svc := newUpdateFakeService(l, supervisor.SystemSnapshot{})
+			svc.startErr = func(_ context.Context, exeBytes []byte) (string, error) {
+				v := parseFakeExeVersion(exeBytes)
+				if v == "v1.3.0" {
+					select {
+					case applyStarted <- struct{}{}:
+					default:
+					}
+					<-applyRelease
+				}
+				return v, nil
+			}
+			return svc
+		}, nil, nil)
+		c.updater.httpClient = srv.Client()
+		c.updater.manifest = provision.Manifest{GitHubAPIBase: srv.URL, GitHubOwner: "Mirai3103", GitHubRepo: "open-pos"}
+		c.updater.initialDelay = 15 * time.Millisecond
+		c.updater.checkInterval = time.Hour
+		defer func() {
+			releaseOnce.Do(func() { close(applyRelease) })
+			_ = c.Shutdown(context.Background())
+		}()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-applyStarted:
+		case <-time.After(3 * time.Second):
+			t.Fatal("boot auto-apply did not enter StartServer")
+		}
+
+		// Wait long enough for initialDelay (15ms) to trigger background check while Applying == true.
+		time.Sleep(60 * time.Millisecond)
+		releaseOnce.Do(func() { close(applyRelease) })
+
+		waitForCondition(t, 3*time.Second, "boot auto-apply finished", func() bool {
+			return !c.UpdateStatus().Applying && c.UpdateStatus().InstalledServerVersion == "v1.3.0"
+		})
+		st := c.UpdateStatus()
+		if st.ServerUpdateAvailable || st.StagedReady {
+			t.Fatalf("unexpected update available / staged after boot apply: %+v", st)
+		}
+		dlMu.Lock()
+		gotDownloads := zipDownloads
+		gotHits := releaseHits
+		dlMu.Unlock()
+		if gotHits != 0 || gotDownloads != 0 {
+			t.Fatalf("expected background check skipped while Applying, got releaseHits=%d zipDownloads=%d", gotHits, gotDownloads)
+		}
+	})
+}
+
+func TestApplyStagedUpdateRejectsConcurrentStageLocalOrApplyOnline(t *testing.T) {
+	t.Run("rejects ErrUpdateBusy while StageLocalUpdate is active", func(t *testing.T) {
+		dir, layout := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		st130 := stageFakeUpdateOnDisk(t, layout, "v1.3.0", "000029_next.sql")
+
+		localExe := filepath.Join(t.TempDir(), "open-pos-local.exe")
+		if err := os.WriteFile(localExe, fakeExePayload("v1.4.0", "000030_offline.sql"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		stageEntered := make(chan struct{}, 1)
+		stageRelease := make(chan struct{})
+		var releaseOnce sync.Once
+		defer releaseOnce.Do(func() { close(stageRelease) })
+
+		c, _ := wireUpdateCoordinator(t, dir, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{
+				Postgres: supervisor.ServiceStatus{ID: supervisor.ServicePostgres, State: supervisor.StateRunning, Healthy: true},
+				Server:   supervisor.ServiceStatus{ID: supervisor.ServiceServer, State: supervisor.StateRunning, Healthy: true, Version: "v1.2.0"},
+			})
+		}, nil, nil)
+		baseRunner := fakeCmdRunnerForWorkspace()
+		c.updater.runner = func(ctx context.Context, exe string, args []string, env []string) ([]byte, error) {
+			if strings.Contains(exe, "updates") {
+				select {
+				case stageEntered <- struct{}{}:
+				default:
+				}
+				select {
+				case <-stageRelease:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return baseRunner(ctx, exe, args, env)
+		}
+		defer func() {
+			releaseOnce.Do(func() { close(stageRelease) })
+			_ = c.Shutdown(context.Background())
+		}()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+
+		stageErrCh := make(chan error, 1)
+		go func() {
+			_, err := c.StageLocalUpdate(context.Background(), localExe)
+			stageErrCh <- err
+		}()
+		select {
+		case <-stageEntered:
+		case <-time.After(3 * time.Second):
+			t.Fatal("StageLocalUpdate did not reach candidate preflight")
+		}
+		waitForCondition(t, time.Second, "Staging status visible", func() bool {
+			return c.UpdateStatus().Staging
+		})
+
+		applyErrCh := make(chan error, 1)
+		go func() {
+			_, err := c.ApplyStagedUpdate(context.Background(), st130)
+			applyErrCh <- err
+		}()
+		select {
+		case err := <-applyErrCh:
+			if !errors.Is(err, updater.ErrUpdateBusy) {
+				t.Fatalf("ApplyStagedUpdate during StageLocalUpdate error = %v, want ErrUpdateBusy", err)
+			}
+		case <-time.After(500 * time.Millisecond):
+			t.Fatal("ApplyStagedUpdate blocked instead of rejecting with ErrUpdateBusy during StageLocalUpdate")
+		}
+
+		if st := c.UpdateStatus(); !st.Staging || st.Applying || st.Progress.Stage == "" {
+			t.Fatalf("ApplyStagedUpdate disturbed active StageLocalUpdate status: %+v", st)
+		}
+		if _, err := os.Stat(st130.Dir); err != nil {
+			t.Fatalf("pre-staged dir deleted while StageLocalUpdate active: %v", err)
+		}
+
+		releaseOnce.Do(func() { close(stageRelease) })
+		if err := <-stageErrCh; err != nil {
+			t.Fatalf("StageLocalUpdate() error = %v", err)
+		}
+		if us := c.UpdateStatus(); !us.StagedReady || us.StagedVersion != "v1.4.0" {
+			t.Fatalf("expected v1.4.0 staged after StageLocalUpdate, got %+v", us)
+		}
+	})
+
+	t.Run("rejects ErrUpdateBusy while ApplyOnlineUpdate is preparing", func(t *testing.T) {
+		dir, layout := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		st130 := stageFakeUpdateOnDisk(t, layout, "v1.3.0", "000029_next.sql")
+		zipBytes, zipHash := newTestUpdateZip(t, fakeExePayload("v1.4.0", "000030_next.sql"))
+
+		checkEntered := make(chan struct{}, 1)
+		checkRelease := make(chan struct{})
+		dlEntered := make(chan struct{}, 1)
+		dlRelease := make(chan struct{})
+		var checkOnce sync.Once
+		var dlOnce sync.Once
+		releaseAll := func() {
+			checkOnce.Do(func() { close(checkRelease) })
+			dlOnce.Do(func() { close(dlRelease) })
+		}
+		defer releaseAll()
+
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/repos/Mirai3103/open-pos/releases/latest":
+				select {
+				case checkEntered <- struct{}{}:
+				default:
+				}
+				select {
+				case <-checkRelease:
+				case <-r.Context().Done():
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprintf(w, `{
+					"tag_name": "v1.4.0",
+					"assets": [
+						{"name": "open-pos_v1.4.0_windows_amd64.zip", "browser_download_url": "%s/dl/open-pos.zip"},
+						{"name": "SHA256SUMS.txt", "browser_download_url": "%s/dl/SHA256SUMS.txt"}
+					]
+				}`, srv.URL, srv.URL)
+			case "/dl/SHA256SUMS.txt":
+				_, _ = fmt.Fprintf(w, "%s  open-pos_v1.4.0_windows_amd64.zip\n", zipHash)
+			case "/dl/open-pos.zip":
+				select {
+				case dlEntered <- struct{}{}:
+				default:
+				}
+				select {
+				case <-dlRelease:
+				case <-r.Context().Done():
+					return
+				}
+				_, _ = w.Write(zipBytes)
+			}
+		}))
+		defer srv.Close()
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, _ := wireUpdateCoordinator(t, dir, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{
+				Postgres: supervisor.ServiceStatus{ID: supervisor.ServicePostgres, State: supervisor.StateRunning, Healthy: true},
+				Server:   supervisor.ServiceStatus{ID: supervisor.ServiceServer, State: supervisor.StateRunning, Healthy: true, Version: "v1.2.0"},
+			})
+		}, nil, nil)
+		c.updater.httpClient = srv.Client()
+		c.updater.manifest = provision.Manifest{GitHubAPIBase: srv.URL, GitHubOwner: "Mirai3103", GitHubRepo: "open-pos"}
+		defer func() {
+			releaseAll()
+			_ = c.Shutdown(context.Background())
+		}()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+
+		onlineErrCh := make(chan error, 1)
+		go func() {
+			_, err := c.ApplyOnlineUpdate(context.Background())
+			onlineErrCh <- err
+		}()
+
+		// Phase 1: during online metadata check (onlinePreparing > 0, Staging == false).
+		select {
+		case <-checkEntered:
+		case <-time.After(3 * time.Second):
+			t.Fatal("ApplyOnlineUpdate did not reach metadata check")
+		}
+		errCh := make(chan error, 1)
+		go func() {
+			_, err := c.ApplyStagedUpdate(context.Background(), st130)
+			errCh <- err
+		}()
+		select {
+		case err := <-errCh:
+			if !errors.Is(err, updater.ErrUpdateBusy) {
+				t.Fatalf("ApplyStagedUpdate during online metadata check error = %v, want ErrUpdateBusy", err)
+			}
+		case <-time.After(500 * time.Millisecond):
+			t.Fatal("ApplyStagedUpdate blocked during ApplyOnlineUpdate metadata check")
+		}
+
+		checkOnce.Do(func() { close(checkRelease) })
+
+		// Phase 2: during online download (onlinePreparing > 0, Staging == true).
+		select {
+		case <-dlEntered:
+		case <-time.After(3 * time.Second):
+			t.Fatal("ApplyOnlineUpdate did not reach download")
+		}
+		errCh2 := make(chan error, 1)
+		go func() {
+			_, err := c.ApplyStagedUpdate(context.Background(), st130)
+			errCh2 <- err
+		}()
+		select {
+		case err := <-errCh2:
+			if !errors.Is(err, updater.ErrUpdateBusy) {
+				t.Fatalf("ApplyStagedUpdate during online download error = %v, want ErrUpdateBusy", err)
+			}
+		case <-time.After(500 * time.Millisecond):
+			t.Fatal("ApplyStagedUpdate blocked during ApplyOnlineUpdate download")
+		}
+
+		dlOnce.Do(func() { close(dlRelease) })
+		if err := <-onlineErrCh; err != nil {
+			t.Fatalf("ApplyOnlineUpdate() error = %v", err)
+		}
+		rawExe, _ := os.ReadFile(layout.ServerExe)
+		if parseFakeExeVersion(rawExe) != "v1.4.0" {
+			t.Fatalf("installed ServerExe = %q, want v1.4.0", parseFakeExeVersion(rawExe))
+		}
+	})
+}
+
+func TestBootAutoApplySkipsWhenUnresolvedJournalsExist(t *testing.T) {
+	t.Run("corrupt update journal skips boot auto-apply without overwriting", func(t *testing.T) {
+		dir, layout := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", true, false, true)
+		stageFakeUpdateOnDisk(t, layout, "v1.3.0", "000029_next.sql")
+
+		corrupt := []byte("{corrupt-update-journal")
+		if err := os.WriteFile(layout.UpdateJournalFile, corrupt, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, svcPtr := wireUpdateCoordinator(t, dir, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{})
+		}, nil, nil)
+		defer func() { _ = c.Shutdown(context.Background()) }()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatalf("Boot() error = %v", err)
+		}
+		svc := *svcPtr
+		waitForCondition(t, 3*time.Second, "StartAll after skipped boot auto-apply", func() bool {
+			return c.Snapshot().Server.State == supervisor.StateRunning && len(svc.snapshotOrder()) > 0
+		})
+		c.mu.Lock()
+		done := c.autoStartDone
+		c.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+
+		gotJournal, err := os.ReadFile(layout.UpdateJournalFile)
+		if err != nil || string(gotJournal) != string(corrupt) {
+			t.Fatalf("corrupt update journal overwritten: err=%v got=%q", err, gotJournal)
+		}
+		if pg.dumpCalls != 0 {
+			t.Fatalf("expected 0 safety backup dumps, got %d", pg.dumpCalls)
+		}
+		rawExe, _ := os.ReadFile(layout.ServerExe)
+		if parseFakeExeVersion(rawExe) != "v1.2.0" {
+			t.Fatalf("ServerExe = %q, want v1.2.0", parseFakeExeVersion(rawExe))
+		}
+		if c.UpdateStatus().LastApplyError == "" {
+			t.Fatal("expected LastApplyError preserved from failed recoverInterrupted")
+		}
+	})
+
+	t.Run("unresolved update journal from failed backup recovery preserves SafetyBackup and PreDBSchema", func(t *testing.T) {
+		dir, layout := writeUpdateWorkspace(t, "v1.3.0", "000029_next.sql", false, false, true)
+		stageFakeUpdateOnDisk(t, layout, "v1.4.0", "000030_next.sql")
+
+		if err := os.WriteFile(layout.ServerPrevExe, fakeExePayload("v1.2.0", "000028_init.sql"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		safetyPath := filepath.Join(layout.BackupsDir, "openpos-safety-preserve.opbak")
+		if err := updater.WriteJournal(layout.UpdateJournalFile, updater.Journal{
+			Stage:               updater.JournalSwapped,
+			FromVersion:         "v1.2.0",
+			ToVersion:           "v1.3.0",
+			FromSchema:          "000028_init.sql",
+			ToSchema:            "000029_next.sql",
+			PreDBSchema:         "000028_init.sql",
+			PreDBMigrationCount: 28,
+			ServerExe:           layout.ServerExe,
+			PrevExe:             layout.ServerPrevExe,
+			SafetyBackup:        safetyPath,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		wantJournal, err := os.ReadFile(layout.UpdateJournalFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Corrupt restore journal causes Backup.RecoverInterrupted to fail before update journal can be resolved.
+		if err := os.WriteFile(backup.JournalPath(layout), []byte("{corrupt-restore"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, _ := wireUpdateCoordinator(t, dir, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{})
+		}, nil, nil)
+		defer func() { _ = c.Shutdown(context.Background()) }()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatalf("Boot() error = %v", err)
+		}
+		c.mu.Lock()
+		done := c.autoStartDone
+		c.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+
+		gotJournal, err := os.ReadFile(layout.UpdateJournalFile)
+		if err != nil || string(gotJournal) != string(wantJournal) {
+			t.Fatalf("update journal overwritten: err=%v got=%s want=%s", err, gotJournal, wantJournal)
+		}
+		if pg.dumpCalls != 0 {
+			t.Fatalf("expected 0 safety backup dumps, got %d", pg.dumpCalls)
+		}
+		rawExe, _ := os.ReadFile(layout.ServerExe)
+		if parseFakeExeVersion(rawExe) != "v1.2.0" {
+			t.Fatalf("ServerExe = %q, want restored v1.2.0 without applying v1.4.0", parseFakeExeVersion(rawExe))
+		}
+		if c.UpdateStatus().LastApplyError == "" {
+			t.Fatal("expected LastApplyError preserved from failed recoverInterrupted")
+		}
+	})
+
+	t.Run("corrupt restore journal skips boot auto-apply", func(t *testing.T) {
+		dir, layout := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, true)
+		stageFakeUpdateOnDisk(t, layout, "v1.3.0", "000029_next.sql")
+
+		corruptRestore := []byte("{corrupt-restore-journal")
+		if err := os.WriteFile(backup.JournalPath(layout), corruptRestore, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, _ := wireUpdateCoordinator(t, dir, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{})
+		}, nil, nil)
+		defer func() { _ = c.Shutdown(context.Background()) }()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatalf("Boot() error = %v", err)
+		}
+		c.mu.Lock()
+		done := c.autoStartDone
+		c.mu.Unlock()
+		if done != nil {
+			<-done
+		}
+
+		gotRestore, err := os.ReadFile(backup.JournalPath(layout))
+		if err != nil || string(gotRestore) != string(corruptRestore) {
+			t.Fatalf("restore journal modified: err=%v got=%q", err, gotRestore)
+		}
+		if _, ok, _ := updater.ReadJournal(layout.UpdateJournalFile); ok {
+			t.Fatal("expected no update journal created when restore journal unresolved")
+		}
+		if pg.dumpCalls != 0 {
+			t.Fatalf("expected 0 safety backup dumps, got %d", pg.dumpCalls)
+		}
+		rawExe, _ := os.ReadFile(layout.ServerExe)
+		if parseFakeExeVersion(rawExe) != "v1.2.0" {
+			t.Fatalf("ServerExe = %q, want v1.2.0", parseFakeExeVersion(rawExe))
+		}
+		if c.UpdateStatus().LastApplyError == "" {
+			t.Fatal("expected LastApplyError preserved from failed recoverInterrupted")
+		}
+	})
+}
+
+func TestSwitchDataDirFailureRestoresUpdateStatus(t *testing.T) {
+	t.Run("svc.StopAll failure restores UpdateStatus immediately", func(t *testing.T) {
+		dirA, layoutA := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		dirB, _ := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		stageFakeUpdateOnDisk(t, layoutA, "v1.3.0", "000029_next.sql")
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, svcPtr := wireUpdateCoordinator(t, dirA, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			svc := newUpdateFakeService(l, supervisor.SystemSnapshot{})
+			svc.stopAllErr = errors.New("stop services failed")
+			return svc
+		}, nil, nil)
+		defer func() { _ = c.Shutdown(context.Background()) }()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		pre := c.UpdateStatus()
+		if pre.InstalledServerVersion != "v1.2.0" || pre.InstalledServerSchema != "000028_init.sql" || !pre.StagedReady || pre.StagedVersion != "v1.3.0" {
+			t.Fatalf("unexpected precondition UpdateStatus = %+v", pre)
+		}
+
+		err := c.SwitchDataDir(context.Background(), dirB)
+		if err == nil || !strings.Contains(err.Error(), "stop services failed") {
+			t.Fatalf("SwitchDataDir() error = %v, want stop services failed", err)
+		}
+		(*svcPtr).mu.Lock()
+		(*svcPtr).stopAllErr = nil
+		(*svcPtr).mu.Unlock()
+
+		waitForCondition(t, 2*time.Second, "UpdateStatus restored after failed SwitchDataDir", func() bool {
+			st := c.UpdateStatus()
+			return st.InstalledServerVersion == "v1.2.0" &&
+				st.InstalledServerSchema == "000028_init.sql" &&
+				st.StagedReady &&
+				st.StagedVersion == "v1.3.0"
+		})
+	})
+
+	t.Run("backup.stopContext timeout restores UpdateStatus immediately", func(t *testing.T) {
+		dirA, layoutA := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		dirB, _ := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		stageFakeUpdateOnDisk(t, layoutA, "v1.3.0", "000029_next.sql")
+
+		basePG := newUpdateFakePG("000028_init.sql", 28)
+		dumpStarted := make(chan struct{}, 1)
+		dumpRelease := make(chan struct{})
+		var releaseOnce sync.Once
+		defer releaseOnce.Do(func() { close(dumpRelease) })
+
+		blockingPG := &blockingDumpPG{
+			PGTools: basePG,
+			started: dumpStarted,
+			release: dumpRelease,
+		}
+		c, _ := wireUpdateCoordinator(t, dirA, "v1.2.0", basePG, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{
+				Postgres: supervisor.ServiceStatus{ID: supervisor.ServicePostgres, State: supervisor.StateRunning, Healthy: true},
+				Server:   supervisor.ServiceStatus{ID: supervisor.ServiceServer, State: supervisor.StateRunning, Healthy: true, Version: "v1.2.0"},
+			})
+		}, nil, nil)
+		c.backup.newTools = func(workspace.Layout, config.Config, string) backup.PGTools { return blockingPG }
+		defer func() {
+			releaseOnce.Do(func() { close(dumpRelease) })
+			_ = c.Shutdown(context.Background())
+		}()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+
+		backupErrCh := make(chan error, 1)
+		go func() {
+			_, err := c.BackupNow(context.Background())
+			backupErrCh <- err
+		}()
+		select {
+		case <-dumpStarted:
+		case <-time.After(3 * time.Second):
+			t.Fatal("BackupNow did not enter Dump")
+		}
+
+		shortCtx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		err := c.SwitchDataDir(shortCtx, dirB)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("SwitchDataDir(shortCtx) error = %v, want context.DeadlineExceeded", err)
+		}
+
+		waitForCondition(t, 2*time.Second, "UpdateStatus restored after backup.stopContext timeout", func() bool {
+			st := c.UpdateStatus()
+			return st.InstalledServerVersion == "v1.2.0" &&
+				st.InstalledServerSchema == "000028_init.sql" &&
+				st.StagedReady &&
+				st.StagedVersion == "v1.3.0"
+		})
+
+		releaseOnce.Do(func() { close(dumpRelease) })
+		if berr := <-backupErrCh; berr != nil {
+			t.Fatalf("in-flight BackupNow() error = %v", berr)
+		}
+	})
+}
+
+func TestSwitchDataDirFailureWithoutLoopClearsStopping(t *testing.T) {
+	t.Run("stop timeout with hasLoop false clears stopping so subsequent operations succeed", func(t *testing.T) {
+		dirA, _ := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		dirB, _ := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/repos/Mirai3103/open-pos/releases/latest" {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprintf(w, `{"tag_name":"v1.3.0","assets":[{"name":"open-pos_v1.3.0_windows_amd64.zip","browser_download_url":"%s/dl/z.zip"},{"name":"SHA256SUMS.txt","browser_download_url":"%s/dl/s.txt"}]}`, srv.URL, srv.URL)
+			}
+		}))
+		defer srv.Close()
+
+		runnerEntered := make(chan struct{}, 1)
+		runnerRelease := make(chan struct{})
+		var releaseOnce sync.Once
+		defer releaseOnce.Do(func() { close(runnerRelease) })
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, _ := wireUpdateCoordinator(t, dirA, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			return newUpdateFakeService(l, supervisor.SystemSnapshot{})
+		}, nil, nil)
+		c.updater.httpClient = srv.Client()
+		c.updater.manifest = provision.Manifest{GitHubAPIBase: srv.URL, GitHubOwner: "Mirai3103", GitHubRepo: "open-pos"}
+
+		baseRunner := fakeCmdRunnerForWorkspace()
+		var blockNextRunner atomicBool
+		c.updater.runner = func(ctx context.Context, exe string, args []string, env []string) ([]byte, error) {
+			if blockNextRunner.get() {
+				select {
+				case runnerEntered <- struct{}{}:
+				default:
+				}
+				<-runnerRelease
+			}
+			return baseRunner(ctx, exe, args, env)
+		}
+		defer func() {
+			releaseOnce.Do(func() { close(runnerRelease) })
+			_ = c.Shutdown(context.Background())
+		}()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		// Stop the background loop cleanly to simulate a state with hasLoop() == false (e.g. ModeWizard / stopped loop).
+		if err := c.updater.stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if c.updater.hasLoop() {
+			t.Fatal("precondition: expected hasLoop() == false")
+		}
+
+		blockNextRunner.set(true)
+		checkDone := make(chan error, 1)
+		go func() {
+			_, err := c.CheckForUpdates(context.Background())
+			checkDone <- err
+		}()
+		select {
+		case <-runnerEntered:
+		case <-time.After(3 * time.Second):
+			t.Fatal("CheckForUpdates did not reach runner")
+		}
+
+		shortCtx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		err := c.SwitchDataDir(shortCtx, dirB)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("SwitchDataDir(shortCtx) error = %v, want context.DeadlineExceeded", err)
+		}
+
+		blockNextRunner.set(false)
+		releaseOnce.Do(func() { close(runnerRelease) })
+		<-checkDone
+
+		if c.updater.hasLoop() {
+			t.Fatal("expected hasLoop() to remain false when updater had no loop before SwitchDataDir")
+		}
+		if st, cerr := c.CheckForUpdates(context.Background()); cerr != nil || st.LatestServerVersion != "v1.3.0" {
+			t.Fatalf("expected CheckForUpdates to succeed after SwitchDataDir failure without loop, got st=%+v err=%v", st, cerr)
+		}
+		localExe := filepath.Join(t.TempDir(), "open-pos-offline.exe")
+		if err := os.WriteFile(localExe, fakeExePayload("v1.4.0", "000030_offline.sql"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if st, serr := c.StageLocalUpdate(context.Background(), localExe); serr != nil || st.Version != "v1.4.0" {
+			t.Fatalf("expected StageLocalUpdate to succeed after SwitchDataDir failure without loop, got st=%+v err=%v", st, serr)
+		}
+	})
+
+	t.Run("svc.StopAll failure with hasLoop false restores populated local status", func(t *testing.T) {
+		dirA, layoutA := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		dirB, _ := writeUpdateWorkspace(t, "v1.2.0", "000028_init.sql", false, false, false)
+		stageFakeUpdateOnDisk(t, layoutA, "v1.3.0", "000029_next.sql")
+
+		pg := newUpdateFakePG("000028_init.sql", 28)
+		c, svcPtr := wireUpdateCoordinator(t, dirA, "v1.2.0", pg, func(l workspace.Layout) *updateFakeService {
+			svc := newUpdateFakeService(l, supervisor.SystemSnapshot{})
+			svc.stopAllErr = errors.New("stop failed without loop")
+			return svc
+		}, nil, nil)
+		defer func() { _ = c.Shutdown(context.Background()) }()
+
+		if err := c.Boot(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.updater.stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		c.updater.refreshLocalStatus(context.Background())
+		if pre := c.UpdateStatus(); pre.InstalledServerVersion != "v1.2.0" || !pre.StagedReady {
+			t.Fatalf("precondition failed: %+v", pre)
+		}
+
+		err := c.SwitchDataDir(context.Background(), dirB)
+		if err == nil || !strings.Contains(err.Error(), "stop failed without loop") {
+			t.Fatalf("SwitchDataDir() error = %v, want stop failed without loop", err)
+		}
+		(*svcPtr).mu.Lock()
+		(*svcPtr).stopAllErr = nil
+		(*svcPtr).mu.Unlock()
+
+		waitForCondition(t, 2*time.Second, "local status restored without loop", func() bool {
+			st := c.UpdateStatus()
+			return st.InstalledServerVersion == "v1.2.0" && st.StagedReady && st.StagedVersion == "v1.3.0"
+		})
+	})
 }

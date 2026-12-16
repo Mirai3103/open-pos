@@ -467,14 +467,13 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 	}
 
 	updaterActive := c.updater.hasLoop()
+	updaterHadStatus := c.updater.hasLocalStatus()
 	backupActive := c.backup.hasScheduler()
 	restoreLoops := func() {
 		if c.isClosed() {
 			return
 		}
-		if updaterActive {
-			c.updater.resumeAfterFailedStop()
-		}
+		c.updater.resumeAfterFailedStop(updaterActive, updaterHadStatus)
 		if backupActive {
 			c.backup.resumeAfterFailedStop()
 		}

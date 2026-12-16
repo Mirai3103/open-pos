@@ -105,6 +105,7 @@ type updateController struct {
 
 	mu              sync.Mutex
 	epoch           uint64
+	applySeq        uint64
 	stopping        bool
 	onlinePreparing int
 	autoStaging     bool
@@ -123,6 +124,7 @@ type updateController struct {
 func newUpdateController(c *Coordinator) *updateController {
 	u := &updateController{
 		c:             c,
+		epoch:         1,
 		httpClient:    &http.Client{Timeout: 10 * time.Minute},
 		clock:         backup.SystemClock{},
 		runner:        hiddenCmdRunner,
@@ -200,6 +202,18 @@ func (u *updateController) isApplyBusy() bool {
 	return u.status.Applying || u.onlinePreparing > 0
 }
 
+func (u *updateController) isNonAutoStaging() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.status.Staging && !u.autoStaging
+}
+
+func (u *updateController) applyRanSince(seq uint64) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.status.Applying || u.applySeq != seq
+}
+
 func (u *updateController) currentEpoch() uint64 {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -212,18 +226,60 @@ func (u *updateController) hasLoop() bool {
 	return u.loopDone != nil
 }
 
-func (u *updateController) acquireStage(ctx context.Context) (context.Context, func(), error) {
+func (u *updateController) hasLocalStatus() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.status.InstalledServerVersion != "" || u.status.StagedReady
+}
+
+type stageKind uint8
+
+const (
+	stageKindCheck stageKind = iota
+	stageKindLocal
+	stageKindOnline
+)
+
+func (u *updateController) stageEntryErrLocked(kind stageKind) error {
+	if u.c.isClosed() {
+		return errCoordinatorClosed
+	}
+	if u.stopping {
+		return context.Canceled
+	}
+	if u.status.Applying {
+		return updater.ErrUpdateBusy
+	}
+	if kind == stageKindLocal && u.onlinePreparing > 0 {
+		return updater.ErrUpdateBusy
+	}
+	return nil
+}
+
+func (u *updateController) applyBusyErrLocked(expectedEpoch uint64) error {
+	if u.status.Applying {
+		return updater.ErrUpdateBusy
+	}
+	if expectedEpoch == 0 && (u.onlinePreparing > 0 || (u.status.Staging && !u.autoStaging)) {
+		return updater.ErrUpdateBusy
+	}
+	return nil
+}
+
+func (u *updateController) checkApplyBusy(expectedEpoch uint64) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.applyBusyErrLocked(expectedEpoch)
+}
+
+func (u *updateController) acquireStage(ctx context.Context, kind stageKind) (context.Context, func(), error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	u.mu.Lock()
-	if u.c.isClosed() {
+	if err := u.stageEntryErrLocked(kind); err != nil {
 		u.mu.Unlock()
-		return nil, nil, errCoordinatorClosed
-	}
-	if u.stopping {
-		u.mu.Unlock()
-		return nil, nil, context.Canceled
+		return nil, nil, err
 	}
 	startEpoch := u.epoch
 	u.mu.Unlock()
@@ -238,23 +294,28 @@ func (u *updateController) acquireStage(ctx context.Context) (context.Context, f
 	done := make(chan struct{})
 
 	u.mu.Lock()
-	if u.c.isClosed() {
-		u.mu.Unlock()
-		cancel()
-		close(done)
-		<-u.stageLock
-		return nil, nil, errCoordinatorClosed
+	err := u.stageEntryErrLocked(kind)
+	if err == nil && u.epoch != startEpoch {
+		err = context.Canceled
 	}
-	if u.stopping || u.epoch != startEpoch {
+	if err != nil {
 		u.mu.Unlock()
 		cancel()
 		close(done)
 		<-u.stageLock
-		return nil, nil, context.Canceled
+		return nil, nil, err
 	}
 	u.stageCancel = cancel
 	u.stageDone = done
+	if kind == stageKindLocal {
+		u.autoStaging = false
+		u.status.Staging = true
+		u.status.Progress = updater.Progress{Stage: updater.StageVerify, Message: "Đang kiểm tra gói cập nhật..."}
+	}
 	u.mu.Unlock()
+	if kind == stageKindLocal {
+		u.c.notifyChange()
+	}
 
 	release := func() {
 		cancel()
@@ -279,21 +340,31 @@ func (u *updateController) cancelStage() {
 	}
 }
 
-func (u *updateController) beginApply(ctx context.Context) error {
+func (u *updateController) beginApply(ctx context.Context, expectedEpoch uint64) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	done := make(chan struct{})
 	u.mu.Lock()
+	if u.c.isClosed() {
+		u.mu.Unlock()
+		return errCoordinatorClosed
+	}
+	if u.stopping {
+		u.mu.Unlock()
+		return context.Canceled
+	}
+	if err := u.applyBusyErrLocked(expectedEpoch); err != nil {
+		u.mu.Unlock()
+		return err
+	}
 	u.applyDone = done
+	u.applySeq++
 	u.status.Applying = true
 	u.status.LastApplyError = ""
-	var cancelStage context.CancelFunc
-	var stageDone chan struct{}
-	if u.autoStaging {
-		cancelStage = u.stageCancel
-		stageDone = u.stageDone
-	} else if !u.status.Staging {
+	cancelStage := u.stageCancel
+	stageDone := u.stageDone
+	if !u.status.Staging {
 		u.status.Progress = updater.Progress{Stage: updater.StageVerify, Message: "Đang chuẩn bị cập nhật..."}
 	}
 	u.mu.Unlock()
@@ -387,9 +458,19 @@ func (u *updateController) recoverInterrupted(ctx context.Context) {
 }
 
 func (u *updateController) start() {
+	u.mu.Lock()
+	lastApplyErr := u.status.LastApplyError
+	hadLoop := u.loopDone != nil
+	u.mu.Unlock()
+
 	_ = u.stop(context.Background())
 	if u.c.isClosed() {
 		return
+	}
+	if !hadLoop && lastApplyErr != "" {
+		u.update(func(st *UpdateStatus) {
+			st.LastApplyError = lastApplyErr
+		})
 	}
 	u.refreshLocalStatus(context.Background())
 
@@ -400,29 +481,43 @@ func (u *updateController) start() {
 	}
 	u.stopping = false
 	u.epoch++
-	u.startLoopLocked()
+	u.startLoopLocked(false)
 	u.mu.Unlock()
 }
 
-func (u *updateController) startLoopLocked() {
+func (u *updateController) startLoopLocked(refreshOnStart bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	u.loopCtx = ctx
 	u.loopCancel = cancel
 	u.loopDone = done
-	go u.loop(ctx, done)
+	go u.loop(ctx, done, refreshOnStart)
 }
 
-func (u *updateController) resumeAfterFailedStop() {
+func (u *updateController) resumeAfterFailedStop(restartLoop, refreshIfEmpty bool) {
 	u.mu.Lock()
 	if u.c.isClosed() {
 		u.mu.Unlock()
 		return
 	}
 	u.stopping = false
+	if !restartLoop {
+		needRefresh := refreshIfEmpty && u.status.InstalledServerVersion == "" && u.c.Layout().Root != ""
+		if needRefresh {
+			u.bgWg.Add(1)
+		}
+		u.mu.Unlock()
+		if needRefresh {
+			go func() {
+				defer u.bgWg.Done()
+				u.refreshLocalStatus(context.Background())
+			}()
+		}
+		return
+	}
 	oldDone := u.loopDone
 	if oldDone == nil {
-		u.startLoopLocked()
+		u.startLoopLocked(u.status.InstalledServerVersion == "")
 		u.mu.Unlock()
 		return
 	}
@@ -431,7 +526,7 @@ func (u *updateController) resumeAfterFailedStop() {
 		u.loopCtx = nil
 		u.loopCancel = nil
 		u.loopDone = nil
-		u.startLoopLocked()
+		u.startLoopLocked(u.status.InstalledServerVersion == "")
 		u.mu.Unlock()
 		return
 	default:
@@ -452,7 +547,7 @@ func (u *updateController) resumeAfterFailedStop() {
 			u.loopDone = nil
 		}
 		if u.loopDone == nil {
-			u.startLoopLocked()
+			u.startLoopLocked(u.status.InstalledServerVersion == "")
 		}
 	}()
 }
@@ -471,6 +566,15 @@ func (u *updateController) stop(ctx context.Context) error {
 	applyDone := u.applyDone
 	u.mu.Unlock()
 
+	abortEarly := func() error {
+		u.mu.Lock()
+		if !u.c.isClosed() {
+			u.stopping = false
+		}
+		u.mu.Unlock()
+		return ctx.Err()
+	}
+
 	if loopCancel != nil {
 		loopCancel()
 	}
@@ -488,7 +592,7 @@ func (u *updateController) stop(ctx context.Context) error {
 			}
 			u.mu.Unlock()
 		case <-ctx.Done():
-			return ctx.Err()
+			return abortEarly()
 		}
 	}
 	bgDone := make(chan struct{})
@@ -499,26 +603,26 @@ func (u *updateController) stop(ctx context.Context) error {
 	select {
 	case <-bgDone:
 	case <-ctx.Done():
-		return ctx.Err()
+		return abortEarly()
 	}
 	if stageDone != nil {
 		select {
 		case <-stageDone:
 		case <-ctx.Done():
-			return ctx.Err()
+			return abortEarly()
 		}
 	}
 	select {
 	case u.stageLock <- struct{}{}:
 		<-u.stageLock
 	case <-ctx.Done():
-		return ctx.Err()
+		return abortEarly()
 	}
 	if applyDone != nil {
 		select {
 		case <-applyDone:
 		case <-ctx.Done():
-			return ctx.Err()
+			return abortEarly()
 		}
 	}
 
@@ -534,8 +638,12 @@ func (u *updateController) stop(ctx context.Context) error {
 	return nil
 }
 
-func (u *updateController) loop(ctx context.Context, done chan struct{}) {
+func (u *updateController) loop(ctx context.Context, done chan struct{}, refreshOnStart bool) {
 	defer close(done)
+
+	if refreshOnStart && ctx.Err() == nil && !u.c.isClosed() {
+		u.refreshLocalStatus(ctx)
+	}
 
 	delay := u.initialDelay
 	if delay <= 0 {
@@ -599,7 +707,7 @@ func (u *updateController) onSettingsApplied(oldCfg, newCfg config.Config) {
 		if loopCtx.Err() != nil || u.c.isClosed() {
 			return
 		}
-		sCtx, releaseStage, err := u.acquireStage(loopCtx)
+		sCtx, releaseStage, err := u.acquireStage(loopCtx, stageKindCheck)
 		if err != nil {
 			return
 		}
@@ -618,6 +726,14 @@ func (u *updateController) onSettingsApplied(oldCfg, newCfg config.Config) {
 // ---- status refresh, check & staging ----
 
 func (u *updateController) refreshLocalStatus(ctx context.Context) {
+	u.mu.Lock()
+	startApplySeq := u.applySeq
+	if u.status.Applying {
+		u.mu.Unlock()
+		return
+	}
+	u.mu.Unlock()
+
 	e, layout, _, err := u.engine()
 	if err != nil {
 		return
@@ -626,8 +742,14 @@ func (u *updateController) refreshLocalStatus(ctx context.Context) {
 	if ctx != nil && ctx.Err() != nil {
 		return
 	}
+	if u.applyRanSince(startApplySeq) {
+		return
+	}
 	stagedReady, stagedVer := detectStagedStatus(layout.UpdatesDir, installedVer)
 	u.update(func(st *UpdateStatus) {
+		if st.Applying || u.applySeq != startApplySeq {
+			return
+		}
 		st.InstalledServerVersion = installedVer
 		st.InstalledServerSchema = installedSchema
 		st.InstalledLauncherVersion = normalizedLauncherVersion(u.c.hooks.LauncherVersion)
@@ -640,7 +762,7 @@ func (u *updateController) refreshLocalStatus(ctx context.Context) {
 }
 
 func (u *updateController) check(ctx context.Context, background, allowAutoStage bool) (UpdateStatus, error) {
-	sCtx, releaseStage, err := u.acquireStage(ctx)
+	sCtx, releaseStage, err := u.acquireStage(ctx, stageKindCheck)
 	if err != nil {
 		return u.snapshot(), err
 	}
@@ -650,16 +772,23 @@ func (u *updateController) check(ctx context.Context, background, allowAutoStage
 	if err != nil {
 		msg := config.RedactSecrets(err.Error())
 		u.update(func(st *UpdateStatus) {
+			if st.Applying {
+				return
+			}
 			st.LastCheckError = msg
 			st.LastCheckedAt = u.clock.Now()
 		})
 		return u.snapshot(), err
 	}
 
+	u.mu.Lock()
+	startApplySeq := u.applySeq
+	u.mu.Unlock()
+
 	if err := u.checkLocked(sCtx, e, layout, background); err != nil {
 		return u.snapshot(), err
 	}
-	if allowAutoStage && cfg.Update.AutoApply && !u.isApplyBusy() && sCtx.Err() == nil && !u.c.isClosed() {
+	if allowAutoStage && cfg.Update.AutoApply && !u.applyRanSince(startApplySeq) && !u.isApplyBusy() && sCtx.Err() == nil && !u.c.isClosed() {
 		u.maybeAutoStageLocked(sCtx, e, layout)
 	}
 	return u.snapshot(), nil
@@ -667,7 +796,12 @@ func (u *updateController) check(ctx context.Context, background, allowAutoStage
 
 func (u *updateController) checkLocked(ctx context.Context, e *updater.Engine, layout workspace.Layout, background bool) error {
 	u.mu.Lock()
+	if u.status.Applying {
+		u.mu.Unlock()
+		return updater.ErrUpdateBusy
+	}
 	etag := u.lastETag
+	startApplySeq := u.applySeq
 	u.mu.Unlock()
 
 	u.update(func(st *UpdateStatus) {
@@ -686,14 +820,21 @@ func (u *updateController) checkLocked(ctx context.Context, e *updater.Engine, l
 
 	res, err := e.Check(ctx, u.c.Snapshot().Server.Version, etag)
 	now := u.clock.Now()
+	if u.applyRanSince(startApplySeq) {
+		return updater.ErrUpdateBusy
+	}
 	stagedReady, stagedVer := detectStagedStatus(layout.UpdatesDir, res.InstalledServerVersion)
 
 	if err != nil {
 		msg := config.RedactSecrets(err.Error())
-		if background {
+		abortedForApply := errors.Is(err, context.Canceled) && u.applyRanSince(startApplySeq)
+		if background && !abortedForApply {
 			slog.Warn("kiểm tra cập nhật thất bại", "error", msg)
 		}
 		u.update(func(st *UpdateStatus) {
+			if st.Applying || u.applySeq != startApplySeq {
+				return
+			}
 			st.InstalledServerVersion = res.InstalledServerVersion
 			st.InstalledServerSchema = res.InstalledServerSchema
 			if res.InstalledLauncherVersion != "" {
@@ -707,7 +848,12 @@ func (u *updateController) checkLocked(ctx context.Context, e *updater.Engine, l
 		return err
 	}
 
+	var staleApply bool
 	u.update(func(st *UpdateStatus) {
+		if st.Applying || u.applySeq != startApplySeq {
+			staleApply = true
+			return
+		}
 		st.InstalledServerVersion = res.InstalledServerVersion
 		st.InstalledServerSchema = res.InstalledServerSchema
 		if res.InstalledLauncherVersion != "" {
@@ -731,6 +877,9 @@ func (u *updateController) checkLocked(ctx context.Context, e *updater.Engine, l
 			u.applyReleaseFlagsLocked(st, res.Release, res.InstalledServerVersion)
 		}
 	})
+	if staleApply {
+		return updater.ErrUpdateBusy
+	}
 	return nil
 }
 
@@ -833,37 +982,39 @@ func (u *updateController) maybeAutoStageLocked(ctx context.Context, e *updater.
 }
 
 func (u *updateController) stageLocal(ctx context.Context, filePath string) (updater.StagedUpdate, error) {
-	sCtx, releaseStage, err := u.acquireStage(ctx)
+	sCtx, releaseStage, err := u.acquireStage(ctx, stageKindLocal)
 	if err != nil {
 		return updater.StagedUpdate{}, err
 	}
 	defer releaseStage()
 
-	if u.isApplyBusy() {
-		return updater.StagedUpdate{}, updater.ErrUpdateBusy
-	}
-
 	e, _, _, err := u.engine()
 	if err != nil {
+		u.update(func(st *UpdateStatus) {
+			st.Staging = false
+			if !st.Applying {
+				st.Progress = updater.Progress{}
+			}
+		})
 		return updater.StagedUpdate{}, err
 	}
 
-	u.update(func(st *UpdateStatus) {
-		st.Staging = true
-		st.Progress = updater.Progress{Stage: updater.StageVerify, Message: "Đang kiểm tra gói cập nhật..."}
-	})
 	staged, err := e.StageLocalFile(sCtx, filePath)
 	if err != nil {
 		u.update(func(st *UpdateStatus) {
 			st.Staging = false
-			st.Progress = updater.Progress{}
+			if !st.Applying {
+				st.Progress = updater.Progress{}
+			}
 		})
 		return updater.StagedUpdate{}, err
 	}
 	installedVer, installedSchema := e.ProbeInstalled(sCtx, u.c.Snapshot().Server.Version)
 	u.update(func(st *UpdateStatus) {
 		st.Staging = false
-		st.Progress = updater.Progress{}
+		if !st.Applying {
+			st.Progress = updater.Progress{}
+		}
 		st.InstalledServerVersion = installedVer
 		st.InstalledServerSchema = installedSchema
 		st.StagedReady = true
@@ -873,7 +1024,7 @@ func (u *updateController) stageLocal(ctx context.Context, filePath string) (upd
 }
 
 func (u *updateController) prepareOnlineStage(ctx context.Context, expectedEpoch uint64) (updater.StagedUpdate, error) {
-	sCtx, releaseStage, err := u.acquireStage(ctx)
+	sCtx, releaseStage, err := u.acquireStage(ctx, stageKindOnline)
 	if err != nil {
 		return updater.StagedUpdate{}, err
 	}
@@ -928,21 +1079,33 @@ func (u *updateController) prepareOnlineStage(ctx context.Context, expectedEpoch
 	u.update(func(st *UpdateStatus) {
 		st.Staging = true
 		st.LastApplyError = ""
-		st.Progress = updater.Progress{Stage: updater.StageDownload, Message: "Đang tải gói cập nhật..."}
+		if !st.Applying {
+			st.Progress = updater.Progress{Stage: updater.StageDownload, Message: "Đang tải gói cập nhật..."}
+		}
 	})
-	staged, err := e.StageRelease(sCtx, rel, u.setProgress)
+	staged, err := e.StageRelease(sCtx, rel, func(p updater.Progress) {
+		u.update(func(st *UpdateStatus) {
+			if !st.Applying {
+				st.Progress = p
+			}
+		})
+	})
 	if err != nil {
 		msg := config.RedactSecrets(err.Error())
 		u.update(func(st *UpdateStatus) {
 			st.Staging = false
-			st.Progress = updater.Progress{}
+			if !st.Applying {
+				st.Progress = updater.Progress{}
+			}
 			st.LastApplyError = msg
 		})
 		return updater.StagedUpdate{}, err
 	}
 	u.update(func(st *UpdateStatus) {
 		st.Staging = false
-		st.Progress = updater.Progress{}
+		if !st.Applying {
+			st.Progress = updater.Progress{}
+		}
 		st.StagedReady = true
 		st.StagedVersion = staged.Version
 	})
@@ -976,6 +1139,9 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := u.checkApplyBusy(expectedEpoch); err != nil {
+		return updater.ApplyResult{}, err
+	}
 	if err := u.c.acquireOps(ctx); err != nil {
 		return updater.ApplyResult{}, err
 	}
@@ -985,6 +1151,9 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 	}
 	if expectedEpoch != 0 && expectedEpoch != u.currentEpoch() {
 		return updater.ApplyResult{}, context.Canceled
+	}
+	if err := u.checkApplyBusy(expectedEpoch); err != nil {
+		return updater.ApplyResult{}, err
 	}
 
 	e, layout, _, err := u.engine()
@@ -1000,7 +1169,7 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 		return updater.ApplyResult{}, err
 	}
 
-	if err := u.beginApply(ctx); err != nil {
+	if err := u.beginApply(ctx, expectedEpoch); err != nil {
 		return updater.ApplyResult{}, err
 	}
 	defer u.endApply()
@@ -1074,6 +1243,10 @@ func (u *updateController) applyStagedAtBoot(ctx context.Context, autoStart bool
 	}
 	e, layout, cfg, err := u.engine()
 	if err != nil || !cfg.Update.AutoApply {
+		return
+	}
+	if err := updater.CheckUnresolvedJournals(layout); err != nil {
+		slog.Warn("bỏ qua tự động cập nhật khi khởi động", "error", config.RedactSecrets(err.Error()))
 		return
 	}
 	st, ok, err := updater.LoadBestStaged(layout.UpdatesDir)
