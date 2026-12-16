@@ -31,8 +31,11 @@ type settingsWatchKey struct {
 	theme       int
 }
 
-func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], backupSig *ui.Signal[app.BackupStatus], updateSig *ui.Signal[app.UpdateStatus], dialogs DialogHooks, openBackup func()) {
+func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], backupSig *ui.Signal[app.BackupStatus], updateSig *ui.Signal[app.UpdateStatus], uninstallingSig *ui.Signal[bool], dialogs DialogHooks, openBackup func()) {
 	c := ui.Current()
+	if uninstallingSig == nil {
+		uninstallingSig = ui.NewSignal(coord.Uninstalling())
+	}
 	cur := cfgSig.Peek()
 	alive := true
 	done := make(chan struct{})
@@ -112,6 +115,9 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 
 	// Instant-save switches and theme only; never commit unsaved network/port edits.
 	saveBehavior := func() {
+		if uninstallingSig.Peek() {
+			return
+		}
 		open, auto, tray, crashRestart := openAtLogin.Peek(), autoStart.Peek(), minToTray.Peek(), autoRestart.Peek()
 		updCheck, updApply := autoCheck.Peek(), autoApply.Peek()
 		theme := indexToTheme(themeIdx.Peek())
@@ -127,6 +133,9 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 	}
 
 	saveNetwork := func(restart bool) {
+		if uninstallingSig.Peek() {
+			return
+		}
 		sp, serr := strconv.Atoi(strings.TrimSpace(serverPortStr.Peek()))
 		pp, perr := strconv.Atoi(strings.TrimSpace(pgPortStr.Peek()))
 		if serr != nil || perr != nil || sp < 1 || sp > 65535 || pp < 1 || pp > 65535 || sp == pp {
@@ -182,38 +191,38 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 
 			Card(func() {
 				ui.Text("Khởi động & Khay hệ thống").Style(sectionHeadStyle)
-				SettingSwitchRow("Khởi động Launcher cùng Windows", "Tự chạy ngầm dưới khay hệ thống khi mở máy tính quán.", openAtLogin, false, "")
-				SettingSwitchRow(fmt.Sprintf("Tự bật PostgreSQL & %s khi mở Launcher", brand.Current().AppName), "Mở máy lên là sẵn sàng bán hàng ngay không cần bấm tay.", autoStart, false, "")
-				SettingSwitchRow("Thu gọn xuống khay hệ thống khi bấm đóng (X)", "Tránh nhân viên lỡ tay tắt nhầm máy chủ POS giữa ca.", minToTray, false, "")
-				SettingSwitchRow(fmt.Sprintf("Tự khởi động lại %s Server khi gặp sự cố", brand.Current().AppName), "Tự thử bật lại tối đa 3 lần trong 2 phút và gửi thông báo nếu lỗi tiếp diễn.", autoRestart, false, "")
+				SettingSwitchRowDisabled("Khởi động Launcher cùng Windows", "Tự chạy ngầm dưới khay hệ thống khi mở máy tính quán.", openAtLogin, uninstallingSig, "")
+				SettingSwitchRowDisabled(fmt.Sprintf("Tự bật PostgreSQL & %s khi mở Launcher", brand.Current().AppName), "Mở máy lên là sẵn sàng bán hàng ngay không cần bấm tay.", autoStart, uninstallingSig, "")
+				SettingSwitchRowDisabled("Thu gọn xuống khay hệ thống khi bấm đóng (X)", "Tránh nhân viên lỡ tay tắt nhầm máy chủ POS giữa ca.", minToTray, uninstallingSig, "")
+				SettingSwitchRowDisabled(fmt.Sprintf("Tự khởi động lại %s Server khi gặp sự cố", brand.Current().AppName), "Tự thử bật lại tối đa 3 lần trong 2 phút và gửi thông báo nếu lỗi tiếp diễn.", autoRestart, uninstallingSig, "")
 			})
 
 			Card(func() {
 				ui.Text("Mạng & Cổng kết nối").Style(sectionHeadStyle)
-				SettingSwitchRow("Cho phép truy cập qua mạng LAN", "Lắng nghe trên 0.0.0.0 và kích hoạt mã QR nội bộ cho thiết bị nhân viên.", lanEnabled, false, "")
+				SettingSwitchRowDisabled("Cho phép truy cập qua mạng LAN", "Lắng nghe trên 0.0.0.0 và kích hoạt mã QR nội bộ cho thiết bị nhân viên.", lanEnabled, uninstallingSig, "")
 				ui.Row().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
 					ui.Column().Style(s.Width(160), s.Gap(4)).Children(func() {
 						portLabel := "Cổng " + brand.Current().AppName
 						ui.Text(portLabel).Style(labelStyle)
-						ui.TextInput(serverPortStr).Label(portLabel).Style(s.Width(s.Fill))
+						ui.TextInput(serverPortStr).Label(portLabel).Disabled(uninstallingSig).Style(s.Width(s.Fill))
 					})
 					ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 						ui.Text("IP LAN (STAFF_LAN_URL)").Style(labelStyle)
 						ui.SelectNamed(lanIP, ipOpts, func(ip string) string {
 							return lanAdapterLabel(adapters, ip)
-						}).Label("IP LAN").Style(s.Width(s.Fill))
+						}).Label("IP LAN").Disabled(uninstallingSig).Style(s.Width(s.Fill))
 					})
 				})
 				ui.Collapsible("Nâng cao (Cổng PostgreSQL)", advancedNet, func() {
 					ui.Column().Style(s.Width(180), s.Gap(4), s.Padding(8, 0)).Children(func() {
 						ui.Text("Cổng PostgreSQL (localhost)").Style(labelStyle)
-						ui.TextInput(pgPortStr).Label("Cổng PostgreSQL").Style(s.Width(s.Fill))
+						ui.TextInput(pgPortStr).Label("Cổng PostgreSQL").Disabled(uninstallingSig).Style(s.Width(s.Fill))
 					})
 				})
 				FieldError(netErr.Get)
 				ui.Row().Style(s.Gap(8), s.Justify(s.End), s.Width(s.Fill)).Children(func() {
-					ui.Button("Lưu cấu hình mạng").OnClick(func() { saveNetwork(false) })
-					ui.PrimaryButton("Lưu & Khởi động lại dịch vụ").OnClick(func() { saveNetwork(true) })
+					ui.Button("Lưu cấu hình mạng").Disabled(uninstallingSig).OnClick(func() { saveNetwork(false) })
+					ui.PrimaryButton("Lưu & Khởi động lại dịch vụ").Disabled(uninstallingSig).OnClick(func() { saveNetwork(true) })
 				})
 			})
 
@@ -221,19 +230,24 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				ui.Text("Giao diện & Thư mục dữ liệu").Style(sectionHeadStyle)
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 					ui.Text("Chế độ màu").Style(labelStyle)
-					ui.Segmented(themeIdx, "Hệ thống", "Sáng", "Tối").Label("Chế độ màu")
+					ui.Segmented(themeIdx, "Hệ thống", "Sáng", "Tối").Label("Chế độ màu").Disabled(uninstallingSig)
 				})
 				ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Children(func() {
 					ui.Text("Thư mục dữ liệu đang dùng").Style(labelStyle)
 					ui.Text(func() string { return layoutSig.Get().Root }).Style(monoTextStyle)
 					ui.Row().Style(s.Gap(8), s.Padding(4, 0)).Children(func() {
-						ui.Button("Mở thư mục").OnClick(func() {
+						ui.Button("Mở thư mục").Disabled(uninstallingSig).OnClick(func() {
+							if uninstallingSig.Peek() {
+								return
+							}
 							if coord.Hooks().OpenPath != nil {
 								_ = coord.Hooks().OpenPath(coord.Layout().Root)
 							}
 						})
-						ui.Button("Chuyển thư mục dữ liệu...").Disabled(switchingDir).OnClick(func() {
-							if switchingDir.Peek() || dialogs.PickDir == nil {
+						ui.Button("Chuyển thư mục dữ liệu...").Disabled(func() bool {
+							return switchingDir.Get() || uninstallingSig.Get()
+						}).OnClick(func() {
+							if switchingDir.Peek() || uninstallingSig.Peek() || dialogs.PickDir == nil {
 								return
 							}
 							nextDir := dialogs.PickDir("Chọn thư mục dữ liệu mới")
@@ -280,7 +294,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				})
 			})
 
-			settingsUpdateCard(coord, updateSig, nowSig, updateActionBusy, autoCheck, autoApply, dialogs, c, func() bool { return alive })
+			settingsUpdateCard(coord, updateSig, uninstallingSig, nowSig, updateActionBusy, autoCheck, autoApply, dialogs, c, func() bool { return alive })
 
 			Card(func() {
 				ui.Text("Vận hành nâng cao").Style(sectionHeadStyle)
@@ -289,7 +303,10 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 						ui.Text("Sao lưu tự động (DB + Media)").Style(s.FontSize(14), s.FontWeight(s.Medium))
 						ui.Text("Lịch tự động, đích phụ và khôi phục nằm ở tab Sao lưu.").Style(mutedTextStyle)
 					})
-					ui.Button("Mở tab Sao lưu").OnClick(func() {
+					ui.Button("Mở tab Sao lưu").Disabled(uninstallingSig).OnClick(func() {
+						if uninstallingSig.Peek() {
+							return
+						}
 						if openBackup != nil {
 							openBackup()
 						}
@@ -299,7 +316,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				SettingSwitchRow("Chạy ở chế độ Windows Service", fmt.Sprintf("Tự chạy PostgreSQL và %s trước cả khi đăng nhập Windows.", brand.Current().AppName), l3WinService, true, "Chặng L3")
 			})
 
-			settingsUninstallCard(coord, layoutSig, backupSig, updateSig, dialogs, c, func() bool { return alive })
+			settingsUninstallCard(coord, layoutSig, backupSig, updateSig, uninstallingSig, dialogs, c, func() bool { return alive })
 		})
 	})
 }
@@ -374,6 +391,7 @@ func settingsUpdateStatusText(st app.UpdateStatus) string {
 func settingsUpdateCard(
 	coord *app.Coordinator,
 	updateSig *ui.Signal[app.UpdateStatus],
+	uninstallingSig *ui.Signal[bool],
 	nowSig *ui.Signal[time.Time],
 	updateActionBusy *ui.Signal[bool],
 	autoCheck *ui.Signal[bool],
@@ -515,9 +533,9 @@ func settingsUpdateCard(
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 				ui.Button("Kiểm tra ngay").Disabled(func() bool {
 					st := updateSig.Get()
-					return updateActionBusy.Get() || st.Checking || st.Staging || st.Applying
+					return updateActionBusy.Get() || uninstallingSig.Get() || st.Checking || st.Staging || st.Applying
 				}).OnClick(func() {
-					if updateActionBusy.Peek() {
+					if updateActionBusy.Peek() || uninstallingSig.Peek() {
 						return
 					}
 					updateActionBusy.Set(true)
@@ -544,9 +562,9 @@ func settingsUpdateCard(
 
 				ui.Button("Cài từ tệp (.zip / .exe)...").Disabled(func() bool {
 					st := updateSig.Get()
-					return updateActionBusy.Get() || st.Staging || st.Applying
+					return updateActionBusy.Get() || uninstallingSig.Get() || st.Staging || st.Applying
 				}).OnClick(func() {
-					if updateActionBusy.Peek() || dialogs.PickFile == nil {
+					if updateActionBusy.Peek() || uninstallingSig.Peek() || dialogs.PickFile == nil {
 						return
 					}
 					p := dialogs.PickFile("Chọn gói cập nhật "+brand.Current().AppName, []string{"zip", "exe"})
@@ -598,14 +616,14 @@ func settingsUpdateCard(
 
 			ui.PrimaryButton("Cập nhật ngay").Style(wizardBtnShadow).Disabled(func() bool {
 				st := updateSig.Get()
-				if updateActionBusy.Get() || st.Applying || st.Staging {
+				if updateActionBusy.Get() || uninstallingSig.Get() || st.Applying || st.Staging {
 					return true
 				}
 				canApply := st.ServerUpdateAvailable || st.StagedReady ||
 					(strings.TrimSpace(st.LatestServerVersion) != "" && !updater.IsReleaseVersion(st.InstalledServerVersion))
 				return !canApply
 			}).OnClick(func() {
-				if coord.BackupStatus().Restoring {
+				if uninstallingSig.Peek() || coord.BackupStatus().Restoring {
 					return
 				}
 				confirmAndStartServerUpdate(coord, coord.Snapshot(), updateSig.Peek(), dialogs, updateActionBusy, c, isAlive)
@@ -613,8 +631,8 @@ func settingsUpdateCard(
 		})
 
 		dashedDivider()
-		SettingSwitchRow("Tự động kiểm tra bản cập nhật mới", "Kiểm tra khi mở Launcher và mỗi 6 giờ khi có Internet.", autoCheck, false, "")
-		SettingSwitchRow("Tự tải sẵn & cài đặt khi khởi động Launcher", "Không bao giờ tự ngắt máy chủ khi đang chạy giữa ca bán hàng.", autoApply, false, "")
+		SettingSwitchRowDisabled("Tự động kiểm tra bản cập nhật mới", "Kiểm tra khi mở Launcher và mỗi 6 giờ khi có Internet.", autoCheck, uninstallingSig, "")
+		SettingSwitchRowDisabled("Tự tải sẵn & cài đặt khi khởi động Launcher", "Không bao giờ tự ngắt máy chủ khi đang chạy giữa ca bán hàng.", autoApply, uninstallingSig, "")
 	})
 }
 
@@ -628,6 +646,7 @@ func settingsUninstallCard(
 	layoutSig *ui.Signal[workspace.Layout],
 	backupSig *ui.Signal[app.BackupStatus],
 	updateSig *ui.Signal[app.UpdateStatus],
+	uninstallingSig *ui.Signal[bool],
 	dialogs DialogHooks,
 	c *ui.Context,
 	isAlive func() bool,
@@ -636,6 +655,7 @@ func settingsUninstallCard(
 	confirmText := ui.NewSignal("")
 	uninstalling := ui.NewSignal(false)
 	uninstallErr := ui.NewSignal("")
+	isUninstalling := func() bool { return uninstalling.Get() || uninstallingSig.Get() }
 
 	ui.Watch(func() bool { return deleteAllData.Get() }, func(checked, _ bool) {
 		uninstallErr.Set("")
@@ -649,7 +669,7 @@ func settingsUninstallCard(
 		ui.Text("Gỡ cài đặt " + appName).Style(sectionHeadStyle)
 		ui.Text("Dừng toàn bộ dịch vụ, tắt tự khởi động cùng Windows, gỡ quy tắc tường lửa (nếu có), dọn bộ cài chạy và tự xóa tệp Launcher sau khi thoát.").Style(mutedTextStyle)
 
-		ui.Checkbox(deleteAllData, "Xóa toàn bộ dữ liệu (CSDL, ảnh, bản sao lưu và cấu hình)").Disabled(uninstalling)
+		ui.Checkbox(deleteAllData, "Xóa toàn bộ dữ liệu (CSDL, ảnh, bản sao lưu và cấu hình)").Disabled(isUninstalling)
 
 		ui.Column().Style(
 			s.Width(s.Fill),
@@ -688,7 +708,7 @@ func settingsUninstallCard(
 			ui.Show(deleteAllData.Get, func() {
 				ui.Column().Style(s.Width(260), s.Gap(4), s.Padding(4, 0, 0, 0)).Children(func() {
 					ui.Text("Nhập XOA để xác nhận xóa toàn bộ dữ liệu").Style(labelStyle)
-					ui.TextInput(confirmText).Placeholder("XOA").Label("Xác nhận xóa dữ liệu").Disabled(uninstalling).Style(s.Width(s.Fill))
+					ui.TextInput(confirmText).Placeholder("XOA").Label("Xác nhận xóa dữ liệu").Disabled(isUninstalling).Style(s.Width(s.Fill))
 				})
 			})
 		})
@@ -696,7 +716,7 @@ func settingsUninstallCard(
 		FieldError(uninstallErr.Get)
 
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-			ui.Show(uninstalling.Get, func() {
+			ui.Show(isUninstalling, func() {
 				ui.Text("Đang gỡ cài đặt...").Style(mutedTextStyle, s.FontSize(12))
 			})
 			ui.Box().Style(s.Grow(1))
@@ -706,7 +726,7 @@ func settingsUninstallCard(
 				}
 				return "Gỡ cài đặt"
 			}).Style(s.TextColor(s.Palette.Danger)).Disabled(func() bool {
-				if uninstalling.Get() {
+				if isUninstalling() {
 					return true
 				}
 				bs := backupSig.Get()
@@ -722,7 +742,7 @@ func settingsUninstallCard(
 				}
 				return false
 			}).OnClick(func() {
-				if uninstalling.Peek() {
+				if uninstalling.Peek() || uninstallingSig.Peek() {
 					return
 				}
 				bs := backupSig.Peek()

@@ -169,12 +169,18 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 }
 
 func (c *Coordinator) OpenExistingWorkspace(ctx context.Context, dir string) error {
+	if c.Uninstalling() {
+		return errUninstalling
+	}
 	if err := c.acquireOps(ctx); err != nil {
 		return err
 	}
 	defer c.releaseOps()
 	if c.isClosed() {
 		return errCoordinatorClosed
+	}
+	if c.Uninstalling() {
+		return errUninstalling
 	}
 	return c.openExistingWorkspaceLocked(ctx, dir)
 }
@@ -327,6 +333,9 @@ func snapshotStartingOrRunning(snap supervisor.SystemSnapshot) bool {
 }
 
 func (c *Coordinator) ApplySettings(ctx context.Context, newCfg config.Config, restartServices bool) error {
+	if c.Uninstalling() {
+		return errUninstalling
+	}
 	if err := c.acquireOps(ctx); err != nil {
 		return err
 	}
@@ -339,6 +348,10 @@ func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Con
 	if c.closed {
 		c.mu.Unlock()
 		return errCoordinatorClosed
+	}
+	if c.uninstalling {
+		c.mu.Unlock()
+		return errUninstalling
 	}
 	layout := c.layout
 	oldCfg := c.cfg
@@ -448,6 +461,9 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if c.Uninstalling() {
+		return errUninstalling
+	}
 	if c.updater.isBusy() {
 		return fmt.Errorf("đang cập nhật %s; không thể chuyển thư mục dữ liệu lúc này", brand.Current().AppName)
 	}
@@ -457,6 +473,9 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 	defer c.releaseOps()
 	if c.isClosed() {
 		return errCoordinatorClosed
+	}
+	if c.Uninstalling() {
+		return errUninstalling
 	}
 	if c.updater.isBusy() {
 		return fmt.Errorf("đang cập nhật %s; không thể chuyển thư mục dữ liệu lúc này", brand.Current().AppName)

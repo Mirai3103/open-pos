@@ -105,3 +105,21 @@ func SettingSwitchRow(title, desc string, sig *ui.Signal[bool], disabled bool, b
 		}
 	})
 }
+
+func SettingSwitchRowDisabled(title, desc string, sig *ui.Signal[bool], disabled *ui.Signal[bool], badgeText string) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(6, 0)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(title).Style(s.FontSize(14), s.FontWeight(s.Medium))
+				if badgeText != "" {
+					ui.Badge(badgeText)
+				}
+			})
+			ui.Text(desc).Style(mutedTextStyle)
+		})
+		sw := ui.Switch(sig, "").Label(title)
+		if disabled != nil {
+			sw.Disabled(disabled)
+		}
+	})
+}

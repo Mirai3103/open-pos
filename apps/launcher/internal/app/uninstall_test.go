@@ -14,6 +14,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -547,5 +548,141 @@ func TestCoordinator_Uninstall_AutoStartTimeoutPreservesHandle(t *testing.T) {
 	close(releaseAuto)
 	if _, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true}); err != nil {
 		t.Fatalf("expected retry after autoStartDone completes to succeed, got %v", err)
+	}
+}
+
+func TestCoordinator_Uninstall_MutualExclusionWhileUninstalling(t *testing.T) {
+	dir, l, cfg := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, false, nil)
+
+	coord := NewCoordinator(HostHooks{
+		ExeDir:  t.TempDir(),
+		GetPref: func(string) (string, bool) { return dir, true },
+		SetPref: func(string, string) error { return nil },
+	})
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &uninstallFakeSvc{}, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	// Simulate an in-flight Uninstall holding both c.uninstalling and c.ops.
+	if err := coord.acquireOps(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	coord.mu.Lock()
+	coord.uninstalling = true
+	coord.mu.Unlock()
+	t.Cleanup(func() {
+		coord.mu.Lock()
+		coord.uninstalling = false
+		coord.mu.Unlock()
+		coord.releaseOps()
+	})
+
+	if !coord.Uninstalling() {
+		t.Fatal("expected Uninstalling() == true")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	assertRejected := func(name string, err error) {
+		t.Helper()
+		if !errors.Is(err, errUninstalling) {
+			t.Fatalf("%s: got err=%v, want errUninstalling", name, err)
+		}
+	}
+
+	_, err := coord.BackupNow(ctx)
+	assertRejected("BackupNow", err)
+
+	_, err = coord.CheckForUpdates(ctx)
+	assertRejected("CheckForUpdates", err)
+
+	_, err = coord.StageLocalUpdate(ctx, filepath.Join(t.TempDir(), "pkg.zip"))
+	assertRejected("StageLocalUpdate", err)
+
+	_, err = coord.ApplyOnlineUpdate(ctx)
+	assertRejected("ApplyOnlineUpdate", err)
+
+	_, err = coord.ApplyStagedUpdate(ctx, updater.StagedUpdate{ExePath: filepath.Join(l.UpdatesDir, "v1.0.0", "open-pos.exe")})
+	assertRejected("ApplyStagedUpdate", err)
+
+	assertRejected("ApplySettings", coord.ApplySettings(ctx, cfg, false))
+	assertRejected("SwitchDataDir", coord.SwitchDataDir(ctx, t.TempDir()))
+
+	_, err = coord.RestoreBackup(ctx, filepath.Join(l.BackupsDir, "openpos-20261216-manual.opbak"), false)
+	assertRejected("RestoreBackup", err)
+
+	assertRejected("OpenExistingWorkspace", coord.OpenExistingWorkspace(ctx, dir))
+
+	_, err = coord.StopAllServices(ctx)
+	assertRejected("StopAllServices", err)
+	assertRejected("PreStopBackup", coord.PreStopBackup(ctx))
+}
+
+func TestCoordinator_Uninstall_NotifiesUninstallingTransitions(t *testing.T) {
+	dir, _, _ := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, false, nil)
+
+	origClean := cleanWorkspace
+	inClean := make(chan struct{})
+	releaseClean := make(chan struct{})
+	cleanWorkspace = func(layout workspace.Layout, opts uninstall.Options) (uninstall.CleanReport, error) {
+		close(inClean)
+		<-releaseClean
+		return origClean(layout, opts)
+	}
+	t.Cleanup(func() { cleanWorkspace = origClean })
+
+	coord := NewCoordinator(HostHooks{
+		ExeDir:  t.TempDir(),
+		GetPref: func(string) (string, bool) { return dir, true },
+		SetPref: func(string, string) error { return nil },
+	})
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &uninstallFakeSvc{}, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	var sawTrue, sawFalseAfterTrue atomic.Bool
+	unsub := coord.Subscribe(func() {
+		if coord.Uninstalling() {
+			sawTrue.Store(true)
+		} else if sawTrue.Load() {
+			sawFalseAfterTrue.Store(true)
+		}
+	})
+	defer unsub()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: false})
+		done <- err
+	}()
+
+	<-inClean
+	if !coord.Uninstalling() {
+		t.Fatal("expected coord.Uninstalling() == true while cleanWorkspace is running")
+	}
+	if !sawTrue.Load() {
+		t.Fatal("expected subscriber notification when uninstalling became true")
+	}
+
+	close(releaseClean)
+	if err := <-done; err != nil {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	if coord.Uninstalling() {
+		t.Fatal("expected coord.Uninstalling() == false after Uninstall finishes")
+	}
+	if !sawFalseAfterTrue.Load() {
+		t.Fatal("expected subscriber notification when uninstalling reset to false")
 	}
 }

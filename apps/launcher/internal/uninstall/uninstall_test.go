@@ -1,10 +1,13 @@
 package uninstall
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
@@ -68,9 +71,31 @@ func TestValidateWorkspaceRoot(t *testing.T) {
 	if err := ValidateWorkspaceRoot(workspace.NewLayout(t.TempDir())); err == nil {
 		t.Fatal("expected error for uninitialized directory")
 	}
+	// Partial Layout with only Root set (empty subfields) must not falsely match CWD markers.
+	if err := ValidateWorkspaceRoot(workspace.Layout{Root: t.TempDir()}); err == nil {
+		t.Fatal("expected error for partial Layout{Root: dir} with empty marker paths")
+	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		if err := ValidateWorkspaceRoot(workspace.NewLayout(home)); err == nil {
 			t.Fatal("expected error for user home directory")
+		}
+	}
+
+	// Non-C: system paths from Windows environment variables must also be protected.
+	t.Setenv("SystemRoot", `D:\Windows`)
+	t.Setenv("ProgramFiles", `D:\Program Files`)
+	t.Setenv("ProgramFiles(x86)", `D:\Program Files (x86)`)
+	t.Setenv("ProgramData", `D:\ProgramData`)
+	t.Setenv("SystemDrive", `D:`)
+	for _, sysPath := range []string{
+		`D:\Windows`,
+		`D:\Program Files`,
+		`D:\Program Files (x86)`,
+		`D:\ProgramData`,
+		`D:\Users`,
+	} {
+		if err := ValidateWorkspaceRoot(workspace.NewLayout(sysPath)); err == nil {
+			t.Fatalf("expected error for env-configured system dir %q", sysPath)
 		}
 	}
 
@@ -212,9 +237,16 @@ func TestResolveEmptyDirTarget(t *testing.T) {
 func TestSelfDeleteEnv(t *testing.T) {
 	exe := `E:\Quán Cà Phê & POS\open-pos-launcher.exe`
 	dir := `E:\Quán Cà Phê & POS`
-	env := buildSelfDeleteEnv([]string{"PATH=C:\\Windows"}, 4242, exe, dir)
+	base := []string{
+		"PATH=C:\\Windows",
+		"openpos_uninstall_pid=999",
+		"OpenPos_Uninstall_Exe=C:\\stale\\launcher.exe",
+		"OPENPOS_UNINSTALL_DIR=C:\\stale",
+	}
+	env := buildSelfDeleteEnv(base, 4242, exe, dir)
 	joined := strings.Join(env, "\n")
 	for _, want := range []string{
+		"PATH=C:\\Windows",
 		"OPENPOS_UNINSTALL_PID=4242",
 		"OPENPOS_UNINSTALL_EXE=" + filepath.Clean(exe),
 		"OPENPOS_UNINSTALL_DIR=" + filepath.Clean(dir),
@@ -223,4 +255,91 @@ func TestSelfDeleteEnv(t *testing.T) {
 			t.Fatalf("expected env to contain %q, got:\n%s", want, joined)
 		}
 	}
+	for _, stale := range []string{"999", `C:\stale`} {
+		if strings.Contains(joined, stale) {
+			t.Fatalf("expected stale pre-existing var %q to be replaced, got:\n%s", stale, joined)
+		}
+	}
+
+	// Empty emptyDir must omit OPENPOS_UNINSTALL_DIR completely (and strip any inherited one).
+	noDirEnv := buildSelfDeleteEnv(base, 4242, exe, "   ")
+	for _, kv := range noDirEnv {
+		if strings.HasPrefix(strings.ToUpper(kv), "OPENPOS_UNINSTALL_DIR=") {
+			t.Fatalf("expected OPENPOS_UNINSTALL_DIR omitted when emptyDir is blank, got %q", kv)
+		}
+	}
+}
+
+func TestScheduleSelfDelete_EmptyPath(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("ScheduleSelfDelete is Windows-only")
+	}
+	if err := ScheduleSelfDelete("", ""); err == nil {
+		t.Fatal("expected error for empty exePath")
+	}
+	if err := ScheduleSelfDelete("   ", ""); err == nil {
+		t.Fatal("expected error for whitespace exePath")
+	}
+}
+
+func TestRemovePathWithRetry(t *testing.T) {
+	origCount := removeRetryCount
+	origDelay := removeRetryDelay
+	origRemoveAll := removeAllFn
+	t.Cleanup(func() {
+		removeRetryCount = origCount
+		removeRetryDelay = origDelay
+		removeAllFn = origRemoveAll
+	})
+	removeRetryCount = 3
+	removeRetryDelay = time.Millisecond
+
+	t.Run("missing path returns existed=false without calling remove", func(t *testing.T) {
+		calls := 0
+		removeAllFn = func(p string) error {
+			calls++
+			return os.RemoveAll(p)
+		}
+		existed, err := removePathWithRetry(filepath.Join(t.TempDir(), "does-not-exist"))
+		if err != nil || existed || calls != 0 {
+			t.Fatalf("got existed=%v err=%v calls=%d, want false/nil/0", existed, err, calls)
+		}
+	})
+
+	t.Run("retries transient error and succeeds", func(t *testing.T) {
+		target := filepath.Join(t.TempDir(), "locked.txt")
+		if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		removeAllFn = func(p string) error {
+			calls++
+			if calls < 3 {
+				return errors.New("sharing violation")
+			}
+			return os.RemoveAll(p)
+		}
+		existed, err := removePathWithRetry(target)
+		if err != nil || !existed || calls != 3 {
+			t.Fatalf("got existed=%v err=%v calls=%d, want true/nil/3", existed, err, calls)
+		}
+		assertMissing(t, target)
+	})
+
+	t.Run("exhausts retries and returns last error", func(t *testing.T) {
+		target := filepath.Join(t.TempDir(), "still-locked.txt")
+		if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		removeAllFn = func(string) error {
+			calls++
+			return errors.New("access denied")
+		}
+		existed, err := removePathWithRetry(target)
+		if err == nil || !strings.Contains(err.Error(), "access denied") || !existed || calls != 3 {
+			t.Fatalf("got existed=%v err=%v calls=%d, want true/access denied/3", existed, err, calls)
+		}
+		assertExists(t, target)
+	})
 }

@@ -2,6 +2,7 @@ package launcherui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -64,6 +65,8 @@ func overviewSummaryBadgeText(cur supervisor.SystemSnapshot) string {
 	}
 }
 
+var errServiceNotReady = errors.New("dịch vụ chưa sẵn sàng")
+
 func OverviewView(
 	coord *app.Coordinator,
 	snap *ui.Signal[supervisor.SystemSnapshot],
@@ -71,16 +74,31 @@ func OverviewView(
 	layoutSig *ui.Signal[workspace.Layout],
 	statusSig *ui.Signal[app.BackupStatus],
 	updateSig *ui.Signal[app.UpdateStatus],
+	uninstallingSig *ui.Signal[bool],
 	dialogs DialogHooks,
 	goLogs func(),
 	goSettings func(),
 ) {
 	c := ui.Current()
+	if uninstallingSig == nil {
+		uninstallingSig = ui.NewSignal(coord.Uninstalling())
+	}
 	busy := ui.NewSignal(false)
 	updateBusy := ui.NewSignal(false)
+	svcReady := ui.NewSignal(coord.Services() != nil)
 	logTick := ui.NewSignal(0)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
+
+	unsubCoord := coord.Subscribe(func() {
+		ready := coord.Services() != nil
+		c.Post(func() {
+			if alive {
+				svcReady.Set(ready)
+			}
+		})
+	})
+	ui.OnCleanup(unsubCoord)
 
 	if svc := coord.Services(); svc != nil {
 		u1 := svc.Logs(supervisor.ServiceServer).Subscribe(func() {
@@ -203,7 +221,7 @@ func OverviewView(
 				ui.Show(allRunning.Get, func() {
 					openLabel := "Mở " + brand.Current().AppName
 					ui.PrimaryButton("").Label(openLabel).Style(wizardBtnShadow).Disabled(func() bool {
-						return statusSig.Get().Restoring || updateSig.Get().Applying
+						return statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get()
 					}).OnClick(func() {
 						if coord.Hooks().OpenExternal != nil {
 							_ = coord.Hooks().OpenExternal(coord.LocalPOSURL())
@@ -214,10 +232,14 @@ func OverviewView(
 					})
 				}, func() {
 					ui.PrimaryButton("").Label("Khởi động tất cả").Style(wizardBtnShadow).Disabled(func() bool {
-						return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying
+						return busy.Get() || !svcReady.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get()
 					}).OnClick(func() {
 						runAction(func(ctx context.Context) error {
-							return coord.Services().StartAll(ctx)
+							svc := coord.Services()
+							if svc == nil {
+								return errServiceNotReady
+							}
+							return svc.StartAll(ctx)
 						}, "Đã khởi động toàn bộ dịch vụ")
 					}).Children(func() {
 						ui.Icon(IconPlay).Style(s.Width(13), s.Height(13))
@@ -225,10 +247,13 @@ func OverviewView(
 					})
 				})
 				ui.Button("").Label("Khởi động lại").Style(wizardBtnShadow).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying
+					return busy.Get() || !svcReady.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get()
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						svc := coord.Services()
+						if svc == nil {
+							return errServiceNotReady
+						}
 						if err := svc.StopAll(ctx); err != nil {
 							return err
 						}
@@ -240,7 +265,7 @@ func OverviewView(
 				})
 				ui.Button("").Label("Dừng tất cả").Style(wizardBtnShadow).Disabled(func() bool {
 					cur := snap.Get()
-					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || (cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped)
+					return busy.Get() || !svcReady.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get() || (cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped)
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						warn, err := coord.StopAllServices(ctx)
@@ -276,17 +301,17 @@ func OverviewView(
 					st := updateSig.Get()
 					return st.Applying || st.Staging || st.ServerUpdateAvailable || st.StagedReady || st.LauncherUpdateAvailable
 				}, func() {
-					overviewUpdateBanner(coord, snap, statusSig, updateSig, updateBusy, dialogs, goSettings, c, func() bool { return alive })
+					overviewUpdateBanner(coord, snap, statusSig, updateSig, uninstallingSig, updateBusy, dialogs, goSettings, c, func() bool { return alive })
 				})
 
 				// 2-Column Service Grid
 				ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(16), s.Width(s.Fill)).Children(func() {
 					serviceCard(coord, supervisor.ServicePostgres, "PostgreSQL 18", "Cơ sở dữ liệu cục bộ", IconDatabase, func() supervisor.ServiceStatus {
 						return snap.Get().Postgres
-					}, busy, statusSig, updateSig, runAction, goLogs)
+					}, busy, svcReady, statusSig, updateSig, uninstallingSig, runAction, goLogs)
 					serviceCard(coord, supervisor.ServiceServer, brand.Current().AppName+" Server", "Máy chủ bán hàng & Web", IconServer, func() supervisor.ServiceStatus {
 						return snap.Get().Server
-					}, busy, statusSig, updateSig, runAction, goLogs)
+					}, busy, svcReady, statusSig, updateSig, uninstallingSig, runAction, goLogs)
 				})
 
 				// Bottom Asymmetric Grid: Quick Access (3fr) + Recent Events (2fr)
@@ -307,8 +332,10 @@ func serviceCard(
 	icon *ui.SVG,
 	get func() supervisor.ServiceStatus,
 	busy *ui.Signal[bool],
+	svcReady *ui.Signal[bool],
 	statusSig *ui.Signal[app.BackupStatus],
 	updateSig *ui.Signal[app.UpdateStatus],
+	uninstallingSig *ui.Signal[bool],
 	runAction func(func(context.Context) error, string),
 	goLogs func(),
 ) {
@@ -414,26 +441,38 @@ func serviceCard(
 
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Shrink(0)).Children(func() {
 				ui.PrimaryButton("Bật").Style(s.Padding(4, 10)).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || get().State == supervisor.StateRunning
+					return busy.Get() || !svcReady.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get() || get().State == supervisor.StateRunning
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
-						return coord.Services().Start(ctx, id)
+						svc := coord.Services()
+						if svc == nil {
+							return errServiceNotReady
+						}
+						return svc.Start(ctx, id)
 					}, title+" đã chạy")
 				})
 				ui.Button("").Label("Khởi động lại").Style(s.Padding(4, 8)).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying
+					return busy.Get() || !svcReady.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get()
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
-						return coord.Services().Restart(ctx, id)
+						svc := coord.Services()
+						if svc == nil {
+							return errServiceNotReady
+						}
+						return svc.Restart(ctx, id)
 					}, "Đã khởi động lại "+title)
 				}).Children(func() {
 					ui.Icon(IconRefresh).Style(s.Width(13), s.Height(13))
 				})
 				ui.Button("Dừng").Style(s.Padding(4, 10)).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || get().State == supervisor.StateStopped
+					return busy.Get() || !svcReady.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get() || get().State == supervisor.StateStopped
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
-						return coord.Services().Stop(ctx, id)
+						svc := coord.Services()
+						if svc == nil {
+							return errServiceNotReady
+						}
+						return svc.Stop(ctx, id)
 					}, "Đã dừng "+title)
 				})
 			})
@@ -708,6 +747,7 @@ func overviewUpdateBanner(
 	snap *ui.Signal[supervisor.SystemSnapshot],
 	statusSig *ui.Signal[app.BackupStatus],
 	updateSig *ui.Signal[app.UpdateStatus],
+	uninstallingSig *ui.Signal[bool],
 	updateBusy *ui.Signal[bool],
 	dialogs DialogHooks,
 	goSettings func(),
@@ -782,9 +822,9 @@ func overviewUpdateBanner(
 						})
 						ui.PrimaryButton("Cập nhật ngay").Style(wizardBtnShadow).Disabled(func() bool {
 							st := updateSig.Get()
-							return updateBusy.Get() || statusSig.Get().Restoring || st.Applying || st.Staging
+							return updateBusy.Get() || statusSig.Get().Restoring || uninstallingSig.Get() || st.Applying || st.Staging
 						}).OnClick(func() {
-							if statusSig.Peek().Restoring {
+							if statusSig.Peek().Restoring || uninstallingSig.Peek() {
 								return
 							}
 							confirmAndStartServerUpdate(coord, snap.Peek(), updateSig.Peek(), dialogs, updateBusy, c, isAlive)

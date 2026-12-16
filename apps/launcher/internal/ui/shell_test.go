@@ -590,7 +590,7 @@ func TestOverview_StopAllUsesStopAllServicesAndRestoreDisables(t *testing.T) {
 	layoutSig := ui.NewSignal(coord.Layout())
 	ttOv := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Children(func() {
-			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, DialogHooks{}, func() {}, func() {})
+			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, ui.NewSignal(false), DialogHooks{}, func() {}, func() {})
 		})
 	}, 960, 640)
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -11,6 +12,15 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
+
+var errUninstalling = errors.New("đang gỡ cài đặt, không thể thực hiện thao tác này")
+
+// Uninstalling reports whether an uninstall operation is currently in progress.
+func (c *Coordinator) Uninstalling() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.uninstalling
+}
 
 var (
 	removeFirewallRule = sysnet.RemoveFirewallRuleElevated
@@ -62,10 +72,12 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 	layout := c.layout
 	c.uninstalling = true
 	c.mu.Unlock()
+	c.notifyChange()
 	defer func() {
 		c.mu.Lock()
 		c.uninstalling = false
 		c.mu.Unlock()
+		c.notifyChange()
 	}()
 
 	if err := c.checkUninstallJobsIdle(); err != nil {

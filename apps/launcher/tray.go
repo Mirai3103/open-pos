@@ -26,21 +26,23 @@ type trayController struct {
 	startItem  *mygo.MenuItem
 	stopItem   *mygo.MenuItem
 
-	syncMu        sync.Mutex
-	pending       supervisor.SystemSnapshot
-	pendingBackup app.BackupStatus
-	pendingUpdate app.UpdateStatus
-	hasPending    bool
-	kick          chan struct{}
-	stopCh        chan struct{}
-	stopOnce      sync.Once
-	stopped       atomic.Bool
+	syncMu         sync.Mutex
+	pending        supervisor.SystemSnapshot
+	pendingBackup  app.BackupStatus
+	pendingUpdate  app.UpdateStatus
+	hasPending     bool
+	kick           chan struct{}
+	stopCh         chan struct{}
+	stopOnce       sync.Once
+	stopped        atomic.Bool
+	isUninstalling func() bool
 }
 
 func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *trayController {
 	tc := &trayController{
-		kick:   make(chan struct{}, 1),
-		stopCh: make(chan struct{}),
+		kick:           make(chan struct{}, 1),
+		stopCh:         make(chan struct{}),
+		isUninstalling: coord.Uninstalling,
 	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "Mở bảng điều khiển", Click: func(*mygo.MenuItem, *mygo.Window) { showWindow() }},
@@ -56,11 +58,17 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 		}},
 		mygo.Separator(),
 		{ID: "start-all", Label: "Khởi động tất cả", Click: func(*mygo.MenuItem, *mygo.Window) {
+			if coord.Uninstalling() {
+				return
+			}
 			if svc := coord.Services(); svc != nil {
 				go func() { _ = svc.StartAll(context.Background()) }()
 			}
 		}},
 		{ID: "stop-all", Label: "Dừng tất cả", Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {
+			if coord.Uninstalling() {
+				return
+			}
 			go func() { _, _ = coord.StopAllServices(context.Background()) }()
 		}},
 		mygo.Separator(),
@@ -162,10 +170,15 @@ func (tc *trayController) applySync(snap supervisor.SystemSnapshot, st app.Backu
 	running := snap.Server.State == supervisor.StateRunning && snap.Server.Healthy
 	anyRunning := snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
 	pgHealthy := snap.Postgres.State == supervisor.StateRunning && snap.Postgres.Healthy
-	busy := st.Restoring || up.Applying
-	tc.tray.SetToolTip(trayTooltip(snap, st, up))
+	uninstalling := tc.isUninstalling != nil && tc.isUninstalling()
+	busy := st.Restoring || up.Applying || uninstalling
+	if uninstalling {
+		tc.tray.SetToolTip(brand.Current().LauncherName + " — Đang gỡ cài đặt...")
+	} else {
+		tc.tray.SetToolTip(trayTooltip(snap, st, up))
+	}
 	if tc.openPOS != nil {
-		tc.openPOS.SetEnabled(running)
+		tc.openPOS.SetEnabled(running && !uninstalling)
 	}
 	if tc.startItem != nil {
 		tc.startItem.SetEnabled(!running && !busy)

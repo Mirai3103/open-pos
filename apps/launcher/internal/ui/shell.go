@@ -51,6 +51,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 	snapSig := ui.NewSignal(coord.Snapshot())
 	statusSig := ui.NewSignal(coord.BackupStatus())
 	updateSig := ui.NewSignal(coord.UpdateStatus())
+	uninstallingSig := ui.NewSignal(coord.Uninstalling())
 	activeNav := ui.NewSignal("overview")
 	ui.Watch(func() bool { return statusSig.Get().Restoring }, func(restoring, _ bool) {
 		if restoring {
@@ -91,6 +92,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 			snapSig.Set(coord.Snapshot())
 			statusSig.Set(coord.BackupStatus())
 			updateSig.Set(coord.UpdateStatus())
+			uninstallingSig.Set(coord.Uninstalling())
 		})
 	})
 	ui.OnCleanup(func() {
@@ -178,9 +180,9 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 									s.Hover(s.Background(s.Palette.SurfaceHover)),
 								)
 							})).Label(it.label).Disabled(func() bool {
-								return statusSig.Get().Restoring || updateSig.Get().Applying
+								return statusSig.Get().Restoring || updateSig.Get().Applying || uninstallingSig.Get()
 							}).OnClick(func() {
-								if statusSig.Peek().Restoring || updateSig.Peek().Applying {
+								if statusSig.Peek().Restoring || updateSig.Peek().Applying || uninstallingSig.Peek() {
 									return
 								}
 								activeNav.Set(it.id)
@@ -306,7 +308,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 				// Main content pane
 				ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 					ui.Show(func() bool { return activeNav.Get() == "overview" }, func() {
-						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, dialogs, func() { activeNav.Set("logs") }, func() { activeNav.Set("settings") })
+						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, dialogs, func() { activeNav.Set("logs") }, func() { activeNav.Set("settings") })
 					})
 					ui.Show(func() bool { return activeNav.Get() == "logs" }, func() {
 						LogsView(coord)
@@ -321,7 +323,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 					})
 					ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
 						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
-							SettingsView(coord, cfgSig, layoutSig, statusSig, updateSig, dialogs, func() { activeNav.Set("backup") })
+							SettingsView(coord, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, dialogs, func() { activeNav.Set("backup") })
 						})
 					})
 				})

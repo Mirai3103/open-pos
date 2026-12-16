@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
@@ -250,10 +251,69 @@ func TestRunQuitRequestBlocksWhileUpdating(t *testing.T) {
 	})
 }
 
+func TestRunQuitRequestBlocksWhileUninstalling(t *testing.T) {
+	syncSpawn := func(fn func()) { fn() }
+
+	t.Run("uninstalling blocks quit and warns when services running", func(t *testing.T) {
+		var warnedUninstall, warnedUpdating, warnedRestoring, confirmed, backedUp, quit bool
+		runQuitRequest(quitDeps{
+			uninstalling:     func() bool { return true },
+			restoring:        func() bool { return false },
+			updating:         func() bool { return false },
+			anyRunning:       func() bool { return true },
+			warnUninstalling: func() { warnedUninstall = true },
+			warnRestoring:    func() { warnedRestoring = true },
+			warnUpdating:     func() { warnedUpdating = true },
+			confirmQuit:      func() bool { confirmed = true; return true },
+			preStopBackup:    func(context.Context) error { backedUp = true; return nil },
+			doQuit:           func() { quit = true },
+			spawn:            syncSpawn,
+		})
+		if !warnedUninstall || warnedUpdating || warnedRestoring || confirmed || backedUp || quit {
+			t.Fatalf("unexpected calls: warnedUninstall=%v warnedUpdating=%v warnedRestoring=%v confirmed=%v backedUp=%v quit=%v",
+				warnedUninstall, warnedUpdating, warnedRestoring, confirmed, backedUp, quit)
+		}
+	})
+
+	t.Run("uninstalling blocks quit even when services stopped", func(t *testing.T) {
+		var warnedUninstall, confirmed, backedUp, quit bool
+		runQuitRequest(quitDeps{
+			uninstalling:     func() bool { return true },
+			anyRunning:       func() bool { return false },
+			warnUninstalling: func() { warnedUninstall = true },
+			confirmQuit:      func() bool { confirmed = true; return true },
+			preStopBackup:    func(context.Context) error { backedUp = true; return nil },
+			doQuit:           func() { quit = true },
+			spawn:            syncSpawn,
+		})
+		if !warnedUninstall || confirmed || backedUp || quit {
+			t.Fatalf("unexpected calls: warnedUninstall=%v confirmed=%v backedUp=%v quit=%v", warnedUninstall, confirmed, backedUp, quit)
+		}
+	})
+
+	t.Run("uninstall started during confirm blocks quit", func(t *testing.T) {
+		isUninstalling := false
+		var warnedUninstall, backedUp, quit bool
+		runQuitRequest(quitDeps{
+			uninstalling:     func() bool { return isUninstalling },
+			anyRunning:       func() bool { return true },
+			warnUninstalling: func() { warnedUninstall = true },
+			confirmQuit:      func() bool { isUninstalling = true; return true },
+			preStopBackup:    func(context.Context) error { backedUp = true; return nil },
+			doQuit:           func() { quit = true },
+			spawn:            syncSpawn,
+		})
+		if !warnedUninstall || backedUp || quit {
+			t.Fatalf("expected warnUninstalling without backup/quit, got warnedUninstall=%v backedUp=%v quit=%v", warnedUninstall, backedUp, quit)
+		}
+	})
+}
+
 func TestRunUninstallComplete(t *testing.T) {
-	t.Run("schedules self-delete for normal portable exe without empty dir", func(t *testing.T) {
+	t.Run("schedules self-delete for normal portable exe without empty dir or warning dialog", func(t *testing.T) {
 		var order []string
 		var gotExe, gotDir string
+		warnCalled := false
 		runUninstallComplete(uninstall.Result{
 			DataDir:        `E:\OpenPOS`,
 			DeletedAllData: true,
@@ -263,6 +323,7 @@ func TestRunUninstallComplete(t *testing.T) {
 			stopTray: func() { order = append(order, "stopTray") },
 			isDevExe: uninstall.IsDevExecutable,
 			selfDel:  func(exe, dir string) error { order = append(order, "selfDel"); gotExe, gotDir = exe, dir; return nil },
+			warn:     func(_, _ string) { warnCalled = true; order = append(order, "warn") },
 			doQuit:   func() { order = append(order, "quit") },
 		})
 		want := []string{"markQuit", "stopTray", "selfDel", "quit"}
@@ -274,6 +335,9 @@ func TestRunUninstallComplete(t *testing.T) {
 				t.Fatalf("order=%v, want %v", order, want)
 			}
 		}
+		if warnCalled {
+			t.Fatal("must not call warn dialog on clean uninstall")
+		}
 		if gotExe != `E:\Apps\open-pos-launcher.exe` || gotDir != "" {
 			t.Fatalf("got exe=%q dir=%q", gotExe, gotDir)
 		}
@@ -281,6 +345,7 @@ func TestRunUninstallComplete(t *testing.T) {
 
 	t.Run("portable sibling with delete-all passes empty dir target", func(t *testing.T) {
 		var gotDir string
+		warnCalled := false
 		runUninstallComplete(uninstall.Result{
 			DataDir:        `E:\OpenPOS`,
 			DeletedAllData: true,
@@ -291,15 +356,20 @@ func TestRunUninstallComplete(t *testing.T) {
 			stopTray: func() {},
 			isDevExe: uninstall.IsDevExecutable,
 			selfDel:  func(_, dir string) error { gotDir = dir; return nil },
+			warn:     func(_, _ string) { warnCalled = true },
 			doQuit:   func() {},
 		})
 		if gotDir != `E:\OpenPOS` {
 			t.Fatalf("expected empty dir target E:\\OpenPOS, got %q", gotDir)
 		}
+		if warnCalled {
+			t.Fatal("must not call warn dialog when no warnings occurred")
+		}
 	})
 
 	t.Run("portable sibling with keep-data preserves DataDir", func(t *testing.T) {
 		var gotExe, gotDir string
+		warnCalled := false
 		runUninstallComplete(uninstall.Result{
 			DataDir:        `E:\OpenPOS`,
 			DeletedAllData: false,
@@ -309,6 +379,7 @@ func TestRunUninstallComplete(t *testing.T) {
 			stopTray: func() {},
 			isDevExe: uninstall.IsDevExecutable,
 			selfDel:  func(exe, dir string) error { gotExe, gotDir = exe, dir; return nil },
+			warn:     func(_, _ string) { warnCalled = true },
 			doQuit:   func() {},
 		})
 		if gotExe != `E:\OpenPOS\open-pos-launcher.exe` {
@@ -316,6 +387,9 @@ func TestRunUninstallComplete(t *testing.T) {
 		}
 		if gotDir != "" {
 			t.Fatalf("expected empty dir target to be blank in keep-data mode, got %q", gotDir)
+		}
+		if warnCalled {
+			t.Fatal("must not call warn dialog when no warnings occurred")
 		}
 	})
 
@@ -327,6 +401,7 @@ func TestRunUninstallComplete(t *testing.T) {
 		}
 		for _, exePath := range devPaths {
 			calledSelfDel := false
+			warnCalled := false
 			quit := false
 			runUninstallComplete(uninstall.Result{
 				DataDir:        `E:\OpenPOS`,
@@ -337,10 +412,14 @@ func TestRunUninstallComplete(t *testing.T) {
 				stopTray: func() {},
 				isDevExe: uninstall.IsDevExecutable,
 				selfDel:  func(_, _ string) error { calledSelfDel = true; return nil },
+				warn:     func(_, _ string) { warnCalled = true },
 				doQuit:   func() { quit = true },
 			})
 			if calledSelfDel {
 				t.Fatalf("must skip self-delete for dev executable %q", exePath)
+			}
+			if warnCalled {
+				t.Fatalf("must not call warn dialog on clean dev uninstall for %q", exePath)
 			}
 			if !quit {
 				t.Fatalf("expected app to quit even when self-delete is skipped for %q", exePath)
@@ -348,8 +427,9 @@ func TestRunUninstallComplete(t *testing.T) {
 		}
 	})
 
-	t.Run("self-delete scheduling error still quits cleanly", func(t *testing.T) {
+	t.Run("surfaces res.Warnings and self-delete error via warn dialog before quitting", func(t *testing.T) {
 		var order []string
+		var warnTitle, warnDetail string
 		runUninstallComplete(uninstall.Result{
 			DataDir:        `E:\OpenPOS`,
 			DeletedAllData: true,
@@ -360,9 +440,13 @@ func TestRunUninstallComplete(t *testing.T) {
 			stopTray: func() { order = append(order, "stopTray") },
 			isDevExe: uninstall.IsDevExecutable,
 			selfDel:  func(_, _ string) error { order = append(order, "selfDel"); return errors.New("powershell failed") },
-			doQuit:   func() { order = append(order, "quit") },
+			warn: func(title, detail string) {
+				order = append(order, "warn")
+				warnTitle, warnDetail = title, detail
+			},
+			doQuit: func() { order = append(order, "quit") },
 		})
-		want := []string{"markQuit", "stopTray", "selfDel", "quit"}
+		want := []string{"markQuit", "stopTray", "selfDel", "warn", "quit"}
 		if len(order) != len(want) {
 			t.Fatalf("order=%v, want %v", order, want)
 		}
@@ -370,6 +454,15 @@ func TestRunUninstallComplete(t *testing.T) {
 			if order[i] != want[i] {
 				t.Fatalf("order=%v, want %v", order, want)
 			}
+		}
+		if warnTitle != "Gỡ cài đặt hoàn tất với lưu ý" {
+			t.Fatalf("warnTitle=%q, want %q", warnTitle, "Gỡ cài đặt hoàn tất với lưu ý")
+		}
+		if !strings.Contains(warnDetail, "chưa gỡ được quy tắc Windows Firewall") {
+			t.Fatalf("expected warnDetail to include firewall warning, got %q", warnDetail)
+		}
+		if !strings.Contains(warnDetail, "powershell failed") {
+			t.Fatalf("expected warnDetail to include self-delete error, got %q", warnDetail)
 		}
 	})
 }

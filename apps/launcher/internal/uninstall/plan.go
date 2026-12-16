@@ -33,6 +33,7 @@ type Result struct {
 var (
 	removeRetryCount = 20
 	removeRetryDelay = 100 * time.Millisecond
+	removeAllFn      = os.RemoveAll
 )
 
 // ValidateWorkspaceRoot ensures layout.Root is a legitimate Launcher workspace
@@ -66,13 +67,30 @@ func ValidateWorkspaceRoot(layout workspace.Layout) error {
 }
 
 func isProtectedSystemPath(clean string) bool {
-	lower := strings.ToLower(strings.TrimRight(clean, `\/`))
+	normalize := func(p string) string {
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			return ""
+		}
+		return strings.ToLower(strings.TrimRight(filepath.Clean(trimmed), `\/`))
+	}
+	lower := normalize(clean)
 	protected := []string{
 		`c:\windows`,
 		`c:\program files`,
 		`c:\program files (x86)`,
 		`c:\programdata`,
 		`c:\users`,
+	}
+	for _, envKey := range []string{"SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"} {
+		if v := normalize(os.Getenv(envKey)); v != "" {
+			protected = append(protected, v)
+		}
+	}
+	if sd := strings.TrimRight(strings.TrimSpace(os.Getenv("SystemDrive")), `\/`); sd != "" {
+		if v := normalize(filepath.Join(sd+string(os.PathSeparator), "Users")); v != "" {
+			protected = append(protected, v)
+		}
 	}
 	for _, p := range protected {
 		if lower == p {
@@ -85,13 +103,18 @@ func isProtectedSystemPath(clean string) bool {
 func hasLauncherMarker(layout workspace.Layout) bool {
 	markers := []string{
 		layout.ConfigFile,
-		filepath.Join(layout.PGDataDir, "PG_VERSION"),
 		layout.RuntimeDir,
 		layout.DataDir,
 		layout.BackupsDir,
 		layout.LogsDir,
 	}
+	if strings.TrimSpace(layout.PGDataDir) != "" {
+		markers = append(markers, filepath.Join(layout.PGDataDir, "PG_VERSION"))
+	}
 	for _, p := range markers {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
 		if _, err := os.Stat(p); err == nil {
 			return true
 		}
@@ -154,7 +177,7 @@ func CleanWorkspace(layout workspace.Layout, opts Options) (CleanReport, error) 
 }
 
 func removePathWithRetry(path string) (existed bool, err error) {
-	if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+	if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
 		return false, nil
 	}
 	attempts := removeRetryCount
@@ -163,11 +186,11 @@ func removePathWithRetry(path string) (existed bool, err error) {
 	}
 	var lastErr error
 	for i := 0; i < attempts; i++ {
-		lastErr = os.RemoveAll(path)
+		lastErr = removeAllFn(path)
 		if lastErr == nil {
 			return true, nil
 		}
-		if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+		if _, statErr := os.Lstat(path); errors.Is(statErr, os.ErrNotExist) {
 			return true, nil
 		}
 		if i+1 < attempts && removeRetryDelay > 0 {

@@ -174,6 +174,7 @@ func TestOverviewUpdateBannerStates(t *testing.T) {
 				layoutSig,
 				statusSig,
 				updateSig,
+				ui.NewSignal(false),
 				dialogs,
 				func() {},
 				func() { wentSettings++ },
@@ -333,7 +334,7 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 	tt := ui.NewTester(func() {
 		backupSig := ui.NewSignal(coord.BackupStatus())
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, DialogHooks{
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), DialogHooks{
 				PickFile: func(string, []string) string { return badPkg },
 			}, func() {})
 		})
@@ -576,7 +577,7 @@ func TestOverviewUpdateBanner_ConfirmUsesStagedVersionWhenDifferentFromLatest(t 
 
 	tt := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, dialogs, func() {}, func() {})
+			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, ui.NewSignal(false), dialogs, func() {}, func() {})
 		})
 	}, 960, 900)
 

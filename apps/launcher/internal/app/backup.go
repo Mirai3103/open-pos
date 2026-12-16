@@ -286,10 +286,16 @@ func (b *backupController) unlockRun() {
 }
 
 func (b *backupController) run(ctx context.Context, kind backup.Kind) (backup.CreateResult, error) {
+	if b.c.Uninstalling() {
+		return backup.CreateResult{}, errUninstalling
+	}
 	if b.isRestoring() || b.isPaused() || !b.runMu.TryLock() {
 		return backup.CreateResult{}, backup.ErrBusy
 	}
 	defer b.runMu.Unlock()
+	if b.c.Uninstalling() {
+		return backup.CreateResult{}, errUninstalling
+	}
 	if b.isRestoring() || b.isPaused() {
 		return backup.CreateResult{}, backup.ErrBusy
 	}
@@ -298,6 +304,9 @@ func (b *backupController) run(ctx context.Context, kind backup.Kind) (backup.Cr
 
 func (b *backupController) runLocked(ctx context.Context, kind backup.Kind) (backup.CreateResult, error) {
 	var res backup.CreateResult
+	if b.c.Uninstalling() {
+		return res, errUninstalling
+	}
 	if b.isRestoring() {
 		return res, backup.ErrBusy
 	}
@@ -620,16 +629,27 @@ func (b *backupController) hasScheduler() bool {
 func (c *Coordinator) BackupStatus() BackupStatus { return c.backup.snapshot() }
 
 func (c *Coordinator) BackupNow(ctx context.Context) (backup.CreateResult, error) {
+	if c.Uninstalling() {
+		return backup.CreateResult{}, errUninstalling
+	}
 	return c.backup.run(ctx, backup.KindManual)
 }
 
 func (c *Coordinator) CancelBackup() { c.backup.cancelJob() }
 
-func (c *Coordinator) PreStopBackup(ctx context.Context) error { return c.backup.preStop(ctx) }
+func (c *Coordinator) PreStopBackup(ctx context.Context) error {
+	if c.Uninstalling() {
+		return errUninstalling
+	}
+	return c.backup.preStop(ctx)
+}
 
 // StopAllServices runs the pre-stop backup (spec §5.3) and then StopAll. A backup
 // failure never blocks stopping; it is returned as preStopWarning.
 func (c *Coordinator) StopAllServices(ctx context.Context) (preStopWarning error, err error) {
+	if c.Uninstalling() {
+		return nil, errUninstalling
+	}
 	preStopWarning = c.backup.preStop(ctx)
 	if svc := c.Services(); svc != nil {
 		err = svc.StopAll(ctx)
@@ -651,6 +671,9 @@ func (c *Coordinator) ListBackups() ([]backup.Listed, error) {
 }
 
 func (c *Coordinator) DeleteBackup(item backup.Listed) error {
+	if c.Uninstalling() {
+		return errUninstalling
+	}
 	local, err := backup.Scan(c.Layout().BackupsDir, backup.LocationLocal, time.Local)
 	if err != nil {
 		return err
@@ -674,6 +697,9 @@ func (c *Coordinator) DeleteBackup(item backup.Listed) error {
 }
 
 func (c *Coordinator) InspectBackup(ctx context.Context, path string) (backup.Inspection, error) {
+	if c.Uninstalling() {
+		return backup.Inspection{}, errUninstalling
+	}
 	e, layout, _, err := c.backup.engine()
 	if err != nil {
 		return backup.Inspection{}, err
@@ -685,6 +711,9 @@ func (c *Coordinator) InspectBackup(ctx context.Context, path string) (backup.In
 }
 
 func (c *Coordinator) RestoreBackup(ctx context.Context, path string, allowWithoutSafety bool) (backup.RestoreResult, error) {
+	if c.Uninstalling() {
+		return backup.RestoreResult{}, errUninstalling
+	}
 	if err := c.acquireOps(ctx); err != nil {
 		return backup.RestoreResult{}, err
 	}
@@ -692,10 +721,16 @@ func (c *Coordinator) RestoreBackup(ctx context.Context, path string, allowWitho
 	if c.isClosed() {
 		return backup.RestoreResult{}, errCoordinatorClosed
 	}
+	if c.Uninstalling() {
+		return backup.RestoreResult{}, errUninstalling
+	}
 	return c.backup.restore(ctx, path, allowWithoutSafety)
 }
 
 func (c *Coordinator) SaveBackupSettings(ctx context.Context, nb config.BackupConfig) error {
+	if c.Uninstalling() {
+		return errUninstalling
+	}
 	nb.SecondaryDir = strings.TrimSpace(nb.SecondaryDir)
 	if err := nb.Validate(); err != nil {
 		return err

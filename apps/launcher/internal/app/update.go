@@ -244,6 +244,9 @@ func (u *updateController) stageEntryErrLocked(kind stageKind) error {
 	if u.c.isClosed() {
 		return errCoordinatorClosed
 	}
+	if u.c.Uninstalling() {
+		return errUninstalling
+	}
 	if u.stopping {
 		return context.Canceled
 	}
@@ -350,6 +353,10 @@ func (u *updateController) beginApply(ctx context.Context, expectedEpoch uint64)
 		u.mu.Unlock()
 		return errCoordinatorClosed
 	}
+	if u.c.Uninstalling() {
+		u.mu.Unlock()
+		return errUninstalling
+	}
 	if u.stopping {
 		u.mu.Unlock()
 		return context.Canceled
@@ -405,6 +412,9 @@ func (u *updateController) beginOnlinePrepare() (uint64, error) {
 	defer u.mu.Unlock()
 	if u.c.isClosed() {
 		return 0, errCoordinatorClosed
+	}
+	if u.c.Uninstalling() {
+		return 0, errUninstalling
 	}
 	if u.stopping {
 		return 0, context.Canceled
@@ -678,7 +688,7 @@ func (u *updateController) loop(ctx context.Context, done chan struct{}, refresh
 }
 
 func (u *updateController) runBackgroundCycle(ctx context.Context) {
-	if ctx.Err() != nil || u.c.isClosed() {
+	if ctx.Err() != nil || u.c.isClosed() || u.c.Uninstalling() {
 		return
 	}
 	if !u.c.Config().Update.AutoCheck {
@@ -688,7 +698,7 @@ func (u *updateController) runBackgroundCycle(ctx context.Context) {
 }
 
 func (u *updateController) onSettingsApplied(oldCfg, newCfg config.Config) {
-	if !newCfg.Update.AutoApply || oldCfg.Update.AutoApply || u.c.isClosed() {
+	if !newCfg.Update.AutoApply || oldCfg.Update.AutoApply || u.c.isClosed() || u.c.Uninstalling() {
 		return
 	}
 	u.mu.Lock()
@@ -1139,6 +1149,9 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if u.c.Uninstalling() {
+		return updater.ApplyResult{}, errUninstalling
+	}
 	if err := u.checkApplyBusy(expectedEpoch); err != nil {
 		return updater.ApplyResult{}, err
 	}
@@ -1148,6 +1161,9 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 	defer u.c.releaseOps()
 	if u.c.isClosed() {
 		return updater.ApplyResult{}, errCoordinatorClosed
+	}
+	if u.c.Uninstalling() {
+		return updater.ApplyResult{}, errUninstalling
 	}
 	if expectedEpoch != 0 && expectedEpoch != u.currentEpoch() {
 		return updater.ApplyResult{}, context.Canceled
@@ -1238,7 +1254,7 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 }
 
 func (u *updateController) applyStagedAtBoot(ctx context.Context, autoStart bool) {
-	if ctx.Err() != nil || u.c.isClosed() {
+	if ctx.Err() != nil || u.c.isClosed() || u.c.Uninstalling() {
 		return
 	}
 	e, layout, cfg, err := u.engine()

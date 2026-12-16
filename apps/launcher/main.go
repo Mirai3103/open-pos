@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -79,7 +80,16 @@ func main() {
 				},
 				isDevExe: uninstall.IsDevExecutable,
 				selfDel:  uninstall.ScheduleSelfDelete,
-				doQuit:   func() { mygo.App.Quit() },
+				warn: func(title, detail string) {
+					_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+						Parent:  mainWin,
+						Type:    mygo.MessageWarning,
+						Title:   title,
+						Message: title,
+						Detail:  detail,
+					})
+				},
+				doQuit: func() { mygo.App.Quit() },
 			})
 		},
 	})
@@ -107,11 +117,22 @@ func main() {
 
 	requestQuit := func() {
 		runQuitRequest(quitDeps{
-			restoring: func() bool { return coord.BackupStatus().Restoring },
-			updating:  func() bool { return coord.UpdateStatus().Applying },
+			uninstalling: coord.Uninstalling,
+			restoring:    func() bool { return coord.BackupStatus().Restoring },
+			updating:     func() bool { return coord.UpdateStatus().Applying },
 			anyRunning: func() bool {
 				snap := coord.Snapshot()
 				return snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
+			},
+			warnUninstalling: func() {
+				msg := "Đang gỡ cài đặt " + brand.Current().AppName
+				_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+					Parent:  mainWin,
+					Type:    mygo.MessageWarning,
+					Title:   msg,
+					Message: msg,
+					Detail:  "Vui lòng chờ quá trình gỡ cài đặt hoàn tất trước khi thoát Launcher.",
+				})
 			},
 			warnRestoring: func() {
 				_, _ = mygo.Dialog.Message(mygo.MessageOptions{
@@ -255,24 +276,32 @@ func main() {
 }
 
 type quitDeps struct {
-	restoring     func() bool
-	updating      func() bool
-	anyRunning    func() bool
-	warnRestoring func()
-	warnUpdating  func()
-	confirmQuit   func() bool
-	preStopBackup func(context.Context) error
-	doQuit        func()
-	spawn         func(func())
+	uninstalling     func() bool
+	restoring        func() bool
+	updating         func() bool
+	anyRunning       func() bool
+	warnUninstalling func()
+	warnRestoring    func()
+	warnUpdating     func()
+	confirmQuit      func() bool
+	preStopBackup    func(context.Context) error
+	doQuit           func()
+	spawn            func(func())
 }
 
-// runQuitRequest enforces the mid-restore and mid-update quit guards, asks
-// confirmation when services are running, and runs the pre-stop backup before
-// exiting.
+// runQuitRequest enforces the mid-uninstall, mid-restore, and mid-update quit
+// guards, asks confirmation when services are running, and runs the pre-stop
+// backup before exiting.
 func runQuitRequest(deps quitDeps) {
 	spawn := deps.spawn
 	if spawn == nil {
 		spawn = func(fn func()) { go fn() }
+	}
+	if deps.uninstalling != nil && deps.uninstalling() {
+		if deps.warnUninstalling != nil {
+			spawn(deps.warnUninstalling)
+		}
+		return
 	}
 	if deps.updating != nil && deps.updating() {
 		if deps.warnUpdating != nil {
@@ -289,6 +318,12 @@ func runQuitRequest(deps quitDeps) {
 	if deps.anyRunning() {
 		spawn(func() {
 			if !deps.confirmQuit() {
+				return
+			}
+			if deps.uninstalling != nil && deps.uninstalling() {
+				if deps.warnUninstalling != nil {
+					deps.warnUninstalling()
+				}
 				return
 			}
 			if deps.updating != nil && deps.updating() {
@@ -321,6 +356,7 @@ type uninstallCompleteDeps struct {
 	stopTray func()
 	isDevExe func(string) bool
 	selfDel  func(exePath, removeDirIfEmpty string) error
+	warn     func(title, detail string)
 	doQuit   func()
 }
 
@@ -331,8 +367,11 @@ func runUninstallComplete(res uninstall.Result, deps uninstallCompleteDeps) {
 	if deps.stopTray != nil {
 		deps.stopTray()
 	}
-	if len(res.Warnings) > 0 {
-		slog.Warn("gỡ cài đặt hoàn tất kèm cảnh báo", "warnings", res.Warnings)
+	var warnings []string
+	for _, w := range res.Warnings {
+		if trimmed := strings.TrimSpace(w); trimmed != "" {
+			warnings = append(warnings, trimmed)
+		}
 	}
 	isDev := deps.isDevExe
 	if isDev == nil {
@@ -341,8 +380,15 @@ func runUninstallComplete(res uninstall.Result, deps uninstallCompleteDeps) {
 	if deps.selfDel != nil && !isDev(deps.exePath) {
 		emptyDir := uninstall.ResolveEmptyDirTarget(deps.exePath, res)
 		if err := deps.selfDel(deps.exePath, emptyDir); err != nil {
-			slog.Warn("không thể lên lịch tự xóa tệp Launcher", "error", err)
+			warnings = append(warnings, "không thể lên lịch tự xóa tệp Launcher: "+err.Error())
 		}
+	}
+	if len(warnings) > 0 && deps.warn != nil {
+		lines := make([]string, len(warnings))
+		for i, w := range warnings {
+			lines[i] = "• " + w
+		}
+		deps.warn("Gỡ cài đặt hoàn tất với lưu ý", strings.Join(lines, "\n"))
 	}
 	if deps.doQuit != nil {
 		deps.doQuit()
