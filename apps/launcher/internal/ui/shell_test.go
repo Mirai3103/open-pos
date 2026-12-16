@@ -333,3 +333,35 @@ func TestSettings_SwitchDataDirConfirmCancelLeavesDirectory(t *testing.T) {
 	}
 	assertCleanTester(t, tt)
 }
+
+func TestOverviewDashboard_GridSectionsAndRecentLogNavigation(t *testing.T) {
+	coord := newConfiguredCoordinator(t)
+	tt := ui.NewTester(func() {
+		AppView(coord, DialogHooks{})
+	}, 960, 640)
+
+	for _, want := range []string{
+		"TỔNG QUAN DỊCH VỤ",
+		"○ ĐÃ DỪNG (0/2)",
+		"PostgreSQL 18",
+		"Open POS Server",
+		"TRUY CẬP NHANH",
+		"SỰ KIỆN GẦN NHẤT",
+		"HỆ THỐNG",
+		"LAN IP",
+		"192.168.1.50",
+		"[--:--] Chưa có dịch vụ nào chạy.",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("expected dashboard text %q, texts=%q", want, tt.Texts())
+		}
+	}
+
+	if err := tt.Click("Xem log >"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Nhật ký hệ thống") {
+		t.Fatalf("expected Logs view after clicking Xem log >, texts=%q", tt.Texts())
+	}
+	assertCleanTester(t, tt)
+}

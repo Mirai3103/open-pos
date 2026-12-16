@@ -140,3 +140,54 @@ func TestWizardView_ExistingMissingRuntimesContinuesProvisioningWithConfigPrefil
 	}
 	assertCleanTester(t, tt)
 }
+
+func TestWizardView_SplitPanelSidebarAndSuggestedPathAction(t *testing.T) {
+	tempDir := filepath.Join(t.TempDir(), "WizardData")
+	nextDir := tempDir
+	coord := app.NewCoordinator(app.HostHooks{ExeDir: t.TempDir()})
+	tt := ui.NewTester(func() {
+		ui.Themed(ResolveTheme(config.ThemeLight, false)).Children(func() {
+			WizardView(coord, DialogHooks{PickDir: func(string) string { return nextDir }})
+		})
+	}, 960, 640)
+
+	// Verify split-panel sidebar labels and Step 1 badge.
+	for _, want := range []string{"TIẾN TRÌNH [4 BƯỚC]", "THƯ MỤC", "THÀNH PHẦN", "CẤU HÌNH", "KHỞI TẠO", "[GÓI CÀI ĐẶT]", "BƯỚC 1 / 4"} {
+		if !tt.HasText(want) {
+			t.Fatalf("expected split-panel text %q, texts=%q", want, tt.Texts())
+		}
+	}
+
+	// Picking a Temp path triggers the dashed warning banner and suggested path action.
+	if err := tt.Click("Chọn thư mục..."); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("[!] CẢNH BÁO ĐƯỜNG DẪN") || !tt.HasText("> Dùng đường dẫn đề xuất: "+workspace.DefaultWindowsDir) {
+		t.Fatalf("expected warning callout with suggested path, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("Dùng đường dẫn đề xuất"); err != nil {
+		t.Fatal(err)
+	}
+	// Suggested path banner disappears once dataDir matches DefaultWindowsDir.
+	if tt.HasText("> Dùng đường dẫn đề xuất: " + workspace.DefaultWindowsDir) {
+		t.Fatalf("expected suggested path action to hide after applying default dir, texts=%q", tt.Texts())
+	}
+
+	// Pick a writable directory to advance to Step 2, verify BƯỚC 2 / 4, then click completed Step 1 in sidebar.
+	if err := tt.Click("Chọn thư mục..."); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Tiếp tục"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("BƯỚC 2 / 4") {
+		t.Fatalf("expected BƯỚC 2 / 4 badge, texts=%q", tt.Texts())
+	}
+	if err := tt.Click("1. THƯ MỤC (đã xong)"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("BƯỚC 1 / 4") || !tt.HasText("Chọn thư mục lưu dữ liệu quán") {
+		t.Fatalf("expected returning to Step 1 via completed sidebar step, texts=%q", tt.Texts())
+	}
+	assertCleanTester(t, tt)
+}

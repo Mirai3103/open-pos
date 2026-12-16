@@ -11,6 +11,11 @@ var (
 	// surfaces while Palette.Warning stays for dots and borders.
 	warningTextColor = s.LightDark(s.Hex("#8A5A12"), s.Hex("#F2C14E"))
 
+	// wizardShadowColor and wizardStripeColor tint the split-panel step cards
+	// and dashed warning banner cleanly in both Cream & Roast and Espresso.
+	wizardShadowColor = s.LightDark(s.Hex("#D8C9B6"), s.Hex("#0D0805"))
+	wizardStripeColor = s.LightDark(s.RGBA(183, 121, 31, 0.08), s.RGBA(242, 193, 78, 0.07))
+
 	mayCoffeeLight = func() *ui.Theme {
 		t := ui.LightTheme()
 		t.Dark = false

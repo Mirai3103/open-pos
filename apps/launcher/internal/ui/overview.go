@@ -3,10 +3,14 @@ package launcherui
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -26,11 +30,91 @@ func overviewState(cur supervisor.SystemSnapshot) supervisor.ServiceState {
 	}
 }
 
-func OverviewView(coord *app.Coordinator, snap *ui.Signal[supervisor.SystemSnapshot], goLogs func()) {
+func overviewRunningCount(cur supervisor.SystemSnapshot) int {
+	n := 0
+	if cur.Postgres.State == supervisor.StateRunning {
+		n++
+	}
+	if cur.Server.State == supervisor.StateRunning {
+		n++
+	}
+	return n
+}
+
+func overviewSummaryBadgeText(cur supervisor.SystemSnapshot) string {
+	n := overviewRunningCount(cur)
+	switch overviewState(cur) {
+	case supervisor.StateRunning:
+		if cur.Server.Healthy {
+			return fmt.Sprintf("● ĐANG CHẠY (%d/2)", n)
+		}
+		return fmt.Sprintf("◐ ĐANG KIỂM TRA (%d/2)", n)
+	case supervisor.StateStarting:
+		return fmt.Sprintf("◐ ĐANG KHỞI ĐỘNG (%d/2)", n)
+	case supervisor.StateStopping:
+		return fmt.Sprintf("◐ ĐANG DỪNG (%d/2)", n)
+	case supervisor.StateError:
+		return fmt.Sprintf("! GẶP LỖI (%d/2)", n)
+	default:
+		return fmt.Sprintf("○ ĐÃ DỪNG (%d/2)", n)
+	}
+}
+
+func OverviewView(
+	coord *app.Coordinator,
+	snap *ui.Signal[supervisor.SystemSnapshot],
+	cfgSig *ui.Signal[config.Config],
+	layoutSig *ui.Signal[workspace.Layout],
+	goLogs func(),
+) {
 	c := ui.Current()
 	busy := ui.NewSignal(false)
+	logTick := ui.NewSignal(0)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
+
+	if svc := coord.Services(); svc != nil {
+		u1 := svc.Logs(supervisor.ServiceServer).Subscribe(func() {
+			c.Post(func() {
+				if alive {
+					logTick.Update(func(n int) int { return n + 1 })
+				}
+			})
+		})
+		u2 := svc.Logs(supervisor.ServicePostgres).Subscribe(func() {
+			c.Post(func() {
+				if alive {
+					logTick.Update(func(n int) int { return n + 1 })
+				}
+			})
+		})
+		ui.OnCleanup(func() { u1(); u2() })
+	}
+
+	recentLogs := ui.NewMemoFunc(func() []supervisor.LogEntry {
+		_ = logTick.Get()
+		svc := coord.Services()
+		if svc == nil {
+			return nil
+		}
+		var all []supervisor.LogEntry
+		all = append(all, svc.Logs(supervisor.ServiceServer).Entries()...)
+		all = append(all, svc.Logs(supervisor.ServicePostgres).Entries()...)
+		slices.SortFunc(all, func(a, b supervisor.LogEntry) int {
+			switch {
+			case a.ID < b.ID:
+				return -1
+			case a.ID > b.ID:
+				return 1
+			default:
+				return 0
+			}
+		})
+		if len(all) > 5 {
+			all = all[len(all)-5:]
+		}
+		return all
+	}, slices.Equal)
 
 	runAction := func(fn func(context.Context) error, okMsg string) {
 		if busy.Peek() {
@@ -60,80 +144,115 @@ func OverviewView(coord *app.Coordinator, snap *ui.Signal[supervisor.SystemSnaps
 			cur.Server.Healthy
 	})
 
-	ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
-			// Header + single Primary CTA
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
-				ui.Column().Style(s.Gap(2), s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() {
-					ui.Text("Tổng quan dịch vụ").Style(pageTitleStyle)
-					ui.Text("Quản lý PostgreSQL 18 và máy chủ Open POS tại quán.").Style(mutedTextStyle)
-				})
-				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0), s.Wrap(true)).Children(func() {
-					StatusBadge(
-						func() supervisor.ServiceState { return overviewState(snap.Get()) },
-						func() bool { return allRunning.Get() },
-					)
-					ui.Show(allRunning.Get, func() {
-						ui.PrimaryButton("Mở Open POS").OnClick(func() {
-							if coord.Hooks().OpenExternal != nil {
-								_ = coord.Hooks().OpenExternal(coord.LocalPOSURL())
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		// Top dashboard header band
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.Shrink(0),
+			s.Padding(18, 24),
+			s.Background(s.Palette.Surface),
+			s.BorderWidth(0, 0, 1, 0),
+			s.BorderColor(s.Palette.Border),
+			s.Align(s.Center),
+			s.Justify(s.SpaceBetween),
+			s.Gap(16),
+		).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+					ui.Text("TỔNG QUAN DỊCH VỤ").Style(pageTitleStyle)
+					ui.Box().Style(
+						s.Padding(3, 8),
+						s.Radius(6),
+						s.BorderWidth(1),
+						s.BorderColor(s.Palette.BorderStrong),
+						s.Background(s.Palette.Background),
+					).Children(func() {
+						ui.Text(func() string {
+							return overviewSummaryBadgeText(snap.Get())
+						}).Style(monoTextStyle, s.FontSize(11), s.FontWeight(s.Bold), s.NoWrap(true), s.Dynamic(func() s.Attr {
+							cur := snap.Get()
+							switch overviewState(cur) {
+							case supervisor.StateRunning:
+								if cur.Server.Healthy {
+									return s.TextColor(s.Palette.Success)
+								}
+								return s.TextColor(warningTextColor)
+							case supervisor.StateStarting, supervisor.StateStopping:
+								return s.TextColor(warningTextColor)
+							case supervisor.StateError:
+								return s.TextColor(s.Palette.Danger)
+							default:
+								return s.TextColor(s.Palette.TextMuted)
 							}
-						})
-					}, func() {
-						ui.PrimaryButton("Khởi động tất cả").Disabled(busy).OnClick(func() {
-							runAction(func(ctx context.Context) error {
-								return coord.Services().StartAll(ctx)
-							}, "Đã khởi động toàn bộ dịch vụ")
-						})
-					})
-					ui.Button("Khởi động lại").Disabled(busy).OnClick(func() {
-						runAction(func(ctx context.Context) error {
-							svc := coord.Services()
-							if err := svc.StopAll(ctx); err != nil {
-								return err
-							}
-							return svc.StartAll(ctx)
-						}, "Đã khởi động lại toàn bộ dịch vụ")
-					})
-					ui.Button("Dừng tất cả").Disabled(busy).OnClick(func() {
-						runAction(func(ctx context.Context) error {
-							return coord.Services().StopAll(ctx)
-						}, "Đã dừng dịch vụ")
+						}))
 					})
 				})
+				ui.Text("Quản lý PostgreSQL 18 và máy chủ Open POS tại quán.").Style(mutedTextStyle)
 			})
 
-			serviceCard(coord, supervisor.ServicePostgres, "PostgreSQL 18", IconDatabase, func() supervisor.ServiceStatus {
-				return snap.Get().Postgres
-			}, busy, runAction, goLogs)
-			serviceCard(coord, supervisor.ServiceServer, "Open POS Server", IconServer, func() supervisor.ServiceStatus {
-				return snap.Get().Server
-			}, busy, runAction, goLogs)
-
-			// Quick Actions
-			Card(func() {
-				ui.Text("Truy cập nhanh").Style(sectionHeadStyle)
-				ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
-					ui.Button("Mở POS (Trình duyệt)").OnClick(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0), s.Wrap(true), s.MaxWidth(320), s.Justify(s.Start)).Children(func() {
+				ui.Show(allRunning.Get, func() {
+					ui.PrimaryButton("").Label("Mở Open POS").Style(wizardBtnShadow).OnClick(func() {
 						if coord.Hooks().OpenExternal != nil {
 							_ = coord.Hooks().OpenExternal(coord.LocalPOSURL())
 						}
+					}).Children(func() {
+						ui.Icon(IconExternal).Style(s.Width(14), s.Height(14))
+						ui.Text("Mở Open POS")
 					})
-					ui.Button("Mở Guest QR").OnClick(func() {
-						if coord.Hooks().OpenExternal != nil {
-							_ = coord.Hooks().OpenExternal(coord.LocalGuestURL())
+				}, func() {
+					ui.PrimaryButton("").Label("Khởi động tất cả").Style(wizardBtnShadow).Disabled(busy).OnClick(func() {
+						runAction(func(ctx context.Context) error {
+							return coord.Services().StartAll(ctx)
+						}, "Đã khởi động toàn bộ dịch vụ")
+					}).Children(func() {
+						ui.Icon(IconPlay).Style(s.Width(13), s.Height(13))
+						ui.Text("Khởi động tất cả")
+					})
+				})
+				ui.Button("").Label("Khởi động lại").Style(wizardBtnShadow).Disabled(busy).OnClick(func() {
+					runAction(func(ctx context.Context) error {
+						svc := coord.Services()
+						if err := svc.StopAll(ctx); err != nil {
+							return err
 						}
-					})
-					ui.Button("Mở thư mục Data").OnClick(func() {
-						if coord.Hooks().OpenPath != nil {
-							_ = coord.Hooks().OpenPath(coord.Layout().Root)
-						}
-					})
-					ui.Button("Mở thư mục Logs").OnClick(func() {
-						if coord.Hooks().OpenPath != nil {
-							_ = coord.Hooks().OpenPath(coord.Layout().LogsDir)
-						}
-					})
+						return svc.StartAll(ctx)
+					}, "Đã khởi động lại toàn bộ dịch vụ")
+				}).Children(func() {
+					ui.Icon(IconRefresh).Style(s.Width(13), s.Height(13))
+					ui.Text("Khởi động lại")
+				})
+				ui.Button("").Label("Dừng tất cả").Style(wizardBtnShadow).Disabled(func() bool {
+					cur := snap.Get()
+					return busy.Get() || (cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped)
+				}).OnClick(func() {
+					runAction(func(ctx context.Context) error {
+						return coord.Services().StopAll(ctx)
+					}, "Đã dừng dịch vụ")
+				}).Children(func() {
+					ui.Icon(IconSquare).Style(s.Width(12), s.Height(12))
+					ui.Text("Dừng tất cả")
+				})
+			})
+		})
+
+		// Scrollable dashboard grid
+		ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.Height(0), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(16)).Children(func() {
+				// 2-Column Service Grid
+				ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(16), s.Width(s.Fill)).Children(func() {
+					serviceCard(coord, supervisor.ServicePostgres, "PostgreSQL 18", "Cơ sở dữ liệu cục bộ", IconDatabase, func() supervisor.ServiceStatus {
+						return snap.Get().Postgres
+					}, busy, runAction, goLogs)
+					serviceCard(coord, supervisor.ServiceServer, "Open POS Server", "Máy chủ bán hàng & Web", IconServer, func() supervisor.ServiceStatus {
+						return snap.Get().Server
+					}, busy, runAction, goLogs)
+				})
+
+				// Bottom Asymmetric Grid: Quick Access (3fr) + Recent Events (2fr)
+				ui.Box().Style(s.Columns(s.Tracks(s.Fr(3), s.Fr(2))), s.Gap(16), s.Width(s.Fill)).Children(func() {
+					quickAccessCard(coord, snap, cfgSig, layoutSig)
+					recentEventsCard(recentLogs, goLogs)
 				})
 			})
 		})
@@ -144,57 +263,66 @@ func serviceCard(
 	coord *app.Coordinator,
 	id supervisor.ServiceID,
 	title string,
+	subtitle string,
 	icon *ui.SVG,
 	get func() supervisor.ServiceStatus,
 	busy *ui.Signal[bool],
 	runAction func(func(context.Context) error, string),
 	goLogs func(),
 ) {
-	Card(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Icon(icon)
-				ui.Text(title).Style(sectionHeadStyle)
-				StatusBadge(func() supervisor.ServiceState { return get().State }, func() bool { return get().Healthy })
+	ui.Column().Style(
+		s.Width(s.Fill),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1.5),
+		s.BorderColor(s.Palette.BorderStrong),
+		s.Radius(8),
+		s.Shadow(wizardHardShadow),
+		s.Padding(16),
+		s.Gap(12),
+	).Children(func() {
+		// Header row
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Box().Style(
+					s.Width(36),
+					s.Height(36),
+					s.Radius(6),
+					s.Background(s.Palette.Background),
+					s.BorderWidth(1),
+					s.BorderColor(s.Palette.BorderStrong),
+					s.Align(s.Center),
+					s.Justify(s.Center),
+					s.Shrink(0),
+				).Children(func() {
+					ui.Icon(icon).Style(s.Width(18), s.Height(18), s.TextColor(s.Palette.Accent))
+				})
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+					ui.Text(title).Style(s.FontSize(14), s.FontWeight(s.Bold), s.MaxLines(1))
+					ui.Text(subtitle).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+				})
 			})
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Button("Bật").Disabled(func() bool {
-					return busy.Get() || get().State == supervisor.StateRunning
-				}).OnClick(func() {
-					runAction(func(ctx context.Context) error {
-						return coord.Services().Start(ctx, id)
-					}, title+" đã chạy")
-				})
-				ui.Button("Khởi động lại").Disabled(busy).OnClick(func() {
-					runAction(func(ctx context.Context) error {
-						return coord.Services().Restart(ctx, id)
-					}, "Đã khởi động lại "+title)
-				})
-				ui.Button("Dừng").Disabled(func() bool {
-					return busy.Get() || get().State == supervisor.StateStopped
-				}).OnClick(func() {
-					runAction(func(ctx context.Context) error {
-						return coord.Services().Stop(ctx, id)
-					}, "Đã dừng "+title)
-				})
-			})
+			StatusBadge(func() supervisor.ServiceState { return get().State }, func() bool { return get().Healthy })
 		})
 
-		ui.Row().Style(s.Gap(24)).Children(func() {
-			metricItem("Cổng", func() string { return fmt.Sprintf("%d", get().Port) })
-			metricItem("PID", func() string {
+		dashedDivider()
+
+		// 2x2 Metric Grid with dashed cross-lines
+		ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Width(s.Fill)).Children(func() {
+			metricCell("CỔNG", func() string { return fmt.Sprintf("%d", get().Port) },
+				s.Padding(2, 10, 8, 0), s.BorderWidth(0, 1, 1, 0))
+			metricCell("PID", func() string {
 				if p := get().PID; p > 0 {
 					return fmt.Sprintf("%d", p)
 				}
 				return "—"
-			})
-			metricItem("Phiên bản", func() string {
+			}, s.Padding(2, 0, 8, 12), s.BorderWidth(0, 0, 1, 0))
+			metricCell("PHIÊN BẢN", func() string {
 				if v := get().Version; v != "" {
 					return v
 				}
 				return "—"
-			})
-			metricItem("Thời gian chạy", func() string {
+			}, s.Padding(8, 10, 2, 0), s.BorderWidth(0, 1, 0, 0))
+			metricCell("THỜI GIAN CHẠY", func() string {
 				st := get()
 				if st.State != supervisor.StateRunning || st.StartedAt.IsZero() {
 					return "—"
@@ -204,27 +332,236 @@ func serviceCard(
 					d = 0
 				}
 				return d.String()
-			})
-			metricItem("Kiểm tra gần nhất", func() string {
-				if t := get().LastCheckedAt; !t.IsZero() {
-					return t.Format(time.TimeOnly)
-				}
-				return "—"
+			}, s.Padding(8, 0, 2, 12), s.BorderWidth(0))
+		})
+
+		// Error callout if present
+		ui.Show(func() bool { return get().LastError != "" }, func() {
+			ui.Row().Style(
+				s.Align(s.Center),
+				s.Justify(s.SpaceBetween),
+				s.Width(s.Fill),
+				s.Padding(8, 10),
+				s.Radius(6),
+				s.Background(s.Palette.SurfaceHover),
+				s.BorderWidth(1),
+				s.BorderColor(s.Palette.Danger),
+				s.Gap(8),
+			).Children(func() {
+				ui.Text(func() string { return get().LastError }).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Grow(1), s.MaxLines(2))
+				ui.Button("Xem nhật ký").OnClick(goLogs)
 			})
 		})
 
-		ui.Show(func() bool { return get().LastError != "" }, func() {
-			ui.Row().Style(s.Align(s.Center), s.Justify(s.SpaceBetween), s.Width(s.Fill), s.Padding(8, 10), s.Radius(6), s.Background(s.Palette.SurfaceHover)).Children(func() {
-				ui.Text(func() string { return get().LastError }).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.Grow(1))
-				ui.Button("Xem nhật ký").OnClick(goLogs)
+		// Card footer: last check + controls
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.Padding(10, 0, 0, 0),
+			s.BorderWidth(1, 0, 0, 0),
+			s.BorderColor(s.Palette.Border),
+			s.Align(s.Center),
+			s.Justify(s.SpaceBetween),
+			s.Gap(8),
+		).Children(func() {
+			ui.Text(func() string {
+				if t := get().LastCheckedAt; !t.IsZero() {
+					return "Check: " + t.Format(time.TimeOnly)
+				}
+				return "Check: —"
+			}).Style(monoTextStyle, s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoWrap(true))
+
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Shrink(0)).Children(func() {
+				ui.PrimaryButton("Bật").Style(s.Padding(4, 10)).Disabled(func() bool {
+					return busy.Get() || get().State == supervisor.StateRunning
+				}).OnClick(func() {
+					runAction(func(ctx context.Context) error {
+						return coord.Services().Start(ctx, id)
+					}, title+" đã chạy")
+				})
+				ui.Button("").Label("Khởi động lại").Style(s.Padding(4, 8)).Disabled(busy).OnClick(func() {
+					runAction(func(ctx context.Context) error {
+						return coord.Services().Restart(ctx, id)
+					}, "Đã khởi động lại "+title)
+				}).Children(func() {
+					ui.Icon(IconRefresh).Style(s.Width(13), s.Height(13))
+				})
+				ui.Button("Dừng").Style(s.Padding(4, 10)).Disabled(func() bool {
+					return busy.Get() || get().State == supervisor.StateStopped
+				}).OnClick(func() {
+					runAction(func(ctx context.Context) error {
+						return coord.Services().Stop(ctx, id)
+					}, "Đã dừng "+title)
+				})
 			})
 		})
 	})
 }
 
-func metricItem(label string, value func() string) {
-	ui.Column().Style(s.Gap(2)).Children(func() {
-		ui.Text(label).Style(mutedTextStyle)
-		ui.Text(value).Style(monoTextStyle)
+func metricCell(label string, value func() string, padAttr, borderAttr s.Attr) {
+	ui.Column().Style(
+		s.Gap(2),
+		padAttr,
+		borderAttr,
+		s.BorderStyle(s.Dashed),
+		s.BorderColor(s.Palette.Border),
+	).Children(func() {
+		ui.Text(label).Style(s.FontSize(10), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+		ui.Text(value).Style(monoTextStyle, s.FontSize(13), s.FontWeight(s.Bold))
+	})
+}
+
+func quickAccessCard(
+	coord *app.Coordinator,
+	snap *ui.Signal[supervisor.SystemSnapshot],
+	cfgSig *ui.Signal[config.Config],
+	layoutSig *ui.Signal[workspace.Layout],
+) {
+	ui.Column().Style(
+		s.Width(s.Fill),
+		s.Height(s.Fill),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1.5),
+		s.BorderColor(s.Palette.BorderStrong),
+		s.Radius(8),
+		s.Shadow(wizardHardShadow),
+		s.Padding(16),
+		s.Gap(12),
+	).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Text("TRUY CẬP NHANH").Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Text(func() string {
+				if snap.Get().Server.State == supervisor.StateRunning {
+					return "Máy chủ sẵn sàng"
+				}
+				return "Bật POS Server để mở trình duyệt"
+			}).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		})
+
+		dashedDivider()
+
+		ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(12), s.Width(s.Fill)).Children(func() {
+			// Web App column
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Text("ỨNG DỤNG WEB").Style(s.FontSize(10), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+				quickTile("Mở POS (Trình duyệt)", func() string {
+					return fmt.Sprintf("127.0.0.1:%d", cfgSig.Get().Server.Port)
+				}, IconExternal, false, func() {
+					if coord.Hooks().OpenExternal != nil {
+						_ = coord.Hooks().OpenExternal(coord.LocalPOSURL())
+					}
+				})
+				quickTile("Mở Guest QR", func() string {
+					cfg := cfgSig.Get()
+					if cfg.Server.LANEnabled && strings.TrimSpace(cfg.Server.LANIP) != "" {
+						return fmt.Sprintf("%s:%d/guest/", strings.TrimSpace(cfg.Server.LANIP), cfg.Server.Port)
+					}
+					return fmt.Sprintf("127.0.0.1:%d/guest/", cfg.Server.Port)
+				}, IconExternal, false, func() {
+					if coord.Hooks().OpenExternal != nil {
+						_ = coord.Hooks().OpenExternal(coord.LocalGuestURL())
+					}
+				})
+			})
+
+			// Local Folders column
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Text("THƯ MỤC CỤC BỘ").Style(s.FontSize(10), s.FontWeight(s.Semibold), s.TextColor(s.Palette.TextMuted))
+				quickTile("Mở thư mục Data", func() string {
+					return layoutSig.Get().DataDir
+				}, IconFolder, true, func() {
+					if coord.Hooks().OpenPath != nil {
+						_ = coord.Hooks().OpenPath(coord.Layout().Root)
+					}
+				})
+				quickTile("Mở thư mục Logs", func() string {
+					return layoutSig.Get().LogsDir
+				}, IconFolder, true, func() {
+					if coord.Hooks().OpenPath != nil {
+						_ = coord.Hooks().OpenPath(coord.Layout().LogsDir)
+					}
+				})
+			})
+		})
+	})
+}
+
+func quickTile(title string, subtitle func() string, icon *ui.SVG, dashed bool, onClick func()) {
+	borderStyle := s.Solid
+	if dashed {
+		borderStyle = s.Dashed
+	}
+	ui.Row().Style(
+		s.Width(s.Fill),
+		s.Padding(10, 12),
+		s.Radius(6),
+		s.Background(s.Palette.Background),
+		s.BorderWidth(1),
+		s.BorderStyle(borderStyle),
+		s.BorderColor(s.Palette.BorderStrong),
+		s.Align(s.Center),
+		s.Justify(s.SpaceBetween),
+		s.Gap(8),
+		s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+	).Label(title).OnClick(onClick).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(title).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.MaxLines(1))
+			ui.Text(subtitle).Style(monoTextStyle, s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.MaxLines(1))
+		})
+		ui.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.Accent), s.Shrink(0))
+	})
+}
+
+func recentEventsCard(recentLogs *ui.Memo[[]supervisor.LogEntry], goLogs func()) {
+	ui.Column().Style(
+		s.Width(s.Fill),
+		s.Height(s.Fill),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1.5),
+		s.BorderColor(s.Palette.BorderStrong),
+		s.Radius(8),
+		s.Shadow(wizardHardShadow),
+		s.Padding(16),
+		s.Gap(10),
+	).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Text("SỰ KIỆN GẦN NHẤT").Style(s.FontSize(13), s.FontWeight(s.Bold))
+			ui.Box().Style(
+				s.Padding(2, 6),
+				s.Radius(4),
+				s.Cursor(s.CursorPointer),
+				s.Hover(s.Background(s.Palette.SurfaceHover)),
+			).Label("Xem log >").OnClick(goLogs).Children(func() {
+				ui.Text("Xem log >").Style(monoTextStyle, s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent))
+			})
+		})
+
+		dashedDivider()
+
+		ui.Show(func() bool { return len(recentLogs.Get()) == 0 }, func() {
+			ui.Text("[--:--] Chưa có dịch vụ nào chạy.").Style(monoTextStyle, s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.For(recentLogs, func(e supervisor.LogEntry) uint64 { return e.ID }, func(e supervisor.LogEntry) {
+					col := s.Palette.TextMuted
+					switch e.Level {
+					case supervisor.LevelWarn:
+						col = warningTextColor
+					case supervisor.LevelError:
+						col = s.Palette.Danger
+					}
+					ts := e.Timestamp
+					if ts == "" {
+						ts = "--:--"
+					}
+					ui.Text(fmt.Sprintf("[%s] %s", ts, e.Message)).Style(
+						monoTextStyle,
+						s.FontSize(11),
+						s.TextColor(col),
+						s.MaxLines(2),
+					)
+				})
+			})
+		})
 	})
 }
