@@ -117,3 +117,16 @@ func TestResolvePointer_PortableOverridesPreference(t *testing.T) {
 		t.Fatalf("got (%q, %v), want (%q, true)", got, portable, exeDir)
 	}
 }
+
+func TestLayoutUpdaterPaths(t *testing.T) {
+	l := NewLayout(`C:\OpenPOS`)
+	if l.UpdatesDir != filepath.Join(l.TmpDir, "updates") {
+		t.Errorf("UpdatesDir = %q, want %q", l.UpdatesDir, filepath.Join(l.TmpDir, "updates"))
+	}
+	if l.ServerPrevExe != filepath.Join(l.ServerDir, "open-pos.exe.prev") {
+		t.Errorf("ServerPrevExe = %q, want %q", l.ServerPrevExe, filepath.Join(l.ServerDir, "open-pos.exe.prev"))
+	}
+	if l.UpdateJournalFile != filepath.Join(l.RuntimeDir, ".update-journal.json") {
+		t.Errorf("UpdateJournalFile = %q, want %q", l.UpdateJournalFile, filepath.Join(l.RuntimeDir, ".update-journal.json"))
+	}
+}

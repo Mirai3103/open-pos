@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
 
 const (
 	ThemeSystem = "system"
@@ -126,6 +126,13 @@ type UpdateConfig struct {
 	AutoApply bool `json:"auto_apply"`
 }
 
+func DefaultUpdate() UpdateConfig {
+	return UpdateConfig{
+		AutoCheck: true,
+		AutoApply: false,
+	}
+}
+
 type ServiceModeConfig struct {
 	Enabled bool `json:"enabled"`
 }
@@ -152,6 +159,7 @@ func Default() Config {
 			Theme: ThemeSystem,
 		},
 		Backup: DefaultBackup(),
+		Update: DefaultUpdate(),
 	}
 }
 
@@ -200,6 +208,9 @@ func Load(path string) (Config, error) {
 	if probe.SchemaVersion < 2 {
 		// v1 only had a locked preview switch; its stored value was never a user choice.
 		cfg.Backup = DefaultBackup()
+	}
+	if probe.SchemaVersion < 3 {
+		cfg.Update = DefaultUpdate()
 	}
 	cfg.SchemaVersion = CurrentSchemaVersion
 	if cfg.UI.Theme == "" {

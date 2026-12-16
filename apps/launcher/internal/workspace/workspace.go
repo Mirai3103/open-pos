@@ -16,51 +16,58 @@ const (
 
 // Layout defines every managed file and directory inside a workspace <DataDir>.
 type Layout struct {
-	Root           string
-	ConfigFile     string
-	RuntimeDir     string
-	TmpDir         string
-	PostgresDir    string
-	PostgresBinDir string
-	ServerDir      string
-	ServerExe      string
-	ServerEnvFile  string
-	DataDir        string
-	PGDataDir      string
-	MediaDir       string
-	BackupsDir     string
-	LogsDir        string
-	LauncherLog    string
-	PostgresLog    string
-	ServerLog      string
+	Root              string
+	ConfigFile        string
+	RuntimeDir        string
+	TmpDir            string
+	UpdatesDir        string
+	PostgresDir       string
+	PostgresBinDir    string
+	ServerDir         string
+	ServerExe         string
+	ServerPrevExe     string
+	ServerEnvFile     string
+	UpdateJournalFile string
+	DataDir           string
+	PGDataDir         string
+	MediaDir          string
+	BackupsDir        string
+	LogsDir           string
+	LauncherLog       string
+	PostgresLog       string
+	ServerLog         string
 }
 
 func NewLayout(root string) Layout {
 	clean := filepath.Clean(root)
 	runtimeDir := filepath.Join(clean, "runtime")
+	tmpDir := filepath.Join(runtimeDir, ".tmp")
 	pgDir := filepath.Join(runtimeDir, "postgres")
 	serverDir := filepath.Join(runtimeDir, "server")
 	dataDir := filepath.Join(clean, "data")
 	logsDir := filepath.Join(clean, "logs")
 
 	return Layout{
-		Root:           clean,
-		ConfigFile:     filepath.Join(clean, "launcher.json"),
-		RuntimeDir:     runtimeDir,
-		TmpDir:         filepath.Join(runtimeDir, ".tmp"),
-		PostgresDir:    pgDir,
-		PostgresBinDir: filepath.Join(pgDir, "bin"),
-		ServerDir:      serverDir,
-		ServerExe:      filepath.Join(serverDir, "open-pos.exe"),
-		ServerEnvFile:  filepath.Join(serverDir, ".env"),
-		DataDir:        dataDir,
-		PGDataDir:      filepath.Join(dataDir, "pgdata"),
-		MediaDir:       filepath.Join(dataDir, "media"),
-		BackupsDir:     filepath.Join(clean, "backups"),
-		LogsDir:        logsDir,
-		LauncherLog:    filepath.Join(logsDir, "launcher.log"),
-		PostgresLog:    filepath.Join(logsDir, "postgres.log"),
-		ServerLog:      filepath.Join(logsDir, "server.log"),
+		Root:              clean,
+		ConfigFile:        filepath.Join(clean, "launcher.json"),
+		RuntimeDir:        runtimeDir,
+		TmpDir:            tmpDir,
+		UpdatesDir:        filepath.Join(tmpDir, "updates"),
+		PostgresDir:       pgDir,
+		PostgresBinDir:    filepath.Join(pgDir, "bin"),
+		ServerDir:         serverDir,
+		ServerExe:         filepath.Join(serverDir, "open-pos.exe"),
+		ServerPrevExe:     filepath.Join(serverDir, "open-pos.exe.prev"),
+		ServerEnvFile:     filepath.Join(serverDir, ".env"),
+		UpdateJournalFile: filepath.Join(runtimeDir, ".update-journal.json"),
+		DataDir:           dataDir,
+		PGDataDir:         filepath.Join(dataDir, "pgdata"),
+		MediaDir:          filepath.Join(dataDir, "media"),
+		BackupsDir:        filepath.Join(clean, "backups"),
+		LogsDir:           logsDir,
+		LauncherLog:       filepath.Join(logsDir, "launcher.log"),
+		PostgresLog:       filepath.Join(logsDir, "postgres.log"),
+		ServerLog:         filepath.Join(logsDir, "server.log"),
 	}
 }
 

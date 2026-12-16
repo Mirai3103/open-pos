@@ -19,6 +19,7 @@ type ServiceControl interface {
 // RestoreOptions configures a journaled in-place restore run.
 type RestoreOptions struct {
 	AllowWithoutSafety bool
+	SkipSafetyBackup   bool
 	Probe              SchemaProbe
 	Services           ServiceControl
 	Progress           func(Progress)
@@ -143,16 +144,18 @@ func (e *Engine) Restore(ctx context.Context, path string, o RestoreOptions) (Re
 		return abort(fmt.Errorf("không dừng được Open POS Server: %w", err))
 	}
 
-	report(o.Progress, StageSafety, 0, 0, "Đang tạo bản an toàn…")
-	safety, serr := e.Create(ctx, CreateOptions{Kind: KindSafety})
-	if serr != nil {
-		if !o.AllowWithoutSafety {
-			return abort(fmt.Errorf("%w: %v", ErrSafetyBackupFailed, serr))
+	if !o.SkipSafetyBackup {
+		report(o.Progress, StageSafety, 0, 0, "Đang tạo bản an toàn…")
+		safety, serr := e.Create(ctx, CreateOptions{Kind: KindSafety})
+		if serr != nil {
+			if !o.AllowWithoutSafety {
+				return abort(fmt.Errorf("%w: %v", ErrSafetyBackupFailed, serr))
+			}
+			slog.Warn("khôi phục tiếp tục không có bản an toàn", "error", serr)
+		} else {
+			res.Safety = &safety.Entry
+			j.Safety = safety.Entry.Name
 		}
-		slog.Warn("khôi phục tiếp tục không có bản an toàn", "error", serr)
-	} else {
-		res.Safety = &safety.Entry
-		j.Safety = safety.Entry.Name
 	}
 	if err := step(JournalSafetyDone); err != nil {
 		return abort(err)

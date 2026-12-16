@@ -121,11 +121,14 @@ func TestLoad_MigratesV1BackupBlockToV2Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.SchemaVersion != 2 {
-		t.Fatalf("schema_version = %d, want 2", cfg.SchemaVersion)
+	if cfg.SchemaVersion != 3 {
+		t.Fatalf("schema_version = %d, want 3", cfg.SchemaVersion)
 	}
 	if cfg.Backup != DefaultBackup() || !cfg.Backup.AutoEnabled {
 		t.Fatalf("backup = %+v, want defaults with auto enabled", cfg.Backup)
+	}
+	if cfg.Update != DefaultUpdate() || !cfg.Update.AutoCheck || cfg.Update.AutoApply {
+		t.Fatalf("update = %+v, want DefaultUpdate()", cfg.Update)
 	}
 }
 
@@ -149,10 +152,57 @@ func TestLoad_KeepsV2BackupChoices(t *testing.T) {
 
 func TestLoad_RejectsNewerSchema(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "launcher.json")
-	raw, _ := json.Marshal(map[string]any{"schema_version": 3})
+	raw, _ := json.Marshal(map[string]any{"schema_version": 4})
 	_ = os.WriteFile(path, raw, 0o644)
 	if _, err := Load(path); err == nil {
 		t.Fatal("expected error for newer schema_version")
+	}
+}
+
+func TestLoadMigratesV2ToV3UpdateDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launcher.json")
+	v2 := `{"schema_version":2,"postgres":{"port":5432,"user":"cafe_pos","database":"cafe_pos"},
+	"server":{"port":8080,"lan_enabled":true,"lan_ip":""},"behavior":{},"ui":{"theme":"system"},
+	"backup":{"auto_enabled":true,"interval_hours":2,"backup_before_stop":true,"keep_all_hours":48,"keep_daily_days":14},
+	"update":{"auto_check":false,"auto_apply":false},"service_mode":{}}`
+	if err := os.WriteFile(path, []byte(v2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.SchemaVersion != 3 {
+		t.Fatalf("schema_version = %d, want 3", cfg.SchemaVersion)
+	}
+	if !cfg.Update.AutoCheck || cfg.Update.AutoApply {
+		t.Fatalf("update = %+v, want AutoCheck=true AutoApply=false", cfg.Update)
+	}
+}
+
+func TestLoadV3PreservesUpdateSettingsAndRejectsV4(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launcher.json")
+	cfg := Default()
+	cfg.SchemaVersion = 3
+	cfg.Update = UpdateConfig{AutoCheck: false, AutoApply: true}
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if got.Update != (UpdateConfig{AutoCheck: false, AutoApply: true}) {
+		t.Fatalf("update = %+v, want {AutoCheck:false AutoApply:true}", got.Update)
+	}
+
+	v4Path := filepath.Join(t.TempDir(), "launcher-v4.json")
+	raw, _ := json.Marshal(map[string]any{"schema_version": 4})
+	if err := os.WriteFile(v4Path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(v4Path); err == nil {
+		t.Fatal("expected error for schema_version 4")
 	}
 }
 

@@ -300,3 +300,29 @@ func TestRestore_MissingDatabaseSucceedsWithAllowWithoutSafety(t *testing.T) {
 		t.Fatal("journal must be removed")
 	}
 }
+
+func TestRestoreSkipSafetyBackup(t *testing.T) {
+	e, tools, src := setupRestore(t)
+	svc := &fakeServices{}
+	res, err := e.Restore(context.Background(), src, RestoreOptions{
+		SkipSafetyBackup: true,
+		Probe:            probeOf(installed, nil),
+		Services:         svc,
+	})
+	if err != nil {
+		t.Fatalf("Restore() error = %v", err)
+	}
+	if res.Safety != nil {
+		t.Fatalf("expected res.Safety == nil, got %+v", res.Safety)
+	}
+	if v, _ := tools.content("cafe_pos"); v != "000027_prev.sql|SNAPSHOT" {
+		t.Fatalf("db = %q, want restored snapshot", v)
+	}
+	matches, err := filepath.Glob(filepath.Join(e.d.Layout.BackupsDir, "*-safety.opbak"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 0 {
+		t.Fatalf("expected zero *-safety.opbak files, got %v", matches)
+	}
+}
