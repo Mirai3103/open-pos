@@ -430,7 +430,7 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 		}
 	}
 
-	// Error state shows last check error cleanly.
+	// Error state shows last check error cleanly with accurate headline (even when LastCheckedAt is non-zero).
 	updateSig.Set(app.UpdateStatus{
 		InstalledServerVersion:   "v1.2.0",
 		InstalledLauncherVersion: "v1.2.0",
@@ -438,8 +438,26 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 		LastCheckError:           "network timeout",
 	})
 	tt.Frame()
+	if !tt.HasText("Không kiểm tra được bản cập nhật") || tt.HasText("Đang dùng bản mới nhất") {
+		t.Fatalf("expected check-error headline instead of up-to-date; texts=%q", tt.Texts())
+	}
 	if !tt.HasText("Lỗi kiểm tra gần nhất: network timeout") {
 		t.Fatalf("expected check error message; texts=%q", tt.Texts())
+	}
+
+	// Apply error state shows apply-failed headline cleanly even when LastCheckedAt is non-zero.
+	updateSig.Set(app.UpdateStatus{
+		InstalledServerVersion:   "v1.2.0",
+		InstalledLauncherVersion: "v1.2.0",
+		LastCheckedAt:            time.Now(),
+		LastApplyError:           "rollback completed",
+	})
+	tt.Frame()
+	if !tt.HasText("Cập nhật gần nhất thất bại") || tt.HasText("Đang dùng bản mới nhất") {
+		t.Fatalf("expected apply-error headline instead of up-to-date; texts=%q", tt.Texts())
+	}
+	if !tt.HasText("Lỗi cập nhật gần nhất: rollback completed") {
+		t.Fatalf("expected apply error message; texts=%q", tt.Texts())
 	}
 
 	// Idle state + clicking invalid local update shows error toast before stopping anything.
@@ -525,6 +543,54 @@ func TestControlPanelShell_ApplyingLocksNavigation(t *testing.T) {
 	close(svc.unblock)
 	<-applyDone
 	tt.Frame()
+	assertCleanTester(t, tt)
+}
+
+func TestOverviewUpdateBanner_ConfirmUsesStagedVersionWhenDifferentFromLatest(t *testing.T) {
+	coord := newConfiguredCoordinator(t)
+	snapSig := ui.NewSignal(supervisor.SystemSnapshot{
+		Postgres: supervisor.ServiceStatus{ID: supervisor.ServicePostgres, State: supervisor.StateRunning, Healthy: true},
+		Server:   supervisor.ServiceStatus{ID: supervisor.ServiceServer, State: supervisor.StateRunning, Healthy: true},
+	})
+	cfgSig := ui.NewSignal(coord.Config())
+	layoutSig := ui.NewSignal(coord.Layout())
+	statusSig := ui.NewSignal(app.BackupStatus{})
+	updateSig := ui.NewSignal(app.UpdateStatus{
+		InstalledServerVersion: "v1.2.0",
+		LatestServerVersion:    "v1.2.0",
+		ServerUpdateAvailable:  false,
+		StagedReady:            true,
+		StagedVersion:          "v1.2.1",
+	})
+
+	var confirmTitles []string
+	var confirmMessages []string
+	dialogs := DialogHooks{
+		ConfirmAction: func(title, message, detail, action string) bool {
+			confirmTitles = append(confirmTitles, title)
+			confirmMessages = append(confirmMessages, message)
+			return false
+		},
+	}
+
+	tt := ui.NewTester(func() {
+		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, dialogs, func() {}, func() {})
+		})
+	}, 960, 900)
+
+	if !tt.HasText("Đã tải sẵn Open POS v1.2.1") {
+		t.Fatalf("expected staged banner for v1.2.1; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("Cập nhật ngay"); err != nil {
+		t.Fatal(err)
+	}
+	if len(confirmTitles) != 1 || confirmTitles[0] != "Cập nhật Open POS lên v1.2.1" {
+		t.Fatalf("confirmTitles = %v, want [Cập nhật Open POS lên v1.2.1]", confirmTitles)
+	}
+	if len(confirmMessages) != 1 || confirmMessages[0] != "Cập nhật Open POS lên v1.2.1?" {
+		t.Fatalf("confirmMessages = %v, want [Cập nhật Open POS lên v1.2.1?]", confirmMessages)
+	}
 	assertCleanTester(t, tt)
 }
 

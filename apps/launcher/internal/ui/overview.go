@@ -626,6 +626,15 @@ func versionsMatch(a, b string) bool {
 	return na != "" && na == nb
 }
 
+func shouldUseStaged(st app.UpdateStatus) bool {
+	if !st.StagedReady {
+		return false
+	}
+	return !st.ServerUpdateAvailable ||
+		strings.TrimSpace(st.LatestServerVersion) == "" ||
+		versionsMatch(st.StagedVersion, st.LatestServerVersion)
+}
+
 func confirmAndStartServerUpdate(
 	coord *app.Coordinator,
 	snapVal supervisor.SystemSnapshot,
@@ -638,7 +647,13 @@ func confirmAndStartServerUpdate(
 	if busySig.Peek() || st.Applying || st.Staging {
 		return
 	}
-	targetVer := valueOr(updater.NormalizeVersion(st.LatestServerVersion), updater.NormalizeVersion(st.StagedVersion))
+	useStaged := shouldUseStaged(st)
+	var targetVer string
+	if useStaged {
+		targetVer = valueOr(updater.NormalizeVersion(st.StagedVersion), updater.NormalizeVersion(st.LatestServerVersion))
+	} else {
+		targetVer = valueOr(updater.NormalizeVersion(st.LatestServerVersion), updater.NormalizeVersion(st.StagedVersion))
+	}
 	if targetVer == "" {
 		targetVer = "bản mới"
 	}
@@ -649,7 +664,6 @@ func confirmAndStartServerUpdate(
 			return
 		}
 	}
-	useStaged := st.StagedReady && (!st.ServerUpdateAvailable || strings.TrimSpace(st.LatestServerVersion) == "" || versionsMatch(st.StagedVersion, st.LatestServerVersion))
 	busySig.Set(true)
 	go func() {
 		var err error
@@ -678,10 +692,7 @@ func confirmAndStartServerUpdate(
 
 func overviewBannerText(st app.UpdateStatus) string {
 	appName := brand.Current().AppName
-	stagedMatchesLatest := !st.ServerUpdateAvailable ||
-		strings.TrimSpace(st.LatestServerVersion) == "" ||
-		versionsMatch(st.StagedVersion, st.LatestServerVersion)
-	if st.StagedReady && stagedMatchesLatest {
+	if shouldUseStaged(st) {
 		ver := valueOr(updater.NormalizeVersion(st.StagedVersion), "mới")
 		return fmt.Sprintf("Đã tải sẵn %s %s — sẽ tự cài khi mở lại Launcher", appName, ver)
 	}

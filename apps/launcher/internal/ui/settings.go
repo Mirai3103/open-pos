@@ -349,7 +349,7 @@ func settingsUpdateStatusText(st app.UpdateStatus) string {
 		return valueOr(st.Progress.Message, "Đang kiểm tra bản cập nhật...")
 	case st.StagedReady:
 		ver := valueOr(updater.NormalizeVersion(st.StagedVersion), "mới")
-		if st.ServerUpdateAvailable && strings.TrimSpace(st.LatestServerVersion) != "" && !versionsMatch(st.StagedVersion, st.LatestServerVersion) {
+		if !shouldUseStaged(st) {
 			return fmt.Sprintf("Có bản mới %s (đã tải sẵn %s)", updater.NormalizeVersion(st.LatestServerVersion), ver)
 		}
 		return fmt.Sprintf("Đã tải sẵn %s — sẽ tự cài khi mở lại Launcher", ver)
@@ -357,10 +357,12 @@ func settingsUpdateStatusText(st app.UpdateStatus) string {
 		return fmt.Sprintf("Có bản mới %s", valueOr(updater.NormalizeVersion(st.LatestServerVersion), "mới"))
 	case strings.TrimSpace(st.LatestServerVersion) != "" && !updater.IsReleaseVersion(st.InstalledServerVersion):
 		return fmt.Sprintf("Bản phát hành mới nhất: %s (đang dùng bản dev)", updater.NormalizeVersion(st.LatestServerVersion))
-	case st.LastCheckedAt.IsZero() && st.LastCheckError == "" && st.LastApplyError == "":
-		return "Chưa kiểm tra bản cập nhật"
-	case st.LastCheckedAt.IsZero() && st.LastCheckError != "":
+	case st.LastApplyError != "":
+		return "Cập nhật gần nhất thất bại"
+	case st.LastCheckError != "":
 		return "Không kiểm tra được bản cập nhật"
+	case st.LastCheckedAt.IsZero():
+		return "Chưa kiểm tra bản cập nhật"
 	default:
 		return "Đang dùng bản mới nhất"
 	}
