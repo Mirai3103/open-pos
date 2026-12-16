@@ -246,8 +246,20 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 		}
 	}
 
+	if err := c.updater.stop(ctx); err != nil {
+		restartLoops()
+		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
+		return fmt.Errorf("không thể dừng trình kiểm tra cập nhật trước khi bật Windows Service: %w", err)
+	}
+	if err := c.backup.stopContext(ctx); err != nil {
+		restartLoops()
+		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
+		return fmt.Errorf("không thể dừng trình sao lưu tự động trước khi bật Windows Service: %w", err)
+	}
+
 	if svc := c.Services(); svc != nil {
 		if err := svc.StopAll(ctx); err != nil {
+			restartLoops()
 			c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
 			return fmt.Errorf("không thể dừng dịch vụ hiện tại trước khi bật Windows Service: %w", err)
 		}
@@ -296,7 +308,11 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 		ServerServiceName:   srvName,
 	}
 	if err := config.Save(layout.ConfigFile, nextCfg); err != nil {
-		_ = c.attachProcessSupervisor(layout, cfg)
+		if wasActive {
+			_ = c.attachWindowsServiceManager(layout, cfg, names)
+		} else {
+			_ = c.attachProcessSupervisor(layout, cfg)
+		}
 		restartLoops()
 		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
 		return fmt.Errorf("lưu cấu hình Windows Service thất bại: %w", err)
@@ -304,6 +320,22 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 
 	installedNames := winservice.ResolveNames(brand.Current().AppName, pgName, srvName)
 	if err := c.attachWindowsServiceManager(layout, nextCfg, installedNames); err != nil {
+		if fallbackErr := c.attachProcessSupervisor(layout, nextCfg); fallbackErr != nil {
+			c.mu.Lock()
+			c.cfg = nextCfg
+			c.mu.Unlock()
+			supported := c.svcMode.supported()
+			c.svcMode.setStatus(func(st *ServiceModeStatus) {
+				st.Supported = supported
+				st.Enabled = true
+				st.Active = false
+				st.Drifted = true
+				st.DriftReason = defaultServiceDriftReason
+				st.ShimOutdated = false
+				st.PostgresServiceName = installedNames.PostgresName
+				st.ServerServiceName = installedNames.ServerName
+			})
+		}
 		restartLoops()
 		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
 		return err
@@ -401,6 +433,17 @@ func (c *Coordinator) DisableServiceMode(ctx context.Context) error {
 		}
 	}
 
+	if err := c.updater.stop(ctx); err != nil {
+		restartLoops()
+		c.svcMode.setStatus(func(cur *ServiceModeStatus) { cur.LastError = config.RedactSecrets(err.Error()) })
+		return fmt.Errorf("không thể dừng trình kiểm tra cập nhật trước khi tắt Windows Service: %w", err)
+	}
+	if err := c.backup.stopContext(ctx); err != nil {
+		restartLoops()
+		c.svcMode.setStatus(func(cur *ServiceModeStatus) { cur.LastError = config.RedactSecrets(err.Error()) })
+		return fmt.Errorf("không thể dừng trình sao lưu tự động trước khi tắt Windows Service: %w", err)
+	}
+
 	if svc := c.Services(); svc != nil {
 		if err := svc.StopAll(ctx); err != nil {
 			slog.Warn("dừng Windows Service trước khi gỡ gặp cảnh báo", "error", config.RedactSecrets(err.Error()))
@@ -443,8 +486,22 @@ func (c *Coordinator) DisableServiceMode(ctx context.Context) error {
 		return err
 	}
 	if err := c.attachProcessSupervisor(layout, nextCfg); err != nil {
+		c.mu.Lock()
+		c.cfg = nextCfg
+		c.mu.Unlock()
+		supported := c.svcMode.supported()
+		c.svcMode.setStatus(func(cur *ServiceModeStatus) {
+			cur.Supported = supported
+			cur.Enabled = false
+			cur.Active = false
+			cur.Drifted = false
+			cur.DriftReason = ""
+			cur.ShimOutdated = false
+			cur.PostgresServiceName = ""
+			cur.ServerServiceName = ""
+			cur.LastError = config.RedactSecrets(err.Error())
+		})
 		restartLoops()
-		c.svcMode.setStatus(func(cur *ServiceModeStatus) { cur.LastError = config.RedactSecrets(err.Error()) })
 		return err
 	}
 	restartLoops()

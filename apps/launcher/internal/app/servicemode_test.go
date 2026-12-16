@@ -764,3 +764,230 @@ func TestCoordinator_UninstallPureDrift_SkipsServiceCtl(t *testing.T) {
 		t.Fatalf("expected workspace cleaned, got %+v", res)
 	}
 }
+
+func TestCoordinator_ServiceModeSwitch_StopsLoopsBeforeStopAllAndRespectsCtx(t *testing.T) {
+	t.Run("EnableServiceMode respects ctx timeout waiting on backup before StopAll", func(t *testing.T) {
+		l, exe := seedServiceModeWorkspace(t, false)
+		procMgr := &svcModeFakeMgr{snap: supervisor.SystemSnapshot{
+			Postgres: supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true},
+			Server:   supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true},
+		}}
+		c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe), LauncherVersion: "v1.0.0"})
+		t.Cleanup(func() { _ = c.Shutdown(context.Background()) })
+		c.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+			return procMgr, nil
+		}
+		c.svcMode.supported = func() bool { return true }
+		c.svcMode.exePath = func() (string, error) { return exe, nil }
+		c.svcMode.isDevExe = func(string) bool { return false }
+
+		if err := c.OpenExistingWorkspace(context.Background(), l.Root); err != nil {
+			t.Fatalf("OpenExistingWorkspace: %v", err)
+		}
+
+		// Simulate a backup job starting in the window after checkServiceModeSwitchIdle.
+		c.backup.runMu.Lock()
+		shortCtx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
+		err := c.EnableServiceMode(shortCtx)
+		c.backup.runMu.Unlock()
+
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected DeadlineExceeded waiting on backup stop, got %v", err)
+		}
+		if procMgr.getStopCalls() != 0 {
+			t.Fatalf("must NOT call StopAll before backup stops, got stopCalls=%d", procMgr.getStopCalls())
+		}
+		if !c.backup.hasScheduler() {
+			t.Fatal("expected backup scheduler restored after failed stop")
+		}
+	})
+
+	t.Run("DisableServiceMode respects ctx timeout waiting on backup before StopAll", func(t *testing.T) {
+		l, exe := seedServiceModeWorkspace(t, true)
+		winMgr := &svcModeFakeMgr{
+			isWinSvc: true,
+			snap: supervisor.SystemSnapshot{
+				Postgres: supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true},
+				Server:   supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true},
+			},
+		}
+		c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe), LauncherVersion: "v1.0.0"})
+		t.Cleanup(func() { _ = c.Shutdown(context.Background()) })
+		c.svcMode.supported = func() bool { return true }
+		c.svcMode.exePath = func() (string, error) { return exe, nil }
+		c.svcMode.isDevExe = func(string) bool { return false }
+		c.svcMode.openSCM = func() (winservice.SCMClient, error) {
+			return matchingWorkspaceSCM(l, winservice.StateRunning, winservice.StateRunning), nil
+		}
+		c.svcMode.newWinManager = func(workspace.Layout, config.Config, winservice.ServiceNames) (supervisor.ServiceManager, error) {
+			return winMgr, nil
+		}
+
+		if err := c.OpenExistingWorkspace(context.Background(), l.Root); err != nil {
+			t.Fatalf("OpenExistingWorkspace: %v", err)
+		}
+
+		c.backup.runMu.Lock()
+		shortCtx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+		defer cancel()
+		err := c.DisableServiceMode(shortCtx)
+		c.backup.runMu.Unlock()
+
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected DeadlineExceeded waiting on backup stop, got %v", err)
+		}
+		if winMgr.getStopCalls() != 0 {
+			t.Fatalf("must NOT call StopAll before backup stops, got stopCalls=%d", winMgr.getStopCalls())
+		}
+		if !c.backup.hasScheduler() {
+			t.Fatal("expected backup scheduler restored after failed stop")
+		}
+	})
+}
+
+func TestCoordinator_ServiceModeSwitch_PostSaveAttachFailureFallback(t *testing.T) {
+	t.Run("EnableServiceMode falls back to ProcessSupervisor and syncs drifted state on attach failure", func(t *testing.T) {
+		l, exe := seedServiceModeWorkspace(t, false)
+		procMgr := &svcModeFakeMgr{}
+		attachErr := errors.New("scm handle denied")
+
+		c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe), LauncherVersion: "v1.0.0"})
+		t.Cleanup(func() { _ = c.Shutdown(context.Background()) })
+		c.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+			return procMgr, nil
+		}
+		c.svcMode.supported = func() bool { return true }
+		c.svcMode.exePath = func() (string, error) { return exe, nil }
+		c.svcMode.isDevExe = func(string) bool { return false }
+		c.svcMode.runCtl = func(context.Context, string, winservice.CtlRequest) (winservice.CtlResult, error) {
+			return winservice.CtlResult{OK: true, PostgresService: "OpenPOS-PostgreSQL", ServerService: "OpenPOS-Server"}, nil
+		}
+		c.svcMode.newWinManager = func(workspace.Layout, config.Config, winservice.ServiceNames) (supervisor.ServiceManager, error) {
+			return nil, attachErr
+		}
+
+		if err := c.OpenExistingWorkspace(context.Background(), l.Root); err != nil {
+			t.Fatalf("OpenExistingWorkspace: %v", err)
+		}
+		err := c.EnableServiceMode(context.Background())
+		if !errors.Is(err, attachErr) {
+			t.Fatalf("expected attachErr, got %v", err)
+		}
+		if c.Services() == nil {
+			t.Fatal("expected fallback ProcessSupervisor attached instead of leaving c.svc == nil")
+		}
+		if !c.Config().ServiceMode.Enabled {
+			t.Fatal("expected in-memory c.cfg synced with persisted Enabled=true")
+		}
+		st := c.ServiceModeStatus()
+		if !st.Enabled || st.Active || !st.Drifted || st.LastError == "" {
+			t.Fatalf("expected recoverable drifted state with LastError, got %+v", st)
+		}
+	})
+
+	t.Run("DisableServiceMode syncs disabled state when ProcessSupervisor attach fails after save", func(t *testing.T) {
+		l, exe := seedServiceModeWorkspace(t, true)
+		winMgr := &svcModeFakeMgr{isWinSvc: true}
+		procAttachErr := errors.New("process supervisor init failed")
+
+		c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe), LauncherVersion: "v1.0.0"})
+		t.Cleanup(func() { _ = c.Shutdown(context.Background()) })
+		c.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+			return nil, procAttachErr
+		}
+		c.svcMode.supported = func() bool { return true }
+		c.svcMode.exePath = func() (string, error) { return exe, nil }
+		c.svcMode.isDevExe = func(string) bool { return false }
+		c.svcMode.openSCM = func() (winservice.SCMClient, error) {
+			return matchingWorkspaceSCM(l, winservice.StateRunning, winservice.StateRunning), nil
+		}
+		c.svcMode.newWinManager = func(workspace.Layout, config.Config, winservice.ServiceNames) (supervisor.ServiceManager, error) {
+			return winMgr, nil
+		}
+		c.svcMode.runCtl = func(context.Context, string, winservice.CtlRequest) (winservice.CtlResult, error) {
+			return winservice.CtlResult{OK: true}, nil
+		}
+
+		if err := c.OpenExistingWorkspace(context.Background(), l.Root); err != nil {
+			t.Fatalf("OpenExistingWorkspace: %v", err)
+		}
+		err := c.DisableServiceMode(context.Background())
+		if !errors.Is(err, procAttachErr) {
+			t.Fatalf("expected procAttachErr, got %v", err)
+		}
+		if c.Config().ServiceMode.Enabled {
+			t.Fatal("expected in-memory c.cfg synced with persisted Enabled=false")
+		}
+		st := c.ServiceModeStatus()
+		if st.Enabled || st.Active || st.Drifted || st.LastError == "" {
+			t.Fatalf("expected disabled status with LastError, got %+v", st)
+		}
+	})
+}
+
+func TestCoordinator_UninstallDrifted_AbortsOnSCMProbeError(t *testing.T) {
+	t.Run("drifted Service Mode aborts uninstall on SCM probe failure without deleting files", func(t *testing.T) {
+		l, exe := seedServiceModeWorkspace(t, true)
+		stubFirewallHooks(t, false, nil)
+
+		procMgr := &svcModeFakeMgr{}
+		c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe)})
+		t.Cleanup(func() { _ = c.Shutdown(context.Background()) })
+		c.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+			return procMgr, nil
+		}
+		c.svcMode.supported = func() bool { return true }
+		c.svcMode.exePath = func() (string, error) { return exe, nil }
+		c.svcMode.openSCM = func() (winservice.SCMClient, error) {
+			return nil, errors.New("scm access denied")
+		}
+		if err := c.OpenExistingWorkspace(context.Background(), l.Root); err != nil {
+			t.Fatalf("OpenExistingWorkspace: %v", err)
+		}
+		if !c.ServiceModeStatus().Drifted || c.ServiceModeActive() {
+			t.Fatalf("precondition: expected drifted non-active status, got %+v", c.ServiceModeStatus())
+		}
+
+		if _, err := c.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true}); err == nil {
+			t.Fatal("expected Uninstall to abort when SCM probe fails for ServiceMode-enabled workspace")
+		}
+		if _, statErr := os.Stat(l.ConfigFile); statErr != nil {
+			t.Fatalf("workspace files must remain untouched on SCM probe failure: %v", statErr)
+		}
+		if c.isClosed() {
+			t.Fatal("coordinator must remain open after aborted uninstall")
+		}
+		if !c.backup.hasScheduler() {
+			t.Fatal("backup scheduler must be restored after aborted uninstall")
+		}
+	})
+
+	t.Run("non-Service Mode uninstall proceeds despite SCM probe error", func(t *testing.T) {
+		l, exe := seedServiceModeWorkspace(t, false)
+		stubFirewallHooks(t, false, nil)
+
+		procMgr := &svcModeFakeMgr{}
+		c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe)})
+		t.Cleanup(func() { _ = c.Shutdown(context.Background()) })
+		c.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+			return procMgr, nil
+		}
+		c.svcMode.supported = func() bool { return true }
+		c.svcMode.exePath = func() (string, error) { return exe, nil }
+		c.svcMode.openSCM = func() (winservice.SCMClient, error) {
+			return nil, errors.New("scm access denied")
+		}
+		if err := c.OpenExistingWorkspace(context.Background(), l.Root); err != nil {
+			t.Fatalf("OpenExistingWorkspace: %v", err)
+		}
+
+		res, err := c.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true})
+		if err != nil {
+			t.Fatalf("non-Service Mode Uninstall should not fail on SCM probe error, got %v", err)
+		}
+		if !res.RemovedRoot {
+			t.Fatalf("expected workspace removed, got %+v", res)
+		}
+	})
+}

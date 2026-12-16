@@ -164,12 +164,9 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 	if c.svcMode.supported() {
 		names, probe := c.svcMode.probeWorkspaceServices(ctx, layout, cfg)
 		if probe.probeErr != nil {
-			if c.ServiceModeActive() {
+			if c.ServiceModeActive() || (cfg.ServiceMode.Enabled && !errors.Is(probe.probeErr, winservice.ErrUnsupportedPlatform)) {
 				restoreLoops()
 				return uninstall.Result{}, fmt.Errorf("không thể kiểm tra Windows Service trước khi gỡ cài đặt: %w", probe.probeErr)
-			}
-			if cfg.ServiceMode.Enabled && !errors.Is(probe.probeErr, winservice.ErrUnsupportedPlatform) {
-				slog.Warn("không kiểm tra được Windows Service khi gỡ cài đặt", "error", config.RedactSecrets(probe.probeErr.Error()))
 			}
 		} else if probe.pgMatches || probe.srvMatches {
 			exe, exeErr := c.svcMode.exePath()
