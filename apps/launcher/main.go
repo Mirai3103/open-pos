@@ -17,12 +17,20 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	launcherui "github.com/Mirai3103/open-pos/apps/launcher/internal/ui"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/preferences"
 	"github.com/egoist/mygo/ui"
 )
 
 func main() {
+	if handled, code := winservice.RunHostCLI(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+	if handled, code := winservice.RunCtlCLI(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+
 	autostart := flag.Bool("autostart", false, "start minimized and auto-start services")
 	flag.Parse()
 	openedAtLogin := *autostart || mygo.App.WasOpenedAtLogin()
@@ -117,9 +125,10 @@ func main() {
 
 	requestQuit := func() {
 		runQuitRequest(quitDeps{
-			uninstalling: coord.Uninstalling,
-			restoring:    func() bool { return coord.BackupStatus().Restoring },
-			updating:     func() bool { return coord.UpdateStatus().Applying },
+			uninstalling:      coord.Uninstalling,
+			restoring:         func() bool { return coord.BackupStatus().Restoring },
+			updating:          func() bool { return coord.UpdateStatus().Applying },
+			serviceModeActive: coord.ServiceModeActive,
 			anyRunning: func() bool {
 				snap := coord.Snapshot()
 				return snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
@@ -276,22 +285,23 @@ func main() {
 }
 
 type quitDeps struct {
-	uninstalling     func() bool
-	restoring        func() bool
-	updating         func() bool
-	anyRunning       func() bool
-	warnUninstalling func()
-	warnRestoring    func()
-	warnUpdating     func()
-	confirmQuit      func() bool
-	preStopBackup    func(context.Context) error
-	doQuit           func()
-	spawn            func(func())
+	uninstalling      func() bool
+	restoring         func() bool
+	updating          func() bool
+	serviceModeActive func() bool
+	anyRunning        func() bool
+	warnUninstalling  func()
+	warnRestoring     func()
+	warnUpdating      func()
+	confirmQuit       func() bool
+	preStopBackup     func(context.Context) error
+	doQuit            func()
+	spawn             func(func())
 }
 
 // runQuitRequest enforces the mid-uninstall, mid-restore, and mid-update quit
-// guards, asks confirmation when services are running, and runs the pre-stop
-// backup before exiting.
+// guards, exits immediately in Windows Service Mode, asks confirmation when
+// process-mode services are running, and runs the pre-stop backup before exiting.
 func runQuitRequest(deps quitDeps) {
 	spawn := deps.spawn
 	if spawn == nil {
@@ -313,6 +323,10 @@ func runQuitRequest(deps quitDeps) {
 		if deps.warnRestoring != nil {
 			spawn(deps.warnRestoring)
 		}
+		return
+	}
+	if deps.serviceModeActive != nil && deps.serviceModeActive() {
+		deps.doQuit()
 		return
 	}
 	if deps.anyRunning() {

@@ -78,7 +78,7 @@ func TestSettingsUninstallCard_KeepDataFlow(t *testing.T) {
 		backupSig := ui.NewSignal(coord.BackupStatus())
 		updateSig := ui.NewSignal(coord.UpdateStatus())
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), DialogHooks{
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), nil, DialogHooks{
 				ConfirmAction: func(title, _, detail, _ string) bool {
 					confirmCalled = true
 					confirmTitle = title
@@ -151,7 +151,7 @@ func TestSettingsUninstallCard_DeleteAllRequiresTypedConfirm(t *testing.T) {
 		backupSig := ui.NewSignal(coord.BackupStatus())
 		updateSig := ui.NewSignal(coord.UpdateStatus())
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), DialogHooks{
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), nil, DialogHooks{
 				ConfirmAction: func(_, _, detail, _ string) bool {
 					confirmCalls++
 					confirmDetail = detail
@@ -255,7 +255,7 @@ func TestSettingsUninstallCard_CancelConfirmAborts(t *testing.T) {
 		backupSig := ui.NewSignal(coord.BackupStatus())
 		updateSig := ui.NewSignal(coord.UpdateStatus())
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), DialogHooks{
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), nil, DialogHooks{
 				ConfirmAction: func(_, _, _, _ string) bool {
 					confirmCalled = true
 					return false
@@ -288,7 +288,7 @@ func TestSettingsUninstallCard_DisabledWhileBackupOrUpdateBusy(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), DialogHooks{}, nil)
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), nil, DialogHooks{}, nil)
 		})
 	}, 960, 2200)
 
@@ -353,7 +353,7 @@ func TestSettingsUninstallCard_InlineErrorOnFailure(t *testing.T) {
 		backupSig := ui.NewSignal(coord.BackupStatus())
 		updateSig := ui.NewSignal(coord.UpdateStatus())
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), DialogHooks{
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), nil, DialogHooks{
 				ConfirmAction: func(_, _, _, _ string) bool { return true },
 			}, nil)
 		})
@@ -393,7 +393,7 @@ func TestOverviewView_NilServicesNoPanicAndDisablesButtons(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, DialogHooks{}, func() {}, func() {})
+			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, nil, DialogHooks{}, func() {}, func() {})
 		})
 	}, 960, 900)
 
@@ -561,7 +561,7 @@ func TestSettingsView_DisablesControlsWhileUninstalling(t *testing.T) {
 
 	tt := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, uninstallingSig, DialogHooks{}, nil)
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, uninstallingSig, nil, DialogHooks{}, nil)
 		})
 	}, 960, 2200)
 

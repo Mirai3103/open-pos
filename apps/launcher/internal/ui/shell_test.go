@@ -133,12 +133,12 @@ func TestControlPanelShell_NavigatesAllTabsCleanly(t *testing.T) {
 		t.Errorf("expected LAN URL on LAN tab, texts=%q", tt.Texts())
 	}
 
-	// Settings tab (checks L1 switches and L2/L3 locked roadmap labels)
+	// Settings tab (checks backup link and live Windows Service Mode controls)
 	if err := tt.Click("Cài đặt"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Mở tab Sao lưu") || !tt.HasText("Chặng L3") {
-		t.Errorf("expected backup link and L3 preview badges on Settings, texts=%q", tt.Texts())
+	if !tt.HasText("Mở tab Sao lưu") || !tt.HasText("Chạy ở chế độ Windows Service") {
+		t.Errorf("expected backup link and Windows Service Mode controls on Settings, texts=%q", tt.Texts())
 	}
 
 	// Backup tab
@@ -591,7 +591,7 @@ func TestOverview_StopAllUsesStopAllServicesAndRestoreDisables(t *testing.T) {
 	layoutSig := ui.NewSignal(coord.Layout())
 	ttOv := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Children(func() {
-			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, ui.NewSignal(false), DialogHooks{}, func() {}, func() {})
+			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, ui.NewSignal(false), nil, DialogHooks{}, func() {}, func() {})
 		})
 	}, 960, 640)
 

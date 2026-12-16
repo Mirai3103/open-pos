@@ -13,6 +13,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	launcherui "github.com/Mirai3103/open-pos/apps/launcher/internal/ui"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -535,4 +536,98 @@ func TestRunUninstallComplete(t *testing.T) {
 			t.Fatalf("expected warnDetail to include self-delete error, got %q", warnDetail)
 		}
 	})
+}
+
+func TestRunQuitRequest_ServiceModeExitsImmediatelyWithoutStoppingOrPreStopBackup(t *testing.T) {
+	confirmed := false
+	backedUp := false
+	quit := false
+
+	runQuitRequest(quitDeps{
+		serviceModeActive: func() bool { return true },
+		anyRunning:        func() bool { return true },
+		confirmQuit: func() bool {
+			confirmed = true
+			return true
+		},
+		preStopBackup: func(context.Context) error {
+			backedUp = true
+			return nil
+		},
+		doQuit: func() { quit = true },
+		spawn:  func(fn func()) { fn() },
+	})
+
+	if !quit {
+		t.Fatal("expected immediate quit in Service Mode")
+	}
+	if confirmed || backedUp {
+		t.Fatalf("expected no confirmQuit (%v) and no preStopBackup (%v) in Service Mode", confirmed, backedUp)
+	}
+}
+
+func TestRunQuitRequest_ServiceModeStillBlocksDuringActiveOps(t *testing.T) {
+	syncSpawn := func(fn func()) { fn() }
+
+	cases := []struct {
+		name         string
+		uninstalling bool
+		updating     bool
+		restoring    bool
+		wantWarn     string
+	}{
+		{name: "uninstalling blocks", uninstalling: true, wantWarn: "uninstalling"},
+		{name: "updating blocks", updating: true, wantWarn: "updating"},
+		{name: "restoring blocks", restoring: true, wantWarn: "restoring"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotWarn string
+			var confirmed, backedUp, quit bool
+			runQuitRequest(quitDeps{
+				serviceModeActive: func() bool { return true },
+				uninstalling:      func() bool { return tc.uninstalling },
+				updating:          func() bool { return tc.updating },
+				restoring:         func() bool { return tc.restoring },
+				anyRunning:        func() bool { return true },
+				warnUninstalling:  func() { gotWarn = "uninstalling" },
+				warnUpdating:      func() { gotWarn = "updating" },
+				warnRestoring:     func() { gotWarn = "restoring" },
+				confirmQuit:       func() bool { confirmed = true; return true },
+				preStopBackup:     func(context.Context) error { backedUp = true; return nil },
+				doQuit:            func() { quit = true },
+				spawn:             syncSpawn,
+			})
+			if gotWarn != tc.wantWarn || confirmed || backedUp || quit {
+				t.Fatalf("gotWarn=%q want=%q confirmed=%v backedUp=%v quit=%v", gotWarn, tc.wantWarn, confirmed, backedUp, quit)
+			}
+		})
+	}
+}
+
+func TestTrayController_QuitLabelFollowsServiceMode(t *testing.T) {
+	serviceMode := false
+	quitItem := &mygo.MenuItem{ID: "quit", Label: "Thoát hẳn Launcher"}
+	tc := &trayController{
+		quitItem:      quitItem,
+		isServiceMode: func() bool { return serviceMode },
+	}
+
+	tc.applySync(supervisor.SystemSnapshot{}, app.BackupStatus{}, app.UpdateStatus{})
+	if quitItem.Label != "Thoát hẳn Launcher" {
+		t.Fatalf("label when serviceMode=false: got %q, want %q", quitItem.Label, "Thoát hẳn Launcher")
+	}
+
+	serviceMode = true
+	tc.applySync(supervisor.SystemSnapshot{}, app.BackupStatus{}, app.UpdateStatus{})
+	if quitItem.Label != "Thoát Launcher (giữ dịch vụ chạy ngầm)" {
+		t.Fatalf("label when serviceMode=true: got %q, want %q", quitItem.Label, "Thoát Launcher (giữ dịch vụ chạy ngầm)")
+	}
+
+	serviceMode = false
+	tc.applySync(supervisor.SystemSnapshot{}, app.BackupStatus{}, app.UpdateStatus{})
+	if quitItem.Label != "Thoát hẳn Launcher" {
+		t.Fatalf("label after reverting serviceMode=false: got %q, want %q", quitItem.Label, "Thoát hẳn Launcher")
+	}
 }

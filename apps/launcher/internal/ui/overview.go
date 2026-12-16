@@ -75,6 +75,7 @@ func OverviewView(
 	statusSig *ui.Signal[app.BackupStatus],
 	updateSig *ui.Signal[app.UpdateStatus],
 	uninstallingSig *ui.Signal[bool],
+	serviceModeSig *ui.Signal[app.ServiceModeStatus],
 	dialogs DialogHooks,
 	goLogs func(),
 	goSettings func(),
@@ -82,6 +83,9 @@ func OverviewView(
 	c := ui.Current()
 	if uninstallingSig == nil {
 		uninstallingSig = ui.NewSignal(coord.Uninstalling())
+	}
+	if serviceModeSig == nil {
+		serviceModeSig = ui.NewSignal(coord.ServiceModeStatus())
 	}
 	busy := ui.NewSignal(false)
 	updateBusy := ui.NewSignal(false)
@@ -212,6 +216,17 @@ func OverviewView(
 								return s.TextColor(s.Palette.TextMuted)
 							}
 						}))
+					})
+					ui.Show(func() bool { return serviceModeSig.Get().Active }, func() {
+						ui.Box().Style(
+							s.Padding(3, 8),
+							s.Radius(6),
+							s.BorderWidth(1),
+							s.BorderColor(s.Palette.Accent),
+							s.Background(s.Palette.Background),
+						).Children(func() {
+							ui.Text("Windows Service").Style(monoTextStyle, s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent), s.NoWrap(true))
+						})
 					})
 				})
 				ui.Text(fmt.Sprintf("Quản lý PostgreSQL 18 và máy chủ %s tại quán.", brand.Current().AppName)).Style(mutedTextStyle)

@@ -176,6 +176,7 @@ func TestOverviewUpdateBannerStates(t *testing.T) {
 				statusSig,
 				updateSig,
 				ui.NewSignal(false),
+				nil,
 				dialogs,
 				func() {},
 				func() { wentSettings++ },
@@ -335,7 +336,7 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 	tt := ui.NewTester(func() {
 		backupSig := ui.NewSignal(coord.BackupStatus())
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), DialogHooks{
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, ui.NewSignal(false), nil, DialogHooks{
 				PickFile: func(string, []string) string { return badPkg },
 			}, func() {})
 		})
@@ -354,7 +355,6 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 		"Tự động kiểm tra bản cập nhật mới",
 		"Tự tải sẵn & cài đặt khi khởi động Launcher",
 		"Chạy ở chế độ Windows Service",
-		"Chặng L3",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q on Settings update card; texts=%q", want, tt.Texts())
@@ -373,7 +373,7 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 		t.Fatalf("old L3 auto-update preview row must be removed; texts=%q", tt.Texts())
 	}
 
-	// AutoCheck & AutoApply switches must be enabled; Windows Service must remain disabled.
+	// AutoCheck & AutoApply switches must be enabled.
 	swCheck, ok := tt.AccessByRole(ui.RoleSwitch, "Tự động kiểm tra bản cập nhật mới")
 	if !ok || swCheck.Disabled || !swCheck.Checked {
 		t.Fatalf("auto_check switch = %+v (ok=%v), want enabled+checked", swCheck, ok)
@@ -381,10 +381,6 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 	swApply, ok := tt.AccessByRole(ui.RoleSwitch, "Tự tải sẵn & cài đặt khi khởi động Launcher")
 	if !ok || swApply.Disabled || swApply.Checked {
 		t.Fatalf("auto_apply switch = %+v (ok=%v), want enabled+unchecked", swApply, ok)
-	}
-	swWinSvc, ok := tt.AccessByRole(ui.RoleSwitch, "Chạy ở chế độ Windows Service")
-	if !ok || !swWinSvc.Disabled {
-		t.Fatalf("windows service switch = %+v (ok=%v), want disabled", swWinSvc, ok)
 	}
 
 	// Toggling auto_check & auto_apply persists immediately to launcher.json.
@@ -578,7 +574,7 @@ func TestOverviewUpdateBanner_ConfirmUsesStagedVersionWhenDifferentFromLatest(t 
 
 	tt := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, ui.NewSignal(false), dialogs, func() {}, func() {})
+			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, ui.NewSignal(false), nil, dialogs, func() {}, func() {})
 		})
 	}, 960, 900)
 

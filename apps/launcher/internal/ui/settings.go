@@ -16,6 +16,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -31,10 +32,13 @@ type settingsWatchKey struct {
 	theme       int
 }
 
-func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], backupSig *ui.Signal[app.BackupStatus], updateSig *ui.Signal[app.UpdateStatus], uninstallingSig *ui.Signal[bool], dialogs DialogHooks, openBackup func()) {
+func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], backupSig *ui.Signal[app.BackupStatus], updateSig *ui.Signal[app.UpdateStatus], uninstallingSig *ui.Signal[bool], serviceModeSig *ui.Signal[app.ServiceModeStatus], dialogs DialogHooks, openBackup func()) {
 	c := ui.Current()
 	if uninstallingSig == nil {
 		uninstallingSig = ui.NewSignal(coord.Uninstalling())
+	}
+	if serviceModeSig == nil {
+		serviceModeSig = ui.NewSignal(coord.ServiceModeStatus())
 	}
 	cur := cfgSig.Peek()
 	alive := true
@@ -79,8 +83,6 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 	autoCheck := ui.NewSignal(cur.Update.AutoCheck)
 	autoApply := ui.NewSignal(cur.Update.AutoApply)
 	updateActionBusy := ui.NewSignal(false)
-	// L3b preview switch (disabled in L3a, schema already persisted in launcher.json).
-	l3WinService := ui.NewSignal(cur.ServiceMode.Enabled)
 
 	var saveMu sync.Mutex
 	runSave := func(root string, restart bool, mutate func(next *config.Config)) {
@@ -312,11 +314,11 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 						}
 					})
 				})
-				ui.Text("Tùy chọn dưới đây sẽ được kích hoạt ở Chặng L3b.").Style(mutedTextStyle)
-				SettingSwitchRow("Chạy ở chế độ Windows Service", fmt.Sprintf("Tự chạy PostgreSQL và %s trước cả khi đăng nhập Windows.", brand.Current().AppName), l3WinService, true, "Chặng L3")
+				dashedDivider()
+				settingsServiceModeSection(coord, backupSig, updateSig, uninstallingSig, switchingDir, serviceModeSig, dialogs, c, func() bool { return alive })
 			})
 
-			settingsUninstallCard(coord, layoutSig, backupSig, updateSig, uninstallingSig, dialogs, c, func() bool { return alive })
+			settingsUninstallCard(coord, layoutSig, backupSig, updateSig, uninstallingSig, serviceModeSig, dialogs, c, func() bool { return alive })
 		})
 	})
 }
@@ -636,6 +638,252 @@ func settingsUpdateCard(
 	})
 }
 
+func serviceModeCancelToast(err error) (string, bool) {
+	if errors.Is(err, winservice.ErrElevationCancelled) {
+		return "Đã hủy yêu cầu quyền Quản trị", true
+	}
+	return "", false
+}
+
+func settingsServiceModeSection(
+	coord *app.Coordinator,
+	backupSig *ui.Signal[app.BackupStatus],
+	updateSig *ui.Signal[app.UpdateStatus],
+	uninstallingSig *ui.Signal[bool],
+	switchingDir *ui.Signal[bool],
+	serviceModeSig *ui.Signal[app.ServiceModeStatus],
+	dialogs DialogHooks,
+	c *ui.Context,
+	isAlive func() bool,
+) {
+	actionBusy := ui.NewSignal(false)
+	appName := brand.Current().AppName
+
+	busy := func() bool {
+		st := serviceModeSig.Get()
+		bs := backupSig.Get()
+		us := updateSig.Get()
+		return actionBusy.Get() ||
+			st.Switching ||
+			uninstallingSig.Get() ||
+			switchingDir.Get() ||
+			bs.Restoring ||
+			bs.Job != "" ||
+			us.Applying ||
+			us.Staging
+	}
+	isBusyPeek := func() bool {
+		st := serviceModeSig.Peek()
+		bs := backupSig.Peek()
+		us := updateSig.Peek()
+		return actionBusy.Peek() ||
+			st.Switching ||
+			uninstallingSig.Peek() ||
+			switchingDir.Peek() ||
+			bs.Restoring ||
+			bs.Job != "" ||
+			us.Applying ||
+			us.Staging
+	}
+	controlsDisabled := func() bool {
+		return busy() || !serviceModeSig.Get().Supported
+	}
+
+	runOp := func(op func(context.Context) error, okMsg, failTitle string) {
+		if isBusyPeek() || !serviceModeSig.Peek().Supported {
+			return
+		}
+		actionBusy.Set(true)
+		go func() {
+			err := op(context.Background())
+			c.Post(func() {
+				if !isAlive() {
+					return
+				}
+				actionBusy.Set(false)
+				if err == nil {
+					if okMsg != "" {
+						c.Toast(okMsg)
+					}
+					return
+				}
+				if msg, isCancel := serviceModeCancelToast(err); isCancel {
+					c.Toast(msg)
+					return
+				}
+				c.AddToast(ui.Toast{Title: failTitle, Description: config.RedactSecrets(err.Error()), Type: "error"})
+			})
+		}()
+	}
+
+	onEnable := func(reregister bool) {
+		if isBusyPeek() || !serviceModeSig.Peek().Supported {
+			return
+		}
+		title := "Bật chế độ Windows Service"
+		msg := fmt.Sprintf("Chuyển %s sang chế độ Windows Service?", appName)
+		action := "Bật Windows Service"
+		if reregister {
+			title = "Đăng ký lại Windows Service"
+			msg = fmt.Sprintf("Đăng ký lại Windows Service cho thư mục dữ liệu %s hiện tại?", appName)
+			action = "Đăng ký lại"
+		}
+		detail := fmt.Sprintf("PostgreSQL và %s Server sẽ tạm dừng vài giây để đăng ký với Windows Service Control Manager (SCM). Windows sẽ yêu cầu quyền Quản trị (UAC).", appName)
+		if !confirmAction(dialogs, title, msg, detail, action) {
+			return
+		}
+		runOp(coord.EnableServiceMode, "Đã bật chế độ Windows Service", "Không thể bật chế độ Windows Service")
+	}
+
+	onDisable := func(actionLabel string) {
+		if isBusyPeek() || !serviceModeSig.Peek().Supported {
+			return
+		}
+		title := "Tắt chế độ Windows Service"
+		msg := fmt.Sprintf("Gỡ Windows Service và quay về chế độ chạy thường cho %s?", appName)
+		detail := fmt.Sprintf("Dịch vụ Windows sẽ dừng và được gỡ khỏi Windows SCM (có thể yêu cầu quyền Quản trị UAC). Toàn bộ dữ liệu %s vẫn được giữ nguyên.", appName)
+		if !confirmAction(dialogs, title, msg, detail, actionLabel) {
+			return
+		}
+		runOp(coord.DisableServiceMode, "Đã tắt chế độ Windows Service", "Không thể tắt chế độ Windows Service")
+	}
+
+	onSyncShim := func() {
+		if isBusyPeek() || !serviceModeSig.Peek().Supported {
+			return
+		}
+		title := "Cập nhật Service Host"
+		msg := "Đồng bộ tệp Service Host với phiên bản Launcher mới?"
+		detail := fmt.Sprintf("PostgreSQL và %s Server sẽ tạm dừng vài giây để cập nhật tệp Service Host, sau đó tự khởi động lại. Windows sẽ yêu cầu quyền Quản trị (UAC).", appName)
+		if !confirmAction(dialogs, title, msg, detail, "Cập nhật Service Host") {
+			return
+		}
+		runOp(coord.SyncServiceShim, "Đã cập nhật Service Host", "Không thể cập nhật Service Host")
+	}
+
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 0, 0, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12), s.Wrap(true)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					ui.Text("Chạy ở chế độ Windows Service").Style(s.FontSize(14), s.FontWeight(s.Medium))
+					ui.Show(func() bool { return serviceModeSig.Get().Active }, func() {
+						ui.Box().Style(
+							s.Padding(2, 8),
+							s.Radius(6),
+							s.BorderWidth(1),
+							s.BorderColor(s.Palette.Accent),
+							s.Background(s.Palette.Background),
+						).Children(func() {
+							ui.Text("Windows Service").Style(monoTextStyle, s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Accent), s.NoWrap(true))
+						})
+					})
+				})
+				ui.Text(fmt.Sprintf("Tự chạy PostgreSQL và %s trước cả khi đăng nhập Windows.", appName)).Style(mutedTextStyle)
+			})
+
+			ui.Show(func() bool { return !serviceModeSig.Get().Drifted }, func() {
+				ui.Show(func() bool { return serviceModeSig.Get().Active }, func() {
+					ui.Button("Tắt Windows Service").Disabled(controlsDisabled).OnClick(func() {
+						onDisable("Tắt Windows Service")
+					})
+				}, func() {
+					ui.PrimaryButton("Bật Windows Service").Disabled(controlsDisabled).OnClick(func() {
+						onEnable(false)
+					})
+				})
+			})
+		})
+
+		ui.Show(func() bool { return !serviceModeSig.Get().Supported }, func() {
+			ui.Text("Chế độ Windows Service chỉ hỗ trợ trên hệ điều hành Windows.").Style(mutedTextStyle, s.FontSize(12))
+		})
+
+		ui.Show(func() bool { return serviceModeSig.Get().Active }, func() {
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.Padding(12),
+				s.Radius(8),
+				s.Background(s.Palette.Background),
+				s.BorderWidth(1),
+				s.BorderColor(s.Palette.Border),
+				s.Gap(6),
+			).Children(func() {
+				ui.Text("Dịch vụ đã đăng ký trên Windows SCM:").Style(labelStyle, s.FontSize(12))
+				ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Wrap(true)).Children(func() {
+					ui.Text(func() string {
+						return "PostgreSQL: " + valueOr(serviceModeSig.Get().PostgresServiceName, "—")
+					}).Style(monoTextStyle, s.FontSize(12))
+					ui.Text(func() string {
+						return "Server: " + valueOr(serviceModeSig.Get().ServerServiceName, "—")
+					}).Style(monoTextStyle, s.FontSize(12))
+				})
+				ui.Text("Windows SCM tự khởi động cùng máy và tự khôi phục khi gặp sự cố.").Style(mutedTextStyle, s.FontSize(12))
+			})
+		})
+
+		ui.Show(func() bool {
+			st := serviceModeSig.Get()
+			return st.Active && st.ShimOutdated
+		}, func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.Padding(10, 12),
+				s.Radius(8),
+				s.Background(s.Palette.Background),
+				s.BorderWidth(1),
+				s.BorderColor(s.Palette.Accent),
+				s.Align(s.Center),
+				s.Justify(s.SpaceBetween),
+				s.Gap(12),
+				s.Wrap(true),
+			).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text("Có bản Service Host mới hơn").Style(s.FontSize(13), s.FontWeight(s.Semibold))
+					ui.Text("Đồng bộ tệp Service Host với phiên bản Launcher hiện tại.").Style(mutedTextStyle, s.FontSize(12))
+				})
+				ui.Button("Cập nhật Service Host").Disabled(controlsDisabled).OnClick(onSyncShim)
+			})
+		})
+
+		ui.Show(func() bool { return serviceModeSig.Get().Drifted }, func() {
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.Padding(12),
+				s.Radius(8),
+				s.Background(s.Palette.Background),
+				s.BorderWidth(1),
+				s.BorderColor(warningTextColor),
+				s.Gap(8),
+			).Children(func() {
+				ui.Text("Cảnh báo đồng bộ Windows Service").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(warningTextColor))
+				ui.Text(func() string {
+					return valueOr(serviceModeSig.Get().DriftReason, "Chế độ Windows Service chưa được đăng ký trên máy này (đang chạy tạm chế độ thường).")
+				}).Style(s.FontSize(12), s.TextColor(warningTextColor))
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
+					ui.PrimaryButton("Đăng ký lại").Disabled(controlsDisabled).OnClick(func() {
+						onEnable(true)
+					})
+					ui.Button("Tắt chế độ Service").Disabled(controlsDisabled).OnClick(func() {
+						onDisable("Tắt chế độ Service")
+					})
+				})
+			})
+		})
+
+		ui.Show(func() bool { return serviceModeSig.Get().Switching || actionBusy.Get() }, func() {
+			ui.Text("Đang chuyển đổi chế độ Windows Service...").Style(mutedTextStyle, s.FontSize(12))
+		})
+
+		FieldError(func() string {
+			st := serviceModeSig.Get()
+			if st.Switching || actionBusy.Get() {
+				return ""
+			}
+			return st.LastError
+		})
+	})
+}
+
 func matchesUninstallConfirm(raw string) bool {
 	s := strings.ToUpper(strings.TrimSpace(raw))
 	return s == "XOA" || s == "XÓA"
@@ -647,6 +895,7 @@ func settingsUninstallCard(
 	backupSig *ui.Signal[app.BackupStatus],
 	updateSig *ui.Signal[app.UpdateStatus],
 	uninstallingSig *ui.Signal[bool],
+	serviceModeSig *ui.Signal[app.ServiceModeStatus],
 	dialogs DialogHooks,
 	c *ui.Context,
 	isAlive func() bool,
@@ -737,6 +986,9 @@ func settingsUninstallCard(
 				if us.Applying || us.Staging {
 					return true
 				}
+				if serviceModeSig.Get().Switching {
+					return true
+				}
 				if deleteAllData.Get() && !matchesUninstallConfirm(confirmText.Get()) {
 					return true
 				}
@@ -751,6 +1003,9 @@ func settingsUninstallCard(
 				}
 				us := updateSig.Peek()
 				if us.Applying || us.Staging {
+					return
+				}
+				if serviceModeSig.Peek().Switching {
 					return
 				}
 				delAll := deleteAllData.Peek()

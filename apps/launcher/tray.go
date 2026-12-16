@@ -25,6 +25,7 @@ type trayController struct {
 	backupItem *mygo.MenuItem
 	startItem  *mygo.MenuItem
 	stopItem   *mygo.MenuItem
+	quitItem   *mygo.MenuItem
 
 	syncMu         sync.Mutex
 	pending        supervisor.SystemSnapshot
@@ -36,6 +37,14 @@ type trayController struct {
 	stopOnce       sync.Once
 	stopped        atomic.Bool
 	isUninstalling func() bool
+	isServiceMode  func() bool
+}
+
+func trayQuitLabel(serviceMode bool) string {
+	if serviceMode {
+		return "Thoát Launcher (giữ dịch vụ chạy ngầm)"
+	}
+	return "Thoát hẳn Launcher"
 }
 
 func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *trayController {
@@ -43,6 +52,7 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 		kick:           make(chan struct{}, 1),
 		stopCh:         make(chan struct{}),
 		isUninstalling: coord.Uninstalling,
+		isServiceMode:  coord.ServiceModeActive,
 	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "Mở bảng điều khiển", Click: func(*mygo.MenuItem, *mygo.Window) { showWindow() }},
@@ -72,7 +82,7 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 			go func() { _, _ = coord.StopAllServices(context.Background()) }()
 		}},
 		mygo.Separator(),
-		{Label: "Thoát hẳn Launcher", Click: func(*mygo.MenuItem, *mygo.Window) { requestQuit() }},
+		{ID: "quit", Label: trayQuitLabel(coord.ServiceModeActive()), Click: func(*mygo.MenuItem, *mygo.Window) { requestQuit() }},
 	})
 
 	tray, err := mygo.NewTray(mygo.TrayOptions{
@@ -89,6 +99,7 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 	tc.startItem = menu.ItemByID("start-all")
 	tc.stopItem = menu.ItemByID("stop-all")
 	tc.backupItem = menu.ItemByID("backup-now")
+	tc.quitItem = menu.ItemByID("quit")
 	go tc.syncLoop()
 	tc.Sync(coord.Snapshot(), coord.BackupStatus(), coord.UpdateStatus())
 	return tc
@@ -164,18 +175,21 @@ func trayTooltip(snap supervisor.SystemSnapshot, st app.BackupStatus, up app.Upd
 }
 
 func (tc *trayController) applySync(snap supervisor.SystemSnapshot, st app.BackupStatus, up app.UpdateStatus) {
-	if tc == nil || tc.tray == nil || tc.stopped.Load() {
+	if tc == nil || tc.stopped.Load() {
 		return
 	}
 	running := snap.Server.State == supervisor.StateRunning && snap.Server.Healthy
 	anyRunning := snap.Server.State == supervisor.StateRunning || snap.Postgres.State == supervisor.StateRunning
 	pgHealthy := snap.Postgres.State == supervisor.StateRunning && snap.Postgres.Healthy
 	uninstalling := tc.isUninstalling != nil && tc.isUninstalling()
+	serviceMode := tc.isServiceMode != nil && tc.isServiceMode()
 	busy := st.Restoring || up.Applying || uninstalling
-	if uninstalling {
-		tc.tray.SetToolTip(brand.Current().LauncherName + " — Đang gỡ cài đặt...")
-	} else {
-		tc.tray.SetToolTip(trayTooltip(snap, st, up))
+	if tc.tray != nil {
+		if uninstalling {
+			tc.tray.SetToolTip(brand.Current().LauncherName + " — Đang gỡ cài đặt...")
+		} else {
+			tc.tray.SetToolTip(trayTooltip(snap, st, up))
+		}
 	}
 	if tc.openPOS != nil {
 		tc.openPOS.SetEnabled(running && !uninstalling)
@@ -188,5 +202,8 @@ func (tc *trayController) applySync(snap supervisor.SystemSnapshot, st app.Backu
 	}
 	if tc.backupItem != nil {
 		tc.backupItem.SetEnabled(pgHealthy && st.Job == "" && !busy)
+	}
+	if tc.quitItem != nil {
+		tc.quitItem.SetLabel(trayQuitLabel(serviceMode))
 	}
 }

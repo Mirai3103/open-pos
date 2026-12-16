@@ -52,6 +52,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 	statusSig := ui.NewSignal(coord.BackupStatus())
 	updateSig := ui.NewSignal(coord.UpdateStatus())
 	uninstallingSig := ui.NewSignal(coord.Uninstalling())
+	serviceModeSig := ui.NewSignal(coord.ServiceModeStatus())
 	activeNav := ui.NewSignal("overview")
 	ui.Watch(func() bool { return statusSig.Get().Restoring }, func(restoring, _ bool) {
 		if restoring {
@@ -93,6 +94,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 			statusSig.Set(coord.BackupStatus())
 			updateSig.Set(coord.UpdateStatus())
 			uninstallingSig.Set(coord.Uninstalling())
+			serviceModeSig.Set(coord.ServiceModeStatus())
 		})
 	})
 	ui.OnCleanup(func() {
@@ -308,7 +310,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 				// Main content pane
 				ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 					ui.Show(func() bool { return activeNav.Get() == "overview" }, func() {
-						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, dialogs, func() { activeNav.Set("logs") }, func() { activeNav.Set("settings") })
+						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, serviceModeSig, dialogs, func() { activeNav.Set("logs") }, func() { activeNav.Set("settings") })
 					})
 					ui.Show(func() bool { return activeNav.Get() == "logs" }, func() {
 						LogsView(coord)
@@ -323,7 +325,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 					})
 					ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
 						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
-							SettingsView(coord, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, dialogs, func() { activeNav.Set("backup") })
+							SettingsView(coord, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, serviceModeSig, dialogs, func() { activeNav.Set("backup") })
 						})
 					})
 				})
