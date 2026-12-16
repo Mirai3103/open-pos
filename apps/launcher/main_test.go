@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	launcherui "github.com/Mirai3103/open-pos/apps/launcher/internal/ui"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -243,6 +246,130 @@ func TestRunQuitRequestBlocksWhileUpdating(t *testing.T) {
 		})
 		if !warnedUpdating || backedUp || quit {
 			t.Fatalf("expected warnUpdating without backup/quit, got warnedUpdating=%v backedUp=%v quit=%v", warnedUpdating, backedUp, quit)
+		}
+	})
+}
+
+func TestRunUninstallComplete(t *testing.T) {
+	t.Run("schedules self-delete for normal portable exe without empty dir", func(t *testing.T) {
+		var order []string
+		var gotExe, gotDir string
+		runUninstallComplete(uninstall.Result{
+			DataDir:        `E:\OpenPOS`,
+			DeletedAllData: true,
+		}, uninstallCompleteDeps{
+			exePath:  `E:\Apps\open-pos-launcher.exe`,
+			markQuit: func() { order = append(order, "markQuit") },
+			stopTray: func() { order = append(order, "stopTray") },
+			isDevExe: uninstall.IsDevExecutable,
+			selfDel:  func(exe, dir string) error { order = append(order, "selfDel"); gotExe, gotDir = exe, dir; return nil },
+			doQuit:   func() { order = append(order, "quit") },
+		})
+		want := []string{"markQuit", "stopTray", "selfDel", "quit"}
+		if len(order) != len(want) {
+			t.Fatalf("order=%v, want %v", order, want)
+		}
+		for i := range want {
+			if order[i] != want[i] {
+				t.Fatalf("order=%v, want %v", order, want)
+			}
+		}
+		if gotExe != `E:\Apps\open-pos-launcher.exe` || gotDir != "" {
+			t.Fatalf("got exe=%q dir=%q", gotExe, gotDir)
+		}
+	})
+
+	t.Run("portable sibling with delete-all passes empty dir target", func(t *testing.T) {
+		var gotDir string
+		runUninstallComplete(uninstall.Result{
+			DataDir:        `E:\OpenPOS`,
+			DeletedAllData: true,
+			RemovedRoot:    false,
+		}, uninstallCompleteDeps{
+			exePath:  `E:\OpenPOS\open-pos-launcher.exe`,
+			markQuit: func() {},
+			stopTray: func() {},
+			isDevExe: uninstall.IsDevExecutable,
+			selfDel:  func(_, dir string) error { gotDir = dir; return nil },
+			doQuit:   func() {},
+		})
+		if gotDir != `E:\OpenPOS` {
+			t.Fatalf("expected empty dir target E:\\OpenPOS, got %q", gotDir)
+		}
+	})
+
+	t.Run("portable sibling with keep-data preserves DataDir", func(t *testing.T) {
+		var gotExe, gotDir string
+		runUninstallComplete(uninstall.Result{
+			DataDir:        `E:\OpenPOS`,
+			DeletedAllData: false,
+		}, uninstallCompleteDeps{
+			exePath:  `E:\OpenPOS\open-pos-launcher.exe`,
+			markQuit: func() {},
+			stopTray: func() {},
+			isDevExe: uninstall.IsDevExecutable,
+			selfDel:  func(exe, dir string) error { gotExe, gotDir = exe, dir; return nil },
+			doQuit:   func() {},
+		})
+		if gotExe != `E:\OpenPOS\open-pos-launcher.exe` {
+			t.Fatalf("got exe=%q, want E:\\OpenPOS\\open-pos-launcher.exe", gotExe)
+		}
+		if gotDir != "" {
+			t.Fatalf("expected empty dir target to be blank in keep-data mode, got %q", gotDir)
+		}
+	})
+
+	t.Run("skips self-delete for dev/test executable", func(t *testing.T) {
+		devPaths := []string{
+			`C:\Users\dev\AppData\Local\Temp\go-build123\b001\exe\launcher.exe`,
+			filepath.Join(os.TempDir(), "open-pos-launcher.exe"),
+			`E:\Code\pos-cafe\apps\launcher\launcher.test.exe`,
+		}
+		for _, exePath := range devPaths {
+			calledSelfDel := false
+			quit := false
+			runUninstallComplete(uninstall.Result{
+				DataDir:        `E:\OpenPOS`,
+				DeletedAllData: false,
+			}, uninstallCompleteDeps{
+				exePath:  exePath,
+				markQuit: func() {},
+				stopTray: func() {},
+				isDevExe: uninstall.IsDevExecutable,
+				selfDel:  func(_, _ string) error { calledSelfDel = true; return nil },
+				doQuit:   func() { quit = true },
+			})
+			if calledSelfDel {
+				t.Fatalf("must skip self-delete for dev executable %q", exePath)
+			}
+			if !quit {
+				t.Fatalf("expected app to quit even when self-delete is skipped for %q", exePath)
+			}
+		}
+	})
+
+	t.Run("self-delete scheduling error still quits cleanly", func(t *testing.T) {
+		var order []string
+		runUninstallComplete(uninstall.Result{
+			DataDir:        `E:\OpenPOS`,
+			DeletedAllData: true,
+			Warnings:       []string{"chưa gỡ được quy tắc Windows Firewall"},
+		}, uninstallCompleteDeps{
+			exePath:  `C:\Program Files\OpenPOS\open-pos-launcher.exe`,
+			markQuit: func() { order = append(order, "markQuit") },
+			stopTray: func() { order = append(order, "stopTray") },
+			isDevExe: uninstall.IsDevExecutable,
+			selfDel:  func(_, _ string) error { order = append(order, "selfDel"); return errors.New("powershell failed") },
+			doQuit:   func() { order = append(order, "quit") },
+		})
+		want := []string{"markQuit", "stopTray", "selfDel", "quit"}
+		if len(order) != len(want) {
+			t.Fatalf("order=%v, want %v", order, want)
+		}
+		for i := range want {
+			if order[i] != want[i] {
+				t.Fatalf("order=%v, want %v", order, want)
+			}
 		}
 	})
 }

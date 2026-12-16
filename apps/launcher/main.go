@@ -15,6 +15,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	launcherui "github.com/Mirai3103/open-pos/apps/launcher/internal/ui"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/preferences"
 	"github.com/egoist/mygo/ui"
@@ -32,6 +33,12 @@ func main() {
 	exePath, _ := os.Executable()
 	exeDir := filepath.Dir(exePath)
 
+	var mainWin *mygo.Window
+	var tc *trayController
+	var explicitQuit atomic.Bool
+	var quitting atomic.Bool
+	var notifiedMinimize atomic.Bool
+
 	coord := app.NewCoordinator(app.HostHooks{
 		ExeDir:          exeDir,
 		LauncherVersion: mygo.App.Version(),
@@ -43,6 +50,12 @@ func main() {
 		SetPref: func(key, val string) error {
 			return preferences.Set(key, val)
 		},
+		DeletePref: func(key string) error {
+			return preferences.Delete(key)
+		},
+		PrefKeys: func() []string {
+			return preferences.Keys()
+		},
 		SetOpenAtLogin: func(enabled bool) error {
 			return mygo.App.SetOpenAtLogin(enabled)
 		},
@@ -52,17 +65,28 @@ func main() {
 		Notify: func(title, body string) {
 			_ = mygo.NewNotification(mygo.NotificationOptions{Title: title, Body: body}).Show()
 		},
+		OnUninstallComplete: func(res uninstall.Result) {
+			runUninstallComplete(res, uninstallCompleteDeps{
+				exePath: exePath,
+				markQuit: func() {
+					explicitQuit.Store(true)
+					quitting.Store(true)
+				},
+				stopTray: func() {
+					if tc != nil {
+						tc.Stop()
+					}
+				},
+				isDevExe: uninstall.IsDevExecutable,
+				selfDel:  uninstall.ScheduleSelfDelete,
+				doQuit:   func() { mygo.App.Quit() },
+			})
+		},
 	})
 
 	if err := coord.Boot(context.Background(), openedAtLogin); err != nil {
 		slog.Error("launcher boot error", "error", err)
 	}
-
-	var mainWin *mygo.Window
-	var tc *trayController
-	var explicitQuit atomic.Bool
-	var quitting atomic.Bool
-	var notifiedMinimize atomic.Bool
 
 	showWindow := func() {
 		if mainWin == nil {
@@ -289,4 +313,38 @@ func runQuitRequest(deps quitDeps) {
 		return
 	}
 	deps.doQuit()
+}
+
+type uninstallCompleteDeps struct {
+	exePath  string
+	markQuit func()
+	stopTray func()
+	isDevExe func(string) bool
+	selfDel  func(exePath, removeDirIfEmpty string) error
+	doQuit   func()
+}
+
+func runUninstallComplete(res uninstall.Result, deps uninstallCompleteDeps) {
+	if deps.markQuit != nil {
+		deps.markQuit()
+	}
+	if deps.stopTray != nil {
+		deps.stopTray()
+	}
+	if len(res.Warnings) > 0 {
+		slog.Warn("gỡ cài đặt hoàn tất kèm cảnh báo", "warnings", res.Warnings)
+	}
+	isDev := deps.isDevExe
+	if isDev == nil {
+		isDev = uninstall.IsDevExecutable
+	}
+	if deps.selfDel != nil && !isDev(deps.exePath) {
+		emptyDir := uninstall.ResolveEmptyDirTarget(deps.exePath, res)
+		if err := deps.selfDel(deps.exePath, emptyDir); err != nil {
+			slog.Warn("không thể lên lịch tự xóa tệp Launcher", "error", err)
+		}
+	}
+	if deps.doQuit != nil {
+		deps.doQuit()
+	}
 }
