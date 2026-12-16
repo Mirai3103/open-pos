@@ -108,9 +108,15 @@ type Progress struct {
 - **`internal/provision`**: L1 startup runtime detection is **unchanged**. Missing `pg_dump.exe` / `pg_restore.exe` / `psql.exe` only disables backup features with a clear error in the "Sao lưu" tab; it never sends the Launcher back to the Wizard. (The pinned EDB archive ships all three.)
 
 ### 2.3 `apps/server` change: `--schema-version`
-- `internal/platform/database` exposes `LatestEmbeddedMigration() string`, returning the lexically greatest embedded migration filename (e.g. `000028_use_uuidv7_defaults.sql`).
-- `cmd/api/main.go` handles `--schema-version`: prints that value to stdout and exits `0` **without** reading `.env` or touching the database (same shape as `--version`).
-- Unit test asserts the flag output equals the last file in `migrations/`.
+The flag is a small, read-only, machine-readable contract between two apps, implemented the same way as the existing `--version`:
+
+- **Single source of truth**: `internal/platform/database` adds `LatestEmbeddedMigration() (string, error)`, computed from the **same** `//go:embed migrations/*.sql` FS and the same sorted `fs.ReadDir` listing that `runMigrations` uses, so the reported value can never drift from what the migrator applies. It returns the filename exactly as stored in `schema_migrations.version` (e.g. `000028_use_uuidv7_defaults.sql`), making backup manifests directly comparable to live databases. An empty listing returns a wrapped error.
+- **No side effects**: `cmd/api/main.go` registers `flag.Bool("schema-version", …)` next to `-version` using the stdlib `flag` package, and handles it right after `flag.Parse()` — before logger setup, `.env` loading, database connection, or migrations. It prints the value plus a newline to **stdout** and exits `0`; on error it prints to **stderr** and exits `1`. Both `-schema-version` and `--schema-version` work (stdlib `flag` behavior).
+- **Stable output**: exactly one line, no prose, no JSON, so the Launcher can parse it with `strings.TrimSpace`. The format is documented in the flag usage string and in the ADR below.
+- **`/health` is unchanged**: schema identity is not exposed on the unauthenticated endpoint (no operational need in L2; avoids widening the public surface).
+- **Tests**: a unit test in `database` asserts `LatestEmbeddedMigration()` equals the last entry of `fs.ReadDir(migrationFS, "migrations")` and matches the `^\d{6}_.+\.sql$` pattern; a test in `cmd/api` runs the flag handler and asserts stdout/exit code without any environment variables set.
+- **ADR**: append an entry to `spec/decisions.md` recording the `--schema-version` CLI contract (consumer: Launcher restore compatibility; future consumers: Phase 12 startup compatibility check, L3 updater), its output format, and the comparison rule (6-digit numeric prefix).
+- **Launcher side**: the call runs `open-pos.exe --schema-version` with `CREATE_NO_WINDOW` and a 5-second timeout, validates the output against the same pattern, and caches the result per binary path + modification time.
 
 Schema versions are compared by their 6-digit numeric prefix. Phase 12's startup compatibility check reuses this function.
 
