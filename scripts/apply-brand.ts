@@ -7,6 +7,7 @@ export interface ApplyBrandOptions {
   check?: boolean;
   reset?: boolean;
   envBrandConfig?: string;
+  envBrandConfigJson?: string;
 }
 
 function detectEol(content: string): string {
@@ -94,6 +95,7 @@ export function applyBrand(options: ApplyBrandOptions = {}): { changed: string[]
   const brand = resolveBrandConfig({
     repoRoot,
     envBrandConfig: options.reset ? "" : options.envBrandConfig,
+    envBrandConfigJson: options.reset ? "" : options.envBrandConfigJson,
     ignoreLocal: options.reset ?? false,
   });
 

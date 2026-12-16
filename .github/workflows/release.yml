@@ -5,6 +5,9 @@ name: Release
 permissions:
   contents: read
 
+env:
+  BRAND_CONFIG_JSON: ${{ vars.BRAND_CONFIG_JSON }}
+
 on:
   push:
     tags:

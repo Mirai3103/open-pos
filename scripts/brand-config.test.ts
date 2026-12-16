@@ -71,9 +71,51 @@ describe("resolveBrandConfig", () => {
     const envFile = join(root, "ci-brand.json");
     writeFileSync(envFile, JSON.stringify({ store: { name: "CI Cafe", transferPrefix: "CIC" } }));
 
-    const cfg = resolveBrandConfig({ repoRoot: root, envBrandConfig: envFile });
+    const cfg = resolveBrandConfig({ repoRoot: root, envBrandConfig: envFile, envBrandConfigJson: "" });
     expect(cfg.store.name).toBe("CI Cafe");
     expect(cfg.store.transferPrefix).toBe("CIC");
+  });
+
+  test("BRAND_CONFIG_JSON overrides BRAND_CONFIG and brand.local.json with inline JSON", () => {
+    const root = makeTempWorkspace();
+    writeFileSync(join(root, "brand.local.json"), JSON.stringify({ store: { name: "Local Cafe" } }));
+    const envFile = join(root, "ci-brand.json");
+    writeFileSync(envFile, JSON.stringify({ store: { name: "File Cafe" } }));
+
+    const cfg = resolveBrandConfig({
+      repoRoot: root,
+      envBrandConfig: envFile,
+      envBrandConfigJson: JSON.stringify({
+        store: { name: "Env JSON Cafe", transferPrefix: "EJC" },
+        app: { name: "Env POS", launcher: { name: "Env Launcher" } },
+      }),
+    });
+    expect(cfg.store.name).toBe("Env JSON Cafe");
+    expect(cfg.store.transferPrefix).toBe("EJC");
+    expect(cfg.app.name).toBe("Env POS");
+    expect(cfg.app.launcher.name).toBe("Env Launcher");
+    expect(cfg.sources).toEqual([join(root, "brand.json")]);
+  });
+
+  test("BRAND_CONFIG accepts inline JSON starting with {", () => {
+    const root = makeTempWorkspace();
+    const cfg = resolveBrandConfig({
+      repoRoot: root,
+      envBrandConfigJson: "",
+      envBrandConfig: JSON.stringify({ app: { name: "Inline POS" } }),
+    });
+    expect(cfg.app.name).toBe("Inline POS");
+    expect(cfg.app.launcher.name).toBe("Inline POS Launcher");
+  });
+
+  test("invalid BRAND_CONFIG_JSON fails fast with clear error", () => {
+    const root = makeTempWorkspace();
+    expect(() =>
+      resolveBrandConfig({ repoRoot: root, envBrandConfigJson: "{not-json", envBrandConfig: "" }),
+    ).toThrow(/BRAND_CONFIG_JSON/);
+    expect(() =>
+      resolveBrandConfig({ repoRoot: root, envBrandConfigJson: "[]", envBrandConfig: "" }),
+    ).toThrow(/object/i);
   });
 
   test("single desktopIcon falls back to launcherIcon", () => {

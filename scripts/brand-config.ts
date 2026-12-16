@@ -66,6 +66,7 @@ export interface ResolvedBrandConfig {
 export interface ResolveBrandOptions {
   repoRoot?: string;
   envBrandConfig?: string;
+  envBrandConfigJson?: string;
   ignoreLocal?: boolean;
 }
 
@@ -74,17 +75,27 @@ const LOGO_EXTENSIONS = new Set([".svg", ".png", ".webp", ".jpg", ".jpeg"]);
 const FAVICON_EXTENSIONS = new Set([".svg", ".png", ".ico"]);
 const TRANSFER_PREFIX_RE = /^[A-Z]{2,5}$/;
 
-function readJsonFile(filePath: string): RawBrandConfig {
+function parseBrandJson(text: string, label: string): RawBrandConfig {
+  let parsed: unknown;
   try {
-    const text = readFileSync(filePath, "utf8");
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("Root JSON value must be an object");
-    }
-    return parsed as RawBrandConfig;
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`Failed to parse brand config ${label}: ${(err as Error).message}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`Failed to parse brand config ${label}: Root JSON value must be an object`);
+  }
+  return parsed as RawBrandConfig;
+}
+
+function readJsonFile(filePath: string): RawBrandConfig {
+  let text: string;
+  try {
+    text = readFileSync(filePath, "utf8");
   } catch (err) {
     throw new Error(`Failed to read brand config ${filePath}: ${(err as Error).message}`);
   }
+  return parseBrandJson(text, filePath);
 }
 
 function resolveAssetPath(
@@ -124,24 +135,35 @@ export function resolveBrandConfig(options: ResolveBrandOptions = {}): ResolvedB
   const base = readJsonFile(basePath);
   const sources = [basePath];
 
+  const envJsonRaw =
+    options.envBrandConfigJson !== undefined
+      ? options.envBrandConfigJson
+      : (process.env.BRAND_CONFIG_JSON ?? "");
   const envPathRaw =
     options.envBrandConfig !== undefined ? options.envBrandConfig : (process.env.BRAND_CONFIG ?? "");
   let overridePath: string | undefined;
   let override: RawBrandConfig = {};
 
-  if (envPathRaw.trim() !== "") {
-    const cwdCandidate = resolve(process.cwd(), envPathRaw.trim());
-    const rootCandidate = resolve(repoRoot, envPathRaw.trim());
-    overridePath = existsSync(cwdCandidate)
-      ? cwdCandidate
-      : existsSync(rootCandidate)
-        ? rootCandidate
-        : cwdCandidate;
-    if (!existsSync(overridePath)) {
-      throw new Error(`BRAND_CONFIG file not found: ${overridePath}`);
+  if (envJsonRaw.trim() !== "") {
+    override = parseBrandJson(envJsonRaw, "BRAND_CONFIG_JSON");
+  } else if (envPathRaw.trim() !== "") {
+    const trimmed = envPathRaw.trim();
+    if (trimmed.startsWith("{")) {
+      override = parseBrandJson(trimmed, "BRAND_CONFIG");
+    } else {
+      const cwdCandidate = resolve(process.cwd(), trimmed);
+      const rootCandidate = resolve(repoRoot, trimmed);
+      overridePath = existsSync(cwdCandidate)
+        ? cwdCandidate
+        : existsSync(rootCandidate)
+          ? rootCandidate
+          : cwdCandidate;
+      if (!existsSync(overridePath)) {
+        throw new Error(`BRAND_CONFIG file not found: ${overridePath}`);
+      }
+      override = readJsonFile(overridePath);
+      sources.push(overridePath);
     }
-    override = readJsonFile(overridePath);
-    sources.push(overridePath);
   } else if (!options.ignoreLocal) {
     const localPath = resolve(repoRoot, "brand.local.json");
     if (existsSync(localPath)) {

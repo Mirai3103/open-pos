@@ -231,18 +231,31 @@ describe("buildBrandRuntimePayload", () => {
 
   test("openPosBrandPlugin defaults repoRoot to repository root", () => {
     const prevEnv = process.env.BRAND_CONFIG;
+    const prevJson = process.env.BRAND_CONFIG_JSON;
     process.env.BRAND_CONFIG = "";
+    process.env.BRAND_CONFIG_JSON = "";
     try {
+      const expected = resolveBrandConfig({
+        repoRoot: REPO_ROOT,
+        envBrandConfig: "",
+        envBrandConfigJson: "",
+      });
       const plugin = openPosBrandPlugin();
       const configHook = plugin.config as () => { define: Record<string, string> };
       const parsed = JSON.parse(configHook().define.__BRAND_CONFIG__);
-      expect(parsed.appName).toBe("Open POS");
+      expect(parsed.appName).toBe(expected.app.name);
+      expect(parsed.storeName).toBe(expected.store.name);
       expect(parsed.logoFull.kind).toBe("svg-inline");
     } finally {
       if (prevEnv === undefined) {
         delete process.env.BRAND_CONFIG;
       } else {
         process.env.BRAND_CONFIG = prevEnv;
+      }
+      if (prevJson === undefined) {
+        delete process.env.BRAND_CONFIG_JSON;
+      } else {
+        process.env.BRAND_CONFIG_JSON = prevJson;
       }
     }
   });

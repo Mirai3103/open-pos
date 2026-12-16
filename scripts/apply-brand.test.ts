@@ -25,6 +25,7 @@ function makeTempRepo(): string {
   copy("apps/launcher/mygo.json");
   copy("apps/launcher/resources/icon.png");
   mkdirSync(join(dir, "apps/launcher/internal/brand"), { recursive: true });
+  applyBrand({ repoRoot: dir, reset: true });
   return dir;
 }
 
@@ -188,11 +189,23 @@ describe("applyBrand", () => {
 
     const ok = spawnSync("bun", ["run", scriptPath, "--print", "store.name"], {
       cwd: REPO_ROOT,
-      env: { ...process.env, BRAND_CONFIG: overridePath },
+      env: { ...process.env, BRAND_CONFIG: overridePath, BRAND_CONFIG_JSON: "" },
       encoding: "utf8",
     });
     expect(ok.status).toBe(0);
     expect(ok.stdout).toBe("CLI Cafe");
+
+    const okJson = spawnSync("bun", ["run", scriptPath, "--print", "app.launcher.name"], {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        BRAND_CONFIG: "",
+        BRAND_CONFIG_JSON: JSON.stringify({ app: { launcher: { name: "CI JSON Launcher" } } }),
+      },
+      encoding: "utf8",
+    });
+    expect(okJson.status).toBe(0);
+    expect(okJson.stdout).toBe("CI JSON Launcher");
 
     const missing = spawnSync("bun", ["run", scriptPath, "--print"], {
       cwd: REPO_ROOT,
