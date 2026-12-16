@@ -134,7 +134,9 @@ func DefaultUpdate() UpdateConfig {
 }
 
 type ServiceModeConfig struct {
-	Enabled bool `json:"enabled"`
+	Enabled             bool   `json:"enabled"`
+	PostgresServiceName string `json:"postgres_service_name,omitempty"`
+	ServerServiceName   string `json:"server_service_name,omitempty"`
 }
 
 func Default() Config {

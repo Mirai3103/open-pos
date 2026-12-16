@@ -27,6 +27,8 @@ type Layout struct {
 	ServerExe         string
 	ServerPrevExe     string
 	ServerEnvFile     string
+	ServiceDir        string
+	ServiceExe        string
 	UpdateJournalFile string
 	DataDir           string
 	PGDataDir         string
@@ -44,6 +46,7 @@ func NewLayout(root string) Layout {
 	tmpDir := filepath.Join(runtimeDir, ".tmp")
 	pgDir := filepath.Join(runtimeDir, "postgres")
 	serverDir := filepath.Join(runtimeDir, "server")
+	serviceDir := filepath.Join(runtimeDir, "service")
 	dataDir := filepath.Join(clean, "data")
 	logsDir := filepath.Join(clean, "logs")
 
@@ -59,6 +62,8 @@ func NewLayout(root string) Layout {
 		ServerExe:         filepath.Join(serverDir, "open-pos.exe"),
 		ServerPrevExe:     filepath.Join(serverDir, "open-pos.exe.prev"),
 		ServerEnvFile:     filepath.Join(serverDir, ".env"),
+		ServiceDir:        serviceDir,
+		ServiceExe:        filepath.Join(serviceDir, "open-pos-service.exe"),
 		UpdateJournalFile: filepath.Join(runtimeDir, ".update-journal.json"),
 		DataDir:           dataDir,
 		PGDataDir:         filepath.Join(dataDir, "pgdata"),

@@ -287,3 +287,40 @@ func TestSameVolume(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceModeConfig_RoundTripAndBackwardsCompat(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "launcher.json")
+
+	cfg := Default()
+	cfg.ServiceMode = ServiceModeConfig{
+		Enabled:             true,
+		PostgresServiceName: "OpenPOS-PostgreSQL",
+		ServerServiceName:   "OpenPOS-Server",
+	}
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !loaded.ServiceMode.Enabled ||
+		loaded.ServiceMode.PostgresServiceName != "OpenPOS-PostgreSQL" ||
+		loaded.ServiceMode.ServerServiceName != "OpenPOS-Server" {
+		t.Fatalf("unexpected ServiceMode: %+v", loaded.ServiceMode)
+	}
+
+	// Legacy v3 config without service names must still load cleanly.
+	legacy := `{"schema_version":3,"postgres":{"port":5432,"user":"cafe_pos","database":"cafe_pos"},"server":{"port":8080},"service_mode":{"enabled":false}}`
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	loadedLegacy, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load legacy: %v", err)
+	}
+	if loadedLegacy.ServiceMode.Enabled || loadedLegacy.ServiceMode.PostgresServiceName != "" {
+		t.Fatalf("unexpected legacy ServiceMode: %+v", loadedLegacy.ServiceMode)
+	}
+}

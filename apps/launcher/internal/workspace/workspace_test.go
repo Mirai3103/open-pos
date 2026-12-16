@@ -130,3 +130,15 @@ func TestLayoutUpdaterPaths(t *testing.T) {
 		t.Errorf("UpdateJournalFile = %q, want %q", l.UpdateJournalFile, filepath.Join(l.RuntimeDir, ".update-journal.json"))
 	}
 }
+
+func TestNewLayout_ServicePaths(t *testing.T) {
+	l := NewLayout(`C:\OpenPOS`)
+	wantDir := filepath.Join(l.RuntimeDir, "service")
+	wantExe := filepath.Join(wantDir, "open-pos-service.exe")
+	if l.ServiceDir != wantDir {
+		t.Fatalf("ServiceDir = %q, want %q", l.ServiceDir, wantDir)
+	}
+	if l.ServiceExe != wantExe {
+		t.Fatalf("ServiceExe = %q, want %q", l.ServiceExe, wantExe)
+	}
+}
