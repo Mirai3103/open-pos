@@ -20,6 +20,11 @@ type fakeManagerSCM struct {
 	stops      []string
 	closeCount int
 	closed     bool
+
+	onQuery func(ctx context.Context, name string) (winservice.ServiceInfo, bool, error)
+	onStart func(ctx context.Context, name string) (bool, error)
+	onStop  func(ctx context.Context, name string) (bool, error)
+	onClose func()
 }
 
 func newFakeManagerSCM(pgState, srvState winservice.ServiceState) *fakeManagerSCM {
@@ -35,7 +40,15 @@ func newFakeManagerSCM(pgState, srvState winservice.ServiceState) *fakeManagerSC
 	}
 }
 
-func (f *fakeManagerSCM) Query(_ context.Context, name string) (winservice.ServiceInfo, error) {
+func (f *fakeManagerSCM) Query(ctx context.Context, name string) (winservice.ServiceInfo, error) {
+	f.mu.Lock()
+	hook := f.onQuery
+	f.mu.Unlock()
+	if hook != nil {
+		if info, handled, err := hook(ctx, name); handled {
+			return info, err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st, ok := f.states[name]
@@ -51,7 +64,15 @@ func (f *fakeManagerSCM) Query(_ context.Context, name string) (winservice.Servi
 	}, nil
 }
 
-func (f *fakeManagerSCM) Start(_ context.Context, name string) error {
+func (f *fakeManagerSCM) Start(ctx context.Context, name string) error {
+	f.mu.Lock()
+	hook := f.onStart
+	f.mu.Unlock()
+	if hook != nil {
+		if handled, err := hook(ctx, name); handled {
+			return err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.states[name]; !ok {
@@ -62,7 +83,15 @@ func (f *fakeManagerSCM) Start(_ context.Context, name string) error {
 	return nil
 }
 
-func (f *fakeManagerSCM) Stop(_ context.Context, name string) error {
+func (f *fakeManagerSCM) Stop(ctx context.Context, name string) error {
+	f.mu.Lock()
+	hook := f.onStop
+	f.mu.Unlock()
+	if hook != nil {
+		if handled, err := hook(ctx, name); handled {
+			return err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.states[name]; !ok {
@@ -79,9 +108,13 @@ func (f *fakeManagerSCM) CreateOrUpdate(context.Context, winservice.ServiceConfi
 func (f *fakeManagerSCM) Delete(context.Context, string) error { return nil }
 func (f *fakeManagerSCM) Close() error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.closed = true
 	f.closeCount++
+	hook := f.onClose
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	return nil
 }
 
@@ -423,4 +456,390 @@ func TestWindowsServiceManager_NotInstalledServiceAndLogs(t *testing.T) {
 	if mgr.Snapshot().Server.State != StateError {
 		t.Fatalf("expected Server state StateError, got %s", mgr.Snapshot().Server.State)
 	}
+}
+
+func TestWindowsServiceManager_StopAllStopsServerBeforePostgres(t *testing.T) {
+	scm := newFakeManagerSCM(winservice.StateRunning, winservice.StateRunning)
+	mgr, names := newTestWinServiceManager(t, scm)
+	defer mgr.Close()
+
+	if err := mgr.StopAll(context.Background()); err != nil {
+		t.Fatalf("StopAll: %v", err)
+	}
+
+	scm.mu.Lock()
+	stops := append([]string(nil), scm.stops...)
+	scm.mu.Unlock()
+	if len(stops) != 2 || stops[0] != names.ServerName || stops[1] != names.PostgresName {
+		t.Fatalf("stops = %v, want [%s %s]", stops, names.ServerName, names.PostgresName)
+	}
+	snap := mgr.Snapshot()
+	if snap.Server.State != StateStopped || snap.Server.Healthy {
+		t.Fatalf("expected Server stopped and unhealthy, got %+v", snap.Server)
+	}
+	if snap.Postgres.State != StateStopped || snap.Postgres.Healthy {
+		t.Fatalf("expected Postgres stopped and unhealthy, got %+v", snap.Postgres)
+	}
+}
+
+func TestWindowsServiceManager_PollingTransitionsAndDelayedReadiness(t *testing.T) {
+	layout := workspace.NewLayout(t.TempDir())
+	if err := layout.EnsureDirs(); err != nil {
+		t.Fatalf("EnsureDirs: %v", err)
+	}
+	names := winservice.DefaultNames("Open POS")
+	scm := newFakeManagerSCM(winservice.StateStopped, winservice.StateStopped)
+
+	var (
+		mu             sync.Mutex
+		pgQueryCount   int
+		pgProbeCount   int
+		srvQueryCount  int
+		srvProbeCount  int
+		pgStopQueries  int
+	)
+
+	scm.onStart = func(_ context.Context, name string) (bool, error) {
+		scm.mu.Lock()
+		defer scm.mu.Unlock()
+		scm.starts = append(scm.starts, name)
+		scm.states[name] = winservice.StateStartPending
+		return true, nil
+	}
+	scm.onStop = func(_ context.Context, name string) (bool, error) {
+		scm.mu.Lock()
+		defer scm.mu.Unlock()
+		scm.stops = append(scm.stops, name)
+		scm.states[name] = winservice.StateStopPending
+		return true, nil
+	}
+	scm.onQuery = func(_ context.Context, name string) (winservice.ServiceInfo, bool, error) {
+		scm.mu.Lock()
+		defer scm.mu.Unlock()
+		st := scm.states[name]
+		mu.Lock()
+		if st == winservice.StateStartPending {
+			if name == names.PostgresName {
+				pgQueryCount++
+				if pgQueryCount >= 3 {
+					st = winservice.StateRunning
+					scm.states[name] = st
+				}
+			} else {
+				srvQueryCount++
+				if srvQueryCount >= 3 {
+					st = winservice.StateRunning
+					scm.states[name] = st
+				}
+			}
+		} else if st == winservice.StateStopPending && name == names.PostgresName {
+			pgStopQueries++
+			if pgStopQueries >= 3 {
+				st = winservice.StateStopped
+				scm.states[name] = st
+			}
+		}
+		mu.Unlock()
+		var pid uint32
+		if st == winservice.StateRunning {
+			pid = scm.pids[name]
+		}
+		return winservice.ServiceInfo{
+			Name:      name,
+			Exists:    true,
+			State:     st,
+			ProcessID: pid,
+		}, true, nil
+	}
+
+	mgr := NewWindowsServiceManagerWithDeps(layout, config.Default(), names, WinServiceManagerDeps{
+		SCM: scm,
+		ProbePG: func(_ context.Context, _ config.Config) (bool, int) {
+			mu.Lock()
+			defer mu.Unlock()
+			pgProbeCount++
+			// Return false on the first health probe after StateRunning, then true.
+			return pgProbeCount >= 2, 4242
+		},
+		ProbeServer: func(_ context.Context, _ config.Config) (bool, string) {
+			mu.Lock()
+			defer mu.Unlock()
+			srvProbeCount++
+			return srvProbeCount >= 2, "v2.0.0"
+		},
+		PollInterval:   time.Hour,
+		StatePollDelay: 5 * time.Millisecond,
+	})
+	defer mgr.Close()
+
+	if err := mgr.StartAll(context.Background()); err != nil {
+		t.Fatalf("StartAll: %v", err)
+	}
+	mu.Lock()
+	gotPGQ, gotPGP, gotSrvQ, gotSrvP := pgQueryCount, pgProbeCount, srvQueryCount, srvProbeCount
+	mu.Unlock()
+	if gotPGQ < 3 || gotPGP < 2 || gotSrvQ < 3 || gotSrvP < 2 {
+		t.Fatalf("expected multi-poll start transitions, got pgQ=%d pgP=%d srvQ=%d srvP=%d", gotPGQ, gotPGP, gotSrvQ, gotSrvP)
+	}
+	snap := mgr.Snapshot()
+	if snap.Postgres.State != StateRunning || !snap.Postgres.Healthy || snap.Postgres.StartedAt.IsZero() {
+		t.Fatalf("unexpected PG snapshot after delayed readiness: %+v", snap.Postgres)
+	}
+	if snap.Server.State != StateRunning || !snap.Server.Healthy || snap.Server.Version != "v2.0.0" {
+		t.Fatalf("unexpected Server snapshot after delayed readiness: %+v", snap.Server)
+	}
+
+	// Stop Server immediately, then exercise StopPending -> Stopped transition on Postgres.
+	scm.mu.Lock()
+	scm.onStop = func(_ context.Context, name string) (bool, error) {
+		scm.mu.Lock()
+		defer scm.mu.Unlock()
+		scm.stops = append(scm.stops, name)
+		if name == names.PostgresName {
+			scm.states[name] = winservice.StateStopPending
+		} else {
+			scm.states[name] = winservice.StateStopped
+		}
+		return true, nil
+	}
+	scm.mu.Unlock()
+
+	if err := mgr.Stop(context.Background(), ServicePostgres); err != nil {
+		t.Fatalf("Stop(Postgres): %v", err)
+	}
+	mu.Lock()
+	gotStopQ := pgStopQueries
+	mu.Unlock()
+	if gotStopQ < 3 {
+		t.Fatalf("expected >= 3 StopPending poll queries, got %d", gotStopQ)
+	}
+	if mgr.Snapshot().Postgres.State != StateStopped {
+		t.Fatalf("expected Postgres StateStopped, got %s", mgr.Snapshot().Postgres.State)
+	}
+}
+
+func TestWindowsServiceManager_ContextCancellationDuringStartAndStop(t *testing.T) {
+	t.Run("Start cancels on caller context deadline", func(t *testing.T) {
+		scm := newFakeManagerSCM(winservice.StateStopped, winservice.StateStopped)
+		scm.onStart = func(_ context.Context, name string) (bool, error) {
+			scm.mu.Lock()
+			defer scm.mu.Unlock()
+			scm.starts = append(scm.starts, name)
+			scm.states[name] = winservice.StateStartPending
+			return true, nil
+		}
+		mgr, _ := newTestWinServiceManager(t, scm)
+		defer mgr.Close()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+		defer cancel()
+		err := mgr.Start(ctx, ServicePostgres)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Start error = %v, want context.DeadlineExceeded", err)
+		}
+	})
+
+	t.Run("Stop cancels on caller context cancel", func(t *testing.T) {
+		scm := newFakeManagerSCM(winservice.StateRunning, winservice.StateStopped)
+		scm.onStop = func(_ context.Context, name string) (bool, error) {
+			scm.mu.Lock()
+			defer scm.mu.Unlock()
+			scm.stops = append(scm.stops, name)
+			scm.states[name] = winservice.StateStopPending
+			return true, nil
+		}
+		mgr, _ := newTestWinServiceManager(t, scm)
+		defer mgr.Close()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() {
+			time.Sleep(25 * time.Millisecond)
+			cancel()
+		}()
+		err := mgr.Stop(ctx, ServicePostgres)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Stop error = %v, want context.Canceled", err)
+		}
+	})
+}
+
+func TestWindowsServiceManager_CloseRacesInFlightStartAndStop(t *testing.T) {
+	t.Run("Close cancels in-flight Start opCtx and closes SCM after probe exits", func(t *testing.T) {
+		layout := workspace.NewLayout(t.TempDir())
+		if err := layout.EnsureDirs(); err != nil {
+			t.Fatalf("EnsureDirs: %v", err)
+		}
+		names := winservice.DefaultNames("Open POS")
+		scm := newFakeManagerSCM(winservice.StateStopped, winservice.StateStopped)
+
+		var (
+			seqMu  sync.Mutex
+			events []string
+		)
+		record := func(ev string) {
+			seqMu.Lock()
+			events = append(events, ev)
+			seqMu.Unlock()
+		}
+		scm.onClose = func() {
+			record("scm-close")
+		}
+
+		probeEntered := make(chan struct{})
+		mgr := NewWindowsServiceManagerWithDeps(layout, config.Default(), names, WinServiceManagerDeps{
+			SCM: scm,
+			ProbePG: func(ctx context.Context, _ config.Config) (bool, int) {
+				select {
+				case <-probeEntered:
+				default:
+					close(probeEntered)
+				}
+				<-ctx.Done()
+				record("probe-exit")
+				return false, 0
+			},
+			ProbeServer: func(_ context.Context, _ config.Config) (bool, string) {
+				return true, "v1"
+			},
+			PollInterval:   time.Hour,
+			StatePollDelay: 5 * time.Millisecond,
+		})
+
+		startErr := make(chan error, 1)
+		go func() {
+			startErr <- mgr.Start(context.Background(), ServicePostgres)
+		}()
+
+		select {
+		case <-probeEntered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("ProbePG was not entered")
+		}
+
+		if err := mgr.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		select {
+		case err := <-startErr:
+			if !errors.Is(err, ErrClosed) {
+				t.Fatalf("Start error = %v, want ErrClosed", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("Start did not exit after Close")
+		}
+
+		seqMu.Lock()
+		got := append([]string(nil), events...)
+		seqMu.Unlock()
+		if len(got) != 2 || got[0] != "probe-exit" || got[1] != "scm-close" {
+			t.Fatalf("event order = %v, want [probe-exit scm-close]", got)
+		}
+		scm.mu.Lock()
+		stopsLen := len(scm.stops)
+		scm.mu.Unlock()
+		if stopsLen != 0 {
+			t.Fatalf("Close called SCM.Stop unexpectedly: %v", scm.stops)
+		}
+	})
+
+	t.Run("Close does not call SCM.Close concurrently when in-flight Stop outlives closeWaitTimeout", func(t *testing.T) {
+		layout := workspace.NewLayout(t.TempDir())
+		if err := layout.EnsureDirs(); err != nil {
+			t.Fatalf("EnsureDirs: %v", err)
+		}
+		names := winservice.DefaultNames("Open POS")
+		scm := newFakeManagerSCM(winservice.StateRunning, winservice.StateRunning)
+
+		stopEntered := make(chan struct{})
+		releaseStop := make(chan struct{})
+		var (
+			seqMu  sync.Mutex
+			events []string
+		)
+		record := func(ev string) {
+			seqMu.Lock()
+			events = append(events, ev)
+			seqMu.Unlock()
+		}
+
+		scm.onStop = func(_ context.Context, name string) (bool, error) {
+			if name == names.ServerName {
+				close(stopEntered)
+				<-releaseStop
+				record("stop-exit")
+			}
+			scm.mu.Lock()
+			scm.stops = append(scm.stops, name)
+			scm.states[name] = winservice.StateStopped
+			scm.mu.Unlock()
+			return true, nil
+		}
+		scm.onClose = func() {
+			record("scm-close")
+		}
+
+		mgr := NewWindowsServiceManagerWithDeps(layout, config.Default(), names, WinServiceManagerDeps{
+			SCM: scm,
+			ProbePG: func(_ context.Context, _ config.Config) (bool, int) {
+				return true, 4242
+			},
+			ProbeServer: func(_ context.Context, _ config.Config) (bool, string) {
+				return true, "v1"
+			},
+			PollInterval:   time.Hour,
+			StatePollDelay: 5 * time.Millisecond,
+		})
+		mgr.mu.Lock()
+		mgr.closeWaitTimeout = 25 * time.Millisecond
+		mgr.mu.Unlock()
+
+		stopErr := make(chan error, 1)
+		go func() {
+			stopErr <- mgr.Stop(context.Background(), ServiceServer)
+		}()
+
+		select {
+		case <-stopEntered:
+		case <-time.After(2 * time.Second):
+			t.Fatal("SCM.Stop was not entered")
+		}
+
+		closeErr := mgr.Close()
+		if !errors.Is(closeErr, context.DeadlineExceeded) {
+			t.Fatalf("Close error = %v, want context.DeadlineExceeded", closeErr)
+		}
+
+		// SCM.Close must NOT have run while SCM.Stop is still blocked.
+		scm.mu.Lock()
+		closedWhileBlocked := scm.closed
+		scm.mu.Unlock()
+		if closedWhileBlocked {
+			t.Fatal("SCM.Close was called concurrently while in-flight Stop held opGate")
+		}
+
+		close(releaseStop)
+		select {
+		case err := <-stopErr:
+			if !errors.Is(err, ErrClosed) {
+				t.Fatalf("Stop error = %v, want ErrClosed", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("Stop did not exit after release")
+		}
+
+		// Once Stop releases opGate, SCM.Close must have run exactly once after stop-exit.
+		scm.mu.Lock()
+		closedAfter := scm.closed
+		closeCount := scm.closeCount
+		scm.mu.Unlock()
+		if !closedAfter || closeCount != 1 {
+			t.Fatalf("expected SCM.Close once after release, closed=%v closeCount=%d", closedAfter, closeCount)
+		}
+		seqMu.Lock()
+		got := append([]string(nil), events...)
+		seqMu.Unlock()
+		if len(got) != 2 || got[0] != "stop-exit" || got[1] != "scm-close" {
+			t.Fatalf("event order = %v, want [stop-exit scm-close]", got)
+		}
+	})
 }

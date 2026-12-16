@@ -43,12 +43,16 @@ type WindowsServiceManager struct {
 	pgLogs     *LogBuffer
 	serverLogs *LogBuffer
 
-	bgCtx      context.Context
-	bgCancel   context.CancelFunc
-	healthDone chan struct{}
-	opGate     chan struct{}
-	emitWake   chan struct{}
-	closeOnce  sync.Once
+	bgCtx             context.Context
+	bgCancel          context.CancelFunc
+	healthDone        chan struct{}
+	opGate            chan struct{}
+	emitWake          chan struct{}
+	closeOnce         sync.Once
+	scmCloseOnce      sync.Once
+	scmCloseErr       error
+	closeSCMOnRelease bool
+	closeWaitTimeout  time.Duration
 }
 
 func NewWindowsServiceManager(layout workspace.Layout, cfg config.Config, names winservice.ServiceNames) (*WindowsServiceManager, error) {
@@ -97,11 +101,12 @@ func NewWindowsServiceManagerWithDeps(layout workspace.Layout, cfg config.Config
 		subs:       make(map[int]func(SystemSnapshot)),
 		pgLogs:     NewLogBuffer(1000, nil),
 		serverLogs: NewLogBuffer(1000, nil),
-		bgCtx:      bgCtx,
-		bgCancel:   bgCancel,
-		healthDone: make(chan struct{}),
-		opGate:     make(chan struct{}, 1),
-		emitWake:   make(chan struct{}, 1),
+		bgCtx:            bgCtx,
+		bgCancel:         bgCancel,
+		healthDone:       make(chan struct{}),
+		opGate:           make(chan struct{}, 1),
+		emitWake:         make(chan struct{}, 1),
+		closeWaitTimeout: 5 * time.Second,
 	}
 	m.refreshOnce(context.Background())
 	go m.healthLoop()
@@ -127,19 +132,75 @@ func defaultProbePG(ctx context.Context, layout workspace.Layout, cfg config.Con
 	return true, pid
 }
 
+func (m *WindowsServiceManager) withOpContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	opCtx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(m.bgCtx, cancel)
+	return opCtx, func() {
+		stop()
+		cancel()
+	}
+}
+
 func (m *WindowsServiceManager) acquireOp(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if m.isClosed() {
+		return ErrClosed
+	}
 	select {
 	case m.opGate <- struct{}{}:
+		if m.isClosed() {
+			<-m.opGate
+			return ErrClosed
+		}
 		return nil
+	case <-m.bgCtx.Done():
+		return ErrClosed
 	case <-ctx.Done():
+		if m.isClosed() {
+			return ErrClosed
+		}
 		return ctx.Err()
 	}
 }
 
-func (m *WindowsServiceManager) releaseOp() { <-m.opGate }
+func (m *WindowsServiceManager) releaseOp() {
+	m.mu.Lock()
+	closePending := m.closeSCMOnRelease
+	m.mu.Unlock()
+	if closePending {
+		_ = m.closeSCM()
+	}
+	<-m.opGate
+}
+
+func (m *WindowsServiceManager) closeSCM() error {
+	m.scmCloseOnce.Do(func() {
+		if m.deps.SCM != nil {
+			m.scmCloseErr = m.deps.SCM.Close()
+		}
+	})
+	return m.scmCloseErr
+}
+
+func (m *WindowsServiceManager) beginOp(ctx context.Context) (context.Context, func(), error) {
+	if m.isClosed() {
+		return nil, nil, ErrClosed
+	}
+	opCtx, cancel := m.withOpContext(ctx)
+	if err := m.acquireOp(opCtx); err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return opCtx, func() {
+		m.releaseOp()
+		cancel()
+	}, nil
+}
 
 func (m *WindowsServiceManager) isClosed() bool {
 	m.mu.Lock()
@@ -323,67 +384,57 @@ func applyRefreshedStatus(st *ServiceStatus, state ServiceState, port int, healt
 }
 
 func (m *WindowsServiceManager) StartAll(ctx context.Context) error {
-	if m.isClosed() {
-		return ErrClosed
-	}
-	if err := m.acquireOp(ctx); err != nil {
+	opCtx, done, err := m.beginOp(ctx)
+	if err != nil {
 		return err
 	}
-	defer m.releaseOp()
-	if err := m.startLocked(ctx, ServicePostgres); err != nil {
+	defer done()
+	if err := m.startLocked(opCtx, ServicePostgres); err != nil {
 		return err
 	}
-	return m.startLocked(ctx, ServiceServer)
+	return m.startLocked(opCtx, ServiceServer)
 }
 
 func (m *WindowsServiceManager) StopAll(ctx context.Context) error {
-	if m.isClosed() {
-		return ErrClosed
-	}
-	if err := m.acquireOp(ctx); err != nil {
+	opCtx, done, err := m.beginOp(ctx)
+	if err != nil {
 		return err
 	}
-	defer m.releaseOp()
-	if err := m.stopLocked(ctx, ServiceServer); err != nil {
+	defer done()
+	if err := m.stopLocked(opCtx, ServiceServer); err != nil {
 		return err
 	}
-	return m.stopLocked(ctx, ServicePostgres)
+	return m.stopLocked(opCtx, ServicePostgres)
 }
 
 func (m *WindowsServiceManager) Start(ctx context.Context, id ServiceID) error {
-	if m.isClosed() {
-		return ErrClosed
-	}
-	if err := m.acquireOp(ctx); err != nil {
+	opCtx, done, err := m.beginOp(ctx)
+	if err != nil {
 		return err
 	}
-	defer m.releaseOp()
-	return m.startLocked(ctx, id)
+	defer done()
+	return m.startLocked(opCtx, id)
 }
 
 func (m *WindowsServiceManager) Stop(ctx context.Context, id ServiceID) error {
-	if m.isClosed() {
-		return ErrClosed
-	}
-	if err := m.acquireOp(ctx); err != nil {
+	opCtx, done, err := m.beginOp(ctx)
+	if err != nil {
 		return err
 	}
-	defer m.releaseOp()
-	return m.stopLocked(ctx, id)
+	defer done()
+	return m.stopLocked(opCtx, id)
 }
 
 func (m *WindowsServiceManager) Restart(ctx context.Context, id ServiceID) error {
-	if m.isClosed() {
-		return ErrClosed
-	}
-	if err := m.acquireOp(ctx); err != nil {
+	opCtx, done, err := m.beginOp(ctx)
+	if err != nil {
 		return err
 	}
-	defer m.releaseOp()
-	if err := m.stopLocked(ctx, id); err != nil {
+	defer done()
+	if err := m.stopLocked(opCtx, id); err != nil {
 		return err
 	}
-	return m.startLocked(ctx, id)
+	return m.startLocked(opCtx, id)
 }
 
 func (m *WindowsServiceManager) startLocked(ctx context.Context, id ServiceID) error {
@@ -405,21 +456,39 @@ func (m *WindowsServiceManager) startLocked(ctx context.Context, id ServiceID) e
 
 	info, err := m.deps.SCM.Query(ctx, name)
 	if err != nil {
+		if m.isClosed() {
+			return ErrClosed
+		}
 		m.setState(id, StateError, err.Error())
 		return err
 	}
 	if !info.Exists {
+		if m.isClosed() {
+			return ErrClosed
+		}
 		m.setState(id, StateError, winservice.ErrServiceNotInstalled.Error())
 		return winservice.ErrServiceNotInstalled
 	}
 	if info.State == winservice.StateRunning && m.isServiceHealthy(ctx, id) {
 		m.refreshOnce(ctx)
+		if m.isClosed() {
+			return ErrClosed
+		}
 		return nil
+	}
+	if m.isClosed() {
+		return ErrClosed
 	}
 
 	m.setState(id, StateStarting, "")
 	if info.State != winservice.StateRunning && info.State != winservice.StateStartPending {
+		if m.isClosed() {
+			return ErrClosed
+		}
 		if err := m.deps.SCM.Start(ctx, name); err != nil {
+			if m.isClosed() {
+				return ErrClosed
+			}
 			m.setState(id, StateError, err.Error())
 			return err
 		}
@@ -432,14 +501,23 @@ func (m *WindowsServiceManager) startLocked(ctx context.Context, id ServiceID) e
 		}
 		cur, qerr := m.deps.SCM.Query(ctx, name)
 		if qerr != nil {
+			if m.isClosed() {
+				return ErrClosed
+			}
 			m.setState(id, StateError, qerr.Error())
 			return qerr
 		}
 		if cur.State == winservice.StateRunning && m.isServiceHealthy(ctx, id) {
 			m.refreshOnce(ctx)
+			if m.isClosed() {
+				return ErrClosed
+			}
 			return nil
 		}
 		if time.Now().After(deadline) {
+			if m.isClosed() {
+				return ErrClosed
+			}
 			err := fmt.Errorf("quá thời gian chờ dịch vụ %s sẵn sàng", name)
 			m.setState(id, StateError, err.Error())
 			return err
@@ -467,10 +545,13 @@ func (m *WindowsServiceManager) waitPollDelay(ctx context.Context) error {
 	timer := time.NewTimer(m.deps.StatePollDelay)
 	defer timer.Stop()
 	select {
-	case <-ctx.Done():
-		return ctx.Err()
 	case <-m.bgCtx.Done():
 		return ErrClosed
+	case <-ctx.Done():
+		if m.isClosed() {
+			return ErrClosed
+		}
+		return ctx.Err()
 	case <-timer.C:
 		return nil
 	}
@@ -493,21 +574,38 @@ func (m *WindowsServiceManager) stopLocked(ctx context.Context, id ServiceID) er
 			if err := m.stopLocked(ctx, ServiceServer); err != nil {
 				return err
 			}
+		} else if err != nil && m.isClosed() {
+			return ErrClosed
 		}
 	}
 	name := m.serviceName(id)
 
 	info, err := m.deps.SCM.Query(ctx, name)
 	if err != nil {
+		if m.isClosed() {
+			return ErrClosed
+		}
 		m.setState(id, StateError, err.Error())
 		return err
 	}
 	if !info.Exists || info.State == winservice.StateStopped {
 		m.refreshOnce(ctx)
+		if m.isClosed() {
+			return ErrClosed
+		}
 		return nil
 	}
+	if m.isClosed() {
+		return ErrClosed
+	}
 	m.setState(id, StateStopping, "")
+	if m.isClosed() {
+		return ErrClosed
+	}
 	if err := m.deps.SCM.Stop(ctx, name); err != nil {
+		if m.isClosed() {
+			return ErrClosed
+		}
 		m.setState(id, StateError, err.Error())
 		return err
 	}
@@ -523,14 +621,23 @@ func (m *WindowsServiceManager) stopLocked(ctx context.Context, id ServiceID) er
 		}
 		cur, qerr := m.deps.SCM.Query(ctx, name)
 		if qerr != nil {
+			if m.isClosed() {
+				return ErrClosed
+			}
 			m.setState(id, StateError, qerr.Error())
 			return qerr
 		}
 		if !cur.Exists || cur.State == winservice.StateStopped {
 			m.refreshOnce(ctx)
+			if m.isClosed() {
+				return ErrClosed
+			}
 			return nil
 		}
 		if time.Now().After(deadline) {
+			if m.isClosed() {
+				return ErrClosed
+			}
 			err := fmt.Errorf("quá thời gian chờ dừng dịch vụ %s", name)
 			m.setState(id, StateError, err.Error())
 			return err
@@ -547,19 +654,31 @@ func (m *WindowsServiceManager) Close() error {
 	m.closeOnce.Do(func() {
 		m.mu.Lock()
 		m.closed = true
+		waitTimeout := m.closeWaitTimeout
 		m.mu.Unlock()
+		if waitTimeout <= 0 {
+			waitTimeout = 5 * time.Second
+		}
 		m.bgCancel()
 		<-m.healthDone
 
-		acquireCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		acquireCtx, cancel := context.WithTimeout(context.Background(), waitTimeout)
 		defer cancel()
-		acquired := m.acquireOp(acquireCtx) == nil
-
-		if m.deps.SCM != nil {
-			m.closeErr = m.deps.SCM.Close()
-		}
-		if acquired {
-			m.releaseOp()
+		select {
+		case m.opGate <- struct{}{}:
+			m.closeErr = m.closeSCM()
+			<-m.opGate
+		case <-acquireCtx.Done():
+			m.mu.Lock()
+			m.closeSCMOnRelease = true
+			m.mu.Unlock()
+			select {
+			case m.opGate <- struct{}{}:
+				m.closeErr = m.closeSCM()
+				<-m.opGate
+			default:
+				m.closeErr = fmt.Errorf("close windows service manager: %w", acquireCtx.Err())
+			}
 		}
 	})
 	return m.closeErr
