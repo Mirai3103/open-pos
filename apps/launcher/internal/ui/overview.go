@@ -11,7 +11,9 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -68,10 +70,14 @@ func OverviewView(
 	cfgSig *ui.Signal[config.Config],
 	layoutSig *ui.Signal[workspace.Layout],
 	statusSig *ui.Signal[app.BackupStatus],
+	updateSig *ui.Signal[app.UpdateStatus],
+	dialogs DialogHooks,
 	goLogs func(),
+	goSettings func(),
 ) {
 	c := ui.Current()
 	busy := ui.NewSignal(false)
+	updateBusy := ui.NewSignal(false)
 	logTick := ui.NewSignal(0)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -196,7 +202,9 @@ func OverviewView(
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0), s.Wrap(true), s.MaxWidth(320), s.Justify(s.Start)).Children(func() {
 				ui.Show(allRunning.Get, func() {
 					openLabel := "Mở " + brand.Current().AppName
-					ui.PrimaryButton("").Label(openLabel).Style(wizardBtnShadow).OnClick(func() {
+					ui.PrimaryButton("").Label(openLabel).Style(wizardBtnShadow).Disabled(func() bool {
+						return statusSig.Get().Restoring || updateSig.Get().Applying
+					}).OnClick(func() {
 						if coord.Hooks().OpenExternal != nil {
 							_ = coord.Hooks().OpenExternal(coord.LocalPOSURL())
 						}
@@ -206,7 +214,7 @@ func OverviewView(
 					})
 				}, func() {
 					ui.PrimaryButton("").Label("Khởi động tất cả").Style(wizardBtnShadow).Disabled(func() bool {
-						return busy.Get() || statusSig.Get().Restoring
+						return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying
 					}).OnClick(func() {
 						runAction(func(ctx context.Context) error {
 							return coord.Services().StartAll(ctx)
@@ -217,7 +225,7 @@ func OverviewView(
 					})
 				})
 				ui.Button("").Label("Khởi động lại").Style(wizardBtnShadow).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring
+					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						svc := coord.Services()
@@ -232,7 +240,7 @@ func OverviewView(
 				})
 				ui.Button("").Label("Dừng tất cả").Style(wizardBtnShadow).Disabled(func() bool {
 					cur := snap.Get()
-					return busy.Get() || statusSig.Get().Restoring || (cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped)
+					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || (cur.Postgres.State == supervisor.StateStopped && cur.Server.State == supervisor.StateStopped)
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						warn, err := coord.StopAllServices(ctx)
@@ -264,14 +272,21 @@ func OverviewView(
 		// Scrollable dashboard grid
 		ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.Height(0), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24), s.Gap(16)).Children(func() {
+				ui.Show(func() bool {
+					st := updateSig.Get()
+					return st.Applying || st.Staging || st.ServerUpdateAvailable || st.StagedReady || st.LauncherUpdateAvailable
+				}, func() {
+					overviewUpdateBanner(coord, snap, statusSig, updateSig, updateBusy, dialogs, goSettings, c, func() bool { return alive })
+				})
+
 				// 2-Column Service Grid
 				ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(16), s.Width(s.Fill)).Children(func() {
 					serviceCard(coord, supervisor.ServicePostgres, "PostgreSQL 18", "Cơ sở dữ liệu cục bộ", IconDatabase, func() supervisor.ServiceStatus {
 						return snap.Get().Postgres
-					}, busy, statusSig, runAction, goLogs)
+					}, busy, statusSig, updateSig, runAction, goLogs)
 					serviceCard(coord, supervisor.ServiceServer, brand.Current().AppName+" Server", "Máy chủ bán hàng & Web", IconServer, func() supervisor.ServiceStatus {
 						return snap.Get().Server
-					}, busy, statusSig, runAction, goLogs)
+					}, busy, statusSig, updateSig, runAction, goLogs)
 				})
 
 				// Bottom Asymmetric Grid: Quick Access (3fr) + Recent Events (2fr)
@@ -293,6 +308,7 @@ func serviceCard(
 	get func() supervisor.ServiceStatus,
 	busy *ui.Signal[bool],
 	statusSig *ui.Signal[app.BackupStatus],
+	updateSig *ui.Signal[app.UpdateStatus],
 	runAction func(func(context.Context) error, string),
 	goLogs func(),
 ) {
@@ -398,14 +414,14 @@ func serviceCard(
 
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Shrink(0)).Children(func() {
 				ui.PrimaryButton("Bật").Style(s.Padding(4, 10)).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring || get().State == supervisor.StateRunning
+					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || get().State == supervisor.StateRunning
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						return coord.Services().Start(ctx, id)
 					}, title+" đã chạy")
 				})
 				ui.Button("").Label("Khởi động lại").Style(s.Padding(4, 8)).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring
+					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						return coord.Services().Restart(ctx, id)
@@ -414,7 +430,7 @@ func serviceCard(
 					ui.Icon(IconRefresh).Style(s.Width(13), s.Height(13))
 				})
 				ui.Button("Dừng").Style(s.Padding(4, 10)).Disabled(func() bool {
-					return busy.Get() || statusSig.Get().Restoring || get().State == supervisor.StateStopped
+					return busy.Get() || statusSig.Get().Restoring || updateSig.Get().Applying || get().State == supervisor.StateStopped
 				}).OnClick(func() {
 					runAction(func(ctx context.Context) error {
 						return coord.Services().Stop(ctx, id)
@@ -588,6 +604,202 @@ func recentEventsCard(recentLogs *ui.Memo[[]supervisor.LogEntry], goLogs func())
 						s.TextColor(col),
 						s.MaxLines(2),
 					)
+				})
+			})
+		})
+	})
+}
+
+func openReleasePage(coord *app.Coordinator, releaseURL string) {
+	u := strings.TrimSpace(releaseURL)
+	if u == "" {
+		m := provision.DefaultManifest()
+		u = fmt.Sprintf("https://github.com/%s/%s/releases/latest", m.GitHubOwner, m.GitHubRepo)
+	}
+	if coord.Hooks().OpenExternal != nil {
+		_ = coord.Hooks().OpenExternal(u)
+	}
+}
+
+func versionsMatch(a, b string) bool {
+	na, nb := updater.NormalizeVersion(a), updater.NormalizeVersion(b)
+	return na != "" && na == nb
+}
+
+func confirmAndStartServerUpdate(
+	coord *app.Coordinator,
+	snapVal supervisor.SystemSnapshot,
+	st app.UpdateStatus,
+	dialogs DialogHooks,
+	busySig *ui.Signal[bool],
+	c *ui.Context,
+	isAlive func() bool,
+) {
+	if busySig.Peek() || st.Applying || st.Staging {
+		return
+	}
+	targetVer := valueOr(updater.NormalizeVersion(st.LatestServerVersion), updater.NormalizeVersion(st.StagedVersion))
+	if targetVer == "" {
+		targetVer = "bản mới"
+	}
+	if serviceStateBusy(snapVal.Server.State) || serviceStateBusy(coord.Snapshot().Server.State) {
+		title := fmt.Sprintf("Cập nhật %s lên %s", brand.Current().AppName, targetVer)
+		detail := "Máy chủ POS và KDS sẽ tạm ngưng khoảng 15–30 giây. Launcher sẽ tự động sao lưu an toàn trước khi nâng cấp và tự hoàn tác nếu gặp lỗi."
+		if !confirmAction(dialogs, title, title+"?", detail, "Cập nhật ngay") {
+			return
+		}
+	}
+	useStaged := st.StagedReady && (!st.ServerUpdateAvailable || strings.TrimSpace(st.LatestServerVersion) == "" || versionsMatch(st.StagedVersion, st.LatestServerVersion))
+	busySig.Set(true)
+	go func() {
+		var err error
+		if useStaged {
+			if staged, ok, _ := updater.LoadBestStaged(coord.Layout().UpdatesDir); ok {
+				_, err = coord.ApplyStagedUpdate(context.Background(), staged)
+			} else {
+				_, err = coord.ApplyOnlineUpdate(context.Background())
+			}
+		} else {
+			_, err = coord.ApplyOnlineUpdate(context.Background())
+		}
+		c.Post(func() {
+			if !isAlive() {
+				return
+			}
+			busySig.Set(false)
+			if err != nil {
+				c.AddToast(ui.Toast{Title: "Cập nhật thất bại", Description: err.Error(), Type: "error"})
+			} else {
+				c.Toast(fmt.Sprintf("Đã cập nhật %s thành công", brand.Current().AppName))
+			}
+		})
+	}()
+}
+
+func overviewBannerText(st app.UpdateStatus) string {
+	appName := brand.Current().AppName
+	stagedMatchesLatest := !st.ServerUpdateAvailable ||
+		strings.TrimSpace(st.LatestServerVersion) == "" ||
+		versionsMatch(st.StagedVersion, st.LatestServerVersion)
+	if st.StagedReady && stagedMatchesLatest {
+		ver := valueOr(updater.NormalizeVersion(st.StagedVersion), "mới")
+		return fmt.Sprintf("Đã tải sẵn %s %s — sẽ tự cài khi mở lại Launcher", appName, ver)
+	}
+	latest := valueOr(updater.NormalizeVersion(st.LatestServerVersion), "mới")
+	if cur := strings.TrimSpace(st.InstalledServerVersion); cur != "" {
+		return fmt.Sprintf("Có bản cập nhật %s %s (hiện tại %s)", appName, latest, cur)
+	}
+	return fmt.Sprintf("Có bản cập nhật %s %s", appName, latest)
+}
+
+func overviewUpdateBanner(
+	coord *app.Coordinator,
+	snap *ui.Signal[supervisor.SystemSnapshot],
+	statusSig *ui.Signal[app.BackupStatus],
+	updateSig *ui.Signal[app.UpdateStatus],
+	updateBusy *ui.Signal[bool],
+	dialogs DialogHooks,
+	goSettings func(),
+	c *ui.Context,
+	isAlive func() bool,
+) {
+	ui.Column().Style(
+		s.Width(s.Fill),
+		s.Background(s.Palette.Surface),
+		s.BorderWidth(1.5),
+		s.Dynamic(func() s.Attr {
+			st := updateSig.Get()
+			if st.Applying || st.Staging || st.ServerUpdateAvailable || st.StagedReady {
+				return s.BorderColor(s.Palette.Accent)
+			}
+			return s.BorderColor(s.Palette.BorderStrong)
+		}),
+		s.Radius(8),
+		s.Shadow(wizardHardShadow),
+		s.Padding(12, 16),
+		s.Gap(10),
+	).Children(func() {
+		ui.Show(func() bool {
+			st := updateSig.Get()
+			return st.Applying || st.Staging || st.ServerUpdateAvailable || st.StagedReady
+		}, func() {
+			ui.Show(func() bool {
+				st := updateSig.Get()
+				return st.Applying || st.Staging
+			}, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Icon(IconRefresh).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent), s.Shrink(0))
+						ui.Text(func() string {
+							st := updateSig.Get()
+							if msg := strings.TrimSpace(st.Progress.Message); msg != "" {
+								return msg
+							}
+							if st.Applying {
+								return fmt.Sprintf("Đang cập nhật %s...", brand.Current().AppName)
+							}
+							return fmt.Sprintf("Đang tải bản cập nhật %s...", brand.Current().AppName)
+						}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1))
+						ui.Show(func() bool {
+							st := updateSig.Get()
+							return st.Staging && !st.Applying
+						}, func() {
+							ui.Button("Hủy tải").Style(s.Padding(3, 8)).OnClick(coord.CancelUpdate)
+						})
+					})
+					ui.ProgressBar(func() float64 {
+						p := updateSig.Get().Progress
+						if p.Total <= 0 {
+							return -1
+						}
+						return float64(p.Done) / float64(p.Total)
+					}).Label("Tiến trình cập nhật").Style(s.Width(s.Fill))
+				})
+			}, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12)).Children(func() {
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Icon(IconArrowUpCircle).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent), s.Shrink(0))
+						ui.Text(func() string {
+							return overviewBannerText(updateSig.Get())
+						}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1), s.MinWidth(0))
+					})
+					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
+						ui.Button("Xem chi tiết").OnClick(func() {
+							if goSettings != nil {
+								goSettings()
+							}
+						})
+						ui.PrimaryButton("Cập nhật ngay").Style(wizardBtnShadow).Disabled(func() bool {
+							st := updateSig.Get()
+							return updateBusy.Get() || statusSig.Get().Restoring || st.Applying || st.Staging
+						}).OnClick(func() {
+							if statusSig.Peek().Restoring {
+								return
+							}
+							confirmAndStartServerUpdate(coord, snap.Peek(), updateSig.Peek(), dialogs, updateBusy, c, isAlive)
+						})
+					})
+				})
+			})
+		})
+
+		ui.Show(func() bool {
+			st := updateSig.Get()
+			return (st.ServerUpdateAvailable || st.StagedReady || st.Staging) && st.LauncherUpdateAvailable && !st.Applying
+		}, dashedDivider)
+
+		ui.Show(func() bool {
+			st := updateSig.Get()
+			return st.LauncherUpdateAvailable && !st.Applying
+		}, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(10)).Children(func() {
+				ui.Text(func() string {
+					st := updateSig.Get()
+					latest := valueOr(updater.NormalizeVersion(st.LatestLauncherVersion), "mới")
+					return fmt.Sprintf("Có phiên bản %s %s mới.", brand.Current().LauncherName, latest)
+				}).Style(mutedTextStyle, s.Grow(1))
+				ui.Button("Mở trang tải").OnClick(func() {
+					openReleasePage(coord, updateSig.Peek().ReleaseURL)
 				})
 			})
 		})

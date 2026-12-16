@@ -8,11 +8,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -23,14 +25,35 @@ type settingsWatchKey struct {
 	autoStart   bool
 	minToTray   bool
 	autoRestart bool
+	autoCheck   bool
+	autoApply   bool
 	theme       int
 }
 
-func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], dialogs DialogHooks, openBackup func()) {
+func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], updateSig *ui.Signal[app.UpdateStatus], dialogs DialogHooks, openBackup func()) {
 	c := ui.Current()
 	cur := cfgSig.Peek()
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	done := make(chan struct{})
+	ui.OnCleanup(func() { alive = false; close(done) })
+
+	nowSig := ui.NewSignal(time.Now())
+	go func() {
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case now := <-t.C:
+				c.Post(func() {
+					if alive {
+						nowSig.Set(now)
+					}
+				})
+			}
+		}
+	}()
 
 	openAtLogin := ui.NewSignal(cur.Behavior.OpenAtLogin)
 	autoStart := ui.NewSignal(cur.Behavior.AutoStartServices)
@@ -49,8 +72,10 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 
 	themeIdx := ui.NewSignal(themeToIndex(cur.UI.Theme))
 
-	// L3 preview switches (disabled in L1, schema already persisted in launcher.json).
-	l3AutoUpdate := ui.NewSignal(cur.Update.AutoCheck)
+	autoCheck := ui.NewSignal(cur.Update.AutoCheck)
+	autoApply := ui.NewSignal(cur.Update.AutoApply)
+	updateActionBusy := ui.NewSignal(false)
+	// L3b preview switch (disabled in L3a, schema already persisted in launcher.json).
 	l3WinService := ui.NewSignal(cur.ServiceMode.Enabled)
 
 	var saveMu sync.Mutex
@@ -87,12 +112,15 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 	// Instant-save switches and theme only; never commit unsaved network/port edits.
 	saveBehavior := func() {
 		open, auto, tray, crashRestart := openAtLogin.Peek(), autoStart.Peek(), minToTray.Peek(), autoRestart.Peek()
+		updCheck, updApply := autoCheck.Peek(), autoApply.Peek()
 		theme := indexToTheme(themeIdx.Peek())
 		runSave(coord.Layout().Root, false, func(next *config.Config) {
 			next.Behavior.OpenAtLogin = open
 			next.Behavior.AutoStartServices = auto
 			next.Behavior.MinimizeToTrayOnClose = tray
 			next.Behavior.AutoRestartOnCrash = crashRestart
+			next.Update.AutoCheck = updCheck
+			next.Update.AutoApply = updApply
 			next.UI.Theme = theme
 		})
 	}
@@ -132,6 +160,8 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 			autoStart:   autoStart.Get(),
 			minToTray:   minToTray.Get(),
 			autoRestart: autoRestart.Get(),
+			autoCheck:   autoCheck.Get(),
+			autoApply:   autoApply.Get(),
 			theme:       themeIdx.Get(),
 		}
 	}, func(_, _ settingsWatchKey) {
@@ -249,6 +279,8 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				})
 			})
 
+			settingsUpdateCard(coord, updateSig, nowSig, updateActionBusy, autoCheck, autoApply, dialogs, c, func() bool { return alive })
+
 			Card(func() {
 				ui.Text("Vận hành nâng cao").Style(sectionHeadStyle)
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(6, 0)).Children(func() {
@@ -262,8 +294,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 						}
 					})
 				})
-				ui.Text("Các tùy chọn dưới đây sẽ được kích hoạt ở Chặng L3.").Style(mutedTextStyle)
-				SettingSwitchRow("Tự động kiểm tra & cập nhật "+brand.Current().AppName, "Tải bản mới từ GitHub Releases kèm sao lưu và tự hoàn tác khi lỗi.", l3AutoUpdate, true, "Chặng L3")
+				ui.Text("Tùy chọn dưới đây sẽ được kích hoạt ở Chặng L3b.").Style(mutedTextStyle)
 				SettingSwitchRow("Chạy ở chế độ Windows Service", fmt.Sprintf("Tự chạy PostgreSQL và %s trước cả khi đăng nhập Windows.", brand.Current().AppName), l3WinService, true, "Chặng L3")
 			})
 		})
@@ -290,4 +321,294 @@ func indexToTheme(idx int) string {
 	default:
 		return config.ThemeSystem
 	}
+}
+
+func truncateReleaseNotes(raw string, maxRunes int) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || maxRunes <= 0 {
+		return "", false
+	}
+	runes := []rune(trimmed)
+	if len(runes) <= maxRunes {
+		return trimmed, false
+	}
+	return strings.TrimSpace(string(runes[:maxRunes])) + "…", true
+}
+
+func settingsUpdateStatusText(st app.UpdateStatus) string {
+	switch {
+	case st.Applying:
+		return valueOr(st.Progress.Message, "Đang cập nhật...")
+	case st.Staging:
+		if st.Progress.Total > 0 {
+			pct := max(0, min(100, int((st.Progress.Done*100)/st.Progress.Total)))
+			return fmt.Sprintf("Đang tải %d%%", pct)
+		}
+		return valueOr(st.Progress.Message, "Đang tải gói cập nhật...")
+	case st.Checking:
+		return valueOr(st.Progress.Message, "Đang kiểm tra bản cập nhật...")
+	case st.StagedReady:
+		ver := valueOr(updater.NormalizeVersion(st.StagedVersion), "mới")
+		if st.ServerUpdateAvailable && strings.TrimSpace(st.LatestServerVersion) != "" && !versionsMatch(st.StagedVersion, st.LatestServerVersion) {
+			return fmt.Sprintf("Có bản mới %s (đã tải sẵn %s)", updater.NormalizeVersion(st.LatestServerVersion), ver)
+		}
+		return fmt.Sprintf("Đã tải sẵn %s — sẽ tự cài khi mở lại Launcher", ver)
+	case st.ServerUpdateAvailable:
+		return fmt.Sprintf("Có bản mới %s", valueOr(updater.NormalizeVersion(st.LatestServerVersion), "mới"))
+	case strings.TrimSpace(st.LatestServerVersion) != "" && !updater.IsReleaseVersion(st.InstalledServerVersion):
+		return fmt.Sprintf("Bản phát hành mới nhất: %s (đang dùng bản dev)", updater.NormalizeVersion(st.LatestServerVersion))
+	case st.LastCheckedAt.IsZero() && st.LastCheckError == "" && st.LastApplyError == "":
+		return "Chưa kiểm tra bản cập nhật"
+	case st.LastCheckedAt.IsZero() && st.LastCheckError != "":
+		return "Không kiểm tra được bản cập nhật"
+	default:
+		return "Đang dùng bản mới nhất"
+	}
+}
+
+func settingsUpdateCard(
+	coord *app.Coordinator,
+	updateSig *ui.Signal[app.UpdateStatus],
+	nowSig *ui.Signal[time.Time],
+	updateActionBusy *ui.Signal[bool],
+	autoCheck *ui.Signal[bool],
+	autoApply *ui.Signal[bool],
+	dialogs DialogHooks,
+	c *ui.Context,
+	isAlive func() bool,
+) {
+	Card(func() {
+		ui.Text("Cập nhật " + brand.Current().AppName).Style(sectionHeadStyle)
+
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+			ui.Text(func() string {
+				st := updateSig.Get()
+				srvVer := valueOr(st.InstalledServerVersion, "—")
+				srvPart := "Phiên bản Server: " + srvVer
+				if schema := strings.TrimSpace(st.InstalledServerSchema); schema != "" {
+					srvPart += " (schema " + schema + ")"
+				}
+				launcherVer := "dev"
+				if v := strings.TrimSpace(st.InstalledLauncherVersion); updater.IsReleaseVersion(v) {
+					launcherVer = updater.NormalizeVersion(v)
+				} else if v := coord.LauncherVersion(); updater.IsReleaseVersion(v) {
+					launcherVer = updater.NormalizeVersion(v)
+				}
+				return srvPart + " · Launcher: " + launcherVer
+			}).Style(monoTextStyle, s.FontSize(12))
+
+			ui.Text(func() string {
+				st := updateSig.Get()
+				if st.Checking {
+					return "Kiểm tra lần cuối: Đang kiểm tra..."
+				}
+				if st.LastCheckedAt.IsZero() {
+					return "Kiểm tra lần cuối: Chưa kiểm tra"
+				}
+				return "Kiểm tra lần cuối: " + relativeAgo(nowSig.Get(), st.LastCheckedAt)
+			}).Style(mutedTextStyle, s.FontSize(12))
+		})
+
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Padding(12),
+			s.Radius(8),
+			s.Background(s.Palette.Background),
+			s.BorderWidth(1),
+			s.Dynamic(func() s.Attr {
+				st := updateSig.Get()
+				if (st.LastApplyError != "" || st.LastCheckError != "") && !st.Applying && !st.Staging && !st.Checking {
+					return s.BorderColor(s.Palette.Danger)
+				}
+				if st.ServerUpdateAvailable || st.StagedReady || st.Applying || st.Staging {
+					return s.BorderColor(s.Palette.Accent)
+				}
+				return s.BorderColor(s.Palette.Border)
+			}),
+			s.Gap(6),
+		).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+				ui.Text(func() string {
+					return settingsUpdateStatusText(updateSig.Get())
+				}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1))
+				ui.Show(func() bool {
+					st := updateSig.Get()
+					return st.Staging && !st.Applying
+				}, func() {
+					ui.Button("Hủy tải").Style(s.Padding(3, 8)).OnClick(coord.CancelUpdate)
+				})
+			})
+
+			ui.Show(func() bool {
+				st := updateSig.Get()
+				return st.Applying || st.Staging
+			}, func() {
+				ui.ProgressBar(func() float64 {
+					p := updateSig.Get().Progress
+					if p.Total <= 0 {
+						return -1
+					}
+					return float64(p.Done) / float64(p.Total)
+				}).Label("Tiến trình cập nhật").Style(s.Width(s.Fill))
+			})
+
+			ui.Show(func() bool {
+				st := updateSig.Get()
+				return !st.Applying && !st.Staging && !st.Checking && (st.LastApplyError != "" || st.LastCheckError != "")
+			}, func() {
+				ui.Text(func() string {
+					st := updateSig.Get()
+					if st.LastApplyError != "" {
+						return "Lỗi cập nhật gần nhất: " + st.LastApplyError
+					}
+					return "Lỗi kiểm tra gần nhất: " + st.LastCheckError
+				}).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
+			})
+
+			ui.Show(func() bool {
+				st := updateSig.Get()
+				return !st.Applying && strings.TrimSpace(st.ReleaseNotes) != "" &&
+					(st.ServerUpdateAvailable || st.StagedReady || st.LatestServerVersion != "")
+			}, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+					ui.Text(func() string {
+						text, _ := truncateReleaseNotes(updateSig.Get().ReleaseNotes, 360)
+						return text
+					}).Style(mutedTextStyle, s.FontSize(12))
+					ui.Show(func() bool {
+						st := updateSig.Get()
+						_, truncated := truncateReleaseNotes(st.ReleaseNotes, 360)
+						return truncated || strings.TrimSpace(st.ReleaseURL) != ""
+					}, func() {
+						ui.Row().Style(s.Justify(s.Start)).Children(func() {
+							ui.Button("Xem đầy đủ trên GitHub").Style(s.Padding(3, 8)).OnClick(func() {
+								openReleasePage(coord, updateSig.Peek().ReleaseURL)
+							})
+						})
+					})
+				})
+			})
+
+			ui.Show(func() bool {
+				st := updateSig.Get()
+				return st.LauncherUpdateAvailable && !st.Applying
+			}, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+					ui.Text(func() string {
+						st := updateSig.Get()
+						latest := valueOr(updater.NormalizeVersion(st.LatestLauncherVersion), "mới")
+						return fmt.Sprintf("Có phiên bản %s %s mới.", brand.Current().LauncherName, latest)
+					}).Style(mutedTextStyle, s.FontSize(12), s.Grow(1))
+					ui.Button("Mở trang tải").Style(s.Padding(3, 8)).OnClick(func() {
+						openReleasePage(coord, updateSig.Peek().ReleaseURL)
+					})
+				})
+			})
+		})
+
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+				ui.Button("Kiểm tra ngay").Disabled(func() bool {
+					st := updateSig.Get()
+					return updateActionBusy.Get() || st.Checking || st.Staging || st.Applying
+				}).OnClick(func() {
+					if updateActionBusy.Peek() {
+						return
+					}
+					updateActionBusy.Set(true)
+					go func() {
+						res, err := coord.CheckForUpdates(context.Background())
+						c.Post(func() {
+							if !isAlive() {
+								return
+							}
+							updateActionBusy.Set(false)
+							switch {
+							case err != nil:
+								c.AddToast(ui.Toast{Title: "Kiểm tra cập nhật thất bại", Description: err.Error(), Type: "error"})
+							case res.ServerUpdateAvailable:
+								c.Toast("Có bản cập nhật mới " + res.LatestServerVersion)
+							case res.LauncherUpdateAvailable:
+								c.Toast(fmt.Sprintf("Có phiên bản %s %s mới", brand.Current().LauncherName, res.LatestLauncherVersion))
+							default:
+								c.Toast("Đang dùng bản mới nhất")
+							}
+						})
+					}()
+				})
+
+				ui.Button("Cài từ tệp (.zip / .exe)...").Disabled(func() bool {
+					st := updateSig.Get()
+					return updateActionBusy.Get() || st.Staging || st.Applying
+				}).OnClick(func() {
+					if updateActionBusy.Peek() || dialogs.PickFile == nil {
+						return
+					}
+					p := dialogs.PickFile("Chọn gói cập nhật "+brand.Current().AppName, []string{"zip", "exe"})
+					if strings.TrimSpace(p) == "" {
+						return
+					}
+					updateActionBusy.Set(true)
+					go func() {
+						staged, err := coord.StageLocalUpdate(context.Background(), p)
+						c.Post(func() {
+							if !isAlive() {
+								return
+							}
+							if err != nil {
+								updateActionBusy.Set(false)
+								c.AddToast(ui.Toast{Title: "Gói cập nhật không hợp lệ", Description: err.Error(), Type: "error"})
+								return
+							}
+							ver := valueOr(updater.NormalizeVersion(staged.Version), staged.Version)
+							title := fmt.Sprintf("Cài đặt %s %s", brand.Current().AppName, ver)
+							msg := fmt.Sprintf("Cài đặt %s %s từ tệp đã chọn?", brand.Current().AppName, ver)
+							detail := fmt.Sprintf(
+								"Phiên bản: %s\nLược đồ CSDL: %s\n\nLauncher sẽ tự động sao lưu an toàn trước khi nâng cấp và tự hoàn tác nếu gặp lỗi.",
+								ver,
+								valueOr(staged.SchemaVersion, "—"),
+							)
+							if !confirmAction(dialogs, title, msg, detail, "Cập nhật ngay") {
+								updateActionBusy.Set(false)
+								return
+							}
+							go func() {
+								_, applyErr := coord.ApplyStagedUpdate(context.Background(), staged)
+								c.Post(func() {
+									if !isAlive() {
+										return
+									}
+									updateActionBusy.Set(false)
+									if applyErr != nil {
+										c.AddToast(ui.Toast{Title: "Cập nhật thất bại", Description: applyErr.Error(), Type: "error"})
+									} else {
+										c.Toast(fmt.Sprintf("Đã cập nhật %s thành công", brand.Current().AppName))
+									}
+								})
+							}()
+						})
+					}()
+				})
+			})
+
+			ui.PrimaryButton("Cập nhật ngay").Style(wizardBtnShadow).Disabled(func() bool {
+				st := updateSig.Get()
+				if updateActionBusy.Get() || st.Applying || st.Staging {
+					return true
+				}
+				canApply := st.ServerUpdateAvailable || st.StagedReady ||
+					(strings.TrimSpace(st.LatestServerVersion) != "" && !updater.IsReleaseVersion(st.InstalledServerVersion))
+				return !canApply
+			}).OnClick(func() {
+				if coord.BackupStatus().Restoring {
+					return
+				}
+				confirmAndStartServerUpdate(coord, coord.Snapshot(), updateSig.Peek(), dialogs, updateActionBusy, c, isAlive)
+			})
+		})
+
+		dashedDivider()
+		SettingSwitchRow("Tự động kiểm tra bản cập nhật mới", "Kiểm tra khi mở Launcher và mỗi 6 giờ khi có Internet.", autoCheck, false, "")
+		SettingSwitchRow("Tự tải sẵn & cài đặt khi khởi động Launcher", "Không bao giờ tự ngắt máy chủ khi đang chạy giữa ca bán hàng.", autoApply, false, "")
+	})
 }

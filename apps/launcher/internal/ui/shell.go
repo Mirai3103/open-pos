@@ -7,9 +7,22 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+func formatLauncherVersion(v string) string {
+	trimmed := strings.TrimSpace(v)
+	if updater.IsReleaseVersion(trimmed) {
+		return "Launcher " + updater.NormalizeVersion(trimmed)
+	}
+	return "Launcher dev"
+}
+
+func hasUpdateBadge(st app.UpdateStatus) bool {
+	return st.ServerUpdateAvailable || st.StagedReady || st.LauncherUpdateAvailable
+}
 
 type shellNavItem struct {
 	id    string
@@ -37,6 +50,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 	layoutSig := ui.NewSignal(coord.Layout())
 	snapSig := ui.NewSignal(coord.Snapshot())
 	statusSig := ui.NewSignal(coord.BackupStatus())
+	updateSig := ui.NewSignal(coord.UpdateStatus())
 	activeNav := ui.NewSignal("overview")
 	ui.Watch(func() bool { return statusSig.Get().Restoring }, func(restoring, _ bool) {
 		if restoring {
@@ -76,6 +90,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 			layoutSig.Set(coord.Layout())
 			snapSig.Set(coord.Snapshot())
 			statusSig.Set(coord.BackupStatus())
+			updateSig.Set(coord.UpdateStatus())
 		})
 	})
 	ui.OnCleanup(func() {
@@ -124,7 +139,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 						})
 						ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
 							ui.Text(strings.ToUpper(brand.Current().AppName)).Style(s.FontSize(15), s.FontWeight(s.Bold))
-							ui.Text("Launcher v1.0").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+							ui.Text(formatLauncherVersion(coord.LauncherVersion())).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 						})
 					})
 
@@ -163,9 +178,9 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 									s.Hover(s.Background(s.Palette.SurfaceHover)),
 								)
 							})).Label(it.label).Disabled(func() bool {
-								return statusSig.Get().Restoring
+								return statusSig.Get().Restoring || updateSig.Get().Applying
 							}).OnClick(func() {
-								if statusSig.Peek().Restoring {
+								if statusSig.Peek().Restoring || updateSig.Peek().Applying {
 									return
 								}
 								activeNav.Set(it.id)
@@ -176,12 +191,23 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 									}
 									return s.TextColor(s.Palette.TextMuted)
 								}))
-								ui.Text(it.label).Style(s.FontSize(13), s.Dynamic(func() s.Attr {
+								ui.Text(it.label).Style(s.FontSize(13), s.Grow(1), s.Dynamic(func() s.Attr {
 									if activeNav.Get() == it.id {
 										return s.Of(s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
 									}
 									return s.Of(s.FontWeight(s.Medium), s.TextColor(s.Palette.TextMuted))
 								}))
+								if it.id == "settings" {
+									ui.Show(func() bool { return hasUpdateBadge(updateSig.Get()) }, func() {
+										ui.Box().Label("Có bản cập nhật mới").Style(
+											s.Width(8),
+											s.Height(8),
+											s.Radius(4),
+											s.Background(s.Palette.Accent),
+											s.Shrink(0),
+										)
+									})
+								}
 							})
 						}
 					})
@@ -280,7 +306,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 				// Main content pane
 				ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 					ui.Show(func() bool { return activeNav.Get() == "overview" }, func() {
-						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, func() { activeNav.Set("logs") })
+						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, dialogs, func() { activeNav.Set("logs") }, func() { activeNav.Set("settings") })
 					})
 					ui.Show(func() bool { return activeNav.Get() == "logs" }, func() {
 						LogsView(coord)
@@ -295,7 +321,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 					})
 					ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
 						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
-							SettingsView(coord, cfgSig, layoutSig, dialogs, func() { activeNav.Set("backup") })
+							SettingsView(coord, cfgSig, layoutSig, updateSig, dialogs, func() { activeNav.Set("backup") })
 						})
 					})
 				})

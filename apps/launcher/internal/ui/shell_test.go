@@ -584,12 +584,13 @@ func TestOverview_StopAllUsesStopAllServicesAndRestoreDisables(t *testing.T) {
 		Job:      backup.KindPreStop,
 		Progress: backup.Progress{Message: "Đang sao lưu trước khi dừng…"},
 	})
+	updateSig := ui.NewSignal(app.UpdateStatus{})
 	snapSig := ui.NewSignal(svc.snap)
 	cfgSig := ui.NewSignal(coord.Config())
 	layoutSig := ui.NewSignal(coord.Layout())
 	ttOv := ui.NewTester(func() {
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Children(func() {
-			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, func() {})
+			OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, DialogHooks{}, func() {}, func() {})
 		})
 	}, 960, 640)
 
