@@ -71,6 +71,9 @@ func (h *windowsServiceHandler) Execute(_ []string, r <-chan svc.ChangeRequest, 
 	go func() {
 		defer close(done)
 		for st := range statuses {
+			if st.State == StateStopped {
+				continue
+			}
 			changes <- mapToSVCStatus(st)
 		}
 	}()
@@ -82,18 +85,19 @@ func (h *windowsServiceHandler) Execute(_ []string, r <-chan svc.ChangeRequest, 
 }
 
 func mapToSVCStatus(st HostStatus) svc.Status {
-	out := svc.Status{
-		CheckPoint: st.CheckPoint,
-		WaitHint:   uint32(st.WaitHint / time.Millisecond),
-	}
+	var out svc.Status
 	switch st.State {
 	case StateStartPending:
 		out.State = svc.StartPending
+		out.CheckPoint = st.CheckPoint
+		out.WaitHint = uint32(st.WaitHint / time.Millisecond)
 	case StateRunning:
 		out.State = svc.Running
 		out.Accepts = svc.AcceptStop | svc.AcceptShutdown
 	case StateStopPending:
 		out.State = svc.StopPending
+		out.CheckPoint = st.CheckPoint
+		out.WaitHint = uint32(st.WaitHint / time.Millisecond)
 	default:
 		out.State = svc.Stopped
 	}

@@ -10,13 +10,17 @@ import (
 )
 
 type fakeManagedProc struct {
-	startErr  error
-	stopDelay time.Duration
-	exitCh    chan error
-	stopped   bool
+	startErr      error
+	startDeadline time.Time
+	stopDelay     time.Duration
+	exitCh        chan error
+	stopped       bool
 }
 
-func (f *fakeManagedProc) Start(context.Context) (<-chan error, error) {
+func (f *fakeManagedProc) Start(ctx context.Context) (<-chan error, error) {
+	if dl, ok := ctx.Deadline(); ok {
+		f.startDeadline = dl
+	}
 	if f.startErr != nil {
 		return nil, f.startErr
 	}
@@ -117,6 +121,9 @@ func TestRunHostStateMachine_StartErrorReturnsAbnormalExit(t *testing.T) {
 	if len(got) < 2 || got[0] != StateStartPending || got[len(got)-1] != StateStopped {
 		t.Fatalf("unexpected state sequence on start failure: %v", got)
 	}
+	if remaining := time.Until(proc.startDeadline); remaining < 60*time.Second || remaining > 66*time.Second {
+		t.Fatalf("expected ~65s startup context budget, got remaining %v", remaining)
+	}
 }
 
 func TestRunHostCLI(t *testing.T) {
@@ -193,5 +200,13 @@ func TestRotatingFileWriter_RotationAndClose(t *testing.T) {
 	// Verify file handle was released by removing the active log file.
 	if err := os.Remove(logPath); err != nil {
 		t.Fatalf("expected active log file handle to be released after Close, Remove failed: %v", err)
+	}
+
+	// Verify Write after Close fails with os.ErrClosed and does not reopen the file.
+	if n, err := w.Write([]byte("after-close\n")); !errors.Is(err, os.ErrClosed) || n != 0 {
+		t.Fatalf("Write after Close = (%d, %v), want (0, os.ErrClosed)", n, err)
+	}
+	if _, err := os.Stat(logPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected %s to remain absent after Write on closed writer, got err=%v", logPath, err)
 	}
 }

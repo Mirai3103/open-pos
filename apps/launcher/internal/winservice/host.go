@@ -54,7 +54,7 @@ func RunHostStateMachine(proc ManagedProcess, cmds <-chan HostCommand, statusCh 
 	var startErr error
 	go func() {
 		defer close(startDone)
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
 		defer cancel()
 		exitCh, startErr = proc.Start(ctx)
 	}()
@@ -158,6 +158,7 @@ type rotatingFileWriter struct {
 	maxFiles int
 	file     *os.File
 	size     int64
+	closed   bool
 }
 
 func newRotatingFileWriter(path string, maxBytes int64, maxFiles int) (*rotatingFileWriter, error) {
@@ -189,6 +190,9 @@ func (w *rotatingFileWriter) open() error {
 func (w *rotatingFileWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.closed {
+		return 0, os.ErrClosed
+	}
 	if w.file == nil {
 		if err := w.open(); err != nil {
 			return 0, err
@@ -210,6 +214,7 @@ func (w *rotatingFileWriter) Write(p []byte) (int, error) {
 func (w *rotatingFileWriter) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.closed = true
 	if w.file == nil {
 		return nil
 	}
