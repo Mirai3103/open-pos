@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -15,6 +16,9 @@ import (
 type fakeSCM struct {
 	services       map[string]ServiceInfo
 	failCreateName string
+	stopState      ServiceState
+	onQuery        func(name string, call int)
+	queryCalls     int
 	created        []ServiceConfigSpec
 	deleted        []string
 	stopped        []string
@@ -26,6 +30,10 @@ func newFakeSCM() *fakeSCM {
 }
 
 func (f *fakeSCM) Query(_ context.Context, name string) (ServiceInfo, error) {
+	f.queryCalls++
+	if f.onQuery != nil {
+		f.onQuery(name, f.queryCalls)
+	}
 	if info, ok := f.services[name]; ok {
 		return info, nil
 	}
@@ -43,7 +51,11 @@ func (f *fakeSCM) Start(_ context.Context, name string) error {
 func (f *fakeSCM) Stop(_ context.Context, name string) error {
 	f.stopped = append(f.stopped, name)
 	info := f.services[name]
-	info.State = StateStopped
+	if f.stopState != StateUnknown {
+		info.State = f.stopState
+	} else {
+		info.State = StateStopped
+	}
 	f.services[name] = info
 	return nil
 }
@@ -269,5 +281,100 @@ func TestRunCtlCLI_NonMatchingAndInvalidArgs(t *testing.T) {
 	}
 	if res.OK || res.Code != "invalid_args" || res.Error == "" {
 		t.Fatalf("unexpected invalid_args CtlResult: %+v", res)
+	}
+}
+
+func TestCopyShimAtomic_RetriesTransientRenameAndCleansTempOnExhaustion(t *testing.T) {
+	l, srcExe := seedFakeWorkspace(t)
+	if err := CopyShimAtomic(srcExe, l.ServiceExe); err != nil {
+		t.Fatalf("initial CopyShimAtomic: %v", err)
+	}
+
+	newSrc := filepath.Join(t.TempDir(), "open-pos-launcher-v2.exe")
+	if err := os.WriteFile(newSrc, []byte("launcher-binary-v2"), 0o755); err != nil {
+		t.Fatalf("WriteFile v2: %v", err)
+	}
+
+	// 1. Transient sharing error on first 2 attempts succeeds on attempt 3.
+	attempts := 0
+	err := copyShimAtomicWithRetry(newSrc, l.ServiceExe, func(oldpath, newpath string) error {
+		attempts++
+		if attempts < 3 {
+			return os.ErrPermission
+		}
+		return os.Rename(oldpath, newpath)
+	}, 5, 0)
+	if err != nil {
+		t.Fatalf("expected transient rename retry to succeed, got %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("expected 3 rename attempts, got %d", attempts)
+	}
+	match, err := FilesSHA256Match(newSrc, l.ServiceExe)
+	if err != nil || !match {
+		t.Fatalf("expected destination shim to match v2 after retry, match=%v err=%v", match, err)
+	}
+
+	// 2. Exhausted retries return error and remove temporary file.
+	failCalls := 0
+	err = copyShimAtomicWithRetry(srcExe, l.ServiceExe, func(_, _ string) error {
+		failCalls++
+		return os.ErrPermission
+	}, 3, 0)
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected wrapped permission error, got %v", err)
+	}
+	if failCalls != 3 {
+		t.Fatalf("expected 3 rename calls before failure, got %d", failCalls)
+	}
+	if _, statErr := os.Stat(l.ServiceExe + ".tmp"); !os.IsNotExist(statErr) {
+		t.Fatalf("expected temp shim file removed on exhausted retries, statErr=%v", statErr)
+	}
+}
+
+func TestStopAndWait_StopPendingAndContextCancellationWithZeroPollDelay(t *testing.T) {
+	// 1. Already StateStopPending skips Stop() and waits until StateStopped.
+	scmPending := newFakeSCM()
+	scmPending.services["OpenPOS-Server"] = ServiceInfo{
+		Name:   "OpenPOS-Server",
+		Exists: true,
+		State:  StateStopPending,
+	}
+	scmPending.onQuery = func(name string, call int) {
+		if name == "OpenPOS-Server" && call >= 3 {
+			info := scmPending.services[name]
+			info.State = StateStopped
+			scmPending.services[name] = info
+		}
+	}
+	if err := stopAndWait(context.Background(), scmPending, "OpenPOS-Server", time.Second, 0); err != nil {
+		t.Fatalf("stopAndWait for StateStopPending failed: %v", err)
+	}
+	if len(scmPending.stopped) != 0 {
+		t.Fatalf("expected Stop not to be called when already StateStopPending, got %v", scmPending.stopped)
+	}
+
+	// 2. pollDelay == 0 still checks ctx.Err() on every iteration and exits promptly.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	scmRunning := newFakeSCM()
+	scmRunning.stopState = StateStopPending
+	scmRunning.services["OpenPOS-Server"] = ServiceInfo{
+		Name:   "OpenPOS-Server",
+		Exists: true,
+		State:  StateRunning,
+	}
+	scmRunning.onQuery = func(_ string, call int) {
+		if call >= 3 {
+			cancel()
+		}
+	}
+	start := time.Now()
+	err := stopAndWait(ctx, scmRunning, "OpenPOS-Server", 30*time.Second, 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("stopAndWait with pollDelay=0 took too long on cancel: %v", elapsed)
 	}
 }

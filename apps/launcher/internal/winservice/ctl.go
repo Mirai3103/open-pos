@@ -331,11 +331,16 @@ func stopAndWait(ctx context.Context, scm SCMClient, name string, timeout, pollD
 	if !info.Exists || info.State == StateStopped {
 		return nil
 	}
-	if err := scm.Stop(ctx, name); err != nil {
-		return err
+	if info.State != StateStopPending {
+		if err := scm.Stop(ctx, name); err != nil {
+			return err
+		}
 	}
 	deadline := time.Now().Add(timeout)
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		cur, qerr := scm.Query(ctx, name)
 		if qerr != nil {
 			return qerr
@@ -373,6 +378,13 @@ func removeWithRetry(path string, attempts int, delay time.Duration) error {
 
 // CopyShimAtomic copies srcExe into dstExe via temp file + atomic replace.
 func CopyShimAtomic(srcExe, dstExe string) error {
+	return copyShimAtomicWithRetry(srcExe, dstExe, os.Rename, 8, 150*time.Millisecond)
+}
+
+func copyShimAtomicWithRetry(srcExe, dstExe string, renameFn func(oldpath, newpath string) error, attempts int, delay time.Duration) error {
+	if attempts < 1 {
+		attempts = 1
+	}
 	if err := os.MkdirAll(filepath.Dir(dstExe), 0o755); err != nil {
 		return fmt.Errorf("tạo thư mục service shim: %w", err)
 	}
@@ -401,11 +413,19 @@ func CopyShimAtomic(srcExe, dstExe string) error {
 		_ = os.Remove(tmpPath)
 		return err
 	}
-	if err := os.Rename(tmpPath, dstExe); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("hoán đổi service shim: %w", err)
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		if err := renameFn(tmpPath, dstExe); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+		if i < attempts-1 && delay > 0 {
+			time.Sleep(delay)
+		}
 	}
-	return nil
+	_ = os.Remove(tmpPath)
+	return fmt.Errorf("hoán đổi service shim: %w", lastErr)
 }
 
 // FilesSHA256Match compares the SHA256 digest of two files.
