@@ -5,6 +5,7 @@ package winservice
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"unsafe"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -92,6 +93,8 @@ func grantPathACL(path string, sid *windows.SID, accessMask uint32, inheritance 
 		},
 	}}
 	newDACL, err := windows.ACLFromEntries(ea, oldDACL)
+	runtime.KeepAlive(sid)
+	runtime.KeepAlive(sd)
 	if err != nil {
 		return err
 	}
@@ -154,6 +157,9 @@ func buildScopedServiceSecurityDescriptor() (*windows.SECURITY_DESCRIPTOR, error
 	}
 
 	dacl, err := windows.ACLFromEntries(entries, nil)
+	runtime.KeepAlive(sysSID)
+	runtime.KeepAlive(adminSID)
+	runtime.KeepAlive(interactiveSID)
 	if err != nil {
 		return nil, err
 	}
@@ -177,6 +183,7 @@ func applyScopedServiceDACL(svcHandle windows.Handle) error {
 		uintptr(windows.DACL_SECURITY_INFORMATION),
 		uintptr(unsafe.Pointer(sd)),
 	)
+	runtime.KeepAlive(sd)
 	if r1 == 0 {
 		return callErr
 	}
@@ -191,6 +198,9 @@ func aclHasSID(acl *windows.ACL, target *windows.SID) bool {
 	var ace *windows.ACCESS_ALLOWED_ACE
 	for i := uint32(0); i < uint32(acl.AceCount); i++ {
 		if err := windows.GetAce(acl, i, &ace); err != nil || ace == nil {
+			continue
+		}
+		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
 			continue
 		}
 		sidPtr := (*windows.SID)(unsafe.Pointer(&ace.SidStart))

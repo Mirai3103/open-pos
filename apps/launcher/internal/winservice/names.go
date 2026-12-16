@@ -131,9 +131,9 @@ func MatchesWorkspaceBinaryPath(binaryPathName, shimExe, role, dataDir string) b
 		return false
 	}
 
-	wantExe := filepath.Clean(shimExe)
-	wantDir := filepath.Clean(dataDir)
-	if tokens[0] == "" || !strings.EqualFold(filepath.Clean(tokens[0]), wantExe) {
+	wantExe := cleanWindowsPath(shimExe)
+	wantDir := cleanWindowsPath(dataDir)
+	if tokens[0] == "" || !strings.EqualFold(cleanWindowsPath(tokens[0]), wantExe) {
 		return false
 	}
 
@@ -170,7 +170,7 @@ func MatchesWorkspaceBinaryPath(binaryPathName, shimExe, role, dataDir string) b
 				return false
 			}
 			i++
-			if tokens[i] == "" || !strings.EqualFold(filepath.Clean(tokens[i]), wantDir) {
+			if tokens[i] == "" || !strings.EqualFold(cleanWindowsPath(tokens[i]), wantDir) {
 				return false
 			}
 			hasDataDir = true
@@ -179,7 +179,7 @@ func MatchesWorkspaceBinaryPath(binaryPathName, shimExe, role, dataDir string) b
 				return false
 			}
 			val := tok[len("--data-dir="):]
-			if val == "" || !strings.EqualFold(filepath.Clean(val), wantDir) {
+			if val == "" || !strings.EqualFold(cleanWindowsPath(val), wantDir) {
 				return false
 			}
 			hasDataDir = true
@@ -189,6 +189,15 @@ func MatchesWorkspaceBinaryPath(binaryPathName, shimExe, role, dataDir string) b
 	}
 
 	return hasServiceHost && hasRole && hasDataDir
+}
+
+func cleanWindowsPath(p string) string {
+	sepNormalized := strings.ReplaceAll(p, `\`, string(filepath.Separator))
+	norm := strings.ReplaceAll(filepath.Clean(sepNormalized), "/", `\`)
+	if len(norm) > 3 && strings.HasSuffix(norm, `\`) {
+		norm = strings.TrimRight(norm, `\`)
+	}
+	return norm
 }
 
 // parseWindowsCommandLine splits a Windows command line into arguments,

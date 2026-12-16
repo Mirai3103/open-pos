@@ -179,6 +179,9 @@ func (c *windowsSCMClient) CreateOrUpdate(ctx context.Context, spec ServiceConfi
 
 	s, err := c.m.OpenService(spec.Name)
 	if err != nil {
+		if !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			return fmt.Errorf("mở Windows Service %s: %w", spec.Name, err)
+		}
 		s, err = c.m.CreateService(spec.Name, spec.ExePath, cfg, spec.Args...)
 		if err != nil {
 			return fmt.Errorf("tạo Windows Service %s: %w", spec.Name, err)

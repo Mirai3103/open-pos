@@ -78,6 +78,11 @@ func TestMatchesWorkspaceBinaryPath(t *testing.T) {
 	if !MatchesWorkspaceBinaryPath(caseAlt, compactShim, RoleServer, compactRoot) {
 		t.Fatalf("expected case-insensitive match for %q", caseAlt)
 	}
+	// Mixed forward/backslash separators also match regardless of host OS.
+	slashAlt := `"c:/openpos/runtime/service/open-pos-service.exe" --service-host --role=server --data-dir "c:/openpos/"`
+	if !MatchesWorkspaceBinaryPath(slashAlt, compactShim, RoleServer, compactRoot) {
+		t.Fatalf("expected separator-normalized match for %q", slashAlt)
+	}
 
 	// Reject mismatches, extra tokens, missing flags, or malformed quotes.
 	badCases := []struct {
