@@ -1,0 +1,214 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
+)
+
+var (
+	removeFirewallRule = sysnet.RemoveFirewallRuleElevated
+	cleanWorkspace     = uninstall.CleanWorkspace
+)
+
+func (c *Coordinator) checkUninstallJobsIdle() error {
+	bStatus := c.BackupStatus()
+	if bStatus.Job != "" || bStatus.Restoring {
+		return fmt.Errorf("đang sao lưu hoặc khôi phục dữ liệu, vui lòng chờ hoàn tất trước khi gỡ cài đặt")
+	}
+	if c.updater.isBusy() {
+		return fmt.Errorf("đang tải hoặc cài bản cập nhật, vui lòng chờ hoàn tất trước khi gỡ cài đặt")
+	}
+	return nil
+}
+
+// Uninstall stops all services, releases workspace log handles, removes managed
+// workspace files according to opts, disables login auto-start, removes the
+// Firewall rule if present, clears Launcher preferences, marks the coordinator
+// closed, and invokes HostHooks.OnUninstallComplete.
+func (c *Coordinator) Uninstall(ctx context.Context, opts uninstall.Options) (uninstall.Result, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	// Fast-fail before waiting on ops so active restore, update apply, or a
+	// concurrent uninstall returns immediately instead of blocking.
+	c.mu.Lock()
+	closed := c.closed
+	uninstalling := c.uninstalling
+	c.mu.Unlock()
+	if closed {
+		return uninstall.Result{}, errCoordinatorClosed
+	}
+	if uninstalling {
+		return uninstall.Result{}, fmt.Errorf("đang gỡ cài đặt, vui lòng chờ hoàn tất")
+	}
+	if err := c.checkUninstallJobsIdle(); err != nil {
+		return uninstall.Result{}, err
+	}
+
+	if err := c.acquireOps(ctx); err != nil {
+		return uninstall.Result{}, err
+	}
+	defer c.releaseOps()
+
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return uninstall.Result{}, errCoordinatorClosed
+	}
+	if c.uninstalling {
+		c.mu.Unlock()
+		return uninstall.Result{}, fmt.Errorf("đang gỡ cài đặt, vui lòng chờ hoàn tất")
+	}
+	c.uninstalling = true
+	layout := c.layout
+	cfg := c.cfg
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.uninstalling = false
+		c.mu.Unlock()
+	}()
+
+	if err := c.checkUninstallJobsIdle(); err != nil {
+		return uninstall.Result{}, err
+	}
+	if err := uninstall.ValidateWorkspaceRoot(layout); err != nil {
+		return uninstall.Result{}, err
+	}
+
+	// Cancel boot auto-start if still running.
+	c.mu.Lock()
+	cancelAuto := c.autoStartCancel
+	c.autoStartCancel = nil
+	doneAuto := c.autoStartDone
+	c.autoStartDone = nil
+	c.mu.Unlock()
+	if cancelAuto != nil {
+		cancelAuto()
+	}
+	if doneAuto != nil {
+		select {
+		case <-doneAuto:
+		case <-ctx.Done():
+			return uninstall.Result{}, ctx.Err()
+		}
+	}
+
+	updaterActive := c.updater.hasLoop()
+	updaterHadStatus := c.updater.hasLocalStatus()
+	backupActive := c.backup.hasScheduler()
+	restoreLoops := func() {
+		if c.isClosed() {
+			return
+		}
+		c.updater.resumeAfterFailedStop(updaterActive, updaterHadStatus)
+		if backupActive {
+			c.backup.resumeAfterFailedStop()
+		}
+	}
+
+	if err := c.updater.stop(ctx); err != nil {
+		restoreLoops()
+		return uninstall.Result{}, fmt.Errorf("không thể dừng trình kiểm tra cập nhật: %w", err)
+	}
+	if err := c.backup.stopContext(ctx); err != nil {
+		restoreLoops()
+		return uninstall.Result{}, fmt.Errorf("không thể dừng trình sao lưu tự động: %w", err)
+	}
+
+	c.mu.Lock()
+	svc := c.svc
+	c.mu.Unlock()
+
+	if svc != nil {
+		if err := svc.StopAll(ctx); err != nil {
+			restoreLoops()
+			return uninstall.Result{}, fmt.Errorf("không thể dừng các dịch vụ đang chạy: %w", err)
+		}
+	}
+
+	// Detach and close supervisor so server.log / postgres.log handles release before deleting logs/.
+	c.mu.Lock()
+	svc = c.svc
+	unsub := c.svcUnsub
+	c.svc = nil
+	c.svcUnsub = nil
+	c.mu.Unlock()
+	if unsub != nil {
+		unsub()
+	}
+	if svc != nil {
+		if err := svc.Close(); err != nil {
+			slog.Warn("đóng supervisor khi gỡ cài đặt gặp cảnh báo", "error", config.RedactSecrets(err.Error()))
+		}
+	}
+
+	slog.Info("uninstalling launcher", "root", layout.Root, "delete_all_data", opts.DeleteAllData)
+	closeWorkspaceLog(layout.LauncherLog)
+
+	rep, err := cleanWorkspace(layout, opts)
+	if err != nil {
+		return uninstall.Result{}, err
+	}
+
+	var warnings []string
+	if c.hooks.SetOpenAtLogin != nil {
+		if err := c.hooks.SetOpenAtLogin(false); err != nil {
+			warnings = append(warnings, "không thể tắt tự khởi động cùng Windows: "+err.Error())
+		}
+	}
+
+	if cfg.Server.Port > 0 {
+		if exists, err := checkFirewallRule(ctx, cfg.Server.Port); err == nil && exists {
+			if rmErr := removeFirewallRule(cfg.Server.Port); rmErr != nil {
+				warnings = append(warnings, "chưa gỡ được quy tắc Windows Firewall: "+rmErr.Error())
+			}
+		}
+	}
+
+	if c.hooks.DeletePref != nil {
+		keySet := map[string]struct{}{
+			workspace.PrefKeyDataDir: {},
+		}
+		if c.hooks.PrefKeys != nil {
+			for _, k := range c.hooks.PrefKeys() {
+				if k != "" {
+					keySet[k] = struct{}{}
+				}
+			}
+		}
+		keys := make([]string, 0, len(keySet))
+		for k := range keySet {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			if err := c.hooks.DeletePref(k); err != nil {
+				warnings = append(warnings, fmt.Sprintf("không thể xóa tùy chọn %q: %v", k, err))
+			}
+		}
+	}
+
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
+
+	res := uninstall.Result{
+		DataDir:        layout.Root,
+		DeletedAllData: opts.DeleteAllData,
+		RemovedRoot:    rep.RemovedRoot,
+		Warnings:       warnings,
+	}
+	if c.hooks.OnUninstallComplete != nil {
+		c.hooks.OnUninstallComplete(res)
+	}
+	return res, nil
+}

@@ -44,3 +44,21 @@ func OpenFirewallRuleElevated(port int) error {
 	}
 	return windows.ShellExecute(0, verbPtr, exePtr, argsPtr, nil, windows.SW_HIDE)
 }
+
+// RemoveFirewallRuleElevated invokes a one-shot UAC prompt to delete the Launcher's inbound TCP rule.
+func RemoveFirewallRuleElevated(port int) error {
+	args := FirewallDeleteArgs(port)
+	verbPtr, err := windows.UTF16PtrFromString("runas")
+	if err != nil {
+		return err
+	}
+	exePtr, err := windows.UTF16PtrFromString("netsh.exe")
+	if err != nil {
+		return err
+	}
+	argsPtr, err := windows.UTF16PtrFromString(args)
+	if err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, verbPtr, exePtr, argsPtr, nil, windows.SW_HIDE)
+}

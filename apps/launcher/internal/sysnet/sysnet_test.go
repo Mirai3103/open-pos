@@ -63,3 +63,11 @@ func TestParseFirewallShowOutput(t *testing.T) {
 		t.Errorf("expected missing rule to parse false")
 	}
 }
+
+func TestFirewallDeleteArgs(t *testing.T) {
+	got := FirewallDeleteArgs(18080)
+	want := `advfirewall firewall delete rule name="Open POS Server (TCP 18080)"`
+	if got != want {
+		t.Fatalf("FirewallDeleteArgs(18080) = %q, want %q", got, want)
+	}
+}

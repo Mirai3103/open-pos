@@ -1,0 +1,426 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
+)
+
+type uninstallFakeSvc struct {
+	stopped    bool
+	closed     bool
+	stopAllErr error
+}
+
+func (f *uninstallFakeSvc) Snapshot() supervisor.SystemSnapshot                 { return supervisor.SystemSnapshot{} }
+func (f *uninstallFakeSvc) StartAll(context.Context) error                      { return nil }
+func (f *uninstallFakeSvc) StopAll(context.Context) error                       { f.stopped = true; return f.stopAllErr }
+func (f *uninstallFakeSvc) Start(context.Context, supervisor.ServiceID) error   { return nil }
+func (f *uninstallFakeSvc) Stop(context.Context, supervisor.ServiceID) error    { return nil }
+func (f *uninstallFakeSvc) Restart(context.Context, supervisor.ServiceID) error { return nil }
+func (f *uninstallFakeSvc) Subscribe(func(supervisor.SystemSnapshot)) func()    { return func() {} }
+func (f *uninstallFakeSvc) Logs(supervisor.ServiceID) supervisor.LogReader      { return nil }
+func (f *uninstallFakeSvc) UpdateConfig(config.Config)                          {}
+func (f *uninstallFakeSvc) Close() error                                        { f.closed = true; return nil }
+
+func seedUninstallWorkspace(t *testing.T) (string, workspace.Layout, config.Config) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "OpenPOS")
+	l := workspace.NewLayout(dir)
+	if err := l.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Server.Port = 18080
+	cfg.Postgres.Port = 15432
+	if err := config.Save(l.ConfigFile, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.WriteServerEnv(l.ServerEnvFile, cfg, l.MediaDir, "testpassword123456"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(l.PGDataDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(l.PGDataDir, "PG_VERSION"), []byte("18\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(l.PostgresBinDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, bin := range []string{"pg_ctl.exe", "initdb.exe", "postgres.exe", "pg_isready.exe", "createdb.exe"} {
+		if err := os.WriteFile(filepath.Join(l.PostgresBinDir, bin), []byte("stub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(l.ServerExe, []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(l.BackupsDir, "openpos-20261216-manual.opbak"), []byte("zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, l, cfg
+}
+
+func stubFirewallHooks(t *testing.T, exists bool, removeErr error) (removedPort *int) {
+	t.Helper()
+	var port int
+	origCheck := checkFirewallRule
+	origRemove := removeFirewallRule
+	checkFirewallRule = func(context.Context, int) (bool, error) { return exists, nil }
+	removeFirewallRule = func(p int) error {
+		port = p
+		return removeErr
+	}
+	t.Cleanup(func() {
+		checkFirewallRule = origCheck
+		removeFirewallRule = origRemove
+	})
+	return &port
+}
+
+func TestCoordinator_Uninstall_KeepData(t *testing.T) {
+	dir, l, _ := seedUninstallWorkspace(t)
+	removedPort := stubFirewallHooks(t, true, nil)
+
+	prefs := map[string]string{
+		workspace.PrefKeyDataDir: dir,
+		"window.main":            "{}",
+	}
+	var openAtLoginCalls []bool
+	var completed *uninstall.Result
+
+	coord := NewCoordinator(HostHooks{
+		ExeDir: t.TempDir(),
+		GetPref: func(k string) (string, bool) {
+			v, ok := prefs[k]
+			return v, ok
+		},
+		SetPref: func(k, v string) error {
+			prefs[k] = v
+			return nil
+		},
+		DeletePref: func(k string) error {
+			delete(prefs, k)
+			return nil
+		},
+		PrefKeys: func() []string {
+			keys := make([]string, 0, len(prefs))
+			for k := range prefs {
+				keys = append(keys, k)
+			}
+			return keys
+		},
+		SetOpenAtLogin: func(enabled bool) error {
+			openAtLoginCalls = append(openAtLoginCalls, enabled)
+			return nil
+		},
+		OnUninstallComplete: func(res uninstall.Result) {
+			cp := res
+			completed = &cp
+		},
+	})
+	fakeSvc := &uninstallFakeSvc{}
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return fakeSvc, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	res, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: false})
+	if err != nil {
+		t.Fatalf("Uninstall(keep): %v", err)
+	}
+	if res.DataDir != dir || res.DeletedAllData || res.RemovedRoot {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	if completed == nil || completed.DataDir != dir {
+		t.Fatalf("expected OnUninstallComplete callback, got %+v", completed)
+	}
+	if !fakeSvc.stopped || !fakeSvc.closed {
+		t.Fatalf("expected service stopped & closed, got stopped=%v closed=%v", fakeSvc.stopped, fakeSvc.closed)
+	}
+	if *removedPort != 18080 {
+		t.Fatalf("expected firewall rule removed for port 18080, got %d", *removedPort)
+	}
+	if len(openAtLoginCalls) != 1 || openAtLoginCalls[0] {
+		t.Fatalf("expected SetOpenAtLogin(false), got %v", openAtLoginCalls)
+	}
+	if len(prefs) != 0 {
+		t.Fatalf("expected all preferences cleared, remaining=%v", prefs)
+	}
+	if !coord.isClosed() {
+		t.Fatal("expected coordinator to be marked closed after Uninstall")
+	}
+	if _, err := os.Stat(l.LogsDir); !os.IsNotExist(err) {
+		t.Fatalf("expected logs dir removed (launcher.log handle released), err=%v", err)
+	}
+	if _, err := os.Stat(l.PostgresDir); !os.IsNotExist(err) {
+		t.Fatalf("expected postgres runtime removed, err=%v", err)
+	}
+	if _, err := os.Stat(l.ServerEnvFile); err != nil {
+		t.Fatalf("expected .env preserved in keep-data mode, err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(l.PGDataDir, "PG_VERSION")); err != nil {
+		t.Fatalf("expected pgdata preserved in keep-data mode, err=%v", err)
+	}
+	if _, err := os.Stat(l.ConfigFile); err != nil {
+		t.Fatalf("expected launcher.json preserved in keep-data mode, err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(l.BackupsDir, "openpos-20261216-manual.opbak")); err != nil {
+		t.Fatalf("expected backups preserved in keep-data mode, err=%v", err)
+	}
+	// Second Uninstall after completion rejects with errCoordinatorClosed.
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{}); !errors.Is(err, errCoordinatorClosed) {
+		t.Fatalf("expected errCoordinatorClosed after completed Uninstall, got %v", err)
+	}
+}
+
+func TestCoordinator_Uninstall_DeleteAllData(t *testing.T) {
+	dir, _, _ := seedUninstallWorkspace(t)
+	removedPort := stubFirewallHooks(t, false, nil)
+
+	coord := NewCoordinator(HostHooks{
+		ExeDir:  t.TempDir(),
+		GetPref: func(string) (string, bool) { return dir, true },
+		SetPref: func(string, string) error { return nil },
+	})
+	fakeSvc := &uninstallFakeSvc{}
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return fakeSvc, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	res, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true})
+	if err != nil {
+		t.Fatalf("Uninstall(delete-all): %v", err)
+	}
+	if !res.DeletedAllData || !res.RemovedRoot {
+		t.Fatalf("expected DeletedAllData=true RemovedRoot=true, got %+v", res)
+	}
+	if *removedPort != 0 {
+		t.Fatalf("expected no firewall UAC when rule does not exist, got port %d", *removedPort)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("expected workspace root deleted, err=%v", err)
+	}
+}
+
+func TestCoordinator_Uninstall_BlockedWhileBusy(t *testing.T) {
+	dir, _, _ := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, false, nil)
+
+	coord := NewCoordinator(HostHooks{
+		ExeDir:  t.TempDir(),
+		GetPref: func(string) (string, bool) { return dir, true },
+		SetPref: func(string, string) error { return nil },
+	})
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &uninstallFakeSvc{}, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	// Active backup job blocks uninstall.
+	coord.backup.mu.Lock()
+	coord.backup.status.Job = backup.KindManual
+	coord.backup.mu.Unlock()
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{}); err == nil || !strings.Contains(err.Error(), "sao lưu") {
+		t.Fatalf("expected backup busy error, got %v", err)
+	}
+	coord.backup.mu.Lock()
+	coord.backup.status.Job = ""
+	coord.backup.mu.Unlock()
+
+	// Active restore blocks uninstall.
+	coord.backup.mu.Lock()
+	coord.backup.status.Restoring = true
+	coord.backup.mu.Unlock()
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{}); err == nil || !strings.Contains(err.Error(), "khôi phục") {
+		t.Fatalf("expected restore busy error, got %v", err)
+	}
+	coord.backup.mu.Lock()
+	coord.backup.status.Restoring = false
+	coord.backup.mu.Unlock()
+
+	// Active update applying blocks uninstall.
+	coord.updater.mu.Lock()
+	coord.updater.status.Applying = true
+	coord.updater.mu.Unlock()
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{}); err == nil || !strings.Contains(err.Error(), "cập nhật") {
+		t.Fatalf("expected update applying busy error, got %v", err)
+	}
+	coord.updater.mu.Lock()
+	coord.updater.status.Applying = false
+	coord.updater.mu.Unlock()
+
+	// Active update staging blocks uninstall.
+	coord.updater.mu.Lock()
+	coord.updater.status.Staging = true
+	coord.updater.mu.Unlock()
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{}); err == nil || !strings.Contains(err.Error(), "cập nhật") {
+		t.Fatalf("expected update staging busy error, got %v", err)
+	}
+	coord.updater.mu.Lock()
+	coord.updater.status.Staging = false
+	coord.updater.mu.Unlock()
+
+	// Concurrent uninstall blocks second uninstall immediately.
+	coord.mu.Lock()
+	coord.uninstalling = true
+	coord.mu.Unlock()
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{}); err == nil || !strings.Contains(err.Error(), "đang gỡ cài đặt") {
+		t.Fatalf("expected concurrent uninstall busy error, got %v", err)
+	}
+	coord.mu.Lock()
+	coord.uninstalling = false
+	coord.mu.Unlock()
+}
+
+func TestCoordinator_Uninstall_StopAllErrorAbortsBeforeDeletion(t *testing.T) {
+	dir, l, _ := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, false, nil)
+
+	deletedPref := false
+	completed := false
+	coord := NewCoordinator(HostHooks{
+		ExeDir:              t.TempDir(),
+		GetPref:             func(string) (string, bool) { return dir, true },
+		SetPref:             func(string, string) error { return nil },
+		DeletePref:          func(string) error { deletedPref = true; return nil },
+		OnUninstallComplete: func(uninstall.Result) { completed = true },
+	})
+	fakeSvc := &uninstallFakeSvc{stopAllErr: errors.New("pg_ctl refused")}
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return fakeSvc, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true}); err == nil {
+		t.Fatal("expected error when StopAll fails")
+	}
+	if fakeSvc.closed {
+		t.Fatal("must not close supervisor when StopAll fails")
+	}
+	if deletedPref {
+		t.Fatal("must not clear preferences when StopAll fails")
+	}
+	if completed {
+		t.Fatal("must not fire OnUninstallComplete when StopAll fails")
+	}
+	if _, err := os.Stat(l.ConfigFile); err != nil {
+		t.Fatalf("must not delete workspace files when StopAll fails, err=%v", err)
+	}
+}
+
+func TestCoordinator_Uninstall_RetryAfterCleanupFailure(t *testing.T) {
+	dir, _, _ := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, false, nil)
+
+	origClean := cleanWorkspace
+	failOnce := true
+	cleanWorkspace = func(layout workspace.Layout, opts uninstall.Options) (uninstall.CleanReport, error) {
+		if failOnce {
+			failOnce = false
+			return uninstall.CleanReport{}, errors.New("sharing violation")
+		}
+		return origClean(layout, opts)
+	}
+	t.Cleanup(func() { cleanWorkspace = origClean })
+
+	var completedCount int
+	var deletedPrefs int
+	coord := NewCoordinator(HostHooks{
+		ExeDir:     t.TempDir(),
+		GetPref:    func(string) (string, bool) { return dir, true },
+		SetPref:    func(string, string) error { return nil },
+		DeletePref: func(string) error { deletedPrefs++; return nil },
+		OnUninstallComplete: func(uninstall.Result) {
+			completedCount++
+		},
+	})
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &uninstallFakeSvc{}, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true}); err == nil {
+		t.Fatal("expected first attempt to fail")
+	}
+	if completedCount != 0 {
+		t.Fatal("must not fire OnUninstallComplete on failed cleanup")
+	}
+	if deletedPrefs != 0 {
+		t.Fatal("must not delete preferences on failed cleanup")
+	}
+	if coord.isClosed() {
+		t.Fatal("must not mark coordinator closed on failed cleanup")
+	}
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true}); err != nil {
+		t.Fatalf("expected retry to succeed, got %v", err)
+	}
+	if completedCount != 1 {
+		t.Fatalf("expected OnUninstallComplete once on retry, got %d", completedCount)
+	}
+	if deletedPrefs == 0 {
+		t.Fatal("expected preferences cleared on successful retry")
+	}
+}
+
+func TestCoordinator_Uninstall_NonFatalHostWarnings(t *testing.T) {
+	dir, _, _ := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, true, errors.New("uac cancelled"))
+
+	var completed *uninstall.Result
+	coord := NewCoordinator(HostHooks{
+		ExeDir:         t.TempDir(),
+		GetPref:        func(string) (string, bool) { return dir, true },
+		SetPref:        func(string, string) error { return nil },
+		SetOpenAtLogin: func(bool) error { return errors.New("registry denied") },
+		DeletePref:     func(string) error { return errors.New("pref locked") },
+		OnUninstallComplete: func(res uninstall.Result) {
+			cp := res
+			completed = &cp
+		},
+	})
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &uninstallFakeSvc{}, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	res, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: false})
+	if err != nil {
+		t.Fatalf("expected uninstall to succeed despite host warnings, got %v", err)
+	}
+	if len(res.Warnings) != 3 {
+		t.Fatalf("expected 3 host warnings (auto-start, firewall, pref), got %d: %v", len(res.Warnings), res.Warnings)
+	}
+	if completed == nil || len(completed.Warnings) != 3 {
+		t.Fatalf("expected OnUninstallComplete with warnings, got %+v", completed)
+	}
+}

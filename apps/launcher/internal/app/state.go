@@ -1,6 +1,9 @@
 package app
 
-import "github.com/Mirai3103/open-pos/apps/launcher/internal/bootstrap"
+import (
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/bootstrap"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+)
 
 type Mode string
 
@@ -10,15 +13,18 @@ const (
 )
 
 type HostHooks struct {
-	ExeDir          string
-	LauncherVersion string
-	GetPref         func(key string) (string, bool)
-	SetPref        func(key, val string) error
-	SetOpenAtLogin func(enabled bool) error
-	OpenExternal   func(url string) error
-	OpenPath       func(path string) error
-	CopyText       func(text string)
-	Notify         func(title, body string)
+	ExeDir              string
+	LauncherVersion     string
+	GetPref             func(key string) (string, bool)
+	SetPref             func(key, val string) error
+	DeletePref          func(key string) error
+	PrefKeys            func() []string
+	SetOpenAtLogin      func(enabled bool) error
+	OpenExternal        func(url string) error
+	OpenPath            func(path string) error
+	CopyText            func(text string)
+	Notify              func(title, body string)
+	OnUninstallComplete func(res uninstall.Result)
 }
 
 type WizardInput struct {

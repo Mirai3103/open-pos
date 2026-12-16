@@ -12,3 +12,7 @@ func FirewallRuleName(port int) string {
 func ParseFirewallShowOutput(out string, port int) bool {
 	return strings.Contains(out, FirewallRuleName(port))
 }
+
+func FirewallDeleteArgs(port int) string {
+	return fmt.Sprintf(`advfirewall firewall delete rule name="%s"`, FirewallRuleName(port))
+}

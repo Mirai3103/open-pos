@@ -39,8 +39,9 @@ type Coordinator struct {
 	subs     map[int]func()
 	nextSub  int
 
-	ops    chan struct{}
-	closed bool
+	ops          chan struct{}
+	closed       bool
+	uninstalling bool
 
 	autoStartCancel   context.CancelFunc
 	autoStartDone     chan struct{}
