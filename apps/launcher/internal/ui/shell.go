@@ -321,7 +321,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 					})
 					ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
 						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
-							SettingsView(coord, cfgSig, layoutSig, updateSig, dialogs, func() { activeNav.Set("backup") })
+							SettingsView(coord, cfgSig, layoutSig, statusSig, updateSig, dialogs, func() { activeNav.Set("backup") })
 						})
 					})
 				})

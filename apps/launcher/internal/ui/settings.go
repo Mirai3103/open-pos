@@ -14,6 +14,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 	s "github.com/egoist/mygo/style"
@@ -30,7 +31,7 @@ type settingsWatchKey struct {
 	theme       int
 }
 
-func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], updateSig *ui.Signal[app.UpdateStatus], dialogs DialogHooks, openBackup func()) {
+func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layoutSig *ui.Signal[workspace.Layout], backupSig *ui.Signal[app.BackupStatus], updateSig *ui.Signal[app.UpdateStatus], dialogs DialogHooks, openBackup func()) {
 	c := ui.Current()
 	cur := cfgSig.Peek()
 	alive := true
@@ -297,6 +298,8 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				ui.Text("Tùy chọn dưới đây sẽ được kích hoạt ở Chặng L3b.").Style(mutedTextStyle)
 				SettingSwitchRow("Chạy ở chế độ Windows Service", fmt.Sprintf("Tự chạy PostgreSQL và %s trước cả khi đăng nhập Windows.", brand.Current().AppName), l3WinService, true, "Chặng L3")
 			})
+
+			settingsUninstallCard(coord, layoutSig, backupSig, updateSig, dialogs, c, func() bool { return alive })
 		})
 	})
 }
@@ -612,5 +615,159 @@ func settingsUpdateCard(
 		dashedDivider()
 		SettingSwitchRow("Tự động kiểm tra bản cập nhật mới", "Kiểm tra khi mở Launcher và mỗi 6 giờ khi có Internet.", autoCheck, false, "")
 		SettingSwitchRow("Tự tải sẵn & cài đặt khi khởi động Launcher", "Không bao giờ tự ngắt máy chủ khi đang chạy giữa ca bán hàng.", autoApply, false, "")
+	})
+}
+
+func matchesUninstallConfirm(raw string) bool {
+	s := strings.ToUpper(strings.TrimSpace(raw))
+	return s == "XOA" || s == "XÓA"
+}
+
+func settingsUninstallCard(
+	coord *app.Coordinator,
+	layoutSig *ui.Signal[workspace.Layout],
+	backupSig *ui.Signal[app.BackupStatus],
+	updateSig *ui.Signal[app.UpdateStatus],
+	dialogs DialogHooks,
+	c *ui.Context,
+	isAlive func() bool,
+) {
+	deleteAllData := ui.NewSignal(false)
+	confirmText := ui.NewSignal("")
+	uninstalling := ui.NewSignal(false)
+	uninstallErr := ui.NewSignal("")
+
+	ui.Watch(func() bool { return deleteAllData.Get() }, func(checked, _ bool) {
+		uninstallErr.Set("")
+		if !checked {
+			confirmText.Set("")
+		}
+	})
+
+	Card(func() {
+		appName := brand.Current().AppName
+		ui.Text("Gỡ cài đặt " + appName).Style(sectionHeadStyle)
+		ui.Text("Dừng toàn bộ dịch vụ, tắt tự khởi động cùng Windows, gỡ quy tắc tường lửa (nếu có), dọn bộ cài chạy và tự xóa tệp Launcher sau khi thoát.").Style(mutedTextStyle)
+
+		ui.Checkbox(deleteAllData, "Xóa toàn bộ dữ liệu (CSDL, ảnh, bản sao lưu và cấu hình)").Disabled(uninstalling)
+
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Padding(12),
+			s.Radius(8),
+			s.Background(s.Palette.Background),
+			s.BorderWidth(1),
+			s.Dynamic(func() s.Attr {
+				if deleteAllData.Get() {
+					return s.BorderColor(s.Palette.Danger)
+				}
+				return s.BorderColor(s.Palette.Border)
+			}),
+			s.Gap(6),
+		).Children(func() {
+			ui.Text(func() string {
+				if deleteAllData.Get() {
+					return "Cảnh báo: Xóa vĩnh viễn toàn bộ dữ liệu"
+				}
+				return "Giữ lại dữ liệu quán"
+			}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Dynamic(func() s.Attr {
+				if deleteAllData.Get() {
+					return s.TextColor(s.Palette.Danger)
+				}
+				return s.TextColor(s.Palette.Text)
+			}))
+
+			ui.Text(func() string {
+				root := valueOr(layoutSig.Get().Root, "—")
+				if deleteAllData.Get() {
+					return fmt.Sprintf("Toàn bộ CSDL, ảnh sản phẩm, bản sao lưu (.opbak) và cấu hình trong %s sẽ bị xóa vĩnh viễn và không thể khôi phục.", root)
+				}
+				return fmt.Sprintf("CSDL (pgdata), ảnh (media), bản sao lưu (backups), launcher.json và .env tại %s sẽ được giữ nguyên. Chỉ xóa bộ cài chạy (PostgreSQL 18, %s Server) và nhật ký.", root, appName)
+			}).Style(mutedTextStyle, s.FontSize(12))
+
+			ui.Show(deleteAllData.Get, func() {
+				ui.Column().Style(s.Width(260), s.Gap(4), s.Padding(4, 0, 0, 0)).Children(func() {
+					ui.Text("Nhập XOA để xác nhận xóa toàn bộ dữ liệu").Style(labelStyle)
+					ui.TextInput(confirmText).Placeholder("XOA").Label("Xác nhận xóa dữ liệu").Disabled(uninstalling).Style(s.Width(s.Fill))
+				})
+			})
+		})
+
+		FieldError(uninstallErr.Get)
+
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Show(uninstalling.Get, func() {
+				ui.Text("Đang gỡ cài đặt...").Style(mutedTextStyle, s.FontSize(12))
+			})
+			ui.Box().Style(s.Grow(1))
+			ui.Button(func() string {
+				if deleteAllData.Get() {
+					return "Xóa toàn bộ & Gỡ cài đặt"
+				}
+				return "Gỡ cài đặt"
+			}).Style(s.TextColor(s.Palette.Danger)).Disabled(func() bool {
+				if uninstalling.Get() {
+					return true
+				}
+				bs := backupSig.Get()
+				if bs.Job != "" || bs.Restoring {
+					return true
+				}
+				us := updateSig.Get()
+				if us.Applying || us.Staging {
+					return true
+				}
+				if deleteAllData.Get() && !matchesUninstallConfirm(confirmText.Get()) {
+					return true
+				}
+				return false
+			}).OnClick(func() {
+				if uninstalling.Peek() {
+					return
+				}
+				bs := backupSig.Peek()
+				if bs.Job != "" || bs.Restoring {
+					return
+				}
+				us := updateSig.Peek()
+				if us.Applying || us.Staging {
+					return
+				}
+				delAll := deleteAllData.Peek()
+				if delAll && !matchesUninstallConfirm(confirmText.Peek()) {
+					return
+				}
+				root := valueOr(coord.Layout().Root, "—")
+				title := "Gỡ cài đặt " + appName
+				msg := fmt.Sprintf("Gỡ cài đặt %s khỏi máy tính này?", appName)
+				detail := fmt.Sprintf("Dịch vụ sẽ dừng, bộ cài chạy sẽ được xóa và tệp Launcher sẽ tự xóa sau khi thoát.\n\nDữ liệu quán tại %s vẫn được giữ lại.", root)
+				action := "Gỡ cài đặt"
+				if delAll {
+					title = "Xóa toàn bộ dữ liệu & Gỡ cài đặt"
+					msg = fmt.Sprintf("Xóa vĩnh viễn toàn bộ dữ liệu và gỡ cài đặt %s?", appName)
+					detail = fmt.Sprintf("Hành động này không thể hoàn tác. Toàn bộ CSDL, ảnh, bản sao lưu (.opbak) và cấu hình trong %s sẽ bị xóa sạch, sau đó tệp Launcher sẽ tự xóa.", root)
+					action = "Xóa toàn bộ & Gỡ cài đặt"
+				}
+				if !confirmAction(dialogs, title, msg, detail, action) {
+					return
+				}
+
+				uninstallErr.Set("")
+				uninstalling.Set(true)
+				go func() {
+					_, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: delAll})
+					c.Post(func() {
+						if !isAlive() {
+							return
+						}
+						if err != nil {
+							uninstalling.Set(false)
+							uninstallErr.Set(err.Error())
+							c.AddToast(ui.Toast{Title: "Gỡ cài đặt thất bại", Description: err.Error(), Type: "error"})
+						}
+					})
+				}()
+			})
+		})
 	})
 }

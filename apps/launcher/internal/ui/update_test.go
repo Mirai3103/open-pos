@@ -331,8 +331,9 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func() {
+		backupSig := ui.NewSignal(coord.BackupStatus())
 		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			SettingsView(coord, cfgSig, layoutSig, updateSig, DialogHooks{
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, DialogHooks{
 				PickFile: func(string, []string) string { return badPkg },
 			}, func() {})
 		})
