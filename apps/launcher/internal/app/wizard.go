@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/bootstrap"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
@@ -99,17 +100,19 @@ func (c *Coordinator) RunWizardSetup(ctx context.Context, in WizardInput, onStep
 	}
 
 	// Stage 1: Provision PG 18 & open-pos.exe.
-	report(0, "Cài đặt PostgreSQL 18 & Open POS Server", "running", "Đang kiểm tra bộ cài...", 0.05)
+	appName := brand.Current().AppName
+	stage1Title := fmt.Sprintf("Cài đặt PostgreSQL 18 & %s Server", appName)
+	report(0, stage1Title, "running", "Đang kiểm tra bộ cài...", 0.05)
 	manifest := provision.DefaultManifest()
 	if err := provision.ProvisionPostgres(ctx, http.DefaultClient, manifest, layout, pgOverride, func(p provision.Progress) {
 		frac := 0.1
 		if p.Total > 0 {
 			frac = 0.05 + 0.45*float64(p.Downloaded)/float64(p.Total)
 		}
-		report(0, "Cài đặt PostgreSQL 18 & Open POS Server", "running", p.Stage, frac)
+		report(0, stage1Title, "running", p.Stage, frac)
 	}); err != nil {
 		slog.Error("wizard stage 1 failed", "component", "postgres", "error", config.RedactSecrets(err.Error()))
-		report(0, "Cài đặt PostgreSQL 18 & Open POS Server", "error", err.Error(), 0)
+		report(0, stage1Title, "error", err.Error(), 0)
 		return err
 	}
 	if err := provision.ProvisionServer(ctx, http.DefaultClient, manifest, layout, srvOverride, func(p provision.Progress) {
@@ -117,13 +120,13 @@ func (c *Coordinator) RunWizardSetup(ctx context.Context, in WizardInput, onStep
 		if p.Total > 0 {
 			frac = 0.55 + 0.40*float64(p.Downloaded)/float64(p.Total)
 		}
-		report(0, "Cài đặt PostgreSQL 18 & Open POS Server", "running", p.Stage, frac)
+		report(0, stage1Title, "running", p.Stage, frac)
 	}); err != nil {
 		slog.Error("wizard stage 1 failed", "component", "server", "error", config.RedactSecrets(err.Error()))
-		report(0, "Cài đặt PostgreSQL 18 & Open POS Server", "error", err.Error(), 0)
+		report(0, stage1Title, "error", err.Error(), 0)
 		return err
 	}
-	report(0, "Cài đặt PostgreSQL 18 & Open POS Server", "done", "Đã sẵn sàng", 1)
+	report(0, stage1Title, "done", "Đã sẵn sàng", 1)
 
 	// Stage 2: initdb PostgreSQL 18.
 	report(1, "Khởi tạo cơ sở dữ liệu PostgreSQL 18", "running", "Đang chạy initdb (UTF-8 / scram-sha-256)...", -1)
@@ -180,20 +183,21 @@ func (c *Coordinator) RunWizardSetup(ctx context.Context, in WizardInput, onStep
 		}
 	})
 
-	// Stage 5: Start Open POS Server (runs embedded SQL migrations) & bootstrap Manager.
-	report(4, "Khởi động Open POS Server & tạo Quản lý đầu tiên", "running", "Đang chạy migration và chờ /health...", -1)
+	// Stage 5: Start Server (runs embedded SQL migrations) & bootstrap Manager.
+	stage5Title := fmt.Sprintf("Khởi động %s Server & tạo Quản lý đầu tiên", appName)
+	report(4, stage5Title, "running", "Đang chạy migration và chờ /health...", -1)
 	if err := c.Services().Start(ctx, supervisor.ServiceServer); err != nil {
 		slog.Error("wizard stage 5 failed", "error", config.RedactSecrets(err.Error()))
-		report(4, "Khởi động Open POS Server & tạo Quản lý đầu tiên", "error", err.Error(), 0)
+		report(4, stage5Title, "error", err.Error(), 0)
 		return err
 	}
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", cfg.Server.Port)
 	if err := bootstrap.BootstrapManager(ctx, http.DefaultClient, baseURL, in.Manager); err != nil {
 		slog.Error("wizard stage 5 failed", "error", config.RedactSecrets(err.Error()))
-		report(4, "Khởi động Open POS Server & tạo Quản lý đầu tiên", "error", err.Error(), 0)
+		report(4, stage5Title, "error", err.Error(), 0)
 		return err
 	}
-	report(4, "Khởi động Open POS Server & tạo Quản lý đầu tiên", "done", "Tài khoản Quản lý đã sẵn sàng!", 1)
+	report(4, stage5Title, "done", "Tài khoản Quản lý đã sẵn sàng!", 1)
 
 	c.mu.Lock()
 	c.mode = ModeControlPanel

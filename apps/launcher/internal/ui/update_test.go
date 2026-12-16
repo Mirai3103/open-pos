@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
@@ -218,7 +219,7 @@ func TestOverviewUpdateBannerStates(t *testing.T) {
 	if err := tt.Click("Cập nhật ngay"); err != nil {
 		t.Fatal(err)
 	}
-	if len(confirmTitles) != 1 || !strings.Contains(confirmTitles[0], "Cập nhật Open POS lên v1.3.0|Cập nhật ngay") {
+	if len(confirmTitles) != 1 || !strings.Contains(confirmTitles[0], "Cập nhật "+brand.Current().AppName+" lên v1.3.0|Cập nhật ngay") {
 		t.Fatalf("confirmTitles = %v, want title with v1.3.0 and action Cập nhật ngay", confirmTitles)
 	}
 
@@ -341,7 +342,7 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 	}, 960, 1650)
 
 	for _, want := range []string{
-		"Cập nhật Open POS",
+		"Cập nhật " + brand.Current().AppName,
 		"Kiểm tra ngay",
 		"Cài từ tệp (.zip / .exe)...",
 		"Cập nhật ngay",
@@ -368,7 +369,7 @@ func TestSettingsUpdateCardAndSwitches(t *testing.T) {
 	}
 
 	// Old L3 auto-update preview row must be gone.
-	if tt.HasText("Tự động kiểm tra & cập nhật Open POS") {
+	if tt.HasText("Tự động kiểm tra & cập nhật " + brand.Current().AppName) {
 		t.Fatalf("old L3 auto-update preview row must be removed; texts=%q", tt.Texts())
 	}
 
@@ -581,17 +582,20 @@ func TestOverviewUpdateBanner_ConfirmUsesStagedVersionWhenDifferentFromLatest(t 
 		})
 	}, 960, 900)
 
-	if !tt.HasText("Đã tải sẵn Open POS v1.2.1") {
+	appName := brand.Current().AppName
+	if !tt.HasText("Đã tải sẵn " + appName + " v1.2.1") {
 		t.Fatalf("expected staged banner for v1.2.1; texts=%q", tt.Texts())
 	}
 	if err := tt.Click("Cập nhật ngay"); err != nil {
 		t.Fatal(err)
 	}
-	if len(confirmTitles) != 1 || confirmTitles[0] != "Cập nhật Open POS lên v1.2.1" {
-		t.Fatalf("confirmTitles = %v, want [Cập nhật Open POS lên v1.2.1]", confirmTitles)
+	wantTitle := "Cập nhật " + appName + " lên v1.2.1"
+	if len(confirmTitles) != 1 || confirmTitles[0] != wantTitle {
+		t.Fatalf("confirmTitles = %v, want [%s]", confirmTitles, wantTitle)
 	}
-	if len(confirmMessages) != 1 || confirmMessages[0] != "Cập nhật Open POS lên v1.2.1?" {
-		t.Fatalf("confirmMessages = %v, want [Cập nhật Open POS lên v1.2.1?]", confirmMessages)
+	wantMsg := "Cập nhật " + appName + " lên v1.2.1?"
+	if len(confirmMessages) != 1 || confirmMessages[0] != wantMsg {
+		t.Fatalf("confirmMessages = %v, want [%s]", confirmMessages, wantMsg)
 	}
 	assertCleanTester(t, tt)
 }

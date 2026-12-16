@@ -25,7 +25,7 @@ func TestRootAppView_FirstRunWizardMountsCleanly(t *testing.T) {
 		launcherui.AppView(coord, launcherui.DialogHooks{})
 	}, 960, 640)
 
-	if !tt.HasText("Thiết lập Open POS Launcher") {
+	if !tt.HasText("Thiết lập " + brand.Current().LauncherName) {
 		t.Fatalf("expected Wizard title, texts=%q", tt.Texts())
 	}
 	if u := tt.Untracked(); len(u) > 0 {
@@ -41,16 +41,17 @@ func TestRootAppView_FirstRunWizardMountsCleanly(t *testing.T) {
 
 func TestTrayTooltip(t *testing.T) {
 	running := supervisor.SystemSnapshot{Server: supervisor.ServiceStatus{State: supervisor.StateRunning, Healthy: true, Port: 8080}}
+	launcherName := brand.Current().LauncherName
 	cases := []struct {
 		name string
 		snap supervisor.SystemSnapshot
 		st   app.BackupStatus
 		want string
 	}{
-		{"running", running, app.BackupStatus{}, "Open POS Launcher — Đang chạy (Cổng 8080)"},
-		{"restoring wins", running, app.BackupStatus{Restoring: true}, "Open POS Launcher — Đang khôi phục..."},
-		{"backup failing", running, app.BackupStatus{ConsecutiveFailures: 3}, "Open POS Launcher — Sao lưu lỗi"},
-		{"stopped", supervisor.SystemSnapshot{}, app.BackupStatus{}, "Open POS Launcher — Đã dừng"},
+		{"running", running, app.BackupStatus{}, launcherName + " — Đang chạy (Cổng 8080)"},
+		{"restoring wins", running, app.BackupStatus{Restoring: true}, launcherName + " — Đang khôi phục..."},
+		{"backup failing", running, app.BackupStatus{ConsecutiveFailures: 3}, launcherName + " — Sao lưu lỗi"},
+		{"stopped", supervisor.SystemSnapshot{}, app.BackupStatus{}, launcherName + " — Đã dừng"},
 	}
 	for _, tc := range cases {
 		if got := trayTooltip(tc.snap, tc.st, app.UpdateStatus{}); got != tc.want {

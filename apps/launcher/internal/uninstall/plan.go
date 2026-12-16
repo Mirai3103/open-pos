@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -61,7 +62,7 @@ func ValidateWorkspaceRoot(layout workspace.Layout) error {
 	}
 
 	if !hasLauncherMarker(layout) {
-		return fmt.Errorf("thư mục %s không chứa dấu vết cài đặt Open POS hợp lệ", clean)
+		return fmt.Errorf("thư mục %s không chứa dấu vết cài đặt %s hợp lệ", clean, brand.Current().AppName)
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
@@ -88,7 +89,7 @@ func TestSettingsUninstallCard_KeepDataFlow(t *testing.T) {
 		})
 	}, 960, 2200)
 
-	if !tt.HasText("Gỡ cài đặt Open POS") {
+	if !tt.HasText("Gỡ cài đặt " + brand.Current().AppName) {
 		t.Fatalf("expected uninstall card heading, texts=%q", tt.Texts())
 	}
 	if !tt.HasText("Giữ lại dữ liệu quán") {
@@ -525,7 +526,7 @@ func TestAppView_DisablesSidebarNavWhileUninstalling(t *testing.T) {
 	// Clicking a disabled nav item must not leave Settings view.
 	_ = tt.Click("Tổng quan")
 	tt.Frame()
-	if !tt.HasText("Gỡ cài đặt Open POS") {
+	if !tt.HasText("Gỡ cài đặt " + brand.Current().AppName) {
 		close(blkSvc.release)
 		t.Fatalf("expected to remain on Settings view while uninstalling; texts=%q", tt.Texts())
 	}

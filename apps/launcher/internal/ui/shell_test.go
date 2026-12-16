@@ -13,6 +13,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -112,7 +113,7 @@ func TestControlPanelShell_NavigatesAllTabsCleanly(t *testing.T) {
 	}, 960, 640)
 
 	// Overview tab default
-	if !tt.HasText("PostgreSQL 18") || !tt.HasText("Open POS Server") {
+	if !tt.HasText("PostgreSQL 18") || !tt.HasText(brand.Current().AppName+" Server") {
 		t.Fatalf("expected service cards on Overview, texts=%q", tt.Texts())
 	}
 
@@ -184,7 +185,7 @@ func TestSettings_WorkspaceSwitchResyncsAndPreservesNewConfig(t *testing.T) {
 		t.Fatalf("saving network after workspace switch overwrote new config: %+v", got)
 	}
 
-	if err := tt.Click("Tự khởi động lại Open POS Server khi gặp sự cố"); err != nil {
+	if err := tt.Click("Tự khởi động lại " + brand.Current().AppName + " Server khi gặp sự cố"); err != nil {
 		t.Fatal(err)
 	}
 	got = waitConfig(t, configPathB, func(c config.Config) bool { return !c.Behavior.AutoRestartOnCrash })
@@ -210,7 +211,7 @@ func TestSettings_BehaviorAndThemeSaveOnlyBehaviorAndTheme(t *testing.T) {
 	if err := tt.Click("Cài đặt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Tự khởi động lại Open POS Server khi gặp sự cố"); err != nil {
+	if err := tt.Click("Tự khởi động lại " + brand.Current().AppName + " Server khi gặp sự cố"); err != nil {
 		t.Fatal(err)
 	}
 	got := waitConfig(t, configPath, func(c config.Config) bool { return !c.Behavior.AutoRestartOnCrash })
@@ -245,7 +246,7 @@ func TestWizardView_SeedsPendingDirAfterSwitchDataDir(t *testing.T) {
 	tt := ui.NewTester(func() {
 		AppView(coord, DialogHooks{})
 	}, 960, 640)
-	if !tt.HasText("Thiết lập Open POS Launcher") {
+	if !tt.HasText("Thiết lập " + brand.Current().LauncherName) {
 		t.Fatalf("expected wizard, texts=%q", tt.Texts())
 	}
 	if !tt.HasText("Không nên lưu dữ liệu quán trong Program Files, Windows, Downloads hoặc Temp.") {
@@ -278,7 +279,7 @@ func TestSettings_SaveNetworkShowsBusyPortError(t *testing.T) {
 	if err := tt.Click("Cài đặt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Cổng Open POS"); err != nil {
+	if err := tt.Click("Cổng " + brand.Current().AppName); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
@@ -286,7 +287,7 @@ func TestSettings_SaveNetworkShowsBusyPortError(t *testing.T) {
 	if err := tt.Click("Lưu cấu hình mạng"); err != nil {
 		t.Fatal(err)
 	}
-	want := "Cổng Open POS " + strconv.Itoa(busyPort) + " đang được ứng dụng khác sử dụng."
+	want := "Cổng " + brand.Current().AppName + " " + strconv.Itoa(busyPort) + " đang được ứng dụng khác sử dụng."
 	if !tt.HasText(want) {
 		t.Fatalf("expected busy port inline error %q, texts=%q", want, tt.Texts())
 	}
@@ -355,7 +356,7 @@ func TestOverviewDashboard_GridSectionsAndRecentLogNavigation(t *testing.T) {
 		"TỔNG QUAN DỊCH VỤ",
 		"○ ĐÃ DỪNG (0/2)",
 		"PostgreSQL 18",
-		"Open POS Server",
+		brand.Current().AppName + " Server",
 		"TRUY CẬP NHANH",
 		"SỰ KIỆN GẦN NHẤT",
 		"HỆ THỐNG",

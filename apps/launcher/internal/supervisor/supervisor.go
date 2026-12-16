@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
@@ -334,7 +335,7 @@ func (s *ProcessSupervisor) startLocked(ctx context.Context, id ServiceID) error
 				st.State = StateError
 				st.PID = 0
 				st.Healthy = false
-				st.LastError = "Open POS Server không vượt qua kiểm tra /health"
+				st.LastError = brand.Current().AppName + " Server không vượt qua kiểm tra /health"
 			})
 			return err
 		}
@@ -443,9 +444,10 @@ func (s *ProcessSupervisor) handleServerExit(exitErr error) {
 	if !desired {
 		return
 	}
-	msg := "Open POS Server dừng bất ngờ"
+	appName := brand.Current().AppName
+	msg := appName + " Server dừng bất ngờ"
 	if exitErr != nil {
-		msg = fmt.Sprintf("Open POS Server thoát bất thường: %v", exitErr)
+		msg = fmt.Sprintf("%s Server thoát bất thường: %v", appName, exitErr)
 	}
 	if !autoRestart {
 		if !s.mutateServerIfDesired(func(st *ServiceStatus) bool {
@@ -475,7 +477,7 @@ func (s *ProcessSupervisor) handleServerExit(exitErr error) {
 			return
 		}
 		if s.onCrashAlert != nil {
-			s.onCrashAlert("Open POS Server gặp sự cố liên tục — cần kiểm tra Nhật ký.")
+			s.onCrashAlert(appName + " Server gặp sự cố liên tục — cần kiểm tra Nhật ký.")
 		}
 		return
 	}
@@ -522,7 +524,7 @@ func (s *ProcessSupervisor) handleServerExit(exitErr error) {
 				st.LastError = err.Error()
 			})
 			if s.onCrashAlert != nil {
-				s.onCrashAlert(fmt.Sprintf("Open POS Server không tự khởi động lại được: %v", err))
+				s.onCrashAlert(fmt.Sprintf("%s Server không tự khởi động lại được: %v", appName, err))
 			}
 		}
 	}()

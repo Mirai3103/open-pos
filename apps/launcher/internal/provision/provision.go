@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -153,10 +154,11 @@ func ProvisionServer(
 			return err
 		}
 	} else {
+		appName := brand.Current().AppName
 		zipPath := localOverride
 		if zipPath == "" {
 			if onProgress != nil {
-				onProgress(Progress{Component: "server", Stage: "Đang kiểm tra phiên bản Open POS mới nhất..."})
+				onProgress(Progress{Component: "server", Stage: fmt.Sprintf("Đang kiểm tra phiên bản %s mới nhất...", appName)})
 			}
 			rel, err := FetchLatestOpenPOSRelease(ctx, client, m)
 			if err != nil {
@@ -174,7 +176,7 @@ func ProvisionServer(
 			part := filepath.Join(layout.TmpDir, rel.ArchiveName+".part")
 			err = DownloadWithSHA256(ctx, client, rel.ArchiveURL, part, wantHash, func(d, tot int64) {
 				if onProgress != nil {
-					onProgress(Progress{Component: "server", Stage: "Đang tải Open POS " + rel.Version + "...", Downloaded: d, Total: tot})
+					onProgress(Progress{Component: "server", Stage: fmt.Sprintf("Đang tải %s %s...", appName, rel.Version), Downloaded: d, Total: tot})
 				}
 			})
 			if err != nil {
@@ -184,7 +186,7 @@ func ProvisionServer(
 			zipPath = part
 		}
 		if onProgress != nil {
-			onProgress(Progress{Component: "server", Stage: "Đang giải nén Open POS Server..."})
+			onProgress(Progress{Component: "server", Stage: fmt.Sprintf("Đang giải nén %s Server...", appName)})
 		}
 		if err := ExtractZipSafe(zipPath, stageDir); err != nil {
 			return err

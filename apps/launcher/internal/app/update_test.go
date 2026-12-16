@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
@@ -534,7 +535,7 @@ func TestBootAutoApplyWithAutoStartTrue(t *testing.T) {
 	notesMu.Lock()
 	joinedNotes := strings.Join(notes, "\n")
 	notesMu.Unlock()
-	if !strings.Contains(joinedNotes, "Đã cập nhật Open POS lên phiên bản v1.3.0") {
+	if !strings.Contains(joinedNotes, fmt.Sprintf("Đã cập nhật %s lên phiên bản v1.3.0", brand.Current().AppName)) {
 		t.Fatalf("expected success notification, got %q", joinedNotes)
 	}
 }
@@ -577,7 +578,7 @@ func TestBootAutoApplyWithAutoStartFalse(t *testing.T) {
 	notesMu.Lock()
 	joinedNotes := strings.Join(notes, "\n")
 	notesMu.Unlock()
-	if !strings.Contains(joinedNotes, "Đã cập nhật Open POS lên phiên bản v1.3.0") {
+	if !strings.Contains(joinedNotes, fmt.Sprintf("Đã cập nhật %s lên phiên bản v1.3.0", brand.Current().AppName)) {
 		t.Fatalf("expected success notification, got %q", joinedNotes)
 	}
 }
@@ -662,7 +663,7 @@ func TestBootAutoApplyFailureRollsBackStartsServicesAndSkipsNextBoot(t *testing.
 	notesMu.Lock()
 	joinedNotes := strings.Join(notes, "\n")
 	notesMu.Unlock()
-	if !strings.Contains(joinedNotes, "Cập nhật Open POS thất bại — đã hoàn tác về v1.2.0") {
+	if !strings.Contains(joinedNotes, fmt.Sprintf("Cập nhật %s thất bại — đã hoàn tác về v1.2.0", brand.Current().AppName)) {
 		t.Fatalf("expected rollback notification, got %q", joinedNotes)
 	}
 	_ = c.Shutdown(context.Background())

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 	"github.com/egoist/mygo/ui"
@@ -33,7 +34,7 @@ func TestWizardView_StepNavigationAndInlineValidation(t *testing.T) {
 	if err := tt.Click("Tiếp tục"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("PostgreSQL 18") || !tt.HasText("Open POS Server") {
+	if !tt.HasText("PostgreSQL 18") || !tt.HasText(brand.Current().AppName+" Server") {
 		t.Fatalf("expected Step 2 runtime cards, texts=%q", tt.Texts())
 	}
 

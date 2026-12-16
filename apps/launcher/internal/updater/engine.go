@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
@@ -328,14 +329,15 @@ func (e *Engine) ApplyStaged(ctx context.Context, st StagedUpdate, onProgress fu
 	}
 
 	// 7. Stop Server.
-	emitProgress(onProgress, StageStopServer, 0, 0, "Đang dừng máy chủ Open POS...")
+	appName := brand.Current().AppName
+	emitProgress(onProgress, StageStopServer, 0, 0, fmt.Sprintf("Đang dừng máy chủ %s...", appName))
 	if err := e.d.Services.StopServer(ctx); err != nil {
 		_ = removeIfExists(e.d.Layout.UpdateJournalFile)
-		return res, redactWrap("không dừng được máy chủ Open POS", err)
+		return res, redactWrap(fmt.Sprintf("không dừng được máy chủ %s", appName), err)
 	}
 
 	// 8. Swap binary with JournalSwapping checkpoint written before modifying ServerExe.
-	emitProgress(onProgress, StageSwap, 0, 0, "Đang thay thế tệp thực thi Open POS...")
+	emitProgress(onProgress, StageSwap, 0, 0, fmt.Sprintf("Đang thay thế tệp thực thi %s...", appName))
 	keepJournal, err := e.swapBinary(j, st.ExePath)
 	if err != nil {
 		if !keepJournal {

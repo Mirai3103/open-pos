@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 )
 
 // ServiceControl coordinates PostgreSQL and the Open POS server around restore and crash recovery.
@@ -128,7 +130,7 @@ func (e *Engine) Restore(ctx context.Context, path string, o RestoreOptions) (Re
 		_ = os.RemoveAll(j.MediaStaging)
 		_ = os.Remove(jpath)
 		if serr := svc.StartServer(context.Background()); serr != nil {
-			slog.Warn("không bật lại được Open POS sau khi huỷ khôi phục", "error", serr)
+			slog.Warn(fmt.Sprintf("không bật lại được %s sau khi huỷ khôi phục", brand.Current().AppName), "error", serr)
 		}
 		return res, cause
 	}
@@ -139,9 +141,9 @@ func (e *Engine) Restore(ctx context.Context, path string, o RestoreOptions) (Re
 		return res, err
 	}
 
-	report(o.Progress, StageStopServer, 0, 0, "Đang dừng Open POS Server…")
+	report(o.Progress, StageStopServer, 0, 0, fmt.Sprintf("Đang dừng %s Server…", brand.Current().AppName))
 	if err := svc.StopServer(ctx); err != nil {
-		return abort(fmt.Errorf("không dừng được Open POS Server: %w", err))
+		return abort(fmt.Errorf("không dừng được %s Server: %w", brand.Current().AppName, err))
 	}
 
 	if !o.SkipSafetyBackup {
@@ -207,7 +209,7 @@ func (e *Engine) Restore(ctx context.Context, path string, o RestoreOptions) (Re
 		}
 		_ = os.Remove(jpath)
 		if serr := svc.StartServer(context.Background()); serr != nil {
-			slog.Warn("không bật lại được Open POS sau khi hoàn tác", "error", serr)
+			slog.Warn(fmt.Sprintf("không bật lại được %s sau khi hoàn tác", brand.Current().AppName), "error", serr)
 		}
 		res.RolledBack = true
 		return res, fmt.Errorf("%w: %v", ErrRestoreRolledBack, cause)
@@ -245,7 +247,7 @@ func (e *Engine) Restore(ctx context.Context, path string, o RestoreOptions) (Re
 
 	report(o.Progress, StageStartServer, 0, 0, "Đang khởi động & kiểm tra…")
 	if err := svc.StartServer(ctx); err != nil {
-		return failSwap(fmt.Errorf("Open POS không khỏe sau khi khôi phục: %w", err))
+		return failSwap(fmt.Errorf("%s không khỏe sau khi khôi phục: %w", brand.Current().AppName, err))
 	}
 
 	report(o.Progress, StageCommit, 0, 0, "Đang hoàn tất…")

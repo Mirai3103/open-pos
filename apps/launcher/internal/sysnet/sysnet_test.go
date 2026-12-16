@@ -2,6 +2,7 @@ package sysnet
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"net"
 	"testing"
@@ -56,7 +57,7 @@ func TestGenerateLocalAccessQR_ValidatesURLAndProducesPNG(t *testing.T) {
 }
 
 func TestParseFirewallShowOutput(t *testing.T) {
-	if !ParseFirewallShowOutput("Rule Name: Open POS Server (TCP 8080)\nEnabled: Yes\n", 8080) {
+	if !ParseFirewallShowOutput(fmt.Sprintf("Rule Name: %s\nEnabled: Yes\n", FirewallRuleName(8080)), 8080) {
 		t.Errorf("expected matching rule to parse true")
 	}
 	if ParseFirewallShowOutput("No rules match the specified criteria.", 8080) {
@@ -66,7 +67,7 @@ func TestParseFirewallShowOutput(t *testing.T) {
 
 func TestFirewallDeleteArgs(t *testing.T) {
 	got := FirewallDeleteArgs(18080)
-	want := `advfirewall firewall delete rule name="Open POS Server (TCP 18080)"`
+	want := fmt.Sprintf(`advfirewall firewall delete rule name="%s"`, FirewallRuleName(18080))
 	if got != want {
 		t.Fatalf("FirewallDeleteArgs(18080) = %q, want %q", got, want)
 	}

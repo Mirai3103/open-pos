@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/app"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/egoist/mygo/ui"
@@ -134,7 +135,7 @@ func TestRestoreConfirmDetailWarnsOnLiveDBFallback(t *testing.T) {
 		SchemaFromLiveDB: true,
 	}
 	d := restoreConfirmDetail(ins)
-	for _, want := range []string{"Thủ công", "v0.12.0", "214 ảnh", "Dữ liệu phát sinh sau thời điểm này sẽ bị thay thế", "nên cập nhật Open POS"} {
+	for _, want := range []string{"Thủ công", "v0.12.0", "214 ảnh", "Dữ liệu phát sinh sau thời điểm này sẽ bị thay thế", "nên cập nhật " + brand.Current().AppName} {
 		if !strings.Contains(d, want) {
 			t.Errorf("detail missing %q:\n%s", want, d)
 		}
