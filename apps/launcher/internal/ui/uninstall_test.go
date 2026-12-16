@@ -169,10 +169,10 @@ func TestSettingsUninstallCard_DeleteAllRequiresTypedConfirm(t *testing.T) {
 	}
 
 	// Button must be disabled until XOA/XÓA is entered.
-	if info, ok := tt.AccessNamed("Xóa toàn bộ & Gỡ cài đặt"); !ok || !info.Disabled {
+	if info, ok := tt.AccessNamed("Xóa toàn bộ và gỡ cài đặt"); !ok || !info.Disabled {
 		t.Fatalf("expected delete-all button disabled before typing confirmation; ok=%v info=%+v", ok, info)
 	}
-	_ = tt.Click("Xóa toàn bộ & Gỡ cài đặt")
+	_ = tt.Click("Xóa toàn bộ và gỡ cài đặt")
 	if confirmCalls != 0 {
 		t.Fatal("button must remain disabled until XOA confirmation is entered")
 	}
@@ -183,7 +183,7 @@ func TestSettingsUninstallCard_DeleteAllRequiresTypedConfirm(t *testing.T) {
 	}
 	tt.Type("xóa")
 	tt.Frame()
-	if info, ok := tt.AccessNamed("Xóa toàn bộ & Gỡ cài đặt"); !ok || info.Disabled {
+	if info, ok := tt.AccessNamed("Xóa toàn bộ và gỡ cài đặt"); !ok || info.Disabled {
 		t.Fatalf("expected delete-all button enabled after typing xóa; ok=%v info=%+v", ok, info)
 	}
 
@@ -194,7 +194,7 @@ func TestSettingsUninstallCard_DeleteAllRequiresTypedConfirm(t *testing.T) {
 	if err := tt.Click(checkboxLabel); err != nil {
 		t.Fatalf("re-check delete-all checkbox: %v", err)
 	}
-	if info, ok := tt.AccessNamed("Xóa toàn bộ & Gỡ cài đặt"); !ok || !info.Disabled {
+	if info, ok := tt.AccessNamed("Xóa toàn bộ và gỡ cài đặt"); !ok || !info.Disabled {
 		t.Fatalf("expected delete-all button disabled again after unchecking/re-checking; ok=%v info=%+v", ok, info)
 	}
 
@@ -204,7 +204,7 @@ func TestSettingsUninstallCard_DeleteAllRequiresTypedConfirm(t *testing.T) {
 	tt.Type("xóa")
 	tt.Frame()
 
-	if err := tt.Click("Xóa toàn bộ & Gỡ cài đặt"); err != nil {
+	if err := tt.Click("Xóa toàn bộ và gỡ cài đặt"); err != nil {
 		t.Fatalf("click delete-all uninstall button: %v", err)
 	}
 	if confirmCalls != 1 {

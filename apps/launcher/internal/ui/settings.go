@@ -722,7 +722,7 @@ func settingsUninstallCard(
 			ui.Box().Style(s.Grow(1))
 			ui.Button(func() string {
 				if deleteAllData.Get() {
-					return "Xóa toàn bộ & Gỡ cài đặt"
+					return "Xóa toàn bộ và gỡ cài đặt"
 				}
 				return "Gỡ cài đặt"
 			}).Style(s.TextColor(s.Palette.Danger)).Disabled(func() bool {
@@ -763,10 +763,10 @@ func settingsUninstallCard(
 				detail := fmt.Sprintf("Dịch vụ sẽ dừng, bộ cài chạy sẽ được xóa và tệp Launcher sẽ tự xóa sau khi thoát.\n\nDữ liệu quán tại %s vẫn được giữ lại.", root)
 				action := "Gỡ cài đặt"
 				if delAll {
-					title = "Xóa toàn bộ dữ liệu & Gỡ cài đặt"
+					title = "Xóa toàn bộ dữ liệu và gỡ cài đặt"
 					msg = fmt.Sprintf("Xóa vĩnh viễn toàn bộ dữ liệu và gỡ cài đặt %s?", appName)
 					detail = fmt.Sprintf("Hành động này không thể hoàn tác. Toàn bộ CSDL, ảnh, bản sao lưu (.opbak) và cấu hình trong %s sẽ bị xóa sạch, sau đó tệp Launcher sẽ tự xóa.", root)
-					action = "Xóa toàn bộ & Gỡ cài đặt"
+					action = "Xóa toàn bộ và gỡ cài đặt"
 				}
 				if !confirmAction(dialogs, title, msg, detail, action) {
 					return
