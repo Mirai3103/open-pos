@@ -361,34 +361,36 @@ type uninstallCompleteDeps struct {
 }
 
 func runUninstallComplete(res uninstall.Result, deps uninstallCompleteDeps) {
+	const warnTitle = "Gỡ cài đặt hoàn tất với lưu ý"
+
 	if deps.markQuit != nil {
 		deps.markQuit()
 	}
 	if deps.stopTray != nil {
 		deps.stopTray()
 	}
+
 	var warnings []string
 	for _, w := range res.Warnings {
 		if trimmed := strings.TrimSpace(w); trimmed != "" {
-			warnings = append(warnings, trimmed)
+			warnings = append(warnings, "• "+trimmed)
 		}
 	}
+	if len(warnings) > 0 && deps.warn != nil {
+		// Show host cleanup warnings BEFORE spawning the post-exit self-delete
+		// helper so a slow user dismissal cannot exhaust the helper's wait timer.
+		deps.warn(warnTitle, strings.Join(warnings, "\n"))
+	}
+
 	isDev := deps.isDevExe
 	if isDev == nil {
 		isDev = uninstall.IsDevExecutable
 	}
 	if deps.selfDel != nil && !isDev(deps.exePath) {
 		emptyDir := uninstall.ResolveEmptyDirTarget(deps.exePath, res)
-		if err := deps.selfDel(deps.exePath, emptyDir); err != nil {
-			warnings = append(warnings, "không thể lên lịch tự xóa tệp Launcher: "+err.Error())
+		if err := deps.selfDel(deps.exePath, emptyDir); err != nil && deps.warn != nil {
+			deps.warn(warnTitle, "• không thể lên lịch tự xóa tệp Launcher: "+err.Error())
 		}
-	}
-	if len(warnings) > 0 && deps.warn != nil {
-		lines := make([]string, len(warnings))
-		for i, w := range warnings {
-			lines[i] = "• " + w
-		}
-		deps.warn("Gỡ cài đặt hoàn tất với lưu ý", strings.Join(lines, "\n"))
 	}
 	if deps.doQuit != nil {
 		deps.doQuit()

@@ -94,8 +94,12 @@ func TestValidateWorkspaceRoot(t *testing.T) {
 		`D:\ProgramData`,
 		`D:\Users`,
 	} {
-		if err := ValidateWorkspaceRoot(workspace.NewLayout(sysPath)); err == nil {
-			t.Fatalf("expected error for env-configured system dir %q", sysPath)
+		if !isProtectedSystemPath(sysPath) {
+			t.Fatalf("expected isProtectedSystemPath(%q) == true", sysPath)
+		}
+		err := ValidateWorkspaceRoot(workspace.NewLayout(sysPath))
+		if err == nil || !strings.Contains(err.Error(), "thư mục hệ thống") {
+			t.Fatalf("expected protected system dir error for %q, got %v", sysPath, err)
 		}
 	}
 

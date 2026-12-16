@@ -427,7 +427,7 @@ func TestRunUninstallComplete(t *testing.T) {
 		}
 	})
 
-	t.Run("surfaces res.Warnings and self-delete error via warn dialog before quitting", func(t *testing.T) {
+	t.Run("shows res.Warnings modal before spawning self-delete", func(t *testing.T) {
 		var order []string
 		var warnTitle, warnDetail string
 		runUninstallComplete(uninstall.Result{
@@ -439,14 +439,14 @@ func TestRunUninstallComplete(t *testing.T) {
 			markQuit: func() { order = append(order, "markQuit") },
 			stopTray: func() { order = append(order, "stopTray") },
 			isDevExe: uninstall.IsDevExecutable,
-			selfDel:  func(_, _ string) error { order = append(order, "selfDel"); return errors.New("powershell failed") },
+			selfDel:  func(_, _ string) error { order = append(order, "selfDel"); return nil },
 			warn: func(title, detail string) {
 				order = append(order, "warn")
 				warnTitle, warnDetail = title, detail
 			},
 			doQuit: func() { order = append(order, "quit") },
 		})
-		want := []string{"markQuit", "stopTray", "selfDel", "warn", "quit"}
+		want := []string{"markQuit", "stopTray", "warn", "selfDel", "quit"}
 		if len(order) != len(want) {
 			t.Fatalf("order=%v, want %v", order, want)
 		}
@@ -460,6 +460,75 @@ func TestRunUninstallComplete(t *testing.T) {
 		}
 		if !strings.Contains(warnDetail, "chưa gỡ được quy tắc Windows Firewall") {
 			t.Fatalf("expected warnDetail to include firewall warning, got %q", warnDetail)
+		}
+	})
+
+	t.Run("surfaces self-delete error via warn dialog right before quitting", func(t *testing.T) {
+		var order []string
+		var warnTitles, warnDetails []string
+		runUninstallComplete(uninstall.Result{
+			DataDir:        `E:\OpenPOS`,
+			DeletedAllData: true,
+			Warnings:       []string{"chưa gỡ được quy tắc Windows Firewall"},
+		}, uninstallCompleteDeps{
+			exePath:  `C:\Program Files\OpenPOS\open-pos-launcher.exe`,
+			markQuit: func() { order = append(order, "markQuit") },
+			stopTray: func() { order = append(order, "stopTray") },
+			isDevExe: uninstall.IsDevExecutable,
+			selfDel:  func(_, _ string) error { order = append(order, "selfDel"); return errors.New("powershell failed") },
+			warn: func(title, detail string) {
+				order = append(order, "warn")
+				warnTitles = append(warnTitles, title)
+				warnDetails = append(warnDetails, detail)
+			},
+			doQuit: func() { order = append(order, "quit") },
+		})
+		want := []string{"markQuit", "stopTray", "warn", "selfDel", "warn", "quit"}
+		if len(order) != len(want) {
+			t.Fatalf("order=%v, want %v", order, want)
+		}
+		for i := range want {
+			if order[i] != want[i] {
+				t.Fatalf("order=%v, want %v", order, want)
+			}
+		}
+		if len(warnTitles) != 2 || warnTitles[0] != "Gỡ cài đặt hoàn tất với lưu ý" || warnTitles[1] != "Gỡ cài đặt hoàn tất với lưu ý" {
+			t.Fatalf("warnTitles=%v", warnTitles)
+		}
+		if !strings.Contains(warnDetails[0], "chưa gỡ được quy tắc Windows Firewall") {
+			t.Fatalf("expected first warnDetail to include firewall warning, got %q", warnDetails[0])
+		}
+		if !strings.Contains(warnDetails[1], "powershell failed") {
+			t.Fatalf("expected second warnDetail to include self-delete error, got %q", warnDetails[1])
+		}
+	})
+
+	t.Run("self-delete error alone warns right before quitting", func(t *testing.T) {
+		var order []string
+		var warnDetail string
+		runUninstallComplete(uninstall.Result{
+			DataDir:        `E:\OpenPOS`,
+			DeletedAllData: true,
+		}, uninstallCompleteDeps{
+			exePath:  `C:\Program Files\OpenPOS\open-pos-launcher.exe`,
+			markQuit: func() { order = append(order, "markQuit") },
+			stopTray: func() { order = append(order, "stopTray") },
+			isDevExe: uninstall.IsDevExecutable,
+			selfDel:  func(_, _ string) error { order = append(order, "selfDel"); return errors.New("powershell failed") },
+			warn: func(_, detail string) {
+				order = append(order, "warn")
+				warnDetail = detail
+			},
+			doQuit: func() { order = append(order, "quit") },
+		})
+		want := []string{"markQuit", "stopTray", "selfDel", "warn", "quit"}
+		if len(order) != len(want) {
+			t.Fatalf("order=%v, want %v", order, want)
+		}
+		for i := range want {
+			if order[i] != want[i] {
+				t.Fatalf("order=%v, want %v", order, want)
+			}
 		}
 		if !strings.Contains(warnDetail, "powershell failed") {
 			t.Fatalf("expected warnDetail to include self-delete error, got %q", warnDetail)
