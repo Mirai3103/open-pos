@@ -54,6 +54,17 @@ func ScheduleSelfDelete(exePath string, removeDirIfEmpty string) error {
 		}
 	}
 
+	cmd := buildSelfDeleteCmd(os.Getpid(), absExe, absDir)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if cmd.Process != nil {
+		_ = cmd.Process.Release()
+	}
+	return nil
+}
+
+func buildSelfDeleteCmd(pid int, exePath, emptyDir string) *exec.Cmd {
 	cmd := exec.Command("powershell.exe",
 		"-NoProfile",
 		"-NonInteractive",
@@ -61,10 +72,10 @@ func ScheduleSelfDelete(exePath string, removeDirIfEmpty string) error {
 		"-Command", selfDeletePowerShellScript,
 	)
 	cmd.Dir = os.TempDir()
-	cmd.Env = buildSelfDeleteEnv(os.Environ(), os.Getpid(), absExe, absDir)
+	cmd.Env = buildSelfDeleteEnv(os.Environ(), pid, exePath, emptyDir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
-		CreationFlags: windows.CREATE_NO_WINDOW | windows.DETACHED_PROCESS,
+		CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP,
 	}
-	return cmd.Start()
+	return cmd
 }
