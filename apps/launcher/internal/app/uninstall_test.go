@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
@@ -366,8 +368,15 @@ func TestCoordinator_Uninstall_RetryAfterCleanupFailure(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
 
+	var notified atomic.Int32
+	unsub := coord.Subscribe(func() { notified.Add(1) })
+	defer unsub()
+
 	if _, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true}); err == nil {
 		t.Fatal("expected first attempt to fail")
+	}
+	if notified.Load() == 0 {
+		t.Fatal("expected subscribers to be notified when cleanWorkspace fails after detaching svc")
 	}
 	if completedCount != 0 {
 		t.Fatal("must not fire OnUninstallComplete on failed cleanup")
@@ -422,5 +431,121 @@ func TestCoordinator_Uninstall_NonFatalHostWarnings(t *testing.T) {
 	}
 	if completed == nil || len(completed.Warnings) != 3 {
 		t.Fatalf("expected OnUninstallComplete with warnings, got %+v", completed)
+	}
+}
+
+func TestCoordinator_Uninstall_NoDeadlockWithAutoStartHoldingOps(t *testing.T) {
+	dir, _, _ := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, false, nil)
+
+	var hookOpsFree bool
+	var hookUninstalling bool
+	var coord *Coordinator
+	coord = NewCoordinator(HostHooks{
+		ExeDir:  t.TempDir(),
+		GetPref: func(string) (string, bool) { return dir, true },
+		SetPref: func(string, string) error { return nil },
+		OnUninstallComplete: func(uninstall.Result) {
+			// c.ops must be released and c.uninstalling cleared before invoking host hook.
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			if err := coord.acquireOps(ctx); err == nil {
+				hookOpsFree = true
+				coord.releaseOps()
+			}
+			coord.mu.Lock()
+			hookUninstalling = coord.uninstalling
+			coord.mu.Unlock()
+		},
+	})
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &uninstallFakeSvc{}, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	// Simulate Boot's auto-start goroutine calling applyStagedAtBoot (which acquires
+	// c.ops with context.WithoutCancel and cannot abort on autoCtx cancellation).
+	autoCtx, autoCancel := context.WithCancel(context.Background())
+	doneAuto := make(chan struct{})
+	coord.mu.Lock()
+	coord.autoStartCancel = autoCancel
+	coord.autoStartDone = doneAuto
+	coord.mu.Unlock()
+
+	go func() {
+		defer close(doneAuto)
+		// Wait until Uninstall cancels autoStartCancel, then acquire and release c.ops.
+		<-autoCtx.Done()
+		if err := coord.acquireOps(context.Background()); err != nil {
+			return
+		}
+		coord.releaseOps()
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := coord.Uninstall(ctx, uninstall.Options{DeleteAllData: true}); err != nil {
+		t.Fatalf("Uninstall deadlocked or failed with autoStart acquiring ops: %v", err)
+	}
+	if !hookOpsFree {
+		t.Fatal("expected c.ops to be released before OnUninstallComplete runs")
+	}
+	if hookUninstalling {
+		t.Fatal("expected c.uninstalling to be false before OnUninstallComplete runs")
+	}
+}
+
+func TestCoordinator_Uninstall_AutoStartTimeoutPreservesHandle(t *testing.T) {
+	dir, _, _ := seedUninstallWorkspace(t)
+	stubFirewallHooks(t, false, nil)
+
+	coord := NewCoordinator(HostHooks{
+		ExeDir:  t.TempDir(),
+		GetPref: func(string) (string, bool) { return dir, true },
+		SetPref: func(string, string) error { return nil },
+	})
+	coord.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &uninstallFakeSvc{}, nil
+	}
+	if err := coord.OpenExistingWorkspace(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = coord.Shutdown(context.Background()) })
+
+	doneAuto := make(chan struct{})
+	releaseAuto := make(chan struct{})
+	coord.mu.Lock()
+	coord.autoStartCancel = func() {}
+	coord.autoStartDone = doneAuto
+	coord.mu.Unlock()
+	go func() {
+		<-releaseAuto
+		close(doneAuto)
+	}()
+
+	shortCtx, shortCancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer shortCancel()
+	if _, err := coord.Uninstall(shortCtx, uninstall.Options{DeleteAllData: true}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected DeadlineExceeded while waiting on autoStartDone, got %v", err)
+	}
+
+	coord.mu.Lock()
+	keptDone := coord.autoStartDone == doneAuto
+	stillUninstalling := coord.uninstalling
+	coord.mu.Unlock()
+	if !keptDone {
+		t.Fatal("expected autoStartDone handle to be preserved after ctx timeout")
+	}
+	if stillUninstalling {
+		t.Fatal("expected uninstalling flag reset after ctx timeout")
+	}
+
+	// Once autoStartDone closes, retry must succeed cleanly.
+	close(releaseAuto)
+	if _, err := coord.Uninstall(context.Background(), uninstall.Options{DeleteAllData: true}); err != nil {
+		t.Fatalf("expected retry after autoStartDone completes to succeed, got %v", err)
 	}
 }

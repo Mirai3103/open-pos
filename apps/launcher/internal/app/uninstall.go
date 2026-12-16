@@ -37,27 +37,19 @@ func (c *Coordinator) Uninstall(ctx context.Context, opts uninstall.Options) (un
 		ctx = context.Background()
 	}
 
-	// Fast-fail before waiting on ops so active restore, update apply, or a
-	// concurrent uninstall returns immediately instead of blocking.
-	c.mu.Lock()
-	closed := c.closed
-	uninstalling := c.uninstalling
-	c.mu.Unlock()
-	if closed {
-		return uninstall.Result{}, errCoordinatorClosed
-	}
-	if uninstalling {
-		return uninstall.Result{}, fmt.Errorf("đang gỡ cài đặt, vui lòng chờ hoàn tất")
-	}
-	if err := c.checkUninstallJobsIdle(); err != nil {
+	res, err := c.runUninstall(ctx, opts)
+	if err != nil {
 		return uninstall.Result{}, err
 	}
-
-	if err := c.acquireOps(ctx); err != nil {
-		return uninstall.Result{}, err
+	if c.hooks.OnUninstallComplete != nil {
+		c.hooks.OnUninstallComplete(res)
 	}
-	defer c.releaseOps()
+	return res, nil
+}
 
+func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) (uninstall.Result, error) {
+	// Fast-fail before waiting on boot auto-start or ops, and claim uninstalling
+	// atomically so concurrent Uninstall calls reject immediately.
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -67,9 +59,8 @@ func (c *Coordinator) Uninstall(ctx context.Context, opts uninstall.Options) (un
 		c.mu.Unlock()
 		return uninstall.Result{}, fmt.Errorf("đang gỡ cài đặt, vui lòng chờ hoàn tất")
 	}
-	c.uninstalling = true
 	layout := c.layout
-	cfg := c.cfg
+	c.uninstalling = true
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
@@ -84,12 +75,13 @@ func (c *Coordinator) Uninstall(ctx context.Context, opts uninstall.Options) (un
 		return uninstall.Result{}, err
 	}
 
-	// Cancel boot auto-start if still running.
+	// Cancel and wait for boot auto-start BEFORE acquiring c.ops (matching
+	// Coordinator.Shutdown lock ordering) so applyStagedAtBoot cannot deadlock
+	// waiting on c.ops. Only clear the handles after doneAuto actually closes so
+	// a cancelled wait leaves them intact for retry or Shutdown.
 	c.mu.Lock()
 	cancelAuto := c.autoStartCancel
-	c.autoStartCancel = nil
 	doneAuto := c.autoStartDone
-	c.autoStartDone = nil
 	c.mu.Unlock()
 	if cancelAuto != nil {
 		cancelAuto()
@@ -97,9 +89,36 @@ func (c *Coordinator) Uninstall(ctx context.Context, opts uninstall.Options) (un
 	if doneAuto != nil {
 		select {
 		case <-doneAuto:
+			c.mu.Lock()
+			if c.autoStartDone == doneAuto {
+				c.autoStartCancel = nil
+				c.autoStartDone = nil
+			}
+			c.mu.Unlock()
 		case <-ctx.Done():
 			return uninstall.Result{}, ctx.Err()
 		}
+	}
+
+	if err := c.acquireOps(ctx); err != nil {
+		return uninstall.Result{}, err
+	}
+	defer c.releaseOps()
+
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return uninstall.Result{}, errCoordinatorClosed
+	}
+	layout = c.layout
+	cfg := c.cfg
+	c.mu.Unlock()
+
+	if err := c.checkUninstallJobsIdle(); err != nil {
+		return uninstall.Result{}, err
+	}
+	if err := uninstall.ValidateWorkspaceRoot(layout); err != nil {
+		return uninstall.Result{}, err
 	}
 
 	updaterActive := c.updater.hasLoop()
@@ -156,6 +175,7 @@ func (c *Coordinator) Uninstall(ctx context.Context, opts uninstall.Options) (un
 
 	rep, err := cleanWorkspace(layout, opts)
 	if err != nil {
+		c.notifyChange()
 		return uninstall.Result{}, err
 	}
 
@@ -201,14 +221,10 @@ func (c *Coordinator) Uninstall(ctx context.Context, opts uninstall.Options) (un
 	c.closed = true
 	c.mu.Unlock()
 
-	res := uninstall.Result{
+	return uninstall.Result{
 		DataDir:        layout.Root,
 		DeletedAllData: opts.DeleteAllData,
 		RemovedRoot:    rep.RemovedRoot,
 		Warnings:       warnings,
-	}
-	if c.hooks.OnUninstallComplete != nil {
-		c.hooks.OnUninstallComplete(res)
-	}
-	return res, nil
+	}, nil
 }
