@@ -1,0 +1,608 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"sync"
+
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/provision"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
+)
+
+// ErrRestartRequired is returned when network settings change while services
+// are running and the caller did not request a restart.
+var ErrRestartRequired = errors.New(`cấu hình mạng đã thay đổi khi dịch vụ đang chạy; hãy dùng "Lưu & Khởi động lại dịch vụ" để áp dụng`)
+
+var errCoordinatorClosed = errors.New("launcher đã đóng")
+
+// writeServerEnv is a seam for tests to simulate .env write failures.
+var writeServerEnv = config.WriteServerEnv
+
+type Coordinator struct {
+	hooks HostHooks
+
+	mu       sync.Mutex
+	mode     Mode
+	layout   workspace.Layout
+	cfg      config.Config
+	svc      supervisor.ServiceManager
+	svcUnsub func()
+	subs     map[int]func()
+	nextSub  int
+
+	ops    chan struct{}
+	closed bool
+
+	autoStartCancel context.CancelFunc
+	autoStartDone   chan struct{}
+}
+
+func NewCoordinator(hooks HostHooks) *Coordinator {
+	return &Coordinator{
+		hooks: hooks,
+		mode:  ModeWizard,
+		cfg:   config.Default(),
+		subs:  make(map[int]func()),
+		ops:   make(chan struct{}, 1),
+	}
+}
+
+func (c *Coordinator) acquireOps(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case c.ops <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Coordinator) releaseOps() {
+	<-c.ops
+}
+
+func (c *Coordinator) isClosed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.closed
+}
+
+// Boot resolves the persisted workspace and opens it. The auto-start flag only
+// takes effect when auto_start_services is enabled in the saved config (spec §6.4).
+func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
+	if err := c.acquireOps(ctx); err != nil {
+		return err
+	}
+	defer c.releaseOps()
+	if c.isClosed() {
+		return errCoordinatorClosed
+	}
+
+	dir, _ := workspace.ResolvePointer(c.hooks.ExeDir, c.hooks.GetPref)
+	if dir == "" {
+		c.mu.Lock()
+		c.mode = ModeWizard
+		c.mu.Unlock()
+		slog.Info("boot mode", "mode", string(ModeWizard), "reason", "unconfigured")
+		return nil
+	}
+	insp := workspace.Inspect(dir)
+	if !insp.HasExistingInstallation {
+		c.mu.Lock()
+		c.mode = ModeWizard
+		c.mu.Unlock()
+		slog.Info("boot mode", "mode", string(ModeWizard), "reason", "no_existing_installation", "root", dir)
+		return nil
+	}
+	if !insp.HasPostgresBin || !insp.HasServerExe {
+		layout := workspace.NewLayout(dir)
+		c.mu.Lock()
+		c.mode = ModeWizard
+		c.layout = layout
+		c.mu.Unlock()
+		if err := openWorkspaceLog(layout.LauncherLog); err != nil {
+			slog.Warn("không mở được launcher.log", "error", config.RedactSecrets(err.Error()))
+		}
+		slog.Info("boot mode", "mode", string(ModeWizard), "reason", "missing_runtimes", "root", dir)
+		return nil
+	}
+	if err := c.openExistingWorkspaceLocked(ctx, dir); err != nil {
+		slog.Error("launcher boot error", "error", config.RedactSecrets(err.Error()))
+		return err
+	}
+
+	c.mu.Lock()
+	autoStart := c.cfg.Behavior.AutoStartServices && !c.closed
+	var autoCtx context.Context
+	if autoStart {
+		var cancel context.CancelFunc
+		autoCtx, cancel = context.WithCancel(context.Background())
+		done := make(chan struct{})
+		c.autoStartCancel = cancel
+		c.autoStartDone = done
+		go func() {
+			defer close(done)
+			if c.isClosed() || autoCtx.Err() != nil {
+				return
+			}
+			svc := c.Services()
+			if svc == nil {
+				return
+			}
+			if err := svc.StartAll(autoCtx); err != nil && !errors.Is(err, supervisor.ErrClosed) && autoCtx.Err() == nil {
+				slog.Warn("auto-start services failed", "error", config.RedactSecrets(err.Error()))
+			}
+		}()
+	}
+	c.mu.Unlock()
+	slog.Info("boot mode", "mode", string(ModeControlPanel), "root", dir, "auto_start", autoStart)
+	return nil
+}
+
+func (c *Coordinator) OpenExistingWorkspace(ctx context.Context, dir string) error {
+	if err := c.acquireOps(ctx); err != nil {
+		return err
+	}
+	defer c.releaseOps()
+	if c.isClosed() {
+		return errCoordinatorClosed
+	}
+	return c.openExistingWorkspaceLocked(ctx, dir)
+}
+
+func (c *Coordinator) openExistingWorkspaceLocked(_ context.Context, dir string) error {
+	layout := workspace.NewLayout(dir)
+	cfg, err := config.Load(layout.ConfigFile)
+	if err != nil {
+		return err
+	}
+	if c.hooks.SetPref != nil {
+		if err := c.hooks.SetPref(workspace.PrefKeyDataDir, layout.Root); err != nil {
+			slog.Warn("không lưu được thư mục dữ liệu", "error", config.RedactSecrets(err.Error()))
+		}
+	}
+	if err := c.attachSupervisor(layout, cfg); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.mode = ModeControlPanel
+	c.mu.Unlock()
+	slog.Info("workspace opened", "root", layout.Root)
+	c.notifyChange()
+	return nil
+}
+
+func (c *Coordinator) attachSupervisor(layout workspace.Layout, cfg config.Config) error {
+	sup, err := supervisor.NewProcessSupervisor(layout, cfg, func(msg string) {
+		if c.hooks.Notify != nil {
+			c.hooks.Notify("Open POS Launcher", msg)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if err := openWorkspaceLog(layout.LauncherLog); err != nil {
+		_ = sup.Close()
+		return fmt.Errorf("không mở được nhật ký launcher: %w", err)
+	}
+
+	c.mu.Lock()
+	oldUnsub := c.svcUnsub
+	oldSvc := c.svc
+	c.layout = layout
+	c.cfg = cfg
+	c.svc = sup
+	c.svcUnsub = sup.Subscribe(func(supervisor.SystemSnapshot) { c.notifyChange() })
+	c.mu.Unlock()
+
+	if oldUnsub != nil {
+		oldUnsub()
+	}
+	if oldSvc != nil {
+		_ = oldSvc.Close()
+	}
+	slog.Info("supervisor attached", "root", layout.Root)
+	return nil
+}
+
+// AttachServiceManager replaces the active service manager (a seam for tests
+// and future service-mode integrations).
+func (c *Coordinator) AttachServiceManager(svc supervisor.ServiceManager) {
+	c.mu.Lock()
+	oldUnsub := c.svcUnsub
+	oldSvc := c.svc
+	c.svc = svc
+	c.svcUnsub = nil
+	if svc != nil {
+		c.svcUnsub = svc.Subscribe(func(supervisor.SystemSnapshot) { c.notifyChange() })
+	}
+	c.mu.Unlock()
+	if oldUnsub != nil {
+		oldUnsub()
+	}
+	if oldSvc != nil && oldSvc != svc {
+		_ = oldSvc.Close()
+	}
+	c.notifyChange()
+}
+
+func (c *Coordinator) detachSupervisor() {
+	c.mu.Lock()
+	svc := c.svc
+	unsub := c.svcUnsub
+	layout := c.layout
+	c.svc = nil
+	c.svcUnsub = nil
+	c.mu.Unlock()
+	if unsub != nil {
+		unsub()
+	}
+	if svc != nil {
+		if err := svc.Close(); err != nil {
+			slog.Warn("đóng dịch vụ cũ gặp lỗi", "error", config.RedactSecrets(err.Error()))
+		}
+	}
+	if layout.Root != "" {
+		closeWorkspaceLog(layout.LauncherLog)
+	}
+}
+
+func readOldFile(path string) (data []byte, existed bool, err error) {
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		return raw, true, nil
+	}
+	if os.IsNotExist(err) {
+		return nil, false, nil
+	}
+	return nil, false, err
+}
+
+func restoreOldFile(path string, data []byte, existed bool) error {
+	if !existed {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return config.WriteFileAtomic(path, data, 0o644)
+}
+
+func networkConfigChanged(oldCfg, newCfg config.Config) bool {
+	return oldCfg.Server.Port != newCfg.Server.Port ||
+		oldCfg.Postgres.Port != newCfg.Postgres.Port ||
+		oldCfg.Server.LANEnabled != newCfg.Server.LANEnabled ||
+		oldCfg.Server.LANIP != newCfg.Server.LANIP
+}
+
+func snapshotStartingOrRunning(snap supervisor.SystemSnapshot) bool {
+	active := func(st supervisor.ServiceState) bool {
+		return st == supervisor.StateRunning || st == supervisor.StateStarting
+	}
+	return active(snap.Server.State) || active(snap.Postgres.State)
+}
+
+func (c *Coordinator) ApplySettings(ctx context.Context, newCfg config.Config, restartServices bool) error {
+	if err := c.acquireOps(ctx); err != nil {
+		return err
+	}
+	defer c.releaseOps()
+	return c.applySettingsLocked(ctx, newCfg, restartServices)
+}
+
+func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Config, restartServices bool) error {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return errCoordinatorClosed
+	}
+	layout := c.layout
+	oldCfg := c.cfg
+	svc := c.svc
+	c.mu.Unlock()
+
+	if layout.Root == "" {
+		return fmt.Errorf("chưa có thư mục dữ liệu")
+	}
+	if err := newCfg.Validate(); err != nil {
+		return err
+	}
+
+	networkChanged := networkConfigChanged(oldCfg, newCfg)
+	if networkChanged && svc != nil && snapshotStartingOrRunning(svc.Snapshot()) && !restartServices {
+		return ErrRestartRequired
+	}
+
+	// Validate and preserve the existing DB password before persisting anything so
+	// a missing/malformed .env never leaves launcher.json updated with a stale runtime env.
+	pw, err := config.ReadDBPassword(layout.ServerEnvFile)
+	if err != nil {
+		return fmt.Errorf("không thể đọc mật khẩu cơ sở dữ liệu từ tệp .env; vui lòng chạy lại trình thiết lập: %s", config.RedactSecrets(err.Error()))
+	}
+
+	openAtLoginChanged := oldCfg.Behavior.OpenAtLogin != newCfg.Behavior.OpenAtLogin
+	revertOpenAtLogin := func() {
+		if openAtLoginChanged && c.hooks.SetOpenAtLogin != nil {
+			_ = c.hooks.SetOpenAtLogin(oldCfg.Behavior.OpenAtLogin)
+		}
+	}
+	if openAtLoginChanged && c.hooks.SetOpenAtLogin != nil {
+		if err := c.hooks.SetOpenAtLogin(newCfg.Behavior.OpenAtLogin); err != nil {
+			return fmt.Errorf("không thể cập nhật khởi động cùng Windows: %w", err)
+		}
+	}
+
+	oldCfgBytes, cfgExisted, err := readOldFile(layout.ConfigFile)
+	if err != nil {
+		revertOpenAtLogin()
+		return fmt.Errorf("không thể đọc launcher.json hiện tại: %w", err)
+	}
+	oldEnvBytes, envExisted, err := readOldFile(layout.ServerEnvFile)
+	if err != nil {
+		revertOpenAtLogin()
+		return fmt.Errorf("không thể đọc tệp .env hiện tại: %s", config.RedactSecrets(err.Error()))
+	}
+
+	stopped := false
+	restartOldServices := func() {
+		if stopped && svc != nil {
+			svc.UpdateConfig(oldCfg)
+			_ = svc.StartAll(context.Background())
+		}
+	}
+
+	if restartServices && svc != nil {
+		if err := svc.StopAll(ctx); err != nil {
+			revertOpenAtLogin()
+			return fmt.Errorf("không thể dừng dịch vụ để áp dụng cấu hình mới: %w", err)
+		}
+		stopped = true
+	}
+
+	if err := config.Save(layout.ConfigFile, newCfg); err != nil {
+		revertOpenAtLogin()
+		restartOldServices()
+		return err
+	}
+	if err := writeServerEnv(layout.ServerEnvFile, newCfg, layout.MediaDir, pw); err != nil {
+		_ = restoreOldFile(layout.ConfigFile, oldCfgBytes, cfgExisted)
+		_ = restoreOldFile(layout.ServerEnvFile, oldEnvBytes, envExisted)
+		revertOpenAtLogin()
+		restartOldServices()
+		return fmt.Errorf("không thể ghi tệp .env: %s", config.RedactSecrets(err.Error()))
+	}
+
+	c.mu.Lock()
+	c.cfg = newCfg
+	c.mu.Unlock()
+
+	if svc != nil {
+		svc.UpdateConfig(newCfg)
+		if restartServices {
+			if err := svc.StartAll(ctx); err != nil {
+				c.notifyChange()
+				return fmt.Errorf("không thể khởi động lại dịch vụ trên cổng mới (Open POS %d, PostgreSQL %d): %w", newCfg.Server.Port, newCfg.Postgres.Port, err)
+			}
+		}
+	}
+	slog.Info("settings applied",
+		"restart_services", restartServices,
+		"network_changed", networkChanged,
+		"server_port", newCfg.Server.Port,
+		"postgres_port", newCfg.Postgres.Port,
+		"theme", newCfg.UI.Theme,
+	)
+	c.notifyChange()
+	return nil
+}
+
+func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
+	if err := c.acquireOps(ctx); err != nil {
+		return err
+	}
+	defer c.releaseOps()
+	if c.isClosed() {
+		return errCoordinatorClosed
+	}
+
+	val := workspace.ValidateTarget(newDir)
+	if !val.Valid {
+		return fmt.Errorf("thư mục dữ liệu không hợp lệ: %s", val.Error)
+	}
+
+	c.mu.Lock()
+	svc := c.svc
+	c.mu.Unlock()
+	if svc != nil {
+		if err := svc.StopAll(ctx); err != nil {
+			return fmt.Errorf("không thể dừng dịch vụ trước khi chuyển thư mục: %w", err)
+		}
+	}
+	c.detachSupervisor()
+
+	newLayout := workspace.NewLayout(newDir)
+	insp := workspace.Inspect(newDir)
+	if insp.HasExistingInstallation && insp.HasPostgresBin && insp.HasServerExe {
+		return c.openExistingWorkspaceLocked(ctx, newDir)
+	}
+	if insp.HasExistingInstallation {
+		if c.hooks.SetPref != nil {
+			if err := c.hooks.SetPref(workspace.PrefKeyDataDir, newLayout.Root); err != nil {
+				slog.Warn("không lưu được thư mục dữ liệu", "error", config.RedactSecrets(err.Error()))
+			}
+		}
+		cfg, err := config.Load(newLayout.ConfigFile)
+		if err != nil {
+			cfg = config.Default()
+		}
+		c.mu.Lock()
+		c.mode = ModeWizard
+		c.layout = newLayout
+		c.cfg = cfg
+		c.mu.Unlock()
+		if err := openWorkspaceLog(newLayout.LauncherLog); err != nil {
+			slog.Warn("không mở được launcher.log", "error", config.RedactSecrets(err.Error()))
+		}
+		slog.Info("switch data dir", "mode", string(ModeWizard), "reason", "missing_runtimes", "root", newLayout.Root)
+		c.notifyChange()
+		return nil
+	}
+
+	if c.hooks.SetPref != nil {
+		if err := c.hooks.SetPref(workspace.PrefKeyDataDir, ""); err != nil {
+			slog.Warn("không xoá được thư mục dữ liệu cũ", "error", config.RedactSecrets(err.Error()))
+		}
+	}
+	c.mu.Lock()
+	c.mode = ModeWizard
+	c.layout = newLayout
+	c.cfg = config.Default()
+	c.mu.Unlock()
+	slog.Info("switch data dir", "mode", string(ModeWizard), "reason", "new_workspace", "root", newLayout.Root)
+	c.notifyChange()
+	return nil
+}
+
+func (c *Coordinator) Mode() Mode {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.mode
+}
+
+func (c *Coordinator) Layout() workspace.Layout {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.layout
+}
+
+func (c *Coordinator) Config() config.Config {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cfg
+}
+
+func (c *Coordinator) Services() supervisor.ServiceManager {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.svc
+}
+
+func (c *Coordinator) Snapshot() supervisor.SystemSnapshot {
+	if svc := c.Services(); svc != nil {
+		return svc.Snapshot()
+	}
+	cfg := c.Config()
+	return supervisor.SystemSnapshot{
+		Postgres: supervisor.ServiceStatus{ID: supervisor.ServicePostgres, State: supervisor.StateStopped, Port: cfg.Postgres.Port},
+		Server:   supervisor.ServiceStatus{ID: supervisor.ServiceServer, State: supervisor.StateStopped, Port: cfg.Server.Port},
+	}
+}
+
+func (c *Coordinator) Hooks() HostHooks { return c.hooks }
+
+func (c *Coordinator) DetectComponents(dir string) provision.Detection {
+	return provision.Detect(workspace.NewLayout(dir), c.hooks.ExeDir)
+}
+
+func (c *Coordinator) FirewallStatus(ctx context.Context) bool {
+	ok, _ := sysnet.CheckFirewallRule(ctx, c.Config().Server.Port)
+	return ok
+}
+
+func (c *Coordinator) OpenFirewall() error {
+	return sysnet.OpenFirewallRuleElevated(c.Config().Server.Port)
+}
+
+func (c *Coordinator) LocalPOSURL() string {
+	return fmt.Sprintf("http://127.0.0.1:%d", c.Config().Server.Port)
+}
+
+func (c *Coordinator) LocalGuestURL() string {
+	return fmt.Sprintf("http://127.0.0.1:%d/guest/", c.Config().Server.Port)
+}
+
+func (c *Coordinator) Subscribe(fn func()) func() {
+	c.mu.Lock()
+	id := c.nextSub
+	c.nextSub++
+	c.subs[id] = fn
+	c.mu.Unlock()
+	return func() {
+		c.mu.Lock()
+		delete(c.subs, id)
+		c.mu.Unlock()
+	}
+}
+
+func (c *Coordinator) notifyChange() {
+	c.mu.Lock()
+	subs := make([]func(), 0, len(c.subs))
+	for _, fn := range c.subs {
+		subs = append(subs, fn)
+	}
+	c.mu.Unlock()
+	for _, fn := range subs {
+		fn()
+	}
+}
+
+func (c *Coordinator) Shutdown(ctx context.Context) error {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
+	c.closed = true
+	cancel := c.autoStartCancel
+	c.autoStartCancel = nil
+	done := c.autoStartDone
+	c.autoStartDone = nil
+	c.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+	}
+	if err := c.acquireOps(ctx); err != nil {
+		return err
+	}
+	defer c.releaseOps()
+
+	c.mu.Lock()
+	svc := c.svc
+	unsub := c.svcUnsub
+	c.svc = nil
+	c.svcUnsub = nil
+	layout := c.layout
+	c.mu.Unlock()
+
+	if unsub != nil {
+		unsub()
+	}
+	var stopErr, closeErr error
+	if svc != nil {
+		stopErr = svc.StopAll(ctx)
+		closeErr = svc.Close()
+	}
+	slog.Info("launcher shutdown")
+	if layout.Root != "" {
+		closeWorkspaceLog(layout.LauncherLog)
+	}
+	if stopErr != nil {
+		return stopErr
+	}
+	return closeErr
+}

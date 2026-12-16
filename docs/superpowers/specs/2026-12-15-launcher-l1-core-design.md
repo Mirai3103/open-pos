@@ -197,7 +197,7 @@ When no configured workspace exists, the Launcher opens directly into a 4-step S
 - Live validation:
   - Verifies write permission via a temporary probe file.
   - Checks free disk space (`GetDiskFreeSpaceExW`); warns (non-blocking) if `< 2 GB`, blocks if `< 500 MB`.
-  - Shows a non-blocking warning if the path is inside `Program Files`, `Windows`, `Downloads`, or `Temp`.
+  - Shows a non-blocking warning banner (with quick-apply `> Dùng đường dẫn đề xuất: C:\OpenPOS`) if the path is inside `Program Files`, `Windows`, `Downloads`, or `Temp`.
 - If an existing Open POS installation is detected in the selected directory, displays a prominent card with **"Mở lại dữ liệu có sẵn"** (skips Steps 2–4 if runtimes exist, or jumps straight to provisioning missing runtimes without touching `pgdata`).
 
 ### Step 2 — Runtime Components (Hybrid)
@@ -317,15 +317,15 @@ The Launcher adopts **The MAY Coffee** semantic color system (shared with `apps/
 ### 7.3 Window Layout & Views (Vietnamese UI)
 Window size: default `960×640`, minimum `800×540`, persisted via `StateKey: "main"`.
 
-1. **Setup Wizard Mode** (centered single-column layout, max width `680px`):
-   - Top 4-step progress indicator (`1. Thư mục` → `2. Thành phần` → `3. Cấu hình` → `4. Khởi tạo`).
-   - Clear Back / Next navigation and inline validation.
-2. **Control Panel Mode** (`ui.Sidebar` `210px` fixed left rail + flexible right content pane, zero horizontal scroll):
-   - **Sidebar navigation**: `Tổng quan`, `Nhật ký`, `Mạng LAN & QR`, `Cài đặt`, plus a compact status footer showing overall readiness and `open-pos` version.
+1. **Setup Wizard Mode** (`Split-Panel`: `288px` fixed left progress rail + `flex-1` right pane with pinned action footer):
+   - Left rail: `OPEN POS` brand header, vertical 4-step progress cards (`1. THƯ MỤC`, `2. THÀNH PHẦN`, `3. CẤU HÌNH`, `4. KHỞI TẠO` — solid/accent active card with crisp offset shadow, checkmark completed cards clickable to navigate back, dashed pending cards), and `[GÓI CÀI ĐẶT]` footer summary.
+   - Right pane: `BƯỚC N / 4` badge, scrollable step form with inline validation & dashed striped path-warning callout, and pinned bottom bar (`Quay lại` / `Tiếp tục` / `Bắt đầu cài đặt`).
+2. **Control Panel Mode** (`224px` fixed left rail + flexible right content pane, zero horizontal scroll):
+   - **Sidebar navigation**: `Tổng quan`, `Nhật ký`, `Mạng LAN & QR`, `Cài đặt` with bordered active card, plus a compact telemetry footer (`HỆ THỐNG`, `LAN IP`, `DATA`).
    - **Tổng quan (Overview)**:
-     - Header bar with overall status badge + primary CTA (`Khởi động tất cả` / `Mở Open POS`) + secondary actions (`Khởi động lại`, `Dừng tất cả`).
-     - Two structured **Service Cards** (**PostgreSQL 18** and **Open POS Server**): status badge, version, port, PID, uptime, last health check time, and individual `Bật / Tắt / Khởi động lại` controls.
-     - **Quick Actions strip**: `Mở POS (Trình duyệt)`, `Mở Guest QR`, `Mở thư mục Data`, `Mở thư mục Logs`.
+     - Top header band with `TỔNG QUAN DỊCH VỤ`, live running-count badge (`0/2`–`2/2`), primary CTA (`Khởi động tất cả` / `Mở Open POS`) + secondary actions (`Khởi động lại`, `Dừng tất cả`).
+     - **2-Column Service Grid** (**PostgreSQL 18** and **Open POS Server**): status badge, 2×2 dashed metric grid (`CỔNG`, `PID`, `PHIÊN BẢN`, `THỜI GIAN CHẠY`), inline error banner, last health check timestamp, and individual `Bật / Khởi động lại / Dừng` controls.
+     - **Bottom Asymmetric Grid (`3fr` + `2fr`)**: **`TRUY CẬP NHANH`** (web app tiles `Mở POS (Trình duyệt)`, `Mở Guest QR` + dashed local folder tiles `Mở thư mục Data`, `Mở thư mục Logs`) and **`SỰ KIỆN GẦN NHẤT`** (live recent log preview + `Xem log >` link).
    - **Nhật ký (Logs)**:
      - `ui.Segmented` selector (`Open POS Server` / `PostgreSQL 18`), level filter (`Tất cả` / `Cảnh báo & Lỗi`), `ui.SearchField` filter, `Tự cuộn` toggle, `Sao chép`, and `Mở file log`.
      - Virtualized **`ui.List`** rendering up to 1,000 buffered log entries smoothly at 60fps.
