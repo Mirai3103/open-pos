@@ -75,10 +75,31 @@ func (b *localBackend) startPG(ctx context.Context) (int, error) {
 		"start",
 	)
 	HideConsoleWindow(cmd)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return 0, fmt.Errorf("pg_ctl start failed: %w (%s)", err, strings.TrimSpace(string(out)))
+	// Never use CombinedOutput() here: on Windows, pg_ctl spawns postgres.exe and its
+	// background workers which inherit stdout/stderr pipe handles, causing Go's pipe
+	// reader goroutine to hang indefinitely until PostgreSQL stops.
+	if err := cmd.Run(); err != nil {
+		if tail := readLogTail(b.layout.PostgresLog, 6); tail != "" {
+			return 0, fmt.Errorf("pg_ctl start failed: %w (%s)", err, config.RedactSecrets(tail))
+		}
+		return 0, fmt.Errorf("pg_ctl start failed: %w", err)
 	}
 	return readPostmasterPID(b.layout.PGDataDir), nil
+}
+
+func readLogTail(path string, maxLines int) string {
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 {
+		return ""
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if maxLines > 0 && len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	for i, l := range lines {
+		lines[i] = strings.TrimSpace(l)
+	}
+	return strings.TrimSpace(strings.Join(lines, " | "))
 }
 
 func (b *localBackend) stopPG(ctx context.Context) error {

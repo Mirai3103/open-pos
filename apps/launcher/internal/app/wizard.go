@@ -201,6 +201,7 @@ func (c *Coordinator) RunWizardSetup(ctx context.Context, in WizardInput, onStep
 	slog.Info("wizard setup complete", "root", layout.Root)
 	c.notifyChange()
 	c.backup.start(ctx)
+	c.updater.start()
 	return nil
 }
 
