@@ -186,3 +186,68 @@ func TestSettingsServiceModeCard_ConfirmDialogAndCancel(t *testing.T) {
 
 	assertCleanTester(t, tt)
 }
+
+func TestSettingsServiceModeCard_UnsupportedDriftAllowsDisable(t *testing.T) {
+	coord := newConfiguredCoordinatorWith(t, func(c *config.Config) {
+		c.ServiceMode = config.ServiceModeConfig{
+			Enabled:             true,
+			PostgresServiceName: "OpenPOS-Test-PG",
+			ServerServiceName:   "OpenPOS-Test-Server",
+		}
+	})
+	cfgSig := ui.NewSignal(coord.Config())
+	layoutSig := ui.NewSignal(coord.Layout())
+	backupSig := ui.NewSignal(app.BackupStatus{})
+	updateSig := ui.NewSignal(app.UpdateStatus{})
+	uninstallingSig := ui.NewSignal(false)
+	svcModeSig := ui.NewSignal(app.ServiceModeStatus{
+		Supported:   false,
+		Enabled:     true,
+		Active:      false,
+		Drifted:     true,
+		DriftReason: "Chế độ Windows Service chỉ hỗ trợ trên Windows",
+	})
+
+	var confirmCalls int
+	tt := ui.NewTester(func() {
+		ui.Themed(ResolveTheme(config.ThemeLight, false)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			SettingsView(coord, cfgSig, layoutSig, backupSig, updateSig, uninstallingSig, svcModeSig, DialogHooks{
+				ConfirmAction: func(_, _, _, _ string) bool {
+					confirmCalls++
+					return true
+				},
+			}, nil)
+		})
+	}, 960, 2200)
+
+	// Re-register stays disabled when !Supported, but "Tắt chế độ Service" must remain enabled to clear drift.
+	if info, ok := tt.AccessNamed("Đăng ký lại"); !ok || !info.Disabled {
+		t.Fatalf("expected Đăng ký lại disabled when !Supported && Drifted; ok=%v info=%+v", ok, info)
+	}
+	if info, ok := tt.AccessNamed("Tắt chế độ Service"); !ok || info.Disabled {
+		t.Fatalf("expected Tắt chế độ Service enabled when !Supported && Drifted; ok=%v info=%+v", ok, info)
+	}
+
+	// Busy guards must still disable "Tắt chế độ Service".
+	uninstallingSig.Set(true)
+	tt.Frame()
+	if info, ok := tt.AccessNamed("Tắt chế độ Service"); !ok || !info.Disabled {
+		t.Fatalf("expected Tắt chế độ Service disabled while uninstalling; ok=%v info=%+v", ok, info)
+	}
+	uninstallingSig.Set(false)
+	tt.Frame()
+
+	// Clicking "Tắt chế độ Service" confirms and invokes Coordinator.DisableServiceMode to clear drifted config.
+	if err := tt.Click("Tắt chế độ Service"); err != nil {
+		t.Fatalf("click disable drift: %v", err)
+	}
+	if confirmCalls != 1 {
+		t.Fatalf("confirmCalls = %d, want 1", confirmCalls)
+	}
+	waitToast(t, tt, "Đã tắt chế độ Windows Service")
+	gotCfg := waitConfig(t, coord.Layout().ConfigFile, func(c config.Config) bool { return !c.ServiceMode.Enabled })
+	if gotCfg.ServiceMode.Enabled {
+		t.Fatal("expected drifted service_mode.enabled cleared to false")
+	}
+	assertCleanTester(t, tt)
+}

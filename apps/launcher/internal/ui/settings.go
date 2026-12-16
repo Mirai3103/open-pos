@@ -688,9 +688,13 @@ func settingsServiceModeSection(
 	controlsDisabled := func() bool {
 		return busy() || !serviceModeSig.Get().Supported
 	}
+	disableDisabled := func() bool {
+		st := serviceModeSig.Get()
+		return busy() || (!st.Supported && !st.Drifted)
+	}
 
-	runOp := func(op func(context.Context) error, okMsg, failTitle string) {
-		if isBusyPeek() || !serviceModeSig.Peek().Supported {
+	runOp := func(op func(context.Context) error, allowUnsupported bool, okMsg, failTitle string) {
+		if isBusyPeek() || (!allowUnsupported && !serviceModeSig.Peek().Supported) {
 			return
 		}
 		actionBusy.Set(true)
@@ -732,20 +736,25 @@ func settingsServiceModeSection(
 		if !confirmAction(dialogs, title, msg, detail, action) {
 			return
 		}
-		runOp(coord.EnableServiceMode, "Đã bật chế độ Windows Service", "Không thể bật chế độ Windows Service")
+		runOp(coord.EnableServiceMode, false, "Đã bật chế độ Windows Service", "Không thể bật chế độ Windows Service")
 	}
 
 	onDisable := func(actionLabel string) {
-		if isBusyPeek() || !serviceModeSig.Peek().Supported {
+		st := serviceModeSig.Peek()
+		if isBusyPeek() || (!st.Supported && !st.Drifted) {
 			return
 		}
 		title := "Tắt chế độ Windows Service"
 		msg := fmt.Sprintf("Gỡ Windows Service và quay về chế độ chạy thường cho %s?", appName)
 		detail := fmt.Sprintf("Dịch vụ Windows sẽ dừng và được gỡ khỏi Windows SCM (có thể yêu cầu quyền Quản trị UAC). Toàn bộ dữ liệu %s vẫn được giữ nguyên.", appName)
+		if !st.Supported {
+			msg = fmt.Sprintf("Tắt cấu hình chế độ Windows Service và quay về chế độ chạy thường cho %s?", appName)
+			detail = fmt.Sprintf("Cấu hình chế độ Windows Service sẽ được xóa khỏi tệp cấu hình để chạy bình thường trên máy này. Toàn bộ dữ liệu %s vẫn được giữ nguyên.", appName)
+		}
 		if !confirmAction(dialogs, title, msg, detail, actionLabel) {
 			return
 		}
-		runOp(coord.DisableServiceMode, "Đã tắt chế độ Windows Service", "Không thể tắt chế độ Windows Service")
+		runOp(coord.DisableServiceMode, st.Drifted, "Đã tắt chế độ Windows Service", "Không thể tắt chế độ Windows Service")
 	}
 
 	onSyncShim := func() {
@@ -758,7 +767,7 @@ func settingsServiceModeSection(
 		if !confirmAction(dialogs, title, msg, detail, "Cập nhật Service Host") {
 			return
 		}
-		runOp(coord.SyncServiceShim, "Đã cập nhật Service Host", "Không thể cập nhật Service Host")
+		runOp(coord.SyncServiceShim, false, "Đã cập nhật Service Host", "Không thể cập nhật Service Host")
 	}
 
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(4, 0, 0, 0)).Children(func() {
@@ -863,7 +872,7 @@ func settingsServiceModeSection(
 					ui.PrimaryButton("Đăng ký lại").Disabled(controlsDisabled).OnClick(func() {
 						onEnable(true)
 					})
-					ui.Button("Tắt chế độ Service").Disabled(controlsDisabled).OnClick(func() {
+					ui.Button("Tắt chế độ Service").Disabled(disableDisabled).OnClick(func() {
 						onDisable("Tắt chế độ Service")
 					})
 				})
