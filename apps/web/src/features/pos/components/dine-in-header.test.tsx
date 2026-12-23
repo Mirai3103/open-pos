@@ -27,4 +27,14 @@ describe("DineInHeader", () => {
     expect(html).toContain('aria-label="Đổi bàn (Bàn 4)"');
     expect(html).toContain("#4 · Khách dùng tại bàn");
   });
+
+  it("keeps room for the caption when merged tables make a long chip", () => {
+    const merged = {
+      ...session,
+      tables: [4, 5, 6, 7, 8].map((n) => ({ id: `t${n}`, name: `Bàn ${n}` })),
+    } as SalesServiceSessionResponse;
+    const html = renderToString(<DineInHeader session={merged} onChangeTables={noop} onMerge={noop} onTakeaway={noop} />);
+    // Without a minimum the caption shrinks to 0px and its text spills over Gộp bàn.
+    expect(html).toMatch(/<p class="[^"]*\bmin-w-24\b[^"]*">#4 · Khách dùng tại bàn<\/p>/);
+  });
 });

@@ -28,7 +28,7 @@ export function DineInHeader({ session, onChangeTables, onMerge, onTakeaway }: D
           <span className="truncate">{tableLabel}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
-        <p className="min-w-0 flex-1 text-2xs leading-tight text-muted-foreground">{`#${session.service_number ?? ""} · Khách dùng tại bàn`}</p>
+        <p className="min-w-24 flex-1 text-2xs leading-tight text-muted-foreground">{`#${session.service_number ?? ""} · Khách dùng tại bàn`}</p>
         <button
           type="button"
           onClick={onMerge}
