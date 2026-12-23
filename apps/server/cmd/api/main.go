@@ -23,6 +23,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/config"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
@@ -160,7 +161,11 @@ func run(ctx context.Context) error {
 		LogLatency:  true,
 		LogError:    true,
 		HandleError: true,
-		LogValuesFunc: func(_ echo.Context, v middleware.RequestLoggerValues) error {
+		LogValuesFunc: func(c echo.Context, v middleware.RequestLoggerValues) error {
+			// Every open terminal long-polls /changes; successes are noise.
+			if c.Path() == "/api/v1/changes" && v.Status == http.StatusOK {
+				return nil
+			}
 			if v.Error == nil {
 				slog.Info("request",
 					"method", v.Method,
@@ -199,6 +204,10 @@ func run(ctx context.Context) error {
 	authSlices := auth.NewSlices(db, queries)
 	defer authSlices.Close()
 	authSlices.RegisterRoutes(v1)
+
+	// Change signals: commands publish after commit, terminals long-poll (ADR-079).
+	hub := changes.NewHub()
+	changes.RegisterRoutes(v1, authSlices.Middleware, hub, changes.HoldFor(cfg.WriteTimeout))
 
 	staffSlices := staff.NewSlices(db, queries)
 	staffSlices.RegisterRoutes(v1, authSlices.Middleware)
@@ -278,6 +287,9 @@ func run(ctx context.Context) error {
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
+
+	// Release waiting /changes requests so they do not use up the grace period.
+	hub.Close()
 
 	if err := e.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("server graceful shutdown failed: %w", err)
