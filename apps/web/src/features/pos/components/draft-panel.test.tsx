@@ -110,11 +110,11 @@ describe("DraftItemRow", () => {
     expect(html).toContain("Vừa (M)");
 
     // Modifiers and note
-    expect(html).toContain("50% đường, Bánh Flan");
+    expect(html).toContain("Vừa (M) · 50% đường · Bánh Flan");
     expect(html).toContain("Ít sữa");
 
     // Unit price: 30000 + 8000 = 38000 VND
-    expect(html).toContain(formatVND(38000));
+    expect(html).toContain(`${formatVND(38000)}/món`);
 
     // Quantity: 2
     expect(html).toContain(">2</span>");
@@ -172,6 +172,34 @@ describe("DraftItemRow", () => {
     );
 
     expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Tăng số lượng"/);
+  });
+});
+
+describe("DraftItemRow options line", () => {
+  it("shows no summary line for an item with no size or modifiers", () => {
+    const html = renderToString(
+      <DraftItemRow item={mockItemUnavailable} onEdit={mock()} onQuantityChange={mock()} onRemove={mock()} />,
+    );
+    expect(html).not.toContain('data-slot="item-options"');
+    expect(html).not.toContain("·");
+  });
+});
+
+describe("DraftPanel Lưu chờ", () => {
+  const renderPanel = (session: SalesServiceSessionResponse) =>
+    renderToString(
+      <DraftPanel session={session} isShiftOpen onEditItem={() => {}} onQuantityChange={() => {}}
+        onRemoveItem={() => {}} onCheckout={() => {}} canCheckout onHold={() => {}} />,
+    );
+  const hold = (html: string) => html.match(/<button[^>]*>Lưu chờ<\/button>/)?.[0] ?? "";
+
+  it("is offered once the draft has items", () => {
+    expect(hold(renderPanel(mockSessionWithItems))).not.toBe("");
+    expect(hold(renderPanel(mockSessionWithItems))).not.toContain('disabled=""');
+  });
+
+  it("is disabled on an empty draft", () => {
+    expect(hold(renderPanel(mockEmptySession))).toContain('disabled=""');
   });
 });
 
@@ -251,7 +279,8 @@ describe("DraftPanel", () => {
     // Service number and takeaway badge
     expect(html).toContain("Đơn mang đi #042");
     expect(html).toContain("Mang đi");
-    expect(html).toContain("Khách mua mang về");
+    expect(html).toContain("3 món trong đơn");
+    expect(html).toContain('href="/tables"');
 
     // Items rendered
     expect(html).toContain("Cà phê sữa đá");
@@ -346,7 +375,7 @@ describe("DraftPanel Hủy đơn", () => {
       />,
     );
   }
-  const button = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Hủy đơn<\/span><\/button>/s)?.[0] ?? "";
+  const button = (html: string) => html.match(/<button[^>]*aria-label="Hủy đơn"[^>]*>/)?.[0] ?? "";
 
   it("renders an enabled Hủy đơn for an abandonable takeaway", () => {
     const html = button(render("abandon-takeaway"));
@@ -361,6 +390,11 @@ describe("DraftPanel Hủy đơn", () => {
   it("tells the cashier to refund first when the takeaway holds money", () => {
     const paid = { ...mockSessionWithItems, state: "ACTIVE", checks: [{ id: "c1", effective_received_vnd: 50000 }] } as SalesServiceSessionResponse;
     expect(button(render(null, paid))).toContain("Hoàn tiền cho khách trước khi hủy đơn");
+  });
+
+  it("keeps the refund-first reason visible next to the icon button", () => {
+    const paid = { ...mockSessionWithItems, state: "ACTIVE", checks: [{ id: "c1", effective_received_vnd: 50000 }] } as SalesServiceSessionResponse;
+    expect(render(null, paid)).toMatch(/<p[^>]*>Hoàn tiền cho khách trước khi hủy đơn/);
   });
 
   it("does not claim a refund is due when the cart is simply empty", () => {

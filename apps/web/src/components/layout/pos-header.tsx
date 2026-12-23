@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, BellRing, Lock, LogOut, Menu, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellRing, Menu, Volume2, VolumeX } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -8,29 +8,24 @@ import { HeaderClock } from "./header-clock";
 import { useGuestInbox, useGuestInboxDrawerStore } from "@/features/guest-orders/api/use-guest-inbox";
 import { GuestInboxDrawer } from "@/features/guest-orders/components/guest-inbox-drawer";
 import { useSessionStore } from "@/stores/use-session-store";
-import { useLock, useSignOut } from "@/features/auth/api/use-auth";
+import { PendingOrdersHeaderButton } from "@/features/pos";
 import { useStoreName } from "@/features/store/api/use-store-profile";
 import { useSound, playTapChirp } from "@/lib/sound";
 import { visibleNavItems } from "./nav-items";
-
-const WORKSPACE_LABELS: Record<string, string> = {
-  cashier: "Quầy thu ngân",
-  preparation: "Khu pha chế",
-  manager: "Quản lý",
-};
+import { collapsesInactiveTabs, salesHeaderControls } from "./header-controls";
+import { ShiftStatusBadge } from "./shift-status-badge";
+import { UserMenu } from "./user-menu";
 
 export function PosHeader() {
   const storeName = useStoreName();
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
-  const displayName = useSessionStore((s) => s.displayName);
-  const workspace = useSessionStore((s) => s.workspace);
   const capabilities = useSessionStore((s) => s.capabilities);
-  const lock = useLock();
-  const signOut = useSignOut();
   const { enabled: soundEnabled, toggle: toggleSound } = useSound();
   const [navOpen, setNavOpen] = React.useState(false);
   const navItems = visibleNavItems(capabilities);
+  const collapseTabs = collapsesInactiveTabs(navItems.length);
+  const controls = salesHeaderControls(capabilities, currentPath);
   const guestInbox = useGuestInbox({ enableChime: true });
   const inboxDrawerOpen = useGuestInboxDrawerStore((s) => s.open);
   const inboxFilterTableId = useGuestInboxDrawerStore((s) => s.filterTableId);
@@ -47,7 +42,7 @@ export function PosHeader() {
   return (
     <header className="flex h-16 w-full items-center justify-between border-b border-border bg-card px-3 sm:px-4 shrink-0 select-none">
       {/* Brand & Navigation */}
-      <div className="flex items-center gap-2 sm:gap-4 lg:gap-5">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-4 lg:gap-5">
         <Button
           type="button"
           variant="outline"
@@ -62,7 +57,7 @@ export function PosHeader() {
           <Menu className="h-5 w-5" />
         </Button>
 
-        <Link to="/" className="flex items-center gap-2.5 font-bold text-foreground">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5 font-bold text-foreground">
           <span aria-hidden="true" className="flex shrink-0">
             <BrandLogo variant="mark" className="size-9" />
           </span>
@@ -73,7 +68,7 @@ export function PosHeader() {
         </Link>
 
         {/* Desktop Navigation Tabs */}
-        <nav className="hidden lg:flex items-center gap-1">
+        <nav className="hidden lg:flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.to === "/" ? currentPath === "/" : currentPath.startsWith(item.to);
@@ -82,14 +77,15 @@ export function PosHeader() {
                 key={item.to}
                 to={item.to}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                title={item.label}
+                className={`flex shrink-0 min-h-[44px] min-w-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
                   isActive
                     ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className={collapseTabs && !isActive ? "sr-only 2xl:not-sr-only" : undefined}>{item.label}</span>
               </Link>
             );
           })}
@@ -132,7 +128,9 @@ export function PosHeader() {
       </Sheet>
 
       {/* Right Shell Controls */}
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-2">
+        {controls.showShift && <ShiftStatusBadge />}
+
         {/* Guest QR Table Orders Inbox Pill */}
         {guestInbox.enabled && (
           <button
@@ -157,7 +155,7 @@ export function PosHeader() {
             ) : (
               <Bell className="size-4 shrink-0" />
             )}
-            <span className="hidden sm:inline">Từ bàn</span>
+            <span className="sr-only min-[1366px]:not-sr-only">Từ bàn</span>
             {guestInbox.totalCount > 0 && (
               <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-warning px-1.5 py-0.5 font-mono text-2xs font-bold leading-none text-warning-foreground tabular-nums">
                 {guestInbox.totalCount}
@@ -165,6 +163,11 @@ export function PosHeader() {
             )}
           </button>
         )}
+
+        {controls.showPendingOrders && <PendingOrdersHeaderButton />}
+
+        {/* Real-time Digital Clock */}
+        <HeaderClock />
 
         {/* Sound Feedback Toggle */}
         <button
@@ -182,44 +185,7 @@ export function PosHeader() {
           {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
         </button>
 
-        {/* Real-time Digital Clock */}
-        <HeaderClock />
-
-        {/* Staff identity & session actions */}
-        <div className="flex items-center gap-2">
-          <div className="text-right">
-            <div className="text-sm font-semibold text-foreground">{displayName ?? "—"}</div>
-            <div className="text-2xs text-muted-foreground">
-              {workspace ? WORKSPACE_LABELS[workspace] : "Chưa chọn khu vực"}
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-12 w-12 rounded-xl"
-            aria-label="Khóa màn hình"
-            disabled={lock.isPending}
-            onClick={() => {
-              playTapChirp();
-              lock.mutate();
-            }}
-          >
-            <Lock className="size-5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-12 w-12 rounded-xl"
-            aria-label="Đăng xuất"
-            disabled={signOut.isPending}
-            onClick={() => {
-              playTapChirp();
-              signOut.mutate();
-            }}
-          >
-            <LogOut className="size-5" />
-          </Button>
-        </div>
+        <UserMenu />
       </div>
       {guestInbox.enabled && (
         <GuestInboxDrawer

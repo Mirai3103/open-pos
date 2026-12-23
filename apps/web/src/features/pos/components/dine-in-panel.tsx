@@ -25,6 +25,8 @@ export interface DineInPanelProps {
   onLeave: () => void;
   onChangeTables: () => void;
   onMerge: () => void;
+  /** Mang đi: step away to a takeaway; the table's Session stays open. */
+  onTakeaway: () => void;
   /** Asks to cancel from a surface; the caller confirms and runs the command. */
   onRequestCancel?: (surface: CancelSurface) => void;
   /** A committed round is stuck unsent after a failed send (canWithdrawRound). */
@@ -52,7 +54,7 @@ export function DineInPanel(props: DineInPanelProps) {
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${className ?? ""}`}>
-      <DineInHeader session={session} onChangeTables={props.onChangeTables} onMerge={props.onMerge} />
+      <DineInHeader session={session} onChangeTables={props.onChangeTables} onMerge={props.onMerge} onTakeaway={props.onTakeaway} />
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-muted/10">
         <section className="space-y-2">

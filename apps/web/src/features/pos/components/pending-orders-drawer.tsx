@@ -14,10 +14,11 @@ export function PendingOrdersButton({ count, readyCount, onClick }: PendingOrder
     <button
       type="button"
       onClick={onClick}
-      className="min-h-[48px] rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground hover:bg-muted flex items-center gap-2 select-none active:scale-[0.98] transition"
+      className="h-11 min-h-[44px] shrink-0 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground hover:bg-muted flex items-center gap-2 select-none active:scale-[0.98] transition outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ClipboardList className="h-4 w-4" />
-      <span>{`Đơn đang chờ (${count})`}</span>
+      <span className="sr-only min-[1366px]:not-sr-only">Đơn chờ </span>
+      <span>{`(${count})`}</span>
       {readyCount > 0 && (
         <span
           aria-label={`${readyCount} đơn sẵn sàng hoàn tất`}

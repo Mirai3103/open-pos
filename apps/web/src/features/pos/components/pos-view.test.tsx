@@ -360,6 +360,7 @@ describe("pos-view coordinator", () => {
       const html = renderPosView();
       expect(html).toContain("#088");
       expect(html).toContain("60.000"); // 30000 * 2 line total and subtotal
+      expect(html).toContain('aria-label="Đang có 2 trong đơn"');
       expect(html).toContain("Cà phê sữa đá");
     });
 
