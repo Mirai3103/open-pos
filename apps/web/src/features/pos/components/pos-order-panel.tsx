@@ -68,6 +68,7 @@ export function PosOrderPanel({
         onLeave={onLeave}
         onChangeTables={onChangeTables}
         onMerge={onMerge}
+        onTakeaway={checkout.nextCustomer}
         onRequestCancel={onRequestCancel}
         canWithdraw={canWithdrawRound(session, dineIn.sendError)}
         onWithdrawRound={onRequestWithdraw}

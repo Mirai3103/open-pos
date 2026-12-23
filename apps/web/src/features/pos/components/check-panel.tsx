@@ -1,4 +1,4 @@
-import { Receipt, AlertTriangle, AlertCircle, ChefHat } from "lucide-react";
+import { AlertTriangle, AlertCircle, ChefHat } from "lucide-react";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import {
   listLiveChecks,
@@ -82,25 +82,18 @@ export function CheckPanel({
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${asideLayout}`}>
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-primary-soft text-primary flex items-center justify-center">
-            <Receipt className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-foreground">
-                {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
-              </span>
-              {heading && (
-                <span className={`rounded-md px-2 py-0.5 text-2xs font-bold ${PHASE_CHIP_TONES[phase]}`}>
-                  {heading.badge}
-                </span>
-              )}
-            </div>
-            {heading && <p className="text-2xs text-muted-foreground mt-0.5">{heading.caption}</p>}
-          </div>
+      <div className="border-b border-border px-4 py-3 bg-muted/20 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-sm font-bold text-foreground">
+            {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
+          </span>
+          {heading && (
+            <span className={`shrink-0 rounded-md px-2 py-0.5 text-2xs font-bold ${PHASE_CHIP_TONES[phase]}`}>
+              {heading.badge}
+            </span>
+          )}
         </div>
+        {heading && <p className="text-2xs text-muted-foreground mt-0.5">{heading.caption}</p>}
       </div>
 
       {/* Committed items, read-only */}

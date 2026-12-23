@@ -15,9 +15,16 @@ const noop = () => {};
 
 describe("DineInHeader", () => {
   it("offers Gộp bàn beside Đổi bàn", () => {
-    const html = renderToString(<DineInHeader session={session} onChangeTables={noop} onMerge={noop} />);
+    const html = renderToString(<DineInHeader session={session} onChangeTables={noop} onMerge={noop} onTakeaway={noop} />);
     expect(html).toContain("Đổi bàn");
     expect(html).toContain("Gộp bàn");
     expect(html.indexOf("Đổi bàn")).toBeLessThan(html.indexOf("Gộp bàn"));
+  });
+
+  it("keeps the mode switch, the table chip and the service number", () => {
+    const html = renderToString(<DineInHeader session={session} onChangeTables={noop} onMerge={noop} onTakeaway={noop} />);
+    expect(html).toContain("Mang đi");
+    expect(html).toContain('aria-label="Đổi bàn (Bàn 4)"');
+    expect(html).toContain("#4 · Khách dùng tại bàn");
   });
 });
