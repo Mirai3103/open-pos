@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { X, ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { useRecordCashMovement } from "@/features/shift/api/use-shift";
 import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
 import { cashMovementCommand } from "@/features/shift/lib/commands";
@@ -108,17 +109,23 @@ export function CashMovementDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-md overflow-hidden flex flex-col p-6 gap-4">
+    <Modal
+      labelledBy="cash-movement-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-md overflow-hidden flex flex-col p-6 gap-4"
+    >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-bold text-foreground">Giao dịch tiền mặt (Pay In / Out)</h3>
+            <h2 id="cash-movement-title" className="text-base font-bold text-foreground">Giao dịch tiền mặt</h2>
             <p className="text-xs text-muted-foreground">Yêu cầu Quản lý phê duyệt thao tác</p>
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={onClose}
-            className="p-1 rounded-lg text-muted-foreground hover:bg-muted transition"
+            className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-muted-foreground hover:bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="w-5 h-5" />
           </button>
@@ -152,8 +159,9 @@ export function CashMovementDialog({
 
         {/* Amount */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">Số tiền (VND)</label>
+          <label htmlFor="cash-movement-amount" className="text-xs font-semibold text-muted-foreground">Số tiền (VND)</label>
           <Input
+            id="cash-movement-amount"
             type="text"
             inputMode="numeric"
             value={amount}
@@ -176,11 +184,12 @@ export function CashMovementDialog({
 
         {/* Reason Select */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">Lý do giao dịch</label>
+          <label htmlFor="cash-movement-reason" className="text-xs font-semibold text-muted-foreground">Lý do giao dịch</label>
           <select
+            id="cash-movement-reason"
             value={reason}
             onChange={(e) => setReason(e.target.value as ShiftRecordCashMovementCommandReason)}
-            className="w-full h-11 px-3 rounded-xl border border-input bg-background text-sm font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full h-11 px-3 rounded-xl border border-input bg-background text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {REASONS.map((r) => (
               <option key={r.value} value={r.value}>
@@ -192,17 +201,18 @@ export function CashMovementDialog({
 
         {/* Note */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">
+          <label htmlFor="cash-movement-note" className="text-xs font-semibold text-muted-foreground">
             Ghi chú {reason === "OTHER" ? "(Bắt buộc)" : "(Tuỳ chọn)"}
           </label>
           <Input
+            id="cash-movement-note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Nhập lý do chi tiết..."
           />
         </div>
 
-        {error && <p className="text-xs text-destructive text-center font-medium">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive text-center font-medium">{error}</p>}
 
         {/* Submit */}
         <div className="flex items-center gap-3 mt-2">
@@ -218,7 +228,6 @@ export function CashMovementDialog({
             {isPending ? "Đang ghi..." : "Yêu cầu Quản lý duyệt"}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

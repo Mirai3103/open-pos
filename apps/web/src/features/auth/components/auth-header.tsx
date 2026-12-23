@@ -1,6 +1,6 @@
-import * as React from "react";
 import { LayoutGrid, Volume2, VolumeX } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { HeaderClock } from "@/components/layout/header-clock";
 import { useStoreName } from "@/features/store/api/use-store-profile";
 import { useSound } from "@/lib/sound";
 
@@ -11,26 +11,6 @@ export interface AuthHeaderProps {
 export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeaderProps) {
   const storeName = useStoreName();
   const { enabled: soundEnabled, toggle: toggleSound } = useSound();
-  const [time, setTime] = React.useState<string>("");
-  const [date, setDate] = React.useState<string>("");
-
-  React.useEffect(() => {
-    const update = () => {
-      const now = new Date();
-      setTime(now.toLocaleTimeString("vi-VN", { hour12: false }));
-      setDate(
-        now.toLocaleDateString("vi-VN", {
-          weekday: "short",
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-        }),
-      );
-    };
-    update();
-    const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   return (
     <header className="relative z-50 flex h-16 w-full shrink-0 select-none items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur sm:px-6">
@@ -51,7 +31,6 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
             <BrandLogo variant="mark" className="size-7" />
           </span>
           <span className="text-xs font-semibold text-foreground">{storeName}</span>
-          <span className="text-2xs font-medium text-muted-foreground">· Chi nhánh Tây Hồ</span>
         </div>
       </div>
 
@@ -60,10 +39,10 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
         <button
           type="button"
           onClick={toggleSound}
-          className={`flex h-12 w-12 min-h-[48px] min-w-[48px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus:outline-none focus:ring-2 ${
+          className={`flex h-12 w-12 min-h-[48px] min-w-[48px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
             soundEnabled
-              ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus:ring-ring/30"
-              : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus:ring-muted"
+              ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus-visible:ring-ring"
+              : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus-visible:ring-muted-foreground"
           }`}
           title={soundEnabled ? "Âm thanh: Đang bật (Click để tắt)" : "Âm thanh: Đang tắt (Click để bật)"}
           aria-label="Bật/tắt âm thanh"
@@ -72,12 +51,7 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
           {soundEnabled ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
         </button>
 
-        <div className="hidden flex-col items-end rounded-xl border border-border bg-card px-3 py-1.5 shadow-xs sm:flex">
-          <span className="font-mono text-xs font-bold tracking-tight text-foreground">
-            {time || "--:--:--"}
-          </span>
-          <span className="text-3xs font-medium text-muted-foreground">{date || "--/--/----"}</span>
-        </div>
+        <HeaderClock variant="auth" />
       </div>
     </header>
   );

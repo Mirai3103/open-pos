@@ -1,16 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Weights used by the UI: Be 400/500/600/700 (800 → 700), mono 400/500/600/700, Cormorant 600 display. */
 @import "@fontsource/be-vietnam-pro/400.css";
 @import "@fontsource/be-vietnam-pro/500.css";
 @import "@fontsource/be-vietnam-pro/600.css";
 @import "@fontsource/be-vietnam-pro/700.css";
-@import "@fontsource/be-vietnam-pro/800.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 @import "@fontsource/jetbrains-mono/600.css";
 @import "@fontsource/jetbrains-mono/700.css";
-@import "@fontsource/cormorant-garamond/500.css";
 @import "@fontsource/cormorant-garamond/600.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -21,8 +20,8 @@
   --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  --text-3xs: 0.6875rem;
-  --text-3xs--line-height: 0.9375rem;
+  --text-3xs: 0.75rem;
+  --text-3xs--line-height: 1rem;
   --text-2xs: 0.75rem;
   --text-2xs--line-height: 1rem;
 
@@ -223,12 +222,32 @@
   animation: popIn 0.2s ease-out forwards;
 }
 
+/*
+ * Reduced motion: stop decorative motion (dialog zoom/fade, toast slide,
+ * button press scale, PIN pop/shake) while keeping instant state feedback
+ * (focus rings, colour/opacity transitions and loading spinners) intact.
+ */
 @media (prefers-reduced-motion: reduce) {
   .animate-pin-shake,
   .animate-pop-in,
   .animate-pulse,
-  .animate-ping {
+  .animate-ping,
+  .animate-in,
+  .animate-out {
     animation: none !important;
+  }
+
+  [class*="active:scale"]:active {
+    transform: none !important;
+  }
+
+  [data-slot="dialog-content"],
+  [data-slot="dialog-overlay"],
+  [data-slot="sheet-content"],
+  [data-slot="modal-panel"],
+  [data-slot="modal-overlay"] {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -238,6 +257,19 @@
 }
 
 @media print {
+  /*
+   * Print-only QR tent-card palette. Mirrors QR_PRINT_PALETTE in
+   * src/features/tables/lib/print-palette.ts; do not reuse on screen.
+   */
+  :root {
+    --print-paper: #ffffff;
+    --print-ink: #2b1810;
+    --print-brand: #4a2310;
+    --print-muted: #6f5a4b;
+    --print-border: #d8c9b6;
+    --print-rule: #e2d6c6;
+  }
+
   @page {
     size: A4 portrait;
     margin: 12mm;
@@ -248,8 +280,8 @@
   }
 
   body:has(> .qr-print-portal) {
-    background: #ffffff !important;
-    color: #2b1810 !important;
+    background: var(--print-paper) !important;
+    color: var(--print-ink) !important;
     margin: 0 !important;
     padding: 0 !important;
     min-height: auto !important;
@@ -261,8 +293,8 @@
     display: block !important;
     position: static !important;
     width: 100% !important;
-    background: #ffffff !important;
-    color: #2b1810 !important;
+    background: var(--print-paper) !important;
+    color: var(--print-ink) !important;
   }
 
   .qr-print-single {
@@ -296,9 +328,9 @@
   .qr-print-card {
     break-inside: avoid;
     page-break-inside: avoid;
-    background: #ffffff !important;
-    color: #2b1810 !important;
-    border: 1.5pt solid #d8c9b6 !important;
+    background: var(--print-paper) !important;
+    color: var(--print-ink) !important;
+    border: 1.5pt solid var(--print-border) !important;
     border-radius: 16px;
     padding: 7mm;
     text-align: center;
@@ -306,10 +338,10 @@
   }
 
   .qr-print-card-brand {
-    color: #4a2310 !important;
+    color: var(--print-brand) !important;
   }
 
   .qr-print-card-muted {
-    color: #6f5a4b !important;
+    color: var(--print-muted) !important;
   }
 }

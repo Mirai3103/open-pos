@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { getBrandValue, resolveBrandConfig } from "./brand-config";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
+const BRAND = JSON.parse(readFileSync(join(REPO_ROOT, "brand.json"), "utf8"));
 const tempDirs: string[] = [];
 
 function makeTempWorkspace(): string {
@@ -29,13 +30,13 @@ describe("resolveBrandConfig", () => {
     const cfg = resolveBrandConfig({ repoRoot: REPO_ROOT, ignoreLocal: true });
     expect(cfg.store.name).toBe("The MAY Coffee");
     expect(cfg.store.transferPrefix).toBe("MAY");
-    expect(cfg.app.name).toBe("Open POS");
-    expect(cfg.app.desktop.description).toBe("Open POS desktop app");
-    expect(cfg.app.launcher.name).toBe("Open POS Launcher");
+    expect(cfg.app.name).toBe(BRAND.app.name);
+    expect(cfg.app.desktop.description).toBe(BRAND.app.desktop.description);
+    expect(cfg.app.launcher.name).toBe(BRAND.app.launcher.name);
     expect(cfg.assets.logoMonochrome).toBe(true);
     expect(cfg.assets.logoFull.endsWith("logo-full.svg")).toBe(true);
     expect(getBrandValue(cfg, "store.name")).toBe("The MAY Coffee");
-    expect(getBrandValue(cfg, "app.launcher.name")).toBe("Open POS Launcher");
+    expect(getBrandValue(cfg, "app.launcher.name")).toBe(BRAND.app.launcher.name);
   });
 
   test("applies brand.local.json with deep-merge and derived fallbacks", () => {

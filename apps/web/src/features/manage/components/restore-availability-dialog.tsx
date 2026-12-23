@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
 import { STALE_RESTORE_MESSAGE, classifyRestoreFailure, useRestoreAvailability } from "../api/use-availability";
@@ -16,13 +17,13 @@ export interface RestorePanelProps {
 
 export function RestorePanel({ refs, error, isPending, onConfirm, onClose }: RestorePanelProps): ReactElement {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-xs">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="restore-title"
-        className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-modal animate-in fade-in zoom-in-95"
-      >
+    <Modal
+      labelledBy="restore-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-xs"
+      panelClassName="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-modal animate-in fade-in zoom-in-95"
+    >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft text-primary">
@@ -77,8 +78,7 @@ export function RestorePanel({ refs, error, isPending, onConfirm, onClose }: Res
             {isPending ? "Đang khôi phục..." : `Khôi phục ${refs.length} mục`}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

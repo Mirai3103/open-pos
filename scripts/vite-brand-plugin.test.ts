@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { resolveBrandConfig } from "./brand-config";
@@ -10,6 +10,7 @@ import {
 } from "./vite-brand-plugin";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
+const BRAND = JSON.parse(readFileSync(join(REPO_ROOT, "brand.json"), "utf8"));
 const tempDirs: string[] = [];
 
 function makeTempWorkspace(): string {
@@ -33,7 +34,7 @@ describe("buildBrandRuntimePayload", () => {
     const cfg = resolveBrandConfig({ repoRoot: REPO_ROOT, ignoreLocal: true });
     const payload = buildBrandRuntimePayload(cfg);
     expect(payload.storeName).toBe("The MAY Coffee");
-    expect(payload.appName).toBe("Open POS");
+    expect(payload.appName).toBe(BRAND.app.name);
     expect(payload.logoFull.kind).toBe("svg-inline");
     expect(payload.logoMark.kind).toBe("svg-inline");
     if (payload.logoMark.kind === "svg-inline") {

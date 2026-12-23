@@ -95,18 +95,19 @@ export function WorkspacePicker() {
               <span className="font-mono text-3xs text-muted-foreground">Chọn 1 trạm</span>
             </div>
 
-            <div className="grid w-full grid-cols-1 gap-2.5">
+            <div role="group" aria-label="Chọn trạm làm việc" className="grid w-full grid-cols-1 gap-2.5">
               {CHOICES.map(({ value, label, subLabel, hint, icon: Icon }) => {
                 const isSelected = value === selected;
                 return (
                   <button
                     key={value}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => choose(value)}
                     className={cn(
-                      "flex min-h-[56px] cursor-pointer select-none items-center justify-between gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.99] focus:outline-none",
+                      "flex min-h-[56px] cursor-pointer select-none items-center justify-between gap-3 rounded-2xl border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]",
                       isSelected
-                        ? "border-primary bg-primary-soft text-foreground ring-2 ring-primary/20 shadow-xs"
+                        ? "border-primary bg-primary-soft text-foreground ring-2 ring-primary shadow-xs"
                         : "border-border bg-card text-foreground shadow-2xs hover:bg-muted/70",
                     )}
                   >

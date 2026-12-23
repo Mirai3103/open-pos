@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Clock, User, ArrowDownRight, ArrowUpRight, Lock, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/modal";
 import { CashMovementDialog } from "./cash-movement-dialog";
 import { DenominationCalculator } from "./denomination-calculator";
 import {
@@ -156,10 +157,15 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
 
       {/* Reconcile Prompt Modal */}
       {showReconcileDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4">
+        <Modal
+          labelledBy="reconcile-prompt-title"
+          onClose={() => setShowReconcileDialog(false)}
+          dismissible={!isPending}
+          overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
+          panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4"
+        >
             <div>
-              <h3 className="text-base font-bold text-foreground">Bắt đầu kiểm tiền đối soát (Reconciliation)</h3>
+              <h2 id="reconcile-prompt-title" className="text-base font-bold text-foreground">Bắt đầu kiểm tiền đối soát</h2>
               <p className="text-xs text-muted-foreground">
                 Kiểm đếm toàn bộ số tiền mặt đang có trong ngăn kéo thu ngân
               </p>
@@ -173,7 +179,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
             </div>
 
             {reconcileError && (
-              <p className="text-xs text-destructive text-center font-medium">{reconcileError}</p>
+              <p role="alert" className="text-xs text-destructive text-center font-medium">{reconcileError}</p>
             )}
 
             <div className="flex items-center gap-3 mt-2">
@@ -194,8 +200,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
                 {isPending ? "Đang xử lý..." : "Xác nhận & Bắt đầu đối soát"}
               </Button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

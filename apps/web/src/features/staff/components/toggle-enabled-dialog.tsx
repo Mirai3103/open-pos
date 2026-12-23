@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { Lock, Unlock } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
 import { useStaffCommands } from "../api/use-staff";
 import type { StaffRow } from "../lib/staff";
 
@@ -14,16 +15,12 @@ export const BTN_DANGER =
 
 export function ModalShell({ labelledBy, children }: { labelledBy: string; children: React.ReactNode }): ReactElement {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-xs">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        className="flex max-h-[90vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-modal animate-in fade-in zoom-in-95"
-      >
-        {children}
-      </div>
-    </div>
+    <Modal
+      labelledBy={labelledBy}
+      panelClassName="flex max-h-[90vh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-modal animate-in fade-in zoom-in-95"
+    >
+      {children}
+    </Modal>
   );
 }
 

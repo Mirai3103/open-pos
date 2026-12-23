@@ -2,6 +2,7 @@ import { useState, type ReactElement } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { useRetryableRequestId } from "@/lib/command";
@@ -38,7 +39,7 @@ export function ChangeTablesChoices({ tables, sessionId, currentIds, selected, o
             type="button"
             aria-pressed={isOn}
             onClick={() => onToggle(t.id)}
-            className={`min-h-[48px] rounded-xl border px-3 py-2 text-left ${isOn ? "border-primary bg-primary-soft" : "border-border"}`}
+            className={`min-h-[48px] rounded-xl border px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${isOn ? "border-primary bg-primary-soft" : "border-border"}`}
           >
             <span className="block text-sm font-semibold">{t.name}</span>
             {others.length > 0 && (
@@ -89,14 +90,19 @@ function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionRe
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs">
-      <div role="dialog" aria-modal="true" aria-labelledby="change-tables-title" className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl">
+    <Modal
+      labelledBy="change-tables-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs"
+      panelClassName="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl"
+    >
         <div className="flex items-start justify-between">
           <div>
             <h2 id="change-tables-title" className="text-base font-bold">Đổi bàn</h2>
             <p className="text-xs text-muted-foreground">Chọn các bàn khách đang ngồi. Cần ít nhất một bàn.</p>
           </div>
-          <button type="button" aria-label="Đóng" onClick={onClose} disabled={isPending} className="h-12 w-12 rounded-xl flex items-center justify-center hover:bg-muted">
+          <button type="button" aria-label="Đóng" onClick={onClose} disabled={isPending} className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -111,7 +117,6 @@ function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionRe
         <Button onClick={handleSave} disabled={isPending || selected.length === 0} className="h-12 min-h-[48px] rounded-xl font-bold">
           {isPending ? "Đang lưu..." : "Lưu"}
         </Button>
-      </div>
-    </div>
+    </Modal>
   );
 }

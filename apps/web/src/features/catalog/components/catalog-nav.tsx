@@ -56,18 +56,17 @@ export function CatalogPills({
 }): ReactElement {
   return (
     <div className="rounded-2xl border border-border bg-card p-2 shadow-2xs">
-      <div role="tablist" aria-label="Phân hệ thực đơn" className="flex items-center gap-2 overflow-x-auto">
+      <div role="group" aria-label="Phân hệ thực đơn" className="flex items-center gap-2 overflow-x-auto">
         {PILLS.map(({ view: key, label, icon: Icon, count }) => {
           const active = key === view;
           return (
             <button
               key={key}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => onChange(key)}
               className={cn(
-                "flex h-12 min-h-[48px] shrink-0 items-center gap-2 rounded-xl px-4 text-xs whitespace-nowrap transition select-none sm:text-sm",
+                "flex h-12 min-h-[48px] shrink-0 items-center gap-2 rounded-xl px-4 text-xs whitespace-nowrap transition select-none outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
                 active
                   ? "bg-foreground font-bold text-background shadow-xs"
                   : "font-semibold text-muted-foreground hover:bg-muted",

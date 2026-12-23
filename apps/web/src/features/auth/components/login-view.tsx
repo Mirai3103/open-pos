@@ -72,18 +72,18 @@ export function LoginView() {
       <AuthHeader stationSubtitle="Đăng nhập PIN" />
 
       {/* Main Container */}
-      <main className="flex flex-1 items-center justify-center p-4 sm:p-6 md:p-8">
+      <main className="flex flex-1 items-center justify-center px-3 py-2 sm:px-5 sm:py-3 md:px-8">
         <div
           id="auth-card"
-          className="relative flex w-full max-w-md flex-col items-center overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-xl transition-all duration-300 sm:max-w-lg sm:p-8"
+          className="relative flex w-full max-w-md flex-col items-center overflow-hidden rounded-3xl border border-border bg-card p-3 shadow-xl transition-all duration-300 sm:max-w-lg sm:p-4"
         >
           {/* Top Accent Bar */}
           <div className="absolute inset-x-0 top-0 h-1.5 bg-primary" />
 
           {/* Standard Auth Header */}
-          <div className="mb-4 flex flex-col items-center text-center">
-            <span aria-hidden="true" className="flex shrink-0">
-              <BrandLogo variant="full" className="mb-3 size-28" />
+          <div className="mb-2 flex flex-col items-center text-center">
+            <span aria-hidden="true" className="flex shrink-0 [@media(max-height:860px)]:hidden">
+              <BrandLogo variant="full" className="mb-2 size-20" />
             </span>
             <h1 className="sr-only" id="auth-title">{storeName}</h1>
             <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm" id="auth-subtitle">
@@ -92,28 +92,31 @@ export function LoginView() {
           </div>
 
           {/* Staff Login Code input */}
-          <div className="mb-4 w-full max-w-[340px] sm:max-w-[360px]">
+          <div className="mb-2 w-full max-w-[340px] sm:max-w-[360px]">
             <div className="mb-1.5 flex items-center justify-between px-1">
-              <span className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">
+              <label htmlFor="login-code" className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">
                 Mã nhân viên:
-              </span>
+              </label>
               <span className="font-mono text-3xs text-muted-foreground">Ví dụ: QL01, TN01</span>
             </div>
             <Input
+              id="login-code"
               value={loginCode}
               onChange={(e) => setLoginCode(e.target.value.toUpperCase())}
               maxLength={24}
               placeholder="Mã nhân viên (QL01)"
-              className="h-12 rounded-xl border border-border bg-muted/40 text-center font-mono text-base font-bold tracking-widest uppercase text-foreground focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20"
+              className="h-12 rounded-xl border border-border bg-muted/40 text-center font-mono text-base font-bold tracking-widest uppercase text-foreground focus:border-primary focus:bg-card focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Mã nhân viên"
             />
           </div>
 
           {/* PIN Display: Masked Slots with pop-in & shake */}
-          <div className="mb-4 flex w-full flex-col items-center">
+          <div className="mb-2 flex w-full flex-col items-center">
             <div
+              role="group"
+              aria-label={`Đã nhập ${pin.length} trên 8 chữ số PIN`}
               className={cn(
-                "flex items-center justify-center gap-2.5 p-2 transition-transform sm:gap-3.5",
+                "flex items-center justify-center gap-2.5 p-1.5 transition-transform sm:gap-3.5",
                 isShaking && "animate-pin-shake",
               )}
             >
@@ -124,7 +127,7 @@ export function LoginView() {
                   <div
                     key={i}
                     className={cn(
-                      "flex h-12 w-12 items-center justify-center rounded-2xl border-2 transition-all duration-200 shadow-xs sm:h-14 sm:w-14",
+                      "flex h-12 w-12 items-center justify-center rounded-2xl border-2 transition-all duration-200 shadow-xs",
                       isError
                         ? "border-destructive bg-destructive-soft"
                         : isFilled
@@ -148,13 +151,13 @@ export function LoginView() {
             </div>
 
             {/* Feedback & Status Message */}
-            <div className="mt-2 flex h-5 items-center justify-center text-center font-mono text-xs font-medium">
+            <div role="status" aria-live="polite" className="mt-1.5 flex h-5 items-center justify-center text-center font-mono text-xs font-medium">
               {signIn.isPending ? (
                 <span className="font-semibold text-primary">
                   Đang xác thực thông tin...
                 </span>
               ) : signIn.isError ? (
-                <span className="font-bold text-destructive">
+                <span role="alert" className="font-bold text-destructive">
                   {messageForError(signIn.error)}
                 </span>
               ) : pin.length > 0 ? (
@@ -173,7 +176,7 @@ export function LoginView() {
             type="button"
             disabled={!canSubmit}
             onClick={submit}
-            className="mt-4 h-12 w-full max-w-[340px] rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px]"
+            className="mt-2 h-12 w-full max-w-[340px] rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:max-w-[360px]"
           >
             {signIn.isPending ? "Đang xác thực..." : "Vào ca làm việc"}
           </Button>

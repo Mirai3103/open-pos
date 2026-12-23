@@ -129,10 +129,10 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
         <div className="p-4 border-b border-border bg-muted/30 flex items-center justify-between">
           <h3 className="text-sm font-bold text-foreground">Bảng đối soát 3 chiều doanh thu & quỹ</h3>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setRecountOpen(true)} className="h-8 text-xs">
+            <Button type="button" variant="outline" size="sm" onClick={() => setRecountOpen(true)} className="h-11 min-h-[44px] text-xs">
               <RotateCcw className="w-3.5 h-3.5 mr-1" /> Đếm lại tiền mặt
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setQrOpen(true)} className="h-8 text-xs">
+            <Button type="button" variant="outline" size="sm" onClick={() => setQrOpen(true)} className="h-11 min-h-[44px] text-xs">
               <QrCode className="w-3.5 h-3.5 mr-1" /> Cập nhật QR
             </Button>
           </div>

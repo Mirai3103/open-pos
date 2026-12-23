@@ -9,7 +9,7 @@ export function NoShiftNotice() {
         <AlertTriangle className="h-7 w-7" />
       </div>
       <div className="space-y-1 max-w-xs">
-        <h3 className="text-base font-bold text-foreground">Chưa có ca bán hàng mở</h3>
+        <h2 className="text-base font-bold text-foreground">Chưa có ca bán hàng mở</h2>
         <p className="text-xs text-muted-foreground leading-relaxed">
           Bạn vẫn có thể xem thực đơn, nhưng cần mở ca để bắt đầu tạo đơn và tính tiền.
         </p>

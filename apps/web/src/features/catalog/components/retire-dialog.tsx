@@ -1,6 +1,7 @@
 // apps/web/src/features/catalog/components/retire-dialog.tsx
 import { useState, type ReactElement } from "react";
 import { Trash2 } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
 import { RETIRE_REASON_LABELS, RETIRE_REASONS, type Retirement } from "../lib/catalog-model";
 import { Chip } from "./form-bits";
 
@@ -21,13 +22,13 @@ export interface RetirePanelProps {
 
 export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onClose }: RetirePanelProps): ReactElement {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-xs">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="retire-title"
-        className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-modal animate-in fade-in zoom-in-95"
-      >
+    <Modal
+      labelledBy="retire-title"
+      onClose={onClose}
+      dismissible={!busy}
+      overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-xs"
+      panelClassName="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-modal animate-in fade-in zoom-in-95"
+    >
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-destructive/30 bg-destructive-soft text-destructive">
             <Trash2 className="h-5 w-5" />
@@ -52,7 +53,7 @@ export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onC
           value={value.note}
           placeholder="Ghi chú (bắt buộc khi chọn Khác)"
           onChange={(e) => onChange({ ...value, note: e.target.value })}
-          className="min-h-[72px] w-full resize-none rounded-xl border border-input bg-card p-3 text-xs text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
+          className="min-h-[72px] w-full resize-none rounded-xl border border-input bg-card p-3 text-xs text-foreground outline-none transition focus:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         {error && (
           <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-semibold text-destructive">
@@ -77,8 +78,7 @@ export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onC
             {busy ? "Đang xử lý…" : "Ngừng bán"}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

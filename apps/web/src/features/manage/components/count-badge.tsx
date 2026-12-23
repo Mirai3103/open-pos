@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
 import { cn } from "@/lib/utils";
 
-/** A counter inside the active manage tab (`aria-selected` on its `group` link) sits on the Inverse fill. */
+/** A counter inside the active manage tab (`aria-current="page"` on its `group` link) sits on the Inverse fill. */
 export const ACTIVE_TAB_COUNTER =
-  "group-aria-selected:border-background/30 group-aria-selected:bg-background/15 group-aria-selected:text-background group-aria-selected:shadow-none";
+  "group-aria-[current=page]:border-background/30 group-aria-[current=page]:bg-background/15 group-aria-[current=page]:text-background group-aria-[current=page]:shadow-none";
 
 /**
  * A manage tab's plain count (menu items, staff): neutral, and neutral on the

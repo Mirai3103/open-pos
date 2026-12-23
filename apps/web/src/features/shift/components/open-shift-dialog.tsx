@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X, Play, Calculator } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { DenominationCalculator } from "./denomination-calculator";
 import {
   type DenominationCounts,
@@ -57,17 +58,23 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4">
+    <Modal
+      labelledBy="open-shift-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4"
+    >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-bold text-foreground">Mở ca làm việc (Opening Shift)</h3>
+            <h2 id="open-shift-title" className="text-base font-bold text-foreground">Mở ca làm việc</h2>
             <p className="text-xs text-muted-foreground">Thiết lập số tiền mặt có sẵn trong két đầu ca</p>
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={onClose}
-            className="p-1 rounded-lg text-muted-foreground hover:bg-muted transition"
+            className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-muted-foreground hover:bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="w-5 h-5" />
           </button>
@@ -81,7 +88,7 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
             variant="outline"
             size="sm"
             onClick={() => setShowCalculator(!showCalculator)}
-            className="h-8 text-xs font-medium"
+            className="h-11 min-h-[44px] text-xs font-medium"
           >
             <Calculator className="w-3.5 h-3.5 mr-1" />
             {showCalculator ? "Nhập số tiền trực tiếp" : "Bảng kê mệnh giá"}
@@ -93,8 +100,9 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
           <DenominationCalculator counts={counts} onChange={setCounts} />
         ) : (
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-muted-foreground">Số tiền đầu ca (VND)</label>
+            <label htmlFor="open-shift-amount" className="text-xs font-semibold text-muted-foreground">Số tiền đầu ca (VND)</label>
             <Input
+              id="open-shift-amount"
               type="text"
               inputMode="numeric"
               value={directAmount}
@@ -111,7 +119,7 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
           <span className="font-mono text-lg font-bold text-success">{formatVND(currentTotal)}</span>
         </div>
 
-        {error && <p className="text-xs text-destructive text-center font-medium">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive text-center font-medium">{error}</p>}
 
         {/* Action buttons */}
         <div className="flex items-center gap-3 mt-2">
@@ -128,7 +136,6 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
             {isPending ? "Đang mở..." : "Xác nhận mở ca"}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

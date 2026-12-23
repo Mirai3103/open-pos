@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { applyBrand } from "./apply-brand";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
+const BRAND = JSON.parse(readFileSync(join(REPO_ROOT, "brand.json"), "utf8"));
 const tempDirs: string[] = [];
 
 function makeTempRepo(): string {
@@ -118,7 +119,7 @@ describe("applyBrand", () => {
     const check = applyBrand({ repoRoot: root, check: true, envBrandConfig: "" });
     expect(check.changed.length).toBeGreaterThan(0);
     const mygo = JSON.parse(readFileSync(join(root, "apps/launcher/mygo.json"), "utf8"));
-    expect(mygo.name).toBe("Open POS Launcher");
+    expect(mygo.name).toBe(BRAND.app.launcher.name);
   });
 
   test("reset restores default brand.json values while ignoring brand.local.json", () => {
@@ -141,7 +142,7 @@ describe("applyBrand", () => {
     const resetRes = applyBrand({ repoRoot: root, reset: true });
     expect(resetRes.changed.length).toBeGreaterThan(0);
     expect(JSON.parse(readFileSync(join(root, "apps/launcher/mygo.json"), "utf8")).name).toBe(
-      "Open POS Launcher",
+      BRAND.app.launcher.name,
     );
     expect(readFileSync(join(root, "apps/desktop/build/appicon.png"))).toEqual(
       readFileSync(join(root, "resources/brand/default/desktop-icon.png")),
@@ -173,9 +174,9 @@ describe("applyBrand", () => {
     expect(applyBrand({ repoRoot: root, check: true, envBrandConfig: "" }).changed).toEqual([]);
     applyBrand({ repoRoot: root, reset: true });
     const resetCfg = readFileSync(join(root, "apps/desktop/build/config.yml"), "utf8");
-    expect(resetCfg).toContain('productName: "Open POS"');
+    expect(resetCfg).toContain(`productName: "${BRAND.app.name}"`);
     const resetNsh = readFileSync(join(root, "apps/desktop/build/windows/nsis/wails_tools.nsh"), "utf8");
-    expect(resetNsh).toContain('!define INFO_PRODUCTNAME "Open POS"');
+    expect(resetNsh).toContain(`!define INFO_PRODUCTNAME "${BRAND.app.name}"`);
   });
 
   test("CLI --print outputs scalar brand values and fails on missing key", () => {

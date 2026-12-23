@@ -39,7 +39,7 @@ export function MenuItemCard({
           handleClick();
         }
       }}
-      className={`group flex flex-col justify-between rounded-2xl border border-border bg-card p-2.5 min-h-[196px] select-none transition-all shadow-card ${
+      className={`group flex flex-col justify-between rounded-2xl border border-border bg-card p-2.5 min-h-[196px] select-none transition-all shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         disabled
           ? "opacity-50 cursor-not-allowed"
           : "cursor-pointer hover:border-primary hover:shadow-card-hover active:scale-[0.98]"
@@ -77,9 +77,9 @@ export function MenuItemCard({
             {categoryName}
           </span>
         )}
-        <h4 className="text-sm font-semibold text-foreground line-clamp-1 leading-tight mt-0.5">
+        <h3 className="text-sm font-semibold text-foreground line-clamp-1 leading-tight mt-0.5">
           {item.name}
-        </h4>
+        </h3>
       </div>
 
       {/* Price Readout */}

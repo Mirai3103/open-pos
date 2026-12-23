@@ -141,7 +141,7 @@ export function TablesView() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-extrabold text-foreground tracking-tight">Sơ đồ bàn</h1>
+              <h1 className="text-base font-bold text-foreground tracking-tight">Sơ đồ bàn</h1>
               <span className="text-2xs font-bold text-primary bg-primary-soft px-2 py-0.5 rounded-md border border-primary/30">
                 Phục vụ
               </span>
