@@ -5,11 +5,11 @@ version: '3'
 
 # This information is used to generate the build assets.
 info:
-  companyName: "Open POS" # The name of the company
-  productName: "Open POS" # The name of the application
+  companyName: "The MAY Coffee" # The name of the company
+  productName: "The MAY Coffee" # The name of the application
   productIdentifier: "com.openpos.desktop" # The unique product identifier
-  description: "Open POS desktop app" # The application description
-  copyright: "(c) 2026, Open POS" # Copyright text
+  description: "The MAY Coffee desktop app" # The application description
+  copyright: "(c) 2026, The MAY Coffee" # Copyright text
   comments: "" # Comments
   version: "0.0.1" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)

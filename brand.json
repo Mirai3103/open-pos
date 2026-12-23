@@ -5,18 +5,18 @@
     "transferPrefix": "MAY"
   },
   "app": {
-    "name": "Open POS",
-    "companyName": "Open POS",
-    "copyright": "(c) 2026, Open POS",
+    "name": "The MAY Coffee",
+    "companyName": "The MAY Coffee",
+    "copyright": "(c) 2026, The MAY Coffee",
     "desktop": {
-      "name": "Open POS",
-      "description": "Open POS desktop app",
-      "windowTitle": "Open POS"
+      "name": "The MAY Coffee",
+      "description": "The MAY Coffee desktop app",
+      "windowTitle": "The MAY Coffee"
     },
     "launcher": {
-      "name": "Open POS Launcher",
-      "description": "Open POS Launcher",
-      "windowTitle": "Open POS Launcher"
+      "name": "The MAY Launcher",
+      "description": "The MAY Launcher",
+      "windowTitle": "The MAY Launcher"
     }
   },
   "assets": {

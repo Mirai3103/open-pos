@@ -8,16 +8,16 @@
     !define INFO_PROJECTNAME "pos-desktop"
 !endif
 !ifndef INFO_COMPANYNAME
-    !define INFO_COMPANYNAME "Open POS"
+    !define INFO_COMPANYNAME "The MAY Coffee"
 !endif
 !ifndef INFO_PRODUCTNAME
-    !define INFO_PRODUCTNAME "Open POS"
+    !define INFO_PRODUCTNAME "The MAY Coffee"
 !endif
 !ifndef INFO_PRODUCTVERSION
     !define INFO_PRODUCTVERSION "0.1.0"
 !endif
 !ifndef INFO_COPYRIGHT
-    !define INFO_COPYRIGHT "(c) 2026, Open POS"
+    !define INFO_COPYRIGHT "(c) 2026, The MAY Coffee"
 !endif
 !ifndef PRODUCT_EXECUTABLE
     !define PRODUCT_EXECUTABLE "${INFO_PROJECTNAME}.exe"

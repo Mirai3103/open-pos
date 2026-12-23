@@ -9,6 +9,9 @@ COPY apps/web/package.json ./apps/web/
 COPY apps/guest/package.json ./apps/guest/
 RUN bun install --frozen-lockfile
 
+COPY scripts/ ./scripts/
+COPY brand.json ./
+COPY resources/brand/ ./resources/brand/
 COPY apps/web/ ./apps/web/
 RUN bun run --cwd apps/web build
 
