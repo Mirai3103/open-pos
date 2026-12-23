@@ -103,7 +103,8 @@ async function resetDatabaseAndMedia(): Promise<void> {
         END $$;`);
     // Store Feature, Inventory unit and Store Profile rows are seeded by
     // migrations (000018_create_store_features.sql,
-    // 000019_create_inventory_slice.sql, 000021_create_store_profile.sql),
+    // 000019_create_inventory_slice.sql, 000021_create_store_profile.sql,
+    // 000027_create_guest_order_slice.sql),
     // never by this script, so the truncate above wipes them (CASCADE even
     // reaches store_features and store_profile through staff_identities).
     // Without them, ingredients cannot be created
@@ -111,7 +112,7 @@ async function resetDatabaseAndMedia(): Promise<void> {
     // FEATURE_NOT_FOUND, and generate_transfer_reference() raises
     // "store_profile row is missing" so every Commit/Split fails. Restore the
     // migration defaults here, and keep this list in step with those migrations.
-    await sql.unsafe(`INSERT INTO store_features (key, enabled) VALUES ('inventory', false)
+    await sql.unsafe(`INSERT INTO store_features (key, enabled) VALUES ('inventory', false), ('guest_qr_order', false)
         ON CONFLICT (key) DO NOTHING;
         INSERT INTO inventory_units (code, dimension, base_code, factor_to_base) VALUES
             ('g', 'MASS', 'g', 1), ('ml', 'VOLUME', 'ml', 1), ('piece', 'COUNT', 'piece', 1),
