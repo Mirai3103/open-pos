@@ -27,7 +27,7 @@ browsing, and staff administration (`/staff/*` is complete).
 | Cancel an abandoned Service Session (slice 5) | Phase 08, [recover a failed or abandoned checkout](phase-08-recover-failed-or-abandoned-checkout.md) |
 | List and search Completed Sales, role-scoped history (slice 8). Only `GET /sales/completed-sales/{id}` exists | Phase 09, [post-Shift corrections and Audit history](phase-09-post-shift-corrections-and-audit.md) |
 | K80 receipt, Z-report printing, label reprint | [Receipt and PDF boundary](open-questions.md) |
-| Realtime push to KDS and POS | Non-goal of the slice sequence; polling stays |
+| Realtime push to KDS and POS | Delivered as long-polled change signals with polling as fallback, [ADR-079](../../spec/decisions.md) |
 
 **Backend gap with no owner.** This epic. Five sub-projects, in delivery order. Each
 gets its own design spec, pull request, and UAT gate.

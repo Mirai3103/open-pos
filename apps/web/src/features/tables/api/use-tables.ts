@@ -14,13 +14,15 @@ import {
 } from "@/api/generated/endpoints/sales/sales";
 import type { TablesTableOverviewRow } from "@/api/generated/models";
 import { unwrap, type ApiError } from "@/lib/unwrap";
+import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 
-/** Parties arrive and leave; there is no push channel, so the floor polls. */
+/** The floor's fallback poll while change signals are not arriving. */
 export const TABLES_OVERVIEW_POLL_MS = 10_000;
 
 export function useTablesOverview(): UseQueryResult<TablesTableOverviewRow[], ApiError> {
+  const healthy = useRealtimeStore((s) => s.healthy);
   return useGetTablesOverview<TablesTableOverviewRow[], ApiError>({
-    query: { select: unwrap, refetchInterval: TABLES_OVERVIEW_POLL_MS },
+    query: { select: unwrap, refetchInterval: signalInterval(healthy, TABLES_OVERVIEW_POLL_MS) },
   });
 }
 

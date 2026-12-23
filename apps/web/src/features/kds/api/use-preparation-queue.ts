@@ -2,8 +2,9 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useGetPreparationQueue } from "@/api/generated/endpoints/preparation/preparation";
 import type { PreparationQueueResponse } from "@/api/generated/models";
 import { unwrap, type ApiError } from "@/lib/unwrap";
+import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 
-/** The kitchen moves units; there is no push channel, so the board polls. */
+/** The board's fallback poll while change signals are not arriving. */
 export const PREPARATION_QUEUE_POLL_MS = 5_000;
 
 /**
@@ -11,10 +12,11 @@ export const PREPARATION_QUEUE_POLL_MS = 5_000;
  * Waste/Remake history in one consistent projection.
  */
 export function usePreparationQueue(): UseQueryResult<PreparationQueueResponse, ApiError> {
+  const healthy = useRealtimeStore((s) => s.healthy);
   return useGetPreparationQueue<PreparationQueueResponse, ApiError>({
     query: {
       select: unwrap,
-      refetchInterval: PREPARATION_QUEUE_POLL_MS,
+      refetchInterval: signalInterval(healthy, PREPARATION_QUEUE_POLL_MS),
     },
   });
 }

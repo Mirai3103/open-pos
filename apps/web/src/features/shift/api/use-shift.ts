@@ -10,6 +10,7 @@ import {
   getGetShiftsCurrentQueryKey,
 } from "@/api/generated/endpoints/shifts/shifts";
 import { unwrap, unwrapNullable } from "@/lib/unwrap";
+import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import type {
   ShiftOpenShiftCommand,
   ShiftRecordCashMovementCommand,
@@ -20,10 +21,12 @@ import type {
 } from "@/api/generated/models";
 
 export function useCurrentShift() {
+  const healthy = useRealtimeStore((s) => s.healthy);
   return useGetShiftsCurrent({
     query: {
       select: unwrapNullable,
       staleTime: 15_000,
+      refetchInterval: signalInterval(healthy, false),
     },
   });
 }

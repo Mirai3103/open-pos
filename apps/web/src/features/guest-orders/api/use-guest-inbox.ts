@@ -22,10 +22,14 @@ import { useFeatureEnabled } from "@/features/store-features/api/use-store-featu
 import { GUEST_QR_ORDER_FEATURE } from "@/features/store-features/lib/store-features";
 import { playNewOrderChime } from "@/lib/sound";
 import { isConflictError, unwrap, type ApiError } from "@/lib/unwrap";
+import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { countInboxItems } from "../lib/inbox-helpers";
 
-/** Staff inbox polls every 5s while guest QR ordering is active for sales operators. */
+/**
+ * The staff inbox's fallback poll while change signals are not arriving, active
+ * while guest QR ordering is on for sales operators.
+ */
 export const GUEST_INBOX_POLL_MS = 5_000;
 
 interface GuestInboxDrawerState {
@@ -63,12 +67,13 @@ export interface UseGuestInboxOptions {
 export function useGuestInbox(options: UseGuestInboxOptions = {}) {
   const { enableChime = false } = options;
   const enabled = useGuestInboxEnabled();
+  const healthy = useRealtimeStore((s) => s.healthy);
 
   const query = useGetGuestOrdersInbox<GuestorderStaffInboxResponse, ApiError>({
     query: {
       select: unwrap,
       enabled,
-      refetchInterval: enabled ? GUEST_INBOX_POLL_MS : false,
+      refetchInterval: enabled ? signalInterval(healthy, GUEST_INBOX_POLL_MS) : false,
       staleTime: 0,
     },
   });
