@@ -107,6 +107,7 @@ export function PosOrderPanel({
       canCheckout={isShiftOpen && (session?.draft?.items ?? []).length > 0}
       cancelAction={cancelActionFor(session, "draft")}
       onCancelAction={() => onRequestCancel("draft")}
+      onHold={checkout.nextCustomer}
       className="w-full h-full flex-1"
     />
   );

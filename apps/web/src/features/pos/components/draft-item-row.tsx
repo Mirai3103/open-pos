@@ -28,14 +28,13 @@ export function DraftItemRow({
   const lineTotal = calculateLineTotal(unitPrice, quantity);
   const isAvailable = item.available ?? true;
 
-  const modifierSummary = (item.selected_modifier_options ?? [])
-    .map((opt) => opt.name)
+  const optionSummary = [item.size_name, ...(item.selected_modifier_options ?? []).map((opt) => opt.name)]
     .filter(Boolean)
-    .join(", ");
+    .join(" · ");
 
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-card p-3 shadow-2xs gap-2 transition-all">
-      {/* Top Header Row: Name, Size, Delete */}
+    <div className="flex flex-col rounded-xl border border-border bg-card p-2.5 shadow-2xs gap-2 transition-all">
+      {/* Top Row: name and options (tap to edit), line total */}
       <div className="flex items-start justify-between gap-2">
         <div
           role="button"
@@ -53,17 +52,12 @@ export function DraftItemRow({
               onEdit(item);
             }
           }}
-          className="flex-1 cursor-pointer select-none space-y-0.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-w-0 flex-1 cursor-pointer select-none space-y-0.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-sm font-bold text-foreground hover:text-primary transition-colors">
               {item.name}
             </span>
-            {item.size_name && (
-              <span className="rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold text-muted-foreground border border-border">
-                {item.size_name}
-              </span>
-            )}
             {!isAvailable && (
               <span className="inline-flex items-center gap-1 rounded bg-warning-soft text-warning border border-warning/30 px-1.5 py-0.5 text-2xs font-bold">
                 <AlertCircle className="h-3 w-3" />
@@ -72,10 +66,10 @@ export function DraftItemRow({
             )}
           </div>
 
-          {/* Modifier List */}
-          {modifierSummary && (
-            <p className="text-2xs text-muted-foreground leading-tight">
-              {modifierSummary}
+          {/* Size and Modifiers */}
+          {optionSummary && (
+            <p data-slot="item-options" className="text-2xs text-muted-foreground leading-tight">
+              {optionSummary}
             </p>
           )}
 
@@ -90,29 +84,31 @@ export function DraftItemRow({
           )}
         </div>
 
-        {/* Delete Row Button */}
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            playTapChirp();
-            if (item.id) onRemove(item.id);
-          }}
-          className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive-soft flex items-center justify-center select-none active:scale-95 transition shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Xóa món"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
+        <span className="shrink-0 font-mono text-sm font-bold text-foreground tabular-nums">
+          {formatVND(lineTotal)}
+        </span>
       </div>
 
-      {/* Bottom Line: Unit Price, Stepper, Line Total */}
-      <div className="flex items-center justify-between pt-1.5 border-t border-border/50">
-        <span className="font-mono text-xs text-muted-foreground">
-          {formatVND(unitPrice)}
-        </span>
+      {/* Bottom Row: unit price, delete, stepper. Wraps rather than clips on a narrow panel. */}
+      <div className="flex flex-wrap items-center justify-between gap-1 pt-1.5 border-t border-border/50">
+        <span className="font-mono text-xs text-muted-foreground">{`${formatVND(unitPrice)}/món`}</span>
 
-        {/* Stepper */}
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-1">
+          {/* Delete Row Button */}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              playTapChirp();
+              if (item.id) onRemove(item.id);
+            }}
+            className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive-soft flex items-center justify-center select-none active:scale-95 transition shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Xóa món"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+
+          {/* Stepper */}
           <div className="flex items-center rounded-xl border border-border bg-muted/40 p-0.5">
             <button
               type="button"
@@ -126,7 +122,7 @@ export function DraftItemRow({
             >
               <Minus className="h-4 w-4" />
             </button>
-            <span className="w-8 text-center font-mono text-sm font-bold text-foreground tabular-nums">
+            <span className="w-7 text-center font-mono text-sm font-bold text-foreground tabular-nums">
               {quantity}
             </span>
             <button
@@ -142,10 +138,6 @@ export function DraftItemRow({
               <Plus className="h-4 w-4" />
             </button>
           </div>
-
-          <span className="font-mono text-sm font-bold text-foreground tabular-nums">
-            {formatVND(lineTotal)}
-          </span>
         </div>
       </div>
     </div>
