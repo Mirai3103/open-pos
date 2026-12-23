@@ -258,12 +258,7 @@ func run(ctx context.Context) error {
 	guestOrderSlices.RegisterRoutes(v1, authSlices.Middleware)
 	guestorder.Subscribe(bus)
 
-	// Committed commands signal the terminals that show their data.
-	salesSlices.Runner.SetChanges(hub, changes.TopicSales, changes.TopicPreparation)
-	preparationSlices.Runner.SetChanges(hub, changes.TopicPreparation, changes.TopicSales)
-	shiftSlices.Runner.SetChanges(hub, changes.TopicShift)
-	tablesSlices.Runner.SetChanges(hub, changes.TopicTables)
-	guestOrderSlices.SetChanges(hub)
+	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices)
 
 	// 6. Register Embedded Guest & Web SPAs & Static Assets
 	// guestui must be registered before webui's catch-all /* fallback.
@@ -304,6 +299,23 @@ func run(ctx context.Context) error {
 
 	slog.Info("server exited cleanly")
 	return nil
+}
+
+// wireChanges makes each slice's committed commands signal the terminals that
+// show their data. Distinct slice types keep a swapped argument from compiling.
+func wireChanges(
+	hub *changes.Hub,
+	salesSlices *sales.Slices,
+	preparationSlices *preparation.Slices,
+	shiftSlices *shift.Slices,
+	tablesSlices *tables.Slices,
+	guestOrderSlices *guestorder.Slices,
+) {
+	salesSlices.Runner.SetChanges(hub, changes.TopicSales, changes.TopicPreparation)
+	preparationSlices.Runner.SetChanges(hub, changes.TopicPreparation, changes.TopicSales)
+	shiftSlices.Runner.SetChanges(hub, changes.TopicShift)
+	tablesSlices.Runner.SetChanges(hub, changes.TopicTables)
+	guestOrderSlices.SetChanges(hub)
 }
 
 func configureCORS(e *echo.Echo, allowedOrigins []string) {

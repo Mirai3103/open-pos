@@ -2,6 +2,7 @@ package changes
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -140,4 +141,40 @@ func TestWaitStopsOnContextAndClose(t *testing.T) {
 
 func TestPublishOnNilHub(t *testing.T) {
 	assert.NotPanics(t, func() { (*Hub)(nil).Publish(TopicSales) })
+}
+
+// TestWaitMissesNoPublishWhileEntering races one publish against waiters that
+// are still entering Wait. It fails if check lets go of the lock between reading
+// the cursor and capturing the wake channel: that waiter then sleeps through it.
+func TestWaitMissesNoPublishWhileEntering(t *testing.T) {
+	const rounds, waiters = 2000, 8
+	h := NewHub()
+	t.Cleanup(h.Close) // releases any waiter a failure left behind
+
+	for round := range rounds {
+		cursor := startCursor(h)
+		start := make(chan struct{})
+		results := make([]<-chan SignalResponse, waiters)
+		for i := range results {
+			out := make(chan SignalResponse, 1)
+			results[i] = out
+			go func() {
+				<-start
+				out <- h.Wait(context.Background(), cursor, time.Minute)
+			}()
+		}
+		go func() {
+			<-start
+			// Vary where in the waiters' entry the publish lands.
+			for range round % waiters {
+				runtime.Gosched()
+			}
+			h.Publish(TopicSales)
+		}()
+		close(start)
+
+		for _, result := range results {
+			require.Equal(t, []Topic{TopicSales}, receive(t, result).Topics, "round %d", round)
+		}
+	}
 }
