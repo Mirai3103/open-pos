@@ -13,6 +13,8 @@ export const ALL_TOPICS: readonly ChangeTopic[] = [
 // Session list and detail only: a Completed Sale is immutable, so no deeper
 // path under a Session is ever refreshed.
 const SESSIONS = /^\/sales\/service-sessions(\/[^/]+)?$/;
+// The only signalled query that commands write by hand (setQueryData).
+const SESSION_DETAIL = /^\/sales\/service-sessions\/[^/]+$/;
 const TABLE_MAP = /^\/tables\/overview$/;
 const GUEST_INBOX = /^\/guest-orders\/inbox$/;
 const KDS_QUEUE = /^\/preparation\/queue$/;
@@ -37,7 +39,9 @@ export function topicMatchesQuery(topic: string, queryKey: readonly unknown[]): 
 /**
  * Invalidates the queries behind changed topics. While a command is running in
  * this tab the topics are held, so a refetch cannot overwrite its fresh result,
- * and refetches already running when it starts are cancelled and run after it.
+ * and Session detail refetches already running when it starts are cancelled and
+ * run after it. Other refetches finish: cancelling them would starve the KDS
+ * while commands keep coming on a slow link.
  */
 export function createChangeInvalidator(client: QueryClient): {
   invalidate(topics: readonly string[]): void;
@@ -47,7 +51,7 @@ export function createChangeInvalidator(client: QueryClient): {
   const pendingTopics = new Set<string>();
   /** Single queries owed another refetch. */
   const pendingQueries = new Set<Query>();
-  /** Refetches started here that may still be running. */
+  /** Session detail refetches started here that may still be running. */
   const refetching = new Set<Query>();
   /** First loads a signal joined, to be read again once they land. */
   const firstLoads = new Set<Query>();
@@ -79,7 +83,10 @@ export function createChangeInvalidator(client: QueryClient): {
 
     const settled = client.invalidateQueries({ predicate: (query) => matching.has(query) });
     const started = [...matching].filter(
-      (query) => query.state.data !== undefined && query.state.fetchStatus === "fetching",
+      (query) =>
+        SESSION_DETAIL.test(String(query.queryKey[0])) &&
+        query.state.data !== undefined &&
+        query.state.fetchStatus === "fetching",
     );
     for (const query of started) refetching.add(query);
 
@@ -89,7 +96,8 @@ export function createChangeInvalidator(client: QueryClient): {
       }
       for (const query of joined) {
         firstLoads.delete(query);
-        pendingQueries.add(query);
+        // Reading a failed load again would hide its error behind a spinner.
+        if (query.state.status === "success") pendingQueries.add(query);
       }
       flush();
     });

@@ -183,14 +183,29 @@ describe("a signal during a first load", () => {
     expect(query.requests).toHaveLength(2);
   });
 
-  it("reads again only once when the first load fails", async () => {
+  it("keeps a failed first load's error on screen", async () => {
     const { query, invalidator } = screen(queue);
 
     invalidator.invalidate(["preparation"]);
     await query.refuse(0);
-    expect(query.requests).toHaveLength(2);
 
+    expect(query.requests).toHaveLength(1);
+    expect(query.state()?.status).toBe("error");
+  });
+
+  it("reaches the error state although signals keep arriving", async () => {
+    const { query, invalidator } = screen(queue);
+
+    for (let attempt = 0; attempt < 3; attempt++) invalidator.invalidate(["preparation"]);
+    await query.refuse(0);
+    expect(query.state()?.status).toBe("error");
+    expect(query.requests).toHaveLength(1);
+
+    // A later signal reads it again, and that failure lands too.
+    invalidator.invalidate(["preparation"]);
+    invalidator.invalidate(["preparation"]);
     await query.refuse(1);
+    expect(query.state()?.status).toBe("error");
     expect(query.requests).toHaveLength(2);
   });
 
@@ -284,6 +299,26 @@ describe("a command starting during a signal refetch", () => {
     await query.answer(2, "v2");
     expect(query.data()).toBe("v2");
     expect(query.requests).toHaveLength(3);
+  });
+
+  it("lets a KDS queue refetch finish and cancels only the Session detail", async () => {
+    const { client, query, invalidator } = await refetching();
+    const kds = watch(client, getGetPreparationQueueQueryKey());
+    await kds.answer(0, "queue v1");
+    invalidator.invalidate(["preparation"]);
+    expect(kds.requests).toHaveLength(2);
+    const detailReads = query.requests.length;
+
+    const running = command(client);
+    await settle();
+    await kds.answer(1, "queue v2");
+    expect(kds.data()).toBe("queue v2");
+    await query.answer(detailReads - 1, "v1 again");
+    expect(query.data()).toBe("v1");
+
+    await running.succeed();
+    expect(query.requests).toHaveLength(detailReads + 1);
+    expect(kds.requests).toHaveLength(2);
   });
 
   it("leaves refetches it did not start", async () => {

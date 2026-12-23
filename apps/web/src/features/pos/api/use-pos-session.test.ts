@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   recoverAfterRoundConflict,
+  rereadSession,
   selectPosSession,
   shouldDropSessionPointer,
   shouldOpenNextRound,
@@ -8,6 +9,9 @@ import {
   usePosSession,
 } from "./use-pos-session";
 import { ApiError } from "@/lib/unwrap";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
+import { createChangeInvalidator } from "@/features/realtime/lib/change-topics";
 
 describe("shouldDropSessionPointer", () => {
   it("keeps an active session", () => {
@@ -137,5 +141,52 @@ describe("recoverAfterRoundConflict", () => {
   it("gives up when the round is still blocked", () => {
     expect(recoverAfterRoundConflict({ id: "s1", draft: null })).toBe(false);
     expect(recoverAfterRoundConflict(undefined)).toBe(false);
+  });
+});
+
+describe("rereadSession", () => {
+  const key = getGetSalesServiceSessionsIdQueryKey("s1");
+  const active = { data: { id: "s1", state: "ACTIVE" } };
+  const merged = {
+    data: { id: "s1", state: "MERGED", merged_into_service_session_id: "s2" },
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  /** The Session on screen as ACTIVE; its own refetches are never answered. */
+  function onScreen() {
+    const client = new QueryClient();
+    client.setQueryData(key, active);
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      queryFn: () => new Promise<typeof active>(() => {}),
+      staleTime: Infinity,
+      retry: false,
+    });
+    observer.subscribe(() => {});
+    return client;
+  }
+
+  it("still sees a merge when a command cancels signal refetches", async () => {
+    const client = onScreen();
+    const invalidator = createChangeInvalidator(client);
+    invalidator.invalidate(["sales"]);
+    const answer = Promise.withResolvers<typeof merged>();
+    const reread = rereadSession(client, "s1", () => answer.promise);
+
+    // Another tap starts a command.
+    await client.getMutationCache().build(client, { mutationFn: async () => {} }).execute(undefined);
+    await settle();
+    answer.resolve(merged);
+
+    expect((await reread)?.state).toBe("MERGED");
+    expect(client.getQueryData<typeof merged>(key)).toEqual(merged);
+    invalidator.dispose();
+  });
+
+  it("decides on what was last read when the read fails", async () => {
+    const client = onScreen();
+    const offline = new ApiError(0, "NETWORK_ERROR", "offline");
+
+    expect(await rereadSession(client, "s1", () => Promise.reject(offline))).toEqual(active.data);
   });
 });
