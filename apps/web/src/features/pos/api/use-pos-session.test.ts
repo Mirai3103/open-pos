@@ -7,37 +7,43 @@ import {
   subscribePosSessionSelect,
   usePosSession,
 } from "./use-pos-session";
+import { ApiError } from "@/lib/unwrap";
 
 describe("shouldDropSessionPointer", () => {
   it("keeps an active session", () => {
-    expect(shouldDropSessionPointer({ id: "s1", state: "ACTIVE" }, false)).toBe(false);
+    expect(shouldDropSessionPointer({ id: "s1", state: "ACTIVE" }, null)).toBe(false);
   });
 
   it("keeps a closed session so its Completed Sale can be shown", () => {
-    expect(shouldDropSessionPointer({ id: "s1", state: "CLOSED" }, false)).toBe(false);
+    expect(shouldDropSessionPointer({ id: "s1", state: "CLOSED" }, null)).toBe(false);
   });
 
   it("keeps the pointer while the session is still loading", () => {
-    expect(shouldDropSessionPointer(null, false)).toBe(false);
-    expect(shouldDropSessionPointer({ id: "s1" }, false)).toBe(false);
+    expect(shouldDropSessionPointer(null, null)).toBe(false);
+    expect(shouldDropSessionPointer({ id: "s1" }, null)).toBe(false);
   });
 
   it("follows a merged session instead of dropping it", () => {
     expect(
       shouldDropSessionPointer(
         { id: "s1", state: "MERGED", merged_into_service_session_id: "s2" },
-        false,
+        null,
       ),
     ).toBe(false);
   });
 
   it("drops a merged session that names no survivor", () => {
-    expect(shouldDropSessionPointer({ id: "s1", state: "MERGED" }, false)).toBe(true);
+    expect(shouldDropSessionPointer({ id: "s1", state: "MERGED" }, null)).toBe(true);
   });
 
-  it("drops the pointer on a read error or an unknown state", () => {
-    expect(shouldDropSessionPointer(null, true)).toBe(true);
-    expect(shouldDropSessionPointer({ id: "s1", state: "ABANDONED" }, false)).toBe(true);
+  it("keeps a session already read when a refresh fails", () => {
+    const offline = new ApiError(0, "NETWORK_ERROR", "offline");
+    expect(shouldDropSessionPointer({ id: "s1", state: "ACTIVE" }, offline)).toBe(false);
+  });
+
+  it("drops the pointer on a read error with nothing read, or an unknown state", () => {
+    expect(shouldDropSessionPointer(null, new ApiError(0, "NETWORK_ERROR", "offline"))).toBe(true);
+    expect(shouldDropSessionPointer({ id: "s1", state: "ABANDONED" }, null)).toBe(true);
   });
 });
 

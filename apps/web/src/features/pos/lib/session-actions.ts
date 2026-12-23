@@ -1,5 +1,6 @@
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
+import { ApiError } from "@/lib/unwrap";
 import { isDineIn, sessionTableLabel } from "./dine-in";
 import { hasUnsubmittedWork, listLiveChecks } from "./phase";
 
@@ -150,12 +151,14 @@ export type SessionPointerAction =
  * clears the pointer when the cashier dismisses it. A MERGED one is followed
  * to its survivor, so a tab still on the absorbed table does not keep sending
  * commands to a dead Session.
+ *
+ * `error` is the last read's failure, null when it succeeded. A failed refresh
+ * (offline, inactivity lock, server restart) keeps acting on what was last
+ * read; only a 404, or a failure with nothing read at all, drops the pointer.
  */
-export function nextSessionPointer(
-  session: MaybeSession,
-  isError: boolean,
-): SessionPointerAction {
-  if (isError) return { action: "drop" };
+export function nextSessionPointer(session: MaybeSession, error: unknown): SessionPointerAction {
+  const notFound = error instanceof ApiError && error.status === 404;
+  if (error && (!session || notFound)) return { action: "drop" };
 
   const state = session?.state;
   if (state === SESSION_MERGED) {
@@ -214,7 +217,7 @@ export function extendFollow(
  * An add that met a 409 retries on this Session once, and only for this case.
  */
 export function mergedSurvivorId(session: MaybeSession): string | null {
-  const next = nextSessionPointer(session, false);
+  const next = nextSessionPointer(session, null);
   return next.action === "follow" ? next.sessionId : null;
 }
 

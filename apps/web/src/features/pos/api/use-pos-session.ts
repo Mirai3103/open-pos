@@ -94,9 +94,9 @@ export function selectPosSession(id: string): void {
  */
 export function shouldDropSessionPointer(
   session: SalesServiceSessionResponse | null | undefined,
-  isError: boolean,
+  error: unknown,
 ): boolean {
-  return nextSessionPointer(session, isError).action === "drop";
+  return nextSessionPointer(session, error).action === "drop";
 }
 
 /**
@@ -141,7 +141,11 @@ export function usePosSession(): PosSessionHandle {
 
   const creatingSessionPromiseRef = React.useRef<Promise<string> | null>(null);
 
-  const { data: session, isError: isSessionError } = useServiceSession(activeSessionId);
+  const {
+    data: session,
+    error: sessionError,
+    isError: isSessionError,
+  } = useServiceSession(activeSessionId);
   const { startTakeaway } = useStartTakeawaySession();
 
   const queryClient = useQueryClient();
@@ -250,7 +254,7 @@ export function usePosSession(): PosSessionHandle {
   // Drop the pointer when the Session is gone or in a state this terminal
   // cannot show; follow it to the survivor when another terminal merged it.
   React.useEffect(() => {
-    const next = nextSessionPointer(session, isSessionError);
+    const next = nextSessionPointer(session, sessionError);
     if (next.action === "drop") {
       writeStoredSessionId(null);
       activeSessionIdRef.current = null;
@@ -259,7 +263,7 @@ export function usePosSession(): PosSessionHandle {
     } else if (next.action === "follow" && session) {
       followTo(session, next.sessionId);
     }
-  }, [session, isSessionError, followTo]);
+  }, [session, sessionError, followTo]);
 
   const followIfMerged = React.useCallback(
     async (sessionId: string): Promise<string | null> => {

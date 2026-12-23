@@ -72,9 +72,8 @@ describe("STALE_PAYMENT_TOTAL_MESSAGE", () => {
 /**
  * Fix 1 of the slice 7 final-review pass: the `[activeSessionId]` effect in
  * useDineInFlow applies exactly this shape to the payment-dialog fields, so a
- * dropped session pointer (shouldDropSessionPointer fires on any transient
- * read error, including one mid-poll while a bill is being collected) can
- * never leave the dialog open, paying, erroring, or showing a stale total for
+ * dropped session pointer (shouldDropSessionPointer: the Session is gone, or
+ * was never read) can never leave the dialog open, paying, erroring, or showing a stale total for
  * the Session that replaces it. This suite has no DOM/renderHook harness
  * (none exists anywhere in this repo — see use-pos-session.test.ts and
  * use-close-session.test.ts for the same pure-predicate pattern), so the

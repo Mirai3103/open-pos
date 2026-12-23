@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,19 +23,12 @@ export function QRObservationDialog({
   initialRefunded = 0,
 }: QRObservationDialogProps) {
   const { recordQRObservation, isPending } = useRecordQRObservation(shiftId);
+  // Read once: the parent mounts this dialog on each open, and another
+  // terminal's observation must not overwrite what is being typed.
   const [received, setReceived] = useState(initialReceived.toString());
   const [refunded, setRefunded] = useState(initialRefunded.toString());
   const [error, setError] = useState<string | null>(null);
   const requestId = useRetryableRequestId();
-
-  useEffect(() => {
-    if (isOpen) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setReceived(initialReceived.toString());
-      setRefunded(initialRefunded.toString());
-      setError(null);
-    }
-  }, [isOpen, initialReceived, initialRefunded]);
 
   if (!isOpen) return null;
 
