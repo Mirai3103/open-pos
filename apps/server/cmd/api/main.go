@@ -23,6 +23,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/config"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
@@ -160,7 +161,11 @@ func run(ctx context.Context) error {
 		LogLatency:  true,
 		LogError:    true,
 		HandleError: true,
-		LogValuesFunc: func(_ echo.Context, v middleware.RequestLoggerValues) error {
+		LogValuesFunc: func(c echo.Context, v middleware.RequestLoggerValues) error {
+			// Every open terminal long-polls /changes; successes are noise.
+			if c.Path() == "/api/v1/changes" && v.Status == http.StatusOK {
+				return nil
+			}
 			if v.Error == nil {
 				slog.Info("request",
 					"method", v.Method,
@@ -199,6 +204,10 @@ func run(ctx context.Context) error {
 	authSlices := auth.NewSlices(db, queries)
 	defer authSlices.Close()
 	authSlices.RegisterRoutes(v1)
+
+	// Change signals: commands publish after commit, terminals long-poll (ADR-079).
+	hub := changes.NewHub()
+	changes.RegisterRoutes(v1, authSlices.Middleware, hub, changes.HoldFor(cfg.WriteTimeout))
 
 	staffSlices := staff.NewSlices(db, queries)
 	staffSlices.RegisterRoutes(v1, authSlices.Middleware)
@@ -249,6 +258,8 @@ func run(ctx context.Context) error {
 	guestOrderSlices.RegisterRoutes(v1, authSlices.Middleware)
 	guestorder.Subscribe(bus)
 
+	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices)
+
 	// 6. Register Embedded Guest & Web SPAs & Static Assets
 	// guestui must be registered before webui's catch-all /* fallback.
 	if err := guestui.RegisterHandlers(e); err != nil {
@@ -279,12 +290,32 @@ func run(ctx context.Context) error {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 
+	// Release waiting /changes requests so they do not use up the grace period.
+	hub.Close()
+
 	if err := e.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("server graceful shutdown failed: %w", err)
 	}
 
 	slog.Info("server exited cleanly")
 	return nil
+}
+
+// wireChanges makes each slice's committed commands signal the terminals that
+// show their data. Distinct slice types keep a swapped argument from compiling.
+func wireChanges(
+	hub *changes.Hub,
+	salesSlices *sales.Slices,
+	preparationSlices *preparation.Slices,
+	shiftSlices *shift.Slices,
+	tablesSlices *tables.Slices,
+	guestOrderSlices *guestorder.Slices,
+) {
+	salesSlices.Runner.SetChanges(hub, changes.TopicSales, changes.TopicPreparation)
+	preparationSlices.Runner.SetChanges(hub, changes.TopicPreparation, changes.TopicSales)
+	shiftSlices.Runner.SetChanges(hub, changes.TopicShift)
+	tablesSlices.Runner.SetChanges(hub, changes.TopicTables)
+	guestOrderSlices.SetChanges(hub)
 }
 
 func configureCORS(e *echo.Echo, allowedOrigins []string) {

@@ -1,6 +1,7 @@
 export * from './audit/audit';
 export * from './auth/auth';
 export * from './catalog/catalog';
+export * from './changes/changes';
 export * from './features/features';
 export * from './guest/guest';
 export * from './guest-orders/guest-orders';

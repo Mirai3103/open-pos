@@ -13,7 +13,7 @@ import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "./feature-di
  * A 403 is ambiguous: internal/auth/middleware.go returns it both for a locked
  * session and for a missing role. Only the server can tell them apart, so ask.
  */
-async function resolveForbidden(error: unknown): Promise<void> {
+export async function resolveForbidden(error: unknown): Promise<void> {
   if (isFeatureDisabledError(error)) return;
   if (!(error instanceof ApiError) || error.status !== 403) return;
   try {

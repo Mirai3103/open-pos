@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/google/uuid"
@@ -158,6 +159,7 @@ func (s *GuestService) SubmitGuestOrder(
 	if err := tx.Commit(); err != nil {
 		return 0, GuestOrderRequestResponse{}, fmt.Errorf("commit submit guest order tx: %w", err)
 	}
+	s.changes.Publish(changes.TopicGuestOrders)
 
 	return http.StatusCreated, toGuestOrderRequestResponse(reqRow, insertedItems), nil
 }
@@ -197,6 +199,7 @@ func (s *GuestService) RequestGuestBill(ctx context.Context, token string) (Gues
 	const maxBillUpsertAttempts = 5
 
 	var row sqlc.GuestBillRequest
+	opened := false
 	for range maxBillUpsertAttempts {
 		billReqID, err := newUUIDv7()
 		if err != nil {
@@ -208,6 +211,7 @@ func (s *GuestService) RequestGuestBill(ctx context.Context, token string) (Gues
 			TableID: tbl.ID,
 		})
 		if err == nil {
+			opened = true
 			break
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -227,6 +231,10 @@ func (s *GuestService) RequestGuestBill(ctx context.Context, token string) (Gues
 
 	if err := tx.Commit(); err != nil {
 		return GuestBillRequestResponse{}, fmt.Errorf("commit request guest bill tx: %w", err)
+	}
+	// A repeated call returns the open request unchanged and signals nothing.
+	if opened {
+		s.changes.Publish(changes.TopicGuestOrders)
 	}
 
 	return GuestBillRequestResponse{

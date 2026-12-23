@@ -482,7 +482,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-035: Launch queue freshness uses polling
 
 * **Decision Date:** 2026-09-16
-* **Status:** Accepted
+* **Status:** Superseded by ADR-079
 * **Context:** the staff-LAN client needs fresh shared queue state but no Phase 6A behavior requires server push.
 * **Decision:**
 * expose a side-effect-free GET with PostgreSQL `observed_at`; let Phase 7 poll and invalidate after local mutations.
@@ -1045,5 +1045,14 @@ CREATE TABLE idempotency_keys (
 * **Rejected:** Adding schema identity to `/health` (unauthenticated surface, server must be running); comparing against the live database's max migration only (wrong when the live DB is empty or damaged — kept only as the Launcher's fallback for older binaries).
 * **Consequences:** The Launcher refuses restoring backups from newer schemas. Phase 12's startup compatibility check and the L3 updater reuse the same function and comparison rule.
 
+## ADR-079: Change signals use long polling, with polling as fallback
 
-
+* **Decision Date:** 2026-12-23
+* **Status:** Accepted
+* **Context:** A change made on one terminal showed on the others only after a 5–15 s poll, and the current Shift and an idle open order did not refresh at all. Browsers, tablets and the Windows desktop app must all catch up within about 1 s on a healthy LAN. A signal failure must never fail or delay a sale, and a slow tablet must never hold up another client.
+* **Decision:**
+* An in-memory hub (`internal/platform/changes`) records which topics changed (`sales`, `preparation`, `guest_orders`, `tables`, `shift`) and wakes waiters. Commands publish only after a successful commit; signals carry no business data, and `hooks.Bus` is not used because its subscribers run inside the transaction.
+* Signed-in clients long-poll `GET /api/v1/changes?since=<cursor>` and refetch the matching queries. The server holds a request for 10 s, kept at least 5 s below `HTTP_WRITE_TIMEOUT`; an unusable cursor (missing, another boot, future) answers `reset: true`.
+* Polling stays as the fallback: 30 s while signals are healthy, the previous intervals as soon as they are not.
+* **Rejected:** SSE with the desktop app kept on polling (Wails v3.1.0 buffers whole responses on Windows, so a stream never reaches the page and the desktop stays 5–15 s behind); SSE plus a Go bridge in the desktop app (adds a second client and a token hand-over to the desktop shell); WebSocket (traffic is one-way); third-party SSE and event-bus libraries (the hub needs only a few lines); `pg_notify` (unnecessary while there is one server process).
+* **Consequences:** Signals assume one server process: the hub lives in memory, so running a second one needs a shared channel first. An idle terminal costs one light request every 10 s. A restart changes the boot id, so every client refreshes what it shows. The guest phone app, menu and availability keep their own polls.

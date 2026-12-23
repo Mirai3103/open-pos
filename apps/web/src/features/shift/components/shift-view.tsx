@@ -6,6 +6,7 @@ import { OpenShiftDialog } from "./open-shift-dialog";
 import { OpenShiftDashboard } from "./open-shift-dashboard";
 import { ClosingReconciliationView } from "./closing-reconciliation-view";
 import { Button } from "@/components/ui/button";
+import { showsShiftLoadError } from "@/features/shift/lib/shift-view-state";
 
 export function ShiftView() {
   const { data: shift, isLoading, isError, error, refetch } = useCurrentShift();
@@ -23,7 +24,7 @@ export function ShiftView() {
     );
   }
 
-  if (isError) {
+  if (showsShiftLoadError(isError, shift)) {
     return (
       <div className="flex flex-col items-center justify-center p-8 max-w-md mx-auto min-h-[60vh] text-center gap-4">
         <div className="w-12 h-12 rounded-2xl bg-destructive-soft text-destructive flex items-center justify-center">

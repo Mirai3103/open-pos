@@ -16,6 +16,7 @@ import {
   toMergeCandidate,
   withdrawRoundIsPaid,
 } from "./session-actions";
+import { ApiError } from "@/lib/unwrap";
 import { hasUnsubmittedWork } from "./phase";
 
 type Session = SalesServiceSessionResponse;
@@ -343,36 +344,59 @@ describe("mergeConfirmLine", () => {
 });
 
 describe("nextSessionPointer", () => {
+  const failure = (status: number) => new ApiError(status, "UNKNOWN", "failed");
+
   it("follows a MERGED Session to its survivor", () => {
     expect(
       nextSessionPointer(
         { id: "s4", state: "MERGED", merged_into_service_session_id: "s3" },
-        false,
+        null,
       ),
     ).toEqual({ action: "follow", sessionId: "s3" });
   });
 
   it("drops a MERGED Session that names no survivor", () => {
-    expect(nextSessionPointer({ id: "s4", state: "MERGED" }, false)).toEqual({ action: "drop" });
+    expect(nextSessionPointer({ id: "s4", state: "MERGED" }, null)).toEqual({ action: "drop" });
   });
 
   it("drops an ABANDONED Session", () => {
-    expect(nextSessionPointer({ id: "s4", state: "ABANDONED" }, false)).toEqual({ action: "drop" });
+    expect(nextSessionPointer({ id: "s4", state: "ABANDONED" }, null)).toEqual({ action: "drop" });
   });
 
   it("keeps ACTIVE and CLOSED Sessions", () => {
-    expect(nextSessionPointer({ id: "s4", state: "ACTIVE" }, false)).toEqual({ action: "keep" });
-    expect(nextSessionPointer({ id: "s4", state: "CLOSED" }, false)).toEqual({ action: "keep" });
+    expect(nextSessionPointer({ id: "s4", state: "ACTIVE" }, null)).toEqual({ action: "keep" });
+    expect(nextSessionPointer({ id: "s4", state: "CLOSED" }, null)).toEqual({ action: "keep" });
   });
 
   it("keeps the pointer while the Session is loading", () => {
-    expect(nextSessionPointer(null, false)).toEqual({ action: "keep" });
-    expect(nextSessionPointer({ id: "s4" }, false)).toEqual({ action: "keep" });
+    expect(nextSessionPointer(null, null)).toEqual({ action: "keep" });
+    expect(nextSessionPointer({ id: "s4" }, null)).toEqual({ action: "keep" });
   });
 
-  it("drops on a read error", () => {
-    expect(nextSessionPointer(null, true)).toEqual({ action: "drop" });
-    expect(nextSessionPointer({ id: "s4", state: "ACTIVE" }, true)).toEqual({ action: "drop" });
+  it("drops on a read error when nothing was ever read", () => {
+    for (const status of [0, 403, 404, 500]) {
+      expect(nextSessionPointer(null, failure(status))).toEqual({ action: "drop" });
+      expect(nextSessionPointer(undefined, failure(status))).toEqual({ action: "drop" });
+    }
+  });
+
+  it("keeps a Session already read when a refresh fails", () => {
+    // Offline, locked by inactivity, signed out, server restarting.
+    for (const status of [0, 403, 401, 500, 503]) {
+      expect(nextSessionPointer({ id: "s4", state: "ACTIVE" }, failure(status))).toEqual({ action: "keep" });
+      expect(nextSessionPointer({ id: "s4", state: "CLOSED" }, failure(status))).toEqual({ action: "keep" });
+    }
+  });
+
+  it("drops a Session the server no longer has", () => {
+    expect(nextSessionPointer({ id: "s4", state: "ACTIVE" }, failure(404))).toEqual({ action: "drop" });
+  });
+
+  it("applies the state rules to what was last read", () => {
+    expect(
+      nextSessionPointer({ id: "s4", state: "MERGED", merged_into_service_session_id: "s3" }, failure(0)),
+    ).toEqual({ action: "follow", sessionId: "s3" });
+    expect(nextSessionPointer({ id: "s4", state: "ABANDONED" }, failure(0))).toEqual({ action: "drop" });
   });
 });
 

@@ -17,7 +17,9 @@ import {
 import { unwrap, unwrapNullable } from "@/lib/unwrap";
 import { shouldPollSession } from "../lib/dine-in";
 import { newRequestId } from "@/lib/command";
+import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import type {
+  SalesServiceSessionResponse,
   SalesAddDraftItemCommand,
   SalesSetDraftItemQuantityCommand,
   SalesSetDraftItemSizeCommand,
@@ -41,25 +43,39 @@ export function useSellableMenu() {
   });
 }
 
-/** The kitchen moves units; there is no push channel, so an in-progress order polls. */
+/** An in-progress order's fallback poll while change signals are not arriving. */
 export const IN_PREPARATION_POLL_MS = 5_000;
+
+/**
+ * The open order's polling interval. An order with nothing in preparation has
+ * no fast poll, only the slow fallback behind change signals.
+ */
+export function sessionPollInterval(
+  healthy: boolean,
+  session: SalesServiceSessionResponse | null | undefined,
+): number {
+  return signalInterval(healthy, shouldPollSession(session) ? IN_PREPARATION_POLL_MS : false);
+}
 
 /**
  * Reads single Service Session with its active Order Draft projection.
  */
 export function useServiceSession(sessionId: string | null) {
+  const healthy = useRealtimeStore((s) => s.healthy);
   return useGetSalesServiceSessionsId(sessionId ?? "", {
     query: {
       enabled: Boolean(sessionId),
       select: unwrap,
       staleTime: 5_000,
-      refetchInterval: (query) =>
-        shouldPollSession(query.state.data?.data) ? IN_PREPARATION_POLL_MS : false,
+      refetchInterval: (query) => sessionPollInterval(healthy, query.state.data?.data),
     },
   });
 }
 
-/** Fast while the cashier is looking at the list, slow while only the badge is. */
+/**
+ * Fast while the cashier is looking at the list, slow while only the badge is.
+ * Both are the fallback for change signals.
+ */
 export const ACTIVE_SESSIONS_POLL_MS = { open: 5_000, closed: 15_000 } as const;
 
 /**
@@ -67,12 +83,14 @@ export const ACTIVE_SESSIONS_POLL_MS = { open: 5_000, closed: 15_000 } as const;
  * open-tabs view behind the "Đơn đang chờ" drawer.
  */
 export function useActiveSessions(isDrawerOpen: boolean) {
+  const healthy = useRealtimeStore((s) => s.healthy);
   return useGetSalesServiceSessions({
     query: {
       select: unwrap,
-      refetchInterval: isDrawerOpen
-        ? ACTIVE_SESSIONS_POLL_MS.open
-        : ACTIVE_SESSIONS_POLL_MS.closed,
+      refetchInterval: signalInterval(
+        healthy,
+        isDrawerOpen ? ACTIVE_SESSIONS_POLL_MS.open : ACTIVE_SESSIONS_POLL_MS.closed,
+      ),
     },
   });
 }

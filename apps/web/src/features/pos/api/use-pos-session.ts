@@ -1,7 +1,8 @@
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   getGetSalesServiceSessionsIdQueryKey,
+  getSalesServiceSessionsId,
   getGetSalesServiceSessionsIdQueryOptions,
 } from "@/api/generated/endpoints/sales/sales";
 import { ApiError } from "@/lib/unwrap";
@@ -94,9 +95,9 @@ export function selectPosSession(id: string): void {
  */
 export function shouldDropSessionPointer(
   session: SalesServiceSessionResponse | null | undefined,
-  isError: boolean,
+  error: unknown,
 ): boolean {
-  return nextSessionPointer(session, isError).action === "drop";
+  return nextSessionPointer(session, error).action === "drop";
 }
 
 /**
@@ -107,6 +108,29 @@ export function recoverAfterRoundConflict(
   projection: SalesServiceSessionResponse | null | undefined,
 ): boolean {
   return projection?.draft?.state === "EDITABLE";
+}
+
+/**
+ * Reads a Session again for a command that was just refused.
+ *
+ * The request is made directly, not through refetchQueries: a command starting
+ * in this tab cancels signal refetches, and a cancelled one would answer with
+ * the data from before the refusal. As with refetchQueries, a failed read does
+ * not throw and what was last read decides; the refused command's own
+ * invalidation (lib/session-staleness) reports the failure on the query.
+ */
+export async function rereadSession(
+  client: QueryClient,
+  sessionId: string,
+  read: (id: string) => Promise<unknown> = getSalesServiceSessionsId,
+): Promise<SalesServiceSessionResponse | undefined> {
+  const key = getGetSalesServiceSessionsIdQueryKey(sessionId);
+  try {
+    client.setQueryData(key, await read(sessionId));
+  } catch {
+    // Fall through to the last read.
+  }
+  return client.getQueryData<{ data?: SalesServiceSessionResponse }>(key)?.data;
 }
 
 /**
@@ -141,7 +165,11 @@ export function usePosSession(): PosSessionHandle {
 
   const creatingSessionPromiseRef = React.useRef<Promise<string> | null>(null);
 
-  const { data: session, isError: isSessionError } = useServiceSession(activeSessionId);
+  const {
+    data: session,
+    error: sessionError,
+    isError: isSessionError,
+  } = useServiceSession(activeSessionId);
   const { startTakeaway } = useStartTakeawaySession();
 
   const queryClient = useQueryClient();
@@ -178,10 +206,8 @@ export function usePosSession(): PosSessionHandle {
           await startNextDraft(sessionId);
         } catch (err) {
           if (!(err instanceof ApiError && err.code === "NEW_ORDER_DRAFT_NOT_AVAILABLE")) throw err;
-          const key = getGetSalesServiceSessionsIdQueryKey(sessionId);
-          await queryClient.refetchQueries({ queryKey: key });
-          const cached = queryClient.getQueryData<{ data?: SalesServiceSessionResponse }>(key);
-          if (!recoverAfterRoundConflict(cached?.data)) throw err;
+          const reread = await rereadSession(queryClient, sessionId);
+          if (!recoverAfterRoundConflict(reread)) throw err;
         } finally {
           openingRoundRef.current = null;
         }
@@ -250,7 +276,7 @@ export function usePosSession(): PosSessionHandle {
   // Drop the pointer when the Session is gone or in a state this terminal
   // cannot show; follow it to the survivor when another terminal merged it.
   React.useEffect(() => {
-    const next = nextSessionPointer(session, isSessionError);
+    const next = nextSessionPointer(session, sessionError);
     if (next.action === "drop") {
       writeStoredSessionId(null);
       activeSessionIdRef.current = null;
@@ -259,13 +285,11 @@ export function usePosSession(): PosSessionHandle {
     } else if (next.action === "follow" && session) {
       followTo(session, next.sessionId);
     }
-  }, [session, isSessionError, followTo]);
+  }, [session, sessionError, followTo]);
 
   const followIfMerged = React.useCallback(
     async (sessionId: string): Promise<string | null> => {
-      const key = getGetSalesServiceSessionsIdQueryKey(sessionId);
-      await queryClient.refetchQueries({ queryKey: key });
-      const reread = queryClient.getQueryData<{ data?: SalesServiceSessionResponse }>(key)?.data;
+      const reread = await rereadSession(queryClient, sessionId);
       const survivorId = mergedSurvivorId(reread);
       if (!reread || !survivorId) return null;
       // Load the survivor before pointing at it, so the retried add reads a
