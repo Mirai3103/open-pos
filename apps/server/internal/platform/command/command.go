@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
 	"github.com/google/uuid"
@@ -52,12 +53,15 @@ type Actor struct {
 type Authority = sqlc.GetSessionAuthorityRow
 
 // Runner holds the database connection, the generated queries, the owning
-// slice's Policy, and the Core hook bus mutations publish on.
+// slice's Policy, the Core hook bus mutations publish on, and the change
+// signals committed mutations raise.
 type Runner struct {
 	db      *sql.DB
 	queries *sqlc.Queries
 	policy  Policy
 	hooks   *hooks.Bus
+	changes *changes.Hub
+	topics  []changes.Topic
 }
 
 // NewRunner creates a Runner bound to a slice's Policy. It panics when the
@@ -83,6 +87,12 @@ func (r *Runner) SetHooks(b *hooks.Bus) { r.hooks = b }
 
 // Hooks returns the attached hook bus, or nil when none is attached.
 func (r *Runner) Hooks() *hooks.Bus { return r.hooks }
+
+// SetChanges makes each committed mutation publish topics on hub. Call it
+// during wiring, before serving.
+func (r *Runner) SetChanges(hub *changes.Hub, topics ...changes.Topic) {
+	r.changes, r.topics = hub, topics
+}
 
 // AdvisoryLock takes a transaction-scoped advisory lock on key. It is exposed
 // for slice code that must serialize on something other than the request,

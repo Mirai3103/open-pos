@@ -258,6 +258,13 @@ func run(ctx context.Context) error {
 	guestOrderSlices.RegisterRoutes(v1, authSlices.Middleware)
 	guestorder.Subscribe(bus)
 
+	// Committed commands signal the terminals that show their data.
+	salesSlices.Runner.SetChanges(hub, changes.TopicSales, changes.TopicPreparation)
+	preparationSlices.Runner.SetChanges(hub, changes.TopicPreparation, changes.TopicSales)
+	shiftSlices.Runner.SetChanges(hub, changes.TopicShift)
+	tablesSlices.Runner.SetChanges(hub, changes.TopicTables)
+	guestOrderSlices.SetChanges(hub)
+
 	// 6. Register Embedded Guest & Web SPAs & Static Assets
 	// guestui must be registered before webui's catch-all /* fallback.
 	if err := guestui.RegisterHandlers(e); err != nil {

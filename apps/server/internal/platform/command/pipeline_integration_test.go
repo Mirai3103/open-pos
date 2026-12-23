@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -699,4 +700,112 @@ func TestAdvisoryLockSerializesTransactions(t *testing.T) {
 	require.NoError(t, first.Rollback())
 	require.NoError(t, second.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock($1)`, key).Scan(&acquired))
 	assert.True(t, acquired)
+}
+
+// publishingRunner is a runner that publishes the tables topic on a new hub.
+func publishingRunner(t *testing.T) (*command.Runner, *sqlc.Queries, *changes.Hub) {
+	t.Helper()
+	runner, q := newRunner(t, strictPolicy)
+	hub := changes.NewHub()
+	runner.SetChanges(hub, changes.TopicTables)
+	return runner, q, hub
+}
+
+func changeCursor(hub *changes.Hub) string {
+	return hub.Wait(context.Background(), "", time.Second).Cursor
+}
+
+func assertNothingPublished(t *testing.T, hub *changes.Hub, cursor string) {
+	t.Helper()
+	assert.Empty(t, hub.Wait(context.Background(), cursor, 50*time.Millisecond).Topics)
+}
+
+func TestMutationPublishesAfterCommit(t *testing.T) {
+	ctx := context.Background()
+	runner, q, hub := publishingRunner(t)
+	manager := newIdentity(t, q, auth.RoleManager)
+	name := "Signal " + uuid.NewString()[:8]
+	cursor := changeCursor(hub)
+
+	type seen struct {
+		topics []changes.Topic
+		rows   int
+		err    error
+	}
+	woken := make(chan seen, 1)
+	go func() {
+		signal := hub.Wait(ctx, cursor, 5*time.Second)
+		s := seen{topics: signal.Topics}
+		// Outside the mutation transaction: only committed rows are visible.
+		s.err = commandTestDB.QueryRow(`SELECT count(*) FROM tables WHERE name = $1`, name).Scan(&s.rows)
+		woken <- s
+	}()
+
+	_, _, err := command.ExecuteMutation(ctx, runner, manager.Actor, command.MutationSpec{
+		RequestID: uuid.New(), Operation: newOperation(), Fingerprint: name,
+	}, func(mc command.MutationContext) (int, probeResult, command.AuditRecord, error) {
+		_, err := mc.Queries.CreateTable(ctx, sqlc.CreateTableParams{
+			Name: name, NormalizedName: strings.ToLower(name),
+		})
+		// Give a publish that ran too early the chance to be observed.
+		time.Sleep(20 * time.Millisecond)
+		return 201, probeResult{}, command.AuditRecord{}, err
+	})
+	require.NoError(t, err)
+
+	got := <-woken
+	require.NoError(t, got.err)
+	assert.Equal(t, []changes.Topic{changes.TopicTables}, got.topics)
+	assert.Equal(t, 1, got.rows, "a woken client must read the committed row")
+}
+
+func TestMutationDoesNotPublishWithoutCommit(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("replay", func(t *testing.T) {
+		runner, q, hub := publishingRunner(t)
+		manager := newIdentity(t, q, auth.RoleManager)
+		op := newOperation()
+		spec := command.MutationSpec{RequestID: uuid.New(), Operation: op, Fingerprint: op}
+		_, _, err := command.ExecuteMutation(ctx, runner, manager.Actor, spec, okBody("first"))
+		require.NoError(t, err)
+		cursor := changeCursor(hub)
+
+		_, result, err := command.ExecuteMutation(ctx, runner, manager.Actor, spec, mustNotRun[probeResult](t))
+
+		require.NoError(t, err)
+		assert.Equal(t, "first", result.Value)
+		assertNothingPublished(t, hub, cursor)
+	})
+
+	t.Run("denied", func(t *testing.T) {
+		runner, q, hub := publishingRunner(t)
+		barista := newIdentity(t, q, auth.RoleBarista)
+		op := newOperation()
+		cursor := changeCursor(hub)
+
+		_, _, err := command.ExecuteMutation(ctx, runner, barista.Actor, command.MutationSpec{
+			RequestID: uuid.New(), Operation: op, Fingerprint: op, Required: []string{capAdminister},
+		}, mustNotRun[probeResult](t))
+
+		require.ErrorIs(t, err, command.ErrForbidden)
+		assertNothingPublished(t, hub, cursor)
+	})
+
+	t.Run("body error", func(t *testing.T) {
+		runner, q, hub := publishingRunner(t)
+		manager := newIdentity(t, q, auth.RoleManager)
+		op := newOperation()
+		cursor := changeCursor(hub)
+		bodyErr := errors.New("probe body failed")
+
+		_, _, err := command.ExecuteMutation(ctx, runner, manager.Actor, command.MutationSpec{
+			RequestID: uuid.New(), Operation: op, Fingerprint: op,
+		}, func(command.MutationContext) (int, probeResult, command.AuditRecord, error) {
+			return 0, probeResult{}, command.AuditRecord{}, bodyErr
+		})
+
+		require.ErrorIs(t, err, bodyErr)
+		assertNothingPublished(t, hub, cursor)
+	})
 }

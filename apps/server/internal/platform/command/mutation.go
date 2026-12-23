@@ -89,7 +89,8 @@ type AuditRecord struct {
 }
 
 // ExecuteMutation runs a mutation inside one transaction with authorization,
-// optional gate and second-party approval, idempotency, and audit. On success
+// optional gate and second-party approval, idempotency, and audit. After the
+// commit it raises the Runner's change signals. On success
 // it returns the HTTP status and result; an exact replay returns the stored
 // ones without running fn.
 //
@@ -238,5 +239,8 @@ func ExecuteMutation[T any](ctx context.Context, r *Runner, actor Actor,
 	if err := tx.Commit(); err != nil {
 		return 0, zero, fmt.Errorf("commit transaction: %w", err)
 	}
+	// Only now is the change visible to the clients this wakes. Replays,
+	// denials and failures returned above and publish nothing.
+	r.changes.Publish(r.topics...)
 	return resultCode, result, nil
 }

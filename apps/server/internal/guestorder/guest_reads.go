@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/google/uuid"
@@ -26,6 +27,7 @@ type GuestService struct {
 	db            *sql.DB
 	queries       *sqlc.Queries
 	bankShortName BankShortNameLookup
+	changes       *changes.Hub
 }
 
 // NewGuestService creates a GuestService backed by db and queries.

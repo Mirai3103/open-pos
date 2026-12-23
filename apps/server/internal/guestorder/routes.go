@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
@@ -45,6 +46,14 @@ func NewSlices(
 		QRAdmin:      NewQRAdminHandler(runner),
 		WriteLimiter: NewWriteRateLimiterWithBurst(defaultWriteRateLimitPerMinute, time.Minute, defaultWriteRateLimitBurst),
 	}
+}
+
+// SetChanges publishes change signals for staff commands and guest writes.
+// Confirming a guest order writes Sales and Preparation data too. Call it
+// during wiring, before serving.
+func (s *Slices) SetChanges(hub *changes.Hub) {
+	s.Runner.SetChanges(hub, changes.TopicGuestOrders, changes.TopicSales, changes.TopicPreparation)
+	s.Guest.changes = hub
 }
 
 // RegisterRoutes mounts public guest routes (/guest/t/:token/*) and

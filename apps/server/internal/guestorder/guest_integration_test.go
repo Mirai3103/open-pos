@@ -13,6 +13,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/guestorder"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testdb/fixtures"
@@ -1077,4 +1078,69 @@ func TestRetiredRequiredModifierGroupMarksItemUnavailable(t *testing.T) {
 		},
 	})
 	require.ErrorIs(t, err, guestorder.ErrItemUnavailable)
+}
+
+func TestGuestWritesPublishChanges(t *testing.T) {
+	ctx := context.Background()
+	q := sqlc.New(guestorderTestDB)
+	slices := guestorder.NewSlices(guestorderTestDB, q, nil, nil)
+	hub := changes.NewHub()
+	slices.SetChanges(hub)
+
+	actor := fixtures.Actor(t, q, auth.RoleCashier)
+	_, tok := createTableWithToken(t, q, "Signal Table "+uuid.NewString()[:6])
+	cat := seedTestCatalog(t, q)
+	shiftID := fixtures.OpenShift(t, q, actor.StaffID)
+	t.Cleanup(func() {
+		_, _ = guestorderTestDB.ExecContext(ctx, `UPDATE sales_shifts SET state = 'CLOSED' WHERE id = $1`, shiftID)
+	})
+
+	published := func(cursor string) []changes.Topic {
+		return hub.Wait(ctx, cursor, 50*time.Millisecond).Topics
+	}
+	cursor := func() string { return hub.Wait(ctx, "", time.Second).Cursor }
+	order := guestorder.SubmitGuestOrderInput{
+		ClientRequestID: "signal-1",
+		Items:           []guestorder.SubmitGuestOrderItemInput{{MenuItemID: cat.directItemID, Quantity: 1}},
+	}
+
+	setGuestFeature(t, false)
+	before := cursor()
+	_, _, err := slices.Guest.SubmitGuestOrder(ctx, tok, order)
+	require.ErrorIs(t, err, guestorder.ErrFeatureDisabled)
+	require.Empty(t, published(before), "a rejected order publishes nothing")
+
+	setGuestFeature(t, true)
+	before = cursor()
+	status, created, err := slices.Guest.SubmitGuestOrder(ctx, tok, order)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, status)
+	require.Equal(t, []changes.Topic{changes.TopicGuestOrders}, published(before))
+
+	before = cursor()
+	status, _, err = slices.Guest.SubmitGuestOrder(ctx, tok, order)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, status)
+	require.Empty(t, published(before), "an idempotent replay publishes nothing")
+
+	before = cursor()
+	_, err = slices.Guest.RequestGuestBill(ctx, tok)
+	require.NoError(t, err)
+	require.Equal(t, []changes.Topic{changes.TopicGuestOrders}, published(before))
+
+	before = cursor()
+	_, err = slices.Guest.RequestGuestBill(ctx, tok)
+	require.NoError(t, err)
+	require.Empty(t, published(before), "a repeated bill request publishes nothing")
+
+	// Staff commands run through the slice's runner.
+	before = cursor()
+	_, _, err = slices.StaffActions.Reject(ctx, actor, created.ID, guestorder.RejectGuestOrderCommand{
+		RequestID:  uuid.New(),
+		ReasonCode: guestorder.RejectionReasonGuestChangedMind,
+	})
+	require.NoError(t, err)
+	require.Equal(t,
+		[]changes.Topic{changes.TopicGuestOrders, changes.TopicPreparation, changes.TopicSales},
+		published(before))
 }
