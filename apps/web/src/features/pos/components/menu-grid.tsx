@@ -11,7 +11,6 @@ import { filterSellableItems } from "../lib/search";
 export interface MenuGridProps {
   categories?: CatalogSellableCategoryResponse[];
   onSelectItem: (item: CatalogSellableItemResponse) => void;
-  headerAction?: React.ReactNode;
   disabled?: boolean;
   /** Per menu item id, how many the drafted round already holds. */
   orderedQuantities?: ReadonlyMap<string, number>;
@@ -20,7 +19,6 @@ export interface MenuGridProps {
 export function MenuGrid({
   categories = [],
   onSelectItem,
-  headerAction,
   disabled = false,
   orderedQuantities,
 }: MenuGridProps) {
@@ -71,7 +69,6 @@ export function MenuGrid({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Top Search Toolbar */}
           <div className="flex flex-col gap-2.5 border-b border-border bg-card px-4 py-3 shrink-0 shadow-2xs">
-            {/* Search Input Bar + Optional Action */}
             <div className="flex items-center gap-2.5">
               <div className="relative flex-1 min-w-0">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
@@ -102,14 +99,13 @@ export function MenuGrid({
                   </kbd>
                 )}
               </div>
-              {headerAction && <div className="shrink-0">{headerAction}</div>}
             </div>
           </div>
 
           {/* Product Card Grid Container */}
           <div className="flex-1 overflow-y-auto p-4">
             {filteredItems.length > 0 ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 sm:gap-3.5">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] 2xl:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 sm:gap-3.5">
                 {filteredItems.map((item) => (
                   <MenuItemCard
                     key={item.id}

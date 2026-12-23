@@ -100,7 +100,7 @@ export function MenuItemCard({
             {categoryName}
           </span>
         )}
-        <h3 className="text-sm font-semibold text-foreground line-clamp-1 leading-tight mt-0.5">
+        <h3 className="text-sm font-semibold text-foreground line-clamp-2 leading-tight mt-0.5">
           {item.name}
         </h3>
       </div>

@@ -17,7 +17,7 @@ import { useSessionActions } from "../api/use-session-actions";
 import { useChangeTables } from "../hooks/use-change-tables";
 import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
-import { usePendingOrders } from "../hooks/use-pending-orders";
+import { usePendingDrawerStore, usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
 import { deriveDineInStatus, isDineIn as isDineInSession } from "../lib/dine-in";
 import { confirmCopyFor } from "../lib/confirm-copy";
@@ -37,7 +37,7 @@ import { ChangeTablesDialog } from "./change-tables-dialog";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
 import { CompletedSaleDialog } from "./completed-sale-dialog";
 import { ItemPickerDialog } from "./item-picker-dialog";
-import { PendingOrdersDrawer, PendingOrdersButton } from "./pending-orders-drawer";
+import { PendingOrdersDrawer } from "./pending-orders-drawer";
 import { PosMenuLoading, PosMenuError } from "./pos-menu-status";
 import { PosOrderPanel } from "./pos-order-panel";
 import { PosPaymentDialog } from "./pos-payment-dialog";
@@ -86,6 +86,8 @@ export function PosView() {
 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const pendingOrders = usePendingOrders();
+  // The open flag is global; leaving the sales screen must not leave it set.
+  React.useEffect(() => () => usePendingDrawerStore.getState().setOpen(false), []);
   const changeTables = useChangeTables(activeSessionId);
   const mergeSessions = useMergeSessions(activeSessionId);
 
@@ -256,14 +258,42 @@ export function PosView() {
       : undefined,
   });
 
-  if (isShiftLoading || isMenuLoading) return <PosMenuLoading />;
+  // Also rendered while the menu is loading or failed: the header's Đơn chờ
+  // button is there in those states too and must not be dead.
+  const pendingDrawer = (
+    <PendingOrdersDrawer
+      isOpen={pendingOrders.isOpen}
+      orders={pendingOrders.orders}
+      isLoading={pendingOrders.isLoading}
+      errorMessage={pendingOrders.errorMessage}
+      activeSessionId={activeSessionId}
+      nowMs={pendingOrders.nowMs}
+      onSelect={handleSelectPendingOrder}
+      onClose={pendingOrders.close}
+      onRetry={pendingOrders.retry}
+    />
+  );
+
+  if (isShiftLoading || isMenuLoading) {
+    return (
+      <>
+        <PosMenuLoading />
+        {pendingDrawer}
+      </>
+    );
+  }
 
   // A failed 30s poll must not blank the whole POS (menu, draft, open
   // payment dialog): react-query keeps the last successful data alongside
   // isError, so the full-screen failure is reserved for a genuine first-load
   // error (e.g. the inactivity lock or a network blip mid-shift).
   if (isMenuError && !menu) {
-    return <PosMenuError message={messageForError(menuError)} onRetry={() => refetchMenu()} />;
+    return (
+      <>
+        <PosMenuError message={messageForError(menuError)} onRetry={() => refetchMenu()} />
+        {pendingDrawer}
+      </>
+    );
   }
 
   // Only the round still being drafted counts; a committed one is on the Check.
@@ -275,13 +305,6 @@ export function PosView() {
       orderedQuantities={orderedQuantities}
       categories={menu?.categories}
       onSelectItem={editor.selectItem}
-      headerAction={
-        <PendingOrdersButton
-          count={pendingOrders.orders.length}
-          readyCount={pendingOrders.readyCount}
-          onClick={pendingOrders.open}
-        />
-      }
       disabled={
         !isShiftOpen ||
         (isDineIn ? !dineInStatus.canOrder : phase !== "NO_SESSION" && phase !== "DRAFTING")
@@ -385,17 +408,7 @@ export function PosView() {
         onClose={mergeSessions.close}
       />
 
-      <PendingOrdersDrawer
-        isOpen={pendingOrders.isOpen}
-        orders={pendingOrders.orders}
-        isLoading={pendingOrders.isLoading}
-        errorMessage={pendingOrders.errorMessage}
-        activeSessionId={activeSessionId}
-        nowMs={pendingOrders.nowMs}
-        onSelect={handleSelectPendingOrder}
-        onClose={pendingOrders.close}
-        onRetry={pendingOrders.retry}
-      />
+      {pendingDrawer}
 
       <ConfirmActionDialog
         open={cancelRequest !== null}

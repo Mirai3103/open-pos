@@ -71,7 +71,8 @@ describe("PendingOrdersList", () => {
 describe("PendingOrdersButton", () => {
   it("shows the count and the ready badge", () => {
     const html = renderToString(<PendingOrdersButton count={3} readyCount={2} onClick={() => {}} />);
-    expect(html).toContain("Đơn đang chờ (3)");
+    expect(html).toContain("Đơn chờ");
+    expect(html).toContain("(3)");
     expect(html).toContain("2 đơn sẵn sàng hoàn tất");
     expect(html).toContain("F4");
   });
