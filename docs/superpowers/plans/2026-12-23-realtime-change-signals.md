@@ -274,8 +274,8 @@ Check `topicMatchesQuery` for every topic against every key, using the generated
 | `/sales/service-sessions/abc` | sales, preparation, tables |
 | `/sales/service-sessions/abc/completed-sale` | none |
 | `/tables/overview` | sales, preparation, guest_orders, tables |
-| `/guest-orders/inbox` | sales, guest_orders |
-| `/preparation/queue` | preparation |
+| `/guest-orders/inbox` | sales, guest_orders, tables |
+| `/preparation/queue` | preparation, tables |
 | `/shifts/current` | shift |
 | `/shifts`, `/catalog/menu/sellable` | none |
 

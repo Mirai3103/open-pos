@@ -91,7 +91,7 @@ One hook, `useChangeSignals()`, is mounted in the authenticated layout (`routes/
 | `sales` | session list, session detail, table map, guest inbox |
 | `preparation` | KDS queue, session list, session detail, table map |
 | `guest_orders` | guest inbox, table map |
-| `tables` | table map, session list, session detail |
+| `tables` | table map, session list, session detail, KDS queue, guest inbox |
 | `shift` | current Shift |
 
 Completed Sales are immutable and never refreshed; session detail keys must be matched without matching `/completed-sale`. Only queries on screen refetch immediately.

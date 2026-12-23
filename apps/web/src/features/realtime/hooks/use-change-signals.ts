@@ -7,6 +7,7 @@ import { useDesktopStore } from "@/stores/use-desktop-store";
 import { useRealtimeStore } from "@/stores/use-realtime-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { runChangeLoop, type ChangeSignal } from "../lib/change-loop";
+import { changeScope, shouldMarkUnhealthy, shouldRunChangeLoop } from "../lib/change-signal-rules";
 import { createChangeInvalidator } from "../lib/change-topics";
 
 function subscribeVisibility(onChange: () => void): () => void {
@@ -51,11 +52,12 @@ export function useChangeSignals(): void {
   const sessionState = useSessionStore((s) => s.state);
   const token = useSessionStore((s) => s.token);
   const serverUrl = useDesktopStore((s) => s.serverUrl);
+  const scope = changeScope(token, serverUrl);
   const visible = useSyncExternalStore(subscribeVisibility, isVisible);
   const cursor = useRef<string | undefined>(undefined);
   const invalidator = useRef<ReturnType<typeof createChangeInvalidator> | null>(null);
 
-  // What belongs to one session on one server. It outlives a hidden tab, so
+  // What belongs to one scope. It outlives a hidden tab, so
   // topics held for a running command are not lost. Declared first: the loop
   // below reads the invalidator this creates.
   useEffect(() => {
@@ -66,14 +68,14 @@ export function useChangeSignals(): void {
       current.dispose();
       useRealtimeStore.getState().setHealthy(false);
     };
-  }, [queryClient, token, serverUrl]);
+  }, [queryClient, scope]);
 
   useEffect(() => {
-    if (sessionState !== "authenticated") useRealtimeStore.getState().setHealthy(false);
+    if (shouldMarkUnhealthy(sessionState)) useRealtimeStore.getState().setHealthy(false);
   }, [sessionState]);
 
   useEffect(() => {
-    if (sessionState !== "authenticated" || !visible) return;
+    if (!shouldRunChangeLoop(sessionState, visible)) return;
     const controller = new AbortController();
     void runChangeLoop(
       {
@@ -87,5 +89,5 @@ export function useChangeSignals(): void {
       controller.signal,
     );
     return () => controller.abort();
-  }, [sessionState, visible, token, serverUrl, queryClient]);
+  }, [sessionState, visible, scope, queryClient]);
 }

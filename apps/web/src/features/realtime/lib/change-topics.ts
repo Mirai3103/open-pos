@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 
 export type ChangeTopic = "sales" | "preparation" | "guest_orders" | "tables" | "shift";
 
@@ -22,7 +22,8 @@ const TOPIC_QUERIES: Record<ChangeTopic, readonly RegExp[]> = {
   sales: [SESSIONS, TABLE_MAP, GUEST_INBOX],
   preparation: [KDS_QUEUE, SESSIONS, TABLE_MAP],
   guest_orders: [GUEST_INBOX, TABLE_MAP],
-  tables: [TABLE_MAP, SESSIONS],
+  // The KDS queue and the guest inbox name the Table.
+  tables: [TABLE_MAP, SESSIONS, KDS_QUEUE, GUEST_INBOX],
   shift: [CURRENT_SHIFT],
 };
 
@@ -35,42 +36,97 @@ export function topicMatchesQuery(topic: string, queryKey: readonly unknown[]): 
 
 /**
  * Invalidates the queries behind changed topics. While a command is running in
- * this tab the topics are held, so a refetch cannot overwrite its fresh result.
+ * this tab the topics are held, so a refetch cannot overwrite its fresh result,
+ * and refetches already running when it starts are cancelled and run after it.
  */
 export function createChangeInvalidator(client: QueryClient): {
   invalidate(topics: readonly string[]): void;
   dispose(): void;
 } {
-  const pending = new Set<string>();
-  let unsubscribe: (() => void) | undefined;
-
-  function stopWaiting() {
-    unsubscribe?.();
-    unsubscribe = undefined;
-  }
+  /** Signalled topics not yet refetched. */
+  const pendingTopics = new Set<string>();
+  /** Single queries owed another refetch. */
+  const pendingQueries = new Set<Query>();
+  /** Refetches started here that may still be running. */
+  const refetching = new Set<Query>();
+  /** First loads a signal joined, to be read again once they land. */
+  const firstLoads = new Set<Query>();
+  let disposed = false;
 
   function flush() {
-    if (client.isMutating() > 0) {
-      unsubscribe ??= client.getMutationCache().subscribe(flush);
-      return;
-    }
-    stopWaiting();
-    if (pending.size === 0) return;
-    const topics = [...pending];
-    pending.clear();
-    void client.invalidateQueries({
-      predicate: (query) => topics.some((topic) => topicMatchesQuery(topic, query.queryKey)),
+    if (disposed || client.isMutating() > 0) return;
+    if (pendingTopics.size === 0 && pendingQueries.size === 0) return;
+    const topics = [...pendingTopics];
+    const owed = new Set(pendingQueries);
+    pendingTopics.clear();
+    pendingQueries.clear();
+
+    const signalled = (query: Query) =>
+      topics.some((topic) => topicMatchesQuery(topic, query.queryKey));
+    const matching = new Set(
+      client.getQueryCache().findAll({ predicate: (query) => owed.has(query) || signalled(query) }),
+    );
+    // A first load cannot be restarted: invalidating joins it, and its success
+    // marks the query fresh although it may predate the change.
+    const joined = [...matching].filter(
+      (query) =>
+        signalled(query) &&
+        query.state.data === undefined &&
+        query.state.fetchStatus === "fetching" &&
+        !firstLoads.has(query),
+    );
+    for (const query of joined) firstLoads.add(query);
+
+    const settled = client.invalidateQueries({ predicate: (query) => matching.has(query) });
+    const started = [...matching].filter(
+      (query) => query.state.data !== undefined && query.state.fetchStatus === "fetching",
+    );
+    for (const query of started) refetching.add(query);
+
+    void settled.then(() => {
+      for (const query of started) {
+        if (query.state.fetchStatus !== "fetching") refetching.delete(query);
+      }
+      for (const query of joined) {
+        firstLoads.delete(query);
+        pendingQueries.add(query);
+      }
+      flush();
     });
   }
 
+  /** A refetch that predates a command could land after its result. */
+  function yieldToCommand() {
+    const stale = new Set(
+      [...refetching].filter((query) => query.state.fetchStatus === "fetching"),
+    );
+    refetching.clear();
+    if (stale.size === 0) return;
+    for (const query of stale) pendingQueries.add(query);
+    // Cancelling reverts to the latest data, including any written by hand.
+    void client.cancelQueries({ predicate: (query) => stale.has(query) });
+  }
+
+  const unsubscribe = client.getMutationCache().subscribe((event) => {
+    // Notifications arrive a tick late, so the command may already be over:
+    // react to its start itself, not to whether it is still running.
+    if (event.type === "updated" && event.action.type === "pending") yieldToCommand();
+    flush();
+  });
+
   return {
     invalidate(topics) {
-      for (const topic of topics) pending.add(topic);
+      if (disposed) return;
+      for (const topic of topics) pendingTopics.add(topic);
       flush();
     },
     dispose() {
-      stopWaiting();
-      pending.clear();
+      disposed = true;
+      unsubscribe();
+      pendingTopics.clear();
+      pendingQueries.clear();
+      refetching.clear();
+      firstLoads.clear();
     },
   };
 }
