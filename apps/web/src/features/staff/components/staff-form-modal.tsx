@@ -20,7 +20,7 @@ import { useSessionStore } from "@/stores/use-session-store";
 import { BTN_PRIMARY, BTN_SECONDARY, FormAlert, ModalShell } from "./toggle-enabled-dialog";
 
 const INPUT =
-  "h-12 min-h-[48px] w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30";
+  "h-12 min-h-[48px] w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none transition focus:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function FieldError({ message }: { message?: string }): ReactElement | null {
   return message ? <p className="text-xs font-semibold text-destructive">{message}</p> : null;

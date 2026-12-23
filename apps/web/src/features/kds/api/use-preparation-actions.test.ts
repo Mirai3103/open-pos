@@ -99,6 +99,7 @@ mock.module("@/api/generated/endpoints/preparation/preparation", () => ({
 }));
 
 mock.module("@/lib/command", () => ({
+  runCommand: realCommand.runCommand,
   withRequestId: <T extends Record<string, unknown>>(payload: T, requestId?: string) => {
     if (!isolated) return realCommand.withRequestId(payload, requestId);
     requestPayloads.push(payload);
@@ -117,7 +118,10 @@ mock.module("@/lib/sound", () => ({
   },
 }));
 
-import { usePreparationActions } from "./use-preparation-actions";
+// Load the real module through a fresh URL: kds-view.test.tsx mocks this path
+// for the whole process, so the cached specifier would hand us its idle stub.
+const freshModulePath: string = "./use-preparation-actions?isolated";
+const { usePreparationActions } = (await import(freshModulePath)) as typeof import("./use-preparation-actions");
 
 beforeEach(() => {
   for (const name of Object.keys(responses) as MutationName[]) mutationCalls[name] = [];

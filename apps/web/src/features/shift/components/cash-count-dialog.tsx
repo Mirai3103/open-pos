@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { DenominationCalculator } from "./denomination-calculator";
 import {
   type DenominationCounts,
@@ -57,17 +58,23 @@ export function CashCountDialog({ shiftId, isOpen, onClose }: CashCountDialogPro
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4">
+    <Modal
+      labelledBy="cash-count-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4"
+    >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-bold text-foreground">Đếm lại tiền mặt (Recount)</h3>
+            <h2 id="cash-count-title" className="text-base font-bold text-foreground">Đếm lại tiền mặt</h2>
             <p className="text-xs text-muted-foreground">Ghi nhận số lần đếm mới vào biên bản đối soát</p>
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={onClose}
-            className="p-1 rounded-lg text-muted-foreground hover:bg-muted transition"
+            className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-muted-foreground hover:bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="w-5 h-5" />
           </button>
@@ -80,7 +87,7 @@ export function CashCountDialog({ shiftId, isOpen, onClose }: CashCountDialogPro
           <span className="font-mono text-lg font-bold text-success">{formatVND(countedCash)}</span>
         </div>
 
-        {error && <p className="text-xs text-destructive text-center font-medium">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive text-center font-medium">{error}</p>}
 
         <div className="flex items-center gap-3 mt-2">
           <Button type="button" variant="outline" onClick={onClose} className="w-1/2 h-12 rounded-xl">
@@ -95,7 +102,6 @@ export function CashCountDialog({ shiftId, isOpen, onClose }: CashCountDialogPro
             {isPending ? "Đang ghi..." : "Ghi nhận số đếm"}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

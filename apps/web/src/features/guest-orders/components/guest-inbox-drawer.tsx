@@ -179,7 +179,7 @@ export function GuestInboxDrawer({
               {billRequests.length > 0 && (
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-warning">
+                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-warning">
                       <Receipt className="size-4" />
                       <span>Gọi thanh toán</span>
                     </div>
@@ -206,7 +206,7 @@ export function GuestInboxDrawer({
               {pendingOrders.length > 0 && (
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-foreground">
+                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-foreground">
                       <UtensilsCrossed className="size-4 text-primary" />
                       <span>Chờ xác nhận gọi món</span>
                     </div>

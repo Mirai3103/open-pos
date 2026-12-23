@@ -1,9 +1,10 @@
 import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, BellRing, Clock, Lock, LogOut, Menu, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellRing, Lock, LogOut, Menu, Volume2, VolumeX } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { HeaderClock } from "./header-clock";
 import { useGuestInbox, useGuestInboxDrawerStore } from "@/features/guest-orders/api/use-guest-inbox";
 import { GuestInboxDrawer } from "@/features/guest-orders/components/guest-inbox-drawer";
 import { useSessionStore } from "@/stores/use-session-store";
@@ -43,24 +44,6 @@ export function PosHeader() {
     }
   }, [guestInbox.enabled, inboxDrawerOpen, setInboxDrawerOpen]);
 
-  const [time, setTime] = React.useState<string>("");
-
-  React.useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      setTime(
-        now.toLocaleTimeString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        })
-      );
-    };
-    updateTime();
-    const timer = setInterval(updateTime, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   return (
     <header className="flex h-16 w-full items-center justify-between border-b border-border bg-card px-3 sm:px-4 shrink-0 select-none">
       {/* Brand & Navigation */}
@@ -98,7 +81,8 @@ export function PosHeader() {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`flex min-h-[40px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                aria-current={isActive ? "page" : undefined}
+                className={`flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
                   isActive
                     ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -157,10 +141,10 @@ export function PosHeader() {
               playTapChirp();
               openInboxDrawer(null);
             }}
-            className={`flex h-11 min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition select-none active:scale-95 focus:outline-none focus:ring-2 ${
+            className={`flex h-11 min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
               guestInbox.totalCount > 0
-                ? "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft/80 focus:ring-warning/30"
-                : "border-border bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground focus:ring-muted"
+                ? "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft/80 focus-visible:ring-warning"
+                : "border-border bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-muted-foreground"
             }`}
             aria-label={
               guestInbox.totalCount > 0
@@ -186,10 +170,10 @@ export function PosHeader() {
         <button
           type="button"
           onClick={toggleSound}
-          className={`flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus:outline-none focus:ring-2 ${
+          className={`flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
             soundEnabled
-              ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus:ring-ring/30"
-              : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus:ring-muted"
+              ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus-visible:ring-ring"
+              : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus-visible:ring-muted-foreground"
           }`}
           title={soundEnabled ? "Âm thanh phản hồi: Đang bật (Click để tắt)" : "Âm thanh phản hồi: Đang tắt (Click để bật)"}
           aria-label="Bật/tắt âm thanh"
@@ -199,10 +183,7 @@ export function PosHeader() {
         </button>
 
         {/* Real-time Digital Clock */}
-        <div className="hidden sm:flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5">
-          <Clock className="h-4 w-4 text-muted-foreground" />
-          <span className="text-sm font-semibold font-mono tracking-wide text-foreground">{time}</span>
-        </div>
+        <HeaderClock />
 
         {/* Staff identity & session actions */}
         <div className="flex items-center gap-2">

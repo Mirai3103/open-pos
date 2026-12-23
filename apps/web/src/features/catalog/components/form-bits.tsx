@@ -2,10 +2,11 @@
 import type { ReactElement, ReactNode } from "react";
 import { Trash2, X, type LucideIcon } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
 
 export const INPUT_CLASS =
-  "h-12 min-h-[48px] w-full rounded-xl border border-input bg-card px-4 text-xs font-semibold text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30 sm:text-sm";
+  "h-12 min-h-[48px] w-full rounded-xl border border-input bg-card px-4 text-xs font-semibold text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring sm:text-sm";
 
 export const MONEY_INPUT_CLASS = cn(INPUT_CLASS, "font-mono text-base font-bold text-success placeholder:text-muted-foreground");
 
@@ -42,7 +43,6 @@ export function ModalFrame({
   footer,
   children,
 }: ModalFrameProps): ReactElement {
-  useHotkeys("esc", onClose, { enabled: !busy, enableOnFormTags: true });
   useHotkeys(
     "mod+s",
     (event) => {
@@ -52,25 +52,25 @@ export function ModalFrame({
     { enabled: !busy, enableOnFormTags: true },
   );
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-scrim/40 p-3 backdrop-blur-xs sm:p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={cn(
-          "flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-modal animate-in fade-in zoom-in-95",
-          wide ? "max-w-4xl" : "max-w-xl",
-        )}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5">
+    <Modal
+      labelledBy={titleId}
+      onClose={onClose}
+      dismissible={!busy}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-scrim/40 p-3 backdrop-blur-xs sm:p-4"
+      panelClassName={cn(
+        "flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-modal animate-in fade-in zoom-in-95",
+        wide ? "max-w-4xl" : "max-w-xl",
+      )}
+    >
+      <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft text-primary shadow-2xs">
               <Icon className="h-5 w-5" />
             </div>
             <div>
-              <h3 id={titleId} className="text-base leading-tight font-bold text-foreground sm:text-lg">
+              <h2 id={titleId} className="text-base leading-tight font-bold text-foreground sm:text-lg">
                 {title}
-              </h3>
+              </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
             </div>
           </div>
@@ -84,11 +84,10 @@ export function ModalFrame({
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/60 p-4">
-          {footer}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/60 p-4">
+        {footer}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -139,11 +138,11 @@ export function Chip({ active, disabled, title, inverse = false, onClick, childr
       title={title}
       onClick={onClick}
       className={cn(
-        "flex h-12 min-h-[48px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition select-none active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-12 min-h-[48px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition select-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
         active
           ? inverse
             ? "border-foreground bg-foreground text-background"
-            : "border-primary bg-primary-soft text-foreground ring-2 ring-primary/20"
+            : "border-primary bg-primary-soft text-foreground ring-2 ring-primary"
           : "border-border bg-card text-foreground hover:bg-muted",
       )}
     >

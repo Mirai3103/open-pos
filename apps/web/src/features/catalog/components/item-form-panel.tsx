@@ -245,7 +245,7 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
               value={form.description}
               placeholder="Ghi chú thành phần, hương vị đặc trưng..."
               onChange={(e) => onChange({ ...form, description: e.target.value })}
-              className="min-h-[72px] w-full resize-none rounded-xl border border-input bg-card p-3 text-xs text-foreground outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
+              className="min-h-[72px] w-full resize-none rounded-xl border border-input bg-card p-3 text-xs text-foreground outline-none transition focus:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </Field>
         </div>

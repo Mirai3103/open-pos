@@ -42,7 +42,24 @@ import { PosOrderPanel } from "./pos-order-panel";
 import { PosPaymentDialog } from "./pos-payment-dialog";
 import { WithdrawRoundDialog } from "./withdraw-round-dialog";
 
+/** Keeps the POS split view above a real tablet width; narrower screens stack. */
+function useMinWidth(query: string): boolean {
+  const [matches, setMatches] = React.useState(() =>
+    typeof window === "undefined" ? true : window.matchMedia(query).matches,
+  );
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia(query);
+    const onChange = () => setMatches(mql.matches);
+    onChange();
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
+
 export function PosView() {
+  const isWideLayout = useMinWidth("(min-width: 960px)");
   const { data: shift, isLoading: isShiftLoading } = useCurrentShift();
   const {
     data: menu,
@@ -248,62 +265,85 @@ export function PosView() {
     return <PosMenuError message={messageForError(menuError)} onRetry={() => refetchMenu()} />;
   }
 
+  const menuPanel = (
+    <MenuGrid
+      categories={menu?.categories}
+      onSelectItem={editor.selectItem}
+      headerAction={
+        <PendingOrdersButton
+          count={pendingOrders.orders.length}
+          readyCount={pendingOrders.readyCount}
+          onClick={pendingOrders.open}
+        />
+      }
+      disabled={
+        !isShiftOpen ||
+        (isDineIn ? !dineInStatus.canOrder : phase !== "NO_SESSION" && phase !== "DRAFTING")
+      }
+    />
+  );
+
+  const orderPanel = (
+    <PosOrderPanel
+      session={session}
+      phase={phase}
+      isShiftOpen={isShiftOpen}
+      isDineIn={isDineIn}
+      dineInStatus={dineInStatus}
+      dineIn={dineIn}
+      checkout={checkout}
+      closeFlow={closeFlow}
+      editor={editor}
+      onLeave={leaveToFloor}
+      onChangeTables={changeTables.open}
+      onMerge={mergeSessions.open}
+      onRequestCancel={requestCancel}
+      onRequestWithdraw={requestWithdraw}
+    />
+  );
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      <ResizablePanelGroup
-        orientation="horizontal"
-        className="flex-1 overflow-hidden"
-      >
-        {/* Zone 1: Menu Grid */}
-        <ResizablePanel
-          defaultSize="70%"
-          minSize="40%"
-          className="flex flex-col min-w-[320px] overflow-hidden"
+      <h1 className="sr-only">Quầy bán hàng</h1>
+      {isWideLayout ? (
+        <ResizablePanelGroup
+          orientation="horizontal"
+          className="flex-1 overflow-hidden"
         >
-          <MenuGrid
-            categories={menu?.categories}
-            onSelectItem={editor.selectItem}
-            headerAction={
-              <PendingOrdersButton
-                count={pendingOrders.orders.length}
-                readyCount={pendingOrders.readyCount}
-                onClick={pendingOrders.open}
-              />
-            }
-            disabled={
-              !isShiftOpen ||
-              (isDineIn ? !dineInStatus.canOrder : phase !== "NO_SESSION" && phase !== "DRAFTING")
-            }
-          />
-        </ResizablePanel>
+          {/* Zone 1: Menu Grid */}
+          <ResizablePanel
+            defaultSize="70%"
+            minSize="40%"
+            className="flex flex-col min-w-[320px] overflow-hidden"
+          >
+            {menuPanel}
+          </ResizablePanel>
 
-        <ResizableHandle withHandle />
+          <ResizableHandle withHandle />
 
-        {/* Zone 2: Order Bill Aside */}
-        <ResizablePanel
-          defaultSize="30%"
-          minSize="320px"
-          maxSize="55%"
-          className="flex flex-col overflow-hidden"
-        >
-          <PosOrderPanel
-            session={session}
-            phase={phase}
-            isShiftOpen={isShiftOpen}
-            isDineIn={isDineIn}
-            dineInStatus={dineInStatus}
-            dineIn={dineIn}
-            checkout={checkout}
-            closeFlow={closeFlow}
-            editor={editor}
-            onLeave={leaveToFloor}
-            onChangeTables={changeTables.open}
-            onMerge={mergeSessions.open}
-            onRequestCancel={requestCancel}
-            onRequestWithdraw={requestWithdraw}
-          />
-        </ResizablePanel>
-      </ResizablePanelGroup>
+          {/* Zone 2: Order Bill Aside */}
+          <ResizablePanel
+            defaultSize="30%"
+            minSize="320px"
+            maxSize="55%"
+            className="flex flex-col overflow-hidden"
+          >
+            {orderPanel}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <section aria-label="Thực đơn" className="flex min-h-0 flex-[1.1] flex-col overflow-hidden">
+            {menuPanel}
+          </section>
+          <section
+            aria-label="Đơn hiện tại"
+            className="flex min-h-0 flex-[0.9] flex-col overflow-hidden border-t border-border"
+          >
+            {orderPanel}
+          </section>
+        </div>
+      )}
 
       {/* Item Configuration Modal */}
       <ItemPickerDialog {...editor.pickerProps} />

@@ -1,4 +1,4 @@
-import { useHotkeys } from "react-hotkeys-hook";
+import { Modal } from "@/components/ui/modal";
 
 export interface ConfirmActionDialogProps {
   open: boolean;
@@ -15,25 +15,16 @@ export interface ConfirmActionDialogProps {
  * Xóa món and Hủy bàn.
  */
 export function ConfirmActionDialog({ open, title, confirmLabel, isPending, onConfirm, onClose }: ConfirmActionDialogProps) {
-  useHotkeys(
-    "escape",
-    (event) => {
-      event.preventDefault();
-      if (!isPending) onClose();
-    },
-    { enabled: open, enableOnFormTags: true },
-  );
-
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-action-title"
-        className="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xl"
-      >
+    <Modal
+      labelledBy="confirm-action-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+      panelClassName="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-border bg-card p-6 shadow-xl"
+    >
         <h2 id="confirm-action-title" className="text-base font-bold text-foreground">
           {title}
         </h2>
@@ -56,7 +47,6 @@ export function ConfirmActionDialog({ open, title, confirmLabel, isPending, onCo
             {isPending ? "Đang xử lý..." : confirmLabel}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

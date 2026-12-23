@@ -75,7 +75,7 @@ export function PinPad({
   return (
     <div
       className={cn(
-        "grid w-full max-w-[340px] sm:max-w-[360px] grid-cols-3 gap-2.5 sm:gap-3",
+        "grid w-full max-w-[340px] sm:max-w-[360px] grid-cols-3 gap-2 sm:gap-2.5",
         className,
       )}
     >
@@ -86,7 +86,7 @@ export function PinPad({
             type="button"
             disabled={isKeypadDisabled}
             onClick={() => append(digit)}
-            className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary-soft active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
+            className="flex h-12 min-h-[48px] min-w-[48px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
             aria-label={`Số ${digit}`}
           >
             {digit}
@@ -99,7 +99,7 @@ export function PinPad({
         type="button"
         disabled={isKeypadDisabled || (onClear ? false : value.length === 0)}
         onClick={clear}
-        className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none flex-col items-center justify-center rounded-2xl border border-destructive/30 bg-destructive-soft/60 font-mono text-destructive shadow-xs transition hover:border-destructive/60 hover:bg-destructive-soft active:scale-95 focus:outline-none focus:ring-2 focus:ring-destructive/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
+        className="flex h-12 min-h-[48px] min-w-[48px] cursor-pointer select-none flex-col items-center justify-center rounded-2xl border border-destructive/30 bg-destructive-soft/60 font-mono text-destructive shadow-xs transition hover:border-destructive/60 hover:bg-destructive-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive disabled:pointer-events-none disabled:opacity-40"
         aria-label="Xóa toàn bộ mã PIN"
       >
         <span className="text-xl font-bold leading-none">C</span>
@@ -112,7 +112,7 @@ export function PinPad({
         type="button"
         disabled={isKeypadDisabled}
         onClick={() => append("0")}
-        className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary-soft active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
+        className="flex h-12 min-h-[48px] min-w-[48px] cursor-pointer select-none items-center justify-center rounded-2xl border border-border bg-card font-mono text-2xl font-bold text-foreground shadow-xs transition hover:border-primary hover:bg-primary-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         aria-label="Số 0"
       >
         0
@@ -122,7 +122,7 @@ export function PinPad({
         type="button"
         disabled={isKeypadDisabled || (onBackspace ? false : value.length === 0)}
         onClick={backspace}
-        className="flex h-14 min-h-[56px] min-w-[56px] cursor-pointer select-none flex-col items-center justify-center rounded-2xl border border-border bg-muted/80 text-foreground shadow-xs transition hover:border-muted-foreground/30 hover:bg-muted active:scale-95 focus:outline-none focus:ring-2 focus:ring-muted-foreground/20 disabled:pointer-events-none disabled:opacity-40 sm:h-16"
+        className="flex h-12 min-h-[48px] min-w-[48px] cursor-pointer select-none flex-col items-center justify-center rounded-2xl border border-border bg-muted/80 text-foreground shadow-xs transition hover:border-muted-foreground/30 hover:bg-muted active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
         aria-label="Xóa 1 ký tự"
       >
         <Delete className="size-6 text-foreground" />
@@ -137,7 +137,7 @@ export function PinPad({
           type="button"
           disabled={isSubmitDisabled}
           onClick={onSubmit}
-          className="col-span-3 mt-1 flex h-12 min-h-[48px] cursor-pointer select-none items-center justify-center rounded-xl bg-primary font-sans text-sm font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 sm:h-13"
+          className="col-span-3 mt-1 flex h-12 min-h-[48px] cursor-pointer select-none items-center justify-center rounded-xl bg-primary font-sans text-sm font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 sm:h-13"
         >
           {submitLabel}
         </button>

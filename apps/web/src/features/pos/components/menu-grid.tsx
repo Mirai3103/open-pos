@@ -75,10 +75,11 @@ export function MenuGrid({
             <input
               ref={searchInputRef}
               type="text"
+              aria-label="Tìm món nhanh"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm món nhanh (tên món, viết tắt: cfsd, bx)... [/]"
-              className="h-12 w-full rounded-xl border border-border bg-muted/40 pl-10 pr-12 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+              className="h-12 w-full rounded-xl border border-border bg-muted/40 pl-10 pr-12 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all"
             />
             {searchQuery ? (
               <button
@@ -88,7 +89,7 @@ export function MenuGrid({
                   setSearchQuery("");
                   searchInputRef.current?.focus();
                 }}
-                className="absolute right-1 top-1/2 -translate-y-1/2 h-10 w-10 min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-11 w-11 min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -106,11 +107,12 @@ export function MenuGrid({
           {/* 'Tất cả' Pill */}
           <button
             type="button"
+            aria-pressed={selectedCategoryId === null}
             onClick={() => {
               playTapChirp();
               setSelectedCategoryId(null);
             }}
-            className={`min-h-[48px] h-12 px-4 shrink-0 inline-flex items-center gap-2 rounded-xl text-sm font-semibold transition-all select-none active:scale-[0.98] ${
+            className={`min-h-[48px] h-12 px-4 shrink-0 inline-flex items-center gap-2 rounded-xl text-sm font-semibold transition-all select-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] ${
               selectedCategoryId === null
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "border border-border bg-card text-foreground hover:bg-muted"
@@ -136,11 +138,12 @@ export function MenuGrid({
               <button
                 key={cat.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => {
                   playTapChirp();
                   setSelectedCategoryId(cat.id ?? null);
                 }}
-                className={`min-h-[48px] h-12 px-4 shrink-0 inline-flex items-center gap-2 rounded-xl text-sm font-semibold transition-all select-none active:scale-[0.98] ${
+                className={`min-h-[48px] h-12 px-4 shrink-0 inline-flex items-center gap-2 rounded-xl text-sm font-semibold transition-all select-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] ${
                   isSelected
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "border border-border bg-card text-foreground hover:bg-muted"

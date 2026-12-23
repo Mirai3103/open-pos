@@ -201,7 +201,7 @@ export function LinkerView({ model, onToast }: LinkerViewProps): ReactElement {
           <div className="flex items-center gap-2 border-b border-border p-3">
             <MonitorSmartphone className="h-4 w-4 text-primary" />
             <p className="text-xs font-bold text-foreground">Mô phỏng màn hình thu ngân</p>
-            <span className="ml-auto rounded-full bg-success-soft px-2 py-0.5 text-3xs font-bold text-success">Live POS Sync</span>
+            <span className="ml-auto rounded-full bg-success-soft px-2 py-0.5 text-3xs font-bold text-success">Đồng bộ POS trực tiếp</span>
           </div>
           {preview ? (
             <div className="flex max-h-[70vh] flex-col">

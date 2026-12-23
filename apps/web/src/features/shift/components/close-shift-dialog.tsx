@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X, Lock, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { useCloseShift } from "@/features/shift/api/use-shift";
 import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
 import {
@@ -172,17 +173,23 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4 max-h-[90vh] overflow-y-auto">
+    <Modal
+      labelledBy="close-shift-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4 max-h-[90vh] overflow-y-auto"
+    >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-bold text-foreground">Xác nhận Kết thúc Ca làm việc</h3>
+            <h2 id="close-shift-title" className="text-base font-bold text-foreground">Xác nhận Kết thúc Ca làm việc</h2>
             <p className="text-xs text-muted-foreground">Đóng ca và chốt sổ bàn giao quầy thu ngân</p>
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={onClose}
-            className="p-1 rounded-lg text-muted-foreground hover:bg-muted transition"
+            className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-muted-foreground hover:bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="w-5 h-5" />
           </button>
@@ -248,7 +255,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
                           [dimKey]: e.target.value as ShiftCloseDiscrepancyInputReason,
                         })
                       }
-                      className="w-full h-9 px-2.5 rounded-lg border border-input bg-background text-xs font-medium"
+                      className="w-full h-11 px-2.5 rounded-lg border border-input bg-background text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {allowedReasons.map((k) => (
                         <option key={k} value={k}>
@@ -262,7 +269,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
                         value={notes[dimKey] || ""}
                         onChange={(e) => setNotes({ ...notes, [dimKey]: e.target.value })}
                         placeholder="Mô tả nguyên nhân chênh lệch (bắt buộc)..."
-                        className="h-8 text-xs border-warning/60 focus-visible:border-warning focus-visible:ring-warning/50"
+                        className="h-11 text-xs border-warning/60 focus-visible:border-warning focus-visible:ring-warning"
                         autoFocus
                       />
                     ) : (
@@ -285,7 +292,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
           </div>
         )}
 
-        {error && <p className="text-xs text-destructive text-center font-medium">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive text-center font-medium">{error}</p>}
 
         <div className="flex items-center gap-3 mt-2">
           <Button type="button" variant="outline" onClick={onClose} className="w-1/2 h-12 rounded-xl">
@@ -305,8 +312,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
               : "Kết ca ngay"}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

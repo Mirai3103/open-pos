@@ -2,7 +2,6 @@ import {
   AlertCircle,
   BellRing,
   ChevronRight,
-  MapPin,
   MoreHorizontal,
   Pencil,
   PlusCircle,
@@ -63,7 +62,7 @@ export function TableCard({
         <button
           type="button"
           onClick={() => onOpen(table)}
-          className="w-full h-full flex flex-col justify-between text-left cursor-pointer rounded-2xl focus:outline-none"
+          className="w-full h-full flex flex-col justify-between text-left cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div>
             <div className="flex items-start justify-between gap-1 pr-10">
@@ -73,10 +72,6 @@ export function TableCard({
               <span className="px-2 py-0.5 rounded-full text-2xs font-semibold bg-success-soft text-success border border-success/30">
                 Trống
               </span>
-            </div>
-            <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1.5">
-              <MapPin className="w-3.5 h-3.5 text-muted-foreground/70" />
-              <span>Khu vực chính</span>
             </div>
           </div>
 
@@ -102,7 +97,7 @@ export function TableCard({
         <button
           type="button"
           onClick={() => onOpen(table)}
-          className="w-full h-full flex flex-col justify-between text-left cursor-pointer rounded-2xl focus:outline-none"
+          className="w-full h-full flex flex-col justify-between text-left cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div>
             <div className="flex items-start justify-between gap-1 pr-10">
@@ -168,7 +163,7 @@ export function TableCard({
       <button
         type="button"
         disabled
-        className="w-full h-full flex flex-col justify-between text-left cursor-not-allowed rounded-2xl focus:outline-none"
+        className="w-full h-full flex flex-col justify-between text-left cursor-not-allowed rounded-2xl outline-none"
       >
         <div>
           <div className="flex items-start justify-between gap-1 pr-10">
@@ -207,7 +202,7 @@ export function TableCard({
         <button
           type="button"
           onClick={() => onOpenGuestInbox?.(table)}
-          className="flex w-full min-h-[36px] flex-wrap items-center gap-1.5 rounded-xl border border-warning/40 bg-warning-soft px-2.5 py-1.5 text-left text-2xs font-bold text-warning transition hover:bg-warning/15 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-warning/30"
+          className="flex w-full min-h-[36px] flex-wrap items-center gap-1.5 rounded-xl border border-warning/40 bg-warning-soft px-2.5 py-1.5 text-left text-2xs font-bold text-warning transition hover:bg-warning/15 active:scale-[0.99] outline-none focus-visible:ring-2 focus-visible:ring-warning"
         >
           <BellRing className="size-3.5 shrink-0" />
           {pendingOrders > 0 && (
@@ -242,7 +237,7 @@ export function TableCard({
           aria-haspopup="menu"
           title={titleParts.join(" / ")}
           onClick={() => setIsMenuOpen((open) => !open)}
-          className="h-12 w-12 min-h-[48px] rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/80 active:scale-[0.98] transition focus:outline-none focus:ring-2 focus:ring-primary/20"
+          className="h-12 w-12 min-h-[48px] rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/80 active:scale-[0.98] transition outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <MoreHorizontal className="h-4 w-4" />
         </button>

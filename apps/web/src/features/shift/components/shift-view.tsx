@@ -14,6 +14,7 @@ export function ShiftView() {
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center p-12 min-h-[60vh] gap-4">
+        <h1 className="sr-only">Ca làm việc</h1>
         <div className="w-12 h-12 rounded-2xl bg-primary-soft text-primary flex items-center justify-center animate-pulse">
           <Clock className="w-6 h-6 animate-spin" />
         </div>
@@ -29,7 +30,7 @@ export function ShiftView() {
           <AlertCircle className="w-6 h-6" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-base font-bold text-foreground">Không thể tải thông tin ca</h3>
+          <h1 className="text-base font-bold text-foreground">Không thể tải thông tin ca</h1>
           <p className="text-xs text-muted-foreground">{(error as { message?: string } | null)?.message || "Đã xảy ra lỗi kết nối"}</p>
         </div>
         <Button type="button" variant="outline" onClick={() => refetch()} className="rounded-xl h-10">
@@ -42,6 +43,7 @@ export function ShiftView() {
 
   return (
     <div className="min-h-full pb-12">
+      <h1 className="sr-only">Ca làm việc</h1>
       {/* State Router */}
       {!shift ? (
         <>

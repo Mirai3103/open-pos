@@ -20,13 +20,16 @@ export function StaffTable({ rows, selfId, onEdit, onResetPin, onToggle }: Staff
   return (
     <div className="overflow-x-auto rounded-2xl border border-border bg-card">
       <table className="w-full text-left text-sm">
+        <caption className="sr-only">Danh sách nhân viên và vai trò</caption>
         <thead className="border-b border-border bg-muted text-xs uppercase text-muted-foreground">
           <tr>
-            <th className="px-4 py-3">Tên</th>
-            <th className="px-4 py-3">Mã</th>
-            <th className="px-4 py-3">Vai trò</th>
-            <th className="px-4 py-3">Trạng thái</th>
-            <th className="px-4 py-3" />
+            <th scope="col" className="px-4 py-3">Tên</th>
+            <th scope="col" className="px-4 py-3">Mã</th>
+            <th scope="col" className="px-4 py-3">Vai trò</th>
+            <th scope="col" className="px-4 py-3">Trạng thái</th>
+            <th scope="col" className="px-4 py-3">
+              <span className="sr-only">Thao tác</span>
+            </th>
           </tr>
         </thead>
         <tbody>

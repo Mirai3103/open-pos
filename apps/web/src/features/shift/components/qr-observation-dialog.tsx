@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { useRecordQRObservation } from "@/features/shift/api/use-shift";
 import { qrObservationCommand } from "@/features/shift/lib/commands";
 import { useRetryableRequestId } from "@/lib/command";
@@ -63,27 +64,34 @@ export function QRObservationDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-md overflow-hidden flex flex-col p-6 gap-4">
+    <Modal
+      labelledBy="qr-observation-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-md overflow-hidden flex flex-col p-6 gap-4"
+    >
         <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-base font-bold text-foreground">Đối soát VietQR qua App Ngân Hàng</h3>
+            <h2 id="qr-observation-title" className="text-base font-bold text-foreground">Đối soát VietQR qua App Ngân Hàng</h2>
             <p className="text-xs text-muted-foreground">Nhập số tiền thực tế ghi nhận từ biến động số dư tài khoản</p>
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={onClose}
-            className="p-1 rounded-lg text-muted-foreground hover:bg-muted transition"
+            className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-muted-foreground hover:bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">
+          <label htmlFor="qr-observation-received" className="text-xs font-semibold text-muted-foreground">
             Tổng tiền VietQR đã nhận (VND)
           </label>
           <Input
+            id="qr-observation-received"
             type="text"
             inputMode="numeric"
             value={received}
@@ -93,10 +101,11 @@ export function QRObservationDialog({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">
+          <label htmlFor="qr-observation-refunded" className="text-xs font-semibold text-muted-foreground">
             Tổng tiền VietQR đã hoàn trả (VND)
           </label>
           <Input
+            id="qr-observation-refunded"
             type="text"
             inputMode="numeric"
             value={refunded}
@@ -105,7 +114,7 @@ export function QRObservationDialog({
           />
         </div>
 
-        {error && <p className="text-xs text-destructive text-center font-medium">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive text-center font-medium">{error}</p>}
 
         <div className="flex items-center gap-3 mt-2">
           <Button type="button" variant="outline" onClick={onClose} className="w-1/2 h-12 rounded-xl">
@@ -120,7 +129,6 @@ export function QRObservationDialog({
             {isPending ? "Đang ghi..." : "Xác nhận đối soát QR"}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
