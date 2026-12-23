@@ -35,7 +35,7 @@ The wireframe shows layout only. **A control missing from it is not a removal:**
 
 ### Header
 
-Brand, navigation tabs, then: shift status ("Đã mở ca" / "Chưa mở ca"), "Từ bàn", "Đơn chờ (N)" with its ready badge and F4 hint, clock, sound, and a user-name menu holding "Khóa màn hình" and "Đăng xuất".
+Brand, navigation tabs, then: shift status ("Đã mở ca" / "Chưa mở ca" / "Đang chốt ca"), "Từ bàn", "Đơn chờ (N)" with its ready badge and F4 hint, clock, sound, and a user-name menu holding "Khóa màn hình" and "Đăng xuất".
 
 - "Đơn chờ" moves from the menu toolbar to the header and appears on the sales screen only.
 - Shift status appears only for sessions that can sell.
@@ -55,7 +55,7 @@ Brand, navigation tabs, then: shift status ("Đã mở ca" / "Chưa mở ca"), "
 
 Takeaway draft, top to bottom:
 
-1. Segmented "Tại bàn | Mang về" and an icon button for "Hủy đơn" (same enablement and refund-first hint as today). "Tại bàn" goes to the floor plan.
+1. Segmented "Tại bàn | Mang đi" (the app's wording, not the wireframe's "Mang về") and an icon button for "Hủy đơn" (same enablement and refund-first hint as today). "Tại bàn" goes to the floor plan.
 2. Order number and item count.
 3. Item rows: name and line total; size and modifiers on one line; preparation note; unit price "/món", quantity stepper and the delete button. Tapping the name still edits.
 4. Subtotal, total, payment method toggle (cash / VietQR).
@@ -63,7 +63,7 @@ Takeaway draft, top to bottom:
 
 "Lưu chờ" is enabled when the draft has items. It only clears the screen for the next customer: the draft is already saved and appears under "Đơn chờ".
 
-Dine-in uses the same frame: segmented control with "Tại bàn" active, then a table chip that opens the existing change-table dialog, with "Gộp bàn" beside it. "Mang về" steps away to a new takeaway and leaves the table's session open. Rounds, "Đã gửi bếp", balance, warnings and all action buttons (including "Về sơ đồ bàn") stay.
+Dine-in uses the same frame: segmented control with "Tại bàn" active, then a table chip that opens the existing change-table dialog, with "Gộp bàn" beside it. "Mang đi" steps away to a new takeaway and leaves the table's session open. Rounds, "Đã gửi bếp", balance, warnings and all action buttons (including "Về sơ đồ bàn") stay.
 
 The committed check panel takes the same header, row and footer styling. Its content and actions are unchanged.
 
