@@ -42,6 +42,8 @@ export function toApiError(error: unknown): ApiError {
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
+    // A request the client aborted says nothing about the server.
+    if (axios.isCancel(error)) return Promise.reject(error);
     const apiError = toApiError(error);
     // 401 means the Staff Access Session is gone. 403 is ambiguous between a
     // locked session and an authority denial, and is resolved in query-client.

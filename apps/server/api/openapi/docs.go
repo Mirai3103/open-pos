@@ -4288,6 +4288,63 @@ const docTemplate = `{
                 }
             }
         },
+        "/changes": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Long poll: answers as soon as something commits after the cursor, or with no topics when the hold expires. Signals carry no business data.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "changes"
+                ],
+                "summary": "Wait for changes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Cursor from the previous response",
+                        "name": "since",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/changes.SignalResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/features": {
             "get": {
                 "security": [
@@ -13231,6 +13288,40 @@ const docTemplate = `{
                     "type": "integer"
                 }
             }
+        },
+        "changes.SignalResponse": {
+            "type": "object",
+            "properties": {
+                "cursor": {
+                    "type": "string"
+                },
+                "reset": {
+                    "type": "boolean"
+                },
+                "topics": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/changes.Topic"
+                    }
+                }
+            }
+        },
+        "changes.Topic": {
+            "type": "string",
+            "enum": [
+                "sales",
+                "preparation",
+                "guest_orders",
+                "tables",
+                "shift"
+            ],
+            "x-enum-varnames": [
+                "TopicSales",
+                "TopicPreparation",
+                "TopicGuestOrders",
+                "TopicTables",
+                "TopicShift"
+            ]
         },
         "features.FeatureResponse": {
             "type": "object",

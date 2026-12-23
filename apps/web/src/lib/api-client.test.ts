@@ -1,6 +1,8 @@
-import { describe, expect, it } from "bun:test";
-import { toApiError } from "./api-client";
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { CanceledError } from "axios";
+import { axiosInstance, toApiError } from "./api-client";
 import { ApiError } from "./unwrap";
+import { useConnectionStore } from "@/stores/use-connection-store";
 
 describe("toApiError", () => {
   it("carries the status and the server code", () => {
@@ -26,5 +28,40 @@ describe("toApiError", () => {
   it("passes an ApiError through unchanged", () => {
     const original = new ApiError(429, "TOO_MANY_REQUESTS", "chờ chút");
     expect(toApiError(original)).toBe(original);
+  });
+});
+
+describe("connection health probe", () => {
+  const original = useConnectionStore.getState().probeHealth;
+  const probeHealth = mock(async () => {});
+
+  beforeEach(() => {
+    probeHealth.mockClear();
+    useConnectionStore.setState({ probeHealth });
+  });
+  afterEach(() => useConnectionStore.setState({ probeHealth: original }));
+
+  it("is not triggered by a request the client aborted", async () => {
+    const controller = new AbortController();
+    const request = axiosInstance.get("/changes", {
+      signal: controller.signal,
+      adapter: (config) =>
+        new Promise((_resolve, reject) => {
+          config.signal?.addEventListener?.("abort", () => reject(new CanceledError()));
+          controller.abort();
+        }),
+    });
+
+    await expect(request).rejects.toBeDefined();
+    expect(probeHealth).not.toHaveBeenCalled();
+  });
+
+  it("is triggered by a network failure", async () => {
+    const request = axiosInstance.get("/changes", {
+      adapter: () => Promise.reject(new Error("Network Error")),
+    });
+
+    await expect(request).rejects.toMatchObject({ status: 0 });
+    expect(probeHealth).toHaveBeenCalledTimes(1);
   });
 });

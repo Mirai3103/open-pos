@@ -944,6 +944,31 @@ definitions:
       price_vnd:
         type: integer
     type: object
+  changes.SignalResponse:
+    properties:
+      cursor:
+        type: string
+      reset:
+        type: boolean
+      topics:
+        items:
+          $ref: '#/definitions/changes.Topic'
+        type: array
+    type: object
+  changes.Topic:
+    enum:
+    - sales
+    - preparation
+    - guest_orders
+    - tables
+    - shift
+    type: string
+    x-enum-varnames:
+    - TopicSales
+    - TopicPreparation
+    - TopicGuestOrders
+    - TopicTables
+    - TopicShift
   features.FeatureResponse:
     properties:
       enabled:
@@ -6622,6 +6647,40 @@ paths:
       summary: Ngừng kinh doanh kích thước món
       tags:
       - Catalog
+  /changes:
+    get:
+      description: 'Long poll: answers as soon as something commits after the cursor,
+        or with no topics when the hold expires. Signals carry no business data.'
+      parameters:
+      - description: Cursor from the previous response
+        in: query
+        name: since
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/changes.SignalResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Wait for changes
+      tags:
+      - changes
   /features:
     get:
       description: Returns each store-wide feature switch as key → enabled
