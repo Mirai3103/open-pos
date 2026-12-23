@@ -21,6 +21,7 @@ import { usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
 import { deriveDineInStatus, isDineIn as isDineInSession } from "../lib/dine-in";
 import { confirmCopyFor } from "../lib/confirm-copy";
+import { quantityByMenuItem } from "../lib/draft-quantities";
 import { derivePosPhase } from "../lib/phase";
 import {
   canWithdrawRound,
@@ -265,8 +266,13 @@ export function PosView() {
     return <PosMenuError message={messageForError(menuError)} onRetry={() => refetchMenu()} />;
   }
 
+  // Only the round still being drafted counts; a committed one is on the Check.
+  const drafting = isDineIn ? dineInStatus.hasEditableDraft : phase === "NO_SESSION" || phase === "DRAFTING";
+  const orderedQuantities = quantityByMenuItem(drafting ? (session?.draft?.items ?? []) : []);
+
   const menuPanel = (
     <MenuGrid
+      orderedQuantities={orderedQuantities}
       categories={menu?.categories}
       onSelectItem={editor.selectItem}
       headerAction={

@@ -37,3 +37,32 @@ describe("MenuItemCard media well", () => {
     expect(html).toContain("Cà phê sữa đá");
   });
 });
+
+describe("MenuItemCard order hints", () => {
+  it("shows the shortcut code the search box accepts", () => {
+    const html = renderToString(<MenuItemCard item={baseItem} onSelect={noop} />);
+    expect(html).toMatch(/data-slot="item-code"[^>]*>CFSD</);
+  });
+
+  it("omits the code when the name has no letters or digits", () => {
+    const html = renderToString(<MenuItemCard item={{ ...baseItem, name: "—" }} onSelect={noop} />);
+    expect(html).not.toContain('data-slot="item-code"');
+  });
+
+  it("shows how many are already in the order, and nothing at zero", () => {
+    expect(renderToString(<MenuItemCard item={baseItem} onSelect={noop} orderedQuantity={2} />)).toContain(
+      'aria-label="Đang có 2 trong đơn"',
+    );
+    expect(renderToString(<MenuItemCard item={baseItem} onSelect={noop} orderedQuantity={0} />)).not.toContain(
+      "trong đơn",
+    );
+  });
+
+  it("gives an item without an image a shorter well", () => {
+    const bare = renderToString(<MenuItemCard item={baseItem} onSelect={noop} />);
+    expect(bare).toContain("h-16");
+    expect(bare).not.toContain("aspect-[16/10]");
+    const pictured = renderToString(<MenuItemCard item={{ ...baseItem, image_url: "/a.jpg" }} onSelect={noop} />);
+    expect(pictured).toContain("aspect-[16/10]");
+  });
+});

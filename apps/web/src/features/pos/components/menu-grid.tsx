@@ -13,6 +13,8 @@ export interface MenuGridProps {
   onSelectItem: (item: CatalogSellableItemResponse) => void;
   headerAction?: React.ReactNode;
   disabled?: boolean;
+  /** Per menu item id, how many the drafted round already holds. */
+  orderedQuantities?: ReadonlyMap<string, number>;
 }
 
 export function MenuGrid({
@@ -20,6 +22,7 @@ export function MenuGrid({
   onSelectItem,
   headerAction,
   disabled = false,
+  orderedQuantities,
 }: MenuGridProps) {
   const [selectedCategoryId, setSelectedCategoryId] = React.useState<string | null>(
     null,
@@ -176,6 +179,7 @@ export function MenuGrid({
                 categoryName={item.id ? categoryNameMap.get(item.id) : undefined}
                 onSelect={onSelectItem}
                 disabled={disabled}
+                orderedQuantity={item.id ? orderedQuantities?.get(item.id) : undefined}
               />
             ))}
           </div>
