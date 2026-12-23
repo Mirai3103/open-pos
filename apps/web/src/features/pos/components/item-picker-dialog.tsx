@@ -1,5 +1,6 @@
 import * as React from "react";
-import { X, Minus, Plus, Coffee } from "lucide-react";
+import { Coffee, Minus, Plus, X } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
 import type { CatalogSellableItemResponse } from "@/api/generated/models";
 import {
   resolveInitialSelection,
@@ -205,20 +206,24 @@ export function ItemPickerBody({
         {/* Preparation Note (max 200 code points) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            <label
+              htmlFor="item-picker-note"
+              className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
+            >
               Ghi chú pha chế
-            </span>
+            </label>
             <span className="text-2xs font-mono text-muted-foreground">
               {`${Array.from(note).length}/${MAX_PREPARATION_NOTE_LENGTH}`}
             </span>
           </div>
           <input
+            id="item-picker-note"
             type="text"
             value={note}
             maxLength={MAX_PREPARATION_NOTE_LENGTH}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Ví dụ: Ít ngọt, nhiều đá, để riêng sốt..."
-            className="h-12 w-full rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="h-12 w-full rounded-xl border border-border bg-card px-3.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
       </div>
@@ -282,27 +287,16 @@ export function ItemPickerDialog({
   isSubmitting = false,
   confirmLabel = "Thêm vào đơn",
 }: ItemPickerDialogProps) {
-  React.useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSubmitting) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
   if (!isOpen || !item) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="picker-dialog-title"
-        className="flex flex-col w-full max-w-lg max-h-[90vh] rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-      >
+    <Modal
+      labelledBy="picker-dialog-title"
+      onClose={onClose}
+      dismissible={!isSubmitting}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150"
+      panelClassName="flex flex-col w-full max-w-lg max-h-[90vh] rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+    >
         {/* Dialog Header */}
         <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20">
           <div className="flex items-center gap-3">
@@ -310,9 +304,9 @@ export function ItemPickerDialog({
               <Coffee className="h-5 w-5" />
             </div>
             <div>
-              <h3 id="picker-dialog-title" className="text-base font-bold text-foreground truncate">
+              <h2 id="picker-dialog-title" className="text-base font-bold text-foreground truncate">
                 {item.name}
-              </h3>
+              </h2>
               <p className="text-2xs text-muted-foreground">Tùy chọn kích cỡ, topping & ghi chú</p>
             </div>
           </div>
@@ -337,7 +331,6 @@ export function ItemPickerDialog({
           isSubmitting={isSubmitting}
           confirmLabel={confirmLabel}
         />
-      </div>
-    </div>
+    </Modal>
   );
 }

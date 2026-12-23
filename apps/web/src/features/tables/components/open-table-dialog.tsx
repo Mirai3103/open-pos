@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Coffee, X } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
@@ -53,13 +54,13 @@ function OpenTableForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="open-table-title"
-        className="flex w-full max-w-md flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
-      >
+    <Modal
+      labelledBy="open-table-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs"
+      panelClassName="flex w-full max-w-md flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
+    >
         <div className="flex items-center justify-between pb-3 border-b border-border">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center border border-primary/30">
@@ -84,10 +85,10 @@ function OpenTableForm({
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">
+          <span id="open-table-choices-label" className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">
             Bàn nhận khách:
-          </label>
-          <div className="grid grid-cols-3 gap-2">
+          </span>
+          <div role="group" aria-labelledby="open-table-choices-label" className="grid grid-cols-3 gap-2">
             {choices.map((t) => {
               const isOn = selected.includes(t.id);
               return (
@@ -96,7 +97,7 @@ function OpenTableForm({
                   type="button"
                   aria-pressed={isOn}
                   onClick={() => setSelected((ids) => toggleSelection(ids, t.id))}
-                  className={`min-h-[48px] rounded-xl border px-3 text-sm font-semibold transition active:scale-[0.98] ${
+                  className={`min-h-[48px] rounded-xl border px-3 text-sm font-semibold transition outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] ${
                     isOn
                       ? "border-primary bg-primary-soft text-primary shadow-2xs font-bold"
                       : "border-border bg-card text-foreground hover:bg-muted"
@@ -130,7 +131,6 @@ function OpenTableForm({
             <span>{isPending ? "Đang mở bàn..." : "Mở bàn"}</span>
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

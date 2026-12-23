@@ -62,7 +62,7 @@ describe("history tabs", () => {
     const html = renderToString(<HistoryTabs capabilities={["sales.operate", "audit.inspect"]} activeTo="/history/audit" />);
     expect(html).toContain("Đơn đã bán");
     expect(html).toContain("Nhật ký");
-    expect(html).toMatch(/aria-selected="true"[^>]*>[\s\S]*?Nhật ký/);
+    expect(html).toMatch(/aria-current="page"[^>]*>[\s\S]*?Nhật ký/);
   });
 });
 

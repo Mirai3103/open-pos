@@ -1,4 +1,5 @@
 import { Table2, Users, X } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
 import type { FloorTable } from "../lib/floor";
 
 export interface SessionPickerProps {
@@ -13,13 +14,12 @@ export interface SessionPickerProps {
 export function SessionPicker({ table, canOpenNew, onPick, onOpenNew, onClose }: SessionPickerProps) {
   if (!table) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="session-picker-title"
-        className="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
-      >
+    <Modal
+      labelledBy="session-picker-title"
+      onClose={onClose}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs"
+      panelClassName="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
+    >
         <div className="flex items-center justify-between pb-3 border-b border-border">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-primary-soft text-primary flex items-center justify-center border border-primary/30">
@@ -43,16 +43,16 @@ export function SessionPicker({ table, canOpenNew, onPick, onOpenNew, onClose }:
         </div>
 
         <div className="space-y-2">
-          <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">
+          <span id="session-picker-choices-label" className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">
             Chọn đơn cần thao tác:
-          </label>
-          <div className="space-y-2">
+          </span>
+          <div role="group" aria-labelledby="session-picker-choices-label" className="space-y-2">
             {table.occupants.map((o) => (
               <button
                 key={o.sessionId}
                 type="button"
                 onClick={() => onPick(o.sessionId)}
-                className="w-full min-h-[48px] rounded-xl border border-border bg-card px-4 py-2 text-left font-mono text-sm font-bold text-foreground hover:border-primary/60 hover:bg-primary-soft/60 active:scale-[0.98] transition flex items-center justify-between"
+                className="w-full min-h-[48px] rounded-xl border border-border bg-card px-4 py-2 text-left font-mono text-sm font-bold text-foreground hover:border-primary/60 hover:bg-primary-soft/60 active:scale-[0.98] transition flex items-center justify-between outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span>{`#${o.serviceNumber}`}</span>
                 <span className="text-xs font-sans font-medium text-muted-foreground">Vào đơn</span>
@@ -73,7 +73,6 @@ export function SessionPicker({ table, canOpenNew, onPick, onOpenNew, onClose }:
             </button>
           </div>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -53,12 +53,12 @@ export function DraftItemRow({
               onEdit(item);
             }
           }}
-          className="flex-1 cursor-pointer select-none space-y-0.5"
+          className="flex-1 cursor-pointer select-none space-y-0.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div className="flex items-center gap-1.5 flex-wrap">
-            <h5 className="text-sm font-bold text-foreground hover:text-primary transition-colors">
+            <span className="text-sm font-bold text-foreground hover:text-primary transition-colors">
               {item.name}
-            </h5>
+            </span>
             {item.size_name && (
               <span className="rounded bg-muted px-1.5 py-0.5 text-2xs font-semibold text-muted-foreground border border-border">
                 {item.size_name}
@@ -98,7 +98,7 @@ export function DraftItemRow({
             playTapChirp();
             if (item.id) onRemove(item.id);
           }}
-          className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive-soft flex items-center justify-center select-none active:scale-95 transition shrink-0"
+          className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive-soft flex items-center justify-center select-none active:scale-95 transition shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Xóa món"
         >
           <Trash2 className="h-4 w-4" />
@@ -121,7 +121,7 @@ export function DraftItemRow({
                 playTapChirp();
                 if (item.id) onQuantityChange(item.id, Math.max(1, quantity - 1));
               }}
-              className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-lg text-foreground hover:bg-card disabled:opacity-30 flex items-center justify-center select-none active:scale-90 transition"
+              className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-lg text-foreground hover:bg-card disabled:opacity-30 flex items-center justify-center select-none active:scale-90 transition outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Giảm số lượng"
             >
               <Minus className="h-4 w-4" />
@@ -136,7 +136,7 @@ export function DraftItemRow({
                 playTapChirp();
                 if (item.id) onQuantityChange(item.id, Math.min(9999, quantity + 1));
               }}
-              className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-lg text-foreground hover:bg-card disabled:opacity-30 flex items-center justify-center select-none active:scale-90 transition"
+              className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-lg text-foreground hover:bg-card disabled:opacity-30 flex items-center justify-center select-none active:scale-90 transition outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Tăng số lượng"
             >
               <Plus className="h-4 w-4" />

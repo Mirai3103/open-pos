@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { ShieldCheck, X } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
 import {
   useManagerApprovalStore,
   type ManagerApprovalRequest,
@@ -89,8 +90,12 @@ function ManagerApprovalDialogModal({ request }: { request: ManagerApprovalReque
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-card border border-border shadow-xl rounded-2xl w-full max-w-sm overflow-hidden flex flex-col p-6 gap-4">
+    <Modal
+      labelledBy="manager-approval-title"
+      onClose={handleClose}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-sm overflow-hidden flex flex-col p-6 gap-4"
+    >
         {/* Header */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
@@ -98,14 +103,15 @@ function ManagerApprovalDialogModal({ request }: { request: ManagerApprovalReque
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-foreground">{request.title}</h3>
+              <h2 id="manager-approval-title" className="text-base font-bold text-foreground">{request.title}</h2>
               <p className="text-xs text-muted-foreground">{request.description}</p>
             </div>
           </div>
           <button
             type="button"
+            aria-label="Đóng"
             onClick={handleClose}
-            className="p-1 rounded-lg text-muted-foreground hover:bg-muted transition cursor-pointer"
+            className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-muted-foreground hover:bg-muted transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="w-5 h-5" />
           </button>
@@ -113,10 +119,11 @@ function ManagerApprovalDialogModal({ request }: { request: ManagerApprovalReque
 
         {/* Login Code Input */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">
-            Mã đăng nhập Quản lý (Login Code)
+          <label htmlFor="manager-login-code" className="text-xs font-semibold text-muted-foreground">
+            Mã đăng nhập Quản lý
           </label>
           <Input
+            id="manager-login-code"
             value={loginCode}
             onChange={(e) => setLoginCode(e.target.value.toUpperCase())}
             placeholder="VD: MGR01"
@@ -127,16 +134,21 @@ function ManagerApprovalDialogModal({ request }: { request: ManagerApprovalReque
 
         {/* PIN Display */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-muted-foreground">
+          <span id="manager-pin-label" className="text-xs font-semibold text-muted-foreground">
             Mã PIN Quản lý (4-8 số)
-          </label>
-          <div className="h-12 border border-input rounded-xl bg-background flex items-center justify-center font-mono text-2xl tracking-widest text-foreground select-none">
+          </span>
+          <div
+            role="group"
+            aria-labelledby="manager-pin-label"
+            aria-label={`Đã nhập ${pin.length} trên 8 chữ số`}
+            className="h-12 border border-input rounded-xl bg-background flex items-center justify-center font-mono text-2xl tracking-widest text-foreground select-none"
+          >
             {pin ? "•".repeat(pin.length) : <span className="text-muted-foreground text-sm font-sans">Nhập mã PIN</span>}
           </div>
         </div>
 
         {error && (
-          <p className="text-xs text-destructive text-center font-medium">{error}</p>
+          <p role="alert" className="text-xs text-destructive text-center font-medium">{error}</p>
         )}
 
         {/* Touch PinPad */}
@@ -148,7 +160,6 @@ function ManagerApprovalDialogModal({ request }: { request: ManagerApprovalReque
           disabled={pin.length < 4}
           submitLabel={request.confirmLabel ?? "Xác nhận duyệt"}
         />
-      </div>
-    </div>
+    </Modal>
   );
 }

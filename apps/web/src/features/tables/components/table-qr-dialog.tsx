@@ -25,11 +25,13 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 import { BRAND_NAME } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { useStoreName } from "@/features/store/api/use-store-profile";
 import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap, type ApiError } from "@/lib/unwrap";
 import type { FloorTable } from "../lib/floor";
+import { QR_PRINT_PALETTE } from "../lib/print-palette";
 import {
   buildGuestTableUrl,
   copyTextWithFallback,
@@ -98,20 +100,6 @@ function TableQrDialogBody({
   const tableName = qrQuery.data?.table_name ?? table.name;
   const resolvedUrl = validation.ok && token ? buildGuestTableUrl(validation.url, token) : null;
   const showLocalhostHint = validation.ok && isLocalhostUrl(validation.url);
-
-  React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (rotateMutation.isPending) return;
-      if (confirmRotateOpen) {
-        setConfirmRotateOpen(false);
-      } else {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmRotateOpen, onClose, rotateMutation.isPending]);
 
   React.useEffect(() => {
     return () => {
@@ -201,13 +189,13 @@ function TableQrDialogBody({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs">
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="table-qr-dialog-title"
-          className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
-        >
+      <Modal
+        open={!confirmRotateOpen}
+        labelledBy="table-qr-dialog-title"
+        onClose={onClose}
+        overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs"
+        panelClassName="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
+      >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
             <div className="flex items-center gap-3 min-w-0">
@@ -313,7 +301,7 @@ function TableQrDialogBody({
                 <div className="mx-auto flex max-w-xs flex-col items-center rounded-2xl border border-border bg-card px-5 py-6 text-center shadow-card">
                   <BrandLogo variant="full" className="h-12 w-auto text-brand" />
                   <div className="my-3 h-px w-16 bg-border" />
-                  <p className="font-mono text-xl font-extrabold tracking-tight text-foreground">
+                  <p className="font-mono text-xl font-bold tracking-tight text-foreground">
                     {tableName}
                   </p>
 
@@ -421,27 +409,27 @@ function TableQrDialogBody({
               </Button>
             </div>
           </div>
-        </div>
-      </div>
+      </Modal>
 
       {/* Manager-only Destructive Rotate Confirmation */}
       {confirmRotateOpen && canAdminister && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim/70 p-4 backdrop-blur-xs">
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="rotate-qr-confirm-title"
-            aria-describedby="rotate-qr-confirm-desc"
-            className="w-full max-w-sm space-y-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
-          >
+        <Modal
+          role="alertdialog"
+          labelledBy="rotate-qr-confirm-title"
+          describedBy="rotate-qr-confirm-desc"
+          onClose={() => setConfirmRotateOpen(false)}
+          dismissible={!rotateMutation.isPending}
+          overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-scrim/70 p-4 backdrop-blur-xs"
+          panelClassName="w-full max-w-sm space-y-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
+        >
             <div className="flex items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-destructive/30 bg-destructive-soft text-destructive">
                 <AlertTriangle className="size-5" />
               </div>
               <div className="space-y-1">
-                <h3 id="rotate-qr-confirm-title" className="text-base font-bold text-foreground">
+                <h2 id="rotate-qr-confirm-title" className="text-base font-bold text-foreground">
                   {`Đổi mã QR cho ${tableName}?`}
-                </h3>
+                </h2>
                 <p id="rotate-qr-confirm-desc" className="text-xs leading-relaxed text-muted-foreground">
                   Mã QR cũ đã in tại bàn sẽ ngừng hoạt động ngay lập tức. Bạn chắc chắn muốn tạo mã
                   mới?
@@ -475,8 +463,7 @@ function TableQrDialogBody({
                 {rotateMutation.isPending ? "Đang đổi mã..." : "Xác nhận đổi mã"}
               </Button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Isolated Print Portal (visible only in @media print) */}
@@ -488,7 +475,7 @@ function TableQrDialogBody({
               <div className="qr-print-card">
                 <BrandLogo variant="full" className="qr-print-card-brand mx-auto h-16 w-auto" />
                 <div className="mx-auto my-4 h-px w-20 bg-border" />
-                <p className="font-mono text-2xl font-extrabold tracking-tight">{tableName}</p>
+                <p className="font-mono text-2xl font-bold tracking-tight">{tableName}</p>
                 <div className="my-5 inline-flex overflow-hidden rounded-xl">
                   <QRCodeSVG
                     value={resolvedUrl}
@@ -533,26 +520,26 @@ function composeTentCardPng(
   }
 
   // White paper background
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = QR_PRINT_PALETTE.paper;
   ctx.fillRect(0, 0, width, height);
 
   // Subtle warm roast frame
-  ctx.strokeStyle = "#d8c9b6";
+  ctx.strokeStyle = QR_PRINT_PALETTE.border;
   ctx.lineWidth = 4;
   ctx.strokeRect(32, 32, width - 64, height - 64);
 
   // Store brand header
-  ctx.fillStyle = "#4a2310";
+  ctx.fillStyle = QR_PRINT_PALETTE.brand;
   ctx.textAlign = "center";
   ctx.font = '600 40px "Cormorant Garamond", Georgia, serif';
   ctx.fillText(storeName.trim() || BRAND_NAME, width / 2, 118, width - 120);
 
   // Divider line
-  ctx.fillStyle = "#e2d6c6";
+  ctx.fillStyle = QR_PRINT_PALETTE.rule;
   ctx.fillRect(width / 2 - 70, 146, 140, 2);
 
   // Table name
-  ctx.fillStyle = "#2b1810";
+  ctx.fillStyle = QR_PRINT_PALETTE.ink;
   ctx.font = '800 54px "Be Vietnam Pro", -apple-system, sans-serif';
   ctx.fillText(tableName, width / 2, 224, width - 120);
 
@@ -564,12 +551,12 @@ function composeTentCardPng(
   ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
   // Instruction line
-  ctx.fillStyle = "#2b1810";
+  ctx.fillStyle = QR_PRINT_PALETTE.ink;
   ctx.font = '600 30px "Be Vietnam Pro", -apple-system, sans-serif';
   ctx.fillText(GUEST_QR_CAPTION, width / 2, 878, width - 120);
 
   // URL caption
-  ctx.fillStyle = "#6f5a4b";
+  ctx.fillStyle = QR_PRINT_PALETTE.muted;
   ctx.font = '500 20px "JetBrains Mono", monospace';
   ctx.fillText(resolvedUrl, width / 2, 944, width - 120);
 

@@ -2,6 +2,7 @@ import * as React from "react";
 import { LogOut } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { PinPad } from "./pin-pad";
 import { useSignOut, useUnlock } from "../api/use-auth";
 import { useSessionStore } from "@/stores/use-session-store";
@@ -58,18 +59,19 @@ export function LockOverlay() {
   const slotCount = Math.max(4, pin.length);
 
   return (
-    <div className="fixed inset-0 z-50 flex select-none items-center justify-center bg-scrim/60 p-4 backdrop-blur-md">
-      <div
-        id="auth-card"
-        className="relative flex w-full max-w-md flex-col items-center overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-2xl transition-all duration-300 sm:max-w-lg sm:p-8"
-      >
+    <Modal
+      labelledBy="lock-overlay-title"
+      dismissible={false}
+      overlayClassName="fixed inset-0 z-50 flex select-none items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs"
+      panelClassName="relative flex max-h-[95vh] w-full max-w-md flex-col items-center overflow-y-auto rounded-3xl border border-border bg-card p-6 shadow-2xl transition-all duration-300 sm:max-w-lg sm:p-8"
+    >
         {/* Top Accent Bar */}
         <div className="absolute inset-x-0 top-0 h-1.5 bg-primary" />
 
         {/* Header */}
         <div className="mb-4 flex flex-col items-center text-center">
           <BrandLogo variant="full" className="mb-3 size-24" />
-          <h2 className="font-display text-3xl font-semibold text-foreground">Khóa phiên trạm</h2>
+          <h2 id="lock-overlay-title" className="font-display text-3xl font-semibold text-foreground">Khóa phiên trạm</h2>
           <p className="mt-1 text-xs font-normal text-muted-foreground sm:text-sm">
             {displayName ?? "Nhân viên"}
             {loginCode ? ` (${loginCode})` : ""} — Nhập mã PIN để tiếp tục ca làm việc
@@ -79,6 +81,8 @@ export function LockOverlay() {
         {/* PIN Slots Display */}
         <div className="mb-4 flex w-full flex-col items-center">
           <div
+            role="group"
+            aria-label={`Đã nhập ${pin.length} trên 8 chữ số PIN`}
             className={cn(
               "flex items-center justify-center gap-2.5 p-2 transition-transform sm:gap-3.5",
               isShaking && "animate-pin-shake",
@@ -115,13 +119,13 @@ export function LockOverlay() {
           </div>
 
           {/* Feedback & Status Message */}
-          <div className="mt-2 flex h-5 items-center justify-center text-center font-mono text-xs font-medium">
+          <div role="status" aria-live="polite" className="mt-2 flex h-5 items-center justify-center text-center font-mono text-xs font-medium">
             {unlock.isPending ? (
               <span className="font-semibold text-primary">
                 Đang xác thực mở khóa...
               </span>
             ) : unlock.isError ? (
-              <span className="font-bold text-destructive">
+              <span role="alert" className="font-bold text-destructive">
                 {messageForError(unlock.error)}
               </span>
             ) : pin.length > 0 ? (
@@ -160,7 +164,6 @@ export function LockOverlay() {
             Đăng xuất khỏi thiết bị này
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

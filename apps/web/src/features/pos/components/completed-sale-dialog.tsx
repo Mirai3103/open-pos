@@ -1,5 +1,6 @@
 import { CheckCircle2, ChefHat } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { Modal } from "@/components/ui/modal";
 import type { SalesCompletedSaleResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { playSuccessChirp } from "@/lib/sound";
@@ -24,7 +25,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
   };
 
   useHotkeys(
-    "enter, f9, escape",
+    "enter, f9",
     (event) => {
       event.preventDefault();
       handleDone();
@@ -42,21 +43,20 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
     .join(" · ");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="completed-sale-title"
-        className="flex flex-col w-full max-w-md max-h-[90vh] rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-      >
+    <Modal
+      labelledBy="completed-sale-title"
+      onClose={handleDone}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150"
+      panelClassName="flex flex-col w-full max-w-md max-h-[90vh] rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+    >
         <div className="flex items-center gap-3 border-b border-border p-4 bg-muted/20 shrink-0">
           <div className="h-10 w-10 rounded-xl bg-success-soft text-success flex items-center justify-center">
             <CheckCircle2 className="h-5 w-5" />
           </div>
           <div>
-            <h3 id="completed-sale-title" className="text-base font-bold text-foreground">
+            <h2 id="completed-sale-title" className="text-base font-bold text-foreground">
               {`Đơn #${sale.service_number ?? ""} đã hoàn tất`}
-            </h3>
+            </h2>
             {byline && <p className="text-2xs text-muted-foreground">{byline}</p>}
           </div>
         </div>
@@ -116,7 +116,6 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
             Xong (Enter)
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

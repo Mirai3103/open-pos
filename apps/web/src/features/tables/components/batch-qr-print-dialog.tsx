@@ -8,6 +8,7 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap, type ApiError } from "@/lib/unwrap";
 import type { FloorTable } from "../lib/floor";
@@ -63,14 +64,6 @@ function BatchQrPrintDialogBody({
   const validation = normalizeBaseUrl(baseUrlInput);
   const showLocalhostHint = validation.ok && isLocalhostUrl(validation.url);
 
-  React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
   const unavailableIds = React.useMemo(() => {
     const ids = new Set<string>();
     for (const t of tables ?? []) {
@@ -121,13 +114,12 @@ function BatchQrPrintDialogBody({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs">
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="batch-qr-dialog-title"
-          className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
-        >
+      <Modal
+        labelledBy="batch-qr-dialog-title"
+        onClose={onClose}
+        overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs"
+        panelClassName="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
+      >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
             <div className="flex items-center gap-3 min-w-0">
@@ -260,7 +252,7 @@ function BatchQrPrintDialogBody({
                         >
                           <BrandLogo variant="full" className="h-9 w-auto text-brand" />
                           <div className="my-2.5 h-px w-12 bg-border" />
-                          <p className="font-mono text-lg font-extrabold tracking-tight text-foreground">
+                          <p className="font-mono text-lg font-bold tracking-tight text-foreground">
                             {item.tableName}
                           </p>
                           <div className="my-3 inline-flex overflow-hidden rounded-xl border border-border">
@@ -312,8 +304,7 @@ function BatchQrPrintDialogBody({
               </Button>
             </div>
           </div>
-        </div>
-      </div>
+      </Modal>
 
       {/* Isolated 2x2-per-page A4 Print Portal (visible only in @media print) */}
       {validation.ok &&
@@ -328,7 +319,7 @@ function BatchQrPrintDialogBody({
                     <div key={item.tableId} className="qr-print-card">
                       <BrandLogo variant="full" className="qr-print-card-brand mx-auto h-12 w-auto" />
                       <div className="mx-auto my-3 h-px w-16 bg-border" />
-                      <p className="font-mono text-xl font-extrabold tracking-tight">
+                      <p className="font-mono text-xl font-bold tracking-tight">
                         {item.tableName}
                       </p>
                       <div className="my-3.5 inline-flex overflow-hidden rounded-lg">

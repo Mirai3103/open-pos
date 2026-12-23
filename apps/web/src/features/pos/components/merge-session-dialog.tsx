@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useHotkeys } from "react-hotkeys-hook";
+import { Modal } from "@/components/ui/modal";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { mergeConfirmLine, toMergeCandidate, type MergeCandidate } from "../lib/session-actions";
@@ -21,15 +21,6 @@ export interface MergeSessionDialogProps {
  * merge and decides whether the server accepts it.
  */
 export function MergeSessionDialog({ session, onClose, isPending, ...rest }: MergeSessionDialogProps) {
-  useHotkeys(
-    "escape",
-    (event) => {
-      event.preventDefault();
-      if (!isPending) onClose();
-    },
-    { enabled: session !== null, enableOnFormTags: true },
-  );
-
   if (!session) return null;
   // The form mounts per opening, so a reopened dialog starts with nothing picked.
   return <MergeSessionForm session={session} isPending={isPending} onClose={onClose} {...rest} />;
@@ -49,13 +40,13 @@ function MergeSessionForm({
   const into = candidates.find((candidate) => candidate.sessionId === selectedId) ?? null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="merge-session-title"
-        className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl"
-      >
+    <Modal
+      labelledBy="merge-session-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+      panelClassName="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl"
+    >
         <h2 id="merge-session-title" className="text-base font-bold text-foreground">
           {`Gộp ${from.tableLabel} vào bàn nào?`}
         </h2>
@@ -109,7 +100,6 @@ function MergeSessionForm({
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

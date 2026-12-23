@@ -60,7 +60,7 @@ export function DenominationCalculator({ counts, onChange }: DenominationCalcula
                   value={qty === 0 ? "" : qty}
                   placeholder="0"
                   onChange={(e) => handleInput(denom, e.target.value)}
-                  className="w-12 h-8 text-center font-mono font-semibold border border-input rounded-lg bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-12 h-8 text-center font-mono font-semibold border border-input rounded-lg bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <button
                   type="button"

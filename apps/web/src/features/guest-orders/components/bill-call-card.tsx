@@ -92,7 +92,7 @@ export function BillCallCard({
           <div className="text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
             Còn phải thu
           </div>
-          <div className="font-mono text-base font-extrabold text-foreground tabular-nums">
+          <div className="font-mono text-base font-bold text-foreground tabular-nums">
             {formatVND(unpaidBalance)}
           </div>
         </div>

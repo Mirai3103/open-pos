@@ -22,17 +22,17 @@ export function HistoryTabs({ capabilities, activeTo, onNavigate }: HistoryTabsP
   const tabs = permittedHistoryTabs(capabilities);
   if (tabs.length === 0) return null;
   return (
-    <nav role="tablist" aria-label="Lịch sử" className="flex items-center gap-2 sm:gap-3">
+    <nav aria-label="Lịch sử" className="flex items-center gap-2 sm:gap-3">
       {tabs.map((tab) => {
         const selected = tab.to === activeTo;
         return (
           <a
             key={tab.to}
             href={tab.to}
-            role="tab"
-            aria-selected={selected}
+            aria-current={selected ? "page" : undefined}
             className={cn(
               TAB_BASE,
+              "outline-none focus-visible:ring-2 focus-visible:ring-ring",
               selected
                 ? "bg-foreground font-bold text-background shadow-xs"
                 : "border border-transparent font-semibold text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -58,6 +58,7 @@ export function HistoryLayout(): ReactElement {
 
   return (
     <div className="flex h-full w-full flex-col bg-background">
+      <h1 className="sr-only">Lịch sử bán hàng</h1>
       <div className="w-full shrink-0 border-b border-border bg-card px-4 py-2 sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 overflow-x-auto">
           <HistoryTabs

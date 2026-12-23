@@ -2,6 +2,7 @@ import { useState, type ReactElement } from "react";
 import { Pencil, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { ApiError } from "@/lib/unwrap";
@@ -49,13 +50,13 @@ function TableNameForm({ target, onClose }: { target: TableNameTarget; onClose: 
   const subtitle = isCreate ? "Thiết lập tên bàn hiển thị trên sơ đồ" : "Cập nhật tên bàn hiển thị";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="table-name-title"
-        className="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
-      >
+    <Modal
+      labelledBy="table-name-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4 backdrop-blur-xs"
+      panelClassName="flex w-full max-w-sm flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-2xl"
+    >
         <div className="flex items-center justify-between pb-3 border-b border-border">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-muted text-foreground flex items-center justify-center border border-border">
@@ -80,10 +81,11 @@ function TableNameForm({ target, onClose }: { target: TableNameTarget; onClose: 
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">
+          <label htmlFor="table-name-input" className="block text-xs font-bold text-muted-foreground uppercase tracking-wider">
             Tên bàn:
           </label>
           <Input
+            id="table-name-input"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ví dụ: Bàn 09"
@@ -110,7 +112,6 @@ function TableNameForm({ target, onClose }: { target: TableNameTarget; onClose: 
             {isPending ? "Đang lưu..." : "Lưu"}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

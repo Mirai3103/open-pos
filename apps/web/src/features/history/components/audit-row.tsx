@@ -28,7 +28,7 @@ function CopyIdButton({ value }: { value: string }): ReactElement {
       onClick={() => {
         void navigator.clipboard?.writeText(value).then(() => setCopied(true));
       }}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
+      className="inline-flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {copied ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
     </button>

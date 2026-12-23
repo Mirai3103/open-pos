@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useHotkeys } from "react-hotkeys-hook";
+import { Modal } from "@/components/ui/modal";
 import {
   canConfirmWithdraw,
   DEFAULT_WITHDRAW_REASON,
@@ -23,15 +23,6 @@ export interface WithdrawRoundDialogProps {
  * collects the reason; the caller runs Withdraw Round.
  */
 export function WithdrawRoundDialog({ open, isPaid, isPending, onConfirm, onClose }: WithdrawRoundDialogProps) {
-  useHotkeys(
-    "escape",
-    (event) => {
-      event.preventDefault();
-      if (!isPending) onClose();
-    },
-    { enabled: open, enableOnFormTags: true },
-  );
-
   if (!open) return null;
   // The form mounts per opening, so a reopened dialog starts from the default.
   return <WithdrawRoundForm isPaid={isPaid} isPending={isPending} onConfirm={onConfirm} onClose={onClose} />;
@@ -44,13 +35,13 @@ function WithdrawRoundForm({ isPaid, isPending, onConfirm, onClose }: Omit<Withd
   const canConfirm = canConfirmWithdraw(reason, note) && !isPending;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="withdraw-round-title"
-        className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl"
-      >
+    <Modal
+      labelledBy="withdraw-round-title"
+      onClose={onClose}
+      dismissible={!isPending}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+      panelClassName="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xl"
+    >
         <h2 id="withdraw-round-title" className="text-base font-bold text-foreground">
           Bỏ đợt chưa gửi bếp
         </h2>
@@ -121,7 +112,6 @@ function WithdrawRoundForm({ isPaid, isPending, onConfirm, onClose }: Omit<Withd
             {isPending ? "Đang xử lý..." : "Bỏ đợt"}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

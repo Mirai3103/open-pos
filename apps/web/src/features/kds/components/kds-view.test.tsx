@@ -19,11 +19,20 @@ mock.module("../api/use-preparation-queue", () => ({
   usePreparationQueue: () => queueResult,
 }));
 
-// usePreparationActions is deliberately NOT mocked: Bun's mock.module replaces
-// the export for the whole test process, which would hand
-// use-preparation-actions.test.ts this file's stub instead of the real hook.
-// Rendering only builds the (idle) mutations, so a QueryClientProvider is all
-// the real hook needs here.
+// KdsView only needs an idle action object for its static render. Mocking it
+// here also stops this file from pre-loading the real hook's generated-API
+// bindings, which would defeat use-preparation-actions.test.ts's module mocks.
+mock.module("../api/use-preparation-actions", () => ({
+  usePreparationActions: () => ({
+    isPending: false,
+    advanceUnit: async () => ({}),
+    advanceMany: async () => [],
+    wasteUnit: async () => ({}),
+    remakeWaste: async () => ({}),
+    correctState: async () => [],
+    acknowledgeAlert: async () => ({}),
+  }),
+}));
 
 function renderKdsView(): string {
   return renderToString(

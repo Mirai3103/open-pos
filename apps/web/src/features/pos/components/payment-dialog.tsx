@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { X, Banknote, QrCode, AlertCircle, CheckCircle2, ChefHat, Loader2 } from "lucide-react";
 import { changeDue, isTenderSufficient, suggestTenders } from "../lib/payment";
 import { formatVND } from "@/lib/utils";
+import { Modal } from "@/components/ui/modal";
 import { useKeypadHotkeys } from "@/hooks/use-keypad-hotkeys";
 import { playTapChirp, playSuccessChirp } from "@/lib/sound";
 import { VietQrCode } from "@/components/vietqr/vietqr-code";
@@ -161,13 +162,13 @@ export function PaymentDialog({
   const previewChange = changeDue(tendered, totalVnd);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="payment-dialog-title"
-        className="flex flex-col w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-      >
+    <Modal
+      labelledBy="payment-dialog-title"
+      onClose={handleClose}
+      dismissible={!isSubmitting}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/40 backdrop-blur-xs animate-in fade-in duration-150"
+      panelClassName="flex flex-col w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+    >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border p-4 bg-muted/20">
           <div className="flex items-center gap-3">
@@ -175,9 +176,9 @@ export function PaymentDialog({
               {isQr ? <QrCode className="h-5 w-5" /> : <Banknote className="h-5 w-5" />}
             </div>
             <div>
-              <h3 id="payment-dialog-title" className="text-base font-bold text-foreground">
+              <h2 id="payment-dialog-title" className="text-base font-bold text-foreground">
                 Thanh toán
-              </h3>
+              </h2>
               <p className="text-2xs text-muted-foreground">
                 {serviceNumber ? `${modeLabel} #${serviceNumber}` : modeLabel}
                 {isCommitted ? " · Đã chốt đơn" : ""}
@@ -221,7 +222,7 @@ export function PaymentDialog({
         ) : (
           <div className="p-5 space-y-5">
             <div
-              role="tablist"
+              role="group"
               aria-label="Phương thức thanh toán"
               className="grid grid-cols-2 gap-1.5 rounded-xl border border-border bg-muted p-1"
             >
@@ -229,13 +230,12 @@ export function PaymentDialog({
                 <button
                   key={m}
                   type="button"
-                  role="tab"
-                  aria-selected={method === m}
+                  aria-pressed={method === m}
                   onClick={() => {
                     playTapChirp();
                     setMethod(m);
                   }}
-                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold ${
+                  className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     method === m ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground"
                   }`}
                 >
@@ -293,7 +293,7 @@ export function PaymentDialog({
                     value={rawTendered}
                     onChange={(e) => setRawTendered(e.target.value.replace(/\D/g, ""))}
                     placeholder="0"
-                    className="w-full min-h-[48px] rounded-xl border border-border bg-card px-4 font-mono text-2xl font-bold text-foreground tabular-nums text-right outline-none focus:border-primary"
+                    className="w-full min-h-[48px] rounded-xl border border-border bg-card px-4 font-mono text-2xl font-bold text-foreground tabular-nums text-right outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </div>
 
@@ -375,8 +375,7 @@ export function PaymentDialog({
                   : "Xác nhận (Enter)"}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

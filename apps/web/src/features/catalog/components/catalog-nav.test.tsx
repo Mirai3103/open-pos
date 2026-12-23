@@ -14,7 +14,7 @@ describe("catalog nav", () => {
     expect(html).toContain("12 món");
     expect(html).toContain("5 danh mục");
     expect(html).toContain("4 nhóm");
-    expect(html).toMatch(/aria-selected="true"[^>]*>[\s\S]*?Nhóm Topping/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>[\s\S]*?Nhóm Topping/);
   });
 
   it("renders the hero with the add button", () => {

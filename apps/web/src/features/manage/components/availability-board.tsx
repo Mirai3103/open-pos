@@ -26,11 +26,10 @@ function Pill({ active, label, icon, onClick }: { active: boolean; label: string
   return (
     <button
       type="button"
-      role="tab"
-      aria-selected={active}
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex h-12 min-h-[48px] shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs transition select-none sm:text-sm",
+        "flex h-12 min-h-[48px] shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs transition select-none outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
         active
           ? "bg-foreground font-bold text-background shadow-xs"
           : "border border-border font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -85,7 +84,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
               onChange={(e) => set({ query: e.target.value })}
               aria-label="Tìm món hoặc topping"
               placeholder="Tìm theo tên món hoặc mã (cfsd, bạc xỉu, trà đào, topping...)"
-              className="h-12 min-h-[48px] w-full rounded-xl border border-input bg-muted pr-10 pl-10 text-sm font-medium text-foreground transition outline-none placeholder:text-muted-foreground focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30"
+              className="h-12 min-h-[48px] w-full rounded-xl border border-input bg-muted pr-10 pl-10 text-sm font-medium text-foreground transition outline-none placeholder:text-muted-foreground focus:border-ring focus:bg-card focus-visible:ring-2 focus-visible:ring-ring"
             />
             {filter.query && (
               <button
@@ -114,7 +113,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
           </button>
         </div>
 
-        <div role="tablist" aria-label="Danh mục" className="flex items-center gap-2 overflow-x-auto pt-1 pb-1">
+        <div role="group" aria-label="Danh mục" className="flex items-center gap-2 overflow-x-auto pt-1 pb-1">
           <Pill active={filter.scope === ALL_SCOPE} label="Tất cả" icon="all" onClick={() => set({ scope: ALL_SCOPE })} />
           {view.categories.map((cat) => (
             <Pill key={cat.id} active={filter.scope === cat.id} label={cat.name} icon={categoryIcon(cat.name)} onClick={() => set({ scope: cat.id })} />

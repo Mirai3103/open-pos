@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { messageForError } from "@/lib/error-messages";
 import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
 import { usePreparationActions } from "../api/use-preparation-actions";
@@ -100,18 +101,18 @@ function CorrectStateDialogForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="correct-state-dialog-title"
-        className="flex w-full max-w-sm flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-xl"
-      >
+    <Modal
+      labelledBy="correct-state-dialog-title"
+      onClose={handleClose}
+      dismissible={!busy}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="flex w-full max-w-sm flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-xl"
+    >
         <div className="flex items-start justify-between">
           <div>
-            <h3 id="correct-state-dialog-title" className="text-base font-bold text-foreground">
+            <h2 id="correct-state-dialog-title" className="text-base font-bold text-foreground">
               Hoàn tác thao tác
-            </h3>
+            </h2>
             <p className="text-xs text-muted-foreground">
               {unit.itemName} #{unit.unitNumber} — cần Quản lý duyệt
             </p>
@@ -121,7 +122,7 @@ function CorrectStateDialogForm({
             onClick={handleClose}
             disabled={busy}
             aria-label="Đóng"
-            className="rounded-lg p-1 text-muted-foreground transition hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
+            className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-5 w-5" />
           </button>
@@ -160,7 +161,7 @@ function CorrectStateDialogForm({
           />
         </div>
 
-        {error && <p className="text-center text-xs font-medium text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-center text-xs font-medium text-destructive">{error}</p>}
 
         <div className="mt-2 flex items-center gap-3">
           <Button
@@ -181,8 +182,7 @@ function CorrectStateDialogForm({
             {busy ? "Đang xử lý..." : "Yêu cầu Quản lý duyệt"}
           </Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

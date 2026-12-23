@@ -5,6 +5,7 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
 import { enabledFeatureKeys } from "@/features/store-features/lib/store-features";
 import { useSessionStore } from "@/stores/use-session-store";
+import { cn } from "@/lib/utils";
 import { permittedTabs } from "../lib/tabs";
 
 export interface ManageLayoutProps {
@@ -35,23 +36,21 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
     <div className="flex h-full w-full flex-col bg-background">
       <div className="w-full shrink-0 border-b border-border bg-card px-4 py-2 sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 overflow-x-auto">
-          <nav role="tablist" aria-label="Quản lý" className="flex items-center gap-2 sm:gap-3">
+          <nav aria-label="Quản lý" className="flex items-center gap-2 sm:gap-3">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               return (
                 <Link
                   key={tab.to}
                   to={tab.to}
-                  role="tab"
-                  className={TAB_BASE}
+                  className={cn(TAB_BASE, "outline-none focus-visible:ring-2 focus-visible:ring-ring")}
                   activeProps={{
                     className: "bg-foreground font-bold text-background shadow-xs",
-                    "aria-selected": true,
+                    "aria-current": "page",
                   }}
                   inactiveProps={{
                     className:
                       "border border-transparent font-semibold text-muted-foreground hover:bg-muted hover:text-foreground",
-                    "aria-selected": false,
                   }}
                 >
                   <Icon className="h-4 w-4" />
