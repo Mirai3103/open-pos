@@ -155,6 +155,7 @@ func run(ctx context.Context) error {
 	e.Use(middleware.RequestID())
 	configureCORS(e, cfg.CORSAllowedOrigins)
 	configureRequestLogger(e)
+	configureGzip(e)
 
 	// Health Check / Readiness Probe
 	e.GET("/health", healthHandler(db.PingContext))
