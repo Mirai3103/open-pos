@@ -33,3 +33,15 @@ export function filterSellableItems(
 
   return result;
 }
+
+/**
+ * The category filter to apply after a menu refresh. A category whose last item
+ * sold out leaves the menu; keeping it selected would show an empty grid.
+ */
+export function resolveCategorySelection(
+  categories: CatalogSellableCategoryResponse[],
+  selectedId: string | null,
+): string | null {
+  if (selectedId === null || categories.length === 0) return selectedId;
+  return categories.some((cat) => cat.id === selectedId) ? selectedId : null;
+}
