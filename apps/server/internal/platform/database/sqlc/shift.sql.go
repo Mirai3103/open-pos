@@ -1256,6 +1256,43 @@ func (q *Queries) ListShiftQRObservations(ctx context.Context, reconciliationID 
 	return items, nil
 }
 
+const listStaffSummariesByIDs = `-- name: ListStaffSummariesByIDs :many
+SELECT id, display_name, login_code
+FROM staff_identities
+WHERE id = ANY($1::uuid[])
+`
+
+type ListStaffSummariesByIDsRow struct {
+	ID          uuid.UUID `json:"id"`
+	DisplayName string    `json:"display_name"`
+	LoginCode   string    `json:"login_code"`
+}
+
+// Batched form of GetStaffSummary for the attempt ledgers, so their cost does
+// not grow with the number of attempts.
+func (q *Queries) ListStaffSummariesByIDs(ctx context.Context, staffIds []uuid.UUID) ([]ListStaffSummariesByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listStaffSummariesByIDs, pq.Array(staffIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStaffSummariesByIDsRow{}
+	for rows.Next() {
+		var i ListStaffSummariesByIDsRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.LoginCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSalesShiftForReconciliation = `-- name: LockSalesShiftForReconciliation :one
 
 SELECT id, state, opened_by_staff_identity_id, opening_float_vnd, opened_at

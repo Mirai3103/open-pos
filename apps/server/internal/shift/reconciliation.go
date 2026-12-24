@@ -1,11 +1,13 @@
 package shift
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
@@ -409,17 +411,18 @@ func loadSnapshotCashCounts(ctx context.Context, q *sqlc.Queries, reconciliation
 	if err != nil {
 		return nil, fmt.Errorf("list cash counts: %w", err)
 	}
+	countedBy, err := loadStaffSummaries(ctx, q, rows,
+		func(r sqlc.ListShiftCashCountsRow) uuid.UUID { return r.CountedByStaffIdentityID })
+	if err != nil {
+		return nil, fmt.Errorf("load cash count actor: %w", err)
+	}
 	cashCounts := make([]CashCountResponse, 0, len(rows))
-	for _, row := range rows {
-		countedBy, err := q.GetStaffSummary(ctx, row.CountedByStaffIdentityID)
-		if err != nil {
-			return nil, fmt.Errorf("load cash count actor: %w", err)
-		}
+	for i, row := range rows {
 		cashCounts = append(cashCounts, CashCountResponse{
 			ID:             row.ID,
 			Sequence:       int(row.Sequence),
 			CountedCashVND: row.CountedCashVnd,
-			CountedBy:      staffSummaryFromRow(countedBy),
+			CountedBy:      countedBy[i],
 			CountedAt:      row.CountedAt,
 		})
 	}
@@ -433,18 +436,19 @@ func loadSnapshotQRObservations(ctx context.Context, q *sqlc.Queries, reconcilia
 	if err != nil {
 		return nil, fmt.Errorf("list QR observations: %w", err)
 	}
+	observedBy, err := loadStaffSummaries(ctx, q, rows,
+		func(r sqlc.ListShiftQRObservationsRow) uuid.UUID { return r.ObservedByStaffIdentityID })
+	if err != nil {
+		return nil, fmt.Errorf("load QR observation actor: %w", err)
+	}
 	qrObservations := make([]QRObservationResponse, 0, len(rows))
-	for _, row := range rows {
-		observedBy, err := q.GetStaffSummary(ctx, row.ObservedByStaffIdentityID)
-		if err != nil {
-			return nil, fmt.Errorf("load QR observation actor: %w", err)
-		}
+	for i, row := range rows {
 		qrObservations = append(qrObservations, QRObservationResponse{
 			ID:                  row.ID,
 			Sequence:            int(row.Sequence),
 			ObservedReceivedVND: row.ObservedReceivedVnd,
 			ObservedRefundedVND: row.ObservedRefundedVnd,
-			ObservedBy:          staffSummaryFromRow(observedBy),
+			ObservedBy:          observedBy[i],
 			ObservedAt:          row.ObservedAt,
 		})
 	}
@@ -529,6 +533,41 @@ func nilIfAbsent(present bool, v *int64) *int64 {
 		return nil
 	}
 	return v
+}
+
+// loadStaffSummaries loads the actor of every ledger row with one query and
+// returns the summaries index-aligned with rows, so each ledger keeps its own
+// order. An actor with no identity row fails with sql.ErrNoRows, as the one-row
+// lookup does, rather than yielding a blank summary.
+func loadStaffSummaries[T any](ctx context.Context, q *sqlc.Queries, rows []T,
+	staffID func(T) uuid.UUID,
+) ([]StaffSummary, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = staffID(row)
+	}
+	distinct := slices.Clone(ids)
+	slices.SortFunc(distinct, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	found, err := q.ListStaffSummariesByIDs(ctx, slices.Compact(distinct))
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]StaffSummary, len(found))
+	for _, row := range found {
+		byID[row.ID] = StaffSummary{ID: row.ID, DisplayName: row.DisplayName, LoginCode: row.LoginCode}
+	}
+	summaries := make([]StaffSummary, len(ids))
+	for i, id := range ids {
+		summary, ok := byID[id]
+		if !ok {
+			return nil, fmt.Errorf("staff identity %s: %w", id, sql.ErrNoRows)
+		}
+		summaries[i] = summary
+	}
+	return summaries, nil
 }
 
 // staffSummaryFromRow builds the boundary summary from a GetStaffSummaryRow.

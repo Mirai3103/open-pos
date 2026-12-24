@@ -750,6 +750,9 @@ type Querier interface {
 	ListShiftClosureDiscrepancies(ctx context.Context, shiftClosureID uuid.UUID) ([]ShiftDiscrepancy, error)
 	// One reconciliation's append-only QR Observations, oldest first.
 	ListShiftQRObservations(ctx context.Context, reconciliationID uuid.UUID) ([]ListShiftQRObservationsRow, error)
+	// Batched form of GetStaffSummary for the attempt ledgers, so their cost does
+	// not grow with the number of attempts.
+	ListStaffSummariesByIDs(ctx context.Context, staffIds []uuid.UUID) ([]ListStaffSummariesByIDsRow, error)
 	ListStoreFeatureChanges(ctx context.Context, arg ListStoreFeatureChangesParams) ([]ListStoreFeatureChangesRow, error)
 	ListStoreFeatures(ctx context.Context) ([]ListStoreFeaturesRow, error)
 	// The `submitted` flag on a Charge Allocation is derived, not stored: there is
