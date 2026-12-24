@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -246,5 +248,41 @@ func TestSPAFallbackExcludesDesktop(t *testing.T) {
 	}
 	if got := doReq(t, h, http.MethodPost, "/tables", "").Body.String(); got != "next /tables" {
 		t.Errorf("POST /tables: got %q, want it untouched", got)
+	}
+}
+
+// The server compresses over the LAN, but the Wails asset server hands bytes to
+// the webview as they are, so the proxy has to decompress them itself.
+func TestDynamicProxyDecompressesForTheWebview(t *testing.T) {
+	const plain = "open pos open pos open pos"
+	var asked string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.Header.Get("Accept-Encoding")
+		if !strings.Contains(asked, "gzip") {
+			_, _ = io.WriteString(w, plain)
+			return
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		zw := gzip.NewWriter(w)
+		_, _ = io.WriteString(zw, plain)
+		_ = zw.Close()
+	}))
+	defer up.Close()
+	target, _ := url.Parse(up.URL)
+	h := NewDynamicProxy(target).Middleware()(okNext("next"))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/menu", nil)
+	req.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if asked != "gzip" {
+		t.Errorf("upstream Accept-Encoding = %q, want gzip", asked)
+	}
+	if enc := rec.Header().Get("Content-Encoding"); enc != "" {
+		t.Errorf("Content-Encoding reaching the webview = %q, want none", enc)
+	}
+	if got := rec.Body.String(); got != plain {
+		t.Errorf("body = %q, want %q", got, plain)
 	}
 }

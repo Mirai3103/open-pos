@@ -26,7 +26,9 @@ func Open(ctx context.Context, databaseURL string) (*sql.DB, error) {
 
 	// Configure connection pool for production
 	db.SetMaxOpenConns(25)
-	db.SetMaxIdleConns(5)
+	// A change signal makes every terminal refetch at once; keep enough idle
+	// connections that such a burst does not close and reopen them.
+	db.SetMaxIdleConns(12)
 	db.SetConnMaxLifetime(time.Hour)
 	db.SetConnMaxIdleTime(15 * time.Minute)
 
