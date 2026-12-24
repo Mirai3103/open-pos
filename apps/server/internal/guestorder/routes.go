@@ -3,6 +3,7 @@ package guestorder
 import (
 	"database/sql"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
@@ -16,7 +17,13 @@ import (
 const (
 	defaultWriteRateLimitPerMinute = 20
 	defaultWriteRateLimitBurst     = 5
-	rateLimitedVietnameseMessage   = "Bạn gửi yêu cầu quá nhanh, vui lòng chờ giây lát rồi thử lại."
+	// The read limit only has to stop a runaway client and must never block a
+	// real one. The whole cafe can share one IP behind NAT or a proxy, and each
+	// phone polls status every 6 s (10 a minute) on top of page loads and
+	// returning to the tab. 100 phones make about 1,200 reads a minute, so 3,000
+	// leaves more than twice that.
+	defaultReadRateLimitPerMinute = 3000
+	rateLimitedVietnameseMessage  = "Bạn gửi yêu cầu quá nhanh, vui lòng chờ giây lát rồi thử lại."
 )
 
 // Slices aggregates all public guest and authenticated staff handlers for the
@@ -28,6 +35,10 @@ type Slices struct {
 	StaffActions *StaffActionsHandler
 	QRAdmin      *QRAdminHandler
 	WriteLimiter *WriteRateLimiter
+	ReadLimiter  *auth.RateLimiter
+
+	stopCleanup func()
+	closeOnce   sync.Once
 }
 
 // NewSlices wires every Guest Order handler onto one Runner and GuestService.
@@ -38,7 +49,10 @@ func NewSlices(
 	bankShortName BankShortNameLookup,
 ) *Slices {
 	runner := NewRunner(db, queries)
+	readLimiter := auth.NewRateLimiter(defaultReadRateLimitPerMinute, time.Minute)
 	return &Slices{
+		ReadLimiter:  readLimiter,
+		stopCleanup:  readLimiter.StartCleanup(),
 		Runner:       runner,
 		Guest:        NewGuestService(db, queries, bankShortName),
 		StaffInbox:   NewStaffInboxHandler(runner),
@@ -46,6 +60,12 @@ func NewSlices(
 		QRAdmin:      NewQRAdminHandler(runner),
 		WriteLimiter: NewWriteRateLimiterWithBurst(defaultWriteRateLimitPerMinute, time.Minute, defaultWriteRateLimitBurst),
 	}
+}
+
+// Close stops the read limiter's background cleanup goroutine started by
+// NewSlices. It is safe to call more than once.
+func (s *Slices) Close() {
+	s.closeOnce.Do(s.stopCleanup)
 }
 
 // SetChanges publishes change signals for staff commands and guest writes.
@@ -61,8 +81,8 @@ func (s *Slices) SetChanges(hub *changes.Hub) {
 // directly on v1. Static segments are registered before parameterized segments.
 func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	// Public guest routes (no staff authentication).
-	v1.GET("/guest/t/:token/menu", s.handleGetGuestMenu)
-	v1.GET("/guest/t/:token/status", s.handleGetGuestStatus)
+	v1.GET("/guest/t/:token/menu", s.handleGetGuestMenu, s.rateLimitGuestRead())
+	v1.GET("/guest/t/:token/status", s.handleGetGuestStatus, s.rateLimitGuestRead())
 	v1.POST("/guest/t/:token/orders", s.handleSubmitGuestOrder, s.rateLimitGuestWrite())
 	v1.POST("/guest/t/:token/bill-request", s.handleRequestGuestBill, s.rateLimitGuestWrite())
 
@@ -160,6 +180,17 @@ func (s *Slices) rateLimitGuestWrite() echo.MiddlewareFunc {
 	}
 }
 
+func (s *Slices) rateLimitGuestRead() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if !s.ReadLimiter.Allow(c.RealIP()) {
+				return sendError(c, ErrRateLimited)
+			}
+			return next(c)
+		}
+	}
+}
+
 // handleGetGuestMenu loads the store, table, and live menu for a table QR token.
 //
 //	@Summary		Get guest table menu
@@ -169,6 +200,7 @@ func (s *Slices) rateLimitGuestWrite() echo.MiddlewareFunc {
 //	@Param			token	path		string	true	"Table QR token"
 //	@Success		200		{object}	response.APIResponse{data=GuestMenuResponse}
 //	@Failure		404		{object}	response.APIResponse
+//	@Failure		429		{object}	response.APIResponse
 //	@Router			/guest/t/{token}/menu [get]
 func (s *Slices) handleGetGuestMenu(c echo.Context) error {
 	res, err := s.Guest.GetGuestMenu(c.Request().Context(), c.Param("token"))
@@ -187,6 +219,7 @@ func (s *Slices) handleGetGuestMenu(c echo.Context) error {
 //	@Param			token	path		string	true	"Table QR token"
 //	@Success		200		{object}	response.APIResponse{data=GuestTableStatusResponse}
 //	@Failure		404		{object}	response.APIResponse
+//	@Failure		429		{object}	response.APIResponse
 //	@Router			/guest/t/{token}/status [get]
 func (s *Slices) handleGetGuestStatus(c echo.Context) error {
 	res, err := s.Guest.GetGuestTableStatus(c.Request().Context(), c.Param("token"))

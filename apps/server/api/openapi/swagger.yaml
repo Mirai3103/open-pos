@@ -7013,6 +7013,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/response.APIResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/response.APIResponse'
       summary: Get guest table menu
       tags:
       - guest
@@ -7102,6 +7106,10 @@ paths:
               type: object
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/response.APIResponse'
       summary: Get guest table status

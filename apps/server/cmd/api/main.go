@@ -226,6 +226,7 @@ func run(ctx context.Context) error {
 			return ""
 		},
 	)
+	defer guestOrderSlices.Close()
 	guestOrderSlices.RegisterRoutes(v1, authSlices.Middleware)
 	guestorder.Subscribe(bus)
 
