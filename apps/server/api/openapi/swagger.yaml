@@ -962,6 +962,7 @@ definitions:
     - guest_orders
     - tables
     - shift
+    - catalog
     type: string
     x-enum-varnames:
     - TopicSales
@@ -969,6 +970,7 @@ definitions:
     - TopicGuestOrders
     - TopicTables
     - TopicShift
+    - TopicCatalog
   features.FeatureResponse:
     properties:
       enabled:

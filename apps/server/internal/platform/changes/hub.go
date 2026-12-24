@@ -23,6 +23,7 @@ const (
 	TopicGuestOrders Topic = "guest_orders"
 	TopicTables      Topic = "tables"
 	TopicShift       Topic = "shift"
+	TopicCatalog     Topic = "catalog"
 )
 
 // SignalResponse lists what changed since the client's cursor. Reset means the

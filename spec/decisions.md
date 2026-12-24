@@ -1048,7 +1048,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-079: Change signals use long polling, with polling as fallback
 
 * **Decision Date:** 2026-12-23
-* **Status:** Accepted
+* **Status:** Accepted, amended by ADR-080 (catalog signals)
 * **Context:** A change made on one terminal showed on the others only after a 5–15 s poll, and the current Shift and an idle open order did not refresh at all. Browsers, tablets and the Windows desktop app must all catch up within about 1 s on a healthy LAN. A signal failure must never fail or delay a sale, and a slow tablet must never hold up another client.
 * **Decision:**
 * An in-memory hub (`internal/platform/changes`) records which topics changed (`sales`, `preparation`, `guest_orders`, `tables`, `shift`) and wakes waiters. Commands publish only after a successful commit; signals carry no business data, and `hooks.Bus` is not used because its subscribers run inside the transaction.
@@ -1056,3 +1056,18 @@ CREATE TABLE idempotency_keys (
 * Polling stays as the fallback: 30 s while signals are healthy, the previous intervals as soon as they are not.
 * **Rejected:** SSE with the desktop app kept on polling (Wails v3.1.0 buffers whole responses on Windows, so a stream never reaches the page and the desktop stays 5–15 s behind); SSE plus a Go bridge in the desktop app (adds a second client and a token hand-over to the desktop shell); WebSocket (traffic is one-way); third-party SSE and event-bus libraries (the hub needs only a few lines); `pg_notify` (unnecessary while there is one server process).
 * **Consequences:** Signals assume one server process: the hub lives in memory, so running a second one needs a shared channel first. An idle terminal costs one light request every 10 s. A restart changes the boot id, so every client refreshes what it shows. The guest phone app, menu and availability keep their own polls.
+
+---
+
+## ADR-080: Catalog changes join the change signals, and the menu is not cached
+
+* **Decision Date:** 2026-12-24
+* **Status:** Accepted
+* **Context:** ADR-079 left the menu and availability on their own polls, so an item marked unavailable on one terminal stayed sellable on the others for up to 30 s. Every Catalog write goes through one command runner.
+* **Decision:**
+* Every committed Catalog command publishes the `catalog` topic. A replay, a denial and a failed command publish nothing.
+* Terminals refetch the sellable menu, the availability board, and the Service Session list and detail, whose drafts show the current name, price and availability. Their polls become the fallback of ADR-079.
+* The management reads stay outside the topic: the edit forms save the difference from them, so a refetch under an open form would write old values back over another terminal's change.
+* The menu is deliberately not cached in memory. A read is nine small single-table queries and the load is low. Revisit only if `BenchmarkCatalogProjections` shows it slow.
+* **Rejected:** an in-memory menu cache invalidated by the same commands (a second copy of the menu to keep correct, for no measured gain).
+* **Consequences:** An already open catalog management screen still shows another terminal's edits only when it next reloads. The guest phone app keeps its own polls.

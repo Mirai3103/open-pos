@@ -11,6 +11,7 @@ import {
   useRemoveDraftItem,
   useStartNextDraft,
   sessionPollInterval,
+  sellableMenuPollInterval,
 } from "./use-pos";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 
@@ -31,6 +32,13 @@ describe("use-pos API Seam exports", () => {
 describe("useStartNextDraft", () => {
   it("is exported", () => {
     expect(typeof useStartNextDraft).toBe("function");
+  });
+});
+
+describe("sellableMenuPollInterval", () => {
+  it("is 30 s whether or not signals arrive", () => {
+    expect(sellableMenuPollInterval(false)).toBe(30_000);
+    expect(sellableMenuPollInterval(true)).toBe(30_000);
   });
 });
 
