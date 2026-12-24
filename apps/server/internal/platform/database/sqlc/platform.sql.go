@@ -63,6 +63,60 @@ func (q *Queries) ClaimIdempotencyRecord(ctx context.Context, arg ClaimIdempoten
 	return i, err
 }
 
+const deleteCatalogMutationRequestsBefore = `-- name: DeleteCatalogMutationRequestsBefore :execrows
+DELETE FROM catalog_mutation_requests r
+USING (
+    SELECT old.actor_id, old.request_id
+    FROM catalog_mutation_requests old
+    WHERE old.created_at < $1
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+) expired
+WHERE r.actor_id = expired.actor_id AND r.request_id = expired.request_id
+`
+
+type DeleteCatalogMutationRequestsBeforeParams struct {
+	Cutoff    time.Time `json:"cutoff"`
+	BatchSize int32     `json:"batch_size"`
+}
+
+func (q *Queries) DeleteCatalogMutationRequestsBefore(ctx context.Context, arg DeleteCatalogMutationRequestsBeforeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCatalogMutationRequestsBefore, arg.Cutoff, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteIdempotencyKeysBefore = `-- name: DeleteIdempotencyKeysBefore :execrows
+
+DELETE FROM idempotency_keys k
+USING (
+    SELECT old.actor_id, old.key
+    FROM idempotency_keys old
+    WHERE old.created_at < $1
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+) expired
+WHERE k.actor_id = expired.actor_id AND k.key = expired.key
+`
+
+type DeleteIdempotencyKeysBeforeParams struct {
+	Cutoff    time.Time `json:"cutoff"`
+	BatchSize int32     `json:"batch_size"`
+}
+
+// -- Stored request retention (ADR-082) --
+// Deletes one batch, so a long backlog never holds its locks for long. Rows a
+// replay is using are skipped and go in a later run.
+func (q *Queries) DeleteIdempotencyKeysBefore(ctx context.Context, arg DeleteIdempotencyKeysBeforeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteIdempotencyKeysBefore, arg.Cutoff, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getIdempotencyRecord = `-- name: GetIdempotencyRecord :one
 
 SELECT key, actor_id, action, request_hash, response_code, response_body, created_at

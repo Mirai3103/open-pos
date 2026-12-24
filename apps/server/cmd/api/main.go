@@ -24,6 +24,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/buildinfo"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/config"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
@@ -138,6 +139,8 @@ func run(ctx context.Context) error {
 
 	// 3. Initialize Data Access Layer (sqlc)
 	queries := sqlc.New(db)
+	stopRequestCleanup := command.StartRequestCleanup(queries)
+	defer stopRequestCleanup()
 
 	// 4. Setup Echo Web Server & HTTP Timeouts
 	e := echo.New()

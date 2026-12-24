@@ -1086,3 +1086,14 @@ CREATE TABLE idempotency_keys (
 * The Launcher has no setting for it, but keeps the line when it rewrites `.env`.
 * **Rejected:** trusting loopback and private addresses by default, as Echo does (any phone on the LAN could pose as a proxy and choose its own address); checking the table token before the limit (each made-up token would then cost a database read).
 * **Consequences:** An operator who adds a proxy must set this for the limits to be per client. The proxy has to append to `X-Forwarded-For`.
+
+---
+
+## ADR-082: Stored requests are kept for 30 days
+
+* **Decision Date:** 2026-12-24
+* **Status:** Accepted, amends ADR-005
+* **Context:** `idempotency_keys` and `catalog_mutation_requests` keep the full response of every command so a retry can replay it. Nothing deleted them, so they only grew, and so did every backup.
+* **Decision:** The server deletes stored requests older than 30 days, one minute after it starts and then daily, in batches of 1,000. Business data and `audit_events` are not touched.
+* **Rejected:** a retention setting (no cafe needs another value); deleting inside commands (it would slow down a sale).
+* **Consequences:** A request sent again after 30 days runs as a new one. Clients retry within minutes. PostgreSQL reuses the freed space but does not shrink the files.
