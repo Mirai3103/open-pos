@@ -154,37 +154,7 @@ func run(ctx context.Context) error {
 	e.Use(middleware.Recover())
 	e.Use(middleware.RequestID())
 	configureCORS(e, cfg.CORSAllowedOrigins)
-	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
-		LogStatus:   true,
-		LogURI:      true,
-		LogMethod:   true,
-		LogLatency:  true,
-		LogError:    true,
-		HandleError: true,
-		LogValuesFunc: func(c echo.Context, v middleware.RequestLoggerValues) error {
-			// Every open terminal long-polls /changes; successes are noise.
-			if c.Path() == "/api/v1/changes" && v.Status == http.StatusOK {
-				return nil
-			}
-			if v.Error == nil {
-				slog.Info("request",
-					"method", v.Method,
-					"uri", v.URI,
-					"status", v.Status,
-					"latency", v.Latency.String(),
-				)
-			} else {
-				slog.Error("request error",
-					"method", v.Method,
-					"uri", v.URI,
-					"status", v.Status,
-					"latency", v.Latency.String(),
-					"error", v.Error,
-				)
-			}
-			return nil
-		},
-	}))
+	configureRequestLogger(e)
 
 	// Health Check / Readiness Probe
 	e.GET("/health", healthHandler(db.PingContext))
