@@ -907,6 +907,53 @@ func (q *Queries) ListOpenServiceSessionIDsForTable(ctx context.Context, tableID
 	return items, nil
 }
 
+const listOpenServiceSessionIDsForTables = `-- name: ListOpenServiceSessionIDsForTables :many
+SELECT ta.table_id, s.id, s.service_number, s.created_at
+FROM service_sessions s
+JOIN table_assignments ta ON ta.service_session_id = s.id
+WHERE ta.table_id = ANY($1::uuid[])
+  AND ta.released_at IS NULL
+  AND s.state = 'ACTIVE'
+ORDER BY ta.table_id, s.created_at ASC
+`
+
+type ListOpenServiceSessionIDsForTablesRow struct {
+	TableID       uuid.UUID `json:"table_id"`
+	ID            uuid.UUID `json:"id"`
+	ServiceNumber string    `json:"service_number"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// Batched form of ListOpenServiceSessionIDsForTable for the staff inbox, with
+// the same order within each table.
+func (q *Queries) ListOpenServiceSessionIDsForTables(ctx context.Context, tableIds []uuid.UUID) ([]ListOpenServiceSessionIDsForTablesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenServiceSessionIDsForTables, pq.Array(tableIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenServiceSessionIDsForTablesRow{}
+	for rows.Next() {
+		var i ListOpenServiceSessionIDsForTablesRow
+		if err := rows.Scan(
+			&i.TableID,
+			&i.ID,
+			&i.ServiceNumber,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingGuestOrderRequestsForTable = `-- name: ListPendingGuestOrderRequestsForTable :many
 SELECT id, table_id, client_request_id, state, estimated_total_vnd, created_at, resolved_at, resolved_by_staff_id, rejection_reason_code, rejection_note, service_session_id, order_id
 FROM guest_order_requests

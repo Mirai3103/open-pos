@@ -689,6 +689,9 @@ type Querier interface {
 	ListModifierOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ModifierOption, error)
 	ListModifierOptionsForValidation(ctx context.Context, optionIds []uuid.UUID) ([]ListModifierOptionsForValidationRow, error)
 	ListOpenServiceSessionIDsForTable(ctx context.Context, tableID uuid.UUID) ([]ListOpenServiceSessionIDsForTableRow, error)
+	// Batched form of ListOpenServiceSessionIDsForTable for the staff inbox, with
+	// the same order within each table.
+	ListOpenServiceSessionIDsForTables(ctx context.Context, tableIds []uuid.UUID) ([]ListOpenServiceSessionIDsForTablesRow, error)
 	ListOrderItems(ctx context.Context, orderIds []uuid.UUID) ([]OrderItem, error)
 	// Every Refund allocation against the given Payments, with the owning Refund's
 	// scope and completion evidence, so the Check projection can derive each

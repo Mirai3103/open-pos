@@ -165,6 +165,17 @@ WHERE ta.table_id = $1
   AND s.state = 'ACTIVE'
 ORDER BY s.created_at ASC;
 
+-- Batched form of ListOpenServiceSessionIDsForTable for the staff inbox, with
+-- the same order within each table.
+-- name: ListOpenServiceSessionIDsForTables :many
+SELECT ta.table_id, s.id, s.service_number, s.created_at
+FROM service_sessions s
+JOIN table_assignments ta ON ta.service_session_id = s.id
+WHERE ta.table_id = ANY(sqlc.arg(table_ids)::uuid[])
+  AND ta.released_at IS NULL
+  AND s.state = 'ACTIVE'
+ORDER BY ta.table_id, s.created_at ASC;
+
 -- name: HasOpenSalesShift :one
 SELECT EXISTS (
     SELECT 1 FROM sales_shifts WHERE state = 'OPEN'
