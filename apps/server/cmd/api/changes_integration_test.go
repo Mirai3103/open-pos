@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
+	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
 	"github.com/Mirai3103/open-pos/apps/server/internal/guestorder"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
@@ -44,9 +45,10 @@ func TestWireChangesPublishesEachSliceTopics(t *testing.T) {
 	shiftSlices := shift.NewSlices(apiTestDB, q)
 	tablesSlices := tables.NewSlices(apiTestDB, q)
 	guestOrderSlices := guestorder.NewSlices(apiTestDB, q, nil, nil)
+	catalogSlices := catalog.NewSlices(apiTestDB, q, nil)
 
 	hub := changes.NewHub()
-	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices)
+	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices, catalogSlices)
 	actor := fixtures.Actor(t, q, auth.RoleManager)
 
 	for _, tc := range []struct {
@@ -61,6 +63,7 @@ func TestWireChangesPublishesEachSliceTopics(t *testing.T) {
 		{"guest orders", guestOrderSlices.Runner, []changes.Topic{
 			changes.TopicGuestOrders, changes.TopicPreparation, changes.TopicSales,
 		}},
+		{"catalog", catalogSlices.Runner, []changes.Topic{changes.TopicCatalog}},
 	} {
 		t.Run(tc.slice, func(t *testing.T) {
 			cursor := hub.Wait(ctx, "", time.Second).Cursor
@@ -76,4 +79,42 @@ func TestWireChangesPublishesEachSliceTopics(t *testing.T) {
 			assert.Equal(t, tc.topics, hub.Wait(ctx, cursor, 50*time.Millisecond).Topics)
 		})
 	}
+}
+
+// TestCatalogCommandSignalsOnlyWhatCommitted runs a real catalog command through
+// the wiring: only the first successful run may wake the terminals (ADR-080).
+func TestCatalogCommandSignalsOnlyWhatCommitted(t *testing.T) {
+	ctx := context.Background()
+	q := sqlc.New(apiTestDB)
+	catalogSlices := catalog.NewSlices(apiTestDB, q, nil)
+	hub := changes.NewHub()
+	wireChanges(hub, sales.NewSlices(apiTestDB, q), preparation.NewSlices(apiTestDB, q),
+		shift.NewSlices(apiTestDB, q), tables.NewSlices(apiTestDB, q),
+		guestorder.NewSlices(apiTestDB, q, nil, nil), catalogSlices)
+	manager := fixtures.Actor(t, q, auth.RoleManager)
+	cashier := fixtures.Actor(t, q, auth.RoleCashier)
+
+	cursor := hub.Wait(ctx, "", time.Second).Cursor
+	published := func() []changes.Topic {
+		resp := hub.Wait(ctx, cursor, 50*time.Millisecond)
+		cursor = resp.Cursor
+		return resp.Topics
+	}
+	create := func(actor command.Actor, cmd catalog.CreateCategoryCommand) error {
+		_, _, err := catalogSlices.CreateCategory.Handle(ctx, actor, cmd)
+		return err
+	}
+	cmd := catalog.CreateCategoryCommand{RequestID: uuid.New(), Name: "Signals " + uuid.NewString()}
+
+	require.NoError(t, create(manager, cmd))
+	assert.Equal(t, []changes.Topic{changes.TopicCatalog}, published(), "committed")
+
+	require.NoError(t, create(manager, cmd))
+	assert.Empty(t, published(), "replayed")
+
+	require.Error(t, create(manager, catalog.CreateCategoryCommand{RequestID: uuid.New(), Name: cmd.Name}))
+	assert.Empty(t, published(), "failed on a duplicate name")
+
+	require.Error(t, create(cashier, catalog.CreateCategoryCommand{RequestID: uuid.New(), Name: "Denied"}))
+	assert.Empty(t, published(), "denied")
 }

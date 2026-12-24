@@ -13313,14 +13313,16 @@ const docTemplate = `{
                 "preparation",
                 "guest_orders",
                 "tables",
-                "shift"
+                "shift",
+                "catalog"
             ],
             "x-enum-varnames": [
                 "TopicSales",
                 "TopicPreparation",
                 "TopicGuestOrders",
                 "TopicTables",
-                "TopicShift"
+                "TopicShift",
+                "TopicCatalog"
             ]
         },
         "features.FeatureResponse": {
