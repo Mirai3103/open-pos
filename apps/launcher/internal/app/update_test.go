@@ -2090,7 +2090,9 @@ func TestBackgroundAutoStageDoesNotRunConcurrentlyWithApplyStaged(t *testing.T) 
 		c.updater.manifest = provision.Manifest{GitHubAPIBase: srv.URL, GitHubOwner: "Mirai3103", GitHubRepo: "open-pos"}
 		defer func() { _ = c.Shutdown(context.Background()) }()
 
-		if err := c.Boot(context.Background(), false); err != nil {
+		// Not Boot: with auto_apply on, Boot applies the staged update itself in the
+		// background and would race the call below.
+		if err := c.OpenExistingWorkspace(context.Background(), dir); err != nil {
 			t.Fatal(err)
 		}
 
