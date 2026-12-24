@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { getGetCatalogMenuSellableQueryKey } from "@/api/generated/endpoints/catalog/catalog";
+import {
+  getGetCatalogMenuAvailabilityQueryKey,
+  getGetCatalogMenuManageQueryKey,
+  getGetCatalogMenuSellableQueryKey,
+  getGetCatalogModifierGroupsQueryKey,
+} from "@/api/generated/endpoints/catalog/catalog";
 import { getGetGuestOrdersInboxQueryKey } from "@/api/generated/endpoints/guest-orders/guest-orders";
 import { getGetPreparationQueueQueryKey } from "@/api/generated/endpoints/preparation/preparation";
 import {
@@ -13,15 +18,19 @@ import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/t
 import { ALL_TOPICS, createChangeInvalidator, topicMatchesQuery } from "./change-topics";
 
 const cases: [readonly unknown[], string[]][] = [
-  [getGetSalesServiceSessionsQueryKey(), ["sales", "preparation", "tables"]],
-  [getGetSalesServiceSessionsIdQueryKey("abc"), ["sales", "preparation", "tables"]],
+  [getGetSalesServiceSessionsQueryKey(), ["sales", "preparation", "tables", "catalog"]],
+  [getGetSalesServiceSessionsIdQueryKey("abc"), ["sales", "preparation", "tables", "catalog"]],
   [getGetSalesServiceSessionsIdCompletedSaleQueryKey("abc"), []],
   [getGetTablesOverviewQueryKey(), ["sales", "preparation", "guest_orders", "tables"]],
   [getGetGuestOrdersInboxQueryKey(), ["sales", "guest_orders", "tables"]],
   [getGetPreparationQueueQueryKey(), ["preparation", "tables"]],
   [getGetShiftsCurrentQueryKey(), ["shift"]],
   [getGetShiftsQueryKey(), []],
-  [getGetCatalogMenuSellableQueryKey(), []],
+  [getGetCatalogMenuSellableQueryKey(), ["catalog"]],
+  [getGetCatalogMenuAvailabilityQueryKey(), ["catalog"]],
+  // The catalog admin forms diff against these, so no signal refreshes them.
+  [getGetCatalogMenuManageQueryKey(), []],
+  [getGetCatalogModifierGroupsQueryKey(), []],
 ];
 
 describe("topicMatchesQuery", () => {

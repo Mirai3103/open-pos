@@ -27,18 +27,23 @@ import type {
   SalesSetDraftItemNoteCommand,
 } from "@/api/generated/models";
 
-/** Another terminal may mark items unavailable; there is no push channel. */
+/** The menu's fallback poll while change signals are not arriving. */
 export const SELLABLE_MENU_POLL_MS = 30_000;
+
+export function sellableMenuPollInterval(healthy: boolean): number {
+  return signalInterval(healthy, SELLABLE_MENU_POLL_MS);
+}
 
 /**
  * Reads sellable menu categories and items.
  */
 export function useSellableMenu() {
+  const healthy = useRealtimeStore((s) => s.healthy);
   return useGetCatalogMenuSellable({
     query: {
       select: unwrapNullable,
       staleTime: 60_000,
-      refetchInterval: SELLABLE_MENU_POLL_MS,
+      refetchInterval: sellableMenuPollInterval(healthy),
     },
   });
 }
