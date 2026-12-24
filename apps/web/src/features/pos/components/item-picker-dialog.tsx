@@ -8,6 +8,8 @@ import {
   isSelectionValid,
   normalizePreparationNote,
   MAX_PREPARATION_NOTE_LENGTH,
+  findLostSelection,
+  type LostSelection,
 } from "../lib/selection";
 import { calculateItemUnitPrice, calculateLineTotal } from "../lib/pricing";
 import { formatVND } from "@/lib/utils";
@@ -22,6 +24,8 @@ export interface ItemPickerConfig {
 
 export interface ItemPickerDialogProps {
   item: CatalogSellableItemResponse | null;
+  /** The item left the menu while the dialog was open. */
+  soldOut?: boolean;
   initialValues?: Partial<ItemPickerConfig>;
   isOpen: boolean;
   onClose: () => void;
@@ -52,8 +56,50 @@ function getInitialConfig(
   };
 }
 
+export interface PickerStockNoticeProps {
+  soldOut: boolean;
+  lost: LostSelection;
+  onDropOptions: () => void;
+}
+
+/**
+ * Names what sold out while the picker was open. Options are dropped only by
+ * the cashier's tap, so an order never loses a topping unnoticed.
+ */
+export function PickerStockNotice({ soldOut, lost, onDropOptions }: PickerStockNoticeProps) {
+  if (!soldOut && !lost.sizeName && lost.options.length === 0) return null;
+
+  return (
+    <div
+      role="alert"
+      className="mx-4 mb-3 shrink-0 space-y-2 rounded-xl border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-semibold text-destructive"
+    >
+      {soldOut ? (
+        <p>Món này vừa hết hoặc ngừng bán.</p>
+      ) : (
+        <>
+          {lost.sizeName && <p>{`${lost.sizeName} vừa hết, vui lòng chọn kích cỡ khác.`}</p>}
+          {lost.options.length > 0 && (
+            <div className="flex items-center justify-between gap-3">
+              <p>{`${lost.options.map((o) => o.name).join(", ")} vừa hết.`}</p>
+              <button
+                type="button"
+                onClick={onDropOptions}
+                className="min-h-[48px] h-12 shrink-0 rounded-xl border border-destructive/30 bg-card px-4 font-bold text-foreground hover:bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Bỏ khỏi món
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export interface ItemPickerBodyProps {
   item: CatalogSellableItemResponse;
+  soldOut?: boolean;
   initialValues?: Partial<ItemPickerConfig>;
   onConfirm: (config: ItemPickerConfig) => void;
   isSubmitting?: boolean;
@@ -67,12 +113,14 @@ export interface ItemPickerBodyProps {
  */
 export function ItemPickerBody({
   item,
+  soldOut = false,
   initialValues,
   onConfirm,
   isSubmitting = false,
   confirmLabel = "Thêm vào đơn",
 }: ItemPickerBodyProps) {
   const [initial] = React.useState(() => getInitialConfig(item, initialValues));
+  const [openedItem] = React.useState(item);
   const [sizeId, setSizeId] = React.useState<string | undefined>(initial.sizeId);
   const [selectedOptionIds, setSelectedOptionIds] = React.useState<string[]>(initial.selectedOptionIds);
   const [note, setNote] = React.useState<string>(initial.preparationNote);
@@ -95,7 +143,18 @@ export function ItemPickerBody({
 
   const unitPrice = calculateItemUnitPrice(basePrice, selectedOptionSurcharges);
   const lineTotal = calculateLineTotal(unitPrice, quantity);
-  const isValid = isSelectionValid(item, sizeId, selectedOptionIds);
+  const lost = findLostSelection(openedItem, item, sizeId, selectedOptionIds);
+  const isValid =
+    !soldOut &&
+    !lost.sizeName &&
+    lost.options.length === 0 &&
+    isSelectionValid(item, sizeId, selectedOptionIds);
+
+  const dropLostOptions = () => {
+    playTapChirp();
+    const lostIds = new Set(lost.options.map((o) => o.id));
+    setSelectedOptionIds((prev) => prev.filter((id) => !lostIds.has(id)));
+  };
 
   const handleConfirm = () => {
     if (!isValid || isSubmitting) return;
@@ -228,6 +287,9 @@ export function ItemPickerBody({
         </div>
       </div>
 
+      {/* Outside the scroll area: it explains why the confirm button is disabled. */}
+      <PickerStockNotice soldOut={soldOut} lost={lost} onDropOptions={dropLostOptions} />
+
       {/* Dialog Footer (Quantity Stepper & Confirm CTA) */}
       <div className="flex items-center justify-between border-t border-border p-4 bg-muted/20 gap-4">
         {/* Stepper (min-w-[48px] min-h-[48px]) */}
@@ -280,6 +342,7 @@ export function ItemPickerBody({
 
 export function ItemPickerDialog({
   item,
+  soldOut = false,
   initialValues,
   isOpen,
   onClose,
@@ -326,6 +389,7 @@ export function ItemPickerDialog({
         <ItemPickerBody
           key={item.id}
           item={item}
+          soldOut={soldOut}
           initialValues={initialValues}
           onConfirm={onConfirm}
           isSubmitting={isSubmitting}

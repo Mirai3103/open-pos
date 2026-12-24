@@ -1,4 +1,5 @@
 import type {
+  CatalogSellableCategoryResponse,
   CatalogSellableItemResponse,
   CatalogSellableModifierGroupResponse,
 } from "@/api/generated/models";
@@ -198,3 +199,64 @@ export function diffDraftItemEdits(
   };
 }
 
+
+/** Finds a sellable item by id across the menu's categories. */
+export function findCatalogItem(
+  categories: CatalogSellableCategoryResponse[] | undefined,
+  menuItemId: string | undefined,
+): CatalogSellableItemResponse | null {
+  for (const cat of categories ?? []) {
+    for (const it of cat.items ?? []) {
+      if (it.id === menuItemId) return it;
+    }
+  }
+  return null;
+}
+
+export interface PickerItem {
+  item: CatalogSellableItemResponse | null;
+  /** The item left the sellable menu while its picker was open. */
+  soldOut: boolean;
+}
+
+/** The item an open picker shows: its current menu entry, or the one it opened with. */
+export function resolvePickerItem(
+  categories: CatalogSellableCategoryResponse[] | undefined,
+  opened: CatalogSellableItemResponse | null,
+): PickerItem {
+  if (!opened || !categories) return { item: opened, soldOut: false };
+  const live = findCatalogItem(categories, opened.id);
+  return live ? { item: live, soldOut: false } : { item: opened, soldOut: true };
+}
+
+export interface LostSelection {
+  sizeName?: string;
+  options: { id: string; name: string }[];
+}
+
+/**
+ * The selected size and options that were sold when the picker opened and are
+ * not any more. What was already gone at that point is left out: a draft line
+ * keeps it until the cashier changes it.
+ */
+export function findLostSelection(
+  opened: CatalogSellableItemResponse,
+  live: CatalogSellableItemResponse,
+  sizeId: string | undefined,
+  selectedOptionIds: string[],
+): LostSelection {
+  const sizeOf = (item: CatalogSellableItemResponse) => item.sizes?.find((s) => s.id === sizeId);
+  const optionsOf = (item: CatalogSellableItemResponse) =>
+    (item.modifier_groups ?? []).flatMap((g) => g.options ?? []);
+
+  const liveOptionIds = new Set(optionsOf(live).map((o) => o.id));
+  const options = new Map<string, string>();
+  for (const { id, name } of optionsOf(opened)) {
+    if (id && selectedOptionIds.includes(id) && !liveOptionIds.has(id)) options.set(id, name ?? "");
+  }
+
+  return {
+    sizeName: sizeId && !sizeOf(live) ? sizeOf(opened)?.name : undefined,
+    options: Array.from(options, ([id, name]) => ({ id, name })),
+  };
+}
