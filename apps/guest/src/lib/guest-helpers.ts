@@ -5,6 +5,7 @@ import type {
   GuestRejectionReasonCode,
   GuestTableStatusResponse,
 } from "./api";
+import type { StateScreenKind } from "../components/state-screen";
 import { isGuestApiError } from "./api";
 import { formatPreparationUnitStatus } from "./format";
 
@@ -327,4 +328,15 @@ export function formatBillRequestError(error: unknown): string {
         "Không thể gửi yêu cầu thanh toán lúc này. Vui lòng thử lại hoặc báo trực tiếp nhân viên."
       );
   }
+}
+
+/** The full-page state to show when the first load of a table page fails. */
+export function initialLoadFailure(error: unknown): StateScreenKind {
+  if (isGuestApiError(error)) {
+    if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") return "invalid_token";
+    if (error.code === "GUEST_ORDER_DISABLED") return "feature_disabled";
+    if (error.code === "TABLE_UNAVAILABLE") return "table_unavailable";
+    if (error.code === "RATE_LIMITED") return "busy";
+  }
+  return "network_error";
 }

@@ -16,6 +16,7 @@ import { newRequestId } from "@/lib/command";
 import { ApiError, unwrap } from "@/lib/unwrap";
 import {
   applyAvailability,
+  toAvailabilityView,
   toRestoreChanges,
   type AvailabilityKind,
   type AvailabilityRef,
@@ -99,6 +100,11 @@ export function useRestoreAvailability() {
       unwrap(await batch.mutateAsync({ data: { request_id: requestId, changes: toRestoreChanges(refs) } }));
       await invalidateMenus();
     },
-    refresh: () => queryClient.refetchQueries({ queryKey: getGetCatalogMenuAvailabilityQueryKey() }),
+    /** Refetches the menu and returns what is unavailable now. */
+    refresh: async (): Promise<AvailabilityRef[]> => {
+      const queryKey = getGetCatalogMenuAvailabilityQueryKey();
+      await queryClient.refetchQueries({ queryKey });
+      return toAvailabilityView(queryClient.getQueryData<GetCatalogMenuAvailability200>(queryKey)?.data).unavailableRefs;
+    },
   };
 }

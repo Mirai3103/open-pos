@@ -6,7 +6,7 @@ import type {
 } from "@/api/generated/models";
 import { CategoryNav } from "./category-nav";
 import { MenuItemCard } from "./menu-item-card";
-import { filterSellableItems } from "../lib/search";
+import { filterSellableItems, resolveCategorySelection } from "../lib/search";
 
 export interface MenuGridProps {
   categories?: CatalogSellableCategoryResponse[];
@@ -27,6 +27,11 @@ export function MenuGrid({
   );
   const [searchQuery, setSearchQuery] = React.useState("");
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+
+  const activeCategoryId = resolveCategorySelection(categories, selectedCategoryId);
+  if (activeCategoryId !== selectedCategoryId) {
+    setSelectedCategoryId(activeCategoryId);
+  }
 
   // Global shortcut '/' to focus search input
   React.useEffect(() => {

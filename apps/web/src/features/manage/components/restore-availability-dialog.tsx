@@ -5,7 +5,7 @@ import { Modal } from "@/components/ui/modal";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
 import { STALE_RESTORE_MESSAGE, classifyRestoreFailure, useRestoreAvailability } from "../api/use-availability";
-import { nextIntent, refsKey, type AvailabilityRef, type Intent } from "../lib/availability";
+import { nextIntent, nextRestoreList, refsKey, type AvailabilityRef, type Intent } from "../lib/availability";
 
 export interface RestorePanelProps {
   refs: AvailabilityRef[];
@@ -84,16 +84,18 @@ export function RestorePanel({ refs, error, isPending, onConfirm, onClose }: Res
 
 export interface RestoreAvailabilityDialogProps {
   open: boolean;
+  /** What is unavailable now; the dialog keeps the list it opened with. */
   refs: AvailabilityRef[];
   onClose: () => void;
   /** Called after the batch succeeded, before the dialog closes. */
   onRestored?: () => void;
 }
 
-export function RestoreAvailabilityDialog({ open, refs, onClose, onRestored }: RestoreAvailabilityDialogProps): ReactElement | null {
+export function RestoreAvailabilityDialog({ open, refs: liveRefs, onClose, onRestored }: RestoreAvailabilityDialogProps): ReactElement | null {
   const { restore, refresh, isPending } = useRestoreAvailability();
   const [error, setError] = useState<string | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
+  const [captured, setCaptured] = useState<AvailabilityRef[] | null>(null);
   // Tracked in state (not a ref) so the reset below runs as a render-time
   // state adjustment rather than a post-commit effect.
   const [wasOpen, setWasOpen] = useState(open);
@@ -106,7 +108,10 @@ export function RestoreAvailabilityDialog({ open, refs, onClose, onRestored }: R
     }
   }
 
-  if (!open) return null;
+  const refs = nextRestoreList(captured, open, liveRefs);
+  if (refs !== captured) setCaptured(refs);
+
+  if (!open || !refs) return null;
 
   // Same list, same request_id across retries; a changed list is a new intent.
   const key = refsKey(refs);
@@ -115,7 +120,7 @@ export function RestoreAvailabilityDialog({ open, refs, onClose, onRestored }: R
   }
 
   async function handleConfirm() {
-    if (isPending || !intent) return;
+    if (isPending || !intent || !refs) return;
     setError(null);
     try {
       await restore(refs, intent.id);
@@ -126,7 +131,8 @@ export function RestoreAvailabilityDialog({ open, refs, onClose, onRestored }: R
       playErrorBuzz();
       if (classifyRestoreFailure(err) === "stale") {
         setError(STALE_RESTORE_MESSAGE);
-        await refresh();
+        // The operator is asked to check again, so show the current list.
+        setCaptured(await refresh());
       } else {
         setError(messageForError(err));
       }

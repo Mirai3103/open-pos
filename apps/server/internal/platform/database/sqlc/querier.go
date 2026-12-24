@@ -67,6 +67,7 @@ type Querier interface {
 	// -- Tables --
 	CreateTable(ctx context.Context, arg CreateTableParams) (Table, error)
 	DeleteAllocations(ctx context.Context, ids []uuid.UUID) error
+	DeleteCatalogMutationRequestsBefore(ctx context.Context, arg DeleteCatalogMutationRequestsBeforeParams) (int64, error)
 	DeleteCategoryGroupExclusions(ctx context.Context, arg DeleteCategoryGroupExclusionsParams) ([]uuid.UUID, error)
 	DeleteCategoryModifierGroup(ctx context.Context, arg DeleteCategoryModifierGroupParams) error
 	DeleteDraftItem(ctx context.Context, id uuid.UUID) error
@@ -75,6 +76,10 @@ type Querier interface {
 	// keeping it would collide with the survivor's one editable draft. The item
 	// guard makes a draft that is not empty impossible to delete.
 	DeleteEmptyOrderDraft(ctx context.Context, id uuid.UUID) error
+	// -- Stored request retention (ADR-082) --
+	// Deletes one batch, so a long backlog never holds its locks for long. Rows a
+	// replay is using are skipped and go in a later run.
+	DeleteIdempotencyKeysBefore(ctx context.Context, arg DeleteIdempotencyKeysBeforeParams) (int64, error)
 	// Exclusion invariant (ADR-059): an exclusion exists only while the item's
 	// category provides the group.
 	DeleteItemExclusionsOutsideCategory(ctx context.Context, arg DeleteItemExclusionsOutsideCategoryParams) ([]uuid.UUID, error)

@@ -4,9 +4,11 @@ import {
   applyAvailability,
   blockedMessage,
   nextIntent,
+  nextRestoreList,
   refsKey,
   toAvailabilityView,
   toRestoreChanges,
+  type AvailabilityRef,
 } from "./availability";
 
 const sugar = (a100: boolean, a50: boolean) => ({
@@ -154,5 +156,22 @@ describe("restore helpers", () => {
     expect(nextIntent(first, refsKey(refs))).toBe(first);
     const changed = nextIntent(first, refsKey(refs.slice(1)));
     expect(changed.id).not.toBe(first.id);
+  });
+});
+
+describe("nextRestoreList", () => {
+  const opened: AvailabilityRef[] = [{ kind: "item", id: "i-1", name: "Cà phê" }];
+  const grown: AvailabilityRef[] = [...opened, { kind: "item", id: "i-2", name: "Trà đào" }];
+
+  it("captures the live list when the dialog opens", () => {
+    expect(nextRestoreList(null, true, opened)).toBe(opened);
+  });
+
+  it("ignores items marked sold out while the dialog is open", () => {
+    expect(nextRestoreList(opened, true, grown)).toBe(opened);
+  });
+
+  it("forgets the list on close, so the next opening captures a new one", () => {
+    expect(nextRestoreList(opened, false, grown)).toBeNull();
   });
 });

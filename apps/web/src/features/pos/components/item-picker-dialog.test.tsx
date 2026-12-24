@@ -1,6 +1,6 @@
 import { describe, it, expect, mock } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { ItemPickerDialog, ItemPickerBody } from "./item-picker-dialog";
+import { ItemPickerDialog, ItemPickerBody, PickerStockNotice } from "./item-picker-dialog";
 import type { CatalogSellableItemResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 
@@ -231,5 +231,37 @@ describe("ItemPickerBody", () => {
     expect(html).toContain("Độ ngọt");
     expect(html).toContain("Xem trước");
     expect(html).not.toContain('role="dialog"');
+  });
+});
+
+describe("PickerStockNotice", () => {
+  it("renders nothing while the selection is still sold", () => {
+    expect(renderToString(<PickerStockNotice soldOut={false} lost={{ options: [] }} onDropOptions={() => {}} />)).toBe("");
+  });
+
+  it("asks for another size and offers to drop the sold out options", () => {
+    const html = renderToString(
+      <PickerStockNotice
+        soldOut={false}
+        lost={{ sizeName: "Size L", options: [{ id: "a", name: "Bánh flan" }, { id: "b", name: "Thạch" }] }}
+        onDropOptions={() => {}}
+      />,
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Size L vừa hết");
+    expect(html).toContain("Bánh flan, Thạch vừa hết");
+    expect(html).toContain("min-h-[48px]");
+  });
+
+  it("says when the whole item is gone", () => {
+    const html = renderToString(<PickerStockNotice soldOut lost={{ options: [] }} onDropOptions={() => {}} />);
+    expect(html).toContain("Món này vừa hết");
+  });
+});
+
+describe("ItemPickerBody for an item that left the menu", () => {
+  it("disables the confirm button", () => {
+    const html = renderToString(<ItemPickerBody item={mockSimpleItem} soldOut onConfirm={() => {}} confirmLabel="Thêm" />);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*><span>Thêm<\/span>/);
   });
 });

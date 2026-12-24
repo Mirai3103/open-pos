@@ -7,6 +7,8 @@ import {
   normalizePreparationNote,
   matchesDraftItemConfig,
   diffDraftItemEdits,
+  findLostSelection,
+  resolvePickerItem,
 } from "./selection";
 import type {
   CatalogSellableItemResponse,
@@ -369,6 +371,78 @@ describe("selection utilities", () => {
       });
 
       expect(diff.sizeChanged).toBe(false);
+    });
+  });
+});
+
+describe("a menu that changes under an open picker", () => {
+  const opened: CatalogSellableItemResponse = {
+    id: "item-1",
+    name: "Cà phê sữa",
+    sizes: [
+      { id: "size-s", name: "Nhỏ", price_vnd: 25000 },
+      { id: "size-l", name: "Lớn", price_vnd: 35000 },
+    ],
+    modifier_groups: [
+      {
+        id: "group-topping",
+        min_selections: 0,
+        max_selections: 3,
+        options: [
+          { id: "opt-flan", name: "Bánh flan", surcharge_vnd: 8000 },
+          { id: "opt-jelly", name: "Thạch", surcharge_vnd: 5000 },
+        ],
+      },
+    ],
+  };
+  const without = (sizeId: string, optionId: string): CatalogSellableItemResponse => ({
+    ...opened,
+    sizes: opened.sizes?.filter((s) => s.id !== sizeId),
+    modifier_groups: opened.modifier_groups?.map((g) => ({
+      ...g,
+      options: g.options?.filter((o) => o.id !== optionId),
+    })),
+  });
+
+  describe("findLostSelection", () => {
+    it("is empty while everything selected is still sold", () => {
+      expect(findLostSelection(opened, without("size-s", "opt-jelly"), "size-l", ["opt-flan"])).toEqual({
+        sizeName: undefined,
+        options: [],
+      });
+    });
+
+    it("names the selected size and options that sold out", () => {
+      expect(findLostSelection(opened, without("size-l", "opt-flan"), "size-l", ["opt-flan", "opt-jelly"])).toEqual({
+        sizeName: "Lớn",
+        options: [{ id: "opt-flan", name: "Bánh flan" }],
+      });
+    });
+
+    it("leaves out what was already gone when the picker opened", () => {
+      const live = without("size-l", "opt-flan");
+      expect(findLostSelection(live, live, "size-l", ["opt-flan"])).toEqual({ sizeName: undefined, options: [] });
+    });
+  });
+
+  describe("resolvePickerItem", () => {
+    const menu = (item: CatalogSellableItemResponse) => [{ id: "cat", items: [item] }];
+
+    it("follows the refreshed menu", () => {
+      const repriced = { ...opened, price_vnd: 99000 };
+      expect(resolvePickerItem(menu(repriced), opened)).toEqual({ item: repriced, soldOut: false });
+    });
+
+    it("keeps showing the opened item, as sold out, once it leaves the menu", () => {
+      expect(resolvePickerItem(menu({ id: "other" }), opened)).toEqual({ item: opened, soldOut: true });
+    });
+
+    it("does not call an item sold out while the menu is unknown", () => {
+      expect(resolvePickerItem(undefined, opened)).toEqual({ item: opened, soldOut: false });
+    });
+
+    it("has no item before the picker opens", () => {
+      expect(resolvePickerItem(menu(opened), null)).toEqual({ item: null, soldOut: false });
     });
   });
 });

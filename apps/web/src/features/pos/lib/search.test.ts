@@ -4,6 +4,7 @@ import {
   getAcronym,
   matchesSearch,
   filterSellableItems,
+  resolveCategorySelection,
 } from "./search";
 import type { CatalogSellableCategoryResponse } from "@/api/generated/models";
 
@@ -147,5 +148,24 @@ describe("search utilities", () => {
       const items = filterSellableItems(categories, "cat-unknown", "");
       expect(items.length).toBe(0);
     });
+  });
+});
+
+describe("resolveCategorySelection", () => {
+  const categories: CatalogSellableCategoryResponse[] = [
+    { id: "cat-coffee", name: "Cà phê" },
+    { id: "cat-cake", name: "Bánh" },
+  ];
+
+  it("keeps a category that is still on the menu", () => {
+    expect(resolveCategorySelection(categories, "cat-cake")).toBe("cat-cake");
+  });
+
+  it("falls back to all categories when the selected one sold out", () => {
+    expect(resolveCategorySelection(categories.slice(0, 1), "cat-cake")).toBeNull();
+  });
+
+  it("keeps the selection while the menu is loading", () => {
+    expect(resolveCategorySelection([], "cat-cake")).toBe("cat-cake");
   });
 });

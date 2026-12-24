@@ -16,7 +16,12 @@ import {
   useUpdateDraftItemSize,
 } from "../api/use-pos";
 import type { ItemPickerConfig, ItemPickerDialogProps } from "../components/item-picker-dialog";
-import { diffDraftItemEdits, matchesDraftItemConfig } from "../lib/selection";
+import {
+  diffDraftItemEdits,
+  findCatalogItem,
+  matchesDraftItemConfig,
+  resolvePickerItem,
+} from "../lib/selection";
 import { runWithSurvivorRetry } from "../lib/survivor-retry";
 
 export interface DraftEditorOptions {
@@ -43,18 +48,6 @@ export interface DraftEditor {
   editDraftItem: (draftItem: SalesDraftItemResponse) => void;
   changeQuantity: (itemId: string, nextQty: number) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
-}
-
-function findCatalogItem(
-  categories: CatalogSellableCategoryResponse[] | undefined,
-  menuItemId: string | undefined,
-): CatalogSellableItemResponse | null {
-  for (const cat of categories ?? []) {
-    for (const it of cat.items ?? []) {
-      if (it.id === menuItemId) return it;
-    }
-  }
-  return null;
 }
 
 /**
@@ -85,6 +78,9 @@ export function useDraftEditor({
   >(undefined);
   const [isPickerOpen, setIsPickerOpen] = React.useState(false);
   const [isSubmittingPicker, setIsSubmittingPicker] = React.useState(false);
+
+  // The menu refreshes under an open picker, so prices and options stay current.
+  const picker = resolvePickerItem(categories, pickerItem);
 
   /**
    * Opens the round and adds the item on `sid`; if another terminal merged
@@ -237,7 +233,8 @@ export function useDraftEditor({
 
   return {
     pickerProps: {
-      item: pickerItem,
+      item: picker.item,
+      soldOut: picker.soldOut,
       initialValues: pickerInitialValues,
       isOpen: isPickerOpen,
       onClose: () => setIsPickerOpen(false),

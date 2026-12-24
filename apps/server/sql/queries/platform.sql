@@ -42,3 +42,29 @@ RETURNING key, actor_id, action, request_hash, response_code, response_body, cre
 UPDATE idempotency_keys
 SET response_code = $3, response_body = $4
 WHERE actor_id = $1 AND key = $2;
+
+-- -- Stored request retention (ADR-082) --
+
+-- name: DeleteIdempotencyKeysBefore :execrows
+-- Deletes one batch, so a long backlog never holds its locks for long. Rows a
+-- replay is using are skipped and go in a later run.
+DELETE FROM idempotency_keys k
+USING (
+    SELECT old.actor_id, old.key
+    FROM idempotency_keys old
+    WHERE old.created_at < sqlc.arg(cutoff)
+    LIMIT sqlc.arg(batch_size)
+    FOR UPDATE SKIP LOCKED
+) expired
+WHERE k.actor_id = expired.actor_id AND k.key = expired.key;
+
+-- name: DeleteCatalogMutationRequestsBefore :execrows
+DELETE FROM catalog_mutation_requests r
+USING (
+    SELECT old.actor_id, old.request_id
+    FROM catalog_mutation_requests old
+    WHERE old.created_at < sqlc.arg(cutoff)
+    LIMIT sqlc.arg(batch_size)
+    FOR UPDATE SKIP LOCKED
+) expired
+WHERE r.actor_id = expired.actor_id AND r.request_id = expired.request_id;

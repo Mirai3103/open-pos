@@ -220,3 +220,17 @@ export function nextIntent(prev: Intent | null, key: string): Intent {
   if (prev && prev.key === key) return prev;
   return { key, id: newRequestId() };
 }
+
+/**
+ * The entries an open restore dialog acts on, captured when it opens. Another
+ * terminal can mark an item sold out meanwhile; it must not slip into a list
+ * the operator has already read.
+ */
+export function nextRestoreList(
+  captured: AvailabilityRef[] | null,
+  open: boolean,
+  live: AvailabilityRef[],
+): AvailabilityRef[] | null {
+  if (!open) return null;
+  return captured ?? live;
+}

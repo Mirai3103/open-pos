@@ -1007,6 +1007,7 @@ CREATE TABLE idempotency_keys (
 * Guest ordering ships as a standalone lightweight mobile SPA (`apps/guest`, built with `base: "/guest/"` and zero POS dependencies) embedded in the Go binary via `internal/guestui` and mounted at `/guest/*`, while `internal/webui` excludes `/guest/*`.
 * All unauthenticated guest endpoints live strictly under `/api/v1/guest/t/:token/*`, scoped solely to the table matching `:token`. Invalid or rotated tokens return a generic `404 GUEST_TABLE_NOT_FOUND` without disclosing table existence. Public responses never include staff identities, PINs, costing, audit logs, or any closed `Service Session` (preventing cross-visit privacy leaks on the same fixed table QR).
 * Public write endpoints (`POST /api/v1/guest/t/:token/orders` and `POST /api/v1/guest/t/:token/bill-request`) are protected by an in-memory per-IP token-bucket rate limiter (20 writes/min, burst 5, returning `429 RATE_LIMITED`) with no external Redis dependency, alongside the 5-pending-rounds-per-table cap (`429 TOO_MANY_PENDING_REQUESTS`).
+* Public reads (`GET .../menu` and `GET .../status`) share a per-IP limit of 3,000 a minute, which only stops a runaway client: 100 phones on one address make about 1,200. The address is the connection's, or the one a trusted proxy names (ADR-081).
 * Guest typography (`@fontsource/playfair-display`, `@fontsource/be-vietnam-pro`) and VietQR generation (EMVCo CRC-16 + local QR rendering, matching ADR-069) run 100% locally with zero public CDN calls.
 * **Rejected:** Serving guest routes from the same `apps/web` bundle under `/` (forces a firewall/proxy to expose the POS bundle to guest Wi-Fi and bloats mobile page weight with POS code); requiring Redis for guest rate limiting (adds operational complexity to a single-binary local-first café server).
 * **Consequences:** An operator exposing guest ordering on guest Wi-Fi or behind Nginx, Caddy, or Cloudflare Tunnel only whitelists `/guest/*`, `/api/v1/guest/*`, and `/media/*`, keeping `/`, `/api/v1/auth/*`, `/api/v1/sales/*`, `/api/v1/staff/*`, `/api/v1/guest-orders/*`, and `/swagger/*` unreachable from guest networks.
@@ -1071,3 +1072,28 @@ CREATE TABLE idempotency_keys (
 * The menu is deliberately not cached in memory. A read is nine small single-table queries and the load is low. Revisit only if `BenchmarkCatalogProjections` shows it slow.
 * **Rejected:** an in-memory menu cache invalidated by the same commands (a second copy of the menu to keep correct, for no measured gain).
 * **Consequences:** An already open catalog management screen still shows another terminal's edits only when it next reloads. The guest phone app keeps its own polls.
+
+---
+
+## ADR-081: The client address comes from `X-Forwarded-For` only through configured proxies
+
+* **Decision Date:** 2026-12-24
+* **Status:** Accepted
+* **Context:** The sign-in and guest rate limits count per client address. Behind a reverse proxy or tunnel (ADR-075) every connection comes from the proxy, so all clients shared one quota: an outsider with a made-up table token could use it up and lock every guest out.
+* **Decision:**
+* `TRUSTED_PROXIES` lists proxy addresses and CIDR ranges. The client is the rightmost `X-Forwarded-For` address that is not one of them, and only when the connection itself comes from one.
+* The default is empty: the header is ignored and the connection's address counts. A range covering every address fails startup.
+* The Launcher has no setting for it, but keeps the line when it rewrites `.env`.
+* **Rejected:** trusting loopback and private addresses by default, as Echo does (any phone on the LAN could pose as a proxy and choose its own address); checking the table token before the limit (each made-up token would then cost a database read).
+* **Consequences:** An operator who adds a proxy must set this for the limits to be per client. The proxy has to append to `X-Forwarded-For`.
+
+---
+
+## ADR-082: Stored requests are kept for 30 days
+
+* **Decision Date:** 2026-12-24
+* **Status:** Accepted, amends ADR-005
+* **Context:** `idempotency_keys` and `catalog_mutation_requests` keep the full response of every command so a retry can replay it. Nothing deleted them, so they only grew, and so did every backup.
+* **Decision:** The server deletes stored requests older than 30 days, one minute after it starts and then daily, in batches of 1,000. Business data and `audit_events` are not touched.
+* **Rejected:** a retention setting (no cafe needs another value); deleting inside commands (it would slow down a sale).
+* **Consequences:** A request sent again after 30 days runs as a new one. Clients retry within minutes. PostgreSQL reuses the freed space but does not shrink the files.
