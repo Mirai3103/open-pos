@@ -1,9 +1,20 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"syscall"
+	"time"
+)
+
+// How long WriteFileAtomic keeps trying while another process has the target
+// open, and how long it pauses between attempts.
+const (
+	replaceTimeout = time.Second
+	replacePause   = 20 * time.Millisecond
 )
 
 // WriteFileAtomic writes data to a temp file in the same directory, syncs it,
@@ -40,9 +51,32 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close temp: %w", err)
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := replaceFile(tmpName, path); err != nil {
 		return fmt.Errorf("rename %s -> %s: %w", tmpName, path, err)
 	}
 	cleanup = false
 	return nil
+}
+
+// replaceFile renames src over dst. Windows refuses while any process has dst
+// open, such as an antivirus scan or a reader of the same settings, so a
+// refused rename is retried for a moment before it counts as a failure.
+func replaceFile(src, dst string) error {
+	deadline := time.Now().Add(replaceTimeout)
+	for {
+		err := os.Rename(src, dst)
+		if err == nil || !isFileInUse(err) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(replacePause)
+	}
+}
+
+func isFileInUse(err error) bool {
+	const (
+		accessDenied     = syscall.Errno(5)
+		sharingViolation = syscall.Errno(32)
+	)
+	return runtime.GOOS == "windows" &&
+		(errors.Is(err, accessDenied) || errors.Is(err, sharingViolation))
 }
