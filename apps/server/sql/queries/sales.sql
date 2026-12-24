@@ -12,13 +12,14 @@ SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
 FROM service_sessions
 WHERE id = $1;
 
--- name: ListServiceSessionTables :many
+-- name: ListServiceSessionTablesBySessionIDs :many
 -- Current assignments only. Released rows are history, not occupancy.
-SELECT t.id, t.name, a.sequence
+SELECT a.service_session_id, t.id, t.name
 FROM table_assignments a
 JOIN tables t ON t.id = a.table_id
-WHERE a.service_session_id = $1 AND a.released_at IS NULL
-ORDER BY a.sequence ASC;
+WHERE a.service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
+  AND a.released_at IS NULL
+ORDER BY a.service_session_id ASC, a.sequence ASC;
 
 -- name: ListCompletedSaleTableNames :many
 -- Every Table the Session ever held. Closing releases each assignment, so a
@@ -30,10 +31,12 @@ JOIN tables AS t ON t.id = a.table_id
 WHERE a.service_session_id = $1
 ORDER BY a.sequence ASC, a.id ASC;
 
--- name: GetEditableDraft :one
-SELECT id, service_session_id, state, check_target, created_at
+-- name: ListEditableDraftsBySessionIDs :many
+-- At most one per Session: order_draft_editable_per_session_unique.
+SELECT id, service_session_id, state, check_target
 FROM order_drafts
-WHERE service_session_id = $1 AND state = 'EDITABLE';
+WHERE service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
+  AND state = 'EDITABLE';
 
 -- name: ListDraftItems :many
 -- price_vnd is the Size price when a Size is chosen and the Item price
@@ -58,7 +61,21 @@ LEFT JOIN menu_item_sizes s ON s.id = di.size_id
 WHERE di.order_draft_id = $1
 ORDER BY di.created_at ASC, di.id ASC;
 
--- name: ListDraftItemModifierOptions :many
+-- name: ListDraftItemsByDraftIDs :many
+-- ListDraftItems across several drafts, for the Service Session projection.
+SELECT di.order_draft_id, di.id, di.menu_item_id, mi.name AS menu_item_name,
+       di.size_id, s.name AS size_name,
+       COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
+       di.quantity, di.preparation_note,
+       (mi.available AND mi.retired_at IS NULL
+        AND (di.size_id IS NULL OR (s.available AND s.retired_at IS NULL))) AS available
+FROM order_draft_items di
+JOIN menu_items mi ON mi.id = di.menu_item_id
+LEFT JOIN menu_item_sizes s ON s.id = di.size_id
+WHERE di.order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[])
+ORDER BY di.order_draft_id ASC, di.created_at ASC, di.id ASC;
+
+-- name: ListDraftItemModifierOptionsByDraftIDs :many
 -- Ordered by Group then Option name, which is the order the projection emits.
 SELECT m.order_draft_item_id, o.id AS option_id, o.name AS option_name,
        o.surcharge_vnd, g.id AS group_id, g.name AS group_name
@@ -66,12 +83,12 @@ FROM order_draft_item_modifier_options m
 JOIN modifier_options o ON o.id = m.modifier_option_id
 JOIN modifier_groups g ON g.id = o.modifier_group_id
 JOIN order_draft_items di ON di.id = m.order_draft_item_id
-WHERE di.order_draft_id = $1
+WHERE di.order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[])
 ORDER BY g.name ASC, o.name ASC, o.id ASC;
 
 -- name: ListActiveServiceSessions :many
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at
+       created_by_staff_identity_id, created_at, merged_into_service_session_id
 FROM service_sessions
 WHERE state = 'ACTIVE'
 ORDER BY created_at ASC, id ASC;
@@ -497,18 +514,19 @@ INSERT INTO order_drafts (service_session_id, created_at)
 VALUES ($1, $2)
 RETURNING id, state, check_target;
 
--- name: ListSessionChecks :many
-SELECT id, state, charge_vnd, merged_into_check_id, created_at, transfer_reference
+-- name: ListChecksBySessionIDs :many
+SELECT id, service_session_id, state, charge_vnd, merged_into_check_id,
+       created_at, transfer_reference
 FROM checks
-WHERE service_session_id = $1
-ORDER BY created_at ASC, id ASC;
+WHERE service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
+ORDER BY service_session_id ASC, created_at ASC, id ASC;
 
 -- name: ListCheckPayments :many
 -- Ordered by (received_at, id), served directly by payment_check_index. The
 -- LEFT JOIN carries Phase 6C Payment Void evidence so the Check projection can
 -- present and subtract a voided Payment without a second read; void_id is null
 -- while the Payment stands.
-SELECT p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
+SELECT p.check_id, p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
        p.change_due_vnd, p.transaction_reference, p.sales_shift_id,
        p.received_at,
        pv.id AS void_id,
@@ -523,16 +541,35 @@ LEFT JOIN payment_voids AS pv ON pv.payment_id = p.id
 WHERE p.check_id = $1
 ORDER BY p.received_at ASC, p.id ASC;
 
--- name: ListCheckAllocations :many
-SELECT ca.id, ca.quantity AS allocated_quantity, ca.created_at,
+-- name: ListCheckPaymentsByCheckIDs :many
+-- ListCheckPayments across several Checks, for the Service Session projection.
+-- The columns must stay identical to ListCheckPayments so both feed the same
+-- Go summing rules.
+SELECT p.check_id, p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
+       p.change_due_vnd, p.transaction_reference, p.sales_shift_id,
+       p.received_at,
+       pv.id AS void_id,
+       pv.amount_vnd AS void_amount_vnd,
+       pv.reason AS void_reason,
+       pv.note AS void_note,
+       pv.actor_staff_identity_id AS void_actor_staff_identity_id,
+       pv.approved_by_staff_identity_id AS void_approved_by_staff_identity_id,
+       pv.occurred_at AS void_occurred_at
+FROM payments AS p
+LEFT JOIN payment_voids AS pv ON pv.payment_id = p.id
+WHERE p.check_id = ANY(sqlc.arg(check_ids)::uuid[])
+ORDER BY p.check_id ASC, p.received_at ASC, p.id ASC;
+
+-- name: ListCheckAllocationsByCheckIDs :many
+SELECT ca.check_id, ca.id, ca.quantity AS allocated_quantity, ca.created_at,
        ci.id AS committed_item_id, ci.menu_item_id, ci.category_name,
        ci.item_name, ci.size_name, ci.quantity AS committed_quantity,
        ci.unit_price_vnd, ci.total_vnd AS committed_total_vnd,
        ci.preparation_note
 FROM charge_allocations ca
 JOIN committed_items ci ON ci.id = ca.committed_item_id
-WHERE ca.check_id = $1
-ORDER BY ci.committed_at ASC, ci.id ASC;
+WHERE ca.check_id = ANY(sqlc.arg(check_ids)::uuid[])
+ORDER BY ca.check_id ASC, ci.committed_at ASC, ci.id ASC;
 
 -- name: ListCommittedItemModifiers :many
 SELECT committed_item_id, modifier_group_id, modifier_group_name,
@@ -726,25 +763,32 @@ FROM orders
 WHERE service_session_id = $1
 ORDER BY submitted_at ASC, id ASC;
 
+-- name: ListOrdersBySessionIDs :many
+SELECT id, service_session_id, order_draft_id, submitted_by_staff_identity_id,
+       submitted_staff_access_session_id, submitted_at
+FROM orders
+WHERE service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
+ORDER BY service_session_id ASC, submitted_at ASC, id ASC;
+
 -- name: ListOrderItems :many
 SELECT id, order_id, committed_item_id
 FROM order_items
 WHERE order_id = ANY(sqlc.arg(order_ids)::uuid[])
 ORDER BY order_id ASC, id ASC;
 
--- name: ListSessionPreparationUnits :many
+-- name: ListPreparationUnitsBySessionIDs :many
 -- One read feeding both the live Service Session and Completed Sale unit
 -- projections. priority and remake_of_preparation_unit_id carry the Phase 6B
 -- Remake metadata; original units are STANDARD with a null link.
-SELECT pu.id, pu.order_item_id, pu.unit_number, pu.state, pu.service_number,
-       pu.category_name, pu.item_name, pu.size_name, pu.modifiers,
-       pu.preparation_note, pu.queued_at, pu.priority,
+SELECT o.service_session_id, pu.id, pu.order_item_id, pu.unit_number, pu.state,
+       pu.service_number, pu.category_name, pu.item_name, pu.size_name,
+       pu.modifiers, pu.preparation_note, pu.queued_at, pu.priority,
        pu.remake_of_preparation_unit_id
 FROM preparation_units pu
 JOIN order_items oi ON oi.id = pu.order_item_id
 JOIN orders o ON o.id = oi.order_id
-WHERE o.service_session_id = $1
-ORDER BY pu.queued_at ASC, pu.id ASC;
+WHERE o.service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
+ORDER BY o.service_session_id ASC, pu.queued_at ASC, pu.id ASC;
 
 -- name: ListSubmittedCommittedItems :many
 -- The `submitted` flag on a Charge Allocation is derived, not stored: there is
@@ -1236,6 +1280,16 @@ FROM charge_adjustments
 WHERE check_id = $1 AND scope = 'LIVE_CHECK'
 ORDER BY created_at ASC, id ASC;
 
+-- name: ListCheckChargeAdjustmentsByCheckIDs :many
+-- ListCheckChargeAdjustments across several Checks, for the Service Session
+-- projection, with the same POST_SALE exclusion.
+SELECT check_id, id, kind, scope, preparation_unit_id, preparation_waste_id,
+       charge_allocation_id, completed_sale_id, sales_shift_id, amount_vnd,
+       created_at
+FROM charge_adjustments
+WHERE check_id = ANY(sqlc.arg(check_ids)::uuid[]) AND scope = 'LIVE_CHECK'
+ORDER BY check_id ASC, created_at ASC, id ASC;
+
 -- name: ListCheckRefunds :many
 -- The live Check projection's Refunds, each with nullable completion evidence
 -- so the caller derives PENDING or COMPLETED without a mutable state column.
@@ -1253,6 +1307,23 @@ FROM refunds AS r
 LEFT JOIN refund_completions AS rc ON rc.refund_id = r.id
 WHERE r.check_id = $1 AND r.completed_sale_id IS NULL
 ORDER BY r.created_at ASC, r.id ASC;
+
+-- name: ListCheckRefundsByCheckIDs :many
+-- ListCheckRefunds across several Checks, for the Service Session projection,
+-- with the same post-sale exclusion. The columns must stay identical to
+-- ListCheckRefunds so both feed the same Go summing rules.
+SELECT r.id, r.check_id, r.completed_sale_id, r.sales_shift_id, r.method,
+       r.amount_vnd, r.reason, r.note, r.actor_staff_identity_id,
+       r.staff_access_session_id, r.approved_by_staff_identity_id,
+       r.created_at,
+       rc.id AS completion_id, rc.transaction_reference,
+       rc.completed_by_staff_identity_id,
+       rc.staff_access_session_id AS completed_staff_access_session_id,
+       rc.completed_at
+FROM refunds AS r
+LEFT JOIN refund_completions AS rc ON rc.refund_id = r.id
+WHERE r.check_id = ANY(sqlc.arg(check_ids)::uuid[]) AND r.completed_sale_id IS NULL
+ORDER BY r.check_id ASC, r.created_at ASC, r.id ASC;
 
 -- name: ListRefundPaymentAllocations :many
 -- One Refund's Payment allocations, ordered by Payment id, for the Refund
@@ -1427,11 +1498,12 @@ FROM charge_adjustments
 WHERE check_id = ANY(sqlc.arg(check_ids)::uuid[])
   AND scope = 'LIVE_CHECK';
 
--- name: GetAbandonedCheckoutBySession :one
--- Phase 08: the terminal record the Service Session projection reads.
-SELECT id, reason, note, actor_staff_identity_id, occurred_at
+-- name: ListAbandonedCheckoutsBySessionIDs :many
+-- Phase 08: the terminal record the Service Session projection reads. At most
+-- one per Session: abandoned_checkout_session_unique.
+SELECT service_session_id, id, reason, note, actor_staff_identity_id, occurred_at
 FROM abandoned_checkouts
-WHERE service_session_id = $1;
+WHERE service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[]);
 
 -- name: SessionHasOrder :one
 -- Phase 08: recovery applies only to a Session with no Order (ADR-066).

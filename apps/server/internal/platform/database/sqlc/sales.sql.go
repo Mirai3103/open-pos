@@ -328,34 +328,6 @@ func (q *Queries) FindDraftItemByCompositionExcluding(ctx context.Context, arg F
 	return i, err
 }
 
-const getAbandonedCheckoutBySession = `-- name: GetAbandonedCheckoutBySession :one
-SELECT id, reason, note, actor_staff_identity_id, occurred_at
-FROM abandoned_checkouts
-WHERE service_session_id = $1
-`
-
-type GetAbandonedCheckoutBySessionRow struct {
-	ID                   uuid.UUID      `json:"id"`
-	Reason               string         `json:"reason"`
-	Note                 sql.NullString `json:"note"`
-	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
-	OccurredAt           time.Time      `json:"occurred_at"`
-}
-
-// Phase 08: the terminal record the Service Session projection reads.
-func (q *Queries) GetAbandonedCheckoutBySession(ctx context.Context, serviceSessionID uuid.UUID) (GetAbandonedCheckoutBySessionRow, error) {
-	row := q.db.QueryRowContext(ctx, getAbandonedCheckoutBySession, serviceSessionID)
-	var i GetAbandonedCheckoutBySessionRow
-	err := row.Scan(
-		&i.ID,
-		&i.Reason,
-		&i.Note,
-		&i.ActorStaffIdentityID,
-		&i.OccurredAt,
-	)
-	return i, err
-}
-
 const getActiveSalesShiftForSalesRead = `-- name: GetActiveSalesShiftForSalesRead :one
 SELECT id
 FROM sales_shifts
@@ -414,33 +386,6 @@ func (q *Queries) GetCompletedSale(ctx context.Context, id uuid.UUID) (GetComple
 		&i.ServiceSessionState,
 		&i.ServiceSessionCreatedAt,
 		&i.CompletedByDisplayName,
-	)
-	return i, err
-}
-
-const getEditableDraft = `-- name: GetEditableDraft :one
-SELECT id, service_session_id, state, check_target, created_at
-FROM order_drafts
-WHERE service_session_id = $1 AND state = 'EDITABLE'
-`
-
-type GetEditableDraftRow struct {
-	ID               uuid.UUID `json:"id"`
-	ServiceSessionID uuid.UUID `json:"service_session_id"`
-	State            string    `json:"state"`
-	CheckTarget      string    `json:"check_target"`
-	CreatedAt        time.Time `json:"created_at"`
-}
-
-func (q *Queries) GetEditableDraft(ctx context.Context, serviceSessionID uuid.UUID) (GetEditableDraftRow, error) {
-	row := q.db.QueryRowContext(ctx, getEditableDraft, serviceSessionID)
-	var i GetEditableDraftRow
-	err := row.Scan(
-		&i.ID,
-		&i.ServiceSessionID,
-		&i.State,
-		&i.CheckTarget,
-		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -1429,23 +1374,71 @@ func (q *Queries) InsertTableAssignmentsBatch(ctx context.Context, arg InsertTab
 	return items, nil
 }
 
+const listAbandonedCheckoutsBySessionIDs = `-- name: ListAbandonedCheckoutsBySessionIDs :many
+SELECT service_session_id, id, reason, note, actor_staff_identity_id, occurred_at
+FROM abandoned_checkouts
+WHERE service_session_id = ANY($1::uuid[])
+`
+
+type ListAbandonedCheckoutsBySessionIDsRow struct {
+	ServiceSessionID     uuid.UUID      `json:"service_session_id"`
+	ID                   uuid.UUID      `json:"id"`
+	Reason               string         `json:"reason"`
+	Note                 sql.NullString `json:"note"`
+	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
+	OccurredAt           time.Time      `json:"occurred_at"`
+}
+
+// Phase 08: the terminal record the Service Session projection reads. At most
+// one per Session: abandoned_checkout_session_unique.
+func (q *Queries) ListAbandonedCheckoutsBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListAbandonedCheckoutsBySessionIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAbandonedCheckoutsBySessionIDs, pq.Array(serviceSessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAbandonedCheckoutsBySessionIDsRow{}
+	for rows.Next() {
+		var i ListAbandonedCheckoutsBySessionIDsRow
+		if err := rows.Scan(
+			&i.ServiceSessionID,
+			&i.ID,
+			&i.Reason,
+			&i.Note,
+			&i.ActorStaffIdentityID,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveServiceSessions = `-- name: ListActiveServiceSessions :many
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at
+       created_by_staff_identity_id, created_at, merged_into_service_session_id
 FROM service_sessions
 WHERE state = 'ACTIVE'
 ORDER BY created_at ASC, id ASC
 `
 
 type ListActiveServiceSessionsRow struct {
-	ID                       uuid.UUID `json:"id"`
-	ServiceNumber            string    `json:"service_number"`
-	Sequence                 int32     `json:"sequence"`
-	ServiceMode              string    `json:"service_mode"`
-	State                    string    `json:"state"`
-	SalesShiftID             uuid.UUID `json:"sales_shift_id"`
-	CreatedByStaffIdentityID uuid.UUID `json:"created_by_staff_identity_id"`
-	CreatedAt                time.Time `json:"created_at"`
+	ID                         uuid.UUID     `json:"id"`
+	ServiceNumber              string        `json:"service_number"`
+	Sequence                   int32         `json:"sequence"`
+	ServiceMode                string        `json:"service_mode"`
+	State                      string        `json:"state"`
+	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
+	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time     `json:"created_at"`
+	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
 }
 
 func (q *Queries) ListActiveServiceSessions(ctx context.Context) ([]ListActiveServiceSessionsRow, error) {
@@ -1466,6 +1459,7 @@ func (q *Queries) ListActiveServiceSessions(ctx context.Context) ([]ListActiveSe
 			&i.SalesShiftID,
 			&i.CreatedByStaffIdentityID,
 			&i.CreatedAt,
+			&i.MergedIntoServiceSessionID,
 		); err != nil {
 			return nil, err
 		}
@@ -1625,19 +1619,20 @@ func (q *Queries) ListCheckAllocationQuantities(ctx context.Context, checkID uui
 	return items, nil
 }
 
-const listCheckAllocations = `-- name: ListCheckAllocations :many
-SELECT ca.id, ca.quantity AS allocated_quantity, ca.created_at,
+const listCheckAllocationsByCheckIDs = `-- name: ListCheckAllocationsByCheckIDs :many
+SELECT ca.check_id, ca.id, ca.quantity AS allocated_quantity, ca.created_at,
        ci.id AS committed_item_id, ci.menu_item_id, ci.category_name,
        ci.item_name, ci.size_name, ci.quantity AS committed_quantity,
        ci.unit_price_vnd, ci.total_vnd AS committed_total_vnd,
        ci.preparation_note
 FROM charge_allocations ca
 JOIN committed_items ci ON ci.id = ca.committed_item_id
-WHERE ca.check_id = $1
-ORDER BY ci.committed_at ASC, ci.id ASC
+WHERE ca.check_id = ANY($1::uuid[])
+ORDER BY ca.check_id ASC, ci.committed_at ASC, ci.id ASC
 `
 
-type ListCheckAllocationsRow struct {
+type ListCheckAllocationsByCheckIDsRow struct {
+	CheckID           uuid.UUID      `json:"check_id"`
 	ID                uuid.UUID      `json:"id"`
 	AllocatedQuantity int32          `json:"allocated_quantity"`
 	CreatedAt         time.Time      `json:"created_at"`
@@ -1652,16 +1647,17 @@ type ListCheckAllocationsRow struct {
 	PreparationNote   sql.NullString `json:"preparation_note"`
 }
 
-func (q *Queries) ListCheckAllocations(ctx context.Context, checkID uuid.UUID) ([]ListCheckAllocationsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listCheckAllocations, checkID)
+func (q *Queries) ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckAllocationsByCheckIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckAllocationsByCheckIDs, pq.Array(checkIds))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListCheckAllocationsRow{}
+	items := []ListCheckAllocationsByCheckIDsRow{}
 	for rows.Next() {
-		var i ListCheckAllocationsRow
+		var i ListCheckAllocationsByCheckIDsRow
 		if err := rows.Scan(
+			&i.CheckID,
 			&i.ID,
 			&i.AllocatedQuantity,
 			&i.CreatedAt,
@@ -1747,8 +1743,68 @@ func (q *Queries) ListCheckChargeAdjustments(ctx context.Context, checkID uuid.U
 	return items, nil
 }
 
+const listCheckChargeAdjustmentsByCheckIDs = `-- name: ListCheckChargeAdjustmentsByCheckIDs :many
+SELECT check_id, id, kind, scope, preparation_unit_id, preparation_waste_id,
+       charge_allocation_id, completed_sale_id, sales_shift_id, amount_vnd,
+       created_at
+FROM charge_adjustments
+WHERE check_id = ANY($1::uuid[]) AND scope = 'LIVE_CHECK'
+ORDER BY check_id ASC, created_at ASC, id ASC
+`
+
+type ListCheckChargeAdjustmentsByCheckIDsRow struct {
+	CheckID            uuid.UUID     `json:"check_id"`
+	ID                 uuid.UUID     `json:"id"`
+	Kind               string        `json:"kind"`
+	Scope              string        `json:"scope"`
+	PreparationUnitID  uuid.NullUUID `json:"preparation_unit_id"`
+	PreparationWasteID uuid.NullUUID `json:"preparation_waste_id"`
+	ChargeAllocationID uuid.UUID     `json:"charge_allocation_id"`
+	CompletedSaleID    uuid.NullUUID `json:"completed_sale_id"`
+	SalesShiftID       uuid.UUID     `json:"sales_shift_id"`
+	AmountVnd          int64         `json:"amount_vnd"`
+	CreatedAt          time.Time     `json:"created_at"`
+}
+
+// ListCheckChargeAdjustments across several Checks, for the Service Session
+// projection, with the same POST_SALE exclusion.
+func (q *Queries) ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckChargeAdjustmentsByCheckIDs, pq.Array(checkIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckChargeAdjustmentsByCheckIDsRow{}
+	for rows.Next() {
+		var i ListCheckChargeAdjustmentsByCheckIDsRow
+		if err := rows.Scan(
+			&i.CheckID,
+			&i.ID,
+			&i.Kind,
+			&i.Scope,
+			&i.PreparationUnitID,
+			&i.PreparationWasteID,
+			&i.ChargeAllocationID,
+			&i.CompletedSaleID,
+			&i.SalesShiftID,
+			&i.AmountVnd,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckPayments = `-- name: ListCheckPayments :many
-SELECT p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
+SELECT p.check_id, p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
        p.change_due_vnd, p.transaction_reference, p.sales_shift_id,
        p.received_at,
        pv.id AS void_id,
@@ -1765,6 +1821,7 @@ ORDER BY p.received_at ASC, p.id ASC
 `
 
 type ListCheckPaymentsRow struct {
+	CheckID                       uuid.UUID      `json:"check_id"`
 	ID                            uuid.UUID      `json:"id"`
 	Method                        string         `json:"method"`
 	AppliedAmountVnd              int64          `json:"applied_amount_vnd"`
@@ -1796,6 +1853,86 @@ func (q *Queries) ListCheckPayments(ctx context.Context, checkID uuid.UUID) ([]L
 	for rows.Next() {
 		var i ListCheckPaymentsRow
 		if err := rows.Scan(
+			&i.CheckID,
+			&i.ID,
+			&i.Method,
+			&i.AppliedAmountVnd,
+			&i.CashTenderedVnd,
+			&i.ChangeDueVnd,
+			&i.TransactionReference,
+			&i.SalesShiftID,
+			&i.ReceivedAt,
+			&i.VoidID,
+			&i.VoidAmountVnd,
+			&i.VoidReason,
+			&i.VoidNote,
+			&i.VoidActorStaffIdentityID,
+			&i.VoidApprovedByStaffIdentityID,
+			&i.VoidOccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCheckPaymentsByCheckIDs = `-- name: ListCheckPaymentsByCheckIDs :many
+SELECT p.check_id, p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
+       p.change_due_vnd, p.transaction_reference, p.sales_shift_id,
+       p.received_at,
+       pv.id AS void_id,
+       pv.amount_vnd AS void_amount_vnd,
+       pv.reason AS void_reason,
+       pv.note AS void_note,
+       pv.actor_staff_identity_id AS void_actor_staff_identity_id,
+       pv.approved_by_staff_identity_id AS void_approved_by_staff_identity_id,
+       pv.occurred_at AS void_occurred_at
+FROM payments AS p
+LEFT JOIN payment_voids AS pv ON pv.payment_id = p.id
+WHERE p.check_id = ANY($1::uuid[])
+ORDER BY p.check_id ASC, p.received_at ASC, p.id ASC
+`
+
+type ListCheckPaymentsByCheckIDsRow struct {
+	CheckID                       uuid.UUID      `json:"check_id"`
+	ID                            uuid.UUID      `json:"id"`
+	Method                        string         `json:"method"`
+	AppliedAmountVnd              int64          `json:"applied_amount_vnd"`
+	CashTenderedVnd               sql.NullInt64  `json:"cash_tendered_vnd"`
+	ChangeDueVnd                  sql.NullInt64  `json:"change_due_vnd"`
+	TransactionReference          sql.NullString `json:"transaction_reference"`
+	SalesShiftID                  uuid.UUID      `json:"sales_shift_id"`
+	ReceivedAt                    time.Time      `json:"received_at"`
+	VoidID                        uuid.NullUUID  `json:"void_id"`
+	VoidAmountVnd                 sql.NullInt64  `json:"void_amount_vnd"`
+	VoidReason                    sql.NullString `json:"void_reason"`
+	VoidNote                      sql.NullString `json:"void_note"`
+	VoidActorStaffIdentityID      uuid.NullUUID  `json:"void_actor_staff_identity_id"`
+	VoidApprovedByStaffIdentityID uuid.NullUUID  `json:"void_approved_by_staff_identity_id"`
+	VoidOccurredAt                sql.NullTime   `json:"void_occurred_at"`
+}
+
+// ListCheckPayments across several Checks, for the Service Session projection.
+// The columns must stay identical to ListCheckPayments so both feed the same
+// Go summing rules.
+func (q *Queries) ListCheckPaymentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckPaymentsByCheckIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckPaymentsByCheckIDs, pq.Array(checkIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckPaymentsByCheckIDsRow{}
+	for rows.Next() {
+		var i ListCheckPaymentsByCheckIDsRow
+		if err := rows.Scan(
+			&i.CheckID,
 			&i.ID,
 			&i.Method,
 			&i.AppliedAmountVnd,
@@ -1891,6 +2028,134 @@ func (q *Queries) ListCheckRefunds(ctx context.Context, checkID uuid.UUID) ([]Li
 			&i.CompletedByStaffIdentityID,
 			&i.CompletedStaffAccessSessionID,
 			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCheckRefundsByCheckIDs = `-- name: ListCheckRefundsByCheckIDs :many
+SELECT r.id, r.check_id, r.completed_sale_id, r.sales_shift_id, r.method,
+       r.amount_vnd, r.reason, r.note, r.actor_staff_identity_id,
+       r.staff_access_session_id, r.approved_by_staff_identity_id,
+       r.created_at,
+       rc.id AS completion_id, rc.transaction_reference,
+       rc.completed_by_staff_identity_id,
+       rc.staff_access_session_id AS completed_staff_access_session_id,
+       rc.completed_at
+FROM refunds AS r
+LEFT JOIN refund_completions AS rc ON rc.refund_id = r.id
+WHERE r.check_id = ANY($1::uuid[]) AND r.completed_sale_id IS NULL
+ORDER BY r.check_id ASC, r.created_at ASC, r.id ASC
+`
+
+type ListCheckRefundsByCheckIDsRow struct {
+	ID                            uuid.UUID      `json:"id"`
+	CheckID                       uuid.UUID      `json:"check_id"`
+	CompletedSaleID               uuid.NullUUID  `json:"completed_sale_id"`
+	SalesShiftID                  uuid.UUID      `json:"sales_shift_id"`
+	Method                        string         `json:"method"`
+	AmountVnd                     int64          `json:"amount_vnd"`
+	Reason                        string         `json:"reason"`
+	Note                          sql.NullString `json:"note"`
+	ActorStaffIdentityID          uuid.UUID      `json:"actor_staff_identity_id"`
+	StaffAccessSessionID          uuid.UUID      `json:"staff_access_session_id"`
+	ApprovedByStaffIdentityID     uuid.UUID      `json:"approved_by_staff_identity_id"`
+	CreatedAt                     time.Time      `json:"created_at"`
+	CompletionID                  uuid.NullUUID  `json:"completion_id"`
+	TransactionReference          sql.NullString `json:"transaction_reference"`
+	CompletedByStaffIdentityID    uuid.NullUUID  `json:"completed_by_staff_identity_id"`
+	CompletedStaffAccessSessionID uuid.NullUUID  `json:"completed_staff_access_session_id"`
+	CompletedAt                   sql.NullTime   `json:"completed_at"`
+}
+
+// ListCheckRefunds across several Checks, for the Service Session projection,
+// with the same post-sale exclusion. The columns must stay identical to
+// ListCheckRefunds so both feed the same Go summing rules.
+func (q *Queries) ListCheckRefundsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckRefundsByCheckIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckRefundsByCheckIDs, pq.Array(checkIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckRefundsByCheckIDsRow{}
+	for rows.Next() {
+		var i ListCheckRefundsByCheckIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CheckID,
+			&i.CompletedSaleID,
+			&i.SalesShiftID,
+			&i.Method,
+			&i.AmountVnd,
+			&i.Reason,
+			&i.Note,
+			&i.ActorStaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.ApprovedByStaffIdentityID,
+			&i.CreatedAt,
+			&i.CompletionID,
+			&i.TransactionReference,
+			&i.CompletedByStaffIdentityID,
+			&i.CompletedStaffAccessSessionID,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChecksBySessionIDs = `-- name: ListChecksBySessionIDs :many
+SELECT id, service_session_id, state, charge_vnd, merged_into_check_id,
+       created_at, transfer_reference
+FROM checks
+WHERE service_session_id = ANY($1::uuid[])
+ORDER BY service_session_id ASC, created_at ASC, id ASC
+`
+
+type ListChecksBySessionIDsRow struct {
+	ID                uuid.UUID     `json:"id"`
+	ServiceSessionID  uuid.UUID     `json:"service_session_id"`
+	State             string        `json:"state"`
+	ChargeVnd         int64         `json:"charge_vnd"`
+	MergedIntoCheckID uuid.NullUUID `json:"merged_into_check_id"`
+	CreatedAt         time.Time     `json:"created_at"`
+	TransferReference string        `json:"transfer_reference"`
+}
+
+func (q *Queries) ListChecksBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListChecksBySessionIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChecksBySessionIDs, pq.Array(serviceSessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChecksBySessionIDsRow{}
+	for rows.Next() {
+		var i ListChecksBySessionIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceSessionID,
+			&i.State,
+			&i.ChargeVnd,
+			&i.MergedIntoCheckID,
+			&i.CreatedAt,
+			&i.TransferReference,
 		); err != nil {
 			return nil, err
 		}
@@ -2467,18 +2732,18 @@ func (q *Queries) ListDefaultModifierOptionIDs(ctx context.Context, groupIds []u
 	return items, nil
 }
 
-const listDraftItemModifierOptions = `-- name: ListDraftItemModifierOptions :many
+const listDraftItemModifierOptionsByDraftIDs = `-- name: ListDraftItemModifierOptionsByDraftIDs :many
 SELECT m.order_draft_item_id, o.id AS option_id, o.name AS option_name,
        o.surcharge_vnd, g.id AS group_id, g.name AS group_name
 FROM order_draft_item_modifier_options m
 JOIN modifier_options o ON o.id = m.modifier_option_id
 JOIN modifier_groups g ON g.id = o.modifier_group_id
 JOIN order_draft_items di ON di.id = m.order_draft_item_id
-WHERE di.order_draft_id = $1
+WHERE di.order_draft_id = ANY($1::uuid[])
 ORDER BY g.name ASC, o.name ASC, o.id ASC
 `
 
-type ListDraftItemModifierOptionsRow struct {
+type ListDraftItemModifierOptionsByDraftIDsRow struct {
 	OrderDraftItemID uuid.UUID `json:"order_draft_item_id"`
 	OptionID         uuid.UUID `json:"option_id"`
 	OptionName       string    `json:"option_name"`
@@ -2488,15 +2753,15 @@ type ListDraftItemModifierOptionsRow struct {
 }
 
 // Ordered by Group then Option name, which is the order the projection emits.
-func (q *Queries) ListDraftItemModifierOptions(ctx context.Context, orderDraftID uuid.UUID) ([]ListDraftItemModifierOptionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listDraftItemModifierOptions, orderDraftID)
+func (q *Queries) ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraftItemModifierOptionsByDraftIDs, pq.Array(orderDraftIds))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListDraftItemModifierOptionsRow{}
+	items := []ListDraftItemModifierOptionsByDraftIDsRow{}
 	for rows.Next() {
-		var i ListDraftItemModifierOptionsRow
+		var i ListDraftItemModifierOptionsByDraftIDsRow
 		if err := rows.Scan(
 			&i.OrderDraftItemID,
 			&i.OptionID,
@@ -2670,6 +2935,111 @@ func (q *Queries) ListDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([
 			&i.ModifierKey,
 			&i.CreatedAt,
 			&i.Available,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDraftItemsByDraftIDs = `-- name: ListDraftItemsByDraftIDs :many
+SELECT di.order_draft_id, di.id, di.menu_item_id, mi.name AS menu_item_name,
+       di.size_id, s.name AS size_name,
+       COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
+       di.quantity, di.preparation_note,
+       (mi.available AND mi.retired_at IS NULL
+        AND (di.size_id IS NULL OR (s.available AND s.retired_at IS NULL))) AS available
+FROM order_draft_items di
+JOIN menu_items mi ON mi.id = di.menu_item_id
+LEFT JOIN menu_item_sizes s ON s.id = di.size_id
+WHERE di.order_draft_id = ANY($1::uuid[])
+ORDER BY di.order_draft_id ASC, di.created_at ASC, di.id ASC
+`
+
+type ListDraftItemsByDraftIDsRow struct {
+	OrderDraftID    uuid.UUID      `json:"order_draft_id"`
+	ID              uuid.UUID      `json:"id"`
+	MenuItemID      uuid.UUID      `json:"menu_item_id"`
+	MenuItemName    string         `json:"menu_item_name"`
+	SizeID          uuid.NullUUID  `json:"size_id"`
+	SizeName        sql.NullString `json:"size_name"`
+	PriceVnd        sql.NullInt64  `json:"price_vnd"`
+	Quantity        int32          `json:"quantity"`
+	PreparationNote sql.NullString `json:"preparation_note"`
+	Available       sql.NullBool   `json:"available"`
+}
+
+// ListDraftItems across several drafts, for the Service Session projection.
+func (q *Queries) ListDraftItemsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemsByDraftIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraftItemsByDraftIDs, pq.Array(orderDraftIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDraftItemsByDraftIDsRow{}
+	for rows.Next() {
+		var i ListDraftItemsByDraftIDsRow
+		if err := rows.Scan(
+			&i.OrderDraftID,
+			&i.ID,
+			&i.MenuItemID,
+			&i.MenuItemName,
+			&i.SizeID,
+			&i.SizeName,
+			&i.PriceVnd,
+			&i.Quantity,
+			&i.PreparationNote,
+			&i.Available,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEditableDraftsBySessionIDs = `-- name: ListEditableDraftsBySessionIDs :many
+SELECT id, service_session_id, state, check_target
+FROM order_drafts
+WHERE service_session_id = ANY($1::uuid[])
+  AND state = 'EDITABLE'
+`
+
+type ListEditableDraftsBySessionIDsRow struct {
+	ID               uuid.UUID `json:"id"`
+	ServiceSessionID uuid.UUID `json:"service_session_id"`
+	State            string    `json:"state"`
+	CheckTarget      string    `json:"check_target"`
+}
+
+// At most one per Session: order_draft_editable_per_session_unique.
+func (q *Queries) ListEditableDraftsBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListEditableDraftsBySessionIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEditableDraftsBySessionIDs, pq.Array(serviceSessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEditableDraftsBySessionIDsRow{}
+	for rows.Next() {
+		var i ListEditableDraftsBySessionIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceSessionID,
+			&i.State,
+			&i.CheckTarget,
 		); err != nil {
 			return nil, err
 		}
@@ -2935,6 +3305,44 @@ func (q *Queries) ListOrderItems(ctx context.Context, orderIds []uuid.UUID) ([]O
 	return items, nil
 }
 
+const listOrdersBySessionIDs = `-- name: ListOrdersBySessionIDs :many
+SELECT id, service_session_id, order_draft_id, submitted_by_staff_identity_id,
+       submitted_staff_access_session_id, submitted_at
+FROM orders
+WHERE service_session_id = ANY($1::uuid[])
+ORDER BY service_session_id ASC, submitted_at ASC, id ASC
+`
+
+func (q *Queries) ListOrdersBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]Order, error) {
+	rows, err := q.db.QueryContext(ctx, listOrdersBySessionIDs, pq.Array(serviceSessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Order{}
+	for rows.Next() {
+		var i Order
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceSessionID,
+			&i.OrderDraftID,
+			&i.SubmittedByStaffIdentityID,
+			&i.SubmittedStaffAccessSessionID,
+			&i.SubmittedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPaymentRefundAllocations = `-- name: ListPaymentRefundAllocations :many
 SELECT rpa.refund_id, rpa.payment_id, rpa.amount_vnd,
        r.completed_sale_id AS refund_completed_sale_id,
@@ -3028,6 +3436,76 @@ func (q *Queries) ListPreparationUnitSources(ctx context.Context, orderItemIds [
 			&i.MenuItemID,
 			&i.SizeID,
 			&i.ModifierOptionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPreparationUnitsBySessionIDs = `-- name: ListPreparationUnitsBySessionIDs :many
+SELECT o.service_session_id, pu.id, pu.order_item_id, pu.unit_number, pu.state,
+       pu.service_number, pu.category_name, pu.item_name, pu.size_name,
+       pu.modifiers, pu.preparation_note, pu.queued_at, pu.priority,
+       pu.remake_of_preparation_unit_id
+FROM preparation_units pu
+JOIN order_items oi ON oi.id = pu.order_item_id
+JOIN orders o ON o.id = oi.order_id
+WHERE o.service_session_id = ANY($1::uuid[])
+ORDER BY o.service_session_id ASC, pu.queued_at ASC, pu.id ASC
+`
+
+type ListPreparationUnitsBySessionIDsRow struct {
+	ServiceSessionID          uuid.UUID       `json:"service_session_id"`
+	ID                        uuid.UUID       `json:"id"`
+	OrderItemID               uuid.UUID       `json:"order_item_id"`
+	UnitNumber                int32           `json:"unit_number"`
+	State                     string          `json:"state"`
+	ServiceNumber             string          `json:"service_number"`
+	CategoryName              string          `json:"category_name"`
+	ItemName                  string          `json:"item_name"`
+	SizeName                  sql.NullString  `json:"size_name"`
+	Modifiers                 json.RawMessage `json:"modifiers"`
+	PreparationNote           sql.NullString  `json:"preparation_note"`
+	QueuedAt                  time.Time       `json:"queued_at"`
+	Priority                  string          `json:"priority"`
+	RemakeOfPreparationUnitID uuid.NullUUID   `json:"remake_of_preparation_unit_id"`
+}
+
+// One read feeding both the live Service Session and Completed Sale unit
+// projections. priority and remake_of_preparation_unit_id carry the Phase 6B
+// Remake metadata; original units are STANDARD with a null link.
+func (q *Queries) ListPreparationUnitsBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListPreparationUnitsBySessionIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPreparationUnitsBySessionIDs, pq.Array(serviceSessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPreparationUnitsBySessionIDsRow{}
+	for rows.Next() {
+		var i ListPreparationUnitsBySessionIDsRow
+		if err := rows.Scan(
+			&i.ServiceSessionID,
+			&i.ID,
+			&i.OrderItemID,
+			&i.UnitNumber,
+			&i.State,
+			&i.ServiceNumber,
+			&i.CategoryName,
+			&i.ItemName,
+			&i.SizeName,
+			&i.Modifiers,
+			&i.PreparationNote,
+			&i.QueuedAt,
+			&i.Priority,
+			&i.RemakeOfPreparationUnitID,
 		); err != nil {
 			return nil, err
 		}
@@ -3195,77 +3673,32 @@ func (q *Queries) ListRefundPaymentAllocationsByRefundIDs(ctx context.Context, r
 	return items, nil
 }
 
-const listServiceSessionTables = `-- name: ListServiceSessionTables :many
-SELECT t.id, t.name, a.sequence
+const listServiceSessionTablesBySessionIDs = `-- name: ListServiceSessionTablesBySessionIDs :many
+SELECT a.service_session_id, t.id, t.name
 FROM table_assignments a
 JOIN tables t ON t.id = a.table_id
-WHERE a.service_session_id = $1 AND a.released_at IS NULL
-ORDER BY a.sequence ASC
+WHERE a.service_session_id = ANY($1::uuid[])
+  AND a.released_at IS NULL
+ORDER BY a.service_session_id ASC, a.sequence ASC
 `
 
-type ListServiceSessionTablesRow struct {
-	ID       uuid.UUID `json:"id"`
-	Name     string    `json:"name"`
-	Sequence int32     `json:"sequence"`
+type ListServiceSessionTablesBySessionIDsRow struct {
+	ServiceSessionID uuid.UUID `json:"service_session_id"`
+	ID               uuid.UUID `json:"id"`
+	Name             string    `json:"name"`
 }
 
 // Current assignments only. Released rows are history, not occupancy.
-func (q *Queries) ListServiceSessionTables(ctx context.Context, serviceSessionID uuid.UUID) ([]ListServiceSessionTablesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listServiceSessionTables, serviceSessionID)
+func (q *Queries) ListServiceSessionTablesBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListServiceSessionTablesBySessionIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listServiceSessionTablesBySessionIDs, pq.Array(serviceSessionIds))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListServiceSessionTablesRow{}
+	items := []ListServiceSessionTablesBySessionIDsRow{}
 	for rows.Next() {
-		var i ListServiceSessionTablesRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Sequence); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionChecks = `-- name: ListSessionChecks :many
-SELECT id, state, charge_vnd, merged_into_check_id, created_at, transfer_reference
-FROM checks
-WHERE service_session_id = $1
-ORDER BY created_at ASC, id ASC
-`
-
-type ListSessionChecksRow struct {
-	ID                uuid.UUID     `json:"id"`
-	State             string        `json:"state"`
-	ChargeVnd         int64         `json:"charge_vnd"`
-	MergedIntoCheckID uuid.NullUUID `json:"merged_into_check_id"`
-	CreatedAt         time.Time     `json:"created_at"`
-	TransferReference string        `json:"transfer_reference"`
-}
-
-func (q *Queries) ListSessionChecks(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionChecksRow, error) {
-	rows, err := q.db.QueryContext(ctx, listSessionChecks, serviceSessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSessionChecksRow{}
-	for rows.Next() {
-		var i ListSessionChecksRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.State,
-			&i.ChargeVnd,
-			&i.MergedIntoCheckID,
-			&i.CreatedAt,
-			&i.TransferReference,
-		); err != nil {
+		var i ListServiceSessionTablesBySessionIDsRow
+		if err := rows.Scan(&i.ServiceSessionID, &i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3401,74 +3834,6 @@ func (q *Queries) ListSessionPreparationTransitions(ctx context.Context, service
 			&i.ActorStaffIdentityID,
 			&i.StaffAccessSessionID,
 			&i.OccurredAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSessionPreparationUnits = `-- name: ListSessionPreparationUnits :many
-SELECT pu.id, pu.order_item_id, pu.unit_number, pu.state, pu.service_number,
-       pu.category_name, pu.item_name, pu.size_name, pu.modifiers,
-       pu.preparation_note, pu.queued_at, pu.priority,
-       pu.remake_of_preparation_unit_id
-FROM preparation_units pu
-JOIN order_items oi ON oi.id = pu.order_item_id
-JOIN orders o ON o.id = oi.order_id
-WHERE o.service_session_id = $1
-ORDER BY pu.queued_at ASC, pu.id ASC
-`
-
-type ListSessionPreparationUnitsRow struct {
-	ID                        uuid.UUID       `json:"id"`
-	OrderItemID               uuid.UUID       `json:"order_item_id"`
-	UnitNumber                int32           `json:"unit_number"`
-	State                     string          `json:"state"`
-	ServiceNumber             string          `json:"service_number"`
-	CategoryName              string          `json:"category_name"`
-	ItemName                  string          `json:"item_name"`
-	SizeName                  sql.NullString  `json:"size_name"`
-	Modifiers                 json.RawMessage `json:"modifiers"`
-	PreparationNote           sql.NullString  `json:"preparation_note"`
-	QueuedAt                  time.Time       `json:"queued_at"`
-	Priority                  string          `json:"priority"`
-	RemakeOfPreparationUnitID uuid.NullUUID   `json:"remake_of_preparation_unit_id"`
-}
-
-// One read feeding both the live Service Session and Completed Sale unit
-// projections. priority and remake_of_preparation_unit_id carry the Phase 6B
-// Remake metadata; original units are STANDARD with a null link.
-func (q *Queries) ListSessionPreparationUnits(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionPreparationUnitsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listSessionPreparationUnits, serviceSessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSessionPreparationUnitsRow{}
-	for rows.Next() {
-		var i ListSessionPreparationUnitsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrderItemID,
-			&i.UnitNumber,
-			&i.State,
-			&i.ServiceNumber,
-			&i.CategoryName,
-			&i.ItemName,
-			&i.SizeName,
-			&i.Modifiers,
-			&i.PreparationNote,
-			&i.QueuedAt,
-			&i.Priority,
-			&i.RemakeOfPreparationUnitID,
 		); err != nil {
 			return nil, err
 		}

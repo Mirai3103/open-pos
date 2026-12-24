@@ -42,10 +42,10 @@ func NewListActiveSessionsHandler(runner *Runner) *ListActiveSessionsHandler {
 // Handle returns every ACTIVE Service Session with its full projection.
 //
 // Each Session carries its draft, so the open-tabs screen needs one request
-// rather than one per Session. A single cafe has a handful of open Sessions at
-// a time, so the per-Session queries are bounded in practice; if that ever
-// stops being true, the fix is a batched projection query, not pagination that
-// would hide open tabs from staff.
+// rather than one per Session. Every terminal keeps this list mounted and
+// refetches it on each change signal, so the whole list is read in a fixed
+// number of set-based queries, however many Sessions are open. It is not
+// paginated: that would hide open tabs from staff.
 func (h *ListActiveSessionsHandler) Handle(ctx context.Context, actor Actor) (
 	[]ServiceSessionResponse, error,
 ) {
@@ -55,9 +55,18 @@ func (h *ListActiveSessionsHandler) Handle(ctx context.Context, actor Actor) (
 			if err != nil {
 				return nil, fmt.Errorf("list active service sessions: %w", err)
 			}
+			sessionIDs := make([]uuid.UUID, 0, len(rows))
+			for _, row := range rows {
+				sessionIDs = append(sessionIDs, row.ID)
+			}
+			facts, err := loadSessionFacts(ctx, q, sessionIDs)
+			if err != nil {
+				return nil, err
+			}
+
 			out := make([]ServiceSessionResponse, 0, len(rows))
 			for _, row := range rows {
-				session, err := LoadServiceSession(ctx, q, row.ID)
+				session, err := facts.response(sqlc.GetServiceSessionRow(row))
 				if err != nil {
 					// A Check invariant violation is a defect confined to that
 					// one Session's data; the rest of the open-tabs list must
