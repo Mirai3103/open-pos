@@ -39,6 +39,7 @@ services:
       MEDIA_DIR: /app/data/media
       STAFF_LAN_URL: ${STAFF_LAN_URL:-}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     ports:
       - "${APP_HOST_BIND:-127.0.0.1}:${APP_PORT:-8088}:8080"
     volumes:

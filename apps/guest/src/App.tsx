@@ -33,6 +33,7 @@ import {
   formatBillRequestError,
   formatSubmitOrderError,
   generateClientRequestId,
+  initialLoadFailure,
   parseGuestTokenFromPath,
 } from "./lib/guest-helpers";
 import { MAX_UNITS_PER_ROUND } from "./lib/pricing";
@@ -148,18 +149,7 @@ async function fetchInitialSnapshot(
     if (signal?.aborted || isAbortError(error)) {
       return null;
     }
-    if (isGuestApiError(error)) {
-      if (error.status === 404 || error.code === "GUEST_TABLE_NOT_FOUND") {
-        return { screenState: "invalid_token", menu: null, status: null };
-      }
-      if (error.code === "GUEST_ORDER_DISABLED") {
-        return { screenState: "feature_disabled", menu: null, status: null };
-      }
-      if (error.code === "TABLE_UNAVAILABLE") {
-        return { screenState: "table_unavailable", menu: null, status: null };
-      }
-    }
-    return { screenState: "network_error", menu: null, status: null };
+    return { screenState: initialLoadFailure(error), menu: null, status: null };
   }
 }
 
@@ -564,7 +554,7 @@ export function App() {
         storeName={menu?.store_name}
         tableName={menu?.table_name ?? status?.table_name}
         onRetry={
-          stateKind === "network_error" || stateKind === "table_unavailable"
+          stateKind === "network_error" || stateKind === "busy" || stateKind === "table_unavailable"
             ? () => void handleRetryInitialLoad()
             : undefined
         }

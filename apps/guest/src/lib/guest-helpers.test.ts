@@ -7,6 +7,7 @@ import {
   formatOrderItemDetails,
   formatSubmitOrderError,
   generateClientRequestId,
+  initialLoadFailure,
   parseGuestTokenFromPath,
   summarizePreparationUnits,
 } from "./guest-helpers";
@@ -241,5 +242,19 @@ describe("formatBillRequestError", () => {
       formatBillRequestError(new GuestApiError(404, "GUEST_TABLE_NOT_FOUND", "raw")),
     ).toContain("quét lại mã QR");
     expect(formatBillRequestError(new Error("boom"))).toContain("yêu cầu thanh toán");
+  });
+});
+
+describe("initialLoadFailure", () => {
+  it("tells a busy cafe apart from a broken connection", () => {
+    expect(initialLoadFailure(new GuestApiError(429, "RATE_LIMITED", "raw"))).toBe("busy");
+    expect(initialLoadFailure(new TypeError("Failed to fetch"))).toBe("network_error");
+    expect(initialLoadFailure(new GuestApiError(500, "INTERNAL", "raw"))).toBe("network_error");
+  });
+
+  it("keeps the table and feature states", () => {
+    expect(initialLoadFailure(new GuestApiError(404, "GUEST_TABLE_NOT_FOUND", "raw"))).toBe("invalid_token");
+    expect(initialLoadFailure(new GuestApiError(409, "GUEST_ORDER_DISABLED", "raw"))).toBe("feature_disabled");
+    expect(initialLoadFailure(new GuestApiError(409, "TABLE_UNAVAILABLE", "raw"))).toBe("table_unavailable");
   });
 });

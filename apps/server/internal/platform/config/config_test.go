@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -206,4 +207,36 @@ func TestLoadDotEnvCandidates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "192.168.1.99", cfg.BindHost)
 	assert.Equal(t, "http://192.168.1.99:8080", cfg.StaffLANURL)
+}
+
+func TestTrustedProxies(t *testing.T) {
+	load := func(t *testing.T, raw string) (*config.Config, error) {
+		t.Helper()
+		t.Setenv("APP_ENV", "development")
+		t.Setenv("TRUSTED_PROXIES", raw)
+		return config.LoadFromEnv()
+	}
+
+	t.Run("nothing is trusted by default", func(t *testing.T) {
+		cfg, err := load(t, "")
+		require.NoError(t, err)
+		assert.Empty(t, cfg.TrustedProxies)
+	})
+
+	t.Run("addresses and ranges", func(t *testing.T) {
+		cfg, err := load(t, " 127.0.0.1, ::1 ,172.18.0.5/16,")
+		require.NoError(t, err)
+		assert.Equal(t, []netip.Prefix{
+			netip.MustParsePrefix("127.0.0.1/32"),
+			netip.MustParsePrefix("::1/128"),
+			netip.MustParsePrefix("172.18.0.0/16"),
+		}, cfg.TrustedProxies)
+	})
+
+	for _, raw := range []string{"proxy.local", "127.0.0.1/40", "0.0.0.0/0", "::/0"} {
+		t.Run("rejects "+raw, func(t *testing.T) {
+			_, err := load(t, raw)
+			require.ErrorContains(t, err, "TRUSTED_PROXIES")
+		})
+	}
 }

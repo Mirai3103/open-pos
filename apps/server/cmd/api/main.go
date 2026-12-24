@@ -143,6 +143,7 @@ func run(ctx context.Context) error {
 	e := echo.New()
 	e.HideBanner = true
 	e.Validator = httpvalidator.New()
+	configureClientIP(e, cfg.TrustedProxies)
 
 	// Enforce HTTP connection timeouts on the underlying http.Server
 	e.Server.ReadTimeout = cfg.ReadTimeout

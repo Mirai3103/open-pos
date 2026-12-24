@@ -8,6 +8,7 @@ export type StateScreenKind =
   | "invalid_token"
   | "feature_disabled"
   | "table_unavailable"
+  | "busy"
   | "network_error";
 
 export interface StateScreenProps {
@@ -45,6 +46,11 @@ const DEFAULT_COPY: Record<StateScreenKind, StateCopy> = {
     description:
       "Bàn này hiện tạm ngưng phục vụ. Vui lòng liên hệ nhân viên để được sắp xếp chỗ ngồi phù hợp.",
   },
+  busy: {
+    title: "Quán đang có nhiều lượt truy cập",
+    description:
+      "Hệ thống đang bận trong giây lát. Bạn vui lòng chờ khoảng một phút rồi thử tải lại, hoặc gọi nhân viên phục vụ tại bàn.",
+  },
   network_error: {
     title: "Không thể kết nối với quán",
     description:
@@ -61,6 +67,7 @@ function renderStateIcon(kind: StateScreenKind) {
       return <QrCode className={iconClass} strokeWidth={1.5} aria-hidden="true" />;
     case "feature_disabled":
       return <Coffee className={iconClass} strokeWidth={1.5} aria-hidden="true" />;
+    case "busy":
     case "table_unavailable":
       return <Clock className={iconClass} strokeWidth={1.5} aria-hidden="true" />;
     case "network_error":

@@ -22,6 +22,7 @@ Existing OS environment variables are never overwritten by `.env`.
 | `MEDIA_DIR` | `./data/media` | No | Directory for uploaded catalog images served under `/media`. |
 | `STAFF_LAN_URL` | `""` | No | Stable `http://` or `https://` LAN URL (no credentials, query, or fragment) served to signed-in staff via `GET /api/v1/system/local-access` for the Local Access QR. |
 | `CORS_ALLOWED_ORIGINS` | `*` in non-prod, empty in `production` | No | Comma-separated `http(s)://host[:port]` origins. Wildcard `*` is **rejected** in `production`. Leave empty when using same-origin web SPAs or the Desktop app proxy. |
+| `TRUSTED_PROXIES` | Empty | No | Comma-separated IP addresses or CIDR ranges of the reverse proxies or tunnels in front of the server, for example `127.0.0.1,::1` when it runs on the same machine. Their `X-Forwarded-For` then identifies each client for the sign-in and guest rate limits; when it is empty, everyone behind the proxy shares one limit. In Docker, use the address the container sees, usually the network gateway. List only proxies you run, and make sure clients cannot reach the server from those addresses directly. The Launcher keeps this line when it rewrites `.env`. |
 | `HTTP_READ_TIMEOUT` | `15s` | No | Positive Go duration (`time.ParseDuration`). |
 | `HTTP_WRITE_TIMEOUT` | `15s` | No | Positive Go duration. |
 | `HTTP_IDLE_TIMEOUT` | `60s` | No | Positive Go duration. |

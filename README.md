@@ -276,6 +276,7 @@ Every setting is read from the environment, with `.env` loaded first if present
 | `MEDIA_DIR` | `./data/media` | Where content-addressed catalog images are stored (ADR-057). Relative to the server's working directory, so `task server:run` stores them in `apps/server/data/media`. Back it up with the database. |
 | `APP_ENV` | `development` | Free-form environment label used in logs. |
 | `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated allowed origins. |
+| `TRUSTED_PROXIES` | — | Reverse proxy addresses whose `X-Forwarded-For` is believed. |
 | `HTTP_READ_TIMEOUT` | `15s` | `http.Server.ReadTimeout` (Go duration string). |
 | `HTTP_WRITE_TIMEOUT` | `15s` | `http.Server.WriteTimeout`. |
 | `HTTP_IDLE_TIMEOUT` | `60s` | `http.Server.IdleTimeout`. |

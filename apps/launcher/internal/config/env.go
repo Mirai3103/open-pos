@@ -3,6 +3,7 @@ package config
 import (
 	"bufio"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
@@ -38,9 +39,19 @@ func StaffLANURL(cfg Config) string {
 	return fmt.Sprintf("http://%s:%d", strings.TrimSpace(cfg.Server.LANIP), cfg.Server.Port)
 }
 
+// trustedProxiesKey names the reverse proxies whose client address the server
+// believes. It has no Launcher setting: an operator adds it to .env by hand.
+const trustedProxiesKey = "TRUSTED_PROXIES="
+
+// WriteServerEnv regenerates the server's .env from the Launcher settings. The
+// only line it carries over from an existing file is TRUSTED_PROXIES.
 func WriteServerEnv(envPath string, cfg Config, mediaDir string, dbPassword string) error {
 	if dbPassword == "" {
 		return fmt.Errorf("database password is required")
+	}
+	trustedProxies, err := readTrustedProxies(envPath)
+	if err != nil {
+		return err
 	}
 	bindHost := "127.0.0.1"
 	if cfg.Server.LANEnabled {
@@ -62,9 +73,26 @@ func WriteServerEnv(envPath string, cfg Config, mediaDir string, dbPassword stri
 		"MEDIA_DIR=" + mediaDir,
 		"STAFF_LAN_URL=" + StaffLANURL(cfg),
 		"CORS_ALLOWED_ORIGINS=",
+		trustedProxiesKey + trustedProxies,
 		"",
 	}, "\n")
 	return WriteFileAtomic(envPath, []byte(content), 0o600)
+}
+
+func readTrustedProxies(envPath string) (string, error) {
+	data, err := os.ReadFile(envPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read existing env file: %w", err)
+	}
+	for line := range strings.Lines(string(data)) {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), trustedProxiesKey); ok {
+			return value, nil
+		}
+	}
+	return "", nil
 }
 
 // ReadDBPassword extracts the password from DATABASE_URL inside an existing .env file.

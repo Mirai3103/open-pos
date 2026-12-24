@@ -23,10 +23,13 @@ type Config struct {
 	Environment        string
 	CORSAllowedOrigins []string
 	StaffLANURL        string
-	ReadTimeout        time.Duration
-	WriteTimeout       time.Duration
-	IdleTimeout        time.Duration
-	ReadHeaderTimeout  time.Duration
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For names the
+	// client. Empty means every client connects directly.
+	TrustedProxies    []netip.Prefix
+	ReadTimeout       time.Duration
+	WriteTimeout      time.Duration
+	IdleTimeout       time.Duration
+	ReadHeaderTimeout time.Duration
 }
 
 // Load discovers a .env file (working directory first, then alongside the
@@ -86,6 +89,11 @@ func LoadFromEnv() (*Config, error) {
 		staffURL = normalized
 	}
 
+	trustedProxies, err := parseTrustedProxies(getEnv("TRUSTED_PROXIES", ""))
+	if err != nil {
+		return nil, fmt.Errorf("config validation failed: %w", err)
+	}
+
 	cfg := &Config{
 		BindHost:           strings.TrimSpace(getEnv("BIND_HOST", "127.0.0.1")),
 		Port:               strings.TrimSpace(getEnv("PORT", "8080")),
@@ -94,6 +102,7 @@ func LoadFromEnv() (*Config, error) {
 		Environment:        env,
 		CORSAllowedOrigins: corsOrigins,
 		StaffLANURL:        staffURL,
+		TrustedProxies:     trustedProxies,
 		ReadTimeout:        getEnvDuration("HTTP_READ_TIMEOUT", 15*time.Second),
 		WriteTimeout:       getEnvDuration("HTTP_WRITE_TIMEOUT", 15*time.Second),
 		IdleTimeout:        getEnvDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
@@ -105,6 +114,31 @@ func LoadFromEnv() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// parseTrustedProxies reads comma-separated IP addresses and CIDR ranges.
+func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	var proxies []netip.Prefix
+	for part := range strings.SplitSeq(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(part)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(part)
+			if addrErr != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES contains %q, which is neither an IP address nor a CIDR range", part)
+			}
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		// Trusting everyone would let any client pick its own address.
+		if prefix.Bits() == 0 {
+			return nil, fmt.Errorf("TRUSTED_PROXIES must not trust every address, got: %q", part)
+		}
+		proxies = append(proxies, prefix.Masked())
+	}
+	return proxies, nil
 }
 
 // NormalizeStaffLANURL validates that raw is an http(s) URL with a host and no
