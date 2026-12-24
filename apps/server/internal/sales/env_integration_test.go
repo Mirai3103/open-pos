@@ -510,7 +510,7 @@ func (e *salesEnv) Close(t *testing.T, sessionID uuid.UUID) sales.CompletedSaleR
 func (e *salesEnv) FulfillAll(t *testing.T, sessionID uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
-	units, err := e.Queries.ListSessionPreparationUnits(ctx, sessionID)
+	units, err := e.Queries.ListPreparationUnitsBySessionIDs(ctx, []uuid.UUID{sessionID})
 	require.NoError(t, err)
 
 	barista := e.BaristaActor()

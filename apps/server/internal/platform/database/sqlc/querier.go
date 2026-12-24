@@ -113,8 +113,6 @@ type Querier interface {
 	// never matches itself. A separate query rather than a nullable exclusion
 	// parameter keeps the add path's query untouched.
 	FindDraftItemByCompositionExcluding(ctx context.Context, arg FindDraftItemByCompositionExcludingParams) (FindDraftItemByCompositionExcludingRow, error)
-	// Phase 08: the terminal record the Service Session projection reads.
-	GetAbandonedCheckoutBySession(ctx context.Context, serviceSessionID uuid.UUID) (GetAbandonedCheckoutBySessionRow, error)
 	// -- Display Details (BA-1) --
 	GetActiveMenuItemIDByCode(ctx context.Context, arg GetActiveMenuItemIDByCodeParams) (uuid.UUID, error)
 	// The one active Shift (OPEN or CLOSING) for the current-Shift read. The
@@ -142,7 +140,6 @@ type Querier interface {
 	// rows through their own queries.
 	GetClosedShiftDetail(ctx context.Context, salesShiftID uuid.UUID) (GetClosedShiftDetailRow, error)
 	GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error)
-	GetEditableDraft(ctx context.Context, serviceSessionID uuid.UUID) (GetEditableDraftRow, error)
 	// Every closure blocker for the whole cafe in one row (spec 8), so Go chooses
 	// the first public error by precedence without a race between separate reads.
 	// Deliberately distinct from GetShiftReconciliationTotals: no Shift filter.
@@ -481,6 +478,9 @@ type Querier interface {
 	InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) error
 	InventoryVoidProduction(ctx context.Context, arg InventoryVoidProductionParams) (InventoryBatchProduction, error)
 	InventoryVoidReceipt(ctx context.Context, arg InventoryVoidReceiptParams) (InventoryStockReceipt, error)
+	// Phase 08: the terminal record the Service Session projection reads. At most
+	// one per Session: abandoned_checkout_session_unique.
+	ListAbandonedCheckoutsBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListAbandonedCheckoutsBySessionIDsRow, error)
 	ListActiveIdentities(ctx context.Context) ([]ListActiveIdentitiesRow, error)
 	// The queue's active alerts, oldest first. The Waste join matches only
 	// WASTE alerts, so waste_id resolves through the Waste fact for WASTE and
@@ -549,21 +549,33 @@ type Querier interface {
 	ListCategoryIDsWithGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
 	ListCheckAllocationQuantities(ctx context.Context, checkID uuid.UUID) ([]ListCheckAllocationQuantitiesRow, error)
-	ListCheckAllocations(ctx context.Context, checkID uuid.UUID) ([]ListCheckAllocationsRow, error)
+	ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckAllocationsByCheckIDsRow, error)
 	// The live Check projection's append-only charge reductions, ordered by
 	// occurrence then id. POST_SALE adjustments are excluded: they correct a
 	// closed sale and are read through ListCompletedSalePostSaleCorrections.
 	ListCheckChargeAdjustments(ctx context.Context, checkID uuid.UUID) ([]ListCheckChargeAdjustmentsRow, error)
+	// ListCheckChargeAdjustments across several Checks, for the Service Session
+	// projection, with the same POST_SALE exclusion.
+	ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error)
 	// Ordered by (received_at, id), served directly by payment_check_index. The
 	// LEFT JOIN carries Phase 6C Payment Void evidence so the Check projection can
 	// present and subtract a voided Payment without a second read; void_id is null
 	// while the Payment stands.
 	ListCheckPayments(ctx context.Context, checkID uuid.UUID) ([]ListCheckPaymentsRow, error)
+	// ListCheckPayments across several Checks, for the Service Session projection.
+	// The columns must stay identical to ListCheckPayments so both feed the same
+	// Go summing rules.
+	ListCheckPaymentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckPaymentsByCheckIDsRow, error)
 	// The live Check projection's Refunds, each with nullable completion evidence
 	// so the caller derives PENDING or COMPLETED without a mutable state column.
 	// Post-sale Refunds are excluded; they are read through
 	// ListCompletedSalePostSaleCorrections.
 	ListCheckRefunds(ctx context.Context, checkID uuid.UUID) ([]ListCheckRefundsRow, error)
+	// ListCheckRefunds across several Checks, for the Service Session projection,
+	// with the same post-sale exclusion. The columns must stay identical to
+	// ListCheckRefunds so both feed the same Go summing rules.
+	ListCheckRefundsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckRefundsByCheckIDsRow, error)
+	ListChecksBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListChecksBySessionIDsRow, error)
 	// Closed-Shift history, ordered by (closed_at DESC, id DESC) per the history
 	// index. The window is [closed_from, closed_to). The exclusive cursor is the
 	// last (closed_at, id) of the previous page; the caller passes both cursor
@@ -623,7 +635,7 @@ type Querier interface {
 	// selectable. A retired Group's defaults never apply.
 	ListDefaultModifierOptionIDs(ctx context.Context, groupIds []uuid.UUID) ([]uuid.UUID, error)
 	// Ordered by Group then Option name, which is the order the projection emits.
-	ListDraftItemModifierOptions(ctx context.Context, orderDraftID uuid.UUID) ([]ListDraftItemModifierOptionsRow, error)
+	ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error)
 	ListDraftItemOptionIDs(ctx context.Context, orderDraftItemID uuid.UUID) ([]uuid.UUID, error)
 	// The selected Options of the given draft items, with the Group facts the
 	// Commit rules need. The Options are locked FOR SHARE per ADR-015's lock
@@ -641,6 +653,10 @@ type Querier interface {
 	// COALESCE yields sql.NullInt64 instead of a bare int64 that cannot scan the
 	// NULL price of a required-Size Item whose Size has not been chosen yet.
 	ListDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]ListDraftItemsRow, error)
+	// ListDraftItems across several drafts, for the Service Session projection.
+	ListDraftItemsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemsByDraftIDsRow, error)
+	// At most one per Session: order_draft_editable_per_session_unique.
+	ListEditableDraftsBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListEditableDraftsBySessionIDsRow, error)
 	// (inherited - exclusions) + direct, for one Menu Item.
 	//
 	// internal/catalog computes the same set in the exported pure function
@@ -690,6 +706,7 @@ type Querier interface {
 	ListModifierOptionsForValidation(ctx context.Context, optionIds []uuid.UUID) ([]ListModifierOptionsForValidationRow, error)
 	ListOpenServiceSessionIDsForTable(ctx context.Context, tableID uuid.UUID) ([]ListOpenServiceSessionIDsForTableRow, error)
 	ListOrderItems(ctx context.Context, orderIds []uuid.UUID) ([]OrderItem, error)
+	ListOrdersBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]Order, error)
 	// Every Refund allocation against the given Payments, with the owning Refund's
 	// scope and completion evidence, so the Check projection can derive each
 	// Payment's remaining_refundable_vnd. Pending Manual QR intents appear too:
@@ -706,6 +723,10 @@ type Querier interface {
 	// Batched projection read for a set of ids already known to exist (e.g. a
 	// cancellation batch), avoiding one GetPreparationUnit round trip per unit.
 	ListPreparationUnitsByIDs(ctx context.Context, preparationUnitIds []uuid.UUID) ([]PreparationUnit, error)
+	// One read feeding both the live Service Session and Completed Sale unit
+	// projections. priority and remake_of_preparation_unit_id carry the Phase 6B
+	// Remake metadata; original units are STANDARD with a null link.
+	ListPreparationUnitsBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListPreparationUnitsBySessionIDsRow, error)
 	// Resolves the selected units and their owning Sessions without locks, so a
 	// correction can reject missing ids before taking any.
 	ListPreparationUnitsForCorrection(ctx context.Context, preparationUnitIds []uuid.UUID) ([]ListPreparationUnitsForCorrectionRow, error)
@@ -728,8 +749,7 @@ type Querier interface {
 	// call per Refund.
 	ListRefundPaymentAllocationsByRefundIDs(ctx context.Context, refundIds []uuid.UUID) ([]ListRefundPaymentAllocationsByRefundIDsRow, error)
 	// Current assignments only. Released rows are history, not occupancy.
-	ListServiceSessionTables(ctx context.Context, serviceSessionID uuid.UUID) ([]ListServiceSessionTablesRow, error)
-	ListSessionChecks(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionChecksRow, error)
+	ListServiceSessionTablesBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListServiceSessionTablesBySessionIDsRow, error)
 	// One row per Order Draft of a Session: what Session Merge needs to tell an
 	// empty editable draft from a typed one, and a committed round the kitchen has
 	// from one it never received. Not locked itself: every draft mutation first
@@ -737,10 +757,6 @@ type Querier interface {
 	ListSessionDraftFacts(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionDraftFactsRow, error)
 	ListSessionOrders(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionOrdersRow, error)
 	ListSessionPreparationTransitions(ctx context.Context, serviceSessionID uuid.UUID) ([]PreparationUnitTransition, error)
-	// One read feeding both the live Service Session and Completed Sale unit
-	// projections. priority and remake_of_preparation_unit_id carry the Phase 6B
-	// Remake metadata; original units are STANDARD with a null link.
-	ListSessionPreparationUnits(ctx context.Context, serviceSessionID uuid.UUID) ([]ListSessionPreparationUnitsRow, error)
 	// One reconciliation's append-only Cash Counts, oldest first.
 	ListShiftCashCounts(ctx context.Context, reconciliationID uuid.UUID) ([]ListShiftCashCountsRow, error)
 	// One closure's nonzero discrepancy rows; exact dimensions have no row.

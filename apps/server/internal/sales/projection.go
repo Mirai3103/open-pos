@@ -41,39 +41,87 @@ func newDraftItemResponse() DraftItemResponse {
 func LoadServiceSession(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
 	ServiceSessionResponse, error,
 ) {
-	out := newServiceSessionResponse()
-
 	session, err := q.GetServiceSession(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return out, fmt.Errorf("%w: %s", ErrServiceSessionNotFound, sessionID)
+			return newServiceSessionResponse(),
+				fmt.Errorf("%w: %s", ErrServiceSessionNotFound, sessionID)
 		}
-		return out, fmt.Errorf("load service session: %w", err)
+		return newServiceSessionResponse(), fmt.Errorf("load service session: %w", err)
 	}
 
+	facts, err := loadSessionFacts(ctx, q, []uuid.UUID{sessionID})
+	if err != nil {
+		return newServiceSessionResponse(), err
+	}
+	return facts.response(session)
+}
+
+// sessionFacts holds the persisted rows the projections of a set of Service
+// Sessions are assembled from, grouped by owner. Loading is separate from
+// assembly so that round trips do not grow with the number of Sessions, while a
+// defect in one Session's data surfaces only when that Session is assembled.
+type sessionFacts struct {
+	tables    map[uuid.UUID][]SessionTableResponse
+	checks    checkFacts
+	orders    map[uuid.UUID][]OrderResponse
+	units     map[uuid.UUID][]sqlc.ListPreparationUnitsBySessionIDsRow
+	abandoned map[uuid.UUID]*AbandonedCheckoutResponse
+	drafts    map[uuid.UUID]*OrderDraftResponse
+}
+
+// loadSessionFacts reads everything the given Sessions' projections need in a
+// fixed number of set-based queries.
+func loadSessionFacts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID) (
+	sessionFacts, error,
+) {
+	var (
+		facts sessionFacts
+		err   error
+	)
+	if len(sessionIDs) == 0 {
+		return facts, nil
+	}
+
+	if facts.tables, err = loadSessionTables(ctx, q, sessionIDs); err != nil {
+		return sessionFacts{}, err
+	}
+	if facts.checks, err = loadCheckFacts(ctx, q, sessionIDs); err != nil {
+		return sessionFacts{}, err
+	}
+	if facts.orders, err = loadOrdersBySession(ctx, q, sessionIDs); err != nil {
+		return sessionFacts{}, err
+	}
+	if facts.units, err = loadPreparationUnitRows(ctx, q, sessionIDs); err != nil {
+		return sessionFacts{}, err
+	}
+	if facts.abandoned, err = loadAbandonedCheckouts(ctx, q, sessionIDs); err != nil {
+		return sessionFacts{}, err
+	}
+	if facts.drafts, err = loadEditableDrafts(ctx, q, sessionIDs); err != nil {
+		return sessionFacts{}, err
+	}
+	return facts, nil
+}
+
+// response assembles one Session's projection from the loaded facts, verifying
+// its Checks' financial invariants.
+func (f sessionFacts) response(session sqlc.GetServiceSessionRow) (
+	ServiceSessionResponse, error,
+) {
+	out := newServiceSessionResponse()
 	out.ID = session.ID
 	out.ServiceNumber = session.ServiceNumber
 	out.ServiceMode = session.ServiceMode
 	out.State = session.State
 	out.SalesShiftID = session.SalesShiftID
 	out.CreatedAt = session.CreatedAt
-	if session.MergedIntoServiceSessionID.Valid {
-		merged := session.MergedIntoServiceSessionID.UUID
-		out.MergedIntoServiceSessionID = &merged
-	}
+	out.MergedIntoServiceSessionID = nullUUIDPtr(session.MergedIntoServiceSessionID)
+	out.Tables = append(out.Tables, f.tables[session.ID]...)
 
-	tableRows, err := q.ListServiceSessionTables(ctx, sessionID)
-	if err != nil {
-		return out, fmt.Errorf("load session tables: %w", err)
-	}
-	for _, row := range tableRows {
-		out.Tables = append(out.Tables, SessionTableResponse{ID: row.ID, Name: row.Name})
-	}
-
-	// Checks load before the draft block: a Session that has committed its
-	// only draft has Checks but no EDITABLE draft, so the no-draft path below
-	// must still carry them.
-	checks, err := loadChecks(ctx, q, sessionID)
+	// A Session that has committed its only draft has Checks but no EDITABLE
+	// draft, so Checks are independent of the draft below.
+	checks, err := f.checks.sessionChecks(session.ID, SnapshotLive)
 	if err != nil {
 		return out, err
 	}
@@ -81,67 +129,108 @@ func LoadServiceSession(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUI
 	out.AwaitingSubmissionCommittedItemIDs = DeriveAwaitingSubmission(checks)
 	out.AwaitingSubmission = len(out.AwaitingSubmissionCommittedItemIDs) > 0
 
-	orders, err := loadOrders(ctx, q, sessionID)
-	if err != nil {
-		return out, err
-	}
-	out.Orders = orders
+	out.Orders = append(out.Orders, f.orders[session.ID]...)
 
-	units, err := loadPreparationUnits(ctx, q, sessionID)
+	units, err := preparationUnitResponses(f.units[session.ID])
 	if err != nil {
 		return out, err
 	}
 	out.PreparationUnits = units
 
-	abandoned, err := q.GetAbandonedCheckoutBySession(ctx, sessionID)
-	switch {
-	case err == nil:
-		out.AbandonedCheckout = &AbandonedCheckoutResponse{
-			ID:                   abandoned.ID,
-			Reason:               abandoned.Reason,
-			Note:                 nullStringPtr(abandoned.Note),
-			ActorStaffIdentityID: abandoned.ActorStaffIdentityID,
-			OccurredAt:           abandoned.OccurredAt,
-		}
-	case !errors.Is(err, sql.ErrNoRows):
-		return out, fmt.Errorf("load abandoned checkout: %w", err)
-	}
-
-	draft, err := q.GetEditableDraft(ctx, sessionID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			// Opening always creates a draft with its Session, so this is
-			// only reachable once a draft is committed without a successor.
-			return out, nil
-		}
-		return out, fmt.Errorf("load editable draft: %w", err)
-	}
-
-	items, err := loadDraftItems(ctx, q, draft.ID)
-	if err != nil {
-		return out, err
-	}
-	out.Draft = &OrderDraftResponse{
-		ID:          draft.ID,
-		State:       draft.State,
-		CheckTarget: draft.CheckTarget,
-		Items:       items,
-	}
-
+	out.AbandonedCheckout = f.abandoned[session.ID]
+	// Opening always creates a draft with its Session, so a nil Draft is only
+	// reachable once a draft is committed without a successor.
+	out.Draft = f.drafts[session.ID]
 	return out, nil
 }
 
-// loadDraftItems reads the draft's items and their selected options in two
-// queries rather than one per item.
-func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftID uuid.UUID) (
-	[]DraftItemResponse, error,
+// loadSessionTables groups the current Table assignments by Session, in
+// assignment order.
+func loadSessionTables(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID) (
+	map[uuid.UUID][]SessionTableResponse, error,
 ) {
-	itemRows, err := q.ListDraftItems(ctx, draftID)
+	rows, err := q.ListServiceSessionTablesBySessionIDs(ctx, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load session tables: %w", err)
+	}
+	out := make(map[uuid.UUID][]SessionTableResponse, len(sessionIDs))
+	for _, row := range rows {
+		out[row.ServiceSessionID] = append(out[row.ServiceSessionID],
+			SessionTableResponse{ID: row.ID, Name: row.Name})
+	}
+	return out, nil
+}
+
+// loadAbandonedCheckouts keys each Abandoned Checkout record by its Session.
+func loadAbandonedCheckouts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID) (
+	map[uuid.UUID]*AbandonedCheckoutResponse, error,
+) {
+	rows, err := q.ListAbandonedCheckoutsBySessionIDs(ctx, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load abandoned checkout: %w", err)
+	}
+	out := make(map[uuid.UUID]*AbandonedCheckoutResponse, len(rows))
+	for _, row := range rows {
+		out[row.ServiceSessionID] = &AbandonedCheckoutResponse{
+			ID:                   row.ID,
+			Reason:               row.Reason,
+			Note:                 nullStringPtr(row.Note),
+			ActorStaffIdentityID: row.ActorStaffIdentityID,
+			OccurredAt:           row.OccurredAt,
+		}
+	}
+	return out, nil
+}
+
+// loadEditableDrafts keys each Session's EDITABLE draft, with its items, by the
+// Session.
+func loadEditableDrafts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID) (
+	map[uuid.UUID]*OrderDraftResponse, error,
+) {
+	rows, err := q.ListEditableDraftsBySessionIDs(ctx, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load editable draft: %w", err)
+	}
+	out := make(map[uuid.UUID]*OrderDraftResponse, len(rows))
+	if len(rows) == 0 {
+		return out, nil
+	}
+
+	draftIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		draftIDs = append(draftIDs, row.ID)
+	}
+	items, err := loadDraftItems(ctx, q, draftIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		draftItems := items[row.ID]
+		if draftItems == nil {
+			draftItems = make([]DraftItemResponse, 0)
+		}
+		out[row.ServiceSessionID] = &OrderDraftResponse{
+			ID:          row.ID,
+			State:       row.State,
+			CheckTarget: row.CheckTarget,
+			Items:       draftItems,
+		}
+	}
+	return out, nil
+}
+
+// loadDraftItems reads the drafts' items and their selected options in two
+// queries rather than one per draft or item, grouped by draft.
+func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) (
+	map[uuid.UUID][]DraftItemResponse, error,
+) {
+	itemRows, err := q.ListDraftItemsByDraftIDs(ctx, draftIDs)
 	if err != nil {
 		return nil, fmt.Errorf("load draft items: %w", err)
 	}
 
-	optionRows, err := q.ListDraftItemModifierOptions(ctx, draftID)
+	optionRows, err := q.ListDraftItemModifierOptionsByDraftIDs(ctx, draftIDs)
 	if err != nil {
 		return nil, fmt.Errorf("load draft item modifier options: %w", err)
 	}
@@ -160,7 +249,7 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftID uuid.UUID) (
 			})
 	}
 
-	items := make([]DraftItemResponse, 0, len(itemRows))
+	out := make(map[uuid.UUID][]DraftItemResponse, len(draftIDs))
 	for _, row := range itemRows {
 		options := byItem[row.ID]
 		if options == nil {
@@ -193,40 +282,160 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftID uuid.UUID) (
 			note := row.PreparationNote.String
 			item.PreparationNote = &note
 		}
-		items = append(items, item)
+		out[row.OrderDraftID] = append(out[row.OrderDraftID], item)
 	}
-	return items, nil
-}
-
-// loadChecks assembles every Check of a Service Session with its allocations.
-// It is the live projection's compatibility wrapper around
-// loadChecksForSnapshot; callers that must serve the immutable Completed Sale
-// core pass SnapshotCompletedSaleCore instead.
-func loadChecks(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
-	[]CheckResponse, error,
-) {
-	return loadChecksForSnapshot(ctx, q, sessionID, SnapshotLive)
+	return out, nil
 }
 
 // loadChecksForSnapshot assembles every Check of a Service Session with its
-// Charge Allocations, Charge Adjustments, Payments, and Refunds.
-//
-// The Check's stored charge_vnd is a denormalization of base allocations less
-// live adjustments, in the same spirit as a draft item's modifier_key:
-// derived, never authoritative. Every read recomputes the full live financial
-// equation and compares the resulting charge, and a mismatch fails the read
-// rather than serving a wrong total.
+// Charge Allocations, Charge Adjustments, Payments, and Refunds. The live
+// projection passes SnapshotLive; callers that must serve the immutable
+// Completed Sale core pass SnapshotCompletedSaleCore instead.
 func loadChecksForSnapshot(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID,
 	mode SnapshotMode,
 ) ([]CheckResponse, error) {
-	checkRows, err := q.ListSessionChecks(ctx, sessionID)
+	facts, err := loadCheckFacts(ctx, q, []uuid.UUID{sessionID})
 	if err != nil {
-		return nil, fmt.Errorf("load session checks: %w", err)
+		return nil, err
+	}
+	return facts.sessionChecks(sessionID, mode)
+}
+
+// checkFacts holds the persisted rows behind the Checks of a set of Service
+// Sessions. Each map is keyed by the owner named beside it.
+type checkFacts struct {
+	checks                map[uuid.UUID][]sqlc.ListChecksBySessionIDsRow                     // Service Session
+	allocations           map[uuid.UUID][]sqlc.ListCheckAllocationsByCheckIDsRow             // Check
+	modifiers             map[uuid.UUID][]CommittedModifierResponse                          // Committed Item
+	submitted             map[uuid.UUID]struct{}                                             // Committed Item
+	adjustments           map[uuid.UUID][]sqlc.ListCheckChargeAdjustmentsByCheckIDsRow       // Check
+	adjustmentAllocations map[uuid.UUID][]sourceAllocation                                   // Charge Adjustment
+	payments              map[uuid.UUID][]sqlc.ListCheckPaymentsRow                          // Check
+	paymentAllocations    map[uuid.UUID][]sourceAllocation                                   // Payment
+	refunds               map[uuid.UUID][]sqlc.ListCheckRefundsRow                           // Check
+	refundPayments        map[uuid.UUID][]sqlc.ListRefundPaymentAllocationsByRefundIDsRow    // Refund
+	refundAdjustments     map[uuid.UUID][]sqlc.ListRefundAdjustmentAllocationsByRefundIDsRow // Refund
+}
+
+// loadCheckFacts reads every Check of the given Sessions and everything derived
+// from them in a fixed number of queries.
+func loadCheckFacts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID) (
+	checkFacts, error,
+) {
+	rows, err := q.ListChecksBySessionIDs(ctx, sessionIDs)
+	if err != nil {
+		return checkFacts{}, fmt.Errorf("load session checks: %w", err)
 	}
 
-	out := make([]CheckResponse, 0, len(checkRows))
-	for _, row := range checkRows {
-		check, err := loadCheckForSnapshot(ctx, q, row, mode)
+	facts := checkFacts{checks: make(map[uuid.UUID][]sqlc.ListChecksBySessionIDsRow, len(sessionIDs))}
+	if len(rows) == 0 {
+		return facts, nil
+	}
+	checkIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		facts.checks[row.ServiceSessionID] = append(facts.checks[row.ServiceSessionID], row)
+		checkIDs = append(checkIDs, row.ID)
+	}
+
+	if err := facts.loadAllocations(ctx, q, checkIDs); err != nil {
+		return checkFacts{}, err
+	}
+	if err := facts.loadAdjustments(ctx, q, checkIDs); err != nil {
+		return checkFacts{}, err
+	}
+	if err := facts.loadPayments(ctx, q, checkIDs); err != nil {
+		return checkFacts{}, err
+	}
+	if err := facts.loadRefunds(ctx, q, checkIDs); err != nil {
+		return checkFacts{}, err
+	}
+	return facts, nil
+}
+
+func (f *checkFacts) loadAllocations(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) error {
+	rows, err := q.ListCheckAllocationsByCheckIDs(ctx, checkIDs)
+	if err != nil {
+		return fmt.Errorf("load check allocations: %w", err)
+	}
+
+	f.allocations = make(map[uuid.UUID][]sqlc.ListCheckAllocationsByCheckIDsRow, len(checkIDs))
+	itemIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		f.allocations[row.CheckID] = append(f.allocations[row.CheckID], row)
+		itemIDs = append(itemIDs, row.CommittedItemID)
+	}
+
+	if f.modifiers, err = loadCommittedModifiers(ctx, q, itemIDs); err != nil {
+		return err
+	}
+	f.submitted, err = loadSubmittedItems(ctx, q, itemIDs)
+	return err
+}
+
+// loadAdjustments reads the live Charge Adjustments and the Refund allocations
+// against them. The query excludes POST_SALE adjustments structurally, so a
+// closed sale's later history never rewrites this projection.
+func (f *checkFacts) loadAdjustments(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) error {
+	rows, err := q.ListCheckChargeAdjustmentsByCheckIDs(ctx, checkIDs)
+	if err != nil {
+		return fmt.Errorf("load check charge adjustments: %w", err)
+	}
+
+	f.adjustments = make(map[uuid.UUID][]sqlc.ListCheckChargeAdjustmentsByCheckIDsRow, len(checkIDs))
+	adjustmentIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		f.adjustments[row.CheckID] = append(f.adjustments[row.CheckID], row)
+		adjustmentIDs = append(adjustmentIDs, row.ID)
+	}
+
+	f.adjustmentAllocations, err = loadAdjustmentRefundAllocations(ctx, q, adjustmentIDs)
+	return err
+}
+
+func (f *checkFacts) loadPayments(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) error {
+	rows, err := q.ListCheckPaymentsByCheckIDs(ctx, checkIDs)
+	if err != nil {
+		return fmt.Errorf("load check payments: %w", err)
+	}
+
+	f.payments = make(map[uuid.UUID][]sqlc.ListCheckPaymentsRow, len(checkIDs))
+	paymentIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		f.payments[row.CheckID] = append(f.payments[row.CheckID], sqlc.ListCheckPaymentsRow(row))
+		paymentIDs = append(paymentIDs, row.ID)
+	}
+
+	f.paymentAllocations, err = loadPaymentRefundAllocations(ctx, q, paymentIDs)
+	return err
+}
+
+// loadRefunds reads the live Refunds and their allocations. The query excludes
+// post-sale Refunds structurally.
+func (f *checkFacts) loadRefunds(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) error {
+	rows, err := q.ListCheckRefundsByCheckIDs(ctx, checkIDs)
+	if err != nil {
+		return fmt.Errorf("load check refunds: %w", err)
+	}
+
+	f.refunds = make(map[uuid.UUID][]sqlc.ListCheckRefundsRow, len(checkIDs))
+	refundIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		f.refunds[row.CheckID] = append(f.refunds[row.CheckID], sqlc.ListCheckRefundsRow(row))
+		refundIDs = append(refundIDs, row.ID)
+	}
+
+	f.refundPayments, f.refundAdjustments, err = loadRefundAllocationsByRefundIDs(ctx, q, refundIDs)
+	return err
+}
+
+// sessionChecks assembles one Session's Checks.
+func (f checkFacts) sessionChecks(sessionID uuid.UUID, mode SnapshotMode) (
+	[]CheckResponse, error,
+) {
+	rows := f.checks[sessionID]
+	out := make([]CheckResponse, 0, len(rows))
+	for _, row := range rows {
+		check, err := f.check(row, mode)
 		if err != nil {
 			return nil, err
 		}
@@ -235,21 +444,29 @@ func loadChecksForSnapshot(ctx context.Context, q *sqlc.Queries, sessionID uuid.
 	return out, nil
 }
 
-// loadCheckForSnapshot derives one Check's projection from its append-only
-// facts and verifies the invariants the database cannot express: the stored
-// charge equals base allocations less live adjustments, and the Check's state
-// matches its balance. A MERGED Check is exempt from the settlement half only:
-// its charge and allocations moved to the survivor, and
-// check_settlement_evidence_valid already requires it to point at one.
-func loadCheckForSnapshot(ctx context.Context, q *sqlc.Queries, row sqlc.ListSessionChecksRow,
-	mode SnapshotMode,
-) (CheckResponse, error) {
-	allocations, baseChargeVND, err := loadCheckAllocations(ctx, q, row.ID)
+// check derives one Check's projection from its append-only facts and verifies
+// the invariants the database cannot express: the stored charge equals base
+// allocations less live adjustments, and the Check's state matches its balance.
+// A MERGED Check is exempt from the settlement half only: its charge and
+// allocations moved to the survivor, and check_settlement_evidence_valid already
+// requires it to point at one.
+//
+// The Check's stored charge_vnd is a denormalization of base allocations less
+// live adjustments, in the same spirit as a draft item's modifier_key:
+// derived, never authoritative. Every read recomputes the full live financial
+// equation and compares the resulting charge, and a mismatch fails the read
+// rather than serving a wrong total.
+func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode) (
+	CheckResponse, error,
+) {
+	allocations, baseChargeVND, err := allocationResponses(
+		f.allocations[row.ID], f.modifiers, f.submitted)
 	if err != nil {
 		return CheckResponse{}, err
 	}
 
-	adjustments, liveAdjustmentVND, err := loadCheckAdjustments(ctx, q, row.ID, mode)
+	adjustments, liveAdjustmentVND, err := adjustmentResponses(
+		row.ID, f.adjustments[row.ID], f.adjustmentAllocations, mode)
 	if err != nil {
 		return CheckResponse{}, err
 	}
@@ -264,12 +481,14 @@ func loadCheckForSnapshot(ctx context.Context, q *sqlc.Queries, row sqlc.ListSes
 		allocations[i].Withdrawn = withdrawn[allocations[i].ID]
 	}
 
-	payments, originalPaymentVND, voidedPaymentVND, err := loadCheckPayments(ctx, q, row.ID, mode)
+	payments, originalPaymentVND, voidedPaymentVND, err := paymentResponses(
+		row.ID, f.payments[row.ID], f.paymentAllocations, mode)
 	if err != nil {
 		return CheckResponse{}, err
 	}
 
-	refunds, completedRefundVND, err := loadCheckRefunds(ctx, q, row.ID)
+	refunds, completedRefundVND, err := refundResponses(
+		row.ID, f.refunds[row.ID], f.refundPayments, f.refundAdjustments)
 	if err != nil {
 		return CheckResponse{}, err
 	}
@@ -332,32 +551,18 @@ func loadCheckForSnapshot(ctx context.Context, q *sqlc.Queries, row sqlc.ListSes
 	return check, nil
 }
 
-// loadCheckPayments returns one Check's Payments, their summed original applied
-// amount, and their summed voided amount, in (received_at, id) order. Void
-// evidence rides along so a client can present a reversed Payment without a
-// second read. A Payment carrying Void evidence reports zero remaining
-// refundable capacity: the reversal leaves the applied amount immutable, but
-// no Refund may allocate against it.
-func loadCheckPayments(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	mode SnapshotMode,
+// paymentResponses returns one Check's Payments, their summed original applied
+// amount, and their summed voided amount, in the order of rows: (received_at,
+// id). Void evidence rides along so a client can present a reversed Payment
+// without a second read. A Payment carrying Void evidence reports zero remaining
+// refundable capacity: the reversal leaves the applied amount immutable, but no
+// Refund may allocate against it.
+func paymentResponses(checkID uuid.UUID, rows []sqlc.ListCheckPaymentsRow,
+	allocated map[uuid.UUID][]sourceAllocation, mode SnapshotMode,
 ) ([]PaymentResponse, int64, int64, error) {
-	rows, err := q.ListCheckPayments(ctx, checkID)
-	if err != nil {
-		return nil, 0, 0, fmt.Errorf("load check payments: %w", err)
-	}
-
 	originalVND, voidedVND, err := sumPaymentAmounts(rows)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-
-	paymentIDs := make([]uuid.UUID, 0, len(rows))
-	for _, row := range rows {
-		paymentIDs = append(paymentIDs, row.ID)
-	}
-	allocated, err := loadPaymentRefundAllocations(ctx, q, paymentIDs)
-	if err != nil {
-		return nil, 0, 0, err
 	}
 
 	out := make([]PaymentResponse, 0, len(rows))
@@ -437,28 +642,15 @@ func sumPaymentAmounts(rows []sqlc.ListCheckPaymentsRow) (int64, int64, error) {
 	return originalVND, voidedVND, nil
 }
 
-// loadCheckAdjustments returns one Check's live Charge Adjustments and their
-// summed amount. The query excludes POST_SALE adjustments structurally, so a
-// closed sale's later history never rewrites this projection.
-func loadCheckAdjustments(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	mode SnapshotMode,
+// adjustmentResponses returns one Check's live Charge Adjustments and their
+// summed amount, in the order of rows.
+func adjustmentResponses(checkID uuid.UUID,
+	rows []sqlc.ListCheckChargeAdjustmentsByCheckIDsRow,
+	allocated map[uuid.UUID][]sourceAllocation, mode SnapshotMode,
 ) ([]ChargeAdjustmentResponse, int64, error) {
-	rows, err := q.ListCheckChargeAdjustments(ctx, checkID)
-	if err != nil {
-		return nil, 0, fmt.Errorf("load check charge adjustments: %w", err)
-	}
-
-	adjustmentIDs := make([]uuid.UUID, 0, len(rows))
-	for _, row := range rows {
-		adjustmentIDs = append(adjustmentIDs, row.ID)
-	}
-	allocated, err := loadAdjustmentRefundAllocations(ctx, q, adjustmentIDs)
-	if err != nil {
-		return nil, 0, err
-	}
-
 	out := make([]ChargeAdjustmentResponse, 0, len(rows))
 	var totalVND int64
+	var err error
 	for _, row := range rows {
 		totalVND, err = AddCharge(totalVND, row.AmountVnd)
 		if err != nil {
@@ -486,29 +678,16 @@ func loadCheckAdjustments(ctx context.Context, q *sqlc.Queries, checkID uuid.UUI
 	return out, totalVND, nil
 }
 
-// loadCheckRefunds returns one Check's live Refunds with their derived state
-// and both allocation collections, and the summed amount money has actually
-// left. The query excludes post-sale Refunds structurally. Every Refund's
-// amount must equal each of its allocation sums.
-func loadCheckRefunds(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (
-	[]RefundResponse, int64, error,
-) {
-	rows, err := q.ListCheckRefunds(ctx, checkID)
-	if err != nil {
-		return nil, 0, fmt.Errorf("load check refunds: %w", err)
-	}
+// refundResponses returns one Check's live Refunds with their derived state and
+// both allocation collections, and the summed amount money has actually left.
+// Every Refund's amount must equal each of its allocation sums.
+func refundResponses(checkID uuid.UUID, rows []sqlc.ListCheckRefundsRow,
+	paymentsByRefund map[uuid.UUID][]sqlc.ListRefundPaymentAllocationsByRefundIDsRow,
+	adjustmentsByRefund map[uuid.UUID][]sqlc.ListRefundAdjustmentAllocationsByRefundIDsRow,
+) ([]RefundResponse, int64, error) {
 	completedVND, err := sumCompletedRefundsVND(rows)
 	if err != nil {
 		return nil, 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-
-	refundIDs := make([]uuid.UUID, len(rows))
-	for i, row := range rows {
-		refundIDs[i] = row.ID
-	}
-	paymentsByRefund, adjustmentsByRefund, err := loadRefundAllocationsByRefundIDs(ctx, q, refundIDs)
-	if err != nil {
-		return nil, 0, err
 	}
 
 	out := make([]RefundResponse, 0, len(rows))
@@ -692,28 +871,12 @@ func loadAdjustmentRefundAllocations(ctx context.Context, q *sqlc.Queries,
 	return byID, nil
 }
 
-// loadCheckAllocations returns one Check's allocations and their summed amount.
-func loadCheckAllocations(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (
-	[]ChargeAllocationResponse, int64, error,
-) {
-	rows, err := q.ListCheckAllocations(ctx, checkID)
-	if err != nil {
-		return nil, 0, fmt.Errorf("load check allocations: %w", err)
-	}
-
-	itemIDs := make([]uuid.UUID, 0, len(rows))
-	for _, row := range rows {
-		itemIDs = append(itemIDs, row.CommittedItemID)
-	}
-	modifiers, err := loadCommittedModifiers(ctx, q, itemIDs)
-	if err != nil {
-		return nil, 0, err
-	}
-	submitted, err := loadSubmittedItems(ctx, q, itemIDs)
-	if err != nil {
-		return nil, 0, err
-	}
-
+// allocationResponses returns one Check's allocations, in the order of rows,
+// and their summed amount.
+func allocationResponses(rows []sqlc.ListCheckAllocationsByCheckIDsRow,
+	modifiers map[uuid.UUID][]CommittedModifierResponse,
+	submitted map[uuid.UUID]struct{},
+) ([]ChargeAllocationResponse, int64, error) {
 	out := make([]ChargeAllocationResponse, 0, len(rows))
 	var totalVND int64
 	for _, row := range rows {
@@ -778,15 +941,27 @@ func loadCommittedModifiers(ctx context.Context, q *sqlc.Queries, itemIDs []uuid
 	return out, nil
 }
 
-// loadOrders assembles the Session's Orders with their items.
+// loadOrders assembles the Session's Orders with their items. It is never nil.
 func loadOrders(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
 	[]OrderResponse, error,
 ) {
-	rows, err := q.ListSessionOrders(ctx, sessionID)
+	bySession, err := loadOrdersBySession(ctx, q, []uuid.UUID{sessionID})
+	if err != nil {
+		return nil, err
+	}
+	return append(make([]OrderResponse, 0, len(bySession[sessionID])), bySession[sessionID]...), nil
+}
+
+// loadOrdersBySession assembles the Orders of several Sessions with their items,
+// grouped by Session in submission order.
+func loadOrdersBySession(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID) (
+	map[uuid.UUID][]OrderResponse, error,
+) {
+	rows, err := q.ListOrdersBySessionIDs(ctx, sessionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("load session orders: %w", err)
 	}
-	out := make([]OrderResponse, 0, len(rows))
+	out := make(map[uuid.UUID][]OrderResponse, len(sessionIDs))
 	if len(rows) == 0 {
 		return out, nil
 	}
@@ -812,7 +987,7 @@ func loadOrders(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
 		if items == nil {
 			items = make([]OrderItemResponse, 0)
 		}
-		out = append(out, OrderResponse{
+		out[row.ServiceSessionID] = append(out[row.ServiceSessionID], OrderResponse{
 			ID:                 row.ID,
 			OrderDraftID:       row.OrderDraftID,
 			SubmittedByStaffID: row.SubmittedByStaffIdentityID,
@@ -825,20 +1000,43 @@ func loadOrders(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
 }
 
 // loadPreparationUnits assembles the Session's Preparation Units.
+func loadPreparationUnits(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
+	[]PreparationUnitResponse, error,
+) {
+	bySession, err := loadPreparationUnitRows(ctx, q, []uuid.UUID{sessionID})
+	if err != nil {
+		return nil, err
+	}
+	return preparationUnitResponses(bySession[sessionID])
+}
+
+// loadPreparationUnitRows reads the Preparation Units of several Sessions,
+// grouped by Session in queue order.
 //
 // internal/sales reads unit state here and creates units at Submit; every
 // state transition belongs to internal/preparation (ADR-024). The read is the
 // one query feeding both the live Service Session and the Completed Sale unit
-// projections, so the Remake metadata maps once: originals are
-// STANDARD with a null link, a linked replacement is REMAKE pointing at its
-// wasted source.
-func loadPreparationUnits(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
-	[]PreparationUnitResponse, error,
+// projections.
+func loadPreparationUnitRows(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID) (
+	map[uuid.UUID][]sqlc.ListPreparationUnitsBySessionIDsRow, error,
 ) {
-	rows, err := q.ListSessionPreparationUnits(ctx, sessionID)
+	rows, err := q.ListPreparationUnitsBySessionIDs(ctx, sessionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("load preparation units: %w", err)
 	}
+	out := make(map[uuid.UUID][]sqlc.ListPreparationUnitsBySessionIDsRow, len(sessionIDs))
+	for _, row := range rows {
+		out[row.ServiceSessionID] = append(out[row.ServiceSessionID], row)
+	}
+	return out, nil
+}
+
+// preparationUnitResponses maps one Session's unit rows. The Remake metadata
+// maps once for both projections: originals are STANDARD with a null link, a
+// linked replacement is REMAKE pointing at its wasted source.
+func preparationUnitResponses(rows []sqlc.ListPreparationUnitsBySessionIDsRow) (
+	[]PreparationUnitResponse, error,
+) {
 	out := make([]PreparationUnitResponse, 0, len(rows))
 	for _, row := range rows {
 		mods := make([]UnitModifierResponse, 0)
