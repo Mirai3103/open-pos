@@ -38,6 +38,13 @@ SELECT id, display_name, login_code
 FROM staff_identities
 WHERE id = $1;
 
+-- Batched form of GetStaffSummary for the attempt ledgers, so their cost does
+-- not grow with the number of attempts.
+-- name: ListStaffSummariesByIDs :many
+SELECT id, display_name, login_code
+FROM staff_identities
+WHERE id = ANY(sqlc.arg(staff_ids)::uuid[]);
+
 -- -- Cash Movements --
 
 -- name: InsertCashMovement :one

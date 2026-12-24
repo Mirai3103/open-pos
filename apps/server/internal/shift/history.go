@@ -350,17 +350,18 @@ func loadClosedCashCounts(ctx context.Context, q *sqlc.Queries,
 	if err != nil {
 		return nil, fmt.Errorf("list closed shift cash counts: %w", err)
 	}
+	countedBy, err := loadStaffSummaries(ctx, q, rows,
+		func(r sqlc.ListShiftCashCountsRow) uuid.UUID { return r.CountedByStaffIdentityID })
+	if err != nil {
+		return nil, fmt.Errorf("load cash count actor: %w", err)
+	}
 	counts := make([]CashCountResponse, 0, len(rows))
-	for _, row := range rows {
-		countedBy, err := q.GetStaffSummary(ctx, row.CountedByStaffIdentityID)
-		if err != nil {
-			return nil, fmt.Errorf("load cash count actor: %w", err)
-		}
+	for i, row := range rows {
 		counts = append(counts, CashCountResponse{
 			ID:             row.ID,
 			Sequence:       int(row.Sequence),
 			CountedCashVND: row.CountedCashVnd,
-			CountedBy:      staffSummaryFromRow(countedBy),
+			CountedBy:      countedBy[i],
 			CountedAt:      row.CountedAt,
 		})
 	}
@@ -376,18 +377,19 @@ func loadClosedQRObservations(ctx context.Context, q *sqlc.Queries,
 	if err != nil {
 		return nil, fmt.Errorf("list closed shift qr observations: %w", err)
 	}
+	observedBy, err := loadStaffSummaries(ctx, q, rows,
+		func(r sqlc.ListShiftQRObservationsRow) uuid.UUID { return r.ObservedByStaffIdentityID })
+	if err != nil {
+		return nil, fmt.Errorf("load qr observation actor: %w", err)
+	}
 	observations := make([]QRObservationResponse, 0, len(rows))
-	for _, row := range rows {
-		observedBy, err := q.GetStaffSummary(ctx, row.ObservedByStaffIdentityID)
-		if err != nil {
-			return nil, fmt.Errorf("load qr observation actor: %w", err)
-		}
+	for i, row := range rows {
 		observations = append(observations, QRObservationResponse{
 			ID:                  row.ID,
 			Sequence:            int(row.Sequence),
 			ObservedReceivedVND: row.ObservedReceivedVnd,
 			ObservedRefundedVND: row.ObservedRefundedVnd,
-			ObservedBy:          staffSummaryFromRow(observedBy),
+			ObservedBy:          observedBy[i],
 			ObservedAt:          row.ObservedAt,
 		})
 	}

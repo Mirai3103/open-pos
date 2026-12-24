@@ -705,6 +705,9 @@ type Querier interface {
 	ListModifierOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ModifierOption, error)
 	ListModifierOptionsForValidation(ctx context.Context, optionIds []uuid.UUID) ([]ListModifierOptionsForValidationRow, error)
 	ListOpenServiceSessionIDsForTable(ctx context.Context, tableID uuid.UUID) ([]ListOpenServiceSessionIDsForTableRow, error)
+	// Batched form of ListOpenServiceSessionIDsForTable for the staff inbox, with
+	// the same order within each table.
+	ListOpenServiceSessionIDsForTables(ctx context.Context, tableIds []uuid.UUID) ([]ListOpenServiceSessionIDsForTablesRow, error)
 	ListOrderItems(ctx context.Context, orderIds []uuid.UUID) ([]OrderItem, error)
 	ListOrdersBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]Order, error)
 	// Every Refund allocation against the given Payments, with the owning Refund's
@@ -763,6 +766,9 @@ type Querier interface {
 	ListShiftClosureDiscrepancies(ctx context.Context, shiftClosureID uuid.UUID) ([]ShiftDiscrepancy, error)
 	// One reconciliation's append-only QR Observations, oldest first.
 	ListShiftQRObservations(ctx context.Context, reconciliationID uuid.UUID) ([]ListShiftQRObservationsRow, error)
+	// Batched form of GetStaffSummary for the attempt ledgers, so their cost does
+	// not grow with the number of attempts.
+	ListStaffSummariesByIDs(ctx context.Context, staffIds []uuid.UUID) ([]ListStaffSummariesByIDsRow, error)
 	ListStoreFeatureChanges(ctx context.Context, arg ListStoreFeatureChangesParams) ([]ListStoreFeatureChangesRow, error)
 	ListStoreFeatures(ctx context.Context) ([]ListStoreFeaturesRow, error)
 	// The `submitted` flag on a Charge Allocation is derived, not stored: there is

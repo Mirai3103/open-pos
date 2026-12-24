@@ -39,34 +39,30 @@ func loadStaffInbox(ctx context.Context, q *sqlc.Queries) (StaffInboxResponse, e
 		return StaffInboxResponse{}, fmt.Errorf("list open guest bill requests: %w", err)
 	}
 
-	// Load active sessions once per unique table appearing in the inbox.
-	sessionsByTable := make(map[uuid.UUID][]sqlc.ListOpenServiceSessionIDsForTableRow)
-	loadTableSessions := func(tableID uuid.UUID) ([]sqlc.ListOpenServiceSessionIDsForTableRow, error) {
-		if existing, ok := sessionsByTable[tableID]; ok {
-			return existing, nil
-		}
-		rows, err := q.ListOpenServiceSessionIDsForTable(ctx, tableID)
-		if err != nil {
-			return nil, fmt.Errorf("list open service sessions for table %s: %w", tableID, err)
-		}
-		sessionsByTable[tableID] = rows
-		return rows, nil
-	}
-
+	// Load active sessions for every table in the inbox with one query. Rows
+	// arrive oldest first within a table, which the response preserves.
+	tableIDs := make([]uuid.UUID, 0, len(pendingRows)+len(billRows))
 	for _, r := range pendingRows {
-		if _, err := loadTableSessions(r.TableID); err != nil {
-			return StaffInboxResponse{}, err
+		tableIDs = append(tableIDs, r.TableID)
+	}
+	for _, b := range billRows {
+		tableIDs = append(tableIDs, b.TableID)
+	}
+	sessionsByTable := make(map[uuid.UUID][]sqlc.ListOpenServiceSessionIDsForTablesRow)
+	if len(tableIDs) > 0 {
+		sessionRows, err := q.ListOpenServiceSessionIDsForTables(ctx, tableIDs)
+		if err != nil {
+			return StaffInboxResponse{}, fmt.Errorf("list open service sessions for inbox tables: %w", err)
+		}
+		for _, row := range sessionRows {
+			sessionsByTable[row.TableID] = append(sessionsByTable[row.TableID], row)
 		}
 	}
 
 	billSessionIDSet := make(map[uuid.UUID]struct{})
 	billSessionIDs := make([]uuid.UUID, 0)
 	for _, b := range billRows {
-		sessions, err := loadTableSessions(b.TableID)
-		if err != nil {
-			return StaffInboxResponse{}, err
-		}
-		for _, sess := range sessions {
+		for _, sess := range sessionsByTable[b.TableID] {
 			if _, seen := billSessionIDSet[sess.ID]; !seen {
 				billSessionIDSet[sess.ID] = struct{}{}
 				billSessionIDs = append(billSessionIDs, sess.ID)
