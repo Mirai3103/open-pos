@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -19,8 +20,9 @@ import (
 )
 
 // The list assembles every ACTIVE Session from set-based reads, so its risk is
-// one Session's rows landing in another's projection, or a nested collection
-// changing order. Each entry must equal the same Session read on its own.
+// one Session's rows landing in another's projection. Each entry must equal the
+// same Session read on its own. Both reads share their queries, so order is
+// covered separately, by TestListActiveSessionsOrdersCollections.
 func TestListActiveSessionsMatchesSingleReads(t *testing.T) {
 	env := newVoidEnv(t)
 	seedVariedSessions(t, env)
@@ -34,6 +36,97 @@ func TestListActiveSessionsMatchesSingleReads(t *testing.T) {
 		assert.Equal(t, env.GetSessionOK(t, id), got[i])
 	}
 	requireVariedShapes(t, got)
+}
+
+// Each collection must follow its documented key and not the order the rows were
+// written in. The keys are reversed after the first read, so a dropped or
+// changed ORDER BY leaves a collection in its old order.
+func TestListActiveSessionsOrdersCollections(t *testing.T) {
+	env := newVoidEnv(t)
+
+	drafting := env.StartTakeaway(t)
+	twoOptionItemID, optionA, optionB := seedItemWithTwoOptions(t, env.DB)
+	_, _, err := sales.NewAddDraftItemHandler(env.Runner).
+		Handle(context.Background(), env.Actor, sales.AddDraftItemCommand{
+			RequestID: uuid.New(), ServiceSessionID: drafting.ID, MenuItemID: twoOptionItemID,
+			ModifierOptionIDs: &[]uuid.UUID{optionA, optionB}})
+	require.NoError(t, err)
+	env.AddDraftItem(t, drafting.ID, env.CoffeeID, nil)
+	env.AddDraftItem(t, drafting.ID, env.TeaID, nil)
+
+	billed := env.commitTakeawayDraft(t, 3)
+
+	_, ordered, err := sales.NewStartDineInSessionHandler(env.Runner).
+		Handle(context.Background(), env.Actor, sales.StartDineInSessionCommand{
+			RequestID: uuid.New(), TableIDs: []uuid.UUID{env.TableID}})
+	require.NoError(t, err)
+	for round := range 2 {
+		if round > 0 {
+			_, err = env.TryStartNewDraft(t, ordered.ID)
+			require.NoError(t, err)
+		}
+		env.AddDraftItem(t, ordered.ID, env.TeaID, nil)
+		env.Commit(t, ordered.ID)
+		env.Submit(t, ordered.ID)
+	}
+
+	refunded, _, wasteID, checkID := env.paidTakeawayWastedUnitWithMethod(t, sales.PaymentMethodCash)
+	comp := env.compOK(t, env.compCommand(t, wasteID, sales.CompReasonCafeError, nil))
+	for _, amount := range []int64{10_000, 5_000} {
+		env.refundOK(t, env.refundCommand(checkID, sales.RefundMethodCash,
+			env.solePaymentIDForCheck(t, checkID), comp.Comp.ChargeAdjustmentID, amount))
+	}
+
+	collections := func() map[string][]uuid.UUID {
+		t.Helper()
+		sessions, err := sales.NewListActiveSessionsHandler(env.Runner).Handle(context.Background(), env.Actor)
+		require.NoError(t, err)
+		ids := map[string][]uuid.UUID{}
+		for _, session := range sessions {
+			switch session.ID {
+			case drafting.ID:
+				for _, item := range session.Draft.Items {
+					ids["draft items"] = append(ids["draft items"], item.ID)
+					for _, option := range item.SelectedModifierOptions {
+						ids["draft options"] = append(ids["draft options"], option.ID)
+					}
+				}
+			case billed.ID:
+				for _, allocation := range session.Checks[0].Allocations {
+					ids["allocations"] = append(ids["allocations"], allocation.CommittedItemID)
+				}
+			case ordered.ID:
+				for _, order := range session.Orders {
+					ids["orders"] = append(ids["orders"], order.ID)
+				}
+			case refunded.ID:
+				for _, refund := range session.Checks[0].Refunds {
+					ids["refunds"] = append(ids["refunds"], refund.ID)
+				}
+			}
+		}
+		return ids
+	}
+
+	before := collections()
+	want := map[string][]uuid.UUID{}
+	for name, update := range map[string]string{
+		"draft items":   `UPDATE order_draft_items SET created_at = now() - make_interval(secs => $2) WHERE id = $1`,
+		"draft options": `UPDATE modifier_options SET name = 'Tuỳ chọn ' || (9 - $2::int) WHERE id = $1`,
+		"allocations":   `UPDATE committed_items SET committed_at = now() - make_interval(secs => $2) WHERE id = $1`,
+		"orders":        `UPDATE orders SET submitted_at = now() - make_interval(secs => $2) WHERE id = $1`,
+		"refunds":       `UPDATE refunds SET created_at = now() - make_interval(secs => $2) WHERE id = $1`,
+	} {
+		require.Greater(t, len(before[name]), 1, "the fixture needs several %s", name)
+		for position, id := range before[name] {
+			_, err := env.DB.Exec(update, id, position)
+			require.NoError(t, err, name)
+		}
+		want[name] = slices.Clone(before[name])
+		slices.Reverse(want[name])
+	}
+
+	assert.Equal(t, want, collections())
 }
 
 // The list is refetched by every terminal on every change signal, so its round
