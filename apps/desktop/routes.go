@@ -60,6 +60,11 @@ func (p *DynamicProxy) SetTarget(target *url.URL) {
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(&cloned)
 			r.Out.Host = cloned.Host
+			// The Wails asset server never decodes a response body, so the webview's
+			// choice of encoding must not reach the server. Without the header the
+			// Transport asks for gzip itself and decompresses: only the LAN hop is
+			// compressed, whatever the platform webview sends.
+			r.Out.Header.Del("Accept-Encoding")
 		},
 		Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment,
