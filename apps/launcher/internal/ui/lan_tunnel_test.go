@@ -226,3 +226,32 @@ func TestTunnelCard_HostnameWithoutTokenCanBeCleared(t *testing.T) {
 	}
 	eventually(t, tt, "hostname not cleared", func() bool { return coord.Config().Tunnel.Hostname == "" })
 }
+
+// busyCoordinator cannot save "off" because a long job holds the launcher.
+type busyCoordinator struct{ *app.Coordinator }
+
+func (busyCoordinator) SetTunnelEnabled(context.Context, bool) error { return app.ErrOffNotSaved }
+func (busyCoordinator) ClearTunnelCredentials(context.Context) error { return app.ErrOffNotSaved }
+
+func TestTunnelCard_OffThatWasNotSaved(t *testing.T) {
+	coord := newConfiguredCoordinatorWith(t, func(c *config.Config) {
+		c.Tunnel.Enabled, c.Tunnel.Hostname = true, "order.quan.vn"
+	})
+	tt := ui.NewTester(func() {
+		tunnelCard(busyCoordinator{coord}, ui.NewSignal(coord.Config()), ui.NewSignal(app.TunnelStatus{}), DialogHooks{})
+	}, 900, 1200)
+
+	if err := tt.Click("Truy cập từ Internet"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, tt, "the warning", func() bool { return tt.HasText(app.ErrAgentUnconfirmed.Error()) })
+	eventually(t, tt, "the switch must stay on: nothing was saved", func() bool { return switchOn(t, tt, "Truy cập từ Internet") })
+
+	if err := tt.Click("Xóa"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, tt, "clearing not reported as failed", func() bool { return tt.HasText("Chưa xóa được token") })
+	if tt.HasText("Đã xóa token và tắt truy cập từ Internet") {
+		t.Fatalf("claimed success; texts=%q", tt.Texts())
+	}
+}

@@ -8,6 +8,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -55,6 +56,9 @@ const (
 // ErrAgentUnconfirmed means access was saved as off, but the agent has not
 // reported that it is closed.
 var ErrAgentUnconfirmed = errors.New("Chưa xác nhận được đã tắt truy cập từ Internet")
+
+// ErrOffNotSaved is the unconfirmed case where nothing was written at all.
+var ErrOffNotSaved = fmt.Errorf("%w: Launcher đang bận nên cài đặt chưa được lưu, hãy thử lại sau", ErrAgentUnconfirmed)
 
 type backgroundState struct {
 	mu      sync.Mutex
@@ -356,10 +360,13 @@ func (c *Coordinator) confirmAccessClosed(ctx context.Context) error {
 		return nil
 	}
 	layout := c.Layout()
+	// The same bytes may have been reported before, so the report must also be
+	// from after this save.
+	saved := c.now()
 	deadline := time.Now().Add(c.confirmTimeout)
 	for {
 		want, err := agentstatus.Fingerprint(layout.ConfigFile, layout.TunnelTokenFile)
-		if f, fresh, _ := c.agentFile(); err == nil && fresh && f.Fingerprint == want {
+		if f, fresh, _ := c.agentFile(); err == nil && fresh && f.Fingerprint == want && !f.WrittenAt.Before(saved) {
 			return nil
 		}
 		if c.agentStopped() {

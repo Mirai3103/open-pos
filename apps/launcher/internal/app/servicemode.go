@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
@@ -173,8 +174,25 @@ func (c *Coordinator) StartAgent(ctx context.Context) error {
 
 // StopAgent stops the background agent service: the way to close Internet
 // access when the agent does not answer.
+// Windows only accepts the request here, and the tunnel is open until the
+// service has stopped, so an unfinished stop is ErrAgentUnconfirmed.
 func (c *Coordinator) StopAgent(ctx context.Context) error {
-	return c.controlAgent(ctx, winservice.SCMClient.Stop)
+	if err := c.controlAgent(ctx, winservice.SCMClient.Stop); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(c.confirmTimeout)
+	for !c.agentStopped() {
+		if time.Now().After(deadline) {
+			return ErrAgentUnconfirmed
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(confirmPoll):
+		}
+	}
+	c.notifyChange()
+	return nil
 }
 
 func (c *Coordinator) controlAgent(ctx context.Context, do func(winservice.SCMClient, context.Context, string) error) error {

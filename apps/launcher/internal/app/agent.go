@@ -91,6 +91,8 @@ func (a *Agent) Stop(ctx context.Context) error {
 		return nil
 	}
 	a.cancel()
+	// Close access first: waiting for an installation can take a while.
+	a.c.tunnel.halt()
 	done := make(chan struct{})
 	go func() {
 		a.wg.Wait()

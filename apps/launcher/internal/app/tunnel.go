@@ -39,7 +39,8 @@ type tunnelController struct {
 	// expose is what the gateway obeys; it closes before the config is saved.
 	expose atomic.Bool
 
-	lifecycle sync.Mutex // serializes start and stop
+	halted    atomic.Bool // the agent is stopping
+	lifecycle sync.Mutex  // serializes start and stop
 	cancel    context.CancelFunc
 	done      chan struct{}
 
@@ -93,7 +94,7 @@ func (t *tunnelController) start() {
 	t.stopLocked()
 
 	layout, cfg := t.c.Layout(), t.c.Config().Tunnel
-	if t.c.isClosed() || layout.Root == "" {
+	if t.halted.Load() || t.c.isClosed() || layout.Root == "" {
 		return
 	}
 	t.expose.Store(cfg.ExposeStaff)
@@ -169,6 +170,12 @@ func (t *tunnelController) serve(ctx context.Context, layout workspace.Layout, c
 	}
 }
 
+// halt stops the tunnel for good: no later start opens it again.
+func (t *tunnelController) halt() {
+	t.halted.Store(true)
+	t.stop()
+}
+
 // stop returns once the process and the gateway are gone.
 func (t *tunnelController) stop() {
 	t.lifecycle.Lock()
@@ -215,6 +222,22 @@ func (c *Coordinator) updateTunnelConfigLocked(edit func(*config.TunnelConfig)) 
 	return nil
 }
 
+// acquireOpsFor takes ops to change access. With an agent, closing does not
+// queue behind this process's own long job: access would stay open in silence.
+// Saving without ops is not safe, as that job may write launcher.json itself.
+func (c *Coordinator) acquireOpsFor(ctx context.Context, on bool) error {
+	if on || !c.agentOwns() {
+		return c.acquireOps(ctx)
+	}
+	wait, cancel := context.WithTimeout(ctx, c.confirmTimeout)
+	defer cancel()
+	err := c.acquireOps(wait)
+	if err != nil && ctx.Err() == nil {
+		return ErrOffNotSaved
+	}
+	return err
+}
+
 func (c *Coordinator) SetTunnelEnabled(ctx context.Context, on bool) error {
 	if err := c.setTunnelEnabled(ctx, on); err != nil || on {
 		return err
@@ -227,7 +250,7 @@ func (c *Coordinator) setTunnelEnabled(ctx context.Context, on bool) error {
 		// Close first: neither a busy launcher nor a full disk may delay it.
 		c.tunnel.stop()
 	}
-	if err := c.acquireOps(ctx); err != nil {
+	if err := c.acquireOpsFor(ctx, on); err != nil {
 		return err
 	}
 	defer c.releaseOps()
@@ -251,7 +274,7 @@ func (c *Coordinator) setTunnelExposeStaff(ctx context.Context, on bool) error {
 	if !on {
 		c.tunnel.expose.Store(false)
 	}
-	if err := c.acquireOps(ctx); err != nil {
+	if err := c.acquireOpsFor(ctx, on); err != nil {
 		return err
 	}
 	defer c.releaseOps()
@@ -341,7 +364,7 @@ func (c *Coordinator) ClearTunnelCredentials(ctx context.Context) error {
 }
 
 func (c *Coordinator) clearTunnelCredentials(ctx context.Context) error {
-	if err := c.acquireOps(ctx); err != nil {
+	if err := c.acquireOpsFor(ctx, false); err != nil {
 		return err
 	}
 	defer c.releaseOps()

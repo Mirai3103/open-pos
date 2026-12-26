@@ -93,6 +93,10 @@ func tunnelCard(coord tunnelCoordinator, cfgSig *ui.Signal[config.Config], tunne
 			})
 		}()
 	}
+	// savedOff: "off" is on disk and only the agent's answer is missing.
+	savedOff := func(err error) bool {
+		return errors.Is(err, app.ErrAgentUnconfirmed) && !errors.Is(err, app.ErrOffNotSaved)
+	}
 	failed := func(title string, err error) {
 		c.AddToast(ui.Toast{Title: title, Description: config.RedactSecrets(err.Error()), Type: "error"})
 	}
@@ -115,7 +119,7 @@ func tunnelCard(coord tunnelCoordinator, cfgSig *ui.Signal[config.Config], tunne
 			func(on bool, revert func()) {
 				run(func() error { return coord.SetTunnelEnabled(context.Background(), on) }, func(err error) {
 					// Unconfirmed: "off" is saved, so the switch stays off.
-					if err != nil && !errors.Is(err, app.ErrAgentUnconfirmed) {
+					if err != nil && !savedOff(err) {
 						revert()
 						failed("Chưa đổi được truy cập từ Internet", err)
 					}
@@ -199,7 +203,10 @@ func tunnelCard(coord tunnelCoordinator, cfgSig *ui.Signal[config.Config], tunne
 					switch {
 					case declined:
 						revert()
-					case errors.Is(err, app.ErrAgentUnconfirmed):
+					case savedOff(err):
+					case errors.Is(err, app.ErrOffNotSaved):
+						revert()
+						failed("Chưa tắt được trang nhân viên", err)
 					case err != nil && !on:
 						revert()
 						failed("Đã chặn tạm thời nhưng chưa lưu được", err)
@@ -240,7 +247,7 @@ func tunnelCard(coord tunnelCoordinator, cfgSig *ui.Signal[config.Config], tunne
 						}
 						return coord.ClearTunnelCredentials(context.Background())
 					}, func(err error) {
-						if err != nil && !errors.Is(err, app.ErrAgentUnconfirmed) {
+						if err != nil && !savedOff(err) {
 							failed("Chưa xóa được token", err)
 						} else if deleted {
 							hostname.Set("")
