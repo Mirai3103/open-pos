@@ -14,18 +14,23 @@ import (
 )
 
 type Slices struct {
-	Middleware       *Middleware
-	SignInLimiter    *RateLimiter
-	UnlockLimiter    *RateLimiter
-	Bootstrap        *BootstrapManagerHandler
-	SignIn           *SignInHandler
-	Unlock           *UnlockSessionHandler
-	GetSession       *GetSessionHandler
-	Lock             *LockSessionHandler
-	SignOut          *SignOutHandler
-	DeclareWorkspace *DeclareWorkspaceHandler
-	RecordActivity   *RecordActivityHandler
-	ListIdentities   *ListIdentitiesHandler
+	Middleware    *Middleware
+	SignInLimiter *RateLimiter
+	UnlockLimiter *RateLimiter
+
+	// Internet sign-ins are counted apart from the LAN so an outsider cannot
+	// lock out staff working in the shop.
+	TunnelSignInLimiter      *RateLimiter
+	TunnelSignInDailyLimiter *RateLimiter
+	Bootstrap                *BootstrapManagerHandler
+	SignIn                   *SignInHandler
+	Unlock                   *UnlockSessionHandler
+	GetSession               *GetSessionHandler
+	Lock                     *LockSessionHandler
+	SignOut                  *SignOutHandler
+	DeclareWorkspace         *DeclareWorkspaceHandler
+	RecordActivity           *RecordActivityHandler
+	ListIdentities           *ListIdentitiesHandler
 
 	stopCleanup []func()
 	closeOnce   sync.Once
@@ -34,23 +39,27 @@ type Slices struct {
 func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 	signInLimiter := NewRateLimiter(5, 15*time.Minute)
 	unlockLimiter := NewRateLimiter(3, 5*time.Minute)
+	tunnelLimiter := NewRateLimiter(tunnelSignInMaxAttempts, tunnelSignInWindow)
+	tunnelDailyLimiter := NewRateLimiter(tunnelSignInDailyMax, tunnelSignInDailyWindow)
 	stopSignInCleanup := signInLimiter.StartCleanup()
 	stopUnlockCleanup := unlockLimiter.StartCleanup()
 
 	return &Slices{
-		stopCleanup:      []func(){stopSignInCleanup, stopUnlockCleanup},
-		Middleware:       NewMiddleware(queries),
-		SignInLimiter:    signInLimiter,
-		UnlockLimiter:    unlockLimiter,
-		Bootstrap:        NewBootstrapManagerHandler(db, queries),
-		SignIn:           NewSignInHandler(queries, signInLimiter),
-		Unlock:           NewUnlockSessionHandler(db, queries, unlockLimiter),
-		GetSession:       NewGetSessionHandler(queries),
-		Lock:             NewLockSessionHandler(queries),
-		SignOut:          NewSignOutHandler(queries),
-		DeclareWorkspace: NewDeclareWorkspaceHandler(queries),
-		RecordActivity:   NewRecordActivityHandler(queries),
-		ListIdentities:   NewListIdentitiesHandler(queries),
+		stopCleanup:              []func(){stopSignInCleanup, stopUnlockCleanup, tunnelLimiter.StartCleanup(), tunnelDailyLimiter.StartCleanup()},
+		Middleware:               NewMiddleware(queries),
+		SignInLimiter:            signInLimiter,
+		UnlockLimiter:            unlockLimiter,
+		Bootstrap:                NewBootstrapManagerHandler(db, queries),
+		SignIn:                   NewSignInHandler(queries, signInLimiter, tunnelLimiter, tunnelDailyLimiter),
+		TunnelSignInLimiter:      tunnelLimiter,
+		TunnelSignInDailyLimiter: tunnelDailyLimiter,
+		Unlock:                   NewUnlockSessionHandler(db, queries, unlockLimiter),
+		GetSession:               NewGetSessionHandler(queries),
+		Lock:                     NewLockSessionHandler(queries),
+		SignOut:                  NewSignOutHandler(queries),
+		DeclareWorkspace:         NewDeclareWorkspaceHandler(queries),
+		RecordActivity:           NewRecordActivityHandler(queries),
+		ListIdentities:           NewListIdentitiesHandler(queries),
 	}
 }
 
@@ -69,7 +78,7 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group) {
 	authGroup := v1.Group("/auth")
 	authGroup.POST("/bootstrap", s.Bootstrap.HandleHTTP)
 	authGroup.GET("/identities", s.ListIdentities.HandleHTTP)
-	authGroup.POST("/sign-in", s.SignIn.HandleHTTP, s.Middleware.RateLimit(s.SignInLimiter, signInRequestRateLimitKey))
+	authGroup.POST("/sign-in", s.SignIn.HandleHTTP, s.limitSignIn())
 	authGroup.GET("/session", s.GetSession.HandleHTTP)
 	authGroup.POST("/unlock", s.Unlock.HandleHTTP, s.Middleware.RateLimit(s.UnlockLimiter, func(c echo.Context) string {
 		return unlockRateLimitKey(extractToken(c))

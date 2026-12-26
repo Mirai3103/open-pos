@@ -43,6 +43,10 @@ func (h *ListIdentitiesHandler) Handle(ctx context.Context) ([]IdentitySummaryRe
 //	@Failure		500	{object}	response.APIResponse
 //	@Router			/auth/identities [get]
 func (h *ListIdentitiesHandler) HandleHTTP(c echo.Context) error {
+	if viaTunnel(c) {
+		// Login codes are half of the credential; never list them publicly.
+		return response.OK(c, []IdentitySummaryResponse{})
+	}
 	res, err := h.Handle(c.Request().Context())
 	if err != nil {
 		return response.Error(c, err)

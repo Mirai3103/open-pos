@@ -35,12 +35,17 @@ func clearSessionCookie(c echo.Context) {
 type SignInHandler struct {
 	queries     sqlc.Querier
 	rateLimiter *RateLimiter
+	// tunnelLimiters count Internet sign-ins, apart from the LAN limiter.
+	tunnelLimiters []*RateLimiter
 }
 
+// NewSignInHandler takes the LAN limiter first, then any tunnel limiters. A
+// successful sign-in resets only the limiters of the channel it came through.
 func NewSignInHandler(queries sqlc.Querier, rateLimiters ...*RateLimiter) *SignInHandler {
 	handler := &SignInHandler{queries: queries}
 	if len(rateLimiters) > 0 {
 		handler.rateLimiter = rateLimiters[0]
+		handler.tunnelLimiters = rateLimiters[1:]
 	}
 	return handler
 }
@@ -131,7 +136,11 @@ func (h *SignInHandler) HandleHTTP(c echo.Context) error {
 	if err != nil {
 		return response.Error(c, err)
 	}
-	if h.rateLimiter != nil {
+	if viaTunnel(c) {
+		for _, limiter := range h.tunnelLimiters {
+			limiter.Reset(signInRateLimitKey(req.LoginCode))
+		}
+	} else if h.rateLimiter != nil {
 		h.rateLimiter.Reset(signInRateLimitKey(req.LoginCode))
 	}
 
