@@ -20,6 +20,7 @@ type fakeSCM struct {
 	stopState      ServiceState
 	onQuery        func(name string, call int)
 	onStop         func(name string)
+	failStopName   string
 	onCreate       func(name string)
 	queryCalls     int
 	created        []ServiceConfigSpec
@@ -54,6 +55,9 @@ func (f *fakeSCM) Start(_ context.Context, name string) error {
 func (f *fakeSCM) Stop(_ context.Context, name string) error {
 	if f.onStop != nil {
 		f.onStop(name)
+	}
+	if name == f.failStopName {
+		return errors.New("stop refused")
 	}
 	f.stopped = append(f.stopped, name)
 	info := f.services[name]
@@ -619,5 +623,42 @@ func TestSyncShimInstallsMissingAgent(t *testing.T) {
 	res = ExecuteCtl(context.Background(), req, deps)
 	if res.OK || scm.services["OpenPOS-Agent"].Exists || !slices.Equal(scm.started, []string{"OpenPOS-PostgreSQL", "OpenPOS-Server"}) {
 		t.Fatalf("res=%+v services=%v started=%v", res, scm.services, scm.started)
+	}
+}
+
+func TestSyncShimRestartsServicesWhenItFailsEarly(t *testing.T) {
+	all := []string{"OpenPOS-PostgreSQL", "OpenPOS-Server", "OpenPOS-Agent"}
+	cases := map[string]func(scm *fakeSCM, deps *CtlDeps){
+		"stop": func(scm *fakeSCM, _ *CtlDeps) { scm.failStopName = "OpenPOS-PostgreSQL" },
+		"copy": func(scm *fakeSCM, _ *CtlDeps) {},
+		"permission": func(_ *fakeSCM, deps *CtlDeps) {
+			deps.GrantShim = func(string) error { return errors.New("denied") }
+		},
+	}
+	for name, breakIt := range cases {
+		t.Run(name, func(t *testing.T) {
+			l, srcExe := seedFakeWorkspace(t)
+			if err := CopyShimAtomic(srcExe, l.ServiceExe); err != nil {
+				t.Fatal(err)
+			}
+			if name == "copy" {
+				// A directory cannot be copied over the program file.
+				srcExe = t.TempDir()
+			}
+			scm := installedSCM(all...)
+			deps := agentDeps(scm)
+			breakIt(scm, &deps)
+
+			res := ExecuteCtl(context.Background(), CtlRequest{Action: ActionSyncShim, DataDir: l.Root, SourceExe: srcExe}, deps)
+
+			if res.OK {
+				t.Fatalf("res=%+v", res)
+			}
+			for _, service := range all {
+				if scm.services[service].State != StateRunning {
+					t.Errorf("%s left stopped (%s)", service, res.Code)
+				}
+			}
+		})
 	}
 }

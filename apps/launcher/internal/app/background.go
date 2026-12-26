@@ -260,7 +260,7 @@ func (c *Coordinator) watchAgent() {
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		var seenAt time.Time
-		var seenStale bool
+		var seenStale, seenStopped bool
 		for {
 			f, err := agentstatus.Read(path)
 			if ctx.Err() != nil {
@@ -270,8 +270,10 @@ func (c *Coordinator) watchAgent() {
 				c.showNotices(f.Notices)
 			}
 			stale := err != nil || c.now().Sub(f.WrittenAt) > agentStaleAfter
-			if !f.WrittenAt.Equal(seenAt) || stale != seenStale {
-				seenAt, seenStale = f.WrittenAt, stale
+			// A hung agent that is then stopped changes neither of the others.
+			stopped := stale && c.agentStopped()
+			if !f.WrittenAt.Equal(seenAt) || stale != seenStale || stopped != seenStopped {
+				seenAt, seenStale, seenStopped = f.WrittenAt, stale, stopped
 				c.notifyChange()
 			}
 			select {
@@ -438,12 +440,20 @@ func (c *Coordinator) UpdateStatus() UpdateStatus {
 		return local
 	}
 	f, fresh, ok := c.agentFile()
-	if !ok || local.LastCheckedAt.After(f.Update.LastCheckedAt) {
+	if !ok {
 		return local
 	}
 	st := UpdateStatus(f.Update)
 	if !fresh {
 		st.Checking, st.Staging, st.Applying, st.Progress = false, false, false, updater.Progress{}
+	}
+	// A newer check here knows more about releases, and nothing about what the
+	// agent is doing.
+	if local.LastCheckedAt.After(st.LastCheckedAt) {
+		st.LastCheckedAt, st.LastCheckError = local.LastCheckedAt, local.LastCheckError
+		st.LatestServerVersion, st.LatestLauncherVersion = local.LatestServerVersion, local.LatestLauncherVersion
+		st.ReleaseNotes, st.ReleaseURL = local.ReleaseNotes, local.ReleaseURL
+		st.ServerUpdateAvailable, st.LauncherUpdateAvailable = local.ServerUpdateAvailable, local.LauncherUpdateAvailable
 	}
 	if local.LastApplyError != "" {
 		st.LastApplyError = local.LastApplyError

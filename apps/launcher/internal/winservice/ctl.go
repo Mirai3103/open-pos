@@ -400,14 +400,19 @@ func execSyncShim(ctx context.Context, layout workspace.Layout, sourceExe string
 		return nil
 	}
 
+	// Whatever fails from here on, what was running is started again.
+	abort := func(code string, err error) CtlResult {
+		_ = restart()
+		return ctlFailure(code, err)
+	}
 	if err := stopAll(ctx, names, scm, deps); err != nil {
-		return ctlFailure("stop_services", err)
+		return abort("stop_services", err)
 	}
 	if err := CopyShimAtomic(sourceExe, layout.ServiceExe); err != nil {
-		return ctlFailure("copy_shim", err)
+		return abort("copy_shim", err)
 	}
 	if err := deps.GrantShim(layout.ServiceExe); err != nil {
-		return ctlFailure("grant_shim", err)
+		return abort("grant_shim", err)
 	}
 
 	// An installation from before the agent gains it here.
