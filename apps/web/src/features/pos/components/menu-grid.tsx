@@ -53,19 +53,6 @@ export function MenuGrid({
     return filterSellableItems(categories, selectedCategoryId, searchQuery);
   }, [categories, selectedCategoryId, searchQuery]);
 
-  // Find category name for item
-  const categoryNameMap = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const cat of categories) {
-      for (const item of cat.items ?? []) {
-        if (item.id && cat.name) {
-          map.set(item.id, cat.name);
-        }
-      }
-    }
-    return map;
-  }, [categories]);
-
   return (
     <section className="@container flex flex-1 flex-col overflow-hidden bg-background">
       <div className="flex min-h-0 flex-1 flex-col @min-[640px]:flex-row">
@@ -115,7 +102,6 @@ export function MenuGrid({
                   <MenuItemCard
                     key={item.id}
                     item={item}
-                    categoryName={item.id ? categoryNameMap.get(item.id) : undefined}
                     onSelect={onSelectItem}
                     disabled={disabled}
                     orderedQuantity={item.id ? orderedQuantities?.get(item.id) : undefined}

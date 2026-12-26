@@ -61,8 +61,8 @@ describe("MenuItemCard order hints", () => {
   it("gives an item without an image a shorter well", () => {
     const bare = renderToString(<MenuItemCard item={baseItem} onSelect={noop} />);
     expect(bare).toContain("h-16");
-    expect(bare).not.toContain("aspect-[16/10]");
+    expect(bare).not.toContain("aspect-[3/2]");
     const pictured = renderToString(<MenuItemCard item={{ ...baseItem, image_url: "/a.jpg" }} onSelect={noop} />);
-    expect(pictured).toContain("aspect-[16/10]");
+    expect(pictured).toContain("aspect-[3/2]");
   });
 });

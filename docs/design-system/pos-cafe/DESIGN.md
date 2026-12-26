@@ -340,7 +340,7 @@ The top bar's Brand slot carries `<BrandLogo variant="mark">`.
   - Offline fallback: smooth auto-hide of broken `img` and display of category Lucide icon on a `bg-muted` bed.
   - Floating badge (e.g., "Bán chạy", "Món hot") anchored with glassmorphism `backdrop-blur-xs`.
   - Size indicator badge (`3 cỡ`) anchored bottom-right on media.
-- **Card Body:** Product name (line-clamp-1), category subtitle, large VND price in JetBrains Mono, `bg-primary` quick-add button.
+- **Card Body:** Product name (line-clamp-2), no category (the rail shows it, and the room goes to the picture), large VND price in JetBrains Mono, `bg-primary` quick-add button.
 - **Touch Ergonomics:** Entire card surface is clickable with immediate tactile depression (`active:scale-[0.98]`).
 
 ### Category Filter Pills (POS category rail)

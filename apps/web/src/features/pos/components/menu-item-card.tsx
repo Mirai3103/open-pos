@@ -8,7 +8,6 @@ import { playTapChirp } from "@/lib/sound";
 
 export interface MenuItemCardProps {
   item: CatalogSellableItemResponse;
-  categoryName?: string;
   onSelect: (item: CatalogSellableItemResponse) => void;
   disabled?: boolean;
   /** How many of this item the drafted round already holds. */
@@ -17,7 +16,6 @@ export interface MenuItemCardProps {
 
 export function MenuItemCard({
   item,
-  categoryName,
   onSelect,
   disabled = false,
   orderedQuantity = 0,
@@ -57,7 +55,7 @@ export function MenuItemCard({
       {/* Media Well: shorter when there is no picture to show */}
       <div
         className={`relative w-full overflow-hidden rounded-xl bg-muted flex items-center justify-center text-muted-foreground ${
-          hasImage ? "aspect-[16/10] min-h-[104px]" : "h-16"
+          hasImage ? "aspect-[3/2] min-h-[120px]" : "h-16"
         }`}
       >
         {hasImage ? (
@@ -95,12 +93,7 @@ export function MenuItemCard({
 
       {/* Item Body */}
       <div className="mt-2.5 flex flex-col">
-        {categoryName && (
-          <span className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
-            {categoryName}
-          </span>
-        )}
-        <h3 className="text-sm font-semibold text-foreground line-clamp-2 leading-tight mt-0.5">
+        <h3 className="text-sm font-semibold text-foreground line-clamp-2 leading-tight">
           {item.name}
         </h3>
       </div>
