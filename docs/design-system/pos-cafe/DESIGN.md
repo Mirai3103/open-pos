@@ -164,7 +164,7 @@ spacing:
 > Supersedes the "Crisp Emerald" edition. The HTML mockups in `pages/` and `index.html` still show the emerald palette and are kept as historical layout references only.
 
 **Skill:** stitch-design-taste  
-**Source of truth for tokens:** `apps/web/src/index.css` (`:root` for light, `.dark` for dark)  
+**Source of truth for tokens:** `apps/web/src/themes/the-may.css` (`:root` for light, `.dark` for dark); shared defaults and the Tailwind mapping are in `apps/web/src/index.css`  
 **Reference Architecture:** Light and dark POS touchscreen terminal  
 
 ---
@@ -215,7 +215,7 @@ The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `a
 
 ## Colour roles
 
-Every colour in the app comes from a semantic token. Values below are the light / dark pairs from `apps/web/src/index.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour.)
+Every colour in the app comes from a semantic token. Values below are The MAY preset, the default: the light / dark pairs from `apps/web/src/themes/the-may.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour.)
 
 | Token | Light | Dark |
 |---|---|---|
@@ -262,7 +262,24 @@ Map by **role**, never by colour name. When to use each:
 ## Rules
 
 - No raw Tailwind palette classes (`emerald-500`, `slate-200`, `bg-white`…) in `apps/web/src`; `src/lib/no-raw-palette.test.ts` enforces it.
-- Every text/background pair reaches 4.5:1 in both themes; `src/lib/theme-contrast.test.ts` enforces it.
+- Every text/background pair reaches 4.5:1 in every preset, light and dark; `src/lib/theme-contrast.test.ts` enforces it.
+- Corners use the `rounded-*` scale (never bare `rounded` or `rounded-[6px]`) and shadows the `shadow-*` scale, so presets can change them; `src/lib/theme-shape.test.ts` enforces it.
+
+### Thêm preset
+
+Staff pick a preset per terminal in Cài đặt → Giao diện. To add one:
+
+1. Create `apps/web/src/themes/<id>.css` and paste a shadcn theme block into it.
+2. Change `:root` to `:root[data-preset="<id>"]` and `.dark` to `.dark[data-preset="<id>"]`. Write `--radius: 0rem`, not `0`.
+3. Add `{ id, label, swatch }` to `THEME_PRESETS` in `apps/web/src/themes/presets.ts`. `swatch` is the light `--primary`.
+4. Run `bun run test` in `apps/web`. It names every colour pair that is too hard to read.
+
+Tokens a shadcn block does not have get defaults in `index.css`. A preset may set any of them, in both blocks when the colour differs between light and dark:
+
+- `--primary-hover`, `--primary-soft`, `--brand` (derived from the preset's colours), `--scrim`
+- `--success`, `--warning`, `--info`, each with `-foreground` and `-soft`; `--destructive-foreground`, `--destructive-soft`
+- `--shadow-ink`, `--shadow-ink-surface` (cards and modals): shadow tint; `transparent` removes shadows
+- `--preset-font-sans`, `--preset-font-heading`, `--preset-font-display`, `--preset-font-mono` (import the font files in `index.css`)
 
 ---
 
