@@ -459,11 +459,12 @@ func TestTunnel_SurvivesServiceModeSwitch(t *testing.T) {
 	c.svcMode.runCtl = func(context.Context, string, winservice.CtlRequest) (winservice.CtlResult, error) {
 		return winservice.CtlResult{OK: ctlErr == nil}, ctlErr
 	}
+	// The tunnel stops while the mode changes and comes back afterwards.
 	check := func(step string) {
 		t.Helper()
-		if st := c.TunnelStatus(); st.State != tunnel.StateOnline || r.running.Load() != 1 || !r.saved().Enabled {
-			t.Fatalf("%s: %+v running=%d", step, st, r.running.Load())
-		}
+		waitForCondition(t, 5*time.Second, step, func() bool {
+			return c.TunnelStatus().State == tunnel.StateOnline && r.running.Load() == 1 && r.saved().Enabled
+		})
 	}
 	if err := c.EnableServiceMode(ctx); err == nil {
 		t.Fatal("expected UAC cancel")

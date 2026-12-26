@@ -34,9 +34,16 @@ func TestDefaultNames(t *testing.T) {
 	}
 }
 
+func TestAgentName(t *testing.T) {
+	names := DefaultNames("Open POS")
+	if names.AgentName != "OpenPOS-Agent" || AgentAccount(names.AgentName) != `NT SERVICE\OpenPOS-Agent` {
+		t.Fatalf("names = %+v", names)
+	}
+}
+
 func TestResolveNames_PreservesStoredNames(t *testing.T) {
-	got := ResolveNames("New Brand", "OldPOS-PostgreSQL", "OldPOS-Server")
-	if got.PostgresName != "OldPOS-PostgreSQL" || got.ServerName != "OldPOS-Server" {
+	got := ResolveNames("New Brand", "OldPOS-PostgreSQL", "OldPOS-Server", "OldPOS-Agent")
+	if got.PostgresName != "OldPOS-PostgreSQL" || got.ServerName != "OldPOS-Server" || got.AgentName != "OldPOS-Agent" {
 		t.Fatalf("ResolveNames did not preserve stored names: %+v", got)
 	}
 	if got.ServerDisplay != "New Brand Server" {

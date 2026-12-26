@@ -20,6 +20,8 @@ type ServiceConfigSpec struct {
 	Args         []string
 	StartName    string
 	Dependencies []string
+	// ControlAccounts may query, start and stop the service.
+	ControlAccounts []string
 }
 
 type ServiceInfo struct {

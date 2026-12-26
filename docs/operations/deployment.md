@@ -123,7 +123,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/bootstrap \
 
 ## 7. Internet Access with Cloudflare Tunnel (Windows Launcher)
 
-The launcher can publish guest ordering to the Internet without opening a router port. Turn on **Truy cập từ Internet** on the **Mạng LAN & QR** page. `cloudflared` is downloaded the first time. Internet access works only while the launcher is open; minimized to the tray is fine.
+The launcher can publish guest ordering to the Internet without opening a router port. Turn on **Truy cập từ Internet** on the **Mạng LAN & QR** page. `cloudflared` is downloaded the first time. Internet access works only while the launcher is open (minimized to the tray is fine), unless Service mode runs the background agent ([section 8](#8-service-mode-and-the-background-agent-windows-launcher)).
 
 ### What is reachable
 
@@ -158,4 +158,52 @@ Not yet verified: a tunnel created in the Cloudflare dashboard. If you use one, 
 
 - **Port 8790 is in use:** close the other program, then turn Internet access on again.
 - **Cannot reach Cloudflare:** allow outbound port 7844 (UDP and TCP).
-- **Token must be entered again:** the token is encrypted for one Windows user on one computer, so it does not move with the data folder.
+- **Token must be entered again:** the token is encrypted for one computer (and, outside Service mode, one Windows user), so it does not move with the data folder.
+
+---
+
+## 8. Service Mode and the Background Agent (Windows Launcher)
+
+Turn on **Chạy ở chế độ Windows Service** on the launcher's **Cài đặt** page. Windows asks for administrator permission once.
+
+### What runs before anyone signs in
+
+| Service | Does |
+| --- | --- |
+| `<Name>-PostgreSQL` | Database |
+| `<Name>-Server` | POS server, including LAN access |
+| `<Name>-Agent` | Internet access, scheduled backups, update checks and installation |
+
+`<Name>` comes from the application name. The launcher window is only needed to change settings. If it shows **Dịch vụ nền đang dừng**, select **Khởi động**; the launcher does not take over the agent's work. The agent writes `logs\agent.log` in the data folder.
+
+**What the folder permissions do not protect:** someone who takes control of the POS server program may be able to rewrite `launcher.json` in the data folder, and so open the staff POS to the Internet or weaken tunnel and backup settings; and anyone signed in to Windows on this computer can replace the programs in `runtime\server` and `runtime\postgres`. Keep the Windows accounts on this computer to people you trust, and keep a backup copy off the computer.
+
+With automatic installation on, the agent installs a downloaded update between 03:00 and 05:00, and only when no Shift is open or being closed. A Shift left open overnight postpones it to the next night. The computer must be on at that time. **Cập nhật ngay** still works at any time.
+
+### Adding the agent to an existing installation
+
+An installation that used Service mode before the agent keeps working, with the background work in the launcher. Open the new launcher, go to **Cài đặt**, select **Cập nhật dịch vụ** and accept the administrator prompt. The POS stops for a few seconds.
+
+If the Cloudflare token cannot be converted, **Mạng LAN & QR** asks you to enter it again.
+
+### Second backup folder
+
+The launcher gives the agent access to the folder when you choose it. A network drive or a mapped drive letter is usually not reachable by the agent: the main backup still succeeds and the launcher shows that the copy failed. Prefer a second local disk or a USB drive.
+
+### Check by hand after setting it up
+
+Automated tests cannot cover this; it needs administrator rights and a reboot.
+
+1. Turn on Internet access and scheduled backups, then restart the computer. Do not sign in.
+2. From a phone on mobile data, open the guest ordering page.
+3. After the backup interval has passed, sign in and confirm on **Sao lưu** that a backup was made while nobody was signed in.
+4. With automatic installation on and an update published, leave the computer on overnight with no open Shift, and confirm the new server version in the morning.
+5. Turn Internet access off and confirm that the guest page no longer loads.
+6. Start a restore, end the launcher from Task Manager while it runs, and open it again: it either recovers first or refuses to start the server and says why.
+7. While an update is installing, select **Dừng dịch vụ nền** after an unconfirmed switch-off: the warning stays until the service has stopped.
+
+---
+
+## 9. Reset a Manager PIN
+
+Use this when no Manager can sign in. On the host computer, open the launcher, go to **Cài đặt** → **Quên mã PIN Quản lý**, choose the Manager and enter the new PIN twice. The Manager is signed out everywhere and the reset is recorded in the audit history. The installed server must be recent enough to support it.

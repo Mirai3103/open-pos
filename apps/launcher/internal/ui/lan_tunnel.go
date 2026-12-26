@@ -2,6 +2,7 @@ package launcherui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -53,7 +54,17 @@ func tunnelSwitch(title string, desc func() string, saved func() bool, busy *ui.
 	})
 }
 
-func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnelSig *ui.Signal[app.TunnelStatus], dialogs DialogHooks) {
+// tunnelCoordinator is what the Internet access card asks of the Coordinator.
+type tunnelCoordinator interface {
+	Hooks() app.HostHooks
+	SetTunnelEnabled(ctx context.Context, on bool) error
+	SetTunnelExposeStaff(ctx context.Context, on bool) error
+	SaveTunnelCredentials(ctx context.Context, token, hostname string) error
+	ClearTunnelCredentials(ctx context.Context) error
+	StopAgent(ctx context.Context) error
+}
+
+func tunnelCard(coord tunnelCoordinator, cfgSig *ui.Signal[config.Config], tunnelSig *ui.Signal[app.TunnelStatus], dialogs DialogHooks) {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -64,6 +75,8 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 	token := ui.NewSignal("")
 	hostname := ui.NewSignal(cfgSig.Peek().Tunnel.Hostname)
 	formErr := ui.NewSignal("")
+	// unconfirmed: access was turned off but the agent has not said it closed.
+	unconfirmed := ui.NewSignal(false)
 
 	// run executes op off the UI thread, then done on it.
 	run := func(op func() error, done func(error)) {
@@ -75,9 +88,14 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 					return
 				}
 				busy.Set(false)
+				unconfirmed.Set(errors.Is(err, app.ErrAgentUnconfirmed))
 				done(err)
 			})
 		}()
+	}
+	// savedOff: "off" is on disk and only the agent's answer is missing.
+	savedOff := func(err error) bool {
+		return errors.Is(err, app.ErrAgentUnconfirmed) && !errors.Is(err, app.ErrOffNotSaved)
 	}
 	failed := func(title string, err error) {
 		c.AddToast(ui.Toast{Title: title, Description: config.RedactSecrets(err.Error()), Type: "error"})
@@ -91,12 +109,17 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 	Card(func() {
 		tunnelSwitch("Truy cập từ Internet",
 			func() string {
-				return "Khách quét QR gọi món bằng 4G, không cần Wi-Fi quán. Launcher phải đang mở, thu xuống khay cũng được."
+				const what = "Khách quét QR gọi món bằng 4G, không cần Wi-Fi quán. "
+				if runsInAgent(cfgSig.Get()) {
+					return what + "Dịch vụ nền giữ kết nối, kể cả khi chưa đăng nhập Windows."
+				}
+				return what + "Launcher phải đang mở, thu xuống khay cũng được."
 			},
 			func() bool { return cfgSig.Get().Tunnel.Enabled }, busy,
 			func(on bool, revert func()) {
 				run(func() error { return coord.SetTunnelEnabled(context.Background(), on) }, func(err error) {
-					if err != nil {
+					// Unconfirmed: "off" is saved, so the switch stays off.
+					if err != nil && !savedOff(err) {
 						revert()
 						failed("Chưa đổi được truy cập từ Internet", err)
 					}
@@ -106,6 +129,20 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 			s.FontSize(13), s.FontWeight(s.Semibold), s.Width(s.Fill),
 			s.When(func() bool { return tunnelSig.Get().State == tunnel.StateError }, s.TextColor(s.Palette.Danger)),
 		)
+
+		ui.Show(unconfirmed.Get, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(app.ErrAgentUnconfirmed.Error()).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Danger), s.Grow(1), s.MinWidth(0))
+				ui.Button("Dừng dịch vụ nền").Disabled(busy).OnClick(func() {
+					run(func() error { return coord.StopAgent(context.Background()) }, func(err error) {
+						if err != nil {
+							unconfirmed.Set(true)
+							failed("Không dừng được dịch vụ nền", err)
+						}
+					})
+				})
+			})
+		})
 
 		ui.Show(online, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -166,9 +203,13 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 					switch {
 					case declined:
 						revert()
+					case savedOff(err):
+					case errors.Is(err, app.ErrOffNotSaved):
+						revert()
+						failed("Chưa tắt được trang nhân viên", err)
 					case err != nil && !on:
 						revert()
-						failed("Đã chặn tạm thời nhưng chưa lưu được", err)
+						failed("Chưa lưu được cài đặt tắt trang nhân viên", err)
 					case err != nil:
 						revert()
 						failed("Chưa mở được trang nhân viên", err)
@@ -206,7 +247,7 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 						}
 						return coord.ClearTunnelCredentials(context.Background())
 					}, func(err error) {
-						if err != nil {
+						if err != nil && !savedOff(err) {
 							failed("Chưa xóa được token", err)
 						} else if deleted {
 							hostname.Set("")

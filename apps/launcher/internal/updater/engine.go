@@ -108,6 +108,9 @@ type Deps struct {
 	Now             func() time.Time
 	FreeBytes       func(string) (uint64, error)
 	LauncherVersion string
+	// BeforeStop, when set, may refuse an installation just before the server
+	// is stopped; ApplyStaged then returns ErrDeferred.
+	BeforeStop func(context.Context) error
 }
 
 // Engine executes release discovery, staging, journaled binary swap, smart rollback, and crash recovery.
@@ -326,6 +329,15 @@ func (e *Engine) ApplyStaged(ctx context.Context, st StagedUpdate, onProgress fu
 	if err := e.saveJournal(j); err != nil {
 		_ = removeIfExists(e.d.Layout.UpdateJournalFile)
 		return res, redactWrap("không thể cập nhật nhật ký sao lưu an toàn", err)
+	}
+
+	// The last chance to leave the running server alone: nothing is changed yet,
+	// and the staged files stay for a later attempt.
+	if e.d.BeforeStop != nil {
+		if err := e.d.BeforeStop(ctx); err != nil {
+			_ = removeIfExists(e.d.Layout.UpdateJournalFile)
+			return res, fmt.Errorf("%w: %s", ErrDeferred, config.RedactSecrets(err.Error()))
+		}
 	}
 
 	// 7. Stop Server.

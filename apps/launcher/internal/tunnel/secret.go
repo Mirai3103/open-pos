@@ -12,9 +12,20 @@ import (
 // machine, or the file is damaged.
 var ErrTokenUnreadable = errors.New("không đọc được token Cloudflare đã lưu")
 
-// SaveToken stores the token encrypted for the current Windows account.
-func SaveToken(path, token string) error {
-	sealed, err := protect([]byte(token))
+// Scope says who can decrypt a saved token.
+type Scope int
+
+const (
+	// ScopeUser is the current Windows account only.
+	ScopeUser Scope = iota
+	// ScopeMachine is any account on this PC, for the background agent; the
+	// folder's permissions keep the POS server out (ADR-084).
+	ScopeMachine
+)
+
+// SaveToken stores the token encrypted for scope.
+func SaveToken(path, token string, scope Scope) error {
+	sealed, err := protect([]byte(token), scope)
 	if err != nil {
 		return fmt.Errorf("mã hóa token: %w", err)
 	}

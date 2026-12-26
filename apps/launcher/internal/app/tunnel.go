@@ -39,7 +39,8 @@ type tunnelController struct {
 	// expose is what the gateway obeys; it closes before the config is saved.
 	expose atomic.Bool
 
-	lifecycle sync.Mutex // serializes start and stop
+	halted    atomic.Bool // the agent is stopping
+	lifecycle sync.Mutex  // serializes start and stop
 	cancel    context.CancelFunc
 	done      chan struct{}
 
@@ -93,7 +94,7 @@ func (t *tunnelController) start() {
 	t.stopLocked()
 
 	layout, cfg := t.c.Layout(), t.c.Config().Tunnel
-	if t.c.isClosed() || layout.Root == "" {
+	if t.halted.Load() || t.c.isClosed() || layout.Root == "" {
 		return
 	}
 	t.expose.Store(cfg.ExposeStaff)
@@ -169,6 +170,12 @@ func (t *tunnelController) serve(ctx context.Context, layout workspace.Layout, c
 	}
 }
 
+// halt stops the tunnel for good: no later start opens it again.
+func (t *tunnelController) halt() {
+	t.halted.Store(true)
+	t.stop()
+}
+
 // stop returns once the process and the gateway are gone.
 func (t *tunnelController) stop() {
 	t.lifecycle.Lock()
@@ -188,8 +195,6 @@ func (t *tunnelController) stopLocked() {
 }
 
 // ---- Coordinator API ----
-
-func (c *Coordinator) TunnelStatus() TunnelStatus { return c.tunnel.snapshot() }
 
 // updateTunnelConfigLocked changes only the tunnel section. Callers hold ops.
 func (c *Coordinator) updateTunnelConfigLocked(edit func(*config.TunnelConfig)) error {
@@ -217,29 +222,59 @@ func (c *Coordinator) updateTunnelConfigLocked(edit func(*config.TunnelConfig)) 
 	return nil
 }
 
+// acquireOpsFor takes ops to change access. With an agent, closing does not
+// queue behind this process's own long job: access would stay open in silence.
+// Saving without ops is not safe, as that job may write launcher.json itself.
+func (c *Coordinator) acquireOpsFor(ctx context.Context, on bool) error {
+	if on || !c.agentOwns() {
+		return c.acquireOps(ctx)
+	}
+	wait, cancel := context.WithTimeout(ctx, c.confirmTimeout)
+	defer cancel()
+	err := c.acquireOps(wait)
+	if err != nil && ctx.Err() == nil {
+		return ErrOffNotSaved
+	}
+	return err
+}
+
 func (c *Coordinator) SetTunnelEnabled(ctx context.Context, on bool) error {
+	if err := c.setTunnelEnabled(ctx, on); err != nil || on {
+		return err
+	}
+	return c.confirmAccessClosed(ctx)
+}
+
+func (c *Coordinator) setTunnelEnabled(ctx context.Context, on bool) error {
 	if !on {
 		// Close first: neither a busy launcher nor a full disk may delay it.
 		c.tunnel.stop()
 	}
-	if err := c.acquireOps(ctx); err != nil {
+	if err := c.acquireOpsFor(ctx, on); err != nil {
 		return err
 	}
 	defer c.releaseOps()
 	if err := c.updateTunnelConfigLocked(func(t *config.TunnelConfig) { t.Enabled = on }); err != nil {
 		return err
 	}
-	c.tunnel.start()
+	c.restartTunnel()
 	return nil
 }
 
 // SetTunnelExposeStaff opens or closes the staff POS to the Internet without
 // reconnecting the tunnel.
 func (c *Coordinator) SetTunnelExposeStaff(ctx context.Context, on bool) error {
+	if err := c.setTunnelExposeStaff(ctx, on); err != nil || on {
+		return err
+	}
+	return c.confirmAccessClosed(ctx)
+}
+
+func (c *Coordinator) setTunnelExposeStaff(ctx context.Context, on bool) error {
 	if !on {
 		c.tunnel.expose.Store(false)
 	}
-	if err := c.acquireOps(ctx); err != nil {
+	if err := c.acquireOpsFor(ctx, on); err != nil {
 		return err
 	}
 	defer c.releaseOps()
@@ -284,13 +319,34 @@ func (c *Coordinator) SaveTunnelCredentials(ctx context.Context, token, hostname
 		return err
 	}
 	if token != "" {
-		if err := tunnel.SaveToken(tokenFile, token); err != nil {
+		if err := tunnel.SaveToken(tokenFile, token, c.tokenScope()); err != nil {
 			_ = c.updateTunnelConfigLocked(func(t *config.TunnelConfig) { t.Hostname = oldHost })
 			return err
 		}
 	}
-	c.tunnel.start()
+	c.restartTunnel()
 	return nil
+}
+
+// tokenScope is who must be able to read the token.
+func (c *Coordinator) tokenScope() tunnel.Scope {
+	if c.agentOwns() {
+		return tunnel.ScopeMachine
+	}
+	return tunnel.ScopeUser
+}
+
+// rescopeToken encrypts the saved token again for scope. A token that cannot be
+// read stays as it is: the tunnel then asks for it again.
+func (c *Coordinator) rescopeToken(scope tunnel.Scope) {
+	path := c.Layout().TunnelTokenFile
+	token, ok, err := tunnel.LoadToken(path)
+	if ok && err == nil {
+		err = tunnel.SaveToken(path, token, scope)
+	}
+	if err != nil {
+		slog.Warn("không chuyển được token Cloudflare, cần nhập lại", "error", err)
+	}
 }
 
 func (c *Coordinator) hasTunnelToken() bool {
@@ -301,7 +357,14 @@ func (c *Coordinator) hasTunnelToken() bool {
 // ClearTunnelCredentials forgets the fixed address and turns access off, so a
 // temporary address never appears by surprise.
 func (c *Coordinator) ClearTunnelCredentials(ctx context.Context) error {
-	if err := c.acquireOps(ctx); err != nil {
+	if err := c.clearTunnelCredentials(ctx); err != nil {
+		return err
+	}
+	return c.confirmAccessClosed(ctx)
+}
+
+func (c *Coordinator) clearTunnelCredentials(ctx context.Context) error {
+	if err := c.acquireOpsFor(ctx, false); err != nil {
 		return err
 	}
 	defer c.releaseOps()
@@ -309,6 +372,6 @@ func (c *Coordinator) ClearTunnelCredentials(ctx context.Context) error {
 		return err
 	}
 	err := tunnel.DeleteToken(c.Layout().TunnelTokenFile)
-	c.tunnel.start()
+	c.restartTunnel()
 	return err
 }

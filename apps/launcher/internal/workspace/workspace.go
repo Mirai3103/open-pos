@@ -35,14 +35,21 @@ type Layout struct {
 	TunnelTokenFile       string
 	TunnelConfigFile      string
 	TunnelCredentialsFile string
-	DataDir               string
-	PGDataDir             string
-	MediaDir              string
-	BackupsDir            string
-	LogsDir               string
-	LauncherLog           string
-	PostgresLog           string
-	ServerLog             string
+	// AgentDir holds what the Launcher and the background agent share.
+	AgentDir        string
+	JobsLock        string
+	StageLock       string
+	OwnerLock       string
+	AgentStatusFile string
+	AgentLog        string
+	DataDir         string
+	PGDataDir       string
+	MediaDir        string
+	BackupsDir      string
+	LogsDir         string
+	LauncherLog     string
+	PostgresLog     string
+	ServerLog       string
 }
 
 func NewLayout(root string) Layout {
@@ -53,6 +60,7 @@ func NewLayout(root string) Layout {
 	serverDir := filepath.Join(runtimeDir, "server")
 	serviceDir := filepath.Join(runtimeDir, "service")
 	tunnelDir := filepath.Join(runtimeDir, "tunnel")
+	agentDir := filepath.Join(runtimeDir, "agent")
 	dataDir := filepath.Join(clean, "data")
 	logsDir := filepath.Join(clean, "logs")
 
@@ -76,6 +84,12 @@ func NewLayout(root string) Layout {
 		TunnelTokenFile:       filepath.Join(tunnelDir, "token.dat"),
 		TunnelConfigFile:      filepath.Join(tunnelDir, "cloudflared.yml"),
 		TunnelCredentialsFile: filepath.Join(tunnelDir, "credentials.json"),
+		AgentDir:              agentDir,
+		JobsLock:              filepath.Join(agentDir, "jobs.lock"),
+		StageLock:             filepath.Join(agentDir, "stage.lock"),
+		OwnerLock:             filepath.Join(agentDir, "owner.lock"),
+		AgentStatusFile:       filepath.Join(agentDir, "status.json"),
+		AgentLog:              filepath.Join(logsDir, "agent.log"),
 		DataDir:               dataDir,
 		PGDataDir:             filepath.Join(dataDir, "pgdata"),
 		MediaDir:              filepath.Join(dataDir, "media"),
@@ -94,6 +108,7 @@ func (l Layout) EnsureDirs() error {
 		l.TmpDir,
 		l.PostgresDir,
 		l.ServerDir,
+		l.AgentDir,
 		l.DataDir,
 		l.MediaDir,
 		l.BackupsDir,

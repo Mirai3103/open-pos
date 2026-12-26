@@ -12,15 +12,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/agentstatus"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
-type SecondaryState string
+// SecondaryState is shared with the status the background agent writes.
+type SecondaryState = agentstatus.SecondaryState
 
 const (
 	SecondaryUnset   SecondaryState = "unset"
@@ -117,7 +120,7 @@ func (b *backupController) schemaProbe(l workspace.Layout) backup.SchemaProbe {
 type supervisorControl struct{ c *Coordinator }
 
 func (s supervisorControl) svc() (supervisor.ServiceManager, error) {
-	if svc := s.c.Services(); svc != nil {
+	if svc := s.c.manager(); svc != nil {
 		return svc, nil
 	}
 	return nil, errors.New("dịch vụ chưa sẵn sàng")
@@ -251,6 +254,12 @@ func (b *backupController) recordFailure(kind backup.Kind, err error) {
 
 // ---- jobs ----
 
+// lockJobs keeps the other process out. It is taken once, by the outermost
+// caller: the safety backup inside a restore or an update does not lock again.
+func (b *backupController) lockJobs() (release func(), err error) {
+	return lockShared(b.c.Layout().JobsLock, backup.ErrBusy)
+}
+
 func (b *backupController) isRestoring() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -299,6 +308,11 @@ func (b *backupController) run(ctx context.Context, kind backup.Kind) (backup.Cr
 	if b.isRestoring() || b.isPaused() {
 		return backup.CreateResult{}, backup.ErrBusy
 	}
+	release, err := b.lockJobs()
+	if err != nil {
+		return backup.CreateResult{}, err
+	}
+	defer release()
 	return b.runLocked(ctx, kind)
 }
 
@@ -378,7 +392,12 @@ func (b *backupController) preStop(ctx context.Context) error {
 	if b.freshSuccess() {
 		return nil
 	}
-	_, err := b.runLocked(ctx, backup.KindPreStop)
+	release, err := b.lockJobs()
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = b.runLocked(ctx, backup.KindPreStop)
 	if errors.Is(err, context.Canceled) {
 		return nil // "Bỏ qua & Dừng ngay"
 	}
@@ -392,6 +411,11 @@ func (b *backupController) restore(ctx context.Context, path string, allow bool)
 	if err != nil {
 		return backup.RestoreResult{}, err
 	}
+	release, err := b.lockJobs()
+	if err != nil {
+		return backup.RestoreResult{}, err
+	}
+	defer release()
 	b.update(func(st *BackupStatus) { st.Restoring, st.Progress = true, backup.Progress{} })
 	defer b.update(func(st *BackupStatus) { st.Restoring, st.Progress = false, backup.Progress{} })
 
@@ -576,13 +600,6 @@ func (b *backupController) resumeAfterFailedStop() {
 	}
 }
 
-// start runs after a workspace opens: crash recovery, housekeeping, catalog refresh, scheduler.
-func (b *backupController) start(ctx context.Context) {
-	b.stop()
-	_, _ = b.recoverInterrupted(ctx)
-	b.startAfterRecovery()
-}
-
 func (b *backupController) stop() {
 	_ = b.stopContext(context.Background())
 }
@@ -625,8 +642,6 @@ func (b *backupController) hasScheduler() bool {
 }
 
 // ---- Coordinator API ----
-
-func (c *Coordinator) BackupStatus() BackupStatus { return c.backup.snapshot() }
 
 func (c *Coordinator) BackupNow(ctx context.Context) (backup.CreateResult, error) {
 	if c.Uninstalling() {
@@ -681,6 +696,11 @@ func (c *Coordinator) DeleteBackup(item backup.Listed) error {
 	if newest, ok := backup.NewestSuccess(local); ok && newest.Name == item.Name {
 		return backup.ErrProtectedBackup
 	}
+	release, err := c.backup.lockJobs()
+	if err != nil {
+		return err
+	}
+	defer release()
 	var errs []error
 	if item.OnLocal {
 		if err := os.Remove(item.Path); err != nil && !os.IsNotExist(err) {
@@ -727,22 +747,32 @@ func (c *Coordinator) RestoreBackup(ctx context.Context, path string, allowWitho
 	return c.backup.restore(ctx, path, allowWithoutSafety)
 }
 
-func (c *Coordinator) SaveBackupSettings(ctx context.Context, nb config.BackupConfig) error {
+// SaveBackupSettings saves them. warning is set when they are saved but the
+// agent may not be able to write the second folder.
+func (c *Coordinator) SaveBackupSettings(ctx context.Context, nb config.BackupConfig) (warning string, err error) {
 	if c.Uninstalling() {
-		return errUninstalling
+		return "", errUninstalling
 	}
 	nb.SecondaryDir = strings.TrimSpace(nb.SecondaryDir)
 	if err := nb.Validate(); err != nil {
-		return err
+		return "", err
 	}
 	if err := nb.ValidateLocation(c.Layout().Root); err != nil {
-		return err
+		return "", err
 	}
 	next := c.Config()
+	changed := nb.SecondaryDir != "" && nb.SecondaryDir != next.Backup.SecondaryDir
 	next.Backup = nb
 	if err := c.ApplySettings(ctx, next, false); err != nil {
-		return err
+		return "", err
+	}
+	if changed && c.agentOwns() {
+		account := winservice.AgentAccount(c.Config().ServiceMode.AgentServiceName)
+		if err := c.grantFolder(nb.SecondaryDir, account); err != nil {
+			slog.Warn("không cấp được quyền cho thư mục sao lưu thứ hai", "error", err)
+			warning = "Đã lưu, nhưng chưa cấp được quyền ghi thư mục thứ hai cho dịch vụ nền. Bản sao vào thư mục này có thể thất bại."
+		}
 	}
 	c.backup.refresh()
-	return nil
+	return warning, nil
 }

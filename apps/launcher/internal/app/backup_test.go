@@ -263,7 +263,7 @@ func TestSaveBackupSettings_PersistsValidatesAndRefreshesStatus(t *testing.T) {
 	nb := config.DefaultBackup()
 	nb.IntervalHours = 6
 	nb.SecondaryDir = filepath.Join(filepath.Dir(layout.Root), "usb-missing-"+filepath.Base(layout.Root))
-	if err := c.SaveBackupSettings(context.Background(), nb); err != nil {
+	if _, err := c.SaveBackupSettings(context.Background(), nb); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := config.Load(layout.ConfigFile)
@@ -275,7 +275,7 @@ func TestSaveBackupSettings_PersistsValidatesAndRefreshesStatus(t *testing.T) {
 	}
 
 	nb.SecondaryDir = ""
-	if err := c.SaveBackupSettings(context.Background(), nb); err != nil {
+	if _, err := c.SaveBackupSettings(context.Background(), nb); err != nil {
 		t.Fatal(err)
 	}
 	if st := c.BackupStatus(); st.SecondaryState != SecondaryUnset {
@@ -283,7 +283,7 @@ func TestSaveBackupSettings_PersistsValidatesAndRefreshesStatus(t *testing.T) {
 	}
 
 	nb.SecondaryDir = filepath.Join(layout.Root, "inside")
-	if err := c.SaveBackupSettings(context.Background(), nb); err == nil {
+	if _, err := c.SaveBackupSettings(context.Background(), nb); err == nil {
 		t.Fatal("secondary inside data dir must be rejected")
 	}
 }

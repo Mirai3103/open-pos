@@ -24,7 +24,10 @@ import (
 )
 
 func main() {
-	if handled, code := winservice.RunHostCLI(os.Args[1:]); handled {
+	newAgent := func(dataDir string) winservice.ManagedProcess {
+		return app.NewAgent(dataDir, mygo.App.Version())
+	}
+	if handled, code := winservice.RunHostCLI(os.Args[1:], newAgent); handled {
 		os.Exit(code)
 	}
 	if handled, code := winservice.RunCtlCLI(os.Args[1:]); handled {
@@ -126,8 +129,8 @@ func main() {
 	requestQuit := func() {
 		runQuitRequest(quitDeps{
 			uninstalling:      coord.Uninstalling,
-			restoring:         func() bool { return coord.BackupStatus().Restoring },
-			updating:          func() bool { return coord.UpdateStatus().Applying },
+			restoring:         coord.Restoring,
+			updating:          coord.Applying,
 			serviceModeActive: coord.ServiceModeActive,
 			anyRunning: func() bool {
 				snap := coord.Snapshot()

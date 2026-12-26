@@ -118,7 +118,8 @@ started:
 }
 
 // RunHostCLI checks argv for --service-host. Returns handled=true when running under SCM.
-func RunHostCLI(args []string) (handled bool, exitCode int) {
+// newAgent builds the process behind the agent role.
+func RunHostCLI(args []string, newAgent func(dataDir string) ManagedProcess) (handled bool, exitCode int) {
 	hasHost := false
 	for _, a := range args {
 		if a == "--service-host" || strings.HasPrefix(a, "--service-host=") {
@@ -138,12 +139,12 @@ func RunHostCLI(args []string) (handled bool, exitCode int) {
 		dataDir string
 	)
 	fs.BoolVar(&isHost, "service-host", false, "run as Windows Service host")
-	fs.StringVar(&role, "role", "", "postgres|server")
+	fs.StringVar(&role, "role", "", "postgres|server|agent")
 	fs.StringVar(&dataDir, "data-dir", "", "workspace root")
 	if err := fs.Parse(args); err != nil || !isHost {
 		return true, 2
 	}
-	if err := runPlatformServiceHost(role, dataDir); err != nil {
+	if err := runPlatformServiceHost(role, dataDir, newAgent); err != nil {
 		return true, 1
 	}
 	return true, 0

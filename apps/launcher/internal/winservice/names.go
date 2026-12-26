@@ -10,6 +10,7 @@ import (
 const (
 	RolePostgres = "postgres"
 	RoleServer   = "server"
+	RoleAgent    = "agent"
 
 	ServiceAccountNetworkService = `NT AUTHORITY\NetworkService`
 )
@@ -21,7 +22,13 @@ type ServiceNames struct {
 	ServerDisplay       string
 	PostgresDescription string
 	ServerDescription   string
+	AgentName           string
+	AgentDisplay        string
+	AgentDescription    string
 }
+
+// AgentAccount is the virtual account Windows gives the named service.
+func AgentAccount(name string) string { return `NT SERVICE\` + name }
 
 // DefaultNames derives ASCII-safe Windows SCM service identifiers and human-readable
 // display names from the configured application brand name.
@@ -45,17 +52,23 @@ func DefaultNames(appName string) ServiceNames {
 		ServerDisplay:       display + " Server",
 		PostgresDescription: fmt.Sprintf("PostgreSQL 18 database service for %s", display),
 		ServerDescription:   fmt.Sprintf("%s POS HTTP server service", display),
+		AgentName:           slug + "-Agent",
+		AgentDisplay:        display + " Agent",
+		AgentDescription:    fmt.Sprintf("Internet access, backups and updates for %s", display),
 	}
 }
 
 // ResolveNames keeps already-persisted SCM service names while refreshing display strings.
-func ResolveNames(appName, storedPG, storedServer string) ServiceNames {
+func ResolveNames(appName, storedPG, storedServer, storedAgent string) ServiceNames {
 	names := DefaultNames(appName)
 	if s := strings.TrimSpace(storedPG); s != "" {
 		names.PostgresName = s
 	}
 	if s := strings.TrimSpace(storedServer); s != "" {
 		names.ServerName = s
+	}
+	if s := strings.TrimSpace(storedAgent); s != "" {
+		names.AgentName = s
 	}
 	return names
 }

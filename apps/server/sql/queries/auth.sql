@@ -173,3 +173,10 @@ FROM staff_operational_roles
 WHERE staff_identity_id = $1
 ORDER BY role ASC
 FOR UPDATE;
+
+-- name: ListEnabledManagers :many
+SELECT si.id, si.display_name, si.login_code
+FROM staff_identities si
+JOIN staff_operational_roles sor ON sor.staff_identity_id = si.id
+WHERE si.enabled = true AND sor.role = 'MANAGER'
+ORDER BY si.display_name ASC, si.id ASC;

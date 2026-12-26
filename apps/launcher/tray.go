@@ -72,7 +72,13 @@ func setupTray(coord *app.Coordinator, showWindow func(), requestQuit func()) *t
 				return
 			}
 			if svc := coord.Services(); svc != nil {
-				go func() { _ = svc.StartAll(context.Background()) }()
+				go func() {
+					// The menu has nowhere to show an error, and this refusal needs one.
+					err := svc.StartAll(context.Background())
+					if notify := coord.Hooks().Notify; notify != nil && errors.Is(err, app.ErrRecoveryPending) {
+						notify(brand.Current().LauncherName, err.Error())
+					}
+				}()
 			}
 		}},
 		{ID: "stop-all", Label: "Dừng tất cả", Disabled: true, Click: func(*mygo.MenuItem, *mygo.Window) {

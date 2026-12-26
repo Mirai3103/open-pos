@@ -560,6 +560,43 @@ func (q *Queries) ListAllStaffRoles(ctx context.Context) ([]StaffOperationalRole
 	return items, nil
 }
 
+const listEnabledManagers = `-- name: ListEnabledManagers :many
+SELECT si.id, si.display_name, si.login_code
+FROM staff_identities si
+JOIN staff_operational_roles sor ON sor.staff_identity_id = si.id
+WHERE si.enabled = true AND sor.role = 'MANAGER'
+ORDER BY si.display_name ASC, si.id ASC
+`
+
+type ListEnabledManagersRow struct {
+	ID          uuid.UUID `json:"id"`
+	DisplayName string    `json:"display_name"`
+	LoginCode   string    `json:"login_code"`
+}
+
+func (q *Queries) ListEnabledManagers(ctx context.Context) ([]ListEnabledManagersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listEnabledManagers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEnabledManagersRow{}
+	for rows.Next() {
+		var i ListEnabledManagersRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.LoginCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeAllStaffSessions = `-- name: RevokeAllStaffSessions :exec
 UPDATE staff_access_sessions
 SET revoked_at = now()

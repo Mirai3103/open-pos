@@ -9,9 +9,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func protect(data []byte) ([]byte, error) {
+func protect(data []byte, scope Scope) ([]byte, error) {
+	flags := uint32(windows.CRYPTPROTECT_UI_FORBIDDEN)
+	if scope == ScopeMachine {
+		flags |= windows.CRYPTPROTECT_LOCAL_MACHINE
+	}
 	var out windows.DataBlob
-	if err := windows.CryptProtectData(blob(data), nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out); err != nil {
+	if err := windows.CryptProtectData(blob(data), nil, nil, 0, nil, flags, &out); err != nil {
 		return nil, err
 	}
 	return takeBlob(out), nil

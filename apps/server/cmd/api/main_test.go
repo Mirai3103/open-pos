@@ -118,7 +118,7 @@ func TestHandleCLIFlags(t *testing.T) {
 	t.Run("schema-version prints latest embedded migration and exits 0 without env", func(t *testing.T) {
 		t.Setenv("DATABASE_URL", "")
 		var out, errOut bytes.Buffer
-		handled, code := handleCLIFlags([]string{"--schema-version"}, &out, &errOut)
+		handled, code := handleCLIFlags([]string{"--schema-version"}, nil, &out, &errOut)
 		require.True(t, handled)
 		assert.Equal(t, 0, code)
 		want, err := database.LatestEmbeddedMigration()
@@ -129,7 +129,7 @@ func TestHandleCLIFlags(t *testing.T) {
 
 	t.Run("single-dash form works", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		handled, code := handleCLIFlags([]string{"-schema-version"}, &out, &errOut)
+		handled, code := handleCLIFlags([]string{"-schema-version"}, nil, &out, &errOut)
 		require.True(t, handled)
 		assert.Equal(t, 0, code)
 		assert.Equal(t, 1, strings.Count(out.String(), "\n"))
@@ -137,7 +137,7 @@ func TestHandleCLIFlags(t *testing.T) {
 
 	t.Run("version keeps its existing output", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		handled, code := handleCLIFlags([]string{"--version"}, &out, &errOut)
+		handled, code := handleCLIFlags([]string{"--version"}, nil, &out, &errOut)
 		require.True(t, handled)
 		assert.Equal(t, 0, code)
 		assert.Equal(t, buildinfo.Summary()+"\n", out.String())
@@ -145,14 +145,14 @@ func TestHandleCLIFlags(t *testing.T) {
 
 	t.Run("no flags continues to server startup", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		handled, _ := handleCLIFlags(nil, &out, &errOut)
+		handled, _ := handleCLIFlags(nil, nil, &out, &errOut)
 		assert.False(t, handled)
 		assert.Empty(t, out.String())
 	})
 
 	t.Run("unknown flag exits 2", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		handled, code := handleCLIFlags([]string{"--nope"}, &out, &errOut)
+		handled, code := handleCLIFlags([]string{"--nope"}, nil, &out, &errOut)
 		require.True(t, handled)
 		assert.Equal(t, 2, code)
 	})
