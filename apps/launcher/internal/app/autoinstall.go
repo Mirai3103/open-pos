@@ -20,7 +20,8 @@ const (
 	installFromHour = 3 // local time, inclusive
 	installToHour   = 5 // exclusive
 
-	openShiftQuery = `SELECT EXISTS (SELECT 1 FROM sales_shifts WHERE state = 'OPEN')`
+	// CLOSING is still active for the server: staff are counting cash.
+	openShiftQuery = `SELECT EXISTS (SELECT 1 FROM sales_shifts WHERE state IN ('OPEN', 'CLOSING'))`
 )
 
 var errShiftNotClosed = errors.New("đang có ca mở hoặc không đọc được trạng thái ca")
@@ -43,7 +44,7 @@ func shouldAutoInstall(in autoInstallInput) (ok bool, reason string) {
 		return false, "bản này đã cài lỗi trước đó"
 	case !in.ServerHealthy:
 		return false, "máy chủ không chạy ổn định"
-	case in.Now.Hour() < installFromHour || in.Now.Hour() >= installToHour:
+	case !inInstallWindow(in.Now):
 		return false, "ngoài khung giờ cài đặt"
 	case !in.ShiftKnown:
 		return false, "không đọc được trạng thái ca"
@@ -51,6 +52,10 @@ func shouldAutoInstall(in autoInstallInput) (ok bool, reason string) {
 		return false, "đang có ca mở"
 	}
 	return true, ""
+}
+
+func inInstallWindow(t time.Time) bool {
+	return t.Hour() >= installFromHour && t.Hour() < installToHour
 }
 
 // openShift asks the database whether a Shift is open. known is false when the
@@ -113,9 +118,13 @@ func (c *Coordinator) autoInstall(ctx context.Context) {
 	if attempt == u.nightAttempt {
 		return
 	}
+	late := false // the safety backup ran past the window
 	_, err = u.applyStagedGuarded(context.WithoutCancel(ctx), staged, func(context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if late = !inInstallWindow(c.now()); late {
+			return errors.New("đã hết khung giờ cài đặt")
 		}
 		if open, known := c.openShift(ctx); open || !known {
 			return errShiftNotClosed
@@ -123,6 +132,7 @@ func (c *Coordinator) autoInstall(ctx context.Context) {
 		return nil
 	})
 	switch {
+	case late: // nothing was tried: it waits for the next window
 	case errors.Is(err, updater.ErrDeferred):
 		c.setWaitingForShift(true)
 	case errors.Is(err, updater.ErrUpdateBusy):

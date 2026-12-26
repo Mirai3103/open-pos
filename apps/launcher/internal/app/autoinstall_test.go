@@ -55,8 +55,9 @@ func TestShouldAutoInstall(t *testing.T) {
 // shiftPG answers the open Shift query.
 type shiftPG struct {
 	*updateFakePG
-	open   atomic.Bool
-	onDump func()
+	open    atomic.Bool
+	closing atomic.Bool // the only active Shift is being counted
+	onDump  func()
 }
 
 func (p *shiftPG) Dump(ctx context.Context, db, out string) error {
@@ -68,7 +69,7 @@ func (p *shiftPG) Dump(ctx context.Context, db, out string) error {
 
 func (p *shiftPG) QueryScalar(ctx context.Context, db, sql string) (string, error) {
 	if strings.Contains(sql, "sales_shifts") {
-		if p.open.Load() {
+		if p.open.Load() || p.closing.Load() && strings.Contains(sql, "'CLOSING'") {
 			return "t\n", nil
 		}
 		return "f\n", nil
@@ -232,14 +233,74 @@ func TestAgentAppliesSettingsDuringInstall(t *testing.T) {
 
 func TestLauncherNeverInstallsAtNight(t *testing.T) {
 	r := newNightRig(t)
-	r.a.c.isAgent = false
-	r.start(t)
-	r.waitApplied(t)
-	time.Sleep(100 * time.Millisecond)
+	c := r.a.c
+	c.isAgent = false
+	// Everything else the installation needs, ownership included.
+	cfg, err := config.Load(r.layout.ConfigFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := winservice.ServiceNames{PostgresName: "Test-PostgreSQL", ServerName: "Test-Server"}
+	if err := c.attachWindowsServiceManager(r.layout, cfg, names); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		c.releaseOwnership()
+		closeWorkspaceLog(r.layout.LauncherLog)
+	})
+	if !c.takeOwnership() {
+		t.Fatal("no ownership")
+	}
 
-	r.a.c.autoInstall(context.Background())
+	c.autoInstall(context.Background())
 
 	if r.stops() != 0 {
 		t.Fatal("the launcher role installed at night")
 	}
+}
+
+func TestAgentDoesNotInstallWhileAShiftIsClosing(t *testing.T) {
+	r := newNightRig(t)
+	r.pg.closing.Store(true)
+	r.start(t)
+
+	waitForCondition(t, 3*time.Second, "the waiting message", func() bool {
+		return r.status(t).Update.WaitingForShift
+	})
+	if r.stops() != 0 {
+		t.Fatal("installed while staff count cash")
+	}
+}
+
+func TestAgentDoesNotStopTheServerAfterTheWindow(t *testing.T) {
+	r := newNightRig(t)
+	dumped := make(chan struct{}, 8)
+	var late atomic.Bool
+	late.Store(true)
+	r.pg.onDump = func() {
+		if late.Load() {
+			r.hour.Store(5) // the safety backup ran past the window
+		}
+		dumped <- struct{}{}
+	}
+	r.start(t)
+	<-dumped
+	waitForCondition(t, 3*time.Second, "the installation to end", func() bool {
+		return !r.a.c.Applying() && !fileExists(r.layout.UpdateJournalFile)
+	})
+
+	if r.stops() != 0 || r.installed(t) != "v1.2.0" {
+		t.Fatalf("stops=%d installed=%s", r.stops(), r.installed(t))
+	}
+	if _, ok := updater.ReadFailedMarker(r.layout.UpdatesDir); ok {
+		t.Fatal("marked as failed")
+	}
+	if st := r.a.c.updater.snapshot(); st.LastApplyError != "" || st.WaitingForShift {
+		t.Fatalf("status = %+v", st)
+	}
+
+	// Not an attempt either: the same night may still install.
+	late.Store(false)
+	r.hour.Store(3)
+	waitForCondition(t, 5*time.Second, "the installation", func() bool { return r.stops() == 1 })
 }

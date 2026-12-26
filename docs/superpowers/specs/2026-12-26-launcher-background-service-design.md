@@ -95,7 +95,7 @@ The agent checks for, downloads and verifies releases as the launcher does today
 - local time is from 03:00 up to but not including 05:00;
 - the staged version is newer and has not failed before;
 - the server is running and healthy (a server someone stopped stays stopped);
-- the database has no `OPEN` row in `sales_shifts`. If this cannot be read, it does not install.
+- the database has no `OPEN` or `CLOSING` row in `sales_shifts` (the server treats both as active). If this cannot be read, it does not install.
 
 The Shift check runs again after the safety backup, just before the server is stopped. The existing engine then handles the backup, health check and rollback.
 

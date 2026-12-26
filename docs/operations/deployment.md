@@ -176,7 +176,7 @@ Turn on **Chạy ở chế độ Windows Service** on the launcher's **Cài đ�
 
 `<Name>` comes from the application name. The launcher window is only needed to change settings. If it shows **Dịch vụ nền đang dừng**, select **Khởi động**; the launcher does not take over the agent's work. The agent writes `logs\agent.log` in the data folder.
 
-With automatic installation on, the agent installs a downloaded update between 03:00 and 05:00, and only when no Shift is open. A Shift left open overnight postpones it to the next night. The computer must be on at that time. **Cập nhật ngay** still works at any time.
+With automatic installation on, the agent installs a downloaded update between 03:00 and 05:00, and only when no Shift is open or being closed. A Shift left open overnight postpones it to the next night. The computer must be on at that time. **Cập nhật ngay** still works at any time.
 
 ### Adding the agent to an existing installation
 
