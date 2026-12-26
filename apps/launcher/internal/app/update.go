@@ -437,11 +437,18 @@ func (u *updateController) endOnlinePrepare() {
 // ---- crash recovery & lifecycle ----
 
 func (u *updateController) recoverInterrupted(ctx context.Context) {
-	e, _, _, err := u.engine()
+	e, layout, _, err := u.engine()
 	if err != nil {
 		slog.Warn("bộ cập nhật chưa sẵn sàng khi phục hồi", "error", config.RedactSecrets(err.Error()))
 		return
 	}
+	// A held lock means the journal belongs to a job that is still running.
+	release, err := lockShared(layout.JobsLock, updater.ErrUpdateBusy)
+	if err != nil {
+		slog.Info("chưa phục hồi tác vụ dở dang", "error", err)
+		return
+	}
+	defer release()
 	out, rerr := e.RecoverInterrupted(ctx)
 	if rerr != nil {
 		msg := config.RedactSecrets(rerr.Error())
@@ -951,7 +958,7 @@ func (u *updateController) maybeAutoStageLocked(ctx context.Context, e *updater.
 	u.mu.Unlock()
 	u.c.notifyChange()
 
-	staged, err := e.StageRelease(ctx, rel, func(p updater.Progress) {
+	staged, err := u.stageRelease(ctx, e, layout, rel, func(p updater.Progress) {
 		u.mu.Lock()
 		if !u.status.Applying {
 			u.status.Progress = p
@@ -998,7 +1005,7 @@ func (u *updateController) stageLocal(ctx context.Context, filePath string) (upd
 	}
 	defer releaseStage()
 
-	e, _, _, err := u.engine()
+	e, layout, _, err := u.engine()
 	if err != nil {
 		u.update(func(st *UpdateStatus) {
 			st.Staging = false
@@ -1009,7 +1016,12 @@ func (u *updateController) stageLocal(ctx context.Context, filePath string) (upd
 		return updater.StagedUpdate{}, err
 	}
 
-	staged, err := e.StageLocalFile(sCtx, filePath)
+	var staged updater.StagedUpdate
+	release, err := lockShared(layout.StageLock, updater.ErrUpdateBusy)
+	if err == nil {
+		staged, err = e.StageLocalFile(sCtx, filePath)
+		release()
+	}
 	if err != nil {
 		u.update(func(st *UpdateStatus) {
 			st.Staging = false
@@ -1093,7 +1105,7 @@ func (u *updateController) prepareOnlineStage(ctx context.Context, expectedEpoch
 			st.Progress = updater.Progress{Stage: updater.StageDownload, Message: "Đang tải gói cập nhật..."}
 		}
 	})
-	staged, err := e.StageRelease(sCtx, rel, func(p updater.Progress) {
+	staged, err := u.stageRelease(sCtx, e, layout, rel, func(p updater.Progress) {
 		u.update(func(st *UpdateStatus) {
 			if !st.Applying {
 				st.Progress = p
@@ -1120,6 +1132,18 @@ func (u *updateController) prepareOnlineStage(ctx context.Context, expectedEpoch
 		st.StagedVersion = staged.Version
 	})
 	return staged, nil
+}
+
+// stageRelease downloads and unpacks rel unless the other process is staging.
+func (u *updateController) stageRelease(ctx context.Context, e *updater.Engine, layout workspace.Layout,
+	rel updater.ReleaseInfo, onProgress func(updater.Progress),
+) (updater.StagedUpdate, error) {
+	release, err := lockShared(layout.StageLock, updater.ErrUpdateBusy)
+	if err != nil {
+		return updater.StagedUpdate{}, err
+	}
+	defer release()
+	return e.StageRelease(ctx, rel, onProgress)
 }
 
 // ---- apply & boot auto-apply ----
@@ -1194,6 +1218,11 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 	defer u.c.backup.resumeScheduler()
 	u.c.backup.lockRun()
 	defer u.c.backup.unlockRun()
+	release, err := lockShared(layout.JobsLock, updater.ErrUpdateBusy)
+	if err != nil {
+		return updater.ApplyResult{}, err
+	}
+	defer release()
 
 	if u.c.isClosed() {
 		return updater.ApplyResult{}, errCoordinatorClosed

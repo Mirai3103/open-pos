@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/sysnet"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
@@ -138,6 +139,13 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 		return uninstall.Result{}, err
 	}
 
+	// Held until the managed files are deleted: the lock file is one of them.
+	releaseJobs, err := lockShared(layout.JobsLock, backup.ErrBusy)
+	if err != nil {
+		return uninstall.Result{}, err
+	}
+	defer releaseJobs()
+
 	updaterActive := c.updater.hasLoop()
 	updaterHadStatus := c.updater.hasLocalStatus()
 	backupActive := c.backup.hasScheduler()
@@ -267,6 +275,7 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 
 	slog.Info("uninstalling launcher", "root", layout.Root, "delete_all_data", opts.DeleteAllData)
 	closeWorkspaceLog(layout.LauncherLog)
+	releaseJobs()
 
 	rep, err := cleanWorkspace(layout, opts)
 	if err != nil {

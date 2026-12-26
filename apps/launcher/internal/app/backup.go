@@ -251,6 +251,12 @@ func (b *backupController) recordFailure(kind backup.Kind, err error) {
 
 // ---- jobs ----
 
+// lockJobs keeps the other process out. It is taken once, by the outermost
+// caller: the safety backup inside a restore or an update does not lock again.
+func (b *backupController) lockJobs() (release func(), err error) {
+	return lockShared(b.c.Layout().JobsLock, backup.ErrBusy)
+}
+
 func (b *backupController) isRestoring() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -299,6 +305,11 @@ func (b *backupController) run(ctx context.Context, kind backup.Kind) (backup.Cr
 	if b.isRestoring() || b.isPaused() {
 		return backup.CreateResult{}, backup.ErrBusy
 	}
+	release, err := b.lockJobs()
+	if err != nil {
+		return backup.CreateResult{}, err
+	}
+	defer release()
 	return b.runLocked(ctx, kind)
 }
 
@@ -378,7 +389,12 @@ func (b *backupController) preStop(ctx context.Context) error {
 	if b.freshSuccess() {
 		return nil
 	}
-	_, err := b.runLocked(ctx, backup.KindPreStop)
+	release, err := b.lockJobs()
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = b.runLocked(ctx, backup.KindPreStop)
 	if errors.Is(err, context.Canceled) {
 		return nil // "Bỏ qua & Dừng ngay"
 	}
@@ -392,6 +408,11 @@ func (b *backupController) restore(ctx context.Context, path string, allow bool)
 	if err != nil {
 		return backup.RestoreResult{}, err
 	}
+	release, err := b.lockJobs()
+	if err != nil {
+		return backup.RestoreResult{}, err
+	}
+	defer release()
 	b.update(func(st *BackupStatus) { st.Restoring, st.Progress = true, backup.Progress{} })
 	defer b.update(func(st *BackupStatus) { st.Restoring, st.Progress = false, backup.Progress{} })
 
@@ -579,7 +600,11 @@ func (b *backupController) resumeAfterFailedStop() {
 // start runs after a workspace opens: crash recovery, housekeeping, catalog refresh, scheduler.
 func (b *backupController) start(ctx context.Context) {
 	b.stop()
-	_, _ = b.recoverInterrupted(ctx)
+	// A held lock means the journal belongs to a job that is still running.
+	if release, err := b.lockJobs(); err == nil {
+		_, _ = b.recoverInterrupted(ctx)
+		release()
+	}
 	b.startAfterRecovery()
 }
 
@@ -681,6 +706,11 @@ func (c *Coordinator) DeleteBackup(item backup.Listed) error {
 	if newest, ok := backup.NewestSuccess(local); ok && newest.Name == item.Name {
 		return backup.ErrProtectedBackup
 	}
+	release, err := c.backup.lockJobs()
+	if err != nil {
+		return err
+	}
+	defer release()
 	var errs []error
 	if item.OnLocal {
 		if err := os.Remove(item.Path); err != nil && !os.IsNotExist(err) {

@@ -150,6 +150,7 @@ func CleanWorkspace(layout workspace.Layout, opts Options) (CleanReport, error) 
 			layout.TmpDir,
 			layout.UpdateJournalFile,
 			layout.TunnelDir,
+			layout.AgentDir,
 			layout.LogsDir,
 		}
 	}
