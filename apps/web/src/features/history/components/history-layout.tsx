@@ -34,7 +34,7 @@ export function HistoryTabs({ capabilities, activeTo, onNavigate }: HistoryTabsP
               TAB_BASE,
               "outline-none focus-visible:ring-2 focus-visible:ring-ring",
               selected
-                ? "bg-foreground font-bold text-background shadow-xs"
+                ? "bg-selected font-bold text-selected-foreground shadow-xs"
                 : "border border-transparent font-semibold text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
             onClick={(event) => {

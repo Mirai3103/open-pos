@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { usePreferencesStore, ZOOM_LEVELS } from "./use-preferences-store";
+import { mergePreferences, usePreferencesStore, ZOOM_LEVELS } from "./use-preferences-store";
 
 describe("usePreferencesStore", () => {
   it("starts with sound and the new-order chime on at normal size", () => {
@@ -18,5 +18,38 @@ describe("usePreferencesStore", () => {
     s.setZoom(125);
     s.setNewOrderChime(false);
     expect(usePreferencesStore.getState()).toMatchObject({ zoom: 125, newOrderChime: false, soundEnabled: true });
+  });
+
+  it("starts in The MAY and changes the theme preset", () => {
+    expect(usePreferencesStore.getInitialState().themePreset).toBe("the-may");
+    usePreferencesStore.getState().setThemePreset("indigo");
+    expect(usePreferencesStore.getState().themePreset).toBe("indigo");
+  });
+});
+
+describe("mergePreferences", () => {
+  const current = usePreferencesStore.getInitialState();
+
+  it("keeps preferences saved before presets existed", () => {
+    expect(mergePreferences({ zoom: 125, soundEnabled: false }, current)).toMatchObject({
+      zoom: 125,
+      soundEnabled: false,
+      themePreset: "the-may",
+    });
+  });
+
+  it("restores a saved preset", () => {
+    expect(mergePreferences({ themePreset: "indigo" }, current).themePreset).toBe("indigo");
+  });
+
+  it("falls back to The MAY when the saved preset is gone, keeping the rest", () => {
+    expect(mergePreferences({ zoom: 125, themePreset: "gone" }, current)).toMatchObject({
+      zoom: 125,
+      themePreset: "the-may",
+    });
+  });
+
+  it("starts from the defaults when nothing is saved", () => {
+    expect(mergePreferences(undefined, current).themePreset).toBe("the-may");
   });
 });

@@ -14,6 +14,7 @@ import { useConnectionStore } from "@/stores/use-connection-store";
 import { useDesktopStore } from "@/stores/use-desktop-store";
 import { usePreferencesStore, ZOOM_LEVELS } from "@/stores/use-preferences-store";
 import { useSessionStore } from "@/stores/use-session-store";
+import { resolveThemePreset, THEME_PRESETS } from "@/themes/presets";
 
 const THEMES = [
   { value: "light", label: "Sáng", icon: Sun },
@@ -29,7 +30,16 @@ const THEMES = [
  */
 export function SettingsView({ storeWide = false }: { storeWide?: boolean }): ReactElement {
   const { theme, setTheme } = useTheme();
-  const { soundEnabled, newOrderChime, zoom, setSoundEnabled, setNewOrderChime, setZoom } = usePreferencesStore();
+  const {
+    soundEnabled,
+    newOrderChime,
+    zoom,
+    themePreset,
+    setSoundEnabled,
+    setNewOrderChime,
+    setZoom,
+    setThemePreset,
+  } = usePreferencesStore();
   const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
   const showStoreWide = storeWide && canAdministerStore;
   const serverVersion = useConnectionStore((s) => s.serverVersion);
@@ -46,6 +56,23 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
   const sections = (
     <>
       <Section icon={<Palette className="h-4 w-4" />} title="Giao diện" scope="device">
+        <Row label="Bộ giao diện">
+          <Segmented
+            options={THEME_PRESETS.map((p) => ({
+              value: p.id,
+              label: p.label,
+              icon: (
+                <span
+                  aria-hidden
+                  className="h-4 w-4 rounded-full border border-border"
+                  style={{ backgroundColor: p.swatch }}
+                />
+              ),
+            }))}
+            value={themePreset}
+            onChange={(id) => setThemePreset(resolveThemePreset(id))}
+          />
+        </Row>
         <Row label="Chế độ màu">
           <Segmented
             options={THEMES.map((t) => ({ value: t.value, label: t.label, icon: <t.icon className="h-4 w-4" /> }))}
@@ -254,7 +281,7 @@ function Segmented({
           onClick={() => onChange(o.value)}
           className={`flex h-12 min-h-[48px] items-center gap-2 rounded-lg px-3 text-sm font-semibold transition ${
             o.value === value
-              ? "bg-foreground text-background shadow-xs"
+              ? "bg-selected text-selected-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >

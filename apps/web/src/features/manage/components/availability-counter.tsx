@@ -7,8 +7,8 @@ import { ACTIVE_TAB_COUNTER, CountBadge } from "./count-badge";
 
 /**
  * The stock tab's badge: success at zero, destructive while anything is off
- * (design). Inside the active (Inverse) tab it turns neutral, so it stays
- * legible on the foreground fill in both themes.
+ * (design). Inside the active tab it turns neutral, so it stays
+ * legible on the selected fill in both themes.
  */
 export function TabCounter({ count }: { count: number }): ReactElement {
   return (

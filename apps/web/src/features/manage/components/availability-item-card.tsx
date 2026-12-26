@@ -14,27 +14,13 @@ export interface StockCardProps {
 function Thumbnail({ card }: { card: StockCardData }): ReactElement {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted text-muted-foreground">
+    <div className="relative flex h-16 w-16 shrink-0 @min-[21rem]:h-20 @min-[21rem]:w-20 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted text-muted-foreground">
       {card.imageUrl && !failed ? (
         <img src={card.imageUrl} alt={card.name} loading="lazy" className="h-full w-full object-cover" onError={() => setFailed(true)} />
       ) : (
-        <StockIconGlyph icon={card.icon} className="h-6 w-6 stroke-[1.5]" />
+        <StockIconGlyph icon={card.icon} className="h-8 w-8 stroke-[1.5]" />
       )}
     </div>
-  );
-}
-
-function StatusBadge({ available }: { available: boolean }): ReactElement {
-  return available ? (
-    <span className="flex items-center gap-1 rounded-full border border-success/30 bg-success-soft px-2.5 py-1 text-2xs font-bold text-success">
-      <span className="h-1.5 w-1.5 rounded-full bg-success" />
-      <span>Còn hàng</span>
-    </span>
-  ) : (
-    <span className="flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive-soft px-2.5 py-1 text-2xs font-bold text-destructive">
-      <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
-      <span>Tạm hết</span>
-    </span>
   );
 }
 
@@ -45,7 +31,7 @@ export function StockCard({ card, onToggle }: StockCardProps): ReactElement {
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-2xl border p-4 shadow-card transition-all duration-200 select-none hover:shadow-card-hover",
+        "@container flex min-h-[138px] flex-col justify-center gap-3 rounded-2xl border p-4 shadow-card transition-all duration-200 select-none hover:shadow-card-hover",
         card.available
           ? "border-border bg-card hover:border-input"
           : "border-destructive/40 bg-destructive-soft/40",
@@ -57,7 +43,7 @@ export function StockCard({ card, onToggle }: StockCardProps): ReactElement {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <h4 className="truncate text-sm font-bold leading-snug text-foreground">{card.name}</h4>
-              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-3xs font-semibold text-muted-foreground">
+              <span className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-3xs font-semibold text-muted-foreground">
                 {card.code}
               </span>
             </div>
@@ -68,26 +54,22 @@ export function StockCard({ card, onToggle }: StockCardProps): ReactElement {
               <span className="text-muted-foreground/60">·</span>
               <span className="truncate text-2xs text-muted-foreground">{detail}</span>
             </div>
-            <div className="mt-1.5">
-              <StatusBadge available={card.available} />
-            </div>
+            {card.sizes.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {card.sizes.map((size) => (
+                  <SizeChip
+                    key={size.id}
+                    checked={size.available}
+                    label={size.name}
+                    onChange={(next) => onToggle("size", size.id, next, `${card.name} (${size.name})`)}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <StockSwitch checked={card.available} label={card.name} onChange={(next) => onToggle(card.kind, card.id, next, card.name)} />
       </div>
-
-      {card.sizes.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-          {card.sizes.map((size) => (
-            <SizeChip
-              key={size.id}
-              checked={size.available}
-              label={size.name}
-              onChange={(next) => onToggle("size", size.id, next, `${card.name} (${size.name})`)}
-            />
-          ))}
-        </div>
-      )}
 
       {warning && (
         <p className="flex items-center gap-1.5 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs font-semibold text-warning">

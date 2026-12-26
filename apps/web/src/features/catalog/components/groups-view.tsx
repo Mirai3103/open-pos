@@ -42,7 +42,7 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
         Hiển thị: <span className="font-mono font-bold text-foreground">{model.groups.length} nhóm</span>
       </p>
 
-      <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3 @min-[108rem]/manage:grid-cols-4 @min-[136rem]/manage:grid-cols-5">
         {model.groups.map((g) => {
           const usage = currentAssignment(model, g.id);
           return (

@@ -318,7 +318,7 @@ function BatchQrPrintDialogBody({
                   {pageItems.map((item) => (
                     <div key={item.tableId} className="qr-print-card">
                       <BrandLogo variant="full" className="qr-print-card-brand mx-auto h-12 w-auto" />
-                      <div className="mx-auto my-3 h-px w-16 bg-border" />
+                      <div className="mx-auto my-3 h-px w-16 bg-(--print-rule)" />
                       <p className="font-mono text-xl font-bold tracking-tight">
                         {item.tableName}
                       </p>

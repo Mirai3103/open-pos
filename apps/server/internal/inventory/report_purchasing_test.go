@@ -88,9 +88,9 @@ func TestBuildPurchasingSummaryDailyAndPriceChanges(t *testing.T) {
 			},
 		},
 		PriorCosts: []sqlc.InventoryReportPurchasingPriorCostsRow{
-			{IngredientID: milkID, PriorUnitCost: 34},      // (36-34)/34*100 = +5.882 -> 5.9
-			{IngredientID: coffeeID, PriorUnitCost: 320},   // (290-320)/320*100 = -9.375 -> -9.4
-			{IngredientID: zeroPriorID, PriorUnitCost: 0},  // prior <= 0 -> price_change_pct nil
+			{IngredientID: milkID, PriorUnitCost: 34},     // (36-34)/34*100 = +5.882 -> 5.9
+			{IngredientID: coffeeID, PriorUnitCost: 320},  // (290-320)/320*100 = -9.375 -> -9.4
+			{IngredientID: zeroPriorID, PriorUnitCost: 0}, // prior <= 0 -> price_change_pct nil
 			// teaID absent -> prev_unit_cost_vnd nil, price_change_pct nil
 		},
 	})

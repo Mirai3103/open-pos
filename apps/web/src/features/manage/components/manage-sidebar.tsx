@@ -76,7 +76,7 @@ export function ManageSidebar({ counters, onNavigate }: ManageSidebarProps): Rea
                     activeOptions={{ exact: tab.exact }}
                     onClick={onNavigate}
                     className={ITEM}
-                    activeProps={{ className: "bg-foreground font-bold text-background shadow-xs", "aria-current": "page" }}
+                    activeProps={{ className: "bg-selected font-bold text-selected-foreground shadow-xs", "aria-current": "page" }}
                     inactiveProps={{ className: "font-semibold text-muted-foreground hover:bg-muted hover:text-foreground" }}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -94,7 +94,7 @@ export function ManageSidebar({ counters, onNavigate }: ManageSidebarProps): Rea
                   activeOptions={{ exact: tab.exact }}
                   onClick={onNavigate}
                   className={ITEM}
-                  activeProps={{ className: "bg-foreground font-bold text-background shadow-xs", "aria-current": "page" }}
+                  activeProps={{ className: "bg-selected font-bold text-selected-foreground shadow-xs", "aria-current": "page" }}
                   inactiveProps={{ className: "font-semibold text-muted-foreground hover:bg-muted hover:text-foreground" }}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -119,7 +119,7 @@ export function ManageSidebar({ counters, onNavigate }: ManageSidebarProps): Rea
             <ArrowLeft className="h-4 w-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{exit.label}</span>
             {exit.hotkey && (
-              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
+              <kbd className="rounded-xs border border-border bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
                 {exit.hotkey}
               </kbd>
             )}

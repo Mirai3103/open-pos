@@ -55,7 +55,7 @@ export function categoryIcon(categoryName: string): StockIcon {
   return "utensils";
 }
 
-function sizeLabel(name: string): string {
+export function sizeLabel(name: string): string {
   return name.replace(/^size\s+/i, "");
 }
 

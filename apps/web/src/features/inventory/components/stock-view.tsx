@@ -112,7 +112,7 @@ export function StockView({ view, onViewChange }: { view: StockViewKey; onViewCh
               type="button"
               aria-pressed={view === v}
               onClick={() => onViewChange(v)}
-              className={cn("min-h-[48px] rounded-lg px-4 text-sm font-bold", view === v ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted")}
+              className={cn("min-h-[48px] rounded-lg px-4 text-sm font-bold", view === v ? "bg-selected text-selected-foreground" : "text-muted-foreground hover:bg-muted")}
             >
               {STOCK_VIEW_LABEL[v]}
             </button>

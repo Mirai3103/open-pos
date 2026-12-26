@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FEATURES_ADMIN_CAPABILITY } from "@/features/store-features/lib/store-features";
 import { useSessionStore, type SessionSnapshot } from "@/stores/use-session-store";
+import { THEME_PRESETS } from "@/themes/presets";
 import { SettingsView } from "./settings-view";
 
 const hadWindow = "window" in globalThis;
@@ -29,6 +30,15 @@ const render = (storeWide: boolean) =>
   );
 
 describe("settings", () => {
+  it("offers every theme preset, above the colour mode, to all staff", () => {
+    withSession({ state: "authenticated", capabilities: ["sales.operate"] });
+    for (const html of [render(false), render(true)]) {
+      for (const p of THEME_PRESETS) expect(html).toContain(p.label);
+      expect(html.indexOf("Bộ giao diện")).toBeGreaterThan(-1);
+      expect(html.indexOf("Bộ giao diện")).toBeLessThan(html.indexOf("Chế độ màu"));
+    }
+  });
+
   it("keeps everything store-wide out of the counter's Settings", () => {
     withSession({ state: "authenticated", capabilities: [FEATURES_ADMIN_CAPABILITY] });
     const html = render(false);

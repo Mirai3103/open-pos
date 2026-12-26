@@ -79,7 +79,7 @@ export function StoreProfileView(): ReactElement {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-7xl space-y-4">
       <StoreProfileForm
         draft={draft}
         banks={banks}

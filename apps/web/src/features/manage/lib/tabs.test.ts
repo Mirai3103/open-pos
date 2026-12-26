@@ -133,14 +133,14 @@ describe("feature-gated tabs", () => {
 
 describe("sidebar groups", () => {
   it("leaves out a group with nothing in it", () => {
-    expect(groupTabs(permittedTabs(MANAGER)).map((g) => g.group)).toEqual(["Báo cáo", "Thực đơn", "Quán"]);
+    expect(groupTabs(permittedTabs(MANAGER)).map((g) => g.group)).toEqual(["Thực đơn", "Báo cáo", "Quán"]);
     expect(groupTabs(permittedTabs(["catalog.manage_availability"])).map((g) => g.group)).toEqual(["Thực đơn"]);
     expect(groupTabs(permittedTabs(["reports.view"])).map((g) => g.group)).toEqual(["Báo cáo"]);
   });
 
-  it("puts Báo cáo first and Kho between Thực đơn and Quán when the feature is on", () => {
+  it("puts Báo cáo right below Kho when the feature is on", () => {
     const groups = groupTabs(permittedTabs([...MANAGER, "inventory.administer"], ["inventory"]));
-    expect(groups.map((g) => g.group)).toEqual(["Báo cáo", "Thực đơn", "Kho", "Quán"]);
+    expect(groups.map((g) => g.group)).toEqual(["Thực đơn", "Kho", "Báo cáo", "Quán"]);
   });
 });
 

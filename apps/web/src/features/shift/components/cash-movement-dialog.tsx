@@ -138,7 +138,7 @@ export function CashMovementDialog({
             aria-pressed={method === "PAY_IN"}
             onClick={() => setMethod("PAY_IN")}
             className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-              method === "PAY_IN" ? "bg-foreground text-background shadow-xs" : "text-muted-foreground"
+              method === "PAY_IN" ? "bg-selected text-selected-foreground shadow-xs" : "text-muted-foreground"
             }`}
           >
             <ArrowDownRight className="w-4 h-4" />
@@ -149,7 +149,7 @@ export function CashMovementDialog({
             aria-pressed={method === "PAY_OUT"}
             onClick={() => setMethod("PAY_OUT")}
             className={`min-h-10 h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-              method === "PAY_OUT" ? "bg-foreground text-background shadow-xs" : "text-muted-foreground"
+              method === "PAY_OUT" ? "bg-selected text-selected-foreground shadow-xs" : "text-muted-foreground"
             }`}
           >
             <ArrowUpRight className="w-4 h-4" />

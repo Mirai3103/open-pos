@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { sizeLabel } from "../lib/availability-cards";
 
 export interface StockSwitchProps {
   checked: boolean;
@@ -9,7 +10,7 @@ export interface StockSwitchProps {
   onChange: (next: boolean) => void;
 }
 
-/** The design's large one-tap switch, with its ON / OFF caption. */
+/** The design's large one-tap switch, with the stock state under it. */
 export function StockSwitch({ checked, label, onChange }: StockSwitchProps): ReactElement {
   return (
     <div className="flex shrink-0 flex-col items-center justify-center">
@@ -42,8 +43,8 @@ export function StockSwitch({ checked, label, onChange }: StockSwitchProps): Rea
           </span>
         </span>
       </button>
-      <span className={cn("font-mono text-3xs font-semibold", checked ? "text-success" : "text-destructive")}>
-        {checked ? "ON" : "OFF"}
+      <span className={cn("text-3xs font-semibold whitespace-nowrap", checked ? "text-success" : "text-destructive")}>
+        {checked ? "Còn hàng" : "Tạm hết"}
       </span>
     </div>
   );
@@ -65,14 +66,14 @@ export function SizeChip({ checked, label, onChange }: SizeChipProps): ReactElem
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cn(
-        "flex h-12 min-h-[48px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition select-none active:scale-[0.98]",
+        "flex h-12 min-h-[48px] min-w-[48px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition select-none active:scale-[0.98]",
         checked
           ? "border-success/30 bg-success-soft/60 text-success hover:border-success/60 hover:bg-success-soft"
           : "border-destructive/30 bg-destructive-soft/60 text-destructive hover:border-destructive/60 hover:bg-destructive-soft",
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full", checked ? "bg-success" : "bg-destructive")} />
-      <span>{label}</span>
+      <span>{sizeLabel(label)}</span>
     </button>
   );
 }

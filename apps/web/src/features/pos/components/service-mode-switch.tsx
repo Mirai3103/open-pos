@@ -12,7 +12,7 @@ export interface ServiceModeSwitchProps {
 
 const SEGMENT =
   "min-h-[44px] rounded-lg px-3 text-xs flex items-center justify-center gap-1.5 select-none outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const ACTIVE = `${SEGMENT} font-bold bg-foreground text-background shadow-xs`;
+const ACTIVE = `${SEGMENT} font-bold bg-selected text-selected-foreground shadow-xs`;
 const IDLE = `${SEGMENT} font-medium text-foreground hover:bg-card`;
 
 /** "Tại bàn | Mang đi" at the top of the order panel. */

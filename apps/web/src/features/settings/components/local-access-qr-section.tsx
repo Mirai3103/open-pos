@@ -47,13 +47,13 @@ export function LocalAccessQrSection(): ReactElement {
         <p className="font-medium text-foreground">Chưa cấu hình Local Access QR</p>
         <p>
           Đặt biến môi trường{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">STAFF_LAN_URL</code>{" "}
+          <code className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">STAFF_LAN_URL</code>{" "}
           (ví dụ{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+          <code className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
             http://192.168.1.50:8080
           </code>
           ) trong tệp{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">.env</code> trên máy chủ
+          <code className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">.env</code> trên máy chủ
           để hiển thị mã QR cho điện thoại nhân viên.
         </p>
       </div>
