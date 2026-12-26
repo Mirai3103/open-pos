@@ -43,7 +43,7 @@ export function GrossProfitChart({ days }: { days: DayPoint[] }): ReactElement {
                   <div
                     className={cn(
                       "absolute inset-x-0",
-                      bar.positive ? "rounded-t-[4px] bg-success" : "rounded-b-[4px] bg-destructive",
+                      bar.positive ? "rounded-t-xs bg-success" : "rounded-b-xs bg-destructive",
                     )}
                     style={{ top: `${bar.topPct}%`, height: `${bar.heightPct}%` }}
                   />

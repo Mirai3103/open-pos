@@ -128,7 +128,7 @@ export function TableCard({
                 </span>
               ))}
               {table.occupants.length > 1 && (
-                <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground text-3xs font-bold border border-border">
+                <span className="px-1.5 py-0.5 rounded-xs bg-muted text-muted-foreground text-3xs font-bold border border-border">
                   {`Ghép ${table.occupants.length} đơn`}
                 </span>
               )}

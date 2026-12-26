@@ -99,7 +99,7 @@ export function MenuGrid({
                     <X className="h-4 w-4" />
                   </button>
                 ) : (
-                  <kbd className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none rounded border border-border bg-card px-1.5 py-0.5 font-mono text-2xs text-muted-foreground shadow-2xs">
+                  <kbd className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none rounded-xs border border-border bg-card px-1.5 py-0.5 font-mono text-2xs text-muted-foreground shadow-2xs">
                     /
                   </kbd>
                 )}

@@ -134,7 +134,7 @@ export function TicketCard({
             </span>
           )}
           {hasRemake && (
-            <span className="bg-destructive-soft text-destructive border border-destructive/30 px-2 py-0.5 rounded text-2xs font-bold uppercase tracking-wide inline-flex items-center gap-1">
+            <span className="bg-destructive-soft text-destructive border border-destructive/30 px-2 py-0.5 rounded-xs text-2xs font-bold uppercase tracking-wide inline-flex items-center gap-1">
               <AlertCircle className="w-3.5 h-3.5" />
               PHA LẠI
             </span>
@@ -168,7 +168,7 @@ export function TicketCard({
               />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-mono font-bold text-xs bg-muted text-foreground px-1.5 py-0.5 rounded border border-border">
+                  <span className="font-mono font-bold text-xs bg-muted text-foreground px-1.5 py-0.5 rounded-xs border border-border">
                     #{unit.unitNumber}
                   </span>
                   <span className={cn("font-semibold text-sm leading-snug", isSelected ? "text-foreground font-bold" : "text-foreground")}>
@@ -176,14 +176,14 @@ export function TicketCard({
                   </span>
                   {unit.sizeName && <span className="text-xs font-normal text-muted-foreground">({unit.sizeName})</span>}
                   {unit.isRemake && (
-                    <span className="bg-destructive-soft text-destructive border border-destructive/30 px-1.5 py-0.5 rounded text-3xs font-bold">
+                    <span className="bg-destructive-soft text-destructive border border-destructive/30 px-1.5 py-0.5 rounded-xs text-3xs font-bold">
                       PHA LẠI
                     </span>
                   )}
                 </div>
                 {unit.modifierSummary && (
                   <div className="flex flex-wrap gap-1 mt-1">
-                    <span className="text-2xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded border border-border/60">
+                    <span className="text-2xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded-xs border border-border/60">
                       {unit.modifierSummary}
                     </span>
                   </div>

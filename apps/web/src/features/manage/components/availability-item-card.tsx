@@ -57,7 +57,7 @@ export function StockCard({ card, onToggle }: StockCardProps): ReactElement {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <h4 className="truncate text-sm font-bold leading-snug text-foreground">{card.name}</h4>
-              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-3xs font-semibold text-muted-foreground">
+              <span className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-3xs font-semibold text-muted-foreground">
                 {card.code}
               </span>
             </div>
