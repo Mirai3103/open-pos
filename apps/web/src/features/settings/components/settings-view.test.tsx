@@ -1,10 +1,21 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { FEATURES_ADMIN_CAPABILITY } from "@/features/store-features/lib/store-features";
+import { toast } from "sonner";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
+import {
+  CUP_LABEL_PRINTING_FEATURE,
+  FEATURES_ADMIN_CAPABILITY,
+  KITCHEN_TICKET_PRINTING_FEATURE,
+  PREPARATION_STATIONS_FEATURE,
+  type FeatureMap,
+} from "@/features/store-features/lib/store-features";
+import { printService } from "@/lib/printing/service";
+import { usePreferencesStore, type PreferencesState } from "@/stores/use-preferences-store";
 import { useSessionStore, type SessionSnapshot } from "@/stores/use-session-store";
 import { THEME_PRESETS } from "@/themes/presets";
-import { SettingsView } from "./settings-view";
+import { PrintSettingsSection, SettingsView } from "./settings-view";
 
 const hadWindow = "window" in globalThis;
 beforeAll(() => {
@@ -18,16 +29,54 @@ afterAll(() => {
 const initial = useSessionStore.getInitialState();
 const original = { ...initial };
 const withSession = (session: Partial<SessionSnapshot>) => Object.assign(initial, session);
+
+const initialPrefs = usePreferencesStore.getInitialState();
+const originalPrefs = { ...initialPrefs };
+const withPreferences = (prefs: Partial<PreferencesState>) => Object.assign(initialPrefs, prefs);
+
 afterEach(() => {
   Object.assign(initial, original);
+  Object.assign(initialPrefs, originalPrefs);
 });
 
-const render = (storeWide: boolean) =>
-  renderToString(
-    <QueryClientProvider client={new QueryClient()}>
+const render = (storeWide: boolean, features?: FeatureMap) => {
+  const client = new QueryClient();
+  if (features !== undefined) {
+    client.setQueryData(getGetFeaturesQueryKey(), { success: true, data: features });
+  }
+  return renderToString(
+    <QueryClientProvider client={client}>
       <SettingsView storeWide={storeWide} />
     </QueryClientProvider>,
   );
+};
+
+function collectText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(collectText).join("");
+  if (isValidElement(node)) {
+    const props = node.props as { children?: ReactNode };
+    return collectText(props.children);
+  }
+  return "";
+}
+
+function findElement(
+  node: ReactNode,
+  predicate: (el: ReactElement<Record<string, unknown>>) => boolean,
+): ReactElement<Record<string, unknown>> | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, predicate);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement(node)) return null;
+  const el = node as ReactElement<Record<string, unknown>>;
+  if (predicate(el)) return el;
+  return findElement(el.props.children as ReactNode, predicate);
+}
 
 describe("settings", () => {
   it("offers every theme preset, above the colour mode, to all staff", () => {
@@ -68,6 +117,209 @@ describe("settings", () => {
         expect(html).not.toContain(label);
       }
       expect(html).toContain("Giao diện");
+    }
+  });
+
+  it("hides the print section when both kitchen_ticket_printing and cup_label_printing are off", () => {
+    withSession({ state: "authenticated", capabilities: ["sales.operate"] });
+    const bothOff = render(false, {
+      [PREPARATION_STATIONS_FEATURE]: true,
+      [KITCHEN_TICKET_PRINTING_FEATURE]: false,
+      [CUP_LABEL_PRINTING_FEATURE]: false,
+    });
+    expect(bothOff).not.toContain("In phiếu bếp &amp; Tem");
+    expect(bothOff).not.toContain("In thử phiếu bếp");
+    expect(bothOff).not.toContain("In thử tem");
+  });
+
+  it("renders only kitchen ticket options when only kitchen_ticket_printing is enabled", () => {
+    withSession({ state: "authenticated", capabilities: ["sales.operate"] });
+    const html = render(false, {
+      [PREPARATION_STATIONS_FEATURE]: true,
+      [KITCHEN_TICKET_PRINTING_FEATURE]: true,
+      [CUP_LABEL_PRINTING_FEATURE]: false,
+    });
+    expect(html).toContain("In phiếu bếp &amp; Tem");
+    expect(html).toContain("Tắt");
+    expect(html).toContain("Phiếu bếp");
+    expect(html).toContain("80mm");
+    expect(html).toContain("58mm");
+    expect(html).toContain("In thử phiếu bếp");
+    expect(html).not.toContain("Tem ly");
+    expect(html).not.toContain("50×30mm");
+    expect(html).not.toContain("40×30mm");
+    expect(html).not.toContain("Hiển thị giá trên tem");
+    expect(html).not.toContain("In thử tem");
+  });
+
+  it("renders only cup label options when only cup_label_printing is enabled", () => {
+    withSession({ state: "authenticated", capabilities: ["sales.operate"] });
+    const html = render(false, {
+      [PREPARATION_STATIONS_FEATURE]: false,
+      [KITCHEN_TICKET_PRINTING_FEATURE]: false,
+      [CUP_LABEL_PRINTING_FEATURE]: true,
+    });
+    expect(html).toContain("In phiếu bếp &amp; Tem");
+    expect(html).toContain("Tắt");
+    expect(html).toContain("Tem ly");
+    expect(html).toContain("50×30mm");
+    expect(html).toContain("40×30mm");
+    expect(html).toContain("Hiển thị giá trên tem");
+    expect(html).toContain("In thử tem");
+    expect(html).not.toContain("Khổ giấy phiếu bếp");
+    expect(html).not.toContain("In thử phiếu bếp");
+  });
+
+  it("renders all printing controls when both printing features are enabled", () => {
+    withSession({ state: "authenticated", capabilities: ["sales.operate"] });
+    const html = render(false, {
+      [PREPARATION_STATIONS_FEATURE]: true,
+      [KITCHEN_TICKET_PRINTING_FEATURE]: true,
+      [CUP_LABEL_PRINTING_FEATURE]: true,
+    });
+    for (const text of [
+      "In phiếu bếp &amp; Tem",
+      "Phiếu bếp",
+      "Tem ly",
+      "80mm",
+      "58mm",
+      "50×30mm",
+      "40×30mm",
+      "Hiển thị giá trên tem",
+      "In thử phiếu bếp",
+      "In thử tem",
+    ]) {
+      expect(html).toContain(text);
+    }
+  });
+
+  it("silently displays 'Tắt' when saved auto-print mode is disabled store-wide without clearing localStorage", () => {
+    withSession({ state: "authenticated", capabilities: ["sales.operate"] });
+    usePreferencesStore.getState().setKitchenAutoPrint("kitchen");
+    withPreferences({ kitchenAutoPrint: "kitchen" });
+
+    try {
+      const html = render(false, {
+        [KITCHEN_TICKET_PRINTING_FEATURE]: false,
+        [CUP_LABEL_PRINTING_FEATURE]: true,
+      });
+      expect(html).toContain('aria-pressed="true"');
+      expect(html).toMatch(/aria-pressed="true"[^>]*>Tắt</);
+      expect(html).not.toContain("Phiếu bếp");
+      // Saved preference remains intact in store
+      expect(usePreferencesStore.getState().kitchenAutoPrint).toBe("kitchen");
+    } finally {
+      usePreferencesStore.getState().setKitchenAutoPrint("off");
+    }
+  });
+
+  it("invokes printService.printBatch when clicking 'In thử phiếu bếp' and 'In thử tem'", async () => {
+    const printBatchSpy = spyOn(printService, "printBatch").mockResolvedValue(undefined);
+    try {
+      const tree = PrintSettingsSection({
+        stationsEnabled: true,
+        kitchenTicketEnabled: true,
+        cupLabelEnabled: true,
+        kitchenAutoPrint: "off",
+        kitchenPaper: "58mm",
+        labelPaper: "label_40x30",
+        labelShowPrice: true,
+        printingTest: null,
+        onKitchenAutoPrintChange: () => {},
+        onKitchenPaperChange: () => {},
+        onLabelPaperChange: () => {},
+        onLabelShowPriceChange: () => {},
+      });
+
+      const kitchenButton = findElement(
+        tree,
+        (el) => typeof el.props.onClick === "function" && collectText(el.props.children as ReactNode).includes("In thử phiếu bếp"),
+      );
+      expect(kitchenButton).not.toBeNull();
+      await (kitchenButton!.props.onClick as () => Promise<void> | void)();
+
+      expect(printBatchSpy).toHaveBeenCalledTimes(1);
+      const [kitchenDocs, kitchenPaper] = printBatchSpy.mock.calls[0]!;
+      expect(kitchenPaper).toBe("58mm");
+      expect(kitchenDocs.length).toBe(2);
+      expect(kitchenDocs[0]!.kind).toBe("kitchen_ticket");
+
+      const labelButton = findElement(
+        tree,
+        (el) => typeof el.props.onClick === "function" && collectText(el.props.children as ReactNode).includes("In thử tem"),
+      );
+      expect(labelButton).not.toBeNull();
+      await (labelButton!.props.onClick as () => Promise<void> | void)();
+
+      expect(printBatchSpy).toHaveBeenCalledTimes(2);
+      const [labelDocs, labelPaper] = printBatchSpy.mock.calls[1]!;
+      expect(labelPaper).toBe("label_40x30");
+      expect(labelDocs.length).toBe(2);
+      expect(labelDocs[0]!.kind).toBe("cup_label");
+      expect(labelDocs[0]!.blocks[0]?.type).toBe("cup-label");
+      if (labelDocs[0]!.blocks[0]?.type === "cup-label") {
+        expect(labelDocs[0]!.blocks[0].priceText).not.toBeNull();
+      }
+
+      const combinedTree = PrintSettingsSection({
+        stationsEnabled: false,
+        kitchenTicketEnabled: true,
+        cupLabelEnabled: false,
+        kitchenAutoPrint: "off",
+        kitchenPaper: "80mm",
+        labelPaper: "label_50x30",
+        labelShowPrice: false,
+        printingTest: null,
+        onKitchenAutoPrintChange: () => {},
+        onKitchenPaperChange: () => {},
+        onLabelPaperChange: () => {},
+        onLabelShowPriceChange: () => {},
+      });
+      const combinedKitchenButton = findElement(
+        combinedTree,
+        (el) => typeof el.props.onClick === "function" && collectText(el.props.children as ReactNode).includes("In thử phiếu bếp"),
+      );
+      await (combinedKitchenButton!.props.onClick as () => Promise<void> | void)();
+
+      expect(printBatchSpy).toHaveBeenCalledTimes(3);
+      const [combinedDocs, combinedPaper] = printBatchSpy.mock.calls[2]!;
+      expect(combinedPaper).toBe("80mm");
+      expect(combinedDocs.length).toBe(1);
+    } finally {
+      printBatchSpy.mockRestore();
+    }
+  });
+
+  it("catches printService.printBatch rejections cleanly and surfaces a toast error", async () => {
+    const printBatchSpy = spyOn(printService, "printBatch").mockRejectedValue(new Error("Máy in chưa sẵn sàng"));
+    const toastErrorSpy = spyOn(toast, "error").mockReturnValue("toast-1");
+    try {
+      const tree = PrintSettingsSection({
+        stationsEnabled: false,
+        kitchenTicketEnabled: true,
+        cupLabelEnabled: false,
+        kitchenAutoPrint: "off",
+        kitchenPaper: "80mm",
+        labelPaper: "label_50x30",
+        labelShowPrice: false,
+        printingTest: null,
+        onKitchenAutoPrintChange: () => {},
+        onKitchenPaperChange: () => {},
+        onLabelPaperChange: () => {},
+        onLabelShowPriceChange: () => {},
+      });
+
+      const kitchenButton = findElement(
+        tree,
+        (el) => typeof el.props.onClick === "function" && collectText(el.props.children as ReactNode).includes("In thử phiếu bếp"),
+      );
+      expect(kitchenButton).not.toBeNull();
+      await (kitchenButton!.props.onClick as () => Promise<void> | void)();
+
+      expect(toastErrorSpy).toHaveBeenCalledWith("Máy in chưa sẵn sàng");
+    } finally {
+      printBatchSpy.mockRestore();
+      toastErrorSpy.mockRestore();
     }
   });
 });

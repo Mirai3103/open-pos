@@ -6,6 +6,15 @@ export const INVENTORY_FEATURE = "inventory";
 /** The Store Feature key for guest QR table ordering (internal/guestorder FeatureKey). */
 export const GUEST_QR_ORDER_FEATURE = "guest_qr_order";
 
+/** The Store Feature key BA-3 owns (Preparation Stations). */
+export const PREPARATION_STATIONS_FEATURE = "preparation_stations";
+
+/** The Store Feature key for thermal kitchen ticket printing. */
+export const KITCHEN_TICKET_PRINTING_FEATURE = "kitchen_ticket_printing";
+
+/** The Store Feature key for per-cup thermal sticker label printing. */
+export const CUP_LABEL_PRINTING_FEATURE = "cup_label_printing";
+
 /** Required by PUT /features/:key (spec §6.1). Manager only. */
 export const FEATURES_ADMIN_CAPABILITY = "features.administer";
 
@@ -56,5 +65,26 @@ export const STORE_FEATURES: readonly StoreFeatureDef[] = [
     hint: "Áp dụng cho toàn cửa hàng. Khi bật: khách quét QR tại bàn để gửi yêu cầu gọi món và gọi thanh toán; phục vụ xác nhận trên POS trước khi gửi pha chế.",
     offWarning:
       "Khách quét QR tại bàn sẽ không gửi được yêu cầu mới. Các đơn đã xác nhận và phiên bàn đang mở vẫn hoạt động bình thường.",
+  },
+  {
+    key: PREPARATION_STATIONS_FEATURE,
+    label: "Trạm pha chế / bếp",
+    hint: "Áp dụng cho toàn cửa hàng. Khi bật: quản lý các quầy/trạm (Quầy Cà phê, Bếp nóng…), gán trạm cho món, lọc màn hình Bếp KDS và tách phiếu bếp theo từng trạm.",
+    offWarning:
+      "Màn hình quản lý trạm và bộ lọc theo trạm trên Bếp KDS sẽ bị ẩn, phiếu bếp sẽ in gộp chung một phiếu. Danh sách trạm và thiết lập gán món vẫn được giữ nguyên.",
+  },
+  {
+    key: KITCHEN_TICKET_PRINTING_FEATURE,
+    label: "In phiếu bếp / quầy",
+    hint: "Áp dụng cho toàn cửa hàng. Khi bật: cho phép in phiếu bếp nhiệt (80mm/58mm) khi gửi đơn, gọi thêm, làm lại hoặc hủy món, và in lại từ màn hình Bếp KDS.",
+    offWarning:
+      "Các tùy chọn tự động in phiếu bếp và nút in phiếu bếp trên toàn bộ thiết bị sẽ bị ẩn. Thiết lập máy in cục bộ trên từng thiết bị vẫn được giữ lại.",
+  },
+  {
+    key: CUP_LABEL_PRINTING_FEATURE,
+    label: "In tem dán ly",
+    hint: "Áp dụng cho toàn cửa hàng. Khi bật: cho phép in tem dán từng ly (50×30mm / 40×30mm) hiển thị số thứ tự, kích cỡ, tùy chọn và ghi chú của từng món.",
+    offWarning:
+      "Các tùy chọn tự động in tem dán ly và nút in tem trên toàn bộ thiết bị sẽ bị ẩn. Thiết lập khổ tem trên từng thiết bị vẫn được giữ lại.",
   },
 ];

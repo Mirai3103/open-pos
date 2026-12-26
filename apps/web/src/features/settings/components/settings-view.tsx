@@ -1,18 +1,34 @@
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { AlertTriangle, Info, Monitor, Moon, Palette, QrCode, Store, Sun, Volume2 } from "lucide-react";
+import { AlertTriangle, Info, Monitor, Moon, Palette, Printer, QrCode, Store, Sun, Volume2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { LocalAccessQrSection } from "./local-access-qr-section";
+import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
 import { StoreFeaturesSection } from "@/features/store-features/components/store-features-section";
-import { canAdministerFeatures } from "@/features/store-features/lib/store-features";
+import {
+  CUP_LABEL_PRINTING_FEATURE,
+  KITCHEN_TICKET_PRINTING_FEATURE,
+  PREPARATION_STATIONS_FEATURE,
+  canAdministerFeatures,
+} from "@/features/store-features/lib/store-features";
+import { buildSampleCupLabelDocuments } from "@/lib/printing/builders/cup-label";
+import { buildSampleKitchenTicketDocuments } from "@/lib/printing/builders/kitchen-ticket";
+import { printService } from "@/lib/printing/service";
 import { playNewOrderChime, playTapChirp } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/use-connection-store";
 import { useDesktopStore } from "@/stores/use-desktop-store";
-import { usePreferencesStore, ZOOM_LEVELS } from "@/stores/use-preferences-store";
+import {
+  usePreferencesStore,
+  ZOOM_LEVELS,
+  type KitchenAutoPrintMode,
+  type KitchenPaperSize,
+  type LabelPaperSize,
+} from "@/stores/use-preferences-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { resolveThemePreset, THEME_PRESETS } from "@/themes/presets";
 
@@ -21,6 +37,196 @@ const THEMES = [
   { value: "dark", label: "Tối", icon: Moon },
   { value: "system", label: "Theo hệ thống", icon: Monitor },
 ] as const;
+
+const KITCHEN_PAPER_OPTIONS: readonly { value: KitchenPaperSize; label: string }[] = [
+  { value: "80mm", label: "80mm" },
+  { value: "58mm", label: "58mm" },
+];
+
+const LABEL_PAPER_OPTIONS: readonly { value: LabelPaperSize; label: string }[] = [
+  { value: "label_50x30", label: "50×30mm" },
+  { value: "label_40x30", label: "40×30mm" },
+];
+
+function resolveDisplayedAutoPrintMode(
+  saved: KitchenAutoPrintMode,
+  kitchenTicketEnabled: boolean,
+  cupLabelEnabled: boolean,
+): KitchenAutoPrintMode {
+  if (saved === "kitchen" && !kitchenTicketEnabled) return "off";
+  if (saved === "label" && !cupLabelEnabled) return "off";
+  return saved;
+}
+
+async function triggerSampleKitchenPrint(options: {
+  stationsEnabled: boolean;
+  kitchenPaper: KitchenPaperSize;
+}): Promise<boolean> {
+  try {
+    const docs = buildSampleKitchenTicketDocuments(options.stationsEnabled, options.kitchenPaper);
+    await printService.printBatch(docs, options.kitchenPaper);
+    return true;
+  } catch (error) {
+    toast.error(
+      error instanceof Error && error.message
+        ? error.message
+        : "Không thể in thử phiếu bếp. Vui lòng thử lại.",
+    );
+    return false;
+  }
+}
+
+async function triggerSampleCupLabelPrint(options: {
+  labelPaper: LabelPaperSize;
+  labelShowPrice: boolean;
+}): Promise<boolean> {
+  try {
+    const docs = buildSampleCupLabelDocuments(options.labelPaper, options.labelShowPrice);
+    await printService.printBatch(docs, options.labelPaper);
+    return true;
+  } catch (error) {
+    toast.error(
+      error instanceof Error && error.message
+        ? error.message
+        : "Không thể in thử tem. Vui lòng thử lại.",
+    );
+    return false;
+  }
+}
+
+export interface PrintSettingsSectionProps {
+  stationsEnabled: boolean;
+  kitchenTicketEnabled: boolean;
+  cupLabelEnabled: boolean;
+  kitchenAutoPrint: KitchenAutoPrintMode;
+  kitchenPaper: KitchenPaperSize;
+  labelPaper: LabelPaperSize;
+  labelShowPrice: boolean;
+  printingTest: "kitchen" | "label" | null;
+  onKitchenAutoPrintChange: (mode: KitchenAutoPrintMode) => void;
+  onKitchenPaperChange: (paper: KitchenPaperSize) => void;
+  onLabelPaperChange: (paper: LabelPaperSize) => void;
+  onLabelShowPriceChange: (show: boolean) => void;
+  onTestPrintKitchen?: () => Promise<void> | void;
+  onTestPrintLabel?: () => Promise<void> | void;
+}
+
+export function PrintSettingsSection({
+  stationsEnabled,
+  kitchenTicketEnabled,
+  cupLabelEnabled,
+  kitchenAutoPrint,
+  kitchenPaper,
+  labelPaper,
+  labelShowPrice,
+  printingTest,
+  onKitchenAutoPrintChange,
+  onKitchenPaperChange,
+  onLabelPaperChange,
+  onLabelShowPriceChange,
+  onTestPrintKitchen,
+  onTestPrintLabel,
+}: PrintSettingsSectionProps): ReactElement | null {
+  if (!kitchenTicketEnabled && !cupLabelEnabled) {
+    return null;
+  }
+
+  const autoPrintOptions: { value: KitchenAutoPrintMode; label: string }[] = [
+    { value: "off", label: "Tắt" },
+    ...(kitchenTicketEnabled ? [{ value: "kitchen" as const, label: "Phiếu bếp" }] : []),
+    ...(cupLabelEnabled ? [{ value: "label" as const, label: "Tem ly" }] : []),
+  ];
+  const displayedAutoPrint = resolveDisplayedAutoPrintMode(
+    kitchenAutoPrint,
+    kitchenTicketEnabled,
+    cupLabelEnabled,
+  );
+
+  const handleTestPrintKitchen =
+    onTestPrintKitchen ?? (() => triggerSampleKitchenPrint({ stationsEnabled, kitchenPaper }).then(() => undefined));
+  const handleTestPrintLabel =
+    onTestPrintLabel ?? (() => triggerSampleCupLabelPrint({ labelPaper, labelShowPrice }).then(() => undefined));
+
+  return (
+    <Section icon={<Printer className="h-4 w-4" />} title="In phiếu bếp & Tem" scope="device">
+      <Row
+        label="Tự động in khi gửi món"
+        hint="Mặc định tắt để tránh bật hộp thoại in trên điện thoại nhân viên. Chỉ nên bật trên máy có kết nối máy in."
+      >
+        <Segmented
+          options={autoPrintOptions}
+          value={displayedAutoPrint}
+          onChange={(v) => onKitchenAutoPrintChange(v as KitchenAutoPrintMode)}
+        />
+      </Row>
+
+      {kitchenTicketEnabled && (
+        <Row
+          label="Khổ giấy phiếu bếp"
+          hint={
+            stationsEnabled
+              ? "Phiếu bếp sẽ tự động tách riêng theo từng trạm pha chế."
+              : "Chọn khổ cuộn giấy nhiệt của máy in bếp."
+          }
+        >
+          <Segmented
+            options={[...KITCHEN_PAPER_OPTIONS]}
+            value={kitchenPaper}
+            onChange={(v) => onKitchenPaperChange(v as KitchenPaperSize)}
+          />
+        </Row>
+      )}
+
+      {cupLabelEnabled && (
+        <>
+          <Row label="Khổ tem dán ly" hint="Kích thước tem nhiệt cuộn (ngang × cao).">
+            <Segmented
+              options={[...LABEL_PAPER_OPTIONS]}
+              value={labelPaper}
+              onChange={(v) => onLabelPaperChange(v as LabelPaperSize)}
+            />
+          </Row>
+          <Row label="Hiển thị giá trên tem" hint="In thêm đơn giá món trên mỗi tem dán ly.">
+            <Switch
+              checked={labelShowPrice}
+              onCheckedChange={onLabelShowPriceChange}
+              aria-label="Hiển thị giá trên tem"
+            />
+          </Row>
+        </>
+      )}
+
+      <Row label="In thử kiểm tra máy in" hint="In mẫu để kiểm tra khổ giấy, lề và độ nét trên máy này.">
+        <div className="flex flex-wrap items-center gap-2">
+          {kitchenTicketEnabled && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={printingTest !== null}
+              onClick={handleTestPrintKitchen}
+            >
+              <Printer aria-hidden className="h-4 w-4" />
+              {printingTest === "kitchen" ? "Đang in…" : "In thử phiếu bếp"}
+            </Button>
+          )}
+          {cupLabelEnabled && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={printingTest !== null}
+              onClick={handleTestPrintLabel}
+            >
+              <Printer aria-hidden className="h-4 w-4" />
+              {printingTest === "label" ? "Đang in…" : "In thử tem"}
+            </Button>
+          )}
+        </div>
+      </Row>
+    </Section>
+  );
+}
 
 /**
  * Per-device preferences, which every signed-in staff member may open. With
@@ -35,11 +241,23 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
     newOrderChime,
     zoom,
     themePreset,
+    kitchenAutoPrint,
+    kitchenPaper,
+    labelPaper,
+    labelShowPrice,
     setSoundEnabled,
     setNewOrderChime,
     setZoom,
     setThemePreset,
+    setKitchenAutoPrint,
+    setKitchenPaper,
+    setLabelPaper,
+    setLabelShowPrice,
   } = usePreferencesStore();
+  const stationsEnabled = useFeatureEnabled(PREPARATION_STATIONS_FEATURE);
+  const kitchenTicketEnabled = useFeatureEnabled(KITCHEN_TICKET_PRINTING_FEATURE);
+  const cupLabelEnabled = useFeatureEnabled(CUP_LABEL_PRINTING_FEATURE);
+  const [printingTest, setPrintingTest] = useState<"kitchen" | "label" | null>(null);
   const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
   const showStoreWide = storeWide && canAdministerStore;
   const serverVersion = useConnectionStore((s) => s.serverVersion);
@@ -52,6 +270,26 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
     Boolean(serverVersion) &&
     serverVersion !== "dev" &&
     appVersion !== serverVersion;
+
+  const handleTestPrintKitchen = async () => {
+    if (printingTest !== null) return;
+    setPrintingTest("kitchen");
+    try {
+      await triggerSampleKitchenPrint({ stationsEnabled, kitchenPaper });
+    } finally {
+      setPrintingTest(null);
+    }
+  };
+
+  const handleTestPrintLabel = async () => {
+    if (printingTest !== null) return;
+    setPrintingTest("label");
+    try {
+      await triggerSampleCupLabelPrint({ labelPaper, labelShowPrice });
+    } finally {
+      setPrintingTest(null);
+    }
+  };
 
   const sections = (
     <>
@@ -111,6 +349,23 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
           />
         </Row>
       </Section>
+
+      <PrintSettingsSection
+        stationsEnabled={stationsEnabled}
+        kitchenTicketEnabled={kitchenTicketEnabled}
+        cupLabelEnabled={cupLabelEnabled}
+        kitchenAutoPrint={kitchenAutoPrint}
+        kitchenPaper={kitchenPaper}
+        labelPaper={labelPaper}
+        labelShowPrice={labelShowPrice}
+        printingTest={printingTest}
+        onKitchenAutoPrintChange={setKitchenAutoPrint}
+        onKitchenPaperChange={setKitchenPaper}
+        onLabelPaperChange={setLabelPaper}
+        onLabelShowPriceChange={setLabelShowPrice}
+        onTestPrintKitchen={() => void handleTestPrintKitchen()}
+        onTestPrintLabel={() => void handleTestPrintLabel()}
+      />
 
       {showStoreWide && (
         <>

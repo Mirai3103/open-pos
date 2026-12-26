@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "@/lib/unwrap";
 import {
+  CUP_LABEL_PRINTING_FEATURE,
   GUEST_QR_ORDER_FEATURE,
   INVENTORY_FEATURE,
+  KITCHEN_TICKET_PRINTING_FEATURE,
+  PREPARATION_STATIONS_FEATURE,
   STORE_FEATURES,
   canAdministerFeatures,
   enabledFeatureKeys,
@@ -61,5 +64,24 @@ describe("store features", () => {
     expect(guestQr?.offWarning).toBe(
       "Khách quét QR tại bàn sẽ không gửi được yêu cầu mới. Các đơn đã xác nhận và phiên bàn đang mở vẫn hoạt động bình thường.",
     );
+  });
+
+  it("describes preparation_stations, kitchen_ticket_printing, and cup_label_printing with Vietnamese copy", () => {
+    expect(PREPARATION_STATIONS_FEATURE).toBe("preparation_stations");
+    expect(KITCHEN_TICKET_PRINTING_FEATURE).toBe("kitchen_ticket_printing");
+    expect(CUP_LABEL_PRINTING_FEATURE).toBe("cup_label_printing");
+
+    for (const key of [
+      PREPARATION_STATIONS_FEATURE,
+      KITCHEN_TICKET_PRINTING_FEATURE,
+      CUP_LABEL_PRINTING_FEATURE,
+    ]) {
+      const def = STORE_FEATURES.find((f) => f.key === key);
+      expect(def).toBeDefined();
+      expect(def!.label.trim().length).toBeGreaterThan(0);
+      expect(def!.hint.trim().length).toBeGreaterThan(0);
+      expect(def!.offWarning.trim().length).toBeGreaterThan(0);
+      expect(def!.hint).toContain("toàn cửa hàng");
+    }
   });
 });
