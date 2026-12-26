@@ -298,7 +298,7 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 				})
 			})
 
-			settingsUpdateCard(coord, updateSig, uninstallingSig, nowSig, updateActionBusy, autoCheck, autoApply, dialogs, c, func() bool { return alive })
+			settingsUpdateCard(coord, cfgSig, updateSig, uninstallingSig, nowSig, updateActionBusy, autoCheck, autoApply, dialogs, c, func() bool { return alive })
 
 			Card(func() {
 				ui.Text("Vận hành nâng cao").Style(sectionHeadStyle)
@@ -367,7 +367,7 @@ func truncateReleaseNotes(raw string, maxRunes int) (string, bool) {
 	return strings.TrimSpace(string(runes[:maxRunes])) + "…", true
 }
 
-func settingsUpdateStatusText(st app.UpdateStatus) string {
+func settingsUpdateStatusText(st app.UpdateStatus, cfg config.Config) string {
 	switch {
 	case st.Applying:
 		return valueOr(st.Progress.Message, "Đang cập nhật...")
@@ -379,12 +379,14 @@ func settingsUpdateStatusText(st app.UpdateStatus) string {
 		return valueOr(st.Progress.Message, "Đang tải gói cập nhật...")
 	case st.Checking:
 		return valueOr(st.Progress.Message, "Đang kiểm tra bản cập nhật...")
+	case st.StagedReady && st.WaitingForShift:
+		return waitingForShiftText(st)
 	case st.StagedReady:
 		ver := valueOr(updater.NormalizeVersion(st.StagedVersion), "mới")
 		if !shouldUseStaged(st) {
 			return fmt.Sprintf("Có bản mới %s (đã tải sẵn %s)", updater.NormalizeVersion(st.LatestServerVersion), ver)
 		}
-		return fmt.Sprintf("Đã tải sẵn %s — sẽ tự cài khi mở lại Launcher", ver)
+		return "Đã tải sẵn " + ver + stagedPromise(cfg)
 	case st.ServerUpdateAvailable:
 		return fmt.Sprintf("Có bản mới %s", valueOr(updater.NormalizeVersion(st.LatestServerVersion), "mới"))
 	case strings.TrimSpace(st.LatestServerVersion) != "" && !updater.IsReleaseVersion(st.InstalledServerVersion):
@@ -402,6 +404,7 @@ func settingsUpdateStatusText(st app.UpdateStatus) string {
 
 func settingsUpdateCard(
 	coord *app.Coordinator,
+	cfgSig *ui.Signal[config.Config],
 	updateSig *ui.Signal[app.UpdateStatus],
 	uninstallingSig *ui.Signal[bool],
 	nowSig *ui.Signal[time.Time],
@@ -464,7 +467,7 @@ func settingsUpdateCard(
 		).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 				ui.Text(func() string {
-					return settingsUpdateStatusText(updateSig.Get())
+					return settingsUpdateStatusText(updateSig.Get(), cfgSig.Get())
 				}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1))
 				ui.Show(func() bool {
 					st := updateSig.Get()
@@ -644,7 +647,12 @@ func settingsUpdateCard(
 
 		dashedDivider()
 		SettingSwitchRowDisabled("Tự động kiểm tra bản cập nhật mới", "Kiểm tra khi mở Launcher và mỗi 6 giờ khi có Internet.", autoCheck, uninstallingSig, "")
-		SettingSwitchRowDisabled("Tự tải sẵn & cài đặt khi khởi động Launcher", "Không bao giờ tự ngắt máy chủ khi đang chạy giữa ca bán hàng.", autoApply, uninstallingSig, "")
+		const neverMidShift = "Không bao giờ tự ngắt máy chủ khi đang chạy giữa ca bán hàng."
+		ui.Show(func() bool { return runsInAgent(cfgSig.Get()) }, func() {
+			SettingSwitchRowDisabled("Tự cài lúc 3–5 giờ sáng khi không có ca đang mở", neverMidShift, autoApply, uninstallingSig, "")
+		}, func() {
+			SettingSwitchRowDisabled("Tự tải sẵn & cài đặt khi khởi động Launcher", neverMidShift, autoApply, uninstallingSig, "")
+		})
 	})
 }
 
@@ -835,6 +843,9 @@ func settingsServiceModeSection(
 					ui.Text(func() string {
 						return "Server: " + valueOr(serviceModeSig.Get().ServerServiceName, "—")
 					}).Style(monoTextStyle, s.FontSize(12))
+					ui.Text(func() string {
+						return "Dịch vụ nền: " + valueOr(serviceModeSig.Get().AgentServiceName, "—")
+					}).Style(monoTextStyle, s.FontSize(12))
 				})
 				ui.Text("Windows SCM tự khởi động cùng máy và tự khôi phục khi gặp sự cố.").Style(mutedTextStyle, s.FontSize(12))
 			})
@@ -842,7 +853,7 @@ func settingsServiceModeSection(
 
 		ui.Show(func() bool {
 			st := serviceModeSig.Get()
-			return st.Active && st.ShimOutdated
+			return st.Active && st.ShimOutdated && !st.AgentMissing
 		}, func() {
 			ui.Row().Style(
 				s.Width(s.Fill),
@@ -861,6 +872,30 @@ func settingsServiceModeSection(
 					ui.Text("Đồng bộ tệp Service Host với phiên bản Launcher hiện tại.").Style(mutedTextStyle, s.FontSize(12))
 				})
 				ui.Button("Cập nhật Service Host").Disabled(controlsDisabled).OnClick(onSyncShim)
+			})
+		})
+
+		ui.Show(func() bool {
+			st := serviceModeSig.Get()
+			return st.Active && st.AgentMissing
+		}, func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.Padding(10, 12),
+				s.Radius(8),
+				s.Background(s.Palette.Background),
+				s.BorderWidth(1),
+				s.BorderColor(s.Palette.Accent),
+				s.Align(s.Center),
+				s.Justify(s.SpaceBetween),
+				s.Gap(12),
+				s.Wrap(true),
+			).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text("Chưa có dịch vụ nền").Style(s.FontSize(13), s.FontWeight(s.Semibold))
+					ui.Text("Cập nhật để Internet, sao lưu và cập nhật chạy cả khi chưa đăng nhập Windows.").Style(mutedTextStyle, s.FontSize(12))
+				})
+				ui.Button("Cập nhật dịch vụ").Disabled(controlsDisabled).OnClick(onSyncShim)
 			})
 		})
 
@@ -1064,4 +1099,10 @@ func settingsUninstallCard(
 			})
 		})
 	})
+}
+
+// waitingForShiftText is shown while an open Shift holds the night install back.
+func waitingForShiftText(st app.UpdateStatus) string {
+	ver := strings.TrimPrefix(updater.NormalizeVersion(st.StagedVersion), "v")
+	return fmt.Sprintf("Bản %s đã sẵn sàng, đang chờ đóng ca.", valueOr(ver, "mới"))
 }

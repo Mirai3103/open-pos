@@ -54,6 +54,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 	tunnelSig := ui.NewSignal(coord.TunnelStatus())
 	uninstallingSig := ui.NewSignal(coord.Uninstalling())
 	serviceModeSig := ui.NewSignal(coord.ServiceModeStatus())
+	backgroundSig := ui.NewSignal(coord.BackgroundStatus())
 	activeNav := ui.NewSignal("overview")
 	ui.Watch(func() bool { return statusSig.Get().Restoring }, func(restoring, _ bool) {
 		if restoring {
@@ -97,6 +98,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 			tunnelSig.Set(coord.TunnelStatus())
 			uninstallingSig.Set(coord.Uninstalling())
 			serviceModeSig.Set(coord.ServiceModeStatus())
+			backgroundSig.Set(coord.BackgroundStatus())
 		})
 	})
 	ui.OnCleanup(func() {
@@ -310,24 +312,27 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 				})
 
 				// Main content pane
-				ui.Box().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
-					ui.Show(func() bool { return activeNav.Get() == "overview" }, func() {
-						OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, serviceModeSig, dialogs, func() { activeNav.Set("logs") }, func() { activeNav.Set("settings") })
-					})
-					ui.Show(func() bool { return activeNav.Get() == "logs" }, func() {
-						LogsView(coord)
-					})
-					ui.Show(func() bool { return activeNav.Get() == "lan" }, func() {
-						LANView(coord, cfgSig, tunnelSig, dialogs)
-					})
-					ui.Show(func() bool { return activeNav.Get() == "backup" }, func() {
-						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
-							BackupView(coord, statusSig, snapSig, cfgSig, dialogs, func() { activeNav.Set("logs") })
+				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+					backgroundBanner(backgroundSig, coord.StartAgent)
+					ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+						ui.Show(func() bool { return activeNav.Get() == "overview" }, func() {
+							OverviewView(coord, snapSig, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, serviceModeSig, dialogs, func() { activeNav.Set("logs") }, func() { activeNav.Set("settings") })
 						})
-					})
-					ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
-						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
-							SettingsView(coord, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, serviceModeSig, dialogs, func() { activeNav.Set("backup") })
+						ui.Show(func() bool { return activeNav.Get() == "logs" }, func() {
+							LogsView(coord)
+						})
+						ui.Show(func() bool { return activeNav.Get() == "lan" }, func() {
+							LANView(coord, cfgSig, tunnelSig, dialogs)
+						})
+						ui.Show(func() bool { return activeNav.Get() == "backup" }, func() {
+							ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
+								BackupView(coord, statusSig, snapSig, cfgSig, dialogs, func() { activeNav.Set("logs") })
+							})
+						})
+						ui.Show(func() bool { return activeNav.Get() == "settings" }, func() {
+							ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
+								SettingsView(coord, cfgSig, layoutSig, statusSig, updateSig, uninstallingSig, serviceModeSig, dialogs, func() { activeNav.Set("backup") })
+							})
 						})
 					})
 				})

@@ -316,7 +316,7 @@ func OverviewView(
 					st := updateSig.Get()
 					return st.Applying || st.Staging || st.ServerUpdateAvailable || st.StagedReady || st.LauncherUpdateAvailable
 				}, func() {
-					overviewUpdateBanner(coord, snap, statusSig, updateSig, uninstallingSig, updateBusy, dialogs, goSettings, c, func() bool { return alive })
+					overviewUpdateBanner(coord, cfgSig, snap, statusSig, updateSig, uninstallingSig, updateBusy, dialogs, goSettings, c, func() bool { return alive })
 				})
 
 				// 2-Column Service Grid
@@ -744,11 +744,14 @@ func confirmAndStartServerUpdate(
 	}()
 }
 
-func overviewBannerText(st app.UpdateStatus) string {
+func overviewBannerText(st app.UpdateStatus, cfg config.Config) string {
 	appName := brand.Current().AppName
+	if st.StagedReady && st.WaitingForShift {
+		return waitingForShiftText(st)
+	}
 	if shouldUseStaged(st) {
 		ver := valueOr(updater.NormalizeVersion(st.StagedVersion), "mới")
-		return fmt.Sprintf("Đã tải sẵn %s %s — sẽ tự cài khi mở lại Launcher", appName, ver)
+		return fmt.Sprintf("Đã tải sẵn %s %s", appName, ver) + stagedPromise(cfg)
 	}
 	latest := valueOr(updater.NormalizeVersion(st.LatestServerVersion), "mới")
 	if cur := strings.TrimSpace(st.InstalledServerVersion); cur != "" {
@@ -759,6 +762,7 @@ func overviewBannerText(st app.UpdateStatus) string {
 
 func overviewUpdateBanner(
 	coord *app.Coordinator,
+	cfgSig *ui.Signal[config.Config],
 	snap *ui.Signal[supervisor.SystemSnapshot],
 	statusSig *ui.Signal[app.BackupStatus],
 	updateSig *ui.Signal[app.UpdateStatus],
@@ -826,7 +830,7 @@ func overviewUpdateBanner(
 					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 						ui.Icon(IconArrowUpCircle).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Accent), s.Shrink(0))
 						ui.Text(func() string {
-							return overviewBannerText(updateSig.Get())
+							return overviewBannerText(updateSig.Get(), cfgSig.Get())
 						}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.Grow(1), s.MinWidth(0))
 					})
 					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Shrink(0)).Children(func() {
