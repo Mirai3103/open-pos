@@ -176,6 +176,8 @@ Turn on **Chạy ở chế độ Windows Service** on the launcher's **Cài đ�
 
 `<Name>` comes from the application name. The launcher window is only needed to change settings. If it shows **Dịch vụ nền đang dừng**, select **Khởi động**; the launcher does not take over the agent's work. The agent writes `logs\agent.log` in the data folder.
 
+**What the folder permissions do not protect:** someone who takes control of the POS server program may be able to rewrite `launcher.json` in the data folder, and so open the staff POS to the Internet or weaken tunnel and backup settings; and anyone signed in to Windows on this computer can replace the programs in `runtime\server` and `runtime\postgres`. Keep the Windows accounts on this computer to people you trust, and keep a backup copy off the computer.
+
 With automatic installation on, the agent installs a downloaded update between 03:00 and 05:00, and only when no Shift is open or being closed. A Shift left open overnight postpones it to the next night. The computer must be on at that time. **Cập nhật ngay** still works at any time.
 
 ### Adding the agent to an existing installation
@@ -197,6 +199,8 @@ Automated tests cannot cover this; it needs administrator rights and a reboot.
 3. After the backup interval has passed, sign in and confirm on **Sao lưu** that a backup was made while nobody was signed in.
 4. With automatic installation on and an update published, leave the computer on overnight with no open Shift, and confirm the new server version in the morning.
 5. Turn Internet access off and confirm that the guest page no longer loads.
+6. Start a restore, end the launcher from Task Manager while it runs, and open it again: it either recovers first or refuses to start the server and says why.
+7. While an update is installing, select **Dừng dịch vụ nền** after an unconfirmed switch-off: the warning stays until the service has stopped.
 
 ---
 

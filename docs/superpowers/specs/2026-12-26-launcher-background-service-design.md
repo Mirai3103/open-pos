@@ -1,7 +1,7 @@
 # Launcher: background service and Manager PIN reset
 
 **Date:** 2026-12-26
-**Status:** Awaiting approval
+**Status:** Approved and implemented
 **Builds on:** `2026-12-17-launcher-l3b-windows-service-design.md`, `2026-12-26-launcher-cloudflare-tunnel-design.md`
 
 ## 1. Intent
@@ -77,14 +77,14 @@ Whoever does background work must also hold `owner.lock` for as long as it runs.
 
 If the other process holds a lock, the user sees that a job is running in the background and can try again. Scheduled work waits for the next tick.
 
-If a restore or update journal remains and `jobs.lock` is free, its owner crashed. The agent recovers it at start and on its one-minute tick.
+If a restore or update journal remains and `jobs.lock` is free, its owner crashed. The agent recovers it at start and on its one-minute tick. The launcher also runs recovery, under the same lock, before it starts anything, and refuses to start the server while an uncommitted journal remains.
 
 ### Settings and status
 
 - The launcher stays the only writer of `launcher.json`. The agent checks that file and the token file every second. An invalid file is ignored, and the last good settings stay in force.
 - The agent writes `runtime\agent\status.json` on change, at most once a second, and at least every 5 seconds. It holds the state of the tunnel, backups and updates, the fingerprint of the settings in force, and recent notices. It never holds secrets.
 - The launcher shows this status. After 20 seconds without a new one it says the background service is not responding.
-- Turning Internet access or staff access **off** is reported as done only when the agent confirms the matching fingerprint. After 10 seconds without confirmation the launcher shows an error and offers to stop the background service.
+- Turning Internet access or staff access **off** is reported as done only when the agent confirms the matching fingerprint. The report must also be written after the save. After 10 seconds without confirmation the launcher shows an error and offers to stop the background service; stopping it counts only once Windows reports it stopped. If a long job of the launcher's own keeps the setting from being saved for 10 seconds, the same error says so.
 - Notices such as "update installed" or "backup failed three times" appear as Windows notifications the next time the launcher is open.
 
 ## 5. Automatic installation
@@ -120,7 +120,9 @@ The agent also gets read access to `launcher.json`, and change access to `data` 
 
 **Second backup folder:** the launcher grants the agent access when the folder is chosen. If that fails, or the folder is on a network drive, the main backup still succeeds and the launcher shows that the copy failed.
 
-**Tunnel token:** encryption is currently tied to the Windows user, so the agent could not read it. In Service mode it is encrypted for the machine, and the folder permissions keep the POS server out. Someone signed in at the PC could read it, as they already can the database password. Enabling Service mode converts the token after the folder is locked down; disabling converts it back. If it cannot be converted, the user must enter it again.
+**Tunnel token:** encryption is currently tied to the Windows user, so the agent could not read it. In Service mode it is encrypted for the machine, and the folder permissions keep the POS server out.
+
+**Accepted limits:** the data folder root keeps its inherited permissions, and each save replaces `launcher.json`. Where those permissions let the POS server account write, someone who controls that account can rewrite it: open the staff POS to the Internet, turn the tunnel, backups or updates off, lower retention so the agent deletes old backups, redirect the second backup copy, or change ports and service names. The file names no program to run, and the token stays unreadable. A signed-in Windows user can replace the programs in `runtime\server` and `runtime\postgres`, which the services run. Protecting the data folder root is a possible follow-up. Someone signed in at the PC could read it, as they already can the database password. Enabling Service mode converts the token after the folder is locked down; disabling converts it back. If it cannot be converted, the user must enter it again.
 
 ## 7. Turning it on and off
 
