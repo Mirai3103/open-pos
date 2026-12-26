@@ -474,7 +474,7 @@ function TableQrDialogBody({
             <div className="qr-print-single">
               <div className="qr-print-card">
                 <BrandLogo variant="full" className="qr-print-card-brand mx-auto h-16 w-auto" />
-                <div className="mx-auto my-4 h-px w-20 bg-border" />
+                <div className="mx-auto my-4 h-px w-20 bg-(--print-rule)" />
                 <p className="font-mono text-2xl font-bold tracking-tight">{tableName}</p>
                 <div className="my-5 inline-flex overflow-hidden rounded-xl">
                   <QRCodeSVG

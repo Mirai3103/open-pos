@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { applyThemePreset, resolveThemePreset, THEME_PRESETS } from "./presets";
+import { applyThemePreset, DEFAULT_THEME_PRESET, resolveThemePreset, THEME_PRESETS } from "./presets";
 
 const cssOf = (id: string) => readFileSync(join(import.meta.dir, `${id}.css`), "utf8");
 
@@ -14,8 +14,11 @@ function lightValue(id: string, name: string): string | undefined {
 }
 
 describe("theme presets", () => {
-  it("offers The MAY first, then Indigo", () => {
-    expect(THEME_PRESETS.map((p) => p.id)).toEqual(["the-may", "indigo"]);
+  it("offers the default, The MAY, first and every id once", () => {
+    const ids = THEME_PRESETS.map((p): string => p.id);
+    expect(DEFAULT_THEME_PRESET).toBe("the-may");
+    expect(ids[0]).toBe(DEFAULT_THEME_PRESET);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("falls back to The MAY for an id that is not listed", () => {

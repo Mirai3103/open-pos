@@ -42,6 +42,14 @@ describe("theme shape", () => {
     expect(css).toMatch(new RegExp(`--shadow-${k}:[^;]*var\\(--shadow-ink-surface\\)`));
   });
 
+  it("prints QR cards without on-screen theme colours", () => {
+    for (const f of ["table-qr-dialog.tsx", "batch-qr-print-dialog.tsx"]) {
+      const code = readFileSync(join(SRC, "features/tables/components", f), "utf8");
+      const portal = code.slice(code.indexOf('className="qr-print-portal'));
+      expect(portal.match(/\b(?:bg|text|border)-(?:border|foreground|muted|primary|brand|card|background)\b/g) ?? []).toEqual([]);
+    }
+  });
+
   it.each(["sans", "heading", "display", "mono"])("takes --font-%s from the preset", (k) => {
     expect(css).toContain(`--font-${k}: var(--preset-font-${k});`);
   });

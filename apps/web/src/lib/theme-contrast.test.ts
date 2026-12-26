@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { clampRgb, formatHex, interpolate, parse, wcagContrast, type Color } from "culori";
+import { blend, clampRgb, formatHex, formatHex8, interpolate, parse, wcagContrast, type Color } from "culori";
 import { THEME_PRESETS } from "@/themes/presets";
 
 const SRC = join(import.meta.dir, "..");
@@ -33,7 +33,7 @@ function tokens(id: string, mode: "light" | "dark"): Tokens {
 function resolve(value: string, t: Tokens = {}): Color {
   const flat = value.replace(/var\(--([\w-]+)\)/g, (_, name: string) => {
     if (!t[name]) throw new Error(`--${name} is not defined`);
-    return formatHex(resolve(t[name], t));
+    return formatHex8(resolve(t[name], t));
   });
   const mix = /^color-mix\(in oklab, (.+) ([\d.]+)%, (.+)\)$/.exec(flat);
   const color = mix
@@ -43,8 +43,11 @@ function resolve(value: string, t: Tokens = {}): Color {
   return clampRgb(color);
 }
 
+/** Measures the pair as painted: a translucent colour shows what is under it. */
 function contrast(t: Tokens, fg: string, bg: string): number {
-  return wcagContrast(resolve(`var(--${fg})`, t), resolve(`var(--${bg})`, t));
+  const page = resolve("var(--background)", t);
+  const surface = blend([page, resolve(`var(--${bg})`, t)]);
+  return wcagContrast(blend([surface, resolve(`var(--${fg})`, t)]), surface);
 }
 
 const STATUS = ["success", "warning", "info", "destructive"] as const;
@@ -63,6 +66,9 @@ const PAIRS: [string, string][] = [
   ["primary", "primary-soft"],
   ["primary", "background"],
   ["primary", "card"],
+  // The logo.
+  ["brand", "background"],
+  ["brand", "card"],
   ["secondary-foreground", "secondary"],
   ["accent-foreground", "accent"],
   ...STATUS.flatMap((s): [string, string][] => [
@@ -93,6 +99,18 @@ describe("contrast", () => {
   it("matches the WCAG reference values", () => {
     expect(wcagContrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
     expect(wcagContrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2);
+  });
+
+  it("measures a translucent colour as it looks over its background", () => {
+    const t = { background: "#000000", faint: "oklch(1 0 0 / 15%)", solid: "#ffffff" };
+    expect(contrast(t, "solid", "background")).toBeCloseTo(21, 5);
+    expect(contrast(t, "faint", "background")).toBeLessThan(2);
+    expect(contrast(t, "solid", "faint")).toBeGreaterThan(10);
+  });
+
+  it("covers the logo, which is drawn in the brand colour", () => {
+    expect(PAIRS).toContainEqual(["brand", "background"]);
+    expect(PAIRS).toContainEqual(["brand", "card"]);
   });
 
   it("reads oklch, var() and color-mix()", () => {
