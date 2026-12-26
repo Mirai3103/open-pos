@@ -210,9 +210,9 @@
 ### Task 7: Tài liệu và kiểm tra thật
 
 **Files:**
-- Modify: `spec/decisions.md` (ADR-080), `docs/operations/deployment.md`
+- Modify: `spec/decisions.md` (ADR-083), `docs/operations/deployment.md`
 
-- [ ] **Step 1: Viết ADR-080** "Launcher exposes the POS through a filtering gateway and Cloudflare Tunnel": bổ sung ADR-075, ghi lý do chọn cổng lọc, bộ đếm đăng nhập riêng, và hai cách bị loại trong spec.
+- [ ] **Step 1: Viết ADR-083** "Launcher exposes the POS through a filtering gateway and Cloudflare Tunnel": bổ sung ADR-075, ghi lý do chọn cổng lọc, bộ đếm đăng nhập riêng, và hai cách bị loại trong spec.
 - [ ] **Step 2: Viết hướng dẫn** trong `deployment.md`: địa chỉ tạm; tên miền cố định bằng CLI (`cloudflared tunnel create`, `route dns`, `token`) và dashboard (public hostname trỏ `http://127.0.0.1:8790`); công tắc nhân viên; launcher phải đang mở; cập nhật server cùng launcher trước khi mở phần nhân viên.
 - [ ] **Step 3: Chạy toàn bộ kiểm tra.** Launcher: `go test ./... && go tool mygo vet && go build ./...`. Server: `go test ./... && go vet ./...`.
 - [ ] **Step 4: Thử thật bằng quick tunnel:** bật trong launcher, từ ngoài gọi `<url>/guest/` được 200, `<url>/` và `<url>/api/v1/auth/identities` được 404; bật phần nhân viên thì `/` được 200, `identities` rỗng, `bootstrap` 404; tắt lại thì `/` về 404; đóng launcher thì không còn `cloudflared.exe`. Ghi kết quả vào mô tả PR.
