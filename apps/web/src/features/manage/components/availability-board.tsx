@@ -31,7 +31,7 @@ function Pill({ active, label, icon, onClick }: { active: boolean; label: string
       className={cn(
         "flex h-12 min-h-[48px] shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs transition select-none outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
         active
-          ? "bg-foreground font-bold text-background shadow-xs"
+          ? "bg-selected font-bold text-selected-foreground shadow-xs"
           : "border border-border font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >

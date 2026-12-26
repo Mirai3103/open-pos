@@ -103,7 +103,7 @@ export function AuditTabPanel({
               className={cn(
                 "h-10 min-h-[40px] rounded-xl border px-3 text-xs font-semibold transition sm:text-sm",
                 active
-                  ? "border-foreground bg-foreground text-background"
+                  ? "border-selected bg-selected text-selected-foreground"
                   : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >

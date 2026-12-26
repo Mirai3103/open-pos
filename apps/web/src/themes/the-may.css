@@ -12,6 +12,8 @@
   --primary-soft: #f3e6d8;
   --secondary: #efe2d0;
   --secondary-foreground: #4a2310;
+  --selected: var(--foreground);
+  --selected-foreground: var(--background);
   --muted: #efe7dc;
   --muted-foreground: #6f5a4b;
   --accent: #efe2d0;

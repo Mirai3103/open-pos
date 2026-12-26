@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 /**
- * Colour comes from theme tokens (src/index.css), never from Tailwind's raw
+ * Colour comes from theme tokens (src/themes/<id>.css), never from Tailwind's raw
  * palette, so the brand can change in one file and success / warning / error
  * keep their meaning. See docs/superpowers/specs/2026-12-04-the-may-coffee-rebrand-design.md §6.2.
  */
@@ -82,6 +82,16 @@ describe("raw Tailwind palette classes", () => {
 
   it("are not used anywhere in src", () => {
     expect(all.map((h) => `${h.file}:${h.line} ${h.match}`)).toEqual([]);
+  });
+});
+
+describe("selected state", () => {
+  it("is filled with the selected token, not the text colour, so presets can tint it", () => {
+    // Only the neutral info toast is meant to look inverted.
+    const inverted = sourceFiles(SRC)
+      .filter((f) => !/\.test\.tsx?$/.test(f) && /\btext-background\b/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(SRC, f).split(sep).join("/"));
+    expect(inverted).toEqual(["components/feedback/error-toast.tsx"]);
   });
 });
 

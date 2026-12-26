@@ -141,7 +141,7 @@ export function Chip({ active, disabled, title, inverse = false, onClick, childr
         "flex h-12 min-h-[48px] items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition select-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
         active
           ? inverse
-            ? "border-foreground bg-foreground text-background"
+            ? "border-selected bg-selected text-selected-foreground"
             : "border-primary bg-primary-soft text-foreground ring-2 ring-primary"
           : "border-border bg-card text-foreground hover:bg-muted",
       )}

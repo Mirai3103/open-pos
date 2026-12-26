@@ -66,6 +66,7 @@ const PAIRS: [string, string][] = [
   ["primary", "primary-soft"],
   ["primary", "background"],
   ["primary", "card"],
+  ["selected-foreground", "selected"],
   // The logo.
   ["brand", "background"],
   ["brand", "card"],

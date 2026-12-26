@@ -53,6 +53,8 @@
   --color-primary-soft: var(--primary-soft);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-selected: var(--selected);
+  --color-selected-foreground: var(--selected-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -102,6 +104,8 @@
 :root {
   --primary-hover: color-mix(in oklab, var(--primary) 85%, black);
   --primary-soft: color-mix(in oklab, var(--primary) 12%, var(--background));
+  --selected: var(--primary);
+  --selected-foreground: var(--primary-foreground);
   --brand: var(--primary);
   --scrim: #0a0a0a;
   --destructive: #b42318;

@@ -68,17 +68,17 @@ export function CatalogPills({
               className={cn(
                 "flex h-12 min-h-[48px] shrink-0 items-center gap-2 rounded-xl px-4 text-xs whitespace-nowrap transition select-none outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
                 active
-                  ? "bg-foreground font-bold text-background shadow-xs"
+                  ? "bg-selected font-bold text-selected-foreground shadow-xs"
                   : "font-semibold text-muted-foreground hover:bg-muted",
               )}
             >
-              <Icon className={cn("h-4 w-4", active ? "text-background" : "text-muted-foreground")} />
+              <Icon className={cn("h-4 w-4", active ? "text-selected-foreground" : "text-muted-foreground")} />
               <span>{label}</span>
               {count && (
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 font-mono text-2xs font-bold",
-                    active ? "bg-background/15 text-background" : "bg-muted text-muted-foreground",
+                    active ? "bg-background/15 text-selected-foreground" : "bg-muted text-muted-foreground",
                   )}
                 >
                   {count(counts)}

@@ -78,7 +78,7 @@ export function MenuItemCard({
           <span
             role="img"
             aria-label={`Đang có ${orderedQuantity} trong đơn`}
-            className="absolute top-2 left-2 flex h-6 min-w-6 items-center justify-center rounded-md bg-foreground px-1.5 font-mono text-xs font-bold text-background tabular-nums shadow-2xs"
+            className="absolute top-2 left-2 flex h-6 min-w-6 items-center justify-center rounded-md bg-selected px-1.5 font-mono text-xs font-bold text-selected-foreground tabular-nums shadow-2xs"
           >
             {orderedQuantity}
           </span>

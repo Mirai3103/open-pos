@@ -20,7 +20,7 @@ describe("CategoryFilterBar", () => {
     const html = renderToString(
       <CategoryFilterBar categories={["Bar", "Trà"]} active="Bar" onSelect={() => {}} />,
     );
-    expect(html).toMatch(/aria-pressed="true"[^>]*bg-foreground text-background/);
-    expect(html.match(/bg-foreground text-background/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-pressed="true"[^>]*bg-selected text-selected-foreground/);
+    expect(html.match(/bg-selected text-selected-foreground/g)).toHaveLength(1);
   });
 });

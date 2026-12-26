@@ -281,7 +281,7 @@ function Segmented({
           onClick={() => onChange(o.value)}
           className={`flex h-12 min-h-[48px] items-center gap-2 rounded-lg px-3 text-sm font-semibold transition ${
             o.value === value
-              ? "bg-foreground text-background shadow-xs"
+              ? "bg-selected text-selected-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
