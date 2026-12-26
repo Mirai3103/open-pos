@@ -1,6 +1,6 @@
 # Backend alignment: close the gaps the web slices recorded
 
-**Status:** in-progress (BA-1, BA-2, BA-5 and BA-6 done; BA-3 deferred; BA-4 ready-for-design)
+**Status:** in-progress (BA-1, BA-2, BA-3, BA-5 and BA-6 done; BA-4 ready-for-design)
 **Blocked by:** none
 **Source:** Operator decision (2026-09-25), before web slice 9b: align the backend with the
 prototype in `design-system/pos-cafe/` before the next screens are built, instead of
@@ -48,10 +48,15 @@ web slice 9b directly. BA-5 goes last because it needs the most domain work.
 
 BA-1 done: UAT passed 2026-09-26; implemented on branch backend-alignment-ba1 and merged into master.
 BA-2 done: UAT passed 2026-12-11 (scanned with real bank apps); merged into master in `d26821c`.
-BA-3 deferred (2026-12-11): the cafe has one preparation area and one KDS screen, so a
-station would group every category under the same single station. The KDS category
-filter (web slice 6) already lets staff narrow the board. Reopen when the cafe splits
-preparation across separate areas, each with its own screen.
+BA-3 done (2026-12-27): reopened and delivered alongside Operational Printing Spec 1
+(ADR-090). `preparation_stations` CRUD/retirement and category routing (`preparation_station_id`,
+`skip_kitchen_ticket`, `print_label`) live in `internal/catalog`; `Commit`, `Submit`, and
+`Remake` copy immutable operational snapshots onto `committed_items` and `preparation_units`
+with zero financial fields (ADR-024); `GET /api/v1/preparation/queue?station=` powers the
+KDS station filter bar; and split/combined kitchen tickets plus cup label printing ship on
+`PrintTransport.printBatch` gated by three independent Store Features (`preparation_stations`,
+`kitchen_ticket_printing`, `cup_label_printing`). Design:
+[spec](../superpowers/specs/2026-12-27-preparation-stations-and-kitchen-label-printing-design.md).
 BA-6 done: UAT passed 2026-12-11; staff administration moved to `internal/staff` on the shared
 command pipeline (ADR-070) and each staff command writes one Audit Event. UAT ran each command
 once from the Nhân viên tab plus one wrong Manager PIN: seven `audit_events` rows (six events and
