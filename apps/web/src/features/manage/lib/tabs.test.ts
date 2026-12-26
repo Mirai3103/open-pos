@@ -22,7 +22,7 @@ describe("manage tabs", () => {
   });
 
   it("exposes every routable tab capability for the layout guard", () => {
-    expect(MANAGE_CAPABILITIES).toEqual(["catalog.manage_availability", "catalog.administer_structure", "staff.administer", "store.administer"]);
+    expect(MANAGE_CAPABILITIES).toEqual(["catalog.manage_availability", "catalog.administer_structure", "staff.administer", "store.administer", "features.administer"]);
   });
 });
 
@@ -104,5 +104,17 @@ describe("way out of Quản lý", () => {
 
   it("offers nothing to a session with neither", () => {
     expect(manageExit(["catalog.manage_availability"])).toBeNull();
+  });
+});
+
+describe("settings tab", () => {
+  it("shows Cài đặt under Quán to whoever administers features", () => {
+    const groups = groupTabs(permittedTabs([...MANAGER, "features.administer"]));
+    expect(groups.find((g) => g.group === "Quán")?.tabs.map((t) => t.label)).toContain("Cài đặt");
+    expect(activeTabLabel("/manage/settings")).toBe("Cài đặt");
+  });
+
+  it("shows a barista or cashier no settings tab", () => {
+    expect(permittedTabs(["catalog.manage_availability", "sales.operate"]).map((t) => t.to)).not.toContain("/manage/settings");
   });
 });

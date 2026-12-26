@@ -7,13 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { LocalAccessQrSection } from "./local-access-qr-section";
 import { StoreFeaturesSection } from "@/features/store-features/components/store-features-section";
-import { canAdministerFeatures } from "@/features/store-features/lib/store-features";
 import { playNewOrderChime, playTapChirp } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/use-connection-store";
 import { useDesktopStore } from "@/stores/use-desktop-store";
 import { usePreferencesStore, ZOOM_LEVELS } from "@/stores/use-preferences-store";
-import { useSessionStore } from "@/stores/use-session-store";
 
 const THEMES = [
   { value: "light", label: "Sáng", icon: Sun },
@@ -22,13 +20,13 @@ const THEMES = [
 ] as const;
 
 /**
- * Per-device preferences, which every signed-in staff member may open, and,
- * for a Manager, the store-wide Store Feature switches (spec §8.1).
+ * Per-device preferences, which every signed-in staff member may open. With
+ * `storeWide` it is the Quản lý page, which adds the store-wide sections
+ * (spec §8.1); that route is what guards them.
  */
-export function SettingsView(): ReactElement {
+export function SettingsView({ storeWide = false }: { storeWide?: boolean }): ReactElement {
   const { theme, setTheme } = useTheme();
   const { soundEnabled, newOrderChime, zoom, setSoundEnabled, setNewOrderChime, setZoom } = usePreferencesStore();
-  const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
   const serverVersion = useConnectionStore((s) => s.serverVersion);
   const { isDesktop, serverUrl, lockedByEnv, appVersion, openChangeDialog } = useDesktopStore();
   const webVersion = import.meta.env.VITE_APP_BUILD ?? "dev";
@@ -40,109 +38,125 @@ export function SettingsView(): ReactElement {
     serverVersion !== "dev" &&
     appVersion !== serverVersion;
 
+  const sections = (
+    <>
+      <Section icon={<Palette className="h-4 w-4" />} title="Giao diện" scope="device">
+        <Row label="Chế độ màu">
+          <Segmented
+            options={THEMES.map((t) => ({ value: t.value, label: t.label, icon: <t.icon className="h-4 w-4" /> }))}
+            value={theme ?? "light"}
+            onChange={setTheme}
+          />
+        </Row>
+        <Row label="Cỡ chữ" hint="Phóng to toàn bộ màn hình">
+          <Segmented
+            options={ZOOM_LEVELS.map((z) => ({ value: String(z), label: `${z}%` }))}
+            value={String(zoom)}
+            onChange={(v) => setZoom(Number(v) as (typeof ZOOM_LEVELS)[number])}
+          />
+        </Row>
+      </Section>
+
+      <Section icon={<Volume2 className="h-4 w-4" />} title="Âm thanh" scope="device">
+        <Row label="Âm phản hồi khi bấm" hint="Tiếng bấm phím, báo thành công và báo lỗi.">
+          <Switch
+            checked={soundEnabled}
+            onCheckedChange={(on) => {
+              setSoundEnabled(on);
+              if (on) playTapChirp();
+            }}
+            aria-label="Âm phản hồi khi bấm"
+          />
+        </Row>
+        <Row label="Chuông báo đơn mới (Bếp KDS)" hint="Kêu khi có món mới vào hàng chờ, kể cả khi đã tắt âm phản hồi.">
+          <Switch
+            checked={newOrderChime}
+            onCheckedChange={(on) => {
+              setNewOrderChime(on);
+              if (on) playNewOrderChime();
+            }}
+            aria-label="Chuông báo đơn mới"
+          />
+        </Row>
+      </Section>
+
+      {storeWide && (
+        <>
+          <Section icon={<Store className="h-4 w-4" />} title="Tính năng cửa hàng" scope="store">
+            <StoreFeaturesSection />
+          </Section>
+          <Section icon={<QrCode className="h-4 w-4" />} title="Truy cập qua mạng LAN" scope="store">
+            <LocalAccessQrSection />
+          </Section>
+        </>
+      )}
+
+      <Section icon={<Info className="h-4 w-4" />} title="Thông tin" scope="device">
+        <Row label="Phiên bản">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm text-foreground">
+            <span>{isDesktop ? `Desktop: ${appVersion || "dev"}` : webVersion}</span>
+            {serverVersion && (
+              <span className="text-xs text-muted-foreground">{`Máy chủ: ${serverVersion}`}</span>
+            )}
+          </div>
+        </Row>
+        {hasVersionMismatch && (
+          <div className="py-3">
+            <div
+              role="note"
+              className="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs text-warning"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Phiên bản app Desktop (<span className="font-mono font-semibold">{appVersion}</span>) khác phiên bản
+                máy chủ (<span className="font-mono font-semibold">{serverVersion}</span>). Nên cài bản Desktop khớp
+                phiên bản máy chủ để tránh lỗi tương thích.
+              </span>
+            </div>
+          </div>
+        )}
+        <Row
+          label="Máy chủ"
+          hint={isDesktop && lockedByEnv ? "Đang khóa bởi biến môi trường OPENPOS_SERVER_URL" : undefined}
+        >
+          {isDesktop ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-sm text-foreground">{serverUrl ?? "Chưa cấu hình"}</span>
+              <Button type="button" variant="outline" size="sm" disabled={lockedByEnv} onClick={openChangeDialog}>
+                Đổi địa chỉ máy chủ
+              </Button>
+            </div>
+          ) : (
+            <span className="font-mono text-sm text-foreground">{window.location.host}</span>
+          )}
+        </Row>
+        <Row label="Kết nối">
+          <ServerStatus />
+        </Row>
+      </Section>
+    </>
+  );
+
+  // Inside Quản lý the dashboard already provides the title and the scrolling.
+  if (storeWide) {
+    return (
+      <div className="mx-auto w-full max-w-3xl space-y-6">
+        <p className="text-sm text-muted-foreground">
+          Mục “Máy này” chỉ áp dụng cho máy đang dùng. Mục “Toàn cửa hàng” áp dụng cho mọi máy trong quán.
+        </p>
+        {sections}
+      </div>
+    );
+  }
+
   return (
     <div className="h-full overflow-y-auto bg-background">
       <div className="mx-auto w-full max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8">
         <div>
           <h1 className="font-display text-3xl font-semibold text-foreground">Cài đặt</h1>
-          <p className="text-sm text-muted-foreground">
-            Mục “Máy này” chỉ áp dụng cho máy đang dùng. Mục “Toàn cửa hàng” áp dụng cho mọi máy trong quán.
-          </p>
+          <p className="text-sm text-muted-foreground">Các mục dưới đây chỉ áp dụng cho máy đang dùng.</p>
         </div>
-
-        <Section icon={<Palette className="h-4 w-4" />} title="Giao diện" scope="device">
-          <Row label="Chế độ màu">
-            <Segmented
-              options={THEMES.map((t) => ({ value: t.value, label: t.label, icon: <t.icon className="h-4 w-4" /> }))}
-              value={theme ?? "light"}
-              onChange={setTheme}
-            />
-          </Row>
-          <Row label="Cỡ chữ" hint="Phóng to toàn bộ màn hình">
-            <Segmented
-              options={ZOOM_LEVELS.map((z) => ({ value: String(z), label: `${z}%` }))}
-              value={String(zoom)}
-              onChange={(v) => setZoom(Number(v) as (typeof ZOOM_LEVELS)[number])}
-            />
-          </Row>
-        </Section>
-
-        <Section icon={<Volume2 className="h-4 w-4" />} title="Âm thanh" scope="device">
-          <Row label="Âm phản hồi khi bấm" hint="Tiếng bấm phím, báo thành công và báo lỗi.">
-            <Switch
-              checked={soundEnabled}
-              onCheckedChange={(on) => {
-                setSoundEnabled(on);
-                if (on) playTapChirp();
-              }}
-              aria-label="Âm phản hồi khi bấm"
-            />
-          </Row>
-          <Row label="Chuông báo đơn mới (Bếp KDS)" hint="Kêu khi có món mới vào hàng chờ, kể cả khi đã tắt âm phản hồi.">
-            <Switch
-              checked={newOrderChime}
-              onCheckedChange={(on) => {
-                setNewOrderChime(on);
-                if (on) playNewOrderChime();
-              }}
-              aria-label="Chuông báo đơn mới"
-            />
-          </Row>
-        </Section>
-
-        {canAdministerStore && (
-          <Section icon={<Store className="h-4 w-4" />} title="Tính năng cửa hàng" scope="store">
-            <StoreFeaturesSection />
-          </Section>
-        )}
-
-        <Section icon={<QrCode className="h-4 w-4" />} title="Truy cập qua mạng LAN" scope="store">
-          <LocalAccessQrSection />
-        </Section>
-
-        <Section icon={<Info className="h-4 w-4" />} title="Thông tin" scope="device">
-          <Row label="Phiên bản">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm text-foreground">
-              <span>{isDesktop ? `Desktop: ${appVersion || "dev"}` : webVersion}</span>
-              {serverVersion && (
-                <span className="text-xs text-muted-foreground">{`Máy chủ: ${serverVersion}`}</span>
-              )}
-            </div>
-          </Row>
-          {hasVersionMismatch && (
-            <div className="py-3">
-              <div
-                role="note"
-                className="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs text-warning"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  Phiên bản app Desktop (<span className="font-mono font-semibold">{appVersion}</span>) khác phiên bản
-                  máy chủ (<span className="font-mono font-semibold">{serverVersion}</span>). Nên cài bản Desktop khớp
-                  phiên bản máy chủ để tránh lỗi tương thích.
-                </span>
-              </div>
-            </div>
-          )}
-          <Row
-            label="Máy chủ"
-            hint={isDesktop && lockedByEnv ? "Đang khóa bởi biến môi trường OPENPOS_SERVER_URL" : undefined}
-          >
-            {isDesktop ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-sm text-foreground">{serverUrl ?? "Chưa cấu hình"}</span>
-                <Button type="button" variant="outline" size="sm" disabled={lockedByEnv} onClick={openChangeDialog}>
-                  Đổi địa chỉ máy chủ
-                </Button>
-              </div>
-            ) : (
-              <span className="font-mono text-sm text-foreground">{window.location.host}</span>
-            )}
-          </Row>
-          <Row label="Kết nối">
-            <ServerStatus />
-          </Row>
-        </Section>
+        {sections}
       </div>
     </div>
   );

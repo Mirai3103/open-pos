@@ -21,7 +21,7 @@ Sidebar, top to bottom:
 - Brand mark and store name.
 - **Thực đơn:** Món tạm hết (`/manage/availability`), Thực đơn & Topping (`/manage/catalog`).
 - **Kho:** Nguyên liệu (`/manage/ingredients`), Tồn kho (`/manage/stock`), Công thức & Giá vốn (`/manage/recipes`).
-- **Quán:** Nhân viên (`/manage/staff`), Thông tin Quán & VietQR (`/manage/store`).
+- **Quán:** Nhân viên (`/manage/staff`), Thông tin Quán & VietQR (`/manage/store`), Cài đặt (`/manage/settings`, `features.administer`).
 - "Về Quầy thu ngân" with the F1 hint, for `sales.operate`; F1 keeps working.
   Without it, a session with `preparation.operate` gets "Về Bếp KDS" instead: a
   barista can open Quản lý and would otherwise have no way out.
@@ -41,11 +41,17 @@ Rules:
   header.
 - The lock overlay and Manager approval dialog are unchanged.
 
+## Cài đặt (added after review of the first build)
+
+- `/manage/settings` has every section of Cài đặt, device and store-wide.
+- `/settings` keeps only the device sections: Store Features and the LAN QR move
+  to Quản lý. A cashier or barista no longer sees the LAN QR.
+
 ## Non-goals
 
 - Redesigning the content of the individual pages. They only get adjusted where
   the narrower width breaks them.
-- Changing routes, guards, or capabilities.
+- Changing capabilities, or the existing routes and guards.
 - Changing the layout outside `/manage/*`.
 - A sidebar that collapses to icons.
 

@@ -1,4 +1,4 @@
-import { Calculator, PackageX, Store, Users, Utensils, Warehouse, Wheat, type LucideIcon } from "lucide-react";
+import { Calculator, PackageX, Settings, Store, Users, Utensils, Warehouse, Wheat, type LucideIcon } from "lucide-react";
 import { INVENTORY_FEATURE } from "@/features/store-features/lib/store-features";
 
 export type ManageGroup = "Thực đơn" | "Kho" | "Quán";
@@ -7,7 +7,7 @@ export type ManageGroup = "Thực đơn" | "Kho" | "Quán";
 const GROUPS: readonly ManageGroup[] = ["Thực đơn", "Kho", "Quán"];
 
 export interface ManageTab {
-  to: "/manage/availability" | "/manage/catalog" | "/manage/staff" | "/manage/store" | "/manage/ingredients" | "/manage/stock" | "/manage/recipes";
+  to: "/manage/availability" | "/manage/catalog" | "/manage/staff" | "/manage/store" | "/manage/ingredients" | "/manage/stock" | "/manage/recipes" | "/manage/settings";
   label: string;
   group: ManageGroup;
   icon: LucideIcon;
@@ -69,6 +69,13 @@ export const MANAGE_TABS: readonly ManageTab[] = [
     group: "Quán",
     icon: Store,
     capability: "store.administer",
+  },
+  {
+    to: "/manage/settings",
+    label: "Cài đặt",
+    group: "Quán",
+    icon: Settings,
+    capability: "features.administer",
   },
 ];
 
