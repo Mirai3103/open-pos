@@ -149,6 +149,7 @@ func CleanWorkspace(layout workspace.Layout, opts Options) (CleanReport, error) 
 			layout.ServerPrevExe,
 			layout.TmpDir,
 			layout.UpdateJournalFile,
+			layout.TunnelDir,
 			layout.LogsDir,
 		}
 	}

@@ -206,6 +206,7 @@ func (c *Coordinator) RunWizardSetup(ctx context.Context, in WizardInput, onStep
 	c.notifyChange()
 	c.backup.start(ctx)
 	c.updater.start()
+	c.tunnel.start()
 	return nil
 }
 
