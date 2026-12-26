@@ -221,7 +221,6 @@ export function buildKitchenTicketDocuments(input: KitchenTicketBuildInput): Pri
     input.serviceNumber,
     input.tableNames,
   );
-  const storeName = input.storeName?.trim() || "";
   const timeText = formatTimeHHMM(input.occurredAt);
   const actorName = input.actorName?.trim() || "Nhân viên";
   const reasonLabel = input.reasonLabel?.trim() || "";
@@ -253,15 +252,14 @@ export function buildKitchenTicketDocuments(input: KitchenTicketBuildInput): Pri
       });
       blocks.push({
         type: "header",
-        storeName,
+        storeName: "",
         title: serviceHeadline,
       });
     } else {
       blocks.push({
         type: "header",
-        storeName: serviceHeadline,
-        title: fullContextTitle,
-        ...(storeName ? { lines: [storeName] } : {}),
+        storeName: fullContextTitle,
+        title: serviceHeadline,
       });
     }
 

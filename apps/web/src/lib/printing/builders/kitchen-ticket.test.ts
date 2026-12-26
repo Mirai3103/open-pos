@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { renderPrintBatchHTML } from "../transports/browser-print";
 import type {
   PrintBannerBlock,
   PrintDocument,
@@ -282,8 +283,13 @@ describe("buildKitchenTicketDocuments", () => {
       }),
     );
     const newHeader = findBlock<PrintHeaderBlock>(newDocs[0]!, "header");
-    expect(newHeader?.title).toBe("PHIẾU BẾP");
-    expect(newHeader?.storeName).toBe("BÀN 05 · #12");
+    expect(newHeader?.storeName).toBe("PHIẾU BẾP");
+    expect(newHeader?.title).toBe("BÀN 05 · #12");
+    expect(newHeader?.lines).toBeUndefined();
+    const newHtml = renderPrintBatchHTML(newDocs, "80mm");
+    expect(newHtml.indexOf("PHIẾU BẾP")).toBeGreaterThan(-1);
+    expect(newHtml.indexOf("BÀN 05 · #12")).toBeGreaterThan(newHtml.indexOf("PHIẾU BẾP"));
+    expect(newHtml).not.toContain("The MAY Coffee");
     const newMeta = findBlock<PrintMetaBlock>(newDocs[0]!, "meta");
     expect(newMeta?.items).toEqual([
       { label: "Giờ", value: "09:45" },
@@ -301,8 +307,11 @@ describe("buildKitchenTicketDocuments", () => {
       }),
     );
     const addOnHeader = findBlock<PrintHeaderBlock>(addOnDocs[0]!, "header");
-    expect(addOnHeader?.title).toBe("GỌI THÊM");
-    expect(addOnHeader?.storeName).toBe("MANG ĐI · #12");
+    expect(addOnHeader?.storeName).toBe("GỌI THÊM");
+    expect(addOnHeader?.title).toBe("MANG ĐI · #12");
+    expect(addOnHeader?.lines).toBeUndefined();
+    const addOnHtml = renderPrintBatchHTML(addOnDocs, "80mm");
+    expect(addOnHtml.indexOf("MANG ĐI · #12")).toBeGreaterThan(addOnHtml.indexOf("GỌI THÊM"));
 
     // Dine-in without tables falls back to TẠI BÀN · #12
     const noTableDocs = buildKitchenTicketDocuments(
@@ -314,9 +323,9 @@ describe("buildKitchenTicketDocuments", () => {
         units: [unit],
       }),
     );
-    expect(findBlock<PrintHeaderBlock>(noTableDocs[0]!, "header")?.storeName).toBe("TẠI BÀN · #12");
+    expect(findBlock<PrintHeaderBlock>(noTableDocs[0]!, "header")?.title).toBe("TẠI BÀN · #12");
 
-    // REMAKE with reason and alert banner + REMAKE item badge
+    // REMAKE with reason and alert banner + consistent header.title + REMAKE item badge
     const remakeDocs = buildKitchenTicketDocuments(
       makeBaseInput({
         context: "REMAKE",
@@ -327,12 +336,19 @@ describe("buildKitchenTicketDocuments", () => {
     );
     const remakeBanner = findBlock<PrintBannerBlock>(remakeDocs[0]!, "banner", (b) => b.tone === "alert");
     expect(remakeBanner?.text).toBe("★ LÀM LẠI (ƯU TIÊN)");
+    const remakeHeader = findBlock<PrintHeaderBlock>(remakeDocs[0]!, "header");
+    expect(remakeHeader?.storeName).toBe("");
+    expect(remakeHeader?.title).toBe("BÀN 05 · #12");
+    const remakeHtml = renderPrintBatchHTML(remakeDocs, "80mm");
+    expect(remakeHtml.indexOf("BÀN 05 · #12")).toBeGreaterThan(
+      remakeHtml.indexOf("★ LÀM LẠI (ƯU TIÊN)"),
+    );
     const remakeMeta = findBlock<PrintMetaBlock>(remakeDocs[0]!, "meta");
     expect(remakeMeta?.items).toContainEqual({ label: "Lý do", value: "Pha nhầm đường" });
     const remakeItem = findBlock<PrintTicketItemsBlock>(remakeDocs[0]!, "ticket-items")?.items[0];
     expect(remakeItem?.badge).toBe("REMAKE");
 
-    // CANCELLATION with reason and alert banner + CANCELLED item badge
+    // CANCELLATION with reason and alert banner + consistent header.title + CANCELLED item badge
     const cancelDocs = buildKitchenTicketDocuments(
       makeBaseInput({
         context: "CANCELLATION",
@@ -343,6 +359,11 @@ describe("buildKitchenTicketDocuments", () => {
     );
     const cancelBanner = findBlock<PrintBannerBlock>(cancelDocs[0]!, "banner", (b) => b.tone === "alert");
     expect(cancelBanner?.text).toBe("✕ HỦY MÓN");
+    const cancelHeader = findBlock<PrintHeaderBlock>(cancelDocs[0]!, "header");
+    expect(cancelHeader?.storeName).toBe("");
+    expect(cancelHeader?.title).toBe("BÀN 05 · #12");
+    const cancelHtml = renderPrintBatchHTML(cancelDocs, "80mm");
+    expect(cancelHtml.indexOf("BÀN 05 · #12")).toBeGreaterThan(cancelHtml.indexOf("✕ HỦY MÓN"));
     const cancelMeta = findBlock<PrintMetaBlock>(cancelDocs[0]!, "meta");
     expect(cancelMeta?.items).toContainEqual({ label: "Lý do", value: "Khách đổi ý" });
     const cancelItem = findBlock<PrintTicketItemsBlock>(cancelDocs[0]!, "ticket-items")?.items[0];
@@ -357,7 +378,10 @@ describe("buildKitchenTicketDocuments", () => {
         units: [unit],
       }),
     );
-    expect(findBlock<PrintHeaderBlock>(reprintDocs[0]!, "header")?.title).toBe("[IN LẠI] PHIẾU BẾP");
+    expect(findBlock<PrintHeaderBlock>(reprintDocs[0]!, "header")?.storeName).toBe(
+      "[IN LẠI] PHIẾU BẾP",
+    );
+    expect(findBlock<PrintHeaderBlock>(reprintDocs[0]!, "header")?.title).toBe("BÀN 05 · #12");
 
     const reprintRemakeDocs = buildKitchenTicketDocuments(
       makeBaseInput({
@@ -370,6 +394,9 @@ describe("buildKitchenTicketDocuments", () => {
     expect(
       findBlock<PrintBannerBlock>(reprintRemakeDocs[0]!, "banner", (b) => b.tone === "alert")?.text,
     ).toBe("[IN LẠI] ★ LÀM LẠI (ƯU TIÊN)");
+    expect(findBlock<PrintHeaderBlock>(reprintRemakeDocs[0]!, "header")?.title).toBe(
+      "BÀN 05 · #12",
+    );
   });
 
   it("supports stationFilter for named stations and unassigned sentinel", () => {
@@ -460,6 +487,11 @@ describe("buildSampleKitchenTicketDocuments", () => {
     expect(
       findBlock<PrintBannerBlock>(splitDocs[1]!, "banner", (b) => b.tone === "station")?.counter,
     ).toBe("2/2");
+
+    const sampleHtml = renderPrintBatchHTML(splitDocs, "80mm");
+    expect(sampleHtml.indexOf("PHIẾU BẾP")).toBeGreaterThan(-1);
+    expect(sampleHtml.indexOf("BÀN 05 · #12")).toBeGreaterThan(sampleHtml.indexOf("PHIẾU BẾP"));
+    expect(sampleHtml).not.toContain("Open POS — In thử");
 
     const combinedDocs = buildSampleKitchenTicketDocuments(false, "58mm");
     expect(combinedDocs).toHaveLength(1);
