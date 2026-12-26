@@ -156,7 +156,11 @@ export function PrintSettingsSection({
         <Segmented
           options={autoPrintOptions}
           value={displayedAutoPrint}
-          onChange={(v) => onKitchenAutoPrintChange(v as KitchenAutoPrintMode)}
+          onChange={(v) => {
+            if (v !== displayedAutoPrint) {
+              onKitchenAutoPrintChange(v as KitchenAutoPrintMode);
+            }
+          }}
         />
       </Row>
 
@@ -533,7 +537,9 @@ function Segmented({
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
-          onClick={() => onChange(o.value)}
+          onClick={() => {
+            if (o.value !== value) onChange(o.value);
+          }}
           className={`flex h-12 min-h-[48px] items-center gap-2 rounded-lg px-3 text-sm font-semibold transition ${
             o.value === value
               ? "bg-selected text-selected-foreground shadow-xs"

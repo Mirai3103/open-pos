@@ -254,16 +254,19 @@ export function resolveOrderTicketContext(
 
 /** Finds the newly created Order ID after a Submit call. */
 export function findNewlySubmittedOrderId(
-  previousOrderIds: ReadonlySet<string>,
+  previousOrderIds: ReadonlySet<string> | null | undefined,
   nextSession: SalesServiceSessionResponse | null | undefined,
 ): string | null {
   const orders = nextSession?.orders ?? [];
+  if (!previousOrderIds || previousOrderIds.size === 0) {
+    const lastId = orders[orders.length - 1]?.id;
+    return lastId ?? null;
+  }
   for (let i = orders.length - 1; i >= 0; i -= 1) {
     const id = orders[i]?.id;
     if (id && !previousOrderIds.has(id)) return id;
   }
-  const lastId = orders[orders.length - 1]?.id;
-  return lastId ?? null;
+  return null;
 }
 
 /** Counts eligible non-terminal cup label units for a submitted Order. */

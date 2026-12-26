@@ -284,7 +284,7 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
       {remakeBanner && (print.canPrintKitchen || print.canPrintLabels) && (
         <div
           role="status"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl"
+          className={`fixed ${errorMessage || printNotice?.message ? "bottom-24" : "bottom-4"} left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl transition-[bottom] duration-150`}
         >
           <span className="font-bold text-foreground">
             {`Đã tạo món làm lại: ${remakeBanner.unit.item_name ?? ""} (#${remakeBanner.meta.serviceNumber})`}

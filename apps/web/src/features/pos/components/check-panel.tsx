@@ -1,4 +1,4 @@
-import { AlertTriangle, AlertCircle, ChefHat, Tag, XCircle } from "lucide-react";
+import { AlertTriangle, AlertCircle, ChefHat, Tag } from "lucide-react";
 import type {
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
@@ -17,6 +17,7 @@ import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
 import { holdsMoneyWithoutOrder, type CancelAction } from "../lib/session-actions";
+import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
 
 export interface CheckPanelProps {
@@ -192,29 +193,10 @@ export function CheckPanel({
         )}
 
         {showProgress && isShiftOpen && onRequestCancelUnit && cancellableUnits.length > 0 && (
-          <div className="space-y-1 pt-1">
-            <p className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">
-              Món chờ pha (có thể hủy)
-            </p>
-            {cancellableUnits.map((unit) => (
-              <div
-                key={unit.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-card px-3 py-2"
-              >
-                <span className="min-w-0 truncate text-xs font-medium text-foreground">
-                  {`${unit.item_name ?? ""}${unit.size_name ? ` (${unit.size_name})` : ""}`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onRequestCancelUnit(unit)}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-destructive/30 px-2.5 text-2xs font-semibold text-destructive hover:bg-destructive-soft transition shrink-0 cursor-pointer"
-                >
-                  <XCircle aria-hidden className="h-3.5 w-3.5" />
-                  <span>Hủy món</span>
-                </button>
-              </div>
-            ))}
-          </div>
+          <CancellableUnitsList
+            units={cancellableUnits}
+            onRequestCancelUnit={onRequestCancelUnit}
+          />
         )}
       </div>
 

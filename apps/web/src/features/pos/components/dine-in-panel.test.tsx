@@ -195,8 +195,29 @@ describe("DineInPanel", () => {
         ...session,
         orders: [{ id: "o1", items: [{ id: "oi1", committed_item_id: "ci1" }, { id: "oi2", committed_item_id: "ci2" }] }],
         preparation_units: [
-          { id: "u1", order_item_id: "oi1", item_name: "Bạc xỉu", station_name: "Quầy Cà phê", skip_kitchen_ticket: false, print_label: true, state: "QUEUED" },
-          { id: "u2", order_item_id: "oi2", item_name: "Bánh mì", station_name: "Bếp nóng", skip_kitchen_ticket: false, print_label: false, state: "QUEUED" },
+          {
+            id: "u1",
+            unit_number: 1,
+            order_item_id: "oi1",
+            item_name: "Bạc xỉu",
+            size_name: "L",
+            modifiers: [{ option_name: "Ít đường" }],
+            preparation_note: "Ít đá",
+            station_name: "Quầy Cà phê",
+            skip_kitchen_ticket: false,
+            print_label: true,
+            state: "QUEUED",
+          },
+          {
+            id: "u2",
+            unit_number: 2,
+            order_item_id: "oi2",
+            item_name: "Bánh mì",
+            station_name: "Bếp nóng",
+            skip_kitchen_ticket: false,
+            print_label: false,
+            state: "QUEUED",
+          },
         ],
       } as SalesServiceSessionResponse;
 
@@ -257,6 +278,10 @@ describe("DineInPanel", () => {
       expect(onHtml).toContain("Chọn quầy — In lại phiếu bếp");
       expect(onHtml).toContain("In lại tem");
       expect(onHtml).toContain("Hủy món");
+      expect(onHtml).toContain("#1");
+      expect(onHtml).toContain("#2");
+      expect(onHtml).toContain("Ít đường");
+      expect(onHtml).toContain("Ít đá");
     });
   });
 });

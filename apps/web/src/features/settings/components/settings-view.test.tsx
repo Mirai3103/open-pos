@@ -213,6 +213,55 @@ describe("settings", () => {
     }
   });
 
+  it("does not invoke onKitchenAutoPrintChange when clicking already-active 'Tắt' while preserving saved preference", () => {
+    const calls: string[] = [];
+    const tree = PrintSettingsSection({
+      stationsEnabled: true,
+      kitchenTicketEnabled: false,
+      cupLabelEnabled: true,
+      kitchenAutoPrint: "kitchen",
+      kitchenPaper: "80mm",
+      labelPaper: "label_50x30",
+      labelShowPrice: false,
+      printingTest: null,
+      onKitchenAutoPrintChange: (mode) => calls.push(mode),
+      onKitchenPaperChange: () => {},
+      onLabelPaperChange: () => {},
+      onLabelShowPriceChange: () => {},
+    });
+
+    const autoPrintSegmented = findElement(
+      tree,
+      (el) =>
+        typeof el.type === "function" &&
+        Array.isArray(el.props.options) &&
+        el.props.value === "off",
+    );
+    expect(autoPrintSegmented).not.toBeNull();
+
+    // Render Segmented to get its actual <button> elements and invoke their onClick handlers.
+    const segmentedTree = (autoPrintSegmented!.type as (props: Record<string, unknown>) => ReactNode)(
+      autoPrintSegmented!.props,
+    );
+    const offButton = findElement(
+      segmentedTree,
+      (el) => el.type === "button" && collectText(el.props.children as ReactNode) === "Tắt",
+    );
+    const labelButton = findElement(
+      segmentedTree,
+      (el) => el.type === "button" && collectText(el.props.children as ReactNode) === "Tem ly",
+    );
+    expect(offButton).not.toBeNull();
+    expect(offButton!.props["aria-pressed"]).toBe(true);
+    expect(labelButton).not.toBeNull();
+
+    (offButton!.props.onClick as () => void)();
+    expect(calls).toEqual([]);
+
+    (labelButton!.props.onClick as () => void)();
+    expect(calls).toEqual(["label"]);
+  });
+
   it("invokes printService.printBatch when clicking 'In thử phiếu bếp' and 'In thử tem'", async () => {
     const printBatchSpy = spyOn(printService, "printBatch").mockResolvedValue(undefined);
     try {

@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Tag, Trash2, XCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, Tag, Trash2 } from "lucide-react";
 import type {
   SalesDraftItemResponse,
   SalesPreparationUnitResponse,
@@ -8,6 +8,7 @@ import { PrintActionMenu } from "@/features/printing/components/print-action-men
 import { listOrderStations } from "@/features/printing/use-operational-print";
 import { formatTimeHHMM } from "@/lib/printing/builders/kitchen-ticket";
 import { formatVND } from "@/lib/utils";
+import { CancellableUnitsList } from "./cancellable-units-list";
 import { DraftItemRow } from "./draft-item-row";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
@@ -169,29 +170,10 @@ export function DineInPanel(props: DineInPanelProps) {
             )}
 
             {props.isShiftOpen && props.onRequestCancelUnit && cancellableUnits.length > 0 && (
-              <div className="space-y-1 pt-1">
-                <p className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Món chờ pha (có thể hủy)
-                </p>
-                {cancellableUnits.map((unit) => (
-                  <div
-                    key={unit.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-card px-3 py-2"
-                  >
-                    <span className="min-w-0 truncate text-xs font-medium text-foreground">
-                      {`${unit.item_name ?? ""}${unit.size_name ? ` (${unit.size_name})` : ""}`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => props.onRequestCancelUnit?.(unit)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-destructive/30 px-2.5 text-2xs font-semibold text-destructive hover:bg-destructive-soft transition shrink-0 cursor-pointer"
-                    >
-                      <XCircle aria-hidden className="h-3.5 w-3.5" />
-                      <span>Hủy món</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <CancellableUnitsList
+                units={cancellableUnits}
+                onRequestCancelUnit={props.onRequestCancelUnit}
+              />
             )}
           </section>
         )}

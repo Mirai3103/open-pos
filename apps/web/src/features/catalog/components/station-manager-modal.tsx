@@ -215,6 +215,7 @@ export function StationManagerPanel(p: StationManagerPanelProps): ReactElement {
                   return (
                     <form
                       key={s.id}
+                      noValidate
                       onSubmit={(e) => {
                         e.preventDefault();
                         p.onEditSubmit();
@@ -307,6 +308,7 @@ export function StationManagerPanel(p: StationManagerPanelProps): ReactElement {
         </div>
 
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             p.onCreateSubmit();

@@ -525,6 +525,11 @@ describe("createOperationalPrintController", () => {
       ]);
       expect(countOrderCupLabels(session, "order-1")).toBe(2); // excludes CANCELLED u-cancelled-label
       expect(findNewlySubmittedOrderId(new Set(["order-0"]), session)).toBe("order-1");
+      // When previousOrderIds already contains every order in nextSession, return null so stale/raced responses never duplicate auto-print
+      expect(findNewlySubmittedOrderId(new Set(["order-1"]), session)).toBeNull();
+      // When previousOrderIds is empty/undefined, return the latest order
+      expect(findNewlySubmittedOrderId(new Set(), session)).toBe("order-1");
+      expect(findNewlySubmittedOrderId(undefined, session)).toBe("order-1");
     });
   });
 });

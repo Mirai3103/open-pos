@@ -102,6 +102,7 @@ describe("StationManagerPanel", () => {
     expect(html).toContain('value="3"');
     expect(html).toContain("Vui lòng nhập tên quầy");
     expect(html).toContain("Thêm quầy");
+    expect(html).toMatch(/<form\b[^>]*\bnovalidate=""/i);
   });
 
   it("renders inline edit inputs for name and displayOrder when editing a station", () => {
@@ -116,6 +117,7 @@ describe("StationManagerPanel", () => {
     expect(html).toContain('value="Quầy Espresso"');
     expect(html).toContain('value="5"');
     expect(html).toContain("Lưu");
+    expect(html.match(/<form\b[^>]*\bnovalidate=""/gi)?.length).toBe(2);
   });
 
   it("renders empty state when there are no active stations", () => {

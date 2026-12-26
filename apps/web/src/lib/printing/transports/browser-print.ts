@@ -3,6 +3,7 @@ import type {
   PrintDocument,
   PrintOptions,
   PrintPaperSize,
+  PrintTicketItemRow,
   PrintTransport,
 } from "../types";
 
@@ -13,6 +14,11 @@ const DEFAULT_THERMAL_HEIGHT_MM = 297;
 const MIN_THERMAL_HEIGHT_MM = 120;
 const RECEIPT_VERTICAL_PADDING_MM = 16;
 const CUT_DIVIDER_HTML = '<div class="open-pos-print-cut-divider">✂ - - - - - - - - - -</div>';
+
+const TICKET_BADGE_LABELS: Record<NonNullable<PrintTicketItemRow["badge"]>, string> = {
+  REMAKE: "LÀM LẠI",
+  CANCELLED: "HỦY",
+};
 
 const HTML_ESCAPE_MAP: Record<string, string> = {
   "&": "&amp;",
@@ -131,7 +137,7 @@ function renderBlockHTML(block: PrintBlock): string {
             ? ` <span class="open-pos-print-ticket-size">(${escapeHTML(item.sizeName)})</span>`
             : "";
           const badgeHtml = item.badge
-            ? `<span class="open-pos-print-ticket-badge" data-badge="${escapeHTML(item.badge)}">${escapeHTML(item.badge)}</span>`
+            ? `<span class="open-pos-print-ticket-badge" data-badge="${escapeHTML(item.badge)}">${escapeHTML(TICKET_BADGE_LABELS[item.badge] ?? item.badge)}</span>`
             : "";
           const modifiersHtml =
             item.modifiers.length > 0
@@ -160,11 +166,12 @@ function renderBlockHTML(block: PrintBlock): string {
     }
     case "cup-label": {
       const remakeHtml = block.isRemake
-        ? ' <span class="open-pos-print-cup-label-remake">LÀM LẠI</span>'
+        ? '<span class="open-pos-print-cup-label-remake">LÀM LẠI</span>'
         : "";
       const headerHtml = [
         '<div class="open-pos-print-cup-label-header">',
-        `<span class="open-pos-print-cup-label-service">${escapeHTML(block.serviceBadge)}${remakeHtml}</span>`,
+        `<span class="open-pos-print-cup-label-service">${escapeHTML(block.serviceBadge)}</span>`,
+        remakeHtml,
         `<span class="open-pos-print-cup-label-index">${escapeHTML(block.indexText)}</span>`,
         "</div>",
       ].join("");

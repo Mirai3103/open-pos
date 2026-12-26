@@ -402,6 +402,8 @@
   }
 
   .open-pos-print-cup-label-service {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -409,6 +411,8 @@
 
   .open-pos-print-cup-label-remake {
     display: inline-block;
+    flex-shrink: 0;
+    white-space: nowrap;
     padding: 0 3px;
     background: #111111;
     color: #ffffff;

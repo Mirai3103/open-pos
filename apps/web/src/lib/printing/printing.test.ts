@@ -767,7 +767,7 @@ function makeKitchenTicketFixture(idx: number, total: number, paper: PrintPaperS
             sizeName: "L",
             modifiers: [`Ít đá & <script>bad()</script>`, "Thêm trân châu"],
             note: `Ghi chú <script>note()</script>`,
-            badge: idx === 3 ? "REMAKE" : undefined,
+            badge: idx === 3 ? "REMAKE" : idx === 2 ? "CANCELLED" : undefined,
           },
         ],
       },
@@ -797,10 +797,13 @@ describe("renderPrintBatchHTML", () => {
       expect(html).toContain('data-doc-id="ticket-3"');
       expect(html).toContain(`data-paper="${paper}"`);
 
-      // Banner counter & tone rendered
+      // Banner counter & tone rendered, ticket badges localized to Vietnamese while preserving data-badge
       expect(html).toContain("1/3");
       expect(html).toContain('data-tone="alert"');
-      expect(html).toContain("REMAKE");
+      expect(html).toContain('<span class="open-pos-print-ticket-badge" data-badge="REMAKE">LÀM LẠI</span>');
+      expect(html).toContain('<span class="open-pos-print-ticket-badge" data-badge="CANCELLED">HỦY</span>');
+      expect(html).not.toContain(">REMAKE<");
+      expect(html).not.toContain(">CANCELLED<");
 
       // Strict HTML escaping
       expect(html).not.toContain("<script>");
@@ -860,6 +863,10 @@ describe("renderPrintBatchHTML", () => {
     expect(labelHtml).toContain("&lt;img src=x&gt;");
     expect(labelHtml).toContain("&lt;script&gt;mod()&lt;/script&gt;");
     expect(labelHtml).toContain("&lt;script&gt;n()&lt;/script&gt;");
+    // Remake badge must be a flex sibling outside .open-pos-print-cup-label-service so ellipsis never clips it
+    expect(labelHtml).toContain(
+      '<span class="open-pos-print-cup-label-service">Bàn &lt;script&gt;1&lt;/script&gt;</span><span class="open-pos-print-cup-label-remake">LÀM LẠI</span><span class="open-pos-print-cup-label-index">1/2</span>',
+    );
   });
 });
 
@@ -927,5 +934,6 @@ describe("print.css batch page-break scoping", () => {
     expect(css).toContain('.open-pos-print-doc[data-paper="label_40x30"]:not([data-batch-last="true"])');
     expect(css).toContain('.open-pos-print-doc[data-paper="a4"]:not([data-batch-last="true"])');
     expect(css).not.toMatch(/\.open-pos-print-doc:not\(\[data-batch-last="true"\]\)/);
+    expect(css).toMatch(/\.open-pos-print-cup-label-remake\s*\{[^}]*flex-shrink:\s*0/);
   });
 });

@@ -551,6 +551,9 @@ export function PosView() {
       </div>
     ) : null;
 
+  const bannerBottomClass =
+    errorMessage || followNotice || printNotice?.message ? "bottom-24" : "bottom-4";
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       <h1 className="sr-only">Quầy bán hàng</h1>
@@ -662,7 +665,7 @@ export function PosView() {
         (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) && (
           <div
             role="status"
-            className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl"
+            className={`fixed ${bannerBottomClass} left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl transition-[bottom] duration-150`}
           >
             <span className="font-bold text-foreground">
               {resolveOrderTicketContext(postSubmitBanner.session, postSubmitBanner.orderId) ===
@@ -684,7 +687,7 @@ export function PosView() {
       {postCancelBanner && operationalPrint.canPrintKitchen && (
         <div
           role="status"
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl"
+          className={`fixed ${bannerBottomClass} left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl transition-[bottom] duration-150`}
         >
           <span className="font-bold text-foreground">
             {`Đã hủy ${postCancelBanner.itemName}`}
