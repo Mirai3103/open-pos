@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RecipesRouteView } from "@/features/inventory/components/recipes-view";
 import { parseRecipesView, type RecipesViewKey } from "@/features/inventory/lib/recipes-view";
 import { requireStoreFeature } from "@/features/store-features/api/use-store-features";
@@ -10,9 +10,12 @@ export const Route = createFileRoute("/_app/manage/recipes")({
   validateSearch: (search: Record<string, unknown>): { view?: RecipesViewKey } => ({
     view: parseRecipesView(search.view),
   }),
-  beforeLoad: async () => {
+  beforeLoad: async ({ search }) => {
     requireCapability("inventory.view_costs");
     await requireStoreFeature(INVENTORY_FEATURE);
+    if (search.view === "report") {
+      throw redirect({ to: "/manage/reports/gross-profit" });
+    }
   },
   component: () => (
     <StoreFeatureGate featureKey={INVENTORY_FEATURE}>

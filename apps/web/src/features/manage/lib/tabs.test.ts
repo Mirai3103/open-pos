@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { MANAGE_CAPABILITIES, activeTabLabel, firstPermittedTab, groupTabs, manageExit, permittedTabs } from "./tabs";
 
-const MANAGER = ["catalog.manage_availability", "catalog.administer_structure", "staff.administer", "sales.operate"];
+const MANAGER = ["reports.view", "catalog.manage_availability", "catalog.administer_structure", "staff.administer", "sales.operate"];
 
 describe("manage tabs", () => {
   it("lists availability for anyone who manages availability", () => {
@@ -9,20 +9,49 @@ describe("manage tabs", () => {
     expect(permittedTabs(["catalog.manage_availability"]).map((t) => t.label)).toEqual(["Món tạm hết"]);
   });
 
-  it("gives a manager the three routable tabs", () => {
-    expect(permittedTabs(MANAGER).map((t) => t.to)).toEqual(["/manage/availability", "/manage/catalog", "/manage/staff"]);
+  it("gives reports.view all four report tabs and lands on /manage/reports first", () => {
+    const tabs = permittedTabs(["reports.view"]);
+    expect(tabs.map((t) => ({ to: t.to, label: t.label, group: t.group }))).toEqual([
+      { to: "/manage/reports", label: "Tổng quan & Doanh thu", group: "Báo cáo" },
+      { to: "/manage/reports/products", label: "Thực đơn & Món bán", group: "Báo cáo" },
+      { to: "/manage/reports/shifts", label: "Ca làm việc & Đối soát", group: "Báo cáo" },
+      { to: "/manage/reports/operations", label: "Vận hành & Thất thoát", group: "Báo cáo" },
+    ]);
+    expect(firstPermittedTab(["reports.view"])?.to).toBe("/manage/reports");
   });
 
-  it("gives a cashier or barista no staff tab", () => {
-    expect(permittedTabs(["catalog.manage_availability", "sales.operate"]).map((t) => t.to)).not.toContain("/manage/staff");
+  it("gives a manager the report tabs plus the three core manage tabs", () => {
+    expect(permittedTabs(MANAGER).map((t) => t.to)).toEqual([
+      "/manage/reports",
+      "/manage/reports/products",
+      "/manage/reports/shifts",
+      "/manage/reports/operations",
+      "/manage/availability",
+      "/manage/catalog",
+      "/manage/staff",
+    ]);
+    expect(firstPermittedTab(MANAGER)?.to).toBe("/manage/reports");
+  });
+
+  it("gives a cashier or barista no report or staff tab", () => {
+    const tabs = permittedTabs(["catalog.manage_availability", "sales.operate"]).map((t) => t.to);
+    expect(tabs).not.toContain("/manage/staff");
+    expect(tabs).not.toContain("/manage/reports");
   });
 
   it("has no tab for a session without a manage capability", () => {
     expect(firstPermittedTab(["sales.operate"])).toBeNull();
   });
 
-  it("exposes every routable tab capability for the layout guard", () => {
-    expect(MANAGE_CAPABILITIES).toEqual(["catalog.manage_availability", "catalog.administer_structure", "staff.administer", "store.administer", "features.administer"]);
+  it("exposes every unique routable tab capability for the layout guard", () => {
+    expect(MANAGE_CAPABILITIES).toEqual([
+      "reports.view",
+      "catalog.manage_availability",
+      "catalog.administer_structure",
+      "staff.administer",
+      "store.administer",
+      "features.administer",
+    ]);
   });
 });
 
@@ -47,6 +76,14 @@ describe("feature-gated tabs", () => {
   it("shows Công thức & Giá vốn to whoever can view costs while the feature is on", () => {
     const tabs = permittedTabs([...MANAGER, ...INVENTORY], ["inventory"]);
     expect(tabs.map((t) => t.to)).toEqual([
+      "/manage/reports",
+      "/manage/reports/products",
+      "/manage/reports/shifts",
+      "/manage/reports/operations",
+      "/manage/reports/stock-movement",
+      "/manage/reports/gross-profit",
+      "/manage/reports/purchasing",
+      "/manage/reports/shrinkage",
       "/manage/availability",
       "/manage/catalog",
       "/manage/ingredients",
@@ -55,6 +92,27 @@ describe("feature-gated tabs", () => {
       "/manage/staff",
     ]);
     expect(permittedTabs([...MANAGER, "inventory.view_costs"]).map((t) => t.to)).not.toContain("/manage/recipes");
+  });
+
+  it("hides all inventory report tabs when the inventory feature is off and groups them under Báo cáo when on", () => {
+    const offTabs = permittedTabs(["reports.view", "inventory.view_costs"], []).map((t) => t.to);
+    expect(offTabs).not.toContain("/manage/reports/stock-movement");
+    expect(offTabs).not.toContain("/manage/reports/gross-profit");
+    expect(offTabs).not.toContain("/manage/reports/purchasing");
+    expect(offTabs).not.toContain("/manage/reports/shrinkage");
+
+    const groups = groupTabs(permittedTabs(["reports.view", "inventory.view_costs"], ["inventory"]));
+    const reportsGroup = groups.find((g) => g.group === "Báo cáo");
+    expect(reportsGroup?.tabs.map((t) => t.to)).toEqual([
+      "/manage/reports",
+      "/manage/reports/products",
+      "/manage/reports/shifts",
+      "/manage/reports/operations",
+      "/manage/reports/stock-movement",
+      "/manage/reports/gross-profit",
+      "/manage/reports/purchasing",
+      "/manage/reports/shrinkage",
+    ]);
   });
 
   it("shows Kho with inventory.administer while the feature is on", () => {
@@ -75,18 +133,28 @@ describe("feature-gated tabs", () => {
 
 describe("sidebar groups", () => {
   it("leaves out a group with nothing in it", () => {
-    expect(groupTabs(permittedTabs(MANAGER)).map((g) => g.group)).toEqual(["Thực đơn", "Quán"]);
+    expect(groupTabs(permittedTabs(MANAGER)).map((g) => g.group)).toEqual(["Báo cáo", "Thực đơn", "Quán"]);
     expect(groupTabs(permittedTabs(["catalog.manage_availability"])).map((g) => g.group)).toEqual(["Thực đơn"]);
+    expect(groupTabs(permittedTabs(["reports.view"])).map((g) => g.group)).toEqual(["Báo cáo"]);
   });
 
-  it("puts Kho between Thực đơn and Quán when the feature is on", () => {
+  it("puts Báo cáo first and Kho between Thực đơn and Quán when the feature is on", () => {
     const groups = groupTabs(permittedTabs([...MANAGER, "inventory.administer"], ["inventory"]));
-    expect(groups.map((g) => g.group)).toEqual(["Thực đơn", "Kho", "Quán"]);
+    expect(groups.map((g) => g.group)).toEqual(["Báo cáo", "Thực đơn", "Kho", "Quán"]);
   });
 });
 
 describe("page title", () => {
-  it("names the current page, sub-paths included", () => {
+  it("names the current page with exact-match priority over parent prefixes", () => {
+    expect(activeTabLabel("/manage/reports")).toBe("Tổng quan & Doanh thu");
+    expect(activeTabLabel("/manage/reports/products")).toBe("Thực đơn & Món bán");
+    expect(activeTabLabel("/manage/reports/shifts")).toBe("Ca làm việc & Đối soát");
+    expect(activeTabLabel("/manage/reports/shifts/shift-123")).toBe("Ca làm việc & Đối soát");
+    expect(activeTabLabel("/manage/reports/operations")).toBe("Vận hành & Thất thoát");
+    expect(activeTabLabel("/manage/reports/stock-movement")).toBe("Nhập – Xuất – Tồn");
+    expect(activeTabLabel("/manage/reports/gross-profit")).toBe("Lãi gộp & Giá vốn");
+    expect(activeTabLabel("/manage/reports/purchasing")).toBe("Chi phí nhập hàng");
+    expect(activeTabLabel("/manage/reports/shrinkage")).toBe("Hao hụt & Kiểm kê");
     expect(activeTabLabel("/manage/stock")).toBe("Tồn kho");
     expect(activeTabLabel("/manage/stock/abc")).toBe("Tồn kho");
     expect(activeTabLabel("/manage")).toBe("Quản lý");

@@ -1,0 +1,249 @@
+/* Dedicated print portal for shift handover receipts (80mm) and business reports (A4). */
+#open-pos-print-root {
+  display: none;
+}
+
+@media print {
+  body:has(> #open-pos-print-root) > :not(#open-pos-print-root) {
+    display: none !important;
+  }
+
+  body:has(> #open-pos-print-root) {
+    background: #ffffff !important;
+    color: #111111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #open-pos-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .open-pos-print-doc {
+    font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #111111;
+    background: #ffffff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .open-pos-print-doc[data-paper="80mm"] {
+    width: 100%;
+    max-width: 72mm;
+    margin: 0 auto;
+    font-size: 10.5px;
+    line-height: 1.38;
+  }
+
+  .open-pos-print-doc[data-paper="a4"] {
+    width: 100%;
+    max-width: 186mm;
+    margin: 0 auto;
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  .open-pos-print-header {
+    text-align: center;
+    margin-bottom: 6px;
+  }
+
+  .open-pos-print-store {
+    font-size: 1.2em;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+
+  .open-pos-print-header-line {
+    margin: 1px 0 0;
+    font-size: 0.9em;
+    color: #444444;
+  }
+
+  .open-pos-print-title {
+    margin: 6px 0 0;
+    font-size: 1.25em;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .open-pos-print-meta {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2px 12px;
+    margin: 6px 0;
+    font-size: 0.94em;
+  }
+
+  .open-pos-print-doc[data-paper="a4"] .open-pos-print-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .open-pos-print-meta-label {
+    color: #444444;
+  }
+
+  .open-pos-print-meta-value {
+    font-weight: 600;
+  }
+
+  .open-pos-print-divider {
+    border: 0;
+    border-top: 1px solid #bdbdbd;
+    margin: 6px 0;
+  }
+
+  .open-pos-print-divider[data-style="dashed"] {
+    border-top-style: dashed;
+    border-top-color: #666666;
+  }
+
+  .open-pos-print-section {
+    margin: 8px 0 4px;
+    font-size: 1em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .open-pos-print-kv {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .open-pos-print-doc[data-paper="a4"] .open-pos-print-kv {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 20px;
+  }
+
+  .open-pos-print-kv-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    padding: 1.5px 0;
+  }
+
+  .open-pos-print-kv-row[data-emphasis="strong"] {
+    font-weight: 700;
+  }
+
+  .open-pos-print-kv-row[data-emphasis="muted"] {
+    color: #555555;
+  }
+
+  .open-pos-print-kv-row[data-emphasis="danger"] {
+    font-weight: 700;
+    color: #b42318;
+  }
+
+  .open-pos-print-kv-value {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .open-pos-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 4px 0 8px;
+    font-size: 0.92em;
+  }
+
+  .open-pos-print-table thead {
+    display: table-header-group;
+  }
+
+  .open-pos-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .open-pos-print-table th,
+  .open-pos-print-table td {
+    padding: 3px 4px;
+    border-bottom: 1px solid #d4d4d4;
+    vertical-align: top;
+  }
+
+  .open-pos-print-doc[data-paper="a4"] .open-pos-print-table th,
+  .open-pos-print-doc[data-paper="a4"] .open-pos-print-table td {
+    padding: 4px 6px;
+  }
+
+  .open-pos-print-table thead th {
+    font-weight: 700;
+    border-bottom: 1.5px solid #444444;
+    text-align: left;
+  }
+
+  .open-pos-print-table tfoot {
+    display: table-row-group;
+  }
+
+  .open-pos-print-table tfoot td {
+    font-weight: 700;
+    border-top: 1.5px solid #444444;
+    border-bottom: 0;
+  }
+
+  .open-pos-print-table [data-align="right"] {
+    text-align: right;
+  }
+
+  .open-pos-print-table [data-align="center"] {
+    text-align: center;
+  }
+
+  .open-pos-print-note {
+    margin: 4px 0 6px;
+    font-size: 0.92em;
+    color: #444444;
+  }
+
+  .open-pos-print-note p {
+    margin: 2px 0;
+  }
+
+  .open-pos-print-note-title {
+    font-weight: 700;
+    color: #111111;
+  }
+
+  .open-pos-print-signatures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+    text-align: center;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .open-pos-print-signature-label {
+    font-weight: 600;
+    font-size: 0.94em;
+  }
+
+  .open-pos-print-signature-space {
+    height: 18mm;
+  }
+
+  .open-pos-print-footer {
+    margin-top: 8px;
+    padding-top: 4px;
+    border-top: 1px dashed #999999;
+    text-align: center;
+    font-size: 0.85em;
+    color: #555555;
+  }
+}

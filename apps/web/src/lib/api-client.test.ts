@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { CanceledError } from "axios";
-import { axiosInstance, toApiError } from "./api-client";
+import { axiosInstance, toApiError, toApiErrorAsync } from "./api-client";
 import { ApiError } from "./unwrap";
 import { useConnectionStore } from "@/stores/use-connection-store";
 
@@ -28,6 +28,21 @@ describe("toApiError", () => {
   it("passes an ApiError through unchanged", () => {
     const original = new ApiError(429, "TOO_MANY_REQUESTS", "chờ chút");
     expect(toApiError(original)).toBe(original);
+  });
+
+  it("parses JSON error envelopes returned inside a Blob (e.g. failed xlsx export)", async () => {
+    const blob = new Blob(
+      [JSON.stringify({ success: false, error: { code: "FEATURE_DISABLED", message: "inventory off" } })],
+      { type: "application/json" },
+    );
+    const err = await toApiErrorAsync({
+      isAxiosError: true,
+      response: { status: 403, data: blob },
+    });
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(403);
+    expect(err.code).toBe("FEATURE_DISABLED");
+    expect(err.message).toBe("inventory off");
   });
 });
 

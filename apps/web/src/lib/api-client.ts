@@ -39,12 +39,41 @@ export function toApiError(error: unknown): ApiError {
   );
 }
 
+/**
+ * Async variant of {@link toApiError} that also parses JSON error envelopes
+ * returned inside a Blob (e.g. failed `responseType: "blob"` .xlsx downloads).
+ */
+export async function toApiErrorAsync(error: unknown): Promise<ApiError> {
+  if (error instanceof ApiError) return error;
+  const e = error as { response?: { status?: number; data?: unknown }; message?: string };
+  const status = e.response?.status ?? 0;
+  if (status === 0) {
+    return new ApiError(0, "NETWORK_ERROR", e.message ?? "Network Error");
+  }
+  if (typeof Blob !== "undefined" && e.response?.data instanceof Blob) {
+    try {
+      const text = await e.response.data.text();
+      const parsed = JSON.parse(text) as { error?: { code?: string; message?: string } };
+      if (parsed?.error) {
+        return new ApiError(
+          status,
+          parsed.error.code ?? "UNKNOWN",
+          parsed.error.message ?? e.message ?? "Đã xảy ra lỗi",
+        );
+      }
+    } catch {
+      // Fall through to standard toApiError when blob is not valid JSON.
+    }
+  }
+  return toApiError(error);
+}
+
 axiosInstance.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     // A request the client aborted says nothing about the server.
     if (axios.isCancel(error)) return Promise.reject(error);
-    const apiError = toApiError(error);
+    const apiError = await toApiErrorAsync(error);
     // 401 means the Staff Access Session is gone. 403 is ambiguous between a
     // locked session and an authority denial, and is resolved in query-client.
     if (apiError.status === 401) {

@@ -58,6 +58,7 @@ func TestIsEphemeralClone(t *testing.T) {
 	assert.False(t, isEphemeralClone("cafe_pos_test", "cafe_pos_test"))
 	assert.False(t, isEphemeralClone("cafe_pos_test", "cafe_pos_test_template"))
 	assert.True(t, isEphemeralClone("cafe_pos_test", "cafe_pos_test_inventory_0123456789ab"))
+	assert.True(t, isEphemeralClone("cafe_pos_test", "cafe_pos_test_reports_0123456789ab"))
 	assert.False(t, isEphemeralClone("cafe_pos_test", "other_test_sales_0123456789ab"))
 }
 

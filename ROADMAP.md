@@ -58,6 +58,7 @@ Inventory Extension, outside the Core POS boundary:
 | :--- | :--- | :--- |
 | **INV-1** | Ingredients, Ingredient Units, Recipes, Batch Recipes, costing, Consumption Records | [spec](docs/superpowers/specs/2026-11-25-inv-1-ingredients-recipes-costing-design.md) |
 | **INV-2** | Stock ledger: Stock Receipts, Batch Productions, Stock Adjustments, Current Stock, stock card; Kho tab and KDS Nấu mẻ | [spec](docs/superpowers/specs/2026-12-01-inv-2-stock-ledger-design.md) |
+| **Reports (Wave 2)** | Inventory Reports inside `internal/inventory` (`stock-movement`, `gross-profit`, `purchasing`, `shrinkage`), 5-sheet `.xlsx` export on `internal/platform/xlsx` (decimal styles), `/manage/reports/*` feature-gated tabs, `/manage/recipes?view=report` redirect, and A4 `PrintDocument` builders (ADR-089) | [spec](docs/superpowers/specs/2026-12-26-reports-inventory-design.md) |
 
 Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-09-15-postgres-template-integration-tests-design.md),
 [roadmap migration and closure](docs/superpowers/specs/2026-09-18-roadmap-migration-design.md).
@@ -65,6 +66,8 @@ Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-
 Backend alignment BA-2, Store Profile and VietQR (delivered in `d26821c`, UAT passed 2026-12-11): [spec](docs/superpowers/specs/2026-12-08-ba-2-store-profile-vietqr-design.md).
 
 Backend alignment BA-5, Service Session operations (delivered in `aa2355f`, UAT passed 2026-12-12): [spec](docs/superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md).
+
+Core POS Reports (Wave 1, Phase R1): read-only `reports` vertical slice with `reports.view` capability and dual-path Cashier/Manager shift handover authorization (ADR-086), zero-dependency pure-Go `internal/platform/xlsx` multi-sheet `.xlsx` export (ADR-087), `/manage/reports*` UI (Overview & Cashflow, Products & Menu, Shifts & Reconciliation, Operations & Losses), and loose-coupled `PrintDocument` + `PrintTransport` 80mm/A4 printing (ADR-088, including handover slip printing from `/shift`): [spec](docs/superpowers/specs/2026-12-26-reports-core-pos-design.md).
 
 Open POS Launcher L2, backup and restore (`.opbak` manual/scheduled/pre-stop backups, tiered retention, secondary destination, journaled in-place restore with rollback; server `--schema-version`, ADR-078): [spec](docs/superpowers/specs/2026-12-16-launcher-l2-backup-restore-design.md).
 
@@ -94,9 +97,9 @@ The admin area those three slices built is now "Quản lý" at `/manage`; `/sett
 chime, build and server status) kept in localStorage. Print settings join it once
 the receipt boundary is decided.
 
-Nine vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
-`preparation`, `staff`, `store` and `audit`, plus the `inventory` extension.
-Seventy-eight architecture decisions are recorded.
+Ten vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
+`preparation`, `staff`, `store`, `audit` and `reports`, plus the `inventory` extension.
+Eighty-nine architecture decisions are recorded.
 
 ---
 

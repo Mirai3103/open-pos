@@ -29,6 +29,9 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	admin := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapAdminister)}
 	batches := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapRecordBatches)}
 	costs := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapViewCosts)}
+	// Report routes verify CapViewCosts inside executeReadOp so every 403 denial
+	// is audited as inventory.authorization_denied (spec §3.2).
+	reportAuth := []echo.MiddlewareFunc{authn.RequireAuth(), gate}
 
 	v1.GET("/inventory/units", s.handleListUnits, admin...)
 	v1.GET("/inventory/ingredients", s.handleListIngredients, admin...)
@@ -42,7 +45,11 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.GET("/inventory/recipes/:owner_kind/:owner_id", s.handleGetRecipe, admin...)
 	v1.PUT("/inventory/recipes/:owner_kind/:owner_id", s.handleSetRecipe, admin...)
 	v1.GET("/inventory/costing/menu", s.handleMenuCosting, costs...)
-	v1.GET("/inventory/reports/gross-profit", s.handleGrossProfit, costs...)
+	v1.GET("/inventory/reports/gross-profit", s.handleGrossProfit, reportAuth...)
+	v1.GET("/inventory/reports/stock-movement", s.handleStockMovementReport, reportAuth...)
+	v1.GET("/inventory/reports/purchasing", s.handlePurchasingReport, reportAuth...)
+	v1.GET("/inventory/reports/shrinkage", s.handleShrinkageReport, reportAuth...)
+	v1.GET("/inventory/reports/export.xlsx", s.handleExportInventoryReportsXLSX, reportAuth...)
 
 	v1.POST("/inventory/receipts", s.handleRecordReceipt, admin...)
 	v1.POST("/inventory/receipts/:receipt_id/void", s.handleVoidReceipt, admin...)

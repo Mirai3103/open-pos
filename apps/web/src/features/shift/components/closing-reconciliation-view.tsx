@@ -14,11 +14,13 @@ import { Badge } from "@/components/ui/badge";
 import { CashCountDialog } from "./cash-count-dialog";
 import { QRObservationDialog } from "./qr-observation-dialog";
 import { CloseShiftDialog } from "./close-shift-dialog";
+import { PrintHandoverButton } from "@/features/reports/components/print-handover-button";
 import {
   DIMENSION_LABELS,
   type ShiftCloseDiscrepancyInputDimension,
 } from "@/features/shift/lib/discrepancy";
 import { formatVND } from "@/lib/utils";
+import { useSessionStore } from "@/stores/use-session-store";
 import type {
   ShiftCurrentShiftResponse,
   ShiftClosingShiftResponse,
@@ -26,11 +28,17 @@ import type {
 
 interface ClosingReconciliationViewProps {
   shift: ShiftCurrentShiftResponse;
+  onClosed?: (shiftId: string) => void;
 }
 
-export function ClosingReconciliationView({ shift: rawShift }: ClosingReconciliationViewProps) {
+export function ClosingReconciliationView({
+  shift: rawShift,
+  onClosed,
+}: ClosingReconciliationViewProps) {
   const shift = rawShift as unknown as ShiftClosingShiftResponse;
   const recon = shift.reconciliation;
+  const staffId = useSessionStore((s) => s.staffId);
+  const capabilities = useSessionStore((s) => s.capabilities);
   const [recountOpen, setRecountOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
@@ -39,6 +47,12 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
 
   const canClose = recon.preview?.can_close ?? false;
   const shiftId = shift.id ?? "";
+  const canPrintHandover =
+    Boolean(shiftId) &&
+    (capabilities.includes("reports.view") ||
+      (capabilities.includes("sales_shift.operate") &&
+        staffId !== null &&
+        (shift.opener?.id === staffId || recon.starter?.id === staffId)));
   const startedAt = recon.started_at
     ? new Date(recon.started_at).toLocaleTimeString("vi-VN")
     : "—";
@@ -72,7 +86,8 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {canPrintHandover && <PrintHandoverButton shiftId={shiftId} />}
           <Button
             type="button"
             onClick={() => setCloseDialogOpen(true)}
@@ -202,6 +217,7 @@ export function ClosingReconciliationView({ shift: rawShift }: ClosingReconcilia
           shift={rawShift}
           isOpen={closeDialogOpen}
           onClose={() => setCloseDialogOpen(false)}
+          onClosed={onClosed}
         />
       )}
     </div>

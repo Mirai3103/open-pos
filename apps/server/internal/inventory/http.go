@@ -278,7 +278,7 @@ func (s *Slices) handleMenuCosting(c echo.Context) error {
 // handleGrossProfit returns the gross-profit report.
 //
 //	@Summary		Gross-profit report
-//	@Description	Revenue, cost and gross profit of Preparation Units recorded in [from, to). A management figure: Refunds are excluded.
+//	@Description	Revenue, cost and gross profit of Preparation Units recorded in [from, to). A management figure: revenue does not deduct Refunds.
 //	@Tags			inventory
 //	@Produce		json
 //	@Security		BearerAuth
@@ -287,6 +287,8 @@ func (s *Slices) handleMenuCosting(c echo.Context) error {
 //	@Param			tz_offset_minutes	query		int		false	"Client UTC offset for day buckets"
 //	@Success		200					{object}	response.APIResponse{data=GrossProfitResponse}
 //	@Failure		400					{object}	response.APIResponse
+//	@Failure		401					{object}	response.APIResponse
+//	@Failure		403					{object}	response.APIResponse
 //	@Router			/inventory/reports/gross-profit [get]
 func (s *Slices) handleGrossProfit(c echo.Context) error {
 	actor, err := httpx.Actor(c)
@@ -296,11 +298,17 @@ func (s *Slices) handleGrossProfit(c echo.Context) error {
 	from, errFrom := time.Parse(time.RFC3339, c.QueryParam("from"))
 	to, errTo := time.Parse(time.RFC3339, c.QueryParam("to"))
 	if errFrom != nil || errTo != nil {
+		if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportGrossProfit); authErr != nil {
+			return sendError(c, authErr)
+		}
 		return sendError(c, fmt.Errorf("%w: from and to must be RFC 3339", ErrInvalidPeriod))
 	}
 	offset := 0
 	if raw := c.QueryParam("tz_offset_minutes"); raw != "" {
 		if offset, err = strconv.Atoi(raw); err != nil {
+			if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportGrossProfit); authErr != nil {
+				return sendError(c, authErr)
+			}
 			return sendError(c, fmt.Errorf("%w: tz_offset_minutes must be an integer", ErrInvalidPeriod))
 		}
 	}
