@@ -1,0 +1,154 @@
+import { describe, expect, it } from "bun:test";
+import {
+  formatDeltaPct,
+  formatPercent,
+  resolveReportRange,
+  toReportApiParams,
+  validateReportSearch,
+} from "./period";
+
+const now = new Date(2026, 10, 28, 15, 30);
+
+describe("validateReportSearch", () => {
+  it("accepts known presets and valid YYYY-MM-DD dates", () => {
+    expect(validateReportSearch({ preset: "7d" })).toEqual({ preset: "7d" });
+    expect(validateReportSearch({ preset: "last_month" })).toEqual({ preset: "last_month" });
+    expect(
+      validateReportSearch({ preset: "custom", from: "2026-11-01", to: "2026-11-15", extra: "ignored" }),
+    ).toEqual({
+      preset: "custom",
+      from: "2026-11-01",
+      to: "2026-11-15",
+    });
+  });
+
+  it("strips invalid presets and malformed date strings", () => {
+    expect(validateReportSearch({ preset: "quarter", from: "2026-02-30", to: 123 })).toEqual({});
+    expect(validateReportSearch({ preset: "yesterday", from: "bad", to: "2026-11-20" })).toEqual({
+      preset: "yesterday",
+      to: "2026-11-20",
+    });
+  });
+});
+
+describe("resolveReportRange", () => {
+  it("defaults to today when preset is omitted", () => {
+    const result = resolveReportRange({}, now);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.range).toMatchObject({
+      fromKey: "2026-11-28",
+      toKey: "2026-11-28",
+      dayCount: 1,
+    });
+    expect(result.range.from.getTime()).toBe(new Date(2026, 10, 28).getTime());
+    expect(result.range.to.getTime()).toBe(new Date(2026, 10, 29).getTime());
+    expect(result.range.label).toContain("28/11/2026");
+  });
+
+  it("resolves yesterday across a year boundary", () => {
+    const result = resolveReportRange({ preset: "yesterday" }, new Date(2026, 0, 1, 9, 0));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.range).toMatchObject({
+      fromKey: "2025-12-31",
+      toKey: "2025-12-31",
+      dayCount: 1,
+    });
+  });
+
+  it("resolves 7d and 30d ending today", () => {
+    const r7 = resolveReportRange({ preset: "7d" }, now);
+    expect(r7.ok && { fromKey: r7.range.fromKey, toKey: r7.range.toKey, dayCount: r7.range.dayCount }).toEqual({
+      fromKey: "2026-11-22",
+      toKey: "2026-11-28",
+      dayCount: 7,
+    });
+
+    const r30 = resolveReportRange({ preset: "30d" }, now);
+    expect(r30.ok && { fromKey: r30.range.fromKey, toKey: r30.range.toKey, dayCount: r30.range.dayCount }).toEqual({
+      fromKey: "2026-10-30",
+      toKey: "2026-11-28",
+      dayCount: 30,
+    });
+  });
+
+  it("resolves month and last_month accurately including leap years and year boundaries", () => {
+    const month = resolveReportRange({ preset: "month" }, now);
+    expect(month.ok && { fromKey: month.range.fromKey, toKey: month.range.toKey, dayCount: month.range.dayCount }).toEqual({
+      fromKey: "2026-11-01",
+      toKey: "2026-11-28",
+      dayCount: 28,
+    });
+
+    const janPrev = resolveReportRange({ preset: "last_month" }, new Date(2026, 0, 10));
+    expect(janPrev.ok && { fromKey: janPrev.range.fromKey, toKey: janPrev.range.toKey, dayCount: janPrev.range.dayCount }).toEqual({
+      fromKey: "2025-12-01",
+      toKey: "2025-12-31",
+      dayCount: 31,
+    });
+
+    const leapFeb = resolveReportRange({ preset: "last_month" }, new Date(2024, 2, 5));
+    expect(leapFeb.ok && { fromKey: leapFeb.range.fromKey, toKey: leapFeb.range.toKey, dayCount: leapFeb.range.dayCount }).toEqual({
+      fromKey: "2024-02-01",
+      toKey: "2024-02-29",
+      dayCount: 29,
+    });
+  });
+
+  it("validates custom ranges against missing, invalid, reversed, and >366-day spans", () => {
+    const single = resolveReportRange({ preset: "custom", from: "2026-11-10", to: "2026-11-10" }, now);
+    expect(single.ok && { fromKey: single.range.fromKey, toKey: single.range.toKey, dayCount: single.range.dayCount }).toEqual({
+      fromKey: "2026-11-10",
+      toKey: "2026-11-10",
+      dayCount: 1,
+    });
+
+    const missing = resolveReportRange({ preset: "custom", from: "2026-11-10" }, now);
+    expect(missing.ok).toBe(false);
+
+    const reversed = resolveReportRange({ preset: "custom", from: "2026-11-12", to: "2026-11-10" }, now);
+    expect(reversed.ok).toBe(false);
+
+    const maxOk = resolveReportRange({ preset: "custom", from: "2025-11-28", to: "2026-11-28" }, now);
+    expect(maxOk.ok).toBe(true);
+    if (maxOk.ok) expect(maxOk.range.dayCount).toBe(366);
+
+    const tooLong = resolveReportRange({ preset: "custom", from: "2025-11-27", to: "2026-11-28" }, now);
+    expect(tooLong.ok).toBe(false);
+  });
+});
+
+describe("toReportApiParams", () => {
+  it("converts local bounds to RFC 3339 instants with client UTC offset", () => {
+    const result = resolveReportRange({ preset: "today" }, now);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(toReportApiParams(result.range)).toEqual({
+      from: new Date(2026, 10, 28).toISOString(),
+      to: new Date(2026, 10, 29).toISOString(),
+      tz_offset_minutes: -new Date(2026, 10, 28).getTimezoneOffset(),
+    });
+  });
+});
+
+describe("formatting helpers", () => {
+  it("formats delta percentages safely without dividing by zero or emitting NaN", () => {
+    expect(formatDeltaPct(100, 0)).toBeNull();
+    expect(formatDeltaPct(100, -50)).toBeNull();
+    expect(formatDeltaPct(Number.NaN, 100)).toBeNull();
+    expect(formatDeltaPct(125, 100)).toEqual({ text: "+25%", direction: "up" });
+    expect(formatDeltaPct(80, 100)).toEqual({ text: "-20%", direction: "down" });
+    expect(formatDeltaPct(100.04, 100)).toEqual({ text: "0%", direction: "flat" });
+    expect(formatDeltaPct(112.5, 100)).toEqual({ text: "+12,5%", direction: "up" });
+  });
+
+  it("formats percentages safely with em-dash fallback", () => {
+    expect(formatPercent(null)).toBe("—");
+    expect(formatPercent(undefined)).toBe("—");
+    expect(formatPercent(Number.NaN)).toBe("—");
+    expect(formatPercent(Number.POSITIVE_INFINITY)).toBe("—");
+    expect(formatPercent(64.25)).toBe("64,3%");
+    expect(formatPercent(0)).toBe("0%");
+  });
+});

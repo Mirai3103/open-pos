@@ -36,8 +36,15 @@ import type {
   GetInventoryReceipts200,
   GetInventoryReceiptsParams,
   GetInventoryRecipesOwnerKindOwnerId200,
+  GetInventoryReportsExportXlsxParams,
   GetInventoryReportsGrossProfit200,
   GetInventoryReportsGrossProfitParams,
+  GetInventoryReportsPurchasing200,
+  GetInventoryReportsPurchasingParams,
+  GetInventoryReportsShrinkage200,
+  GetInventoryReportsShrinkageParams,
+  GetInventoryReportsStockMovement200,
+  GetInventoryReportsStockMovementParams,
   GetInventoryStock200,
   GetInventoryUnits200,
   InventoryCreateIngredientCommand,
@@ -1663,7 +1670,102 @@ export const usePutInventoryRecipesOwnerKindOwnerId = <TError = unknown,
       return useMutation(getPutInventoryRecipesOwnerKindOwnerIdMutationOptions(options), queryClient);
     }
     /**
- * Revenue, cost and gross profit of Preparation Units recorded in [from, to). A management figure: Refunds are excluded.
+ * Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 5 sheets when section is omitted. Requires inventory.view_costs.
+ * @summary Export inventory reports workbook (.xlsx)
+ */
+export const getInventoryReportsExportXlsx = (
+    params: GetInventoryReportsExportXlsxParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<Blob>(
+      {url: `/inventory/reports/export.xlsx`, method: 'GET',
+        params,
+        responseType: 'blob', signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryReportsExportXlsxQueryKey = (params?: GetInventoryReportsExportXlsxParams,) => {
+    return [
+    `/inventory/reports/export.xlsx`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInventoryReportsExportXlsxQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError = ResponseAPIResponse>(params: GetInventoryReportsExportXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryReportsExportXlsxQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>> = ({ signal }) => getInventoryReportsExportXlsx(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryReportsExportXlsxQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>>
+export type GetInventoryReportsExportXlsxQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryReportsExportXlsx<TData = Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsExportXlsxParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsExportXlsx<TData = Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsExportXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsExportXlsx<TData = Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsExportXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Export inventory reports workbook (.xlsx)
+ */
+
+export function useGetInventoryReportsExportXlsx<TData = Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsExportXlsxParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsExportXlsx>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryReportsExportXlsxQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Revenue, cost and gross profit of Preparation Units recorded in [from, to). A management figure: revenue does not deduct Refunds.
  * @summary Gross-profit report
  */
 export const getInventoryReportsGrossProfit = (
@@ -1745,6 +1847,288 @@ export function useGetInventoryReportsGrossProfit<TData = Awaited<ReturnType<typ
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetInventoryReportsGrossProfitQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Ingredient purchasing spend, voided receipt totals, daily spend, and unit-cost movement vs prior receipt cost in [from, to). Requires inventory.view_costs.
+ * @summary Purchasing report
+ */
+export const getInventoryReportsPurchasing = (
+    params: GetInventoryReportsPurchasingParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryReportsPurchasing200>(
+      {url: `/inventory/reports/purchasing`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryReportsPurchasingQueryKey = (params?: GetInventoryReportsPurchasingParams,) => {
+    return [
+    `/inventory/reports/purchasing`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInventoryReportsPurchasingQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError = ResponseAPIResponse>(params: GetInventoryReportsPurchasingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryReportsPurchasingQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>> = ({ signal }) => getInventoryReportsPurchasing(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryReportsPurchasingQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>>
+export type GetInventoryReportsPurchasingQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryReportsPurchasing<TData = Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsPurchasingParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsPurchasing>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsPurchasing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsPurchasing<TData = Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsPurchasingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsPurchasing>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsPurchasing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsPurchasing<TData = Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsPurchasingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Purchasing report
+ */
+
+export function useGetInventoryReportsPurchasing<TData = Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsPurchasingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsPurchasing>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryReportsPurchasingQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Exact brew waste cost and estimated non-opening stock adjustment losses/gains by reason, ingredient, and audit log (up to 200 entries) in [from, to). Requires inventory.view_costs.
+ * @summary Shrinkage & stocktake report
+ */
+export const getInventoryReportsShrinkage = (
+    params: GetInventoryReportsShrinkageParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryReportsShrinkage200>(
+      {url: `/inventory/reports/shrinkage`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryReportsShrinkageQueryKey = (params?: GetInventoryReportsShrinkageParams,) => {
+    return [
+    `/inventory/reports/shrinkage`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInventoryReportsShrinkageQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError = ResponseAPIResponse>(params: GetInventoryReportsShrinkageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryReportsShrinkageQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>> = ({ signal }) => getInventoryReportsShrinkage(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryReportsShrinkageQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>>
+export type GetInventoryReportsShrinkageQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryReportsShrinkage<TData = Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsShrinkageParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsShrinkage>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsShrinkage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsShrinkage<TData = Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsShrinkageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsShrinkage>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsShrinkage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsShrinkage<TData = Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsShrinkageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Shrinkage & stocktake report
+ */
+
+export function useGetInventoryReportsShrinkage<TData = Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsShrinkageParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsShrinkage>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryReportsShrinkageQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Opening stock, period movements (receipts, production, sales, adjustments), closing stock, and current-cost valuation for all ingredients in [from, to). Requires inventory.view_costs.
+ * @summary Stock movement report
+ */
+export const getInventoryReportsStockMovement = (
+    params: GetInventoryReportsStockMovementParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetInventoryReportsStockMovement200>(
+      {url: `/inventory/reports/stock-movement`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetInventoryReportsStockMovementQueryKey = (params?: GetInventoryReportsStockMovementParams,) => {
+    return [
+    `/inventory/reports/stock-movement`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetInventoryReportsStockMovementQueryOptions = <TData = Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError = ResponseAPIResponse>(params: GetInventoryReportsStockMovementParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInventoryReportsStockMovementQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>> = ({ signal }) => getInventoryReportsStockMovement(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryReportsStockMovementQueryResult = NonNullable<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>>
+export type GetInventoryReportsStockMovementQueryError = ResponseAPIResponse
+
+
+export function useGetInventoryReportsStockMovement<TData = Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsStockMovementParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsStockMovement>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsStockMovement>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsStockMovement<TData = Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsStockMovementParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryReportsStockMovement>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryReportsStockMovement>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInventoryReportsStockMovement<TData = Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsStockMovementParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Stock movement report
+ */
+
+export function useGetInventoryReportsStockMovement<TData = Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError = ResponseAPIResponse>(
+ params: GetInventoryReportsStockMovementParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInventoryReportsStockMovement>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInventoryReportsStockMovementQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

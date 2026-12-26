@@ -27,10 +27,19 @@ import { Route as AppManageAvailabilityRouteImport } from './routes/_app/manage/
 import { Route as AppManageCatalogRouteImport } from './routes/_app/manage/catalog'
 import { Route as AppManageIngredientsRouteImport } from './routes/_app/manage/ingredients'
 import { Route as AppManageRecipesRouteImport } from './routes/_app/manage/recipes'
+import { Route as AppManageReportsRouteImport } from './routes/_app/manage/reports'
 import { Route as AppManageSettingsRouteImport } from './routes/_app/manage/settings'
 import { Route as AppManageStaffRouteImport } from './routes/_app/manage/staff'
 import { Route as AppManageStockRouteImport } from './routes/_app/manage/stock'
 import { Route as AppManageStoreRouteImport } from './routes/_app/manage/store'
+import { Route as AppManageReportsIndexRouteImport } from './routes/_app/manage/reports/index'
+import { Route as AppManageReportsGrossProfitRouteImport } from './routes/_app/manage/reports/gross-profit'
+import { Route as AppManageReportsOperationsRouteImport } from './routes/_app/manage/reports/operations'
+import { Route as AppManageReportsProductsRouteImport } from './routes/_app/manage/reports/products'
+import { Route as AppManageReportsPurchasingRouteImport } from './routes/_app/manage/reports/purchasing'
+import { Route as AppManageReportsShiftsRouteImport } from './routes/_app/manage/reports/shifts'
+import { Route as AppManageReportsShrinkageRouteImport } from './routes/_app/manage/reports/shrinkage'
+import { Route as AppManageReportsStockMovementRouteImport } from './routes/_app/manage/reports/stock-movement'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -121,6 +130,11 @@ const AppManageRecipesRoute = AppManageRecipesRouteImport.update({
   path: '/recipes',
   getParentRoute: () => AppManageRoute,
 } as any)
+const AppManageReportsRoute = AppManageReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => AppManageRoute,
+} as any)
 const AppManageSettingsRoute = AppManageSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -141,6 +155,52 @@ const AppManageStoreRoute = AppManageStoreRouteImport.update({
   path: '/store',
   getParentRoute: () => AppManageRoute,
 } as any)
+const AppManageReportsIndexRoute = AppManageReportsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppManageReportsRoute,
+} as any)
+const AppManageReportsGrossProfitRoute =
+  AppManageReportsGrossProfitRouteImport.update({
+    id: '/gross-profit',
+    path: '/gross-profit',
+    getParentRoute: () => AppManageReportsRoute,
+  } as any)
+const AppManageReportsOperationsRoute =
+  AppManageReportsOperationsRouteImport.update({
+    id: '/operations',
+    path: '/operations',
+    getParentRoute: () => AppManageReportsRoute,
+  } as any)
+const AppManageReportsProductsRoute =
+  AppManageReportsProductsRouteImport.update({
+    id: '/products',
+    path: '/products',
+    getParentRoute: () => AppManageReportsRoute,
+  } as any)
+const AppManageReportsPurchasingRoute =
+  AppManageReportsPurchasingRouteImport.update({
+    id: '/purchasing',
+    path: '/purchasing',
+    getParentRoute: () => AppManageReportsRoute,
+  } as any)
+const AppManageReportsShiftsRoute = AppManageReportsShiftsRouteImport.update({
+  id: '/shifts',
+  path: '/shifts',
+  getParentRoute: () => AppManageReportsRoute,
+} as any)
+const AppManageReportsShrinkageRoute =
+  AppManageReportsShrinkageRouteImport.update({
+    id: '/shrinkage',
+    path: '/shrinkage',
+    getParentRoute: () => AppManageReportsRoute,
+  } as any)
+const AppManageReportsStockMovementRoute =
+  AppManageReportsStockMovementRouteImport.update({
+    id: '/stock-movement',
+    path: '/stock-movement',
+    getParentRoute: () => AppManageReportsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -158,12 +218,21 @@ export interface FileRoutesByFullPath {
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
   '/manage/recipes': typeof AppManageRecipesRoute
+  '/manage/reports': typeof AppManageReportsRouteWithChildren
   '/manage/settings': typeof AppManageSettingsRoute
   '/manage/staff': typeof AppManageStaffRoute
   '/manage/stock': typeof AppManageStockRoute
   '/manage/store': typeof AppManageStoreRoute
   '/history/': typeof AppHistoryIndexRoute
   '/manage/': typeof AppManageIndexRoute
+  '/manage/reports/gross-profit': typeof AppManageReportsGrossProfitRoute
+  '/manage/reports/operations': typeof AppManageReportsOperationsRoute
+  '/manage/reports/products': typeof AppManageReportsProductsRoute
+  '/manage/reports/purchasing': typeof AppManageReportsPurchasingRoute
+  '/manage/reports/shifts': typeof AppManageReportsShiftsRoute
+  '/manage/reports/shrinkage': typeof AppManageReportsShrinkageRoute
+  '/manage/reports/stock-movement': typeof AppManageReportsStockMovementRoute
+  '/manage/reports/': typeof AppManageReportsIndexRoute
 }
 export interface FileRoutesByTo {
   '/kds': typeof AppKdsRoute
@@ -185,6 +254,14 @@ export interface FileRoutesByTo {
   '/manage/store': typeof AppManageStoreRoute
   '/history': typeof AppHistoryIndexRoute
   '/manage': typeof AppManageIndexRoute
+  '/manage/reports/gross-profit': typeof AppManageReportsGrossProfitRoute
+  '/manage/reports/operations': typeof AppManageReportsOperationsRoute
+  '/manage/reports/products': typeof AppManageReportsProductsRoute
+  '/manage/reports/purchasing': typeof AppManageReportsPurchasingRoute
+  '/manage/reports/shifts': typeof AppManageReportsShiftsRoute
+  '/manage/reports/shrinkage': typeof AppManageReportsShrinkageRoute
+  '/manage/reports/stock-movement': typeof AppManageReportsStockMovementRoute
+  '/manage/reports': typeof AppManageReportsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -204,12 +281,21 @@ export interface FileRoutesById {
   '/_app/manage/catalog': typeof AppManageCatalogRoute
   '/_app/manage/ingredients': typeof AppManageIngredientsRoute
   '/_app/manage/recipes': typeof AppManageRecipesRoute
+  '/_app/manage/reports': typeof AppManageReportsRouteWithChildren
   '/_app/manage/settings': typeof AppManageSettingsRoute
   '/_app/manage/staff': typeof AppManageStaffRoute
   '/_app/manage/stock': typeof AppManageStockRoute
   '/_app/manage/store': typeof AppManageStoreRoute
   '/_app/history/': typeof AppHistoryIndexRoute
   '/_app/manage/': typeof AppManageIndexRoute
+  '/_app/manage/reports/gross-profit': typeof AppManageReportsGrossProfitRoute
+  '/_app/manage/reports/operations': typeof AppManageReportsOperationsRoute
+  '/_app/manage/reports/products': typeof AppManageReportsProductsRoute
+  '/_app/manage/reports/purchasing': typeof AppManageReportsPurchasingRoute
+  '/_app/manage/reports/shifts': typeof AppManageReportsShiftsRoute
+  '/_app/manage/reports/shrinkage': typeof AppManageReportsShrinkageRoute
+  '/_app/manage/reports/stock-movement': typeof AppManageReportsStockMovementRoute
+  '/_app/manage/reports/': typeof AppManageReportsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -229,12 +315,21 @@ export interface FileRouteTypes {
     | '/manage/catalog'
     | '/manage/ingredients'
     | '/manage/recipes'
+    | '/manage/reports'
     | '/manage/settings'
     | '/manage/staff'
     | '/manage/stock'
     | '/manage/store'
     | '/history/'
     | '/manage/'
+    | '/manage/reports/gross-profit'
+    | '/manage/reports/operations'
+    | '/manage/reports/products'
+    | '/manage/reports/purchasing'
+    | '/manage/reports/shifts'
+    | '/manage/reports/shrinkage'
+    | '/manage/reports/stock-movement'
+    | '/manage/reports/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/kds'
@@ -256,6 +351,14 @@ export interface FileRouteTypes {
     | '/manage/store'
     | '/history'
     | '/manage'
+    | '/manage/reports/gross-profit'
+    | '/manage/reports/operations'
+    | '/manage/reports/products'
+    | '/manage/reports/purchasing'
+    | '/manage/reports/shifts'
+    | '/manage/reports/shrinkage'
+    | '/manage/reports/stock-movement'
+    | '/manage/reports'
   id:
     | '__root__'
     | '/_app'
@@ -274,12 +377,21 @@ export interface FileRouteTypes {
     | '/_app/manage/catalog'
     | '/_app/manage/ingredients'
     | '/_app/manage/recipes'
+    | '/_app/manage/reports'
     | '/_app/manage/settings'
     | '/_app/manage/staff'
     | '/_app/manage/stock'
     | '/_app/manage/store'
     | '/_app/history/'
     | '/_app/manage/'
+    | '/_app/manage/reports/gross-profit'
+    | '/_app/manage/reports/operations'
+    | '/_app/manage/reports/products'
+    | '/_app/manage/reports/purchasing'
+    | '/_app/manage/reports/shifts'
+    | '/_app/manage/reports/shrinkage'
+    | '/_app/manage/reports/stock-movement'
+    | '/_app/manage/reports/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -416,6 +528,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppManageRecipesRouteImport
       parentRoute: typeof AppManageRoute
     }
+    '/_app/manage/reports': {
+      id: '/_app/manage/reports'
+      path: '/reports'
+      fullPath: '/manage/reports'
+      preLoaderRoute: typeof AppManageReportsRouteImport
+      parentRoute: typeof AppManageRoute
+    }
     '/_app/manage/settings': {
       id: '/_app/manage/settings'
       path: '/settings'
@@ -444,6 +563,62 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppManageStoreRouteImport
       parentRoute: typeof AppManageRoute
     }
+    '/_app/manage/reports/': {
+      id: '/_app/manage/reports/'
+      path: '/'
+      fullPath: '/manage/reports/'
+      preLoaderRoute: typeof AppManageReportsIndexRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
+    '/_app/manage/reports/gross-profit': {
+      id: '/_app/manage/reports/gross-profit'
+      path: '/gross-profit'
+      fullPath: '/manage/reports/gross-profit'
+      preLoaderRoute: typeof AppManageReportsGrossProfitRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
+    '/_app/manage/reports/operations': {
+      id: '/_app/manage/reports/operations'
+      path: '/operations'
+      fullPath: '/manage/reports/operations'
+      preLoaderRoute: typeof AppManageReportsOperationsRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
+    '/_app/manage/reports/products': {
+      id: '/_app/manage/reports/products'
+      path: '/products'
+      fullPath: '/manage/reports/products'
+      preLoaderRoute: typeof AppManageReportsProductsRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
+    '/_app/manage/reports/purchasing': {
+      id: '/_app/manage/reports/purchasing'
+      path: '/purchasing'
+      fullPath: '/manage/reports/purchasing'
+      preLoaderRoute: typeof AppManageReportsPurchasingRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
+    '/_app/manage/reports/shifts': {
+      id: '/_app/manage/reports/shifts'
+      path: '/shifts'
+      fullPath: '/manage/reports/shifts'
+      preLoaderRoute: typeof AppManageReportsShiftsRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
+    '/_app/manage/reports/shrinkage': {
+      id: '/_app/manage/reports/shrinkage'
+      path: '/shrinkage'
+      fullPath: '/manage/reports/shrinkage'
+      preLoaderRoute: typeof AppManageReportsShrinkageRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
+    '/_app/manage/reports/stock-movement': {
+      id: '/_app/manage/reports/stock-movement'
+      path: '/stock-movement'
+      fullPath: '/manage/reports/stock-movement'
+      preLoaderRoute: typeof AppManageReportsStockMovementRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
   }
 }
 
@@ -461,11 +636,37 @@ const AppHistoryRouteWithChildren = AppHistoryRoute._addFileChildren(
   AppHistoryRouteChildren,
 )
 
+interface AppManageReportsRouteChildren {
+  AppManageReportsGrossProfitRoute: typeof AppManageReportsGrossProfitRoute
+  AppManageReportsOperationsRoute: typeof AppManageReportsOperationsRoute
+  AppManageReportsProductsRoute: typeof AppManageReportsProductsRoute
+  AppManageReportsPurchasingRoute: typeof AppManageReportsPurchasingRoute
+  AppManageReportsShiftsRoute: typeof AppManageReportsShiftsRoute
+  AppManageReportsShrinkageRoute: typeof AppManageReportsShrinkageRoute
+  AppManageReportsStockMovementRoute: typeof AppManageReportsStockMovementRoute
+  AppManageReportsIndexRoute: typeof AppManageReportsIndexRoute
+}
+
+const AppManageReportsRouteChildren: AppManageReportsRouteChildren = {
+  AppManageReportsGrossProfitRoute: AppManageReportsGrossProfitRoute,
+  AppManageReportsOperationsRoute: AppManageReportsOperationsRoute,
+  AppManageReportsProductsRoute: AppManageReportsProductsRoute,
+  AppManageReportsPurchasingRoute: AppManageReportsPurchasingRoute,
+  AppManageReportsShiftsRoute: AppManageReportsShiftsRoute,
+  AppManageReportsShrinkageRoute: AppManageReportsShrinkageRoute,
+  AppManageReportsStockMovementRoute: AppManageReportsStockMovementRoute,
+  AppManageReportsIndexRoute: AppManageReportsIndexRoute,
+}
+
+const AppManageReportsRouteWithChildren =
+  AppManageReportsRoute._addFileChildren(AppManageReportsRouteChildren)
+
 interface AppManageRouteChildren {
   AppManageAvailabilityRoute: typeof AppManageAvailabilityRoute
   AppManageCatalogRoute: typeof AppManageCatalogRoute
   AppManageIngredientsRoute: typeof AppManageIngredientsRoute
   AppManageRecipesRoute: typeof AppManageRecipesRoute
+  AppManageReportsRoute: typeof AppManageReportsRouteWithChildren
   AppManageSettingsRoute: typeof AppManageSettingsRoute
   AppManageStaffRoute: typeof AppManageStaffRoute
   AppManageStockRoute: typeof AppManageStockRoute
@@ -478,6 +679,7 @@ const AppManageRouteChildren: AppManageRouteChildren = {
   AppManageCatalogRoute: AppManageCatalogRoute,
   AppManageIngredientsRoute: AppManageIngredientsRoute,
   AppManageRecipesRoute: AppManageRecipesRoute,
+  AppManageReportsRoute: AppManageReportsRouteWithChildren,
   AppManageSettingsRoute: AppManageSettingsRoute,
   AppManageStaffRoute: AppManageStaffRoute,
   AppManageStockRoute: AppManageStockRoute,

@@ -61,6 +61,7 @@ var RoleCapabilities = map[string][]string{
 		"inventory.administer",
 		"inventory.view_costs",
 		"inventory.record_batches",
+		"reports.view",
 	},
 	RoleCashier: {
 		"catalog.view_prices",

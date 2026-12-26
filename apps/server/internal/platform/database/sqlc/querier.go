@@ -469,6 +469,21 @@ type Querier interface {
 	InventoryLockProduction(ctx context.Context, id uuid.UUID) (InventoryBatchProduction, error)
 	InventoryLockReceipt(ctx context.Context, id uuid.UUID) (InventoryStockReceipt, error)
 	InventoryRenameIngredient(ctx context.Context, arg InventoryRenameIngredientParams) (InventoryIngredient, error)
+	InventoryReportAdjustmentMovements(ctx context.Context, arg InventoryReportAdjustmentMovementsParams) ([]InventoryReportAdjustmentMovementsRow, error)
+	InventoryReportBrewWasteByIngredient(ctx context.Context, arg InventoryReportBrewWasteByIngredientParams) ([]InventoryReportBrewWasteByIngredientRow, error)
+	InventoryReportBrewWasteSummary(ctx context.Context, arg InventoryReportBrewWasteSummaryParams) (int64, error)
+	InventoryReportGetStoreName(ctx context.Context) (string, error)
+	InventoryReportProductionInMovements(ctx context.Context, arg InventoryReportProductionInMovementsParams) ([]InventoryReportProductionInMovementsRow, error)
+	InventoryReportProductionOutMovements(ctx context.Context, arg InventoryReportProductionOutMovementsParams) ([]InventoryReportProductionOutMovementsRow, error)
+	InventoryReportPurchasingByIngredient(ctx context.Context, arg InventoryReportPurchasingByIngredientParams) ([]InventoryReportPurchasingByIngredientRow, error)
+	InventoryReportPurchasingDaily(ctx context.Context, arg InventoryReportPurchasingDailyParams) ([]InventoryReportPurchasingDailyRow, error)
+	InventoryReportPurchasingPriorCosts(ctx context.Context, arg InventoryReportPurchasingPriorCostsParams) ([]InventoryReportPurchasingPriorCostsRow, error)
+	InventoryReportPurchasingSummary(ctx context.Context, arg InventoryReportPurchasingSummaryParams) (InventoryReportPurchasingSummaryRow, error)
+	InventoryReportPurchasingVoided(ctx context.Context, arg InventoryReportPurchasingVoidedParams) (InventoryReportPurchasingVoidedRow, error)
+	// Inventory Reports queries (Wave 2). Every name starts with InventoryReport.
+	InventoryReportReceiptMovements(ctx context.Context, arg InventoryReportReceiptMovementsParams) ([]InventoryReportReceiptMovementsRow, error)
+	InventoryReportSaleMovements(ctx context.Context, arg InventoryReportSaleMovementsParams) ([]InventoryReportSaleMovementsRow, error)
+	InventoryReportShrinkageAdjustments(ctx context.Context, arg InventoryReportShrinkageAdjustmentsParams) ([]InventoryReportShrinkageAdjustmentsRow, error)
 	InventoryRetireIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error)
 	// Current Stock at `until` for each Ingredient: base (latest SET before `until`,
 	// else the earliest manual entry before it) plus the signed moves after it.
@@ -1046,6 +1061,60 @@ type Querier interface {
 	// POST_SALE adjustments belong to a Completed Sale, which an ACTIVE Session
 	// cannot have.
 	RepointLiveChargeAdjustments(ctx context.Context, arg RepointLiveChargeAdjustmentsParams) error
+	// Currently OPEN or CLOSING shift for the banner on the shifts report.
+	ReportsGetActiveShift(ctx context.Context) (ReportsGetActiveShiftRow, error)
+	// Preparation throughput and stage duration metrics for units queued in [from_at, to_at).
+	ReportsGetKDSSpeed(ctx context.Context, arg ReportsGetKDSSpeedParams) (ReportsGetKDSSpeedRow, error)
+	// Latest cash count and QR observation for a CLOSING shift reconciliation.
+	ReportsGetLatestShiftEvidence(ctx context.Context, reconciliationID uuid.UUID) (ReportsGetLatestShiftEvidenceRow, error)
+	// Informational live indicator for ACTIVE service sessions. Never added to revenue.
+	ReportsGetLiveActiveSummary(ctx context.Context) (ReportsGetLiveActiveSummaryRow, error)
+	// Loss and adjustment counts and VND sums grouped by (kind, reason) for [from_at, to_at).
+	ReportsGetLossesByKindAndReason(ctx context.Context, arg ReportsGetLossesByKindAndReasonParams) ([]ReportsGetLossesByKindAndReasonRow, error)
+	// Modifier option selections counted once per billable unit in [from_at, to_at).
+	ReportsGetModifierSales(ctx context.Context, arg ReportsGetModifierSalesParams) ([]ReportsGetModifierSalesRow, error)
+	// Active local calendar days in [from_at, to_at). Callers zero-fill missing days
+	// via PeriodQuery.DayKeys() so API JSON, XLSX export, and UI stay contiguous.
+	ReportsGetOverviewDaily(ctx context.Context, arg ReportsGetOverviewDailyParams) ([]ReportsGetOverviewDailyRow, error)
+	// Active local hours (0..23) aggregated by completed_sales.completed_at.
+	// Subtracts LIVE_CHECK comps tied to those completed sales; callers zero-fill 0..23.
+	ReportsGetOverviewHourly(ctx context.Context, arg ReportsGetOverviewHourlyParams) ([]ReportsGetOverviewHourlyRow, error)
+	// Core POS Business Reports queries (spec §5). Every name starts with Reports.
+	// All time filters use half-open intervals [from_at, to_at).
+	// Accounting invariants:
+	//   net_revenue_vnd = gross_sales_vnd - comp_vnd (never subtract refunded_vnd)
+	//   net_collected_vnd = valid_payments - completed_refunds
+	//
+	// Summarizes finalized sales revenue and actual cashflow totals for [from_at, to_at).
+	// Used for both the active period and its equal-length previous period.
+	ReportsGetOverviewTotals(ctx context.Context, arg ReportsGetOverviewTotalsParams) (ReportsGetOverviewTotalsRow, error)
+	// Actual cashflow grouped by payment method (always emits CASH and MANUAL_QR).
+	ReportsGetPaymentMethodTotals(ctx context.Context, arg ReportsGetPaymentMethodTotalsParams) ([]ReportsGetPaymentMethodTotalsRow, error)
+	// Billable units sold in [from_at, to_at) aggregated by item snapshot and size,
+	// attributing LIVE_CHECK comps to the sale period and POST_SALE comps to their
+	// own created_at period so closed periods stay immutable and match Overview.
+	ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsGetProductUnitsBySizeParams) ([]ReportsGetProductUnitsBySizeRow, error)
+	// Completed sales grouped by service mode (always emits DINE_IN and TAKEAWAY).
+	ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGetServiceModeTotalsParams) ([]ReportsGetServiceModeTotalsRow, error)
+	// Loads one shift with optional reconciliation and closure records for dual-path
+	// handover authorization and slip rendering (CLOSING or CLOSED).
+	ReportsGetShiftForHandover(ctx context.Context, shiftID uuid.UUID) (ReportsGetShiftForHandoverRow, error)
+	// Sales, adjustment, and preparation exception summary for one shift handover slip.
+	ReportsGetShiftSalesSummary(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftSalesSummaryRow, error)
+	// Operational activity per staff identity having any activity in [from_at, to_at).
+	ReportsGetStaffActivity(ctx context.Context, arg ReportsGetStaffActivityParams) ([]ReportsGetStaffActivityRow, error)
+	// Store identity header printed on shift handover slips and exported workbooks.
+	ReportsGetStoreProfileForHandover(ctx context.Context) (ReportsGetStoreProfileForHandoverRow, error)
+	// Active, non-retired menu items so products report can append zero-movers.
+	ReportsListActiveMenuItems(ctx context.Context) ([]ReportsListActiveMenuItemsRow, error)
+	// Immutable shift closures with closed_at in [from_at, to_at) plus sales counts.
+	ReportsListClosedShifts(ctx context.Context, arg ReportsListClosedShiftsParams) ([]ReportsListClosedShiftsRow, error)
+	// Newest loss and adjustment incidents across all six operational tables.
+	ReportsListRecentIncidents(ctx context.Context, arg ReportsListRecentIncidentsParams) ([]ReportsListRecentIncidentsRow, error)
+	// All cash movements belonging to one shift, oldest first.
+	ReportsListShiftCashMovements(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsListShiftCashMovementsRow, error)
+	// Nonzero discrepancy rows for a closed shift.
+	ReportsListShiftDiscrepancies(ctx context.Context, shiftClosureID uuid.UUID) ([]ReportsListShiftDiscrepanciesRow, error)
 	RepriceMenuItem(ctx context.Context, arg RepriceMenuItemParams) (MenuItem, error)
 	RepriceMenuItemSize(ctx context.Context, arg RepriceMenuItemSizeParams) (MenuItemSize, error)
 	RepriceModifierOption(ctx context.Context, arg RepriceModifierOptionParams) (ModifierOption, error)

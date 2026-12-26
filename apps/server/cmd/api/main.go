@@ -32,6 +32,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/system"
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
+	"github.com/Mirai3103/open-pos/apps/server/internal/reports"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/shift"
 	"github.com/Mirai3103/open-pos/apps/server/internal/staff"
@@ -205,6 +206,9 @@ func run(ctx context.Context) error {
 
 	auditSlices := audit.NewSlices(db, queries)
 	auditSlices.RegisterRoutes(v1, authSlices.Middleware)
+
+	reportsSlices := reports.NewSlices(db, queries)
+	reportsSlices.RegisterRoutes(v1, authSlices.Middleware.RequireAuth())
 
 	salesSlices := sales.NewSlices(db, queries)
 	salesSlices.RegisterRoutes(v1, authSlices.Middleware)

@@ -27,6 +27,7 @@ var policy = command.Policy{
 	LogScope:             "inventory",
 	Attribution:          command.AttributeActorIfConfirmed,
 	OnDenialAuditFailure: command.ReturnAuditError,
+	AuditReadDenials:     true,
 }
 
 // NewRunner creates a Runner bound to the Inventory policy.
@@ -55,5 +56,25 @@ func executeMutationWith[T any](ctx context.Context, r *Runner, actor Actor, req
 func executeRead[T any](ctx context.Context, r *Runner, actor Actor, required string,
 	fn func(ReadContext) (T, error),
 ) (T, error) {
-	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{Required: []string{required}}, fn)
+	return executeReadOp(ctx, r, actor, "", required, fn)
+}
+
+// executeReadOp runs an Inventory read requiring one capability and records
+// operation on any authorization denial audit row.
+func executeReadOp[T any](ctx context.Context, r *Runner, actor Actor, operation, required string,
+	fn func(ReadContext) (T, error),
+) (T, error) {
+	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{
+		Operation: operation,
+		Required:  []string{required},
+	}, fn)
+}
+
+// CheckReportAccess verifies CapViewCosts inside a read snapshot so malformed
+// query parameters from unauthorized callers are still audited as 403 denials.
+func (r *Reads) CheckReportAccess(ctx context.Context, actor Actor, operation string) error {
+	_, err := executeReadOp(ctx, r.runner, actor, operation, CapViewCosts, func(ReadContext) (struct{}, error) {
+		return struct{}{}, nil
+	})
+	return err
 }

@@ -1773,6 +1773,84 @@ definitions:
       yield_stock_quantity:
         type: number
     type: object
+  inventory.PurchasingDay:
+    properties:
+      date:
+        type: string
+      receipt_count:
+        type: integer
+      spend_vnd:
+        type: integer
+    type: object
+  inventory.PurchasingIngredientRow:
+    properties:
+      avg_unit_cost_vnd:
+        type: number
+      ingredient_id:
+        type: string
+      ingredient_name:
+        type: string
+      latest_unit_cost_vnd:
+        type: number
+      max_unit_cost_vnd:
+        type: number
+      min_unit_cost_vnd:
+        type: number
+      prev_unit_cost_vnd:
+        type: number
+      price_change_pct:
+        type: number
+      receipt_count:
+        type: integer
+      retired:
+        type: boolean
+      spend_share_pct:
+        type: number
+      stock_unit:
+        type: string
+      total_spend_vnd:
+        type: integer
+      total_stock_qty:
+        type: number
+    type: object
+  inventory.PurchasingReportResponse:
+    properties:
+      daily:
+        items:
+          $ref: '#/definitions/inventory.PurchasingDay'
+        type: array
+      disabled_intervals:
+        items:
+          $ref: '#/definitions/features.Interval'
+        type: array
+      from:
+        type: string
+      ingredients:
+        items:
+          $ref: '#/definitions/inventory.PurchasingIngredientRow'
+        type: array
+      summary:
+        $ref: '#/definitions/inventory.PurchasingSummary'
+      to:
+        type: string
+    type: object
+  inventory.PurchasingSummary:
+    properties:
+      avg_receipt_vnd:
+        type: integer
+      line_count:
+        type: integer
+      receipt_count:
+        type: integer
+      total_spend_vnd:
+        type: integer
+      unique_ingredients:
+        type: integer
+      voided_amount_vnd:
+        type: integer
+      voided_receipt_count:
+        type: integer
+    type: object
   inventory.ReceiptLineInput:
     properties:
       amount_vnd:
@@ -1962,6 +2040,129 @@ definitions:
       request_id:
         type: string
     type: object
+  inventory.ShrinkageAdjustmentRow:
+    properties:
+      actor_name:
+        type: string
+      estimated_value_vnd:
+        type: number
+      id:
+        type: string
+      ingredient_id:
+        type: string
+      ingredient_name:
+        type: string
+      mode:
+        type: string
+      note:
+        type: string
+      reason:
+        type: string
+      recorded_at:
+        type: string
+      stock_delta:
+        type: number
+      stock_unit:
+        type: string
+    type: object
+  inventory.ShrinkageIngredientRow:
+    properties:
+      adjustment_gain_value_vnd:
+        type: number
+      adjustment_loss_value_vnd:
+        type: number
+      brew_waste_cost_vnd:
+        type: number
+      brew_waste_qty:
+        type: number
+      damaged_qty:
+        type: number
+      expired_qty:
+        type: number
+      gain_qty:
+        type: number
+      ingredient_id:
+        type: string
+      ingredient_name:
+        type: string
+      other_loss_qty:
+        type: number
+      retired:
+        type: boolean
+      stock_unit:
+        type: string
+      total_loss_value_vnd:
+        type: number
+      unit_cost_vnd:
+        type: number
+    type: object
+  inventory.ShrinkageReasonRow:
+    properties:
+      entry_count:
+        type: integer
+      gain_value_vnd:
+        type: number
+      loss_value_vnd:
+        type: number
+      negative_count:
+        type: integer
+      net_value_vnd:
+        type: number
+      positive_count:
+        type: integer
+      reason:
+        type: string
+      uncosted_count:
+        type: integer
+    type: object
+  inventory.ShrinkageReportResponse:
+    properties:
+      adjustments:
+        items:
+          $ref: '#/definitions/inventory.ShrinkageAdjustmentRow'
+        type: array
+      adjustments_truncated:
+        type: boolean
+      by_ingredient:
+        items:
+          $ref: '#/definitions/inventory.ShrinkageIngredientRow'
+        type: array
+      by_reason:
+        items:
+          $ref: '#/definitions/inventory.ShrinkageReasonRow'
+        type: array
+      disabled_intervals:
+        items:
+          $ref: '#/definitions/features.Interval'
+        type: array
+      from:
+        type: string
+      summary:
+        $ref: '#/definitions/inventory.ShrinkageSummary'
+      to:
+        type: string
+    type: object
+  inventory.ShrinkageSummary:
+    properties:
+      adjustment_entry_count:
+        type: integer
+      adjustment_gain_value_vnd:
+        type: number
+      brew_waste_cost_vnd:
+        type: number
+      damaged_loss_value_vnd:
+        type: number
+      expired_loss_value_vnd:
+        type: number
+      other_loss_value_vnd:
+        type: number
+      total_loss_value_vnd:
+        type: number
+      uncosted_entries_count:
+        type: integer
+      wasted_unit_count:
+        type: integer
+    type: object
   inventory.StockCardEntry:
     properties:
       actor_name:
@@ -2001,6 +2202,91 @@ definitions:
         items:
           $ref: '#/definitions/inventory.IngredientUnitResponse'
         type: array
+    type: object
+  inventory.StockMovementReportResponse:
+    properties:
+      disabled_intervals:
+        items:
+          $ref: '#/definitions/features.Interval'
+        type: array
+      from:
+        type: string
+      rows:
+        items:
+          $ref: '#/definitions/inventory.StockMovementRow'
+        type: array
+      to:
+        type: string
+      totals:
+        $ref: '#/definitions/inventory.StockMovementTotals'
+    type: object
+  inventory.StockMovementRow:
+    properties:
+      adjustment_net_qty:
+        type: number
+      baseline_reset_count:
+        type: integer
+      closing_negative:
+        type: boolean
+      closing_qty:
+        type: number
+      closing_value_vnd:
+        type: number
+      feature_gap:
+        type: boolean
+      has_activity:
+        type: boolean
+      ingredient_id:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      opening_qty:
+        type: number
+      opening_value_vnd:
+        type: number
+      production_in_qty:
+        type: number
+      production_out_qty:
+        type: number
+      receipt_in_qty:
+        type: number
+      receipt_in_value_vnd:
+        type: integer
+      reconciliation_delta_qty:
+        type: number
+      retired:
+        type: boolean
+      sale_out_qty:
+        type: number
+      sale_out_value_vnd:
+        type: number
+      stock_unit:
+        type: string
+      unit_cost_vnd:
+        type: number
+    type: object
+  inventory.StockMovementTotals:
+    properties:
+      closing_value_vnd:
+        type: number
+      negative_stock_count:
+        type: integer
+      opening_value_vnd:
+        type: number
+      receipt_in_value_vnd:
+        type: integer
+      reconciliation_delta_count:
+        type: integer
+      sale_out_value_vnd:
+        type: number
+      tracked_ingredient_count:
+        type: integer
+      uncosted_ingredient_count:
+        type: integer
+      uncosted_sale_lines:
+        type: integer
     type: object
   inventory.StockResponse:
     properties:
@@ -2423,6 +2709,603 @@ definitions:
       reason:
         type: string
       request_id:
+        type: string
+    type: object
+  reports.ActiveShiftBanner:
+    properties:
+      id:
+        type: string
+      opened_at:
+        type: string
+      opener:
+        $ref: '#/definitions/reports.StaffRef'
+      opening_float_vnd:
+        type: integer
+      state:
+        type: string
+    type: object
+  reports.CategorySalesRow:
+    properties:
+      category_name:
+        type: string
+      comp_vnd:
+        type: integer
+      gross_revenue_vnd:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      share_pct:
+        type: number
+      units_sold:
+        type: integer
+    type: object
+  reports.ClosedShiftReportRow:
+    properties:
+      cash_difference_vnd:
+        type: integer
+      cash_payment_vnd:
+        type: integer
+      cash_payment_void_vnd:
+        type: integer
+      cash_refund_vnd:
+        type: integer
+      closed_at:
+        type: string
+      closer:
+        $ref: '#/definitions/reports.StaffRef'
+      closure_id:
+        type: string
+      completed_sales_count:
+        type: integer
+      expected_cash_vnd:
+        type: integer
+      expected_manual_qr_received_vnd:
+        type: integer
+      has_discrepancy:
+        type: boolean
+      manual_qr_payment_vnd:
+        type: integer
+      manual_qr_payment_void_vnd:
+        type: integer
+      manual_qr_received_difference_vnd:
+        type: integer
+      manual_qr_refund_vnd:
+        type: integer
+      manual_qr_refunded_difference_vnd:
+        type: integer
+      observed_cash_vnd:
+        type: integer
+      observed_manual_qr_received_vnd:
+        type: integer
+      observed_manual_qr_refunded_vnd:
+        type: integer
+      opened_at:
+        type: string
+      opener:
+        $ref: '#/definitions/reports.StaffRef'
+      opening_float_vnd:
+        type: integer
+      pay_in_vnd:
+        type: integer
+      pay_out_vnd:
+        type: integer
+      shift_id:
+        type: string
+    type: object
+  reports.DailyOverviewRow:
+    properties:
+      cash_net_vnd:
+        type: integer
+      comp_vnd:
+        type: integer
+      date:
+        type: string
+      manual_qr_net_vnd:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      refunded_vnd:
+        type: integer
+      sales_count:
+        type: integer
+      units_sold:
+        type: integer
+    type: object
+  reports.HandoverCashMovement:
+    properties:
+      amount_vnd:
+        type: integer
+      approved_by:
+        $ref: '#/definitions/reports.StaffRef'
+      id:
+        type: string
+      initiated_by:
+        $ref: '#/definitions/reports.StaffRef'
+      method:
+        type: string
+      note:
+        type: string
+      occurred_at:
+        type: string
+      reason:
+        type: string
+    type: object
+  reports.HandoverDiscrepancy:
+    properties:
+      difference_vnd:
+        type: integer
+      dimension:
+        type: string
+      expected_vnd:
+        type: integer
+      note:
+        type: string
+      observed_vnd:
+        type: integer
+      reason:
+        type: string
+    type: object
+  reports.HandoverReconciliation:
+    properties:
+      cash_difference_vnd:
+        type: integer
+      cash_payment_vnd:
+        type: integer
+      cash_payment_void_vnd:
+        type: integer
+      cash_refund_vnd:
+        type: integer
+      expected_cash_vnd:
+        type: integer
+      expected_manual_qr_received_vnd:
+        type: integer
+      manual_qr_payment_vnd:
+        type: integer
+      manual_qr_payment_void_vnd:
+        type: integer
+      manual_qr_received_difference_vnd:
+        type: integer
+      manual_qr_refund_vnd:
+        type: integer
+      manual_qr_refunded_difference_vnd:
+        type: integer
+      observed_cash_vnd:
+        type: integer
+      observed_manual_qr_received_vnd:
+        type: integer
+      observed_manual_qr_refunded_vnd:
+        type: integer
+      opening_float_vnd:
+        type: integer
+      pay_in_vnd:
+        type: integer
+      pay_out_vnd:
+        type: integer
+    type: object
+  reports.HandoverSalesSummary:
+    properties:
+      cancelled_units:
+        type: integer
+      cancelled_vnd:
+        type: integer
+      comp_vnd:
+        type: integer
+      completed_sales_count:
+        type: integer
+      gross_sales_vnd:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      prior_shift_comp_vnd:
+        type: integer
+      refunded_vnd:
+        type: integer
+      remake_units:
+        type: integer
+      units_sold:
+        type: integer
+      wasted_units:
+        type: integer
+    type: object
+  reports.HandoverShiftInfo:
+    properties:
+      approver:
+        $ref: '#/definitions/reports.StaffRef'
+      closed_at:
+        type: string
+      closer:
+        $ref: '#/definitions/reports.StaffRef'
+      id:
+        type: string
+      opened_at:
+        type: string
+      opener:
+        $ref: '#/definitions/reports.StaffRef'
+      state:
+        type: string
+    type: object
+  reports.HandoverStoreInfo:
+    properties:
+      address:
+        type: string
+      hotline:
+        type: string
+      store_name:
+        type: string
+    type: object
+  reports.HourlyOverviewRow:
+    properties:
+      hour:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      sales_count:
+        type: integer
+      units_sold:
+        type: integer
+    type: object
+  reports.KDSSpeedSummary:
+    properties:
+      avg_handoff_seconds:
+        type: number
+      avg_prep_seconds:
+        type: number
+      avg_total_seconds:
+        type: number
+      avg_wait_seconds:
+        type: number
+      cancelled_units:
+        type: integer
+      fulfilled_units:
+        type: integer
+      p90_total_seconds:
+        type: number
+      remake_units:
+        type: integer
+      total_units:
+        type: integer
+      waste_rate_pct:
+        type: number
+      wasted_units:
+        type: integer
+    type: object
+  reports.LiveActiveSummary:
+    properties:
+      active_sessions_count:
+        type: integer
+      open_checks_charge_vnd:
+        type: integer
+      payments_received_vnd:
+        type: integer
+    type: object
+  reports.LossCategoryFigure:
+    properties:
+      amount_vnd:
+        type: integer
+      count:
+        type: integer
+    type: object
+  reports.LossReasonRow:
+    properties:
+      amount_vnd:
+        type: integer
+      count:
+        type: integer
+      kind:
+        type: string
+      reason:
+        type: string
+    type: object
+  reports.LossesSummary:
+    properties:
+      cancellations:
+        $ref: '#/definitions/reports.LossCategoryFigure'
+      comps:
+        $ref: '#/definitions/reports.LossCategoryFigure'
+      payment_voids:
+        $ref: '#/definitions/reports.LossCategoryFigure'
+      refunds:
+        $ref: '#/definitions/reports.LossCategoryFigure'
+      remakes:
+        $ref: '#/definitions/reports.LossCategoryFigure'
+      wastes:
+        $ref: '#/definitions/reports.LossCategoryFigure'
+    type: object
+  reports.ModifierSalesRow:
+    properties:
+      group_name:
+        type: string
+      option_name:
+        type: string
+      selection_count:
+        type: integer
+      surcharge_total_vnd:
+        type: integer
+    type: object
+  reports.OperationsReportResponse:
+    properties:
+      by_reason:
+        items:
+          $ref: '#/definitions/reports.LossReasonRow'
+        type: array
+      from:
+        type: string
+      kds:
+        $ref: '#/definitions/reports.KDSSpeedSummary'
+      losses:
+        $ref: '#/definitions/reports.LossesSummary'
+      recent_incidents:
+        items:
+          $ref: '#/definitions/reports.RecentIncidentRow'
+        type: array
+      staff:
+        items:
+          $ref: '#/definitions/reports.StaffActivityRow'
+        type: array
+      to:
+        type: string
+      tz_offset_minutes:
+        type: integer
+    type: object
+  reports.OverviewReportResponse:
+    properties:
+      days:
+        items:
+          $ref: '#/definitions/reports.DailyOverviewRow'
+        type: array
+      from:
+        type: string
+      hours:
+        items:
+          $ref: '#/definitions/reports.HourlyOverviewRow'
+        type: array
+      live_active:
+        $ref: '#/definitions/reports.LiveActiveSummary'
+      payment_methods:
+        items:
+          $ref: '#/definitions/reports.PaymentMethodBreakdown'
+        type: array
+      previous_period_partial:
+        type: boolean
+      previous_totals:
+        $ref: '#/definitions/reports.OverviewTotals'
+      service_modes:
+        items:
+          $ref: '#/definitions/reports.ServiceModeBreakdown'
+        type: array
+      to:
+        type: string
+      totals:
+        $ref: '#/definitions/reports.OverviewTotals'
+      tz_offset_minutes:
+        type: integer
+    type: object
+  reports.OverviewTotals:
+    properties:
+      average_order_value_vnd:
+        type: integer
+      cancelled_vnd:
+        type: integer
+      comp_vnd:
+        type: integer
+      completed_sales_count:
+        type: integer
+      deductions_vnd:
+        type: integer
+      gross_sales_vnd:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      refunded_vnd:
+        type: integer
+      total_net_collected_vnd:
+        type: integer
+      units_sold:
+        type: integer
+    type: object
+  reports.PaymentMethodBreakdown:
+    properties:
+      method:
+        type: string
+      net_collected_vnd:
+        type: integer
+      received_count:
+        type: integer
+      received_vnd:
+        type: integer
+      refunded_count:
+        type: integer
+      refunded_vnd:
+        type: integer
+      share_pct:
+        type: number
+    type: object
+  reports.ProductSalesRow:
+    properties:
+      category_name:
+        type: string
+      comp_vnd:
+        type: integer
+      gross_revenue_vnd:
+        type: integer
+      item_name:
+        type: string
+      menu_item_id:
+        type: string
+      net_revenue_vnd:
+        type: integer
+      share_pct:
+        type: number
+      sizes:
+        items:
+          $ref: '#/definitions/reports.ProductSizeRow'
+        type: array
+      units_sold:
+        type: integer
+    type: object
+  reports.ProductSizeRow:
+    properties:
+      net_revenue_vnd:
+        type: integer
+      size_name:
+        type: string
+      units_sold:
+        type: integer
+    type: object
+  reports.ProductsReportResponse:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/reports.CategorySalesRow'
+        type: array
+      from:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/reports.ProductSalesRow'
+        type: array
+      modifiers:
+        items:
+          $ref: '#/definitions/reports.ModifierSalesRow'
+        type: array
+      to:
+        type: string
+      total_net_revenue_vnd:
+        type: integer
+      total_units_sold:
+        type: integer
+      tz_offset_minutes:
+        type: integer
+    type: object
+  reports.RecentIncidentRow:
+    properties:
+      actor_name:
+        type: string
+      amount_vnd:
+        type: integer
+      approver_name:
+        type: string
+      item_or_label:
+        type: string
+      kind:
+        type: string
+      note:
+        type: string
+      occurred_at:
+        type: string
+      reason:
+        type: string
+      service_session_id:
+        type: string
+    type: object
+  reports.ServiceModeBreakdown:
+    properties:
+      average_order_value_vnd:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      sales_count:
+        type: integer
+      service_mode:
+        type: string
+      share_pct:
+        type: number
+      units_sold:
+        type: integer
+    type: object
+  reports.ShiftHandoverResponse:
+    properties:
+      cash_movements:
+        items:
+          $ref: '#/definitions/reports.HandoverCashMovement'
+        type: array
+      discrepancies:
+        items:
+          $ref: '#/definitions/reports.HandoverDiscrepancy'
+        type: array
+      reconciliation:
+        $ref: '#/definitions/reports.HandoverReconciliation'
+      sales_summary:
+        $ref: '#/definitions/reports.HandoverSalesSummary'
+      shift:
+        $ref: '#/definitions/reports.HandoverShiftInfo'
+      store:
+        $ref: '#/definitions/reports.HandoverStoreInfo'
+    type: object
+  reports.ShiftsPeriodSummary:
+    properties:
+      closed_shifts_count:
+        type: integer
+      discrepancy_shifts_count:
+        type: integer
+      total_cash_difference_vnd:
+        type: integer
+      total_net_cash_sales_vnd:
+        type: integer
+      total_net_qr_sales_vnd:
+        type: integer
+      total_pay_in_vnd:
+        type: integer
+      total_pay_out_vnd:
+        type: integer
+      total_qr_received_difference_vnd:
+        type: integer
+      total_qr_refunded_difference_vnd:
+        type: integer
+    type: object
+  reports.ShiftsReportResponse:
+    properties:
+      active_shift:
+        $ref: '#/definitions/reports.ActiveShiftBanner'
+      from:
+        type: string
+      shifts:
+        items:
+          $ref: '#/definitions/reports.ClosedShiftReportRow'
+        type: array
+      summary:
+        $ref: '#/definitions/reports.ShiftsPeriodSummary'
+      to:
+        type: string
+      tz_offset_minutes:
+        type: integer
+    type: object
+  reports.StaffActivityRow:
+    properties:
+      cancellations_count:
+        type: integer
+      completed_sales_count:
+        type: integer
+      display_name:
+        type: string
+      login_code:
+        type: string
+      payment_voids_count:
+        type: integer
+      payments_collected_vnd:
+        type: integer
+      payments_count:
+        type: integer
+      refunds_count:
+        type: integer
+      roles:
+        items:
+          type: string
+        type: array
+      staff_id:
+        type: string
+      units_prepared_count:
+        type: integer
+      wastes_count:
+        type: integer
+    type: object
+  reports.StaffRef:
+    properties:
+      display_name:
+        type: string
+      id:
+        type: string
+      login_code:
         type: string
     type: object
   response.APIError:
@@ -7858,10 +8741,64 @@ paths:
       summary: Replace a Recipe
       tags:
       - inventory
+  /inventory/reports/export.xlsx:
+    get:
+      description: Generates a formatted Excel workbook (.xlsx) from one repeatable-read
+        snapshot for [from, to). Defaults to all 5 sheets when section is omitted.
+        Requires inventory.view_costs.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes for local day buckets (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      - description: Workbook section to export
+        enum:
+        - all
+        - stock_movement
+        - gross_profit
+        - purchasing
+        - shrinkage
+        in: query
+        name: section
+        type: string
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Export inventory reports workbook (.xlsx)
+      tags:
+      - inventory
   /inventory/reports/gross-profit:
     get:
       description: 'Revenue, cost and gross profit of Preparation Units recorded in
-        [from, to). A management figure: Refunds are excluded.'
+        [from, to). A management figure: revenue does not deduct Refunds.'
       parameters:
       - description: RFC 3339 start (inclusive)
         in: query
@@ -7893,9 +8830,163 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
       security:
       - BearerAuth: []
       summary: Gross-profit report
+      tags:
+      - inventory
+  /inventory/reports/purchasing:
+    get:
+      description: Ingredient purchasing spend, voided receipt totals, daily spend,
+        and unit-cost movement vs prior receipt cost in [from, to). Requires inventory.view_costs.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes for local day buckets (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.PurchasingReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Purchasing report
+      tags:
+      - inventory
+  /inventory/reports/shrinkage:
+    get:
+      description: Exact brew waste cost and estimated non-opening stock adjustment
+        losses/gains by reason, ingredient, and audit log (up to 200 entries) in [from,
+        to). Requires inventory.view_costs.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes for local day buckets (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.ShrinkageReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Shrinkage & stocktake report
+      tags:
+      - inventory
+  /inventory/reports/stock-movement:
+    get:
+      description: Opening stock, period movements (receipts, production, sales, adjustments),
+        closing stock, and current-cost valuation for all ingredients in [from, to).
+        Requires inventory.view_costs.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes for local day buckets (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/inventory.StockMovementReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Stock movement report
       tags:
       - inventory
   /inventory/stock:
@@ -8397,6 +9488,303 @@ paths:
       summary: Remake a Waste
       tags:
       - preparation
+  /reports/export.xlsx:
+    get:
+      description: Generates a formatted Excel workbook (.xlsx) from one repeatable-read
+        snapshot for [from, to). Defaults to all 6 sheets when section is omitted.
+        Requires reports.view.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      - description: Workbook section to export
+        enum:
+        - all
+        - overview
+        - products
+        - shifts
+        - operations
+        in: query
+        name: section
+        type: string
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Export business reports workbook (.xlsx)
+      tags:
+      - reports
+  /reports/operations:
+    get:
+      description: Loss and adjustment totals by kind and reason, newest 50 incidents,
+        KDS stage speeds and P90, and active staff activity in [from, to). Requires
+        reports.view.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.OperationsReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Operations, KDS & staff report
+      tags:
+      - reports
+  /reports/overview:
+    get:
+      description: Finalized sales revenue, actual cashflow, previous-period comparison,
+        optional live active session summary, and contiguous daily/hourly series in
+        [from, to). Requires reports.view.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes for local day/hour buckets (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.OverviewReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Overview & revenue report
+      tags:
+      - reports
+  /reports/products:
+    get:
+      description: Category totals, menu item and size sales (including active zero-movers),
+        and modifier option selections in [from, to). Requires reports.view.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes for local day/hour buckets (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.ProductsReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Products & modifiers report
+      tags:
+      - reports
+  /reports/shifts:
+    get:
+      description: Immutable closed-shift reconciliation totals, period summary, and
+        currently active OPEN or CLOSING shift banner for [from, to). Requires reports.view.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.ShiftsReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Shifts & reconciliation report
+      tags:
+      - reports
+  /reports/shifts/{shiftId}/handover:
+    get:
+      description: Returns store, shift, sales summary, reconciliation, cash movements,
+        and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift;
+        Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling,
+        or closed.
+      parameters:
+      - description: Shift ID (UUID)
+        in: path
+        name: shiftId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.ShiftHandoverResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: SHIFT_NOT_RECONCILING_OR_CLOSED when the shift is still OPEN
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Shift handover slip data
+      tags:
+      - reports
   /sales/checks/{check_id}/payments/cash:
     post:
       consumes:

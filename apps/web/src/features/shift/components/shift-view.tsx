@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { AlertCircle, RefreshCw, Clock } from "lucide-react";
+import { AlertCircle, CheckCircle2, RefreshCw, Clock, X } from "lucide-react";
 import { useCurrentShift } from "@/features/shift/api/use-shift";
+import { PrintHandoverButton } from "@/features/reports/components/print-handover-button";
 import { NoActiveShiftView } from "./no-active-shift-view";
 import { OpenShiftDialog } from "./open-shift-dialog";
 import { OpenShiftDashboard } from "./open-shift-dashboard";
@@ -11,6 +12,7 @@ import { showsShiftLoadError } from "@/features/shift/lib/shift-view-state";
 export function ShiftView() {
   const { data: shift, isLoading, isError, error, refetch } = useCurrentShift();
   const [openShiftModalOpen, setOpenShiftModalOpen] = useState(false);
+  const [lastClosedShiftId, setLastClosedShiftId] = useState<string | null>(null);
 
   if (isLoading) {
     return (
@@ -42,9 +44,36 @@ export function ShiftView() {
     );
   }
 
+  const showClosedBanner =
+    Boolean(lastClosedShiftId) && (!shift || (shift.state !== "OPEN" && shift.state !== "CLOSING"));
+
   return (
     <div className="min-h-full pb-12">
       <h1 className="sr-only">Ca làm việc</h1>
+      {showClosedBanner && lastClosedShiftId && (
+        <div
+          role="status"
+          className="mx-auto mt-4 flex max-w-3xl flex-col gap-3 rounded-2xl border border-success/30 bg-success-soft px-4 py-3 text-success sm:mx-6 sm:flex-row sm:items-center sm:justify-between lg:mx-auto"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-bold">
+            <CheckCircle2 aria-hidden className="h-5 w-5 shrink-0" />
+            <span>Ca làm việc đã đóng thành công</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <PrintHandoverButton shiftId={lastClosedShiftId} compact />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Đóng thông báo"
+              onClick={() => setLastClosedShiftId(null)}
+              className="h-10 w-10 rounded-xl text-success hover:bg-success/10 hover:text-success"
+            >
+              <X aria-hidden className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
       {/* State Router */}
       {!shift ? (
         <>
@@ -57,7 +86,10 @@ export function ShiftView() {
       ) : shift.state === "OPEN" ? (
         <OpenShiftDashboard shift={shift} />
       ) : shift.state === "CLOSING" ? (
-        <ClosingReconciliationView shift={shift} />
+        <ClosingReconciliationView
+          shift={shift}
+          onClosed={(id) => setLastClosedShiftId(id)}
+        />
       ) : (
         <NoActiveShiftView onOpen={() => setOpenShiftModalOpen(true)} />
       )}

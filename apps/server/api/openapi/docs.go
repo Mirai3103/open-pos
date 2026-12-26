@@ -6299,6 +6299,84 @@ const docTemplate = `{
                 }
             }
         },
+        "/inventory/reports/export.xlsx": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 5 sheets when section is omitted. Requires inventory.view_costs.",
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "inventory"
+                ],
+                "summary": "Export inventory reports workbook (.xlsx)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes for local day buckets (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "stock_movement",
+                            "gross_profit",
+                            "purchasing",
+                            "shrinkage"
+                        ],
+                        "type": "string",
+                        "description": "Workbook section to export",
+                        "name": "section",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/inventory/reports/gross-profit": {
             "get": {
                 "security": [
@@ -6306,7 +6384,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revenue, cost and gross profit of Preparation Units recorded in [from, to). A management figure: Refunds are excluded.",
+                "description": "Revenue, cost and gross profit of Preparation Units recorded in [from, to). A management figure: revenue does not deduct Refunds.",
                 "produces": [
                     "application/json"
                 ],
@@ -6357,6 +6435,249 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/inventory/reports/purchasing": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ingredient purchasing spend, voided receipt totals, daily spend, and unit-cost movement vs prior receipt cost in [from, to). Requires inventory.view_costs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "inventory"
+                ],
+                "summary": "Purchasing report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes for local day buckets (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/inventory.PurchasingReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/inventory/reports/shrinkage": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Exact brew waste cost and estimated non-opening stock adjustment losses/gains by reason, ingredient, and audit log (up to 200 entries) in [from, to). Requires inventory.view_costs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "inventory"
+                ],
+                "summary": "Shrinkage \u0026 stocktake report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes for local day buckets (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/inventory.ShrinkageReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/inventory/reports/stock-movement": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Opening stock, period movements (receipts, production, sales, adjustments), closing stock, and current-cost valuation for all ingredients in [from, to). Requires inventory.view_costs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "inventory"
+                ],
+                "summary": "Stock movement report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes for local day buckets (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/inventory.StockMovementReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/response.APIResponse"
                         }
@@ -7137,6 +7458,468 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/export.xlsx": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 6 sheets when section is omitted. Requires reports.view.",
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Export business reports workbook (.xlsx)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "overview",
+                            "products",
+                            "shifts",
+                            "operations"
+                        ],
+                        "type": "string",
+                        "description": "Workbook section to export",
+                        "name": "section",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/operations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Loss and adjustment totals by kind and reason, newest 50 incidents, KDS stage speeds and P90, and active staff activity in [from, to). Requires reports.view.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Operations, KDS \u0026 staff report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.OperationsReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/overview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Finalized sales revenue, actual cashflow, previous-period comparison, optional live active session summary, and contiguous daily/hourly series in [from, to). Requires reports.view.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Overview \u0026 revenue report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes for local day/hour buckets (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.OverviewReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/products": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Category totals, menu item and size sales (including active zero-movers), and modifier option selections in [from, to). Requires reports.view.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Products \u0026 modifiers report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes for local day/hour buckets (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.ProductsReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/shifts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Immutable closed-shift reconciliation totals, period summary, and currently active OPEN or CLOSING shift banner for [from, to). Requires reports.view.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Shifts \u0026 reconciliation report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.ShiftsReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/shifts/{shiftId}/handover": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns store, shift, sales summary, reconciliation, cash movements, and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Shift handover slip data",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shift ID (UUID)",
+                        "name": "shiftId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.ShiftHandoverResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "SHIFT_NOT_RECONCILING_OR_CLOSED when the shift is still OPEN",
                         "schema": {
                             "$ref": "#/definitions/response.APIResponse"
                         }
@@ -14558,6 +15341,125 @@ const docTemplate = `{
                 }
             }
         },
+        "inventory.PurchasingDay": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "receipt_count": {
+                    "type": "integer"
+                },
+                "spend_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "inventory.PurchasingIngredientRow": {
+            "type": "object",
+            "properties": {
+                "avg_unit_cost_vnd": {
+                    "type": "number"
+                },
+                "ingredient_id": {
+                    "type": "string"
+                },
+                "ingredient_name": {
+                    "type": "string"
+                },
+                "latest_unit_cost_vnd": {
+                    "type": "number"
+                },
+                "max_unit_cost_vnd": {
+                    "type": "number"
+                },
+                "min_unit_cost_vnd": {
+                    "type": "number"
+                },
+                "prev_unit_cost_vnd": {
+                    "type": "number"
+                },
+                "price_change_pct": {
+                    "type": "number"
+                },
+                "receipt_count": {
+                    "type": "integer"
+                },
+                "retired": {
+                    "type": "boolean"
+                },
+                "spend_share_pct": {
+                    "type": "number"
+                },
+                "stock_unit": {
+                    "type": "string"
+                },
+                "total_spend_vnd": {
+                    "type": "integer"
+                },
+                "total_stock_qty": {
+                    "type": "number"
+                }
+            }
+        },
+        "inventory.PurchasingReportResponse": {
+            "type": "object",
+            "properties": {
+                "daily": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/inventory.PurchasingDay"
+                    }
+                },
+                "disabled_intervals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/features.Interval"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "ingredients": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/inventory.PurchasingIngredientRow"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/inventory.PurchasingSummary"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "inventory.PurchasingSummary": {
+            "type": "object",
+            "properties": {
+                "avg_receipt_vnd": {
+                    "type": "integer"
+                },
+                "line_count": {
+                    "type": "integer"
+                },
+                "receipt_count": {
+                    "type": "integer"
+                },
+                "total_spend_vnd": {
+                    "type": "integer"
+                },
+                "unique_ingredients": {
+                    "type": "integer"
+                },
+                "voided_amount_vnd": {
+                    "type": "integer"
+                },
+                "voided_receipt_count": {
+                    "type": "integer"
+                }
+            }
+        },
         "inventory.ReceiptLineInput": {
             "type": "object",
             "properties": {
@@ -14849,6 +15751,193 @@ const docTemplate = `{
                 }
             }
         },
+        "inventory.ShrinkageAdjustmentRow": {
+            "type": "object",
+            "properties": {
+                "actor_name": {
+                    "type": "string"
+                },
+                "estimated_value_vnd": {
+                    "type": "number"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ingredient_id": {
+                    "type": "string"
+                },
+                "ingredient_name": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "recorded_at": {
+                    "type": "string"
+                },
+                "stock_delta": {
+                    "type": "number"
+                },
+                "stock_unit": {
+                    "type": "string"
+                }
+            }
+        },
+        "inventory.ShrinkageIngredientRow": {
+            "type": "object",
+            "properties": {
+                "adjustment_gain_value_vnd": {
+                    "type": "number"
+                },
+                "adjustment_loss_value_vnd": {
+                    "type": "number"
+                },
+                "brew_waste_cost_vnd": {
+                    "type": "number"
+                },
+                "brew_waste_qty": {
+                    "type": "number"
+                },
+                "damaged_qty": {
+                    "type": "number"
+                },
+                "expired_qty": {
+                    "type": "number"
+                },
+                "gain_qty": {
+                    "type": "number"
+                },
+                "ingredient_id": {
+                    "type": "string"
+                },
+                "ingredient_name": {
+                    "type": "string"
+                },
+                "other_loss_qty": {
+                    "type": "number"
+                },
+                "retired": {
+                    "type": "boolean"
+                },
+                "stock_unit": {
+                    "type": "string"
+                },
+                "total_loss_value_vnd": {
+                    "type": "number"
+                },
+                "unit_cost_vnd": {
+                    "type": "number"
+                }
+            }
+        },
+        "inventory.ShrinkageReasonRow": {
+            "type": "object",
+            "properties": {
+                "entry_count": {
+                    "type": "integer"
+                },
+                "gain_value_vnd": {
+                    "type": "number"
+                },
+                "loss_value_vnd": {
+                    "type": "number"
+                },
+                "negative_count": {
+                    "type": "integer"
+                },
+                "net_value_vnd": {
+                    "type": "number"
+                },
+                "positive_count": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "uncosted_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "inventory.ShrinkageReportResponse": {
+            "type": "object",
+            "properties": {
+                "adjustments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/inventory.ShrinkageAdjustmentRow"
+                    }
+                },
+                "adjustments_truncated": {
+                    "type": "boolean"
+                },
+                "by_ingredient": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/inventory.ShrinkageIngredientRow"
+                    }
+                },
+                "by_reason": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/inventory.ShrinkageReasonRow"
+                    }
+                },
+                "disabled_intervals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/features.Interval"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "summary": {
+                    "$ref": "#/definitions/inventory.ShrinkageSummary"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "inventory.ShrinkageSummary": {
+            "type": "object",
+            "properties": {
+                "adjustment_entry_count": {
+                    "type": "integer"
+                },
+                "adjustment_gain_value_vnd": {
+                    "type": "number"
+                },
+                "brew_waste_cost_vnd": {
+                    "type": "number"
+                },
+                "damaged_loss_value_vnd": {
+                    "type": "number"
+                },
+                "expired_loss_value_vnd": {
+                    "type": "number"
+                },
+                "other_loss_value_vnd": {
+                    "type": "number"
+                },
+                "total_loss_value_vnd": {
+                    "type": "number"
+                },
+                "uncosted_entries_count": {
+                    "type": "integer"
+                },
+                "wasted_unit_count": {
+                    "type": "integer"
+                }
+            }
+        },
         "inventory.StockCardEntry": {
             "type": "object",
             "properties": {
@@ -14907,6 +15996,135 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/inventory.IngredientUnitResponse"
                     }
+                }
+            }
+        },
+        "inventory.StockMovementReportResponse": {
+            "type": "object",
+            "properties": {
+                "disabled_intervals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/features.Interval"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/inventory.StockMovementRow"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                },
+                "totals": {
+                    "$ref": "#/definitions/inventory.StockMovementTotals"
+                }
+            }
+        },
+        "inventory.StockMovementRow": {
+            "type": "object",
+            "properties": {
+                "adjustment_net_qty": {
+                    "type": "number"
+                },
+                "baseline_reset_count": {
+                    "type": "integer"
+                },
+                "closing_negative": {
+                    "type": "boolean"
+                },
+                "closing_qty": {
+                    "type": "number"
+                },
+                "closing_value_vnd": {
+                    "type": "number"
+                },
+                "feature_gap": {
+                    "type": "boolean"
+                },
+                "has_activity": {
+                    "type": "boolean"
+                },
+                "ingredient_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "opening_qty": {
+                    "type": "number"
+                },
+                "opening_value_vnd": {
+                    "type": "number"
+                },
+                "production_in_qty": {
+                    "type": "number"
+                },
+                "production_out_qty": {
+                    "type": "number"
+                },
+                "receipt_in_qty": {
+                    "type": "number"
+                },
+                "receipt_in_value_vnd": {
+                    "type": "integer"
+                },
+                "reconciliation_delta_qty": {
+                    "type": "number"
+                },
+                "retired": {
+                    "type": "boolean"
+                },
+                "sale_out_qty": {
+                    "type": "number"
+                },
+                "sale_out_value_vnd": {
+                    "type": "number"
+                },
+                "stock_unit": {
+                    "type": "string"
+                },
+                "unit_cost_vnd": {
+                    "type": "number"
+                }
+            }
+        },
+        "inventory.StockMovementTotals": {
+            "type": "object",
+            "properties": {
+                "closing_value_vnd": {
+                    "type": "number"
+                },
+                "negative_stock_count": {
+                    "type": "integer"
+                },
+                "opening_value_vnd": {
+                    "type": "number"
+                },
+                "receipt_in_value_vnd": {
+                    "type": "integer"
+                },
+                "reconciliation_delta_count": {
+                    "type": "integer"
+                },
+                "sale_out_value_vnd": {
+                    "type": "number"
+                },
+                "tracked_ingredient_count": {
+                    "type": "integer"
+                },
+                "uncosted_ingredient_count": {
+                    "type": "integer"
+                },
+                "uncosted_sale_lines": {
+                    "type": "integer"
                 }
             }
         },
@@ -15543,6 +16761,917 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.ActiveShiftBanner": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "opened_at": {
+                    "type": "string"
+                },
+                "opener": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "opening_float_vnd": {
+                    "type": "integer"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.CategorySalesRow": {
+            "type": "object",
+            "properties": {
+                "category_name": {
+                    "type": "string"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "gross_revenue_vnd": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "share_pct": {
+                    "type": "number"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ClosedShiftReportRow": {
+            "type": "object",
+            "properties": {
+                "cash_difference_vnd": {
+                    "type": "integer"
+                },
+                "cash_payment_vnd": {
+                    "type": "integer"
+                },
+                "cash_payment_void_vnd": {
+                    "type": "integer"
+                },
+                "cash_refund_vnd": {
+                    "type": "integer"
+                },
+                "closed_at": {
+                    "type": "string"
+                },
+                "closer": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "closure_id": {
+                    "type": "string"
+                },
+                "completed_sales_count": {
+                    "type": "integer"
+                },
+                "expected_cash_vnd": {
+                    "type": "integer"
+                },
+                "expected_manual_qr_received_vnd": {
+                    "type": "integer"
+                },
+                "has_discrepancy": {
+                    "type": "boolean"
+                },
+                "manual_qr_payment_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_payment_void_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_received_difference_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_refund_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_refunded_difference_vnd": {
+                    "type": "integer"
+                },
+                "observed_cash_vnd": {
+                    "type": "integer"
+                },
+                "observed_manual_qr_received_vnd": {
+                    "type": "integer"
+                },
+                "observed_manual_qr_refunded_vnd": {
+                    "type": "integer"
+                },
+                "opened_at": {
+                    "type": "string"
+                },
+                "opener": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "opening_float_vnd": {
+                    "type": "integer"
+                },
+                "pay_in_vnd": {
+                    "type": "integer"
+                },
+                "pay_out_vnd": {
+                    "type": "integer"
+                },
+                "shift_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.DailyOverviewRow": {
+            "type": "object",
+            "properties": {
+                "cash_net_vnd": {
+                    "type": "integer"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "manual_qr_net_vnd": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "refunded_vnd": {
+                    "type": "integer"
+                },
+                "sales_count": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.HandoverCashMovement": {
+            "type": "object",
+            "properties": {
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "approved_by": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "initiated_by": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.HandoverDiscrepancy": {
+            "type": "object",
+            "properties": {
+                "difference_vnd": {
+                    "type": "integer"
+                },
+                "dimension": {
+                    "type": "string"
+                },
+                "expected_vnd": {
+                    "type": "integer"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "observed_vnd": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.HandoverReconciliation": {
+            "type": "object",
+            "properties": {
+                "cash_difference_vnd": {
+                    "type": "integer"
+                },
+                "cash_payment_vnd": {
+                    "type": "integer"
+                },
+                "cash_payment_void_vnd": {
+                    "type": "integer"
+                },
+                "cash_refund_vnd": {
+                    "type": "integer"
+                },
+                "expected_cash_vnd": {
+                    "type": "integer"
+                },
+                "expected_manual_qr_received_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_payment_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_payment_void_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_received_difference_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_refund_vnd": {
+                    "type": "integer"
+                },
+                "manual_qr_refunded_difference_vnd": {
+                    "type": "integer"
+                },
+                "observed_cash_vnd": {
+                    "type": "integer"
+                },
+                "observed_manual_qr_received_vnd": {
+                    "type": "integer"
+                },
+                "observed_manual_qr_refunded_vnd": {
+                    "type": "integer"
+                },
+                "opening_float_vnd": {
+                    "type": "integer"
+                },
+                "pay_in_vnd": {
+                    "type": "integer"
+                },
+                "pay_out_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.HandoverSalesSummary": {
+            "type": "object",
+            "properties": {
+                "cancelled_units": {
+                    "type": "integer"
+                },
+                "cancelled_vnd": {
+                    "type": "integer"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "completed_sales_count": {
+                    "type": "integer"
+                },
+                "gross_sales_vnd": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "prior_shift_comp_vnd": {
+                    "type": "integer"
+                },
+                "refunded_vnd": {
+                    "type": "integer"
+                },
+                "remake_units": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                },
+                "wasted_units": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.HandoverShiftInfo": {
+            "type": "object",
+            "properties": {
+                "approver": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "closed_at": {
+                    "type": "string"
+                },
+                "closer": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "opened_at": {
+                    "type": "string"
+                },
+                "opener": {
+                    "$ref": "#/definitions/reports.StaffRef"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.HandoverStoreInfo": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "hotline": {
+                    "type": "string"
+                },
+                "store_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.HourlyOverviewRow": {
+            "type": "object",
+            "properties": {
+                "hour": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "sales_count": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.KDSSpeedSummary": {
+            "type": "object",
+            "properties": {
+                "avg_handoff_seconds": {
+                    "type": "number"
+                },
+                "avg_prep_seconds": {
+                    "type": "number"
+                },
+                "avg_total_seconds": {
+                    "type": "number"
+                },
+                "avg_wait_seconds": {
+                    "type": "number"
+                },
+                "cancelled_units": {
+                    "type": "integer"
+                },
+                "fulfilled_units": {
+                    "type": "integer"
+                },
+                "p90_total_seconds": {
+                    "type": "number"
+                },
+                "remake_units": {
+                    "type": "integer"
+                },
+                "total_units": {
+                    "type": "integer"
+                },
+                "waste_rate_pct": {
+                    "type": "number"
+                },
+                "wasted_units": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.LiveActiveSummary": {
+            "type": "object",
+            "properties": {
+                "active_sessions_count": {
+                    "type": "integer"
+                },
+                "open_checks_charge_vnd": {
+                    "type": "integer"
+                },
+                "payments_received_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.LossCategoryFigure": {
+            "type": "object",
+            "properties": {
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.LossReasonRow": {
+            "type": "object",
+            "properties": {
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.LossesSummary": {
+            "type": "object",
+            "properties": {
+                "cancellations": {
+                    "$ref": "#/definitions/reports.LossCategoryFigure"
+                },
+                "comps": {
+                    "$ref": "#/definitions/reports.LossCategoryFigure"
+                },
+                "payment_voids": {
+                    "$ref": "#/definitions/reports.LossCategoryFigure"
+                },
+                "refunds": {
+                    "$ref": "#/definitions/reports.LossCategoryFigure"
+                },
+                "remakes": {
+                    "$ref": "#/definitions/reports.LossCategoryFigure"
+                },
+                "wastes": {
+                    "$ref": "#/definitions/reports.LossCategoryFigure"
+                }
+            }
+        },
+        "reports.ModifierSalesRow": {
+            "type": "object",
+            "properties": {
+                "group_name": {
+                    "type": "string"
+                },
+                "option_name": {
+                    "type": "string"
+                },
+                "selection_count": {
+                    "type": "integer"
+                },
+                "surcharge_total_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.OperationsReportResponse": {
+            "type": "object",
+            "properties": {
+                "by_reason": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.LossReasonRow"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "kds": {
+                    "$ref": "#/definitions/reports.KDSSpeedSummary"
+                },
+                "losses": {
+                    "$ref": "#/definitions/reports.LossesSummary"
+                },
+                "recent_incidents": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.RecentIncidentRow"
+                    }
+                },
+                "staff": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.StaffActivityRow"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                },
+                "tz_offset_minutes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.OverviewReportResponse": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.DailyOverviewRow"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "hours": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.HourlyOverviewRow"
+                    }
+                },
+                "live_active": {
+                    "$ref": "#/definitions/reports.LiveActiveSummary"
+                },
+                "payment_methods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.PaymentMethodBreakdown"
+                    }
+                },
+                "previous_period_partial": {
+                    "type": "boolean"
+                },
+                "previous_totals": {
+                    "$ref": "#/definitions/reports.OverviewTotals"
+                },
+                "service_modes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ServiceModeBreakdown"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                },
+                "totals": {
+                    "$ref": "#/definitions/reports.OverviewTotals"
+                },
+                "tz_offset_minutes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.OverviewTotals": {
+            "type": "object",
+            "properties": {
+                "average_order_value_vnd": {
+                    "type": "integer"
+                },
+                "cancelled_vnd": {
+                    "type": "integer"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "completed_sales_count": {
+                    "type": "integer"
+                },
+                "deductions_vnd": {
+                    "type": "integer"
+                },
+                "gross_sales_vnd": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "refunded_vnd": {
+                    "type": "integer"
+                },
+                "total_net_collected_vnd": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.PaymentMethodBreakdown": {
+            "type": "object",
+            "properties": {
+                "method": {
+                    "type": "string"
+                },
+                "net_collected_vnd": {
+                    "type": "integer"
+                },
+                "received_count": {
+                    "type": "integer"
+                },
+                "received_vnd": {
+                    "type": "integer"
+                },
+                "refunded_count": {
+                    "type": "integer"
+                },
+                "refunded_vnd": {
+                    "type": "integer"
+                },
+                "share_pct": {
+                    "type": "number"
+                }
+            }
+        },
+        "reports.ProductSalesRow": {
+            "type": "object",
+            "properties": {
+                "category_name": {
+                    "type": "string"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "gross_revenue_vnd": {
+                    "type": "integer"
+                },
+                "item_name": {
+                    "type": "string"
+                },
+                "menu_item_id": {
+                    "type": "string"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "share_pct": {
+                    "type": "number"
+                },
+                "sizes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ProductSizeRow"
+                    }
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ProductSizeRow": {
+            "type": "object",
+            "properties": {
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "size_name": {
+                    "type": "string"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ProductsReportResponse": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.CategorySalesRow"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ProductSalesRow"
+                    }
+                },
+                "modifiers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ModifierSalesRow"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                },
+                "total_net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "total_units_sold": {
+                    "type": "integer"
+                },
+                "tz_offset_minutes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.RecentIncidentRow": {
+            "type": "object",
+            "properties": {
+                "actor_name": {
+                    "type": "string"
+                },
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "approver_name": {
+                    "type": "string"
+                },
+                "item_or_label": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.ServiceModeBreakdown": {
+            "type": "object",
+            "properties": {
+                "average_order_value_vnd": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "sales_count": {
+                    "type": "integer"
+                },
+                "service_mode": {
+                    "type": "string"
+                },
+                "share_pct": {
+                    "type": "number"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftHandoverResponse": {
+            "type": "object",
+            "properties": {
+                "cash_movements": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.HandoverCashMovement"
+                    }
+                },
+                "discrepancies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.HandoverDiscrepancy"
+                    }
+                },
+                "reconciliation": {
+                    "$ref": "#/definitions/reports.HandoverReconciliation"
+                },
+                "sales_summary": {
+                    "$ref": "#/definitions/reports.HandoverSalesSummary"
+                },
+                "shift": {
+                    "$ref": "#/definitions/reports.HandoverShiftInfo"
+                },
+                "store": {
+                    "$ref": "#/definitions/reports.HandoverStoreInfo"
+                }
+            }
+        },
+        "reports.ShiftsPeriodSummary": {
+            "type": "object",
+            "properties": {
+                "closed_shifts_count": {
+                    "type": "integer"
+                },
+                "discrepancy_shifts_count": {
+                    "type": "integer"
+                },
+                "total_cash_difference_vnd": {
+                    "type": "integer"
+                },
+                "total_net_cash_sales_vnd": {
+                    "type": "integer"
+                },
+                "total_net_qr_sales_vnd": {
+                    "type": "integer"
+                },
+                "total_pay_in_vnd": {
+                    "type": "integer"
+                },
+                "total_pay_out_vnd": {
+                    "type": "integer"
+                },
+                "total_qr_received_difference_vnd": {
+                    "type": "integer"
+                },
+                "total_qr_refunded_difference_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftsReportResponse": {
+            "type": "object",
+            "properties": {
+                "active_shift": {
+                    "$ref": "#/definitions/reports.ActiveShiftBanner"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "shifts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ClosedShiftReportRow"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/reports.ShiftsPeriodSummary"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "tz_offset_minutes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.StaffActivityRow": {
+            "type": "object",
+            "properties": {
+                "cancellations_count": {
+                    "type": "integer"
+                },
+                "completed_sales_count": {
+                    "type": "integer"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "login_code": {
+                    "type": "string"
+                },
+                "payment_voids_count": {
+                    "type": "integer"
+                },
+                "payments_collected_vnd": {
+                    "type": "integer"
+                },
+                "payments_count": {
+                    "type": "integer"
+                },
+                "refunds_count": {
+                    "type": "integer"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "staff_id": {
+                    "type": "string"
+                },
+                "units_prepared_count": {
+                    "type": "integer"
+                },
+                "wastes_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.StaffRef": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "login_code": {
                     "type": "string"
                 }
             }

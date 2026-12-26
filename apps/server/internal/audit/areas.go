@@ -109,7 +109,8 @@ var eventAreas = map[string]Area{
 	// A refused read of the audit log is a question of who may see what, the
 	// same access question the Nhân viên area answers; under "other" it could
 	// not be filtered for.
-	"audit.authorization_denied": AreaStaff,
+	"audit.authorization_denied":   AreaStaff,
+	"reports.authorization_denied": AreaStaff,
 
 	// Inventory.
 	"INVENTORY_INGREDIENT_CREATED":      AreaInventory,
@@ -192,6 +193,7 @@ var sliceAreas = map[string]Area{
 	"preparation": AreaPreparation,
 	"catalog":     AreaCatalog,
 	"staff":       AreaStaff,
+	"reports":     AreaStaff,
 	"inventory":   AreaInventory,
 	"tables":      AreaTables,
 	"store":       AreaStore,

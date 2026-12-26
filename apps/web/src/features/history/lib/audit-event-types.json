@@ -460,6 +460,10 @@
     "area": "preparation"
   },
   {
+    "type": "reports.authorization_denied",
+    "area": "staff"
+  },
+  {
     "type": "sales.authorization_denied",
     "area": "sales"
   },

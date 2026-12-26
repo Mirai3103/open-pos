@@ -31,9 +31,10 @@ export interface CloseShiftDialogProps {
   shift: ShiftCurrentShiftResponse;
   isOpen: boolean;
   onClose: () => void;
+  onClosed?: (shiftId: string) => void;
 }
 
-export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShiftDialogProps) {
+export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }: CloseShiftDialogProps) {
   const shift = rawShift as unknown as ShiftClosingShiftResponse;
   const shiftId = shift.id ?? "";
   const { closeShift, isPending } = useCloseShift(shiftId);
@@ -162,6 +163,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose }: CloseShif
       requestId.reset();
 
       playSuccess();
+      onClosed?.(shiftId);
       onClose();
     } catch (err: unknown) {
       playError();

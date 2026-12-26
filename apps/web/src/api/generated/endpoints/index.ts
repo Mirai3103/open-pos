@@ -7,6 +7,7 @@ export * from './guest/guest';
 export * from './guest-orders/guest-orders';
 export * from './inventory/inventory';
 export * from './preparation/preparation';
+export * from './reports/reports';
 export * from './sales/sales';
 export * from './shifts/shifts';
 export * from './staff/staff';

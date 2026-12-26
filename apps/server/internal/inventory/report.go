@@ -3,6 +3,7 @@ package inventory
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -13,6 +14,30 @@ import (
 
 // MaxReportDays bounds one report's period.
 const MaxReportDays = 366
+
+// ReportPeriodQuery is the report period [From, To) and client UTC offset
+// shared across Inventory report endpoints.
+type ReportPeriodQuery struct {
+	From            time.Time
+	To              time.Time
+	TZOffsetMinutes int
+}
+
+// ValidateReportPeriodQuery checks the period and offset.
+func ValidateReportPeriodQuery(q ReportPeriodQuery) error {
+	return validatePeriod(q.From, q.To, q.TZOffsetMinutes)
+}
+
+func round1(v float64) float64 {
+	return cleanZero(math.Round(v*10) / 10)
+}
+
+func nonNilIntervals(off []features.Interval) []features.Interval {
+	if off == nil {
+		return []features.Interval{}
+	}
+	return off
+}
 
 // GrossProfitQuery is the report period [From, To) and the client's UTC
 // offset, used only to bucket days.
@@ -192,52 +217,57 @@ func sqlcGrossProfitParams(q GrossProfitQuery) sqlc.InventoryListGrossProfitUnit
 	return sqlc.InventoryListGrossProfitUnitsParams{FromAt: q.From, ToAt: q.To}
 }
 
-// GrossProfit returns spec §7.2 for the period.
-func (r *Reads) GrossProfit(ctx context.Context, actor Actor, query GrossProfitQuery) (GrossProfitResponse, error) {
-	if err := ValidateGrossProfitQuery(query); err != nil {
+func loadGrossProfit(ctx context.Context, q *sqlc.Queries, query GrossProfitQuery) (GrossProfitResponse, error) {
+	rows, err := q.InventoryListGrossProfitUnits(ctx, sqlcGrossProfitParams(query))
+	if err != nil {
+		return GrossProfitResponse{}, fmt.Errorf("list gross profit units: %w", err)
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.PreparationUnitID
+	}
+	comps := map[uuid.UUID]int64{}
+	if len(ids) > 0 {
+		compRows, err := q.InventoryListUnitComps(ctx, ids)
+		if err != nil {
+			return GrossProfitResponse{}, fmt.Errorf("list unit comps: %w", err)
+		}
+		for _, c := range compRows {
+			comps[c.PreparationUnitID.UUID] += c.AmountVnd
+		}
+	}
+	units := make([]reportUnit, 0, len(rows))
+	for _, row := range rows {
+		u := reportUnit{
+			MenuItemID: row.MenuItemID, ItemName: row.ItemName, RecordedAt: row.RecordedAt,
+			CostStatus: row.CostStatus, CostVND: row.CostTotalVnd,
+			Remake: row.Priority == "REMAKE", Wasted: row.State == "WASTED",
+			PriceVND: row.UnitPriceVnd, CompVND: comps[row.PreparationUnitID],
+		}
+		if row.SizeName.Valid {
+			s := row.SizeName.String
+			u.SizeName = &s
+		}
+		units = append(units, u)
+	}
+	loc := time.FixedZone("client", query.TZOffsetMinutes*60)
+	totals, items, days := aggregateGrossProfit(units, loc)
+	off, err := features.OffIntervals(ctx, q, FeatureKey, query.From, query.To)
+	if err != nil {
 		return GrossProfitResponse{}, err
 	}
-	return executeRead(ctx, r.runner, actor, CapViewCosts, func(rc ReadContext) (GrossProfitResponse, error) {
-		q := rc.Queries
-		rows, err := q.InventoryListGrossProfitUnits(ctx, sqlcGrossProfitParams(query))
-		if err != nil {
-			return GrossProfitResponse{}, fmt.Errorf("list gross profit units: %w", err)
-		}
-		ids := make([]uuid.UUID, len(rows))
-		for i, row := range rows {
-			ids[i] = row.PreparationUnitID
-		}
-		comps := map[uuid.UUID]int64{}
-		if len(ids) > 0 {
-			compRows, err := q.InventoryListUnitComps(ctx, ids)
-			if err != nil {
-				return GrossProfitResponse{}, fmt.Errorf("list unit comps: %w", err)
-			}
-			for _, c := range compRows {
-				comps[c.PreparationUnitID.UUID] += c.AmountVnd
-			}
-		}
-		units := make([]reportUnit, 0, len(rows))
-		for _, row := range rows {
-			u := reportUnit{
-				MenuItemID: row.MenuItemID, ItemName: row.ItemName, RecordedAt: row.RecordedAt,
-				CostStatus: row.CostStatus, CostVND: row.CostTotalVnd,
-				Remake: row.Priority == "REMAKE", Wasted: row.State == "WASTED",
-				PriceVND: row.UnitPriceVnd, CompVND: comps[row.PreparationUnitID],
-			}
-			if row.SizeName.Valid {
-				s := row.SizeName.String
-				u.SizeName = &s
-			}
-			units = append(units, u)
-		}
-		loc := time.FixedZone("client", query.TZOffsetMinutes*60)
-		totals, items, days := aggregateGrossProfit(units, loc)
-		off, err := features.OffIntervals(ctx, q, FeatureKey, query.From, query.To)
-		if err != nil {
+	return GrossProfitResponse{
+		From: query.From, To: query.To, Totals: totals,
+		Items: items, Days: days, DisabledIntervals: nonNilIntervals(off),
+	}, nil
+}
+
+// GrossProfit returns spec §7.2 for the period.
+func (r *Reads) GrossProfit(ctx context.Context, actor Actor, query GrossProfitQuery) (GrossProfitResponse, error) {
+	return executeReadOp(ctx, r.runner, actor, opReportGrossProfit, CapViewCosts, func(rc ReadContext) (GrossProfitResponse, error) {
+		if err := ValidateGrossProfitQuery(query); err != nil {
 			return GrossProfitResponse{}, err
 		}
-		return GrossProfitResponse{From: query.From, To: query.To, Totals: totals,
-			Items: items, Days: days, DisabledIntervals: off}, nil
+		return loadGrossProfit(ctx, rc.Queries, query)
 	})
 }

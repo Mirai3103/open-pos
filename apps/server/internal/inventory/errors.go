@@ -28,6 +28,7 @@ var (
 	ErrInvalidQuantity           = errors.New("invalid quantity")
 	ErrInvalidAmount             = errors.New("amount must be a positive whole VND")
 	ErrInvalidPeriod             = errors.New("invalid report period")
+	ErrInvalidSection            = errors.New("invalid report section")
 	ErrTooManyLines              = errors.New("too many recipe lines")
 	ErrDuplicateRecipeIngredient = errors.New("ingredient appears twice in one recipe")
 	ErrItemHasSizes              = errors.New("menu item has sizes; set a recipe per size")
@@ -96,6 +97,7 @@ var httpErrors = response.ErrorMapper{
 	badRequest(ErrInvalidQuantity, "INVALID_QUANTITY"),
 	badRequest(ErrInvalidAmount, "INVALID_AMOUNT"),
 	badRequest(ErrInvalidPeriod, "INVALID_PERIOD"),
+	badRequest(ErrInvalidSection, "INVALID_SECTION"),
 	badRequest(ErrTooManyLines, "TOO_MANY_LINES"),
 	badRequest(ErrDuplicateRecipeIngredient, "DUPLICATE_RECIPE_INGREDIENT"),
 	badRequest(ErrItemHasSizes, "ITEM_HAS_SIZES"),
