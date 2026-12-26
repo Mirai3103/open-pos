@@ -53,7 +53,7 @@ import (
 // @name Authorization
 // @description Type "Bearer " followed by token
 func main() {
-	if handled, code := handleCLIFlags(os.Args[1:], os.Stdout, os.Stderr); handled {
+	if handled, code := handleCLIFlags(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
 	}
 
@@ -74,14 +74,17 @@ func main() {
 	}
 }
 
-// handleCLIFlags processes informational flags before any side effect
+// handleCLIFlags processes one-shot flags before any server side effect
 // (logger, .env, database). handled=true means the process must exit with code.
-func handleCLIFlags(args []string, stdout, stderr io.Writer) (handled bool, code int) {
+func handleCLIFlags(args []string, stdin io.Reader, stdout, stderr io.Writer) (handled bool, code int) {
 	fs := flag.NewFlagSet("open-pos", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	showVersion := fs.Bool("version", false, "print build version and exit")
 	showSchema := fs.Bool("schema-version", false,
 		"print the newest embedded database migration (one line, e.g. 000028_use_uuidv7_defaults.sql) and exit")
+	listManagers := fs.Bool("list-managers", false, "print the enabled Managers as JSON and exit")
+	resetPIN := fs.Bool("reset-manager-pin", false,
+		`reset a Manager's PIN from {"staff_id","pin"} on standard input and exit`)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return true, 0
@@ -100,6 +103,10 @@ func handleCLIFlags(args []string, stdout, stderr io.Writer) (handled bool, code
 		}
 		fmt.Fprintln(stdout, v)
 		return true, 0
+	case *listManagers:
+		return true, listManagersCommand(context.Background(), stdout, stderr, listManagersFromDatabase)
+	case *resetPIN:
+		return true, resetManagerPINCommand(context.Background(), stdin, stderr, openCommandDatabase)
 	}
 	return false, 0
 }

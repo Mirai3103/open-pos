@@ -65,6 +65,14 @@ function DetailList({ entries }: { entries: readonly DetailEntry[] }): ReactElem
   );
 }
 
+/** A reset made on the host PC has no Staff Identity behind it (ADR-085). */
+function actorName(event: AuditAuditEventResponse): string {
+  const name = event.actor?.display_name?.trim();
+  if (name) return name;
+  const details = event.details as { source?: unknown } | undefined;
+  return !event.actor && details?.source === "launcher" ? "Launcher trên máy chủ" : "Không rõ";
+}
+
 /** One Audit Event: local time, actor, Vietnamese label, linked bill number; expands to `details`. */
 export function AuditEventRow({ event, expanded, onToggle }: AuditEventRowProps): ReactElement {
   const entries = expanded ? detailEntries(event.details) : [];
@@ -82,8 +90,8 @@ export function AuditEventRow({ event, expanded, onToggle }: AuditEventRowProps)
         <span className="w-40 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
           {formatAuditTimestamp(event.occurred_at)}
         </span>
-        <span className="w-24 shrink-0 truncate text-xs text-muted-foreground">
-          {event.actor?.display_name?.trim() || "Không rõ"}
+        <span className="w-36 shrink-0 truncate text-xs text-muted-foreground">
+          {actorName(event)}
         </span>
         <span className="min-w-0 flex-1 truncate font-semibold text-foreground">
           {auditEventLabel(event.event_type ?? "")}

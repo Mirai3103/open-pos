@@ -165,6 +165,16 @@ describe("Nhật ký rows", () => {
     expect(html).not.toContain("K7Q2M9");
   });
 
+  it("names the launcher as the actor of a reset made on the host", () => {
+    const row = (details: object) =>
+      renderToString(
+        <AuditEventRow event={{ ...EVENT, actor: undefined, details }} expanded={false} onToggle={() => {}} />,
+      );
+    expect(row({ source: "launcher" })).toContain("Launcher trên máy chủ");
+    expect(row({ source: "launcher" })).not.toContain("Không rõ");
+    expect(row({ source: "other" })).toContain("Không rõ");
+  });
+
   it("lists rows and shows the empty and error states", () => {
     expect(panel({ rows: [EVENT] })).toContain("K7Q2M9");
     expect(panel({ status: "ready" })).toContain("Không có sự kiện phù hợp");

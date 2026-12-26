@@ -19,6 +19,22 @@ var migrationFS embed.FS
 
 // Open creates and configures a PostgreSQL connection pool with embedded migrations.
 func Open(ctx context.Context, databaseURL string) (*sql.DB, error) {
+	db, err := Connect(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := runMigrations(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("run migrations: %w", err)
+	}
+
+	return db, nil
+}
+
+// Connect opens and pings the pool without running migrations, for one-shot
+// commands that must leave the schema as they find it.
+func Connect(ctx context.Context, databaseURL string) (*sql.DB, error) {
 	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres database: %w", err)
@@ -35,11 +51,6 @@ func Open(ctx context.Context, databaseURL string) (*sql.DB, error) {
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping postgres database: %w", err)
-	}
-
-	if err := runMigrations(ctx, db); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("run migrations: %w", err)
 	}
 
 	return db, nil
