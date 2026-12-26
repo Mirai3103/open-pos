@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -59,6 +61,20 @@ func (h *SetCategoryRoutingHandler) Handle(ctx context.Context, actor Actor, cmd
 	}
 
 	return ExecuteMutation(ctx, h.runner, actor, spec, func(q *sqlc.Queries) (int, CategoryRoutingResponse, AuditRecord, error) {
+		// Lock parent preparation_stations before child menu_categories to
+		// prevent AB/BA deadlocks with RetireStationHandler (which locks
+		// preparation_stations then updates menu_categories).
+		var (
+			station    sqlc.PreparationStation
+			stationErr error
+		)
+		if cmd.PreparationStationID != nil {
+			station, stationErr = q.GetPreparationStationForUpdate(ctx, *cmd.PreparationStationID)
+			if stationErr != nil && !errors.Is(stationErr, sql.ErrNoRows) {
+				return 0, CategoryRoutingResponse{}, AuditRecord{}, MapDBError(stationErr)
+			}
+		}
+
 		existing, err := q.GetMenuCategoryForUpdate(ctx, cmd.CategoryID)
 		if err != nil {
 			return 0, CategoryRoutingResponse{}, AuditRecord{}, MapDBError(err)
@@ -72,9 +88,8 @@ func (h *SetCategoryRoutingHandler) Handle(ctx context.Context, actor Actor, cmd
 			stationName *string
 		)
 		if cmd.PreparationStationID != nil {
-			station, err := q.GetPreparationStationForUpdate(ctx, *cmd.PreparationStationID)
-			if err != nil {
-				return 0, CategoryRoutingResponse{}, AuditRecord{}, MapDBError(err)
+			if stationErr != nil {
+				return 0, CategoryRoutingResponse{}, AuditRecord{}, MapDBError(stationErr)
 			}
 			if station.RetiredAt.Valid {
 				return 0, CategoryRoutingResponse{}, AuditRecord{}, fmt.Errorf("%w: station is retired", ErrEntityRetired)
