@@ -85,8 +85,6 @@ func TestRecoverySkipsLiveJob(t *testing.T) {
 	lock := holdLock(t, layout.JobsLock)
 
 	c.updater.recoverInterrupted(context.Background())
-	c.backup.start(context.Background())
-	c.backup.stop()
 	if _, err := os.Stat(layout.UpdateJournalFile); err != nil {
 		t.Fatalf("recovered under a live job: %v", err)
 	}

@@ -157,7 +157,7 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 		if backupActive {
 			c.backup.resumeAfterFailedStop()
 		}
-		c.tunnel.start()
+		c.restartTunnel()
 	}
 
 	c.tunnel.stop()
@@ -276,6 +276,8 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 	slog.Info("uninstalling launcher", "root", layout.Root, "delete_all_data", opts.DeleteAllData)
 	closeWorkspaceLog(layout.LauncherLog)
 	releaseJobs()
+	c.endBackgroundWait()
+	c.releaseOwnership()
 
 	rep, err := cleanWorkspace(layout, opts)
 	if err != nil {

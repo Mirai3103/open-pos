@@ -52,6 +52,21 @@ type Coordinator struct {
 	svcMode           *serviceModeController
 	newServiceManager func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error)
 	runManagerCommand func(ctx context.Context, command managerCommand) (managerResult, error)
+
+	isAgent        bool // this process is the background agent
+	bg             backgroundState
+	noticeMu       sync.Mutex
+	now            func() time.Time
+	ownerRetry     time.Duration
+	watchEvery     time.Duration
+	confirmTimeout time.Duration
+}
+
+func (c *Coordinator) logFile(layout workspace.Layout) string {
+	if c.isAgent {
+		return layout.AgentLog
+	}
+	return layout.LauncherLog
 }
 
 func NewCoordinator(hooks HostHooks) *Coordinator {
@@ -62,6 +77,10 @@ func NewCoordinator(hooks HostHooks) *Coordinator {
 		subs:              make(map[int]func()),
 		ops:               make(chan struct{}, 1),
 		runManagerCommand: runManagerProcess,
+		now:               time.Now,
+		ownerRetry:        defaultOwnerRetry,
+		watchEvery:        defaultWatchEvery,
+		confirmTimeout:    defaultConfirmLimit,
 		newServiceManager: func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error) {
 			return supervisor.NewProcessSupervisor(layout, cfg, onCrash)
 		},
@@ -129,7 +148,7 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 		c.mode = ModeWizard
 		c.layout = layout
 		c.mu.Unlock()
-		if err := openWorkspaceLog(layout.LauncherLog); err != nil {
+		if err := openWorkspaceLog(c.logFile(layout)); err != nil {
 			slog.Warn("không mở được launcher.log", "error", config.RedactSecrets(err.Error()))
 		}
 		slog.Info("boot mode", "mode", string(ModeWizard), "reason", "missing_runtimes", "root", dir)
@@ -141,10 +160,11 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 	}
 
 	svcModeActive := c.ServiceModeActive()
+	agentOwns := c.agentOwns()
 	bootSnap := c.Snapshot()
 	c.mu.Lock()
 	autoStart := c.cfg.Behavior.AutoStartServices && !c.closed
-	autoApply := c.cfg.Update.AutoApply && !c.closed
+	autoApply := c.cfg.Update.AutoApply && !c.closed && !agentOwns
 	if svcModeActive {
 		// In Windows Service Mode, never stop or restart an already-running
 		// Server service for L3a boot auto_apply; only auto_apply when Stopped.
@@ -215,11 +235,9 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 			slog.Warn("không lưu được thư mục dữ liệu", "error", config.RedactSecrets(err.Error()))
 		}
 	}
-	if err := c.updater.stop(ctx); err != nil {
+	if err := c.stopBackground(ctx); err != nil {
 		return err
 	}
-	c.backup.stop()
-	c.tunnel.stop()
 	if err := c.attachSupervisorContext(ctx, layout, cfg); err != nil {
 		return err
 	}
@@ -228,10 +246,7 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 	c.mu.Unlock()
 	slog.Info("workspace opened", "root", layout.Root)
 	c.notifyChange()
-	c.updater.recoverInterrupted(ctx)
-	c.backup.startAfterRecovery()
-	c.updater.start()
-	c.tunnel.start()
+	c.startBackground(ctx)
 	return nil
 }
 
@@ -271,7 +286,7 @@ func (c *Coordinator) attachWindowsServiceManager(layout workspace.Layout, cfg c
 	if err != nil {
 		return err
 	}
-	if err := openWorkspaceLog(layout.LauncherLog); err != nil {
+	if err := openWorkspaceLog(c.logFile(layout)); err != nil {
 		_ = sup.Close()
 		return fmt.Errorf("không mở được nhật ký launcher: %w", err)
 	}
@@ -324,7 +339,7 @@ func (c *Coordinator) attachProcessSupervisor(layout workspace.Layout, cfg confi
 	if err != nil {
 		return err
 	}
-	if err := openWorkspaceLog(layout.LauncherLog); err != nil {
+	if err := openWorkspaceLog(c.logFile(layout)); err != nil {
 		_ = sup.Close()
 		return fmt.Errorf("không mở được nhật ký launcher: %w", err)
 	}
@@ -401,8 +416,7 @@ func (c *Coordinator) AttachServiceManager(svc supervisor.ServiceManager) {
 // detachSupervisor leaves the tunnel running: it only needs the server port, and
 // answers visitors with a "try again later" page meanwhile.
 func (c *Coordinator) detachSupervisor() {
-	_ = c.updater.stop(context.Background())
-	c.backup.stop()
+	_ = c.stopJobs(context.Background())
 	c.mu.Lock()
 	svc := c.svc
 	unsub := c.svcUnsub
@@ -419,7 +433,7 @@ func (c *Coordinator) detachSupervisor() {
 		}
 	}
 	if layout.Root != "" {
-		closeWorkspaceLog(layout.LauncherLog)
+		closeWorkspaceLog(c.logFile(layout))
 	}
 }
 
@@ -634,7 +648,7 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 		if backupActive {
 			c.backup.resumeAfterFailedStop()
 		}
-		c.tunnel.start()
+		c.restartTunnel()
 	}
 
 	c.tunnel.stop()
@@ -655,6 +669,8 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 			return fmt.Errorf("không thể dừng dịch vụ trước khi chuyển thư mục: %w", err)
 		}
 	}
+	c.endBackgroundWait()
+	c.releaseOwnership() // the lock file is in the directory being left
 	c.detachSupervisor()
 
 	newLayout := workspace.NewLayout(newDir)
@@ -678,7 +694,7 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 		c.layout = newLayout
 		c.cfg = cfg
 		c.mu.Unlock()
-		if err := openWorkspaceLog(newLayout.LauncherLog); err != nil {
+		if err := openWorkspaceLog(c.logFile(newLayout)); err != nil {
 			slog.Warn("không mở được launcher.log", "error", config.RedactSecrets(err.Error()))
 		}
 		slog.Info("switch data dir", "mode", string(ModeWizard), "reason", "missing_runtimes", "root", newLayout.Root)
@@ -801,6 +817,7 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 	c.mu.Unlock()
 
 	var errs []error
+	c.endBackgroundWait()
 	c.tunnel.stop()
 	if cancel != nil {
 		cancel()
@@ -812,11 +829,9 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 			errs = append(errs, ctx.Err())
 		}
 	}
-	if err := c.updater.stop(ctx); err != nil {
+	if err := c.stopBackground(ctx); err != nil {
 		errs = append(errs, err)
-	}
-	if err := c.backup.stopContext(ctx); err != nil {
-		errs = append(errs, err)
+		c.releaseOwnership()
 	}
 
 	opsAcquired := false
@@ -829,7 +844,7 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 		defer c.releaseOps()
 	}
 
-	keepRunning := c.ServiceModeActive()
+	keepRunning := c.isAgent || c.ServiceModeActive()
 
 	c.mu.Lock()
 	svc := c.svc
@@ -862,7 +877,7 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 	}
 	slog.Info("launcher shutdown")
 	if layout.Root != "" {
-		closeWorkspaceLog(layout.LauncherLog)
+		closeWorkspaceLog(c.logFile(layout))
 	}
 	return errors.Join(errs...)
 }

@@ -189,8 +189,6 @@ func (t *tunnelController) stopLocked() {
 
 // ---- Coordinator API ----
 
-func (c *Coordinator) TunnelStatus() TunnelStatus { return c.tunnel.snapshot() }
-
 // updateTunnelConfigLocked changes only the tunnel section. Callers hold ops.
 func (c *Coordinator) updateTunnelConfigLocked(edit func(*config.TunnelConfig)) error {
 	c.mu.Lock()
@@ -218,6 +216,13 @@ func (c *Coordinator) updateTunnelConfigLocked(edit func(*config.TunnelConfig)) 
 }
 
 func (c *Coordinator) SetTunnelEnabled(ctx context.Context, on bool) error {
+	if err := c.setTunnelEnabled(ctx, on); err != nil || on {
+		return err
+	}
+	return c.confirmAccessClosed(ctx)
+}
+
+func (c *Coordinator) setTunnelEnabled(ctx context.Context, on bool) error {
 	if !on {
 		// Close first: neither a busy launcher nor a full disk may delay it.
 		c.tunnel.stop()
@@ -229,13 +234,20 @@ func (c *Coordinator) SetTunnelEnabled(ctx context.Context, on bool) error {
 	if err := c.updateTunnelConfigLocked(func(t *config.TunnelConfig) { t.Enabled = on }); err != nil {
 		return err
 	}
-	c.tunnel.start()
+	c.restartTunnel()
 	return nil
 }
 
 // SetTunnelExposeStaff opens or closes the staff POS to the Internet without
 // reconnecting the tunnel.
 func (c *Coordinator) SetTunnelExposeStaff(ctx context.Context, on bool) error {
+	if err := c.setTunnelExposeStaff(ctx, on); err != nil || on {
+		return err
+	}
+	return c.confirmAccessClosed(ctx)
+}
+
+func (c *Coordinator) setTunnelExposeStaff(ctx context.Context, on bool) error {
 	if !on {
 		c.tunnel.expose.Store(false)
 	}
@@ -289,7 +301,7 @@ func (c *Coordinator) SaveTunnelCredentials(ctx context.Context, token, hostname
 			return err
 		}
 	}
-	c.tunnel.start()
+	c.restartTunnel()
 	return nil
 }
 
@@ -301,6 +313,13 @@ func (c *Coordinator) hasTunnelToken() bool {
 // ClearTunnelCredentials forgets the fixed address and turns access off, so a
 // temporary address never appears by surprise.
 func (c *Coordinator) ClearTunnelCredentials(ctx context.Context) error {
+	if err := c.clearTunnelCredentials(ctx); err != nil {
+		return err
+	}
+	return c.confirmAccessClosed(ctx)
+}
+
+func (c *Coordinator) clearTunnelCredentials(ctx context.Context) error {
 	if err := c.acquireOps(ctx); err != nil {
 		return err
 	}
@@ -309,6 +328,6 @@ func (c *Coordinator) ClearTunnelCredentials(ctx context.Context) error {
 		return err
 	}
 	err := tunnel.DeleteToken(c.Layout().TunnelTokenFile)
-	c.tunnel.start()
+	c.restartTunnel()
 	return err
 }

@@ -138,6 +138,9 @@ type ServiceModeConfig struct {
 	Enabled             bool   `json:"enabled"`
 	PostgresServiceName string `json:"postgres_service_name,omitempty"`
 	ServerServiceName   string `json:"server_service_name,omitempty"`
+	// AgentServiceName is set once the background agent is installed; the
+	// Launcher then leaves background work to it.
+	AgentServiceName string `json:"agent_service_name,omitempty"`
 }
 
 func Default() Config {

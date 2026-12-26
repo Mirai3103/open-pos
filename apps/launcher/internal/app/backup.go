@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/agentstatus"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/backup"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
@@ -20,7 +21,8 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
-type SecondaryState string
+// SecondaryState is shared with the status the background agent writes.
+type SecondaryState = agentstatus.SecondaryState
 
 const (
 	SecondaryUnset   SecondaryState = "unset"
@@ -597,17 +599,6 @@ func (b *backupController) resumeAfterFailedStop() {
 	}
 }
 
-// start runs after a workspace opens: crash recovery, housekeeping, catalog refresh, scheduler.
-func (b *backupController) start(ctx context.Context) {
-	b.stop()
-	// A held lock means the journal belongs to a job that is still running.
-	if release, err := b.lockJobs(); err == nil {
-		_, _ = b.recoverInterrupted(ctx)
-		release()
-	}
-	b.startAfterRecovery()
-}
-
 func (b *backupController) stop() {
 	_ = b.stopContext(context.Background())
 }
@@ -650,8 +641,6 @@ func (b *backupController) hasScheduler() bool {
 }
 
 // ---- Coordinator API ----
-
-func (c *Coordinator) BackupStatus() BackupStatus { return c.backup.snapshot() }
 
 func (c *Coordinator) BackupNow(ctx context.Context) (backup.CreateResult, error) {
 	if c.Uninstalling() {

@@ -126,8 +126,8 @@ func main() {
 	requestQuit := func() {
 		runQuitRequest(quitDeps{
 			uninstalling:      coord.Uninstalling,
-			restoring:         func() bool { return coord.BackupStatus().Restoring },
-			updating:          func() bool { return coord.UpdateStatus().Applying },
+			restoring:         coord.Restoring,
+			updating:          coord.Applying,
 			serviceModeActive: coord.ServiceModeActive,
 			anyRunning: func() bool {
 				snap := coord.Snapshot()

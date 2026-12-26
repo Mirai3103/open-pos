@@ -1435,10 +1435,6 @@ func (c *Coordinator) LauncherVersion() string {
 	return strings.TrimSpace(c.hooks.LauncherVersion)
 }
 
-func (c *Coordinator) UpdateStatus() UpdateStatus {
-	return c.updater.snapshot()
-}
-
 func (c *Coordinator) CheckForUpdates(ctx context.Context) (UpdateStatus, error) {
 	return c.updater.check(ctx, false, false)
 }
