@@ -182,6 +182,10 @@ var catalogEventTypes = []string{
 	"catalog.item.modifier_groups_replaced",
 	"catalog.category.modifier_groups_replaced",
 	"catalog.modifier_group.assignments_replaced",
+	"catalog.station.created",
+	"catalog.station.updated",
+	"catalog.station.retired",
+	"catalog.category.routing_changed",
 	"catalog.authorization_denied",
 }
 

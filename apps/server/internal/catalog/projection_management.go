@@ -31,19 +31,27 @@ func (h *ManagementMenuHandler) Handle(ctx context.Context, actor Actor) (Manage
 // managementProjection builds the Management Menu: every category, item,
 // size, group, and option, retired or not, with assignment id lists sorted.
 type managementProjection struct {
-	assignments     assignmentIndex
-	optionsByGroup  map[uuid.UUID][]ManagementModifierOptionResponse
-	defaultsByGroup map[uuid.UUID][]uuid.UUID
-	sizesByItem     map[uuid.UUID][]ManagementSizeResponse
+	assignments           assignmentIndex
+	activeStationNameByID map[uuid.UUID]string
+	optionsByGroup        map[uuid.UUID][]ManagementModifierOptionResponse
+	defaultsByGroup       map[uuid.UUID][]uuid.UUID
+	sizesByItem           map[uuid.UUID][]ManagementSizeResponse
 }
 
 func newManagementProjection(snap *catalogSnapshot) managementProjection {
 	assignments := newAssignmentIndex(snap)
 	assignments.sortIDLists()
+	activeStationNameByID := make(map[uuid.UUID]string, len(snap.stations))
+	for _, st := range snap.stations {
+		if !st.RetiredAt.Valid {
+			activeStationNameByID[st.ID] = st.Name
+		}
+	}
 	return managementProjection{
-		assignments:     assignments,
-		optionsByGroup:  groupBy(snap.options, modifierOptionGroupID, buildManagementModifierOption),
-		defaultsByGroup: defaultOptionsByGroup(snap.defaults),
+		assignments:           assignments,
+		activeStationNameByID: activeStationNameByID,
+		optionsByGroup:        groupBy(snap.options, modifierOptionGroupID, buildManagementModifierOption),
+		defaultsByGroup:       defaultOptionsByGroup(snap.defaults),
 		sizesByItem: groupBy(snap.sizes,
 			func(s sqlc.MenuItemSize) uuid.UUID { return s.MenuItemID },
 			buildManagementSize),
@@ -64,17 +72,29 @@ func (p managementProjection) menu(snap *catalogSnapshot) ManagementMenuResponse
 
 func (p managementProjection) category(cat sqlc.MenuCategory, items []ManagementItemResponse) ManagementCategoryResponse {
 	retiredAt, reason, note := retirementDetails(cat.RetiredAt, cat.RetirementReason, cat.RetirementNote)
+	stationID := nullUUIDPtr(cat.PreparationStationID)
+	var stationName *string
+	if stationID != nil {
+		if name, ok := p.activeStationNameByID[*stationID]; ok {
+			n := name
+			stationName = &n
+		}
+	}
 	return ManagementCategoryResponse{
-		ID:               cat.ID,
-		Name:             cat.Name,
-		Icon:             nullStringPtr(cat.Icon),
-		DisplayOrder:     cat.DisplayOrder,
-		Retired:          cat.RetiredAt.Valid,
-		RetiredAt:        retiredAt,
-		RetirementReason: reason,
-		RetirementNote:   note,
-		ModifierGroupIDs: nonNil(p.assignments.categoryGroups[cat.ID]),
-		Items:            nonNil(items),
+		ID:                   cat.ID,
+		Name:                 cat.Name,
+		Icon:                 nullStringPtr(cat.Icon),
+		DisplayOrder:         cat.DisplayOrder,
+		PreparationStationID: stationID,
+		StationName:          stationName,
+		SkipKitchenTicket:    cat.SkipKitchenTicket,
+		PrintLabel:           cat.PrintLabel,
+		Retired:              cat.RetiredAt.Valid,
+		RetiredAt:            retiredAt,
+		RetirementReason:     reason,
+		RetirementNote:       note,
+		ModifierGroupIDs:     nonNil(p.assignments.categoryGroups[cat.ID]),
+		Items:                nonNil(items),
 	}
 }
 

@@ -28,6 +28,9 @@ func (b SetSelectionRuleRequest) IdempotencyKey() uuid.UUID              { retur
 func (b ReplaceItemModifierGroupsRequest) IdempotencyKey() uuid.UUID     { return b.RequestID }
 func (b ReplaceCategoryModifierGroupsRequest) IdempotencyKey() uuid.UUID { return b.RequestID }
 func (b ReplaceGroupAssignmentsRequest) IdempotencyKey() uuid.UUID       { return b.RequestID }
+func (b CreateStationRequest) IdempotencyKey() uuid.UUID                 { return b.RequestID }
+func (b UpdateStationRequest) IdempotencyKey() uuid.UUID                 { return b.RequestID }
+func (b SetCategoryRoutingRequest) IdempotencyKey() uuid.UUID            { return b.RequestID }
 
 // sendError writes err through the Catalog error mapping.
 func sendError(c echo.Context, err error) error {

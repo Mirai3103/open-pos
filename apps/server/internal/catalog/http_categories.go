@@ -118,3 +118,35 @@ func (s *Slices) handleSetCategoryDetails(c echo.Context) error {
 		RequestID: req.RequestID, CategoryID: ids[0], Icon: req.Icon, DisplayOrder: req.DisplayOrder,
 	})
 }
+
+// handleSetCategoryRouting godoc
+//
+//	@Summary		Cập nhật phân bổ quầy và cấu hình in cho danh mục
+//	@Description	Đặt quầy pha chế (preparation_station_id), bỏ qua phiếu bếp (skip_kitchen_ticket) và in tem ly (print_label) cho danh mục. Yêu cầu quyền catalog.administer_structure.
+//	@Tags			Catalog
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			category_id	path		string						true	"Category ID (UUID)"
+//	@Param			request		body		SetCategoryRoutingRequest	true	"Thông tin định tuyến in"
+//	@Success		200			{object}	response.APIResponse{data=CategoryRoutingResponse}
+//	@Failure		400			{object}	response.APIResponse
+//	@Failure		401			{object}	response.APIResponse
+//	@Failure		403			{object}	response.APIResponse
+//	@Failure		404			{object}	response.APIResponse
+//	@Failure		409			{object}	response.APIResponse
+//	@Failure		500			{object}	response.APIResponse
+//	@Router			/catalog/categories/{category_id}/routing [patch]
+func (s *Slices) handleSetCategoryRouting(c echo.Context) error {
+	actor, ids, req, err := httpx.BindCommand[SetCategoryRoutingRequest](c, "category_id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	return httpx.SendCommand(c, MapHTTPError, actor, s.SetCategoryRouting.Handle, SetCategoryRoutingCommand{
+		RequestID:            req.RequestID,
+		CategoryID:           ids[0],
+		PreparationStationID: req.PreparationStationID,
+		SkipKitchenTicket:    req.SkipKitchenTicket,
+		PrintLabel:           req.PrintLabel,
+	})
+}

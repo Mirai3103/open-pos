@@ -382,16 +382,20 @@ type ManagementItemResponse struct {
 
 // ManagementCategoryResponse represents a category in the management projection.
 type ManagementCategoryResponse struct {
-	ID               uuid.UUID                `json:"id"`
-	Name             string                   `json:"name"`
-	Icon             *string                  `json:"icon"`
-	DisplayOrder     int32                    `json:"display_order"`
-	Retired          bool                     `json:"retired"`
-	RetiredAt        *time.Time               `json:"retired_at,omitempty"`
-	RetirementReason *string                  `json:"retirement_reason,omitempty"`
-	RetirementNote   *string                  `json:"retirement_note,omitempty"`
-	ModifierGroupIDs []uuid.UUID              `json:"modifier_group_ids"`
-	Items            []ManagementItemResponse `json:"items"`
+	ID                   uuid.UUID                `json:"id"`
+	Name                 string                   `json:"name"`
+	Icon                 *string                  `json:"icon"`
+	DisplayOrder         int32                    `json:"display_order"`
+	PreparationStationID *uuid.UUID               `json:"preparation_station_id"`
+	StationName          *string                  `json:"station_name"`
+	SkipKitchenTicket    bool                     `json:"skip_kitchen_ticket"`
+	PrintLabel           bool                     `json:"print_label"`
+	Retired              bool                     `json:"retired"`
+	RetiredAt            *time.Time               `json:"retired_at,omitempty"`
+	RetirementReason     *string                  `json:"retirement_reason,omitempty"`
+	RetirementNote       *string                  `json:"retirement_note,omitempty"`
+	ModifierGroupIDs     []uuid.UUID              `json:"modifier_group_ids"`
+	Items                []ManagementItemResponse `json:"items"`
 }
 
 // ManagementMenuResponse is the projection of all catalog entities for management.
@@ -779,4 +783,85 @@ type ModifierGroupAssignmentsResponse struct {
 	ItemIDs           []uuid.UUID    `json:"item_ids"`
 	CategoryIDs       []uuid.UUID    `json:"category_ids"`
 	RemovedExclusions []ExclusionRef `json:"removed_exclusions"`
+}
+
+// === Preparation Stations & Category Print Routing (BA-3) ===
+
+// StationResponse is the API response representation of a preparation station.
+type StationResponse struct {
+	ID               uuid.UUID  `json:"id"`
+	Name             string     `json:"name"`
+	DisplayOrder     int32      `json:"display_order"`
+	Retired          bool       `json:"retired"`
+	RetiredAt        *time.Time `json:"retired_at,omitempty"`
+	RetirementReason *string    `json:"retirement_reason,omitempty"`
+	RetirementNote   *string    `json:"retirement_note,omitempty"`
+}
+
+// StationsListResponse wraps the list of preparation stations.
+type StationsListResponse struct {
+	Stations []StationResponse `json:"stations"`
+}
+
+// CreateStationRequest carries the HTTP payload for creating a preparation station.
+type CreateStationRequest struct {
+	RequestID    uuid.UUID `json:"request_id"`
+	Name         string    `json:"name"`
+	DisplayOrder int32     `json:"display_order"`
+}
+
+// CreateStationCommand carries the parameters for creating a preparation station.
+type CreateStationCommand struct {
+	RequestID    uuid.UUID `json:"request_id"`
+	Name         string    `json:"name"`
+	DisplayOrder int32     `json:"display_order"`
+}
+
+// UpdateStationRequest carries the HTTP payload for updating a preparation station.
+type UpdateStationRequest struct {
+	RequestID    uuid.UUID `json:"request_id"`
+	Name         string    `json:"name"`
+	DisplayOrder int32     `json:"display_order"`
+}
+
+// UpdateStationCommand carries the parameters for updating a preparation station.
+type UpdateStationCommand struct {
+	RequestID    uuid.UUID `json:"request_id"`
+	StationID    uuid.UUID `json:"station_id"`
+	Name         string    `json:"name"`
+	DisplayOrder int32     `json:"display_order"`
+}
+
+// RetireStationCommand carries the parameters for permanently retiring a preparation station.
+type RetireStationCommand struct {
+	RequestID uuid.UUID `json:"request_id"`
+	StationID uuid.UUID `json:"station_id"`
+	Reason    string    `json:"reason"`
+	Note      string    `json:"note,omitempty"`
+}
+
+// SetCategoryRoutingRequest carries the HTTP payload for category print routing.
+type SetCategoryRoutingRequest struct {
+	RequestID            uuid.UUID  `json:"request_id"`
+	PreparationStationID *uuid.UUID `json:"preparation_station_id"`
+	SkipKitchenTicket    bool       `json:"skip_kitchen_ticket"`
+	PrintLabel           bool       `json:"print_label"`
+}
+
+// SetCategoryRoutingCommand carries the parameters for updating category print routing.
+type SetCategoryRoutingCommand struct {
+	RequestID            uuid.UUID  `json:"request_id"`
+	CategoryID           uuid.UUID  `json:"category_id"`
+	PreparationStationID *uuid.UUID `json:"preparation_station_id"`
+	SkipKitchenTicket    bool       `json:"skip_kitchen_ticket"`
+	PrintLabel           bool       `json:"print_label"`
+}
+
+// CategoryRoutingResponse reports a category's station assignment and print routing flags.
+type CategoryRoutingResponse struct {
+	CategoryID           uuid.UUID  `json:"category_id"`
+	PreparationStationID *uuid.UUID `json:"preparation_station_id"`
+	StationName          *string    `json:"station_name"`
+	SkipKitchenTicket    bool       `json:"skip_kitchen_ticket"`
+	PrintLabel           bool       `json:"print_label"`
 }
