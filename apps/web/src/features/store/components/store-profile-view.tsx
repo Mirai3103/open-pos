@@ -4,6 +4,7 @@ import { StockToast, type StockToastMessage } from "@/components/feedback/stock-
 import { useRetryableRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { ApiError } from "@/lib/unwrap";
+import { useSessionStore } from "@/stores/use-session-store";
 import { useSaveStoreProfile, useStoreBanks, useStoreProfile } from "../api/use-store-profile";
 import { draftFromProfile, fieldForErrorCode, isDraftDirty, toUpdateCommand, type StoreDraft, type StoreField } from "../lib/store-form";
 import { StoreProfileForm } from "./store-profile-form";
@@ -34,7 +35,11 @@ export function StoreProfileView(): ReactElement {
   const isDirty = draft !== null && saved !== null && isDraftDirty(draft, saved);
 
   useBlocker({
-    shouldBlockFn: () => isDirty && !window.confirm("Bỏ các thay đổi chưa lưu?"),
+    // An ended session cannot save, and its redirect to login runs only once.
+    shouldBlockFn: () =>
+      isDirty &&
+      useSessionStore.getState().state !== "signed_out" &&
+      !window.confirm("Bỏ các thay đổi chưa lưu?"),
     enableBeforeUnload: isDirty,
   });
 
@@ -75,7 +80,6 @@ export function StoreProfileView(): ReactElement {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl font-semibold text-foreground">Thông tin Quán & VietQR</h1>
       <StoreProfileForm
         draft={draft}
         banks={banks}

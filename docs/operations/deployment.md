@@ -107,7 +107,7 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/bootstrap \
 1. Assign the server host a static/reserved LAN IP (e.g. `192.168.1.50`).
 2. Set `BIND_HOST=0.0.0.0` (or `APP_HOST_BIND=0.0.0.0` in Docker) and `STAFF_LAN_URL=http://192.168.1.50:8080`.
 3. Ensure the host firewall allows inbound TCP traffic on the configured port from the store LAN subnet.
-4. Sign in on any POS client and open **Settings** (`Cài đặt`). The **Local Access QR** section queries `GET /api/v1/system/local-access` and renders a scannable QR code for staff phones/tablets on the same Wi-Fi/LAN.
+4. Sign in as a Manager on any POS client and open **Quản lý** → **Cài đặt**. The **Local Access QR** section queries `GET /api/v1/system/local-access` and renders a scannable QR code for staff phones/tablets on the same Wi-Fi/LAN.
 
 ---
 

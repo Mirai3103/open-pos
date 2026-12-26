@@ -63,7 +63,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
     return (
       <section className="space-y-5">
         <AvailabilityStats summary={summary} restoreCount={view.unavailableRefs.length} onRestore={onRestore} />
-        <EmptyPanel title="Chưa có món nào trong thực đơn" hint="Thêm món ở tab Quản lý Thực đơn & Topping để bật/tắt tại đây." />
+        <EmptyPanel title="Chưa có món nào trong thực đơn" hint="Thêm món ở mục Thực đơn & Topping để bật/tắt tại đây." />
       </section>
     );
   }
@@ -75,7 +75,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
       <AvailabilityStats summary={summary} restoreCount={view.unavailableRefs.length} onRestore={onRestore} />
 
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-card">
-        <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-center">
+        <div className="flex flex-col items-stretch gap-3 @3xl/manage:flex-row @3xl/manage:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -124,7 +124,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 @3xl/manage:grid-cols-2 @min-[96rem]/manage:grid-cols-3">
         {cards.length === 0 ? (
           <EmptyPanel
             title="Không tìm thấy món hoặc topping phù hợp"

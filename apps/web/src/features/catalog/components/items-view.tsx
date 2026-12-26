@@ -21,8 +21,8 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs lg:flex-row lg:items-center">
-        <div className="flex flex-1 flex-col gap-3 sm:flex-row">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs @7xl/manage:flex-row @7xl/manage:items-center">
+        <div className="flex flex-1 flex-col gap-3 @min-[40rem]/manage:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -45,7 +45,7 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
           </div>
           <select
             aria-label="Lọc theo danh mục"
-            className={`${INPUT_CLASS} sm:w-56`}
+            className={`${INPUT_CLASS} @min-[40rem]/manage:w-56`}
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
           >
@@ -81,7 +81,7 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
           Không tìm thấy món phù hợp
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3">
           {visible.map((item) => (
             <ItemCard
               key={item.id}

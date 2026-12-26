@@ -20,13 +20,13 @@ export function AvailabilityView(): ReactElement {
   if (menu.isPending) {
     return (
       <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3.5 @min-[40rem]/manage:grid-cols-2 @7xl/manage:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-muted" />
           ))}
         </div>
         <div className="h-[150px] animate-pulse rounded-2xl bg-muted" />
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 @3xl/manage:grid-cols-2 @min-[96rem]/manage:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-muted" />
           ))}

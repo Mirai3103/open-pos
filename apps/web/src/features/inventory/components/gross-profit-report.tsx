@@ -37,7 +37,7 @@ function Kpi({ label, value, hint, loss = false }: { label: string; value: strin
 export function GrossProfitKpis({ totals }: { totals: Figures }): ReactElement {
   const loss = totals.grossProfitVnd < 0;
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 @3xl/manage:grid-cols-3 @min-[96rem]/manage:grid-cols-6">
       <Kpi label="Doanh thu" value={formatVND(totals.revenueVnd)} />
       <Kpi label="Giá vốn" value={formatVND(totals.costVnd)} />
       <Kpi label="Lãi gộp" value={formatVND(totals.grossProfitVnd)} loss={loss} />

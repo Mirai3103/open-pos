@@ -1,13 +1,13 @@
 import type { ReactElement } from "react";
 import { cn } from "@/lib/utils";
 
-/** A counter inside the active manage tab (`aria-current="page"` on its `group` link) sits on the Inverse fill. */
+/** A counter inside the active sidebar item (`aria-current="page"` on its `group` link) sits on the Inverse fill. */
 export const ACTIVE_TAB_COUNTER =
   "group-aria-[current=page]:border-background/30 group-aria-[current=page]:bg-background/15 group-aria-[current=page]:text-background group-aria-[current=page]:shadow-none";
 
 /**
- * A manage tab's plain count (menu items, staff): neutral, and neutral on the
- * Inverse fill when its tab is active, so it reads in both themes.
+ * A sidebar item's plain count (menu items, staff): neutral, and neutral on the
+ * Inverse fill when its item is active, so it reads in both themes.
  */
 export function CountBadge({ label }: { label: string }): ReactElement {
   return (

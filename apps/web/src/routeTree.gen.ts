@@ -27,6 +27,7 @@ import { Route as AppManageAvailabilityRouteImport } from './routes/_app/manage/
 import { Route as AppManageCatalogRouteImport } from './routes/_app/manage/catalog'
 import { Route as AppManageIngredientsRouteImport } from './routes/_app/manage/ingredients'
 import { Route as AppManageRecipesRouteImport } from './routes/_app/manage/recipes'
+import { Route as AppManageSettingsRouteImport } from './routes/_app/manage/settings'
 import { Route as AppManageStaffRouteImport } from './routes/_app/manage/staff'
 import { Route as AppManageStockRouteImport } from './routes/_app/manage/stock'
 import { Route as AppManageStoreRouteImport } from './routes/_app/manage/store'
@@ -120,6 +121,11 @@ const AppManageRecipesRoute = AppManageRecipesRouteImport.update({
   path: '/recipes',
   getParentRoute: () => AppManageRoute,
 } as any)
+const AppManageSettingsRoute = AppManageSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppManageRoute,
+} as any)
 const AppManageStaffRoute = AppManageStaffRouteImport.update({
   id: '/staff',
   path: '/staff',
@@ -152,6 +158,7 @@ export interface FileRoutesByFullPath {
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
   '/manage/recipes': typeof AppManageRecipesRoute
+  '/manage/settings': typeof AppManageSettingsRoute
   '/manage/staff': typeof AppManageStaffRoute
   '/manage/stock': typeof AppManageStockRoute
   '/manage/store': typeof AppManageStoreRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByTo {
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
   '/manage/recipes': typeof AppManageRecipesRoute
+  '/manage/settings': typeof AppManageSettingsRoute
   '/manage/staff': typeof AppManageStaffRoute
   '/manage/stock': typeof AppManageStockRoute
   '/manage/store': typeof AppManageStoreRoute
@@ -196,6 +204,7 @@ export interface FileRoutesById {
   '/_app/manage/catalog': typeof AppManageCatalogRoute
   '/_app/manage/ingredients': typeof AppManageIngredientsRoute
   '/_app/manage/recipes': typeof AppManageRecipesRoute
+  '/_app/manage/settings': typeof AppManageSettingsRoute
   '/_app/manage/staff': typeof AppManageStaffRoute
   '/_app/manage/stock': typeof AppManageStockRoute
   '/_app/manage/store': typeof AppManageStoreRoute
@@ -220,6 +229,7 @@ export interface FileRouteTypes {
     | '/manage/catalog'
     | '/manage/ingredients'
     | '/manage/recipes'
+    | '/manage/settings'
     | '/manage/staff'
     | '/manage/stock'
     | '/manage/store'
@@ -240,6 +250,7 @@ export interface FileRouteTypes {
     | '/manage/catalog'
     | '/manage/ingredients'
     | '/manage/recipes'
+    | '/manage/settings'
     | '/manage/staff'
     | '/manage/stock'
     | '/manage/store'
@@ -263,6 +274,7 @@ export interface FileRouteTypes {
     | '/_app/manage/catalog'
     | '/_app/manage/ingredients'
     | '/_app/manage/recipes'
+    | '/_app/manage/settings'
     | '/_app/manage/staff'
     | '/_app/manage/stock'
     | '/_app/manage/store'
@@ -404,6 +416,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppManageRecipesRouteImport
       parentRoute: typeof AppManageRoute
     }
+    '/_app/manage/settings': {
+      id: '/_app/manage/settings'
+      path: '/settings'
+      fullPath: '/manage/settings'
+      preLoaderRoute: typeof AppManageSettingsRouteImport
+      parentRoute: typeof AppManageRoute
+    }
     '/_app/manage/staff': {
       id: '/_app/manage/staff'
       path: '/staff'
@@ -447,6 +466,7 @@ interface AppManageRouteChildren {
   AppManageCatalogRoute: typeof AppManageCatalogRoute
   AppManageIngredientsRoute: typeof AppManageIngredientsRoute
   AppManageRecipesRoute: typeof AppManageRecipesRoute
+  AppManageSettingsRoute: typeof AppManageSettingsRoute
   AppManageStaffRoute: typeof AppManageStaffRoute
   AppManageStockRoute: typeof AppManageStockRoute
   AppManageStoreRoute: typeof AppManageStoreRoute
@@ -458,6 +478,7 @@ const AppManageRouteChildren: AppManageRouteChildren = {
   AppManageCatalogRoute: AppManageCatalogRoute,
   AppManageIngredientsRoute: AppManageIngredientsRoute,
   AppManageRecipesRoute: AppManageRecipesRoute,
+  AppManageSettingsRoute: AppManageSettingsRoute,
   AppManageStaffRoute: AppManageStaffRoute,
   AppManageStockRoute: AppManageStockRoute,
   AppManageStoreRoute: AppManageStoreRoute,

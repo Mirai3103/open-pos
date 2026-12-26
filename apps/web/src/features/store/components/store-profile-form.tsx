@@ -42,7 +42,7 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
   const border = (field: StoreField) => (fieldErrors[field] ? "border-destructive" : "border-border");
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid gap-6 @5xl/manage:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-6">
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
           <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
@@ -54,7 +54,7 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
           <Field id="store-address" label="Địa chỉ" error={fieldErrors.address}>
             <input id="store-address" value={draft.address} onChange={(e) => onChange({ address: e.target.value })} className={`${INPUT} ${border("address")}`} />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 @min-[40rem]/manage:grid-cols-2">
             <Field id="store-hotline" label="Hotline" error={fieldErrors.hotline}>
               <input id="store-hotline" inputMode="tel" value={draft.hotline} onChange={(e) => onChange({ hotline: e.target.value })} className={`${INPUT} ${border("hotline")}`} />
             </Field>
@@ -88,7 +88,7 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
               <Field id="store-bank" label="Ngân hàng thụ hưởng" error={fieldErrors.bankBin}>
                 <BankPicker banks={banks} value={draft.bankBin} onChange={(bankBin) => onChange({ bankBin })} invalid={!!fieldErrors.bankBin} />
               </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 @min-[40rem]/manage:grid-cols-2">
                 <Field id="store-account" label="Số tài khoản" error={fieldErrors.accountNumber}>
                   <input id="store-account" inputMode="numeric" value={draft.accountNumber} onChange={(e) => onChange({ accountNumber: e.target.value })} className={`${INPUT} ${border("accountNumber")} font-mono`} />
                 </Field>
@@ -104,13 +104,13 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
           type="button"
           onClick={onSave}
           disabled={!isDirty || isSaving}
-          className="min-h-[48px] w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 sm:w-auto sm:px-8"
+          className="min-h-[48px] w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 @min-[40rem]/manage:w-auto @min-[40rem]/manage:px-8"
         >
           {isSaving ? "Đang lưu..." : "Lưu thay đổi"}
         </button>
       </div>
 
-      <aside className="space-y-3 rounded-2xl border border-border bg-card p-5 text-center lg:self-start">
+      <aside className="space-y-3 rounded-2xl border border-border bg-card p-5 text-center @5xl/manage:self-start">
         <h3 className="text-xs font-bold text-muted-foreground">Xem trước VietQR</h3>
         {payload ? (
           <>
