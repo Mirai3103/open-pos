@@ -63,7 +63,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
     return (
       <section className="space-y-5">
         <AvailabilityStats summary={summary} restoreCount={view.unavailableRefs.length} onRestore={onRestore} />
-        <EmptyPanel title="Chưa có món nào trong thực đơn" hint="Thêm món ở tab Quản lý Thực đơn & Topping để bật/tắt tại đây." />
+        <EmptyPanel title="Chưa có món nào trong thực đơn" hint="Thêm món ở mục Thực đơn & Topping để bật/tắt tại đây." />
       </section>
     );
   }
