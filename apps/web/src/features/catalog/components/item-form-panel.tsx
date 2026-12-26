@@ -69,7 +69,7 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
         />
       }
     >
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 @5xl/manage:grid-cols-2">
         <div className="space-y-4">
           <Field label="Tên món ăn / đồ uống" htmlFor="item-name" required error={errors.name}>
             <input
@@ -80,7 +80,7 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
               onChange={(e) => onChange({ ...form, name: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 @min-[40rem]/manage:grid-cols-2">
             <Field label="Mã viết tắt (Acronym)" htmlFor="item-code" error={errors.code} hint="Để trống sẽ dùng mã tự tạo">
               <input
                 id="item-code"

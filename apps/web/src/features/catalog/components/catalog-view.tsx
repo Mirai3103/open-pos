@@ -45,7 +45,7 @@ export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElem
       <div className="space-y-5">
         <div className="h-[92px] animate-pulse rounded-2xl bg-muted" />
         <div className="h-16 animate-pulse rounded-2xl bg-muted" />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-muted" />
           ))}

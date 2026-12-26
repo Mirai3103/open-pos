@@ -22,7 +22,7 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs @min-[40rem]/manage:flex-row @min-[40rem]/manage:items-center">
         <div>
           <h2 className="text-sm font-bold text-foreground sm:text-base">Nhóm Topping & Tùy chọn Món</h2>
           <p className="text-xs text-muted-foreground">
@@ -42,7 +42,7 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
         Hiển thị: <span className="font-mono font-bold text-foreground">{model.groups.length} nhóm</span>
       </p>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3">
         {model.groups.map((g) => {
           const usage = currentAssignment(model, g.id);
           return (

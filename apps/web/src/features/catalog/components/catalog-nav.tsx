@@ -18,7 +18,7 @@ const PILLS: { view: CatalogViewKey; label: string; icon: LucideIcon; count?: (c
 
 export function CatalogHeader({ canAdd, onNewItem }: { canAdd: boolean; onNewItem: () => void }): ReactElement {
   return (
-    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs sm:flex-row sm:items-center">
+    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs @min-[40rem]/manage:flex-row @min-[40rem]/manage:items-center">
       <div className="flex items-center gap-3.5">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/30 bg-primary-soft text-primary">
           <Utensils className="h-6 w-6" />

@@ -87,7 +87,7 @@ export function LinkerView({ model, onToast }: LinkerViewProps): ReactElement {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[28fr_42fr_30fr]">
+      <div className="grid grid-cols-1 gap-4 @7xl/manage:grid-cols-[28fr_42fr_30fr]">
         <section className="space-y-2 rounded-2xl border border-border bg-card p-3">
           <p className="px-1 text-xs font-bold text-foreground">1. Nhóm Topping</p>
           {model.groups.map((g) => (

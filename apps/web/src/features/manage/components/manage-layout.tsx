@@ -36,48 +36,54 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
     { enabled: canSell },
   );
 
+  // The "Cỡ chữ" setting scales rem sizes but not viewport breakpoints. Container
+  // breakpoints do scale, so Quản lý pages use `/manage` ones and collapse to the
+  // drawer and fewer columns when enlarged. The container is this full-screen box,
+  // not the scroller, so fixed toasts and modals stay anchored to the screen.
   return (
-    <div className="flex h-full w-full bg-background">
-      <aside className="hidden w-72 shrink-0 border-r border-border lg:block">
-        <ManageSidebar counters={counters} />
-      </aside>
+    <div className="@container/manage h-full w-full">
+      <div className="flex h-full w-full bg-background">
+        <aside className="hidden w-72 shrink-0 border-r border-border @5xl/manage:block">
+          <ManageSidebar counters={counters} />
+        </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 select-none sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => {
-                playTapChirp();
-                setNavOpen(true);
-              }}
-              className="h-11 w-11 shrink-0 rounded-xl lg:hidden"
-              aria-label="Mở menu điều hướng"
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-            <h1 className="truncate text-lg font-bold text-foreground">{activeTabLabel(pathname)}</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <ShellControls showShift={salesHeaderControls(capabilities, pathname).showShift} showPendingOrders={false} />
-          </div>
-        </header>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 select-none @min-[40rem]/manage:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => {
+                  playTapChirp();
+                  setNavOpen(true);
+                }}
+                className="h-11 w-11 shrink-0 rounded-xl @5xl/manage:hidden"
+                aria-label="Mở menu điều hướng"
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+              <h1 className="truncate text-lg font-bold text-foreground">{activeTabLabel(pathname)}</h1>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <ShellControls showShift={salesHeaderControls(capabilities, pathname).showShift} showPendingOrders={false} />
+            </div>
+          </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
-            <Outlet />
-          </div>
-        </main>
+          <main className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto w-full max-w-7xl space-y-6 p-4 @min-[40rem]/manage:p-6 @5xl/manage:p-8">
+              <Outlet />
+            </div>
+          </main>
+        </div>
+
+        <Sheet open={navOpen} onOpenChange={setNavOpen}>
+          <SheetContent side="left" className="w-72 p-0" showCloseButton={false}>
+            <SheetTitle className="sr-only">Quản lý</SheetTitle>
+            <ManageSidebar counters={counters} onNavigate={() => setNavOpen(false)} />
+          </SheetContent>
+        </Sheet>
       </div>
-
-      <Sheet open={navOpen} onOpenChange={setNavOpen}>
-        <SheetContent side="left" className="w-72 p-0" showCloseButton={false}>
-          <SheetTitle className="sr-only">Quản lý</SheetTitle>
-          <ManageSidebar counters={counters} onNavigate={() => setNavOpen(false)} />
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

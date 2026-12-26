@@ -23,7 +23,7 @@ export function StoreFeaturesPanel({ features, busyKey, error, onToggle, loadFai
       {STORE_FEATURES.map((def) => (
         <div
           key={def.key}
-          className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 @min-[40rem]/manage:flex-row @min-[40rem]/manage:items-center @min-[40rem]/manage:justify-between"
         >
           <div>
             <div className="text-sm font-semibold text-foreground">{def.label}</div>

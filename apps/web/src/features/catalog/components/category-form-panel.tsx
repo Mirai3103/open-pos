@@ -50,7 +50,7 @@ export function CategoryFormPanel(p: CategoryFormPanelProps): ReactElement {
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
+        <div className="grid grid-cols-1 gap-3 @min-[40rem]/manage:grid-cols-[1fr_140px]">
           <Field label="Tên danh mục" htmlFor="category-name" required error={errors.name}>
             <input
               id="category-name"
