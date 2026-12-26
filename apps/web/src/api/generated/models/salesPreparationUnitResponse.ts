@@ -14,6 +14,7 @@ export interface SalesPreparationUnitResponse {
   modifiers?: SalesUnitModifierResponse[];
   order_item_id?: string;
   preparation_note?: string;
+  print_label?: boolean;
   priority?: string;
   queued_at?: string;
   /**
@@ -23,6 +24,8 @@ export interface SalesPreparationUnitResponse {
   remake_of_preparation_unit_id?: string;
   service_number?: string;
   size_name?: string;
+  skip_kitchen_ticket?: boolean;
   state?: string;
+  station_name?: string;
   unit_number?: number;
 }

@@ -26,6 +26,7 @@ import type {
 
 import type {
   GetPreparationQueue200,
+  GetPreparationQueueParams,
   PostPreparationAlertsAlertIdAcknowledge200,
   PostPreparationUnitsAdvanceMany200,
   PostPreparationUnitsCancel200,
@@ -139,13 +140,14 @@ export const usePostPreparationAlertsAlertIdAcknowledge = <TError = ResponseAPIR
  * @summary Read the active Preparation Queue
  */
 export const getPreparationQueue = (
-
+    params?: GetPreparationQueueParams,
  options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
 ) => {
 
 
       return customAxiosInstance<GetPreparationQueue200>(
-      {url: `/preparation/queue`, method: 'GET', signal
+      {url: `/preparation/queue`, method: 'GET',
+        params, signal
     },
       options);
     }
@@ -153,23 +155,23 @@ export const getPreparationQueue = (
 
 
 
-export const getGetPreparationQueueQueryKey = () => {
+export const getGetPreparationQueueQueryKey = (params?: GetPreparationQueueParams,) => {
     return [
-    `/preparation/queue`
+    `/preparation/queue`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetPreparationQueueQueryOptions = <TData = Awaited<ReturnType<typeof getPreparationQueue>>, TError = ResponseAPIResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+export const getGetPreparationQueueQueryOptions = <TData = Awaited<ReturnType<typeof getPreparationQueue>>, TError = ResponseAPIResponse>(params?: GetPreparationQueueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetPreparationQueueQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetPreparationQueueQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPreparationQueue>>> = ({ signal }) => getPreparationQueue(requestOptions, signal);
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPreparationQueue>>> = ({ signal }) => getPreparationQueue(params, requestOptions, signal);
 
 
 
@@ -183,7 +185,7 @@ export type GetPreparationQueueQueryError = ResponseAPIResponse
 
 
 export function useGetPreparationQueue<TData = Awaited<ReturnType<typeof getPreparationQueue>>, TError = ResponseAPIResponse>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>> & Pick<
+ params: undefined |  GetPreparationQueueParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getPreparationQueue>>,
           TError,
@@ -193,7 +195,7 @@ export function useGetPreparationQueue<TData = Awaited<ReturnType<typeof getPrep
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetPreparationQueue<TData = Awaited<ReturnType<typeof getPreparationQueue>>, TError = ResponseAPIResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>> & Pick<
+ params?: GetPreparationQueueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getPreparationQueue>>,
           TError,
@@ -203,7 +205,7 @@ export function useGetPreparationQueue<TData = Awaited<ReturnType<typeof getPrep
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetPreparationQueue<TData = Awaited<ReturnType<typeof getPreparationQueue>>, TError = ResponseAPIResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ params?: GetPreparationQueueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -211,11 +213,11 @@ export function useGetPreparationQueue<TData = Awaited<ReturnType<typeof getPrep
  */
 
 export function useGetPreparationQueue<TData = Awaited<ReturnType<typeof getPreparationQueue>>, TError = ResponseAPIResponse>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ params?: GetPreparationQueueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPreparationQueue>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetPreparationQueueQueryOptions(options)
+  const queryOptions = getGetPreparationQueueQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

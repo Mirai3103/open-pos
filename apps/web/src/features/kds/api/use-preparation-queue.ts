@@ -13,7 +13,7 @@ export const PREPARATION_QUEUE_POLL_MS = 5_000;
  */
 export function usePreparationQueue(): UseQueryResult<PreparationQueueResponse, ApiError> {
   const healthy = useRealtimeStore((s) => s.healthy);
-  return useGetPreparationQueue<PreparationQueueResponse, ApiError>({
+  return useGetPreparationQueue<PreparationQueueResponse, ApiError>(undefined, {
     query: {
       select: unwrap,
       refetchInterval: signalInterval(healthy, PREPARATION_QUEUE_POLL_MS),
