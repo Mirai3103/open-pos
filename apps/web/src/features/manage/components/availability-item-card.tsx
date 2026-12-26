@@ -14,11 +14,11 @@ export interface StockCardProps {
 function Thumbnail({ card }: { card: StockCardData }): ReactElement {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted text-muted-foreground">
+    <div className="relative flex h-16 w-16 shrink-0 @min-[21rem]:h-20 @min-[21rem]:w-20 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted text-muted-foreground">
       {card.imageUrl && !failed ? (
         <img src={card.imageUrl} alt={card.name} loading="lazy" className="h-full w-full object-cover" onError={() => setFailed(true)} />
       ) : (
-        <StockIconGlyph icon={card.icon} className="h-6 w-6 stroke-[1.5]" />
+        <StockIconGlyph icon={card.icon} className="h-8 w-8 stroke-[1.5]" />
       )}
     </div>
   );
@@ -31,7 +31,7 @@ export function StockCard({ card, onToggle }: StockCardProps): ReactElement {
   return (
     <div
       className={cn(
-        "flex min-h-[138px] flex-col justify-center gap-3 rounded-2xl border p-4 shadow-card transition-all duration-200 select-none hover:shadow-card-hover",
+        "@container flex min-h-[138px] flex-col justify-center gap-3 rounded-2xl border p-4 shadow-card transition-all duration-200 select-none hover:shadow-card-hover",
         card.available
           ? "border-border bg-card hover:border-input"
           : "border-destructive/40 bg-destructive-soft/40",
