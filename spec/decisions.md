@@ -1111,4 +1111,31 @@ CREATE TABLE idempotency_keys (
 * `cloudflared` is pinned by version and SHA256, downloaded on first use, and runs in a Windows job so that it cannot outlive the launcher. The token is encrypted with DPAPI and never appears in arguments, environment variables, logs, `launcher.json` or backups.
 * If a fixed hostname is configured but its token is missing or unreadable, the launcher reports an error. It never falls back to a temporary address.
 * **Rejected:** filtering with `ingress` paths in `cloudflared.yml` (temporary addresses and dashboard-managed tunnels ignore that file, so the whole POS could be published); filtering inside the POS server (it would have to tell LAN and tunnel traffic apart on one port, and a mistake would expose the POS).
-* **Consequences:** Internet access works only while the launcher is open, including minimized to the tray. The launcher and server must be updated together before staff access is opened, because an older server ignores the marker header. A LAN client that forges the marker only moves itself to the stricter counters.
+* **Consequences:** Internet access works only while the launcher is open, including minimized to the tray, except in a Service mode installation, where the background agent keeps it open (ADR-084). The launcher and server must be updated together before staff access is opened, because an older server ignores the marker header. A LAN client that forges the marker only moves itself to the stricter counters.
+
+## ADR-084: A background agent service owns the tunnel, backups and updates in Service mode
+
+* **Decision Date:** 2026-12-26
+* **Status:** Accepted
+* **Context:** Service mode starts PostgreSQL and the POS server before anyone signs in to Windows, but Internet access, scheduled backups and updates lived in the launcher window, so they stopped after a reboot until someone opened it.
+* **Decision:**
+* A third Windows service, `<Slug>-Agent`, runs the launcher program without a window. It has its own virtual account, `NT SERVICE\<Slug>-Agent`, and may only query, start and stop the other two services. They stay on `NetworkService`.
+* Exactly one process does the background work: the agent when a Service mode installation has one, the launcher otherwise. Operating system file locks in `runtime\agent` enforce it (`owner.lock` for ownership, `jobs.lock` around a backup, restore or installation, `stage.lock` around a download), so a crashed process releases them. The launcher does not take over while an installed agent is stopped.
+* The launcher writes `launcher.json` and the agent only reads it. The agent reports in `status.json`, which holds no secret. Turning Internet access or staff access off is reported as done only when the agent confirms the new settings or is stopped.
+* The folders the agent runs from, reads secrets from or writes to stop inheriting permissions, so the POS server cannot replace the program the agent runs or read the tunnel token.
+* In Service mode the tunnel token is encrypted for the computer, not for one Windows user. Someone signed in at the PC could read it, as they already can the database password. Disabling Service mode converts it back.
+* With automatic installation on, the agent installs a downloaded update only between 03:00 and 05:00 local time and only while no Shift is open, checking again after the safety backup. It makes one attempt per version per day.
+* **Rejected:** running the agent as `NetworkService` or `LocalSystem` (the POS server would share its access, or a fault would have full control of the computer); doing the work inside the POS server (it would have to replace and restart itself); a scheduled task (it needs a stored Windows password to run before sign-in).
+* **Consequences:** Turning on Service mode and updating its service program need one administrator prompt. An installation that already used Service mode keeps the background work in the launcher until the service program is updated. A network drive as the second backup folder is usually unreachable for the agent. The agent's real permissions and start before sign-in can only be checked by hand, with a reboot.
+
+## ADR-085: A forgotten Manager PIN is reset by a command on the host, not over HTTP
+
+* **Decision Date:** 2026-12-26
+* **Status:** Accepted
+* **Context:** When every Manager has forgotten their PIN, nobody can sign in to reset one.
+* **Decision:**
+* `open-pos.exe --list-managers` and `--reset-manager-pin` run once and exit. The launcher runs them and passes the new PIN on standard input only, never in arguments, environment variables or logs.
+* Only an enabled Manager can be reset. All their sessions are revoked and an audit event records that the reset came from the host.
+* There is no HTTP endpoint. Whoever can run the server program already controls the computer and its database.
+* **Rejected:** an HTTP recovery endpoint limited to loopback (the tunnel gateway also connects over loopback, and one mistake would expose it); a recovery code set at first-run (one more secret for the shop to lose).
+* **Consequences:** Resetting a PIN needs someone at the host computer. A server older than this command is reported as too old and must be updated first.
