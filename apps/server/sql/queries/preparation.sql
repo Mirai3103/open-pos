@@ -7,7 +7,8 @@
 -- name: LockPreparationUnit :one
 SELECT id, order_item_id, unit_number, state, service_number, category_name,
        item_name, size_name, modifiers, preparation_note, queued_at,
-       in_preparation_at, priority, remake_of_preparation_unit_id
+       in_preparation_at, priority, remake_of_preparation_unit_id,
+       station_name, skip_kitchen_ticket, print_label
 FROM preparation_units
 WHERE id = $1
 FOR UPDATE;
@@ -15,7 +16,8 @@ FOR UPDATE;
 -- name: GetPreparationUnit :one
 SELECT id, order_item_id, unit_number, state, service_number, category_name,
        item_name, size_name, modifiers, preparation_note, queued_at,
-       in_preparation_at, priority, remake_of_preparation_unit_id
+       in_preparation_at, priority, remake_of_preparation_unit_id,
+       station_name, skip_kitchen_ticket, print_label
 FROM preparation_units
 WHERE id = $1;
 
@@ -24,7 +26,8 @@ WHERE id = $1;
 -- cancellation batch), avoiding one GetPreparationUnit round trip per unit.
 SELECT id, order_item_id, unit_number, state, service_number, category_name,
        item_name, size_name, modifiers, preparation_note, queued_at,
-       in_preparation_at, priority, remake_of_preparation_unit_id
+       in_preparation_at, priority, remake_of_preparation_unit_id,
+       station_name, skip_kitchen_ticket, print_label
 FROM preparation_units
 WHERE id = ANY(sqlc.arg(preparation_unit_ids)::uuid[]);
 
@@ -72,6 +75,9 @@ SELECT pu.id,
        pu.in_preparation_at,
        pu.priority,
        pu.remake_of_preparation_unit_id,
+       pu.station_name,
+       pu.skip_kitchen_ticket,
+       pu.print_label,
        o.service_session_id,
        (SELECT count(*)::integer
         FROM preparation_units AS pu2
@@ -224,11 +230,13 @@ RETURNING id, acknowledged_by_staff_identity_id,
 INSERT INTO preparation_units (order_item_id, unit_number, state, service_number,
                                category_name, item_name, size_name, modifiers,
                                preparation_note, queued_at, priority,
-                               remake_of_preparation_unit_id)
-VALUES ($1, $2, 'QUEUED', $3, $4, $5, $6, $7, $8, $9, 'REMAKE', $10)
+                               remake_of_preparation_unit_id,
+                               station_name, skip_kitchen_ticket, print_label)
+VALUES ($1, $2, 'QUEUED', $3, $4, $5, $6, $7, $8, $9, 'REMAKE', $10, $11, $12, $13)
 RETURNING id, order_item_id, unit_number, state, service_number, category_name,
           item_name, size_name, modifiers, preparation_note, queued_at,
-          in_preparation_at, priority, remake_of_preparation_unit_id;
+          in_preparation_at, priority, remake_of_preparation_unit_id,
+          station_name, skip_kitchen_ticket, print_label;
 
 -- name: InsertPreparationRemake :one
 INSERT INTO preparation_remakes (waste_id, preparation_unit_id, reason, note,

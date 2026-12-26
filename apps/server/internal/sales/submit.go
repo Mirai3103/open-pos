@@ -240,15 +240,18 @@ func insertOrderItems(ctx context.Context, q *sqlc.Queries, orderID uuid.UUID, s
 		// three is three separately prepared drinks.
 		for n := int32(1); n <= item.Quantity; n++ {
 			unitID, err := q.InsertPreparationUnit(ctx, sqlc.InsertPreparationUnitParams{
-				OrderItemID:     orderItemID,
-				UnitNumber:      n,
-				ServiceNumber:   serviceNumber,
-				CategoryName:    item.CategoryName,
-				ItemName:        item.ItemName,
-				SizeName:        item.SizeName,
-				Modifiers:       encoded,
-				PreparationNote: item.PreparationNote,
-				QueuedAt:        queuedAt,
+				OrderItemID:       orderItemID,
+				UnitNumber:        n,
+				ServiceNumber:     serviceNumber,
+				CategoryName:      item.CategoryName,
+				ItemName:          item.ItemName,
+				SizeName:          item.SizeName,
+				Modifiers:         encoded,
+				PreparationNote:   item.PreparationNote,
+				QueuedAt:          queuedAt,
+				StationName:       item.StationName,
+				SkipKitchenTicket: item.SkipKitchenTicket,
+				PrintLabel:        item.PrintLabel,
 			})
 			if err != nil {
 				return nil, fmt.Errorf("insert preparation unit: %w", err)

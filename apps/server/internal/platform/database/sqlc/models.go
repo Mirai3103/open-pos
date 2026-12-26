@@ -116,6 +116,9 @@ type CommittedItem struct {
 	TotalVnd          int64          `json:"total_vnd"`
 	PreparationNote   sql.NullString `json:"preparation_note"`
 	CommittedAt       time.Time      `json:"committed_at"`
+	StationName       sql.NullString `json:"station_name"`
+	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
+	PrintLabel        bool           `json:"print_label"`
 }
 
 type CommittedItemModifierOption struct {
@@ -352,16 +355,19 @@ type ItemModifierGroupExclusion struct {
 }
 
 type MenuCategory struct {
-	ID               uuid.UUID      `json:"id"`
-	Name             string         `json:"name"`
-	NormalizedName   string         `json:"normalized_name"`
-	CreatedAt        time.Time      `json:"created_at"`
-	RetiredAt        sql.NullTime   `json:"retired_at"`
-	RetirementReason sql.NullString `json:"retirement_reason"`
-	RetirementNote   sql.NullString `json:"retirement_note"`
-	UpdatedAt        time.Time      `json:"updated_at"`
-	Icon             sql.NullString `json:"icon"`
-	DisplayOrder     int32          `json:"display_order"`
+	ID                   uuid.UUID      `json:"id"`
+	Name                 string         `json:"name"`
+	NormalizedName       string         `json:"normalized_name"`
+	CreatedAt            time.Time      `json:"created_at"`
+	RetiredAt            sql.NullTime   `json:"retired_at"`
+	RetirementReason     sql.NullString `json:"retirement_reason"`
+	RetirementNote       sql.NullString `json:"retirement_note"`
+	UpdatedAt            time.Time      `json:"updated_at"`
+	Icon                 sql.NullString `json:"icon"`
+	DisplayOrder         int32          `json:"display_order"`
+	PreparationStationID uuid.NullUUID  `json:"preparation_station_id"`
+	SkipKitchenTicket    bool           `json:"skip_kitchen_ticket"`
+	PrintLabel           bool           `json:"print_label"`
 }
 
 type MenuItem struct {
@@ -551,6 +557,17 @@ type PreparationStateCorrection struct {
 	OccurredAt           time.Time      `json:"occurred_at"`
 }
 
+type PreparationStation struct {
+	ID               uuid.UUID      `json:"id"`
+	Name             string         `json:"name"`
+	DisplayOrder     int32          `json:"display_order"`
+	RetiredAt        sql.NullTime   `json:"retired_at"`
+	RetirementReason sql.NullString `json:"retirement_reason"`
+	RetirementNote   sql.NullString `json:"retirement_note"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        time.Time      `json:"updated_at"`
+}
+
 type PreparationUnit struct {
 	ID                        uuid.UUID       `json:"id"`
 	OrderItemID               uuid.UUID       `json:"order_item_id"`
@@ -566,6 +583,9 @@ type PreparationUnit struct {
 	InPreparationAt           sql.NullTime    `json:"in_preparation_at"`
 	Priority                  string          `json:"priority"`
 	RemakeOfPreparationUnitID uuid.NullUUID   `json:"remake_of_preparation_unit_id"`
+	StationName               sql.NullString  `json:"station_name"`
+	SkipKitchenTicket         bool            `json:"skip_kitchen_ticket"`
+	PrintLabel                bool            `json:"print_label"`
 }
 
 type PreparationUnitTransition struct {

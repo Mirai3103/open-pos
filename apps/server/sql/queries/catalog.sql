@@ -51,19 +51,22 @@ INSERT INTO menu_categories (name, normalized_name)
 VALUES ($1, $2)
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order;
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label;
 
 -- name: GetMenuCategoryByID :one
 SELECT id, name, normalized_name, created_at,
        retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+       icon, display_order,
+       preparation_station_id, skip_kitchen_ticket, print_label
 FROM menu_categories
 WHERE id = $1;
 
 -- name: GetMenuCategoryForUpdate :one
 SELECT id, name, normalized_name, created_at,
        retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+       icon, display_order,
+       preparation_station_id, skip_kitchen_ticket, print_label
 FROM menu_categories
 WHERE id = $1
 FOR UPDATE;
@@ -74,7 +77,8 @@ SET name = $2, normalized_name = $3, updated_at = now()
 WHERE id = $1
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order;
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label;
 
 -- name: RetireMenuCategory :one
 UPDATE menu_categories
@@ -82,12 +86,14 @@ SET retired_at = $2, retirement_reason = $3, retirement_note = $4, updated_at = 
 WHERE id = $1
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order;
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label;
 
 -- name: ListMenuCategories :many
 SELECT id, name, normalized_name, created_at,
        retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+       icon, display_order,
+       preparation_station_id, skip_kitchen_ticket, print_label
 FROM menu_categories
 ORDER BY display_order ASC, normalized_name ASC, id ASC;
 
@@ -549,7 +555,8 @@ SET icon = $2, display_order = $3, updated_at = now()
 WHERE id = $1
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-          icon, display_order;
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label;
 
 -- name: SetMenuItemImageKey :one
 UPDATE menu_items
@@ -642,3 +649,63 @@ SELECT id, retired_at FROM menu_categories
 WHERE id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY id
 FOR UPDATE;
+
+-- -- Preparation Stations & Print Routing (BA-3) --
+
+-- name: ListPreparationStations :many
+SELECT id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+FROM preparation_stations
+ORDER BY display_order ASC, lower(name) ASC, id ASC;
+
+-- name: ListActivePreparationStations :many
+SELECT id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+FROM preparation_stations
+WHERE retired_at IS NULL
+ORDER BY display_order ASC, lower(name) ASC, id ASC;
+
+-- name: GetPreparationStationForUpdate :one
+SELECT id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+FROM preparation_stations
+WHERE id = $1
+FOR UPDATE;
+
+-- name: CreatePreparationStation :one
+INSERT INTO preparation_stations (name, display_order)
+VALUES ($1, $2)
+RETURNING id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at;
+
+-- name: UpdatePreparationStation :one
+UPDATE preparation_stations
+SET name = $2,
+    display_order = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at;
+
+-- name: RetirePreparationStation :one
+UPDATE preparation_stations
+SET retired_at = now(),
+    retirement_reason = $2,
+    retirement_note = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at;
+
+-- name: ClearCategoryStationByStationID :many
+UPDATE menu_categories
+SET preparation_station_id = NULL,
+    updated_at = now()
+WHERE preparation_station_id = $1
+RETURNING id;
+
+-- name: UpdateMenuCategoryRouting :one
+UPDATE menu_categories
+SET preparation_station_id = $2,
+    skip_kitchen_ticket = $3,
+    print_label = $4,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, name, normalized_name, created_at,
+          retired_at, retirement_reason, retirement_note, updated_at,
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label;

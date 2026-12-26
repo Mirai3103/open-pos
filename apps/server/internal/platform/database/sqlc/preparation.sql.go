@@ -197,7 +197,8 @@ func (q *Queries) GetPreparationCurrentTime(ctx context.Context) (time.Time, err
 const getPreparationUnit = `-- name: GetPreparationUnit :one
 SELECT id, order_item_id, unit_number, state, service_number, category_name,
        item_name, size_name, modifiers, preparation_note, queued_at,
-       in_preparation_at, priority, remake_of_preparation_unit_id
+       in_preparation_at, priority, remake_of_preparation_unit_id,
+       station_name, skip_kitchen_ticket, print_label
 FROM preparation_units
 WHERE id = $1
 `
@@ -220,6 +221,9 @@ func (q *Queries) GetPreparationUnit(ctx context.Context, id uuid.UUID) (Prepara
 		&i.InPreparationAt,
 		&i.Priority,
 		&i.RemakeOfPreparationUnitID,
+		&i.StationName,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -460,11 +464,13 @@ const insertPreparationRemakeUnit = `-- name: InsertPreparationRemakeUnit :one
 INSERT INTO preparation_units (order_item_id, unit_number, state, service_number,
                                category_name, item_name, size_name, modifiers,
                                preparation_note, queued_at, priority,
-                               remake_of_preparation_unit_id)
-VALUES ($1, $2, 'QUEUED', $3, $4, $5, $6, $7, $8, $9, 'REMAKE', $10)
+                               remake_of_preparation_unit_id,
+                               station_name, skip_kitchen_ticket, print_label)
+VALUES ($1, $2, 'QUEUED', $3, $4, $5, $6, $7, $8, $9, 'REMAKE', $10, $11, $12, $13)
 RETURNING id, order_item_id, unit_number, state, service_number, category_name,
           item_name, size_name, modifiers, preparation_note, queued_at,
-          in_preparation_at, priority, remake_of_preparation_unit_id
+          in_preparation_at, priority, remake_of_preparation_unit_id,
+          station_name, skip_kitchen_ticket, print_label
 `
 
 type InsertPreparationRemakeUnitParams struct {
@@ -478,6 +484,9 @@ type InsertPreparationRemakeUnitParams struct {
 	PreparationNote           sql.NullString  `json:"preparation_note"`
 	QueuedAt                  time.Time       `json:"queued_at"`
 	RemakeOfPreparationUnitID uuid.NullUUID   `json:"remake_of_preparation_unit_id"`
+	StationName               sql.NullString  `json:"station_name"`
+	SkipKitchenTicket         bool            `json:"skip_kitchen_ticket"`
+	PrintLabel                bool            `json:"print_label"`
 }
 
 // Creates the linked replacement unit: the source unit's immutable
@@ -495,6 +504,9 @@ func (q *Queries) InsertPreparationRemakeUnit(ctx context.Context, arg InsertPre
 		arg.PreparationNote,
 		arg.QueuedAt,
 		arg.RemakeOfPreparationUnitID,
+		arg.StationName,
+		arg.SkipKitchenTicket,
+		arg.PrintLabel,
 	)
 	var i PreparationUnit
 	err := row.Scan(
@@ -512,6 +524,9 @@ func (q *Queries) InsertPreparationRemakeUnit(ctx context.Context, arg InsertPre
 		&i.InPreparationAt,
 		&i.Priority,
 		&i.RemakeOfPreparationUnitID,
+		&i.StationName,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -727,6 +742,9 @@ SELECT pu.id,
        pu.in_preparation_at,
        pu.priority,
        pu.remake_of_preparation_unit_id,
+       pu.station_name,
+       pu.skip_kitchen_ticket,
+       pu.print_label,
        o.service_session_id,
        (SELECT count(*)::integer
         FROM preparation_units AS pu2
@@ -769,6 +787,9 @@ type ListActivePreparationUnitsRow struct {
 	InPreparationAt           sql.NullTime    `json:"in_preparation_at"`
 	Priority                  string          `json:"priority"`
 	RemakeOfPreparationUnitID uuid.NullUUID   `json:"remake_of_preparation_unit_id"`
+	StationName               sql.NullString  `json:"station_name"`
+	SkipKitchenTicket         bool            `json:"skip_kitchen_ticket"`
+	PrintLabel                bool            `json:"print_label"`
 	ServiceSessionID          uuid.UUID       `json:"service_session_id"`
 	OrderItemUnitCount        int32           `json:"order_item_unit_count"`
 }
@@ -806,6 +827,9 @@ func (q *Queries) ListActivePreparationUnits(ctx context.Context) ([]ListActiveP
 			&i.InPreparationAt,
 			&i.Priority,
 			&i.RemakeOfPreparationUnitID,
+			&i.StationName,
+			&i.SkipKitchenTicket,
+			&i.PrintLabel,
 			&i.ServiceSessionID,
 			&i.OrderItemUnitCount,
 		); err != nil {
@@ -862,7 +886,8 @@ func (q *Queries) ListCurrentPreparationTables(ctx context.Context, serviceSessi
 const listPreparationUnitsByIDs = `-- name: ListPreparationUnitsByIDs :many
 SELECT id, order_item_id, unit_number, state, service_number, category_name,
        item_name, size_name, modifiers, preparation_note, queued_at,
-       in_preparation_at, priority, remake_of_preparation_unit_id
+       in_preparation_at, priority, remake_of_preparation_unit_id,
+       station_name, skip_kitchen_ticket, print_label
 FROM preparation_units
 WHERE id = ANY($1::uuid[])
 `
@@ -893,6 +918,9 @@ func (q *Queries) ListPreparationUnitsByIDs(ctx context.Context, preparationUnit
 			&i.InPreparationAt,
 			&i.Priority,
 			&i.RemakeOfPreparationUnitID,
+			&i.StationName,
+			&i.SkipKitchenTicket,
+			&i.PrintLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -1267,7 +1295,8 @@ const lockPreparationUnit = `-- name: LockPreparationUnit :one
 
 SELECT id, order_item_id, unit_number, state, service_number, category_name,
        item_name, size_name, modifiers, preparation_note, queued_at,
-       in_preparation_at, priority, remake_of_preparation_unit_id
+       in_preparation_at, priority, remake_of_preparation_unit_id,
+       station_name, skip_kitchen_ticket, print_label
 FROM preparation_units
 WHERE id = $1
 FOR UPDATE
@@ -1296,6 +1325,9 @@ func (q *Queries) LockPreparationUnit(ctx context.Context, id uuid.UUID) (Prepar
 		&i.InPreparationAt,
 		&i.Priority,
 		&i.RemakeOfPreparationUnitID,
+		&i.StationName,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }

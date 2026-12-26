@@ -663,8 +663,9 @@ const insertCommittedItem = `-- name: InsertCommittedItem :one
 INSERT INTO committed_items (
     order_draft_id, source_draft_item_id, menu_item_id, category_name,
     item_name, size_name, quantity, unit_price_vnd, total_vnd,
-    preparation_note, committed_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    preparation_note, committed_at,
+    station_name, skip_kitchen_ticket, print_label
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 RETURNING id
 `
 
@@ -680,6 +681,9 @@ type InsertCommittedItemParams struct {
 	TotalVnd          int64          `json:"total_vnd"`
 	PreparationNote   sql.NullString `json:"preparation_note"`
 	CommittedAt       time.Time      `json:"committed_at"`
+	StationName       sql.NullString `json:"station_name"`
+	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
+	PrintLabel        bool           `json:"print_label"`
 }
 
 func (q *Queries) InsertCommittedItem(ctx context.Context, arg InsertCommittedItemParams) (uuid.UUID, error) {
@@ -695,6 +699,9 @@ func (q *Queries) InsertCommittedItem(ctx context.Context, arg InsertCommittedIt
 		arg.TotalVnd,
 		arg.PreparationNote,
 		arg.CommittedAt,
+		arg.StationName,
+		arg.SkipKitchenTicket,
+		arg.PrintLabel,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -994,21 +1001,25 @@ func (q *Queries) InsertPaymentVoid(ctx context.Context, arg InsertPaymentVoidPa
 const insertPreparationUnit = `-- name: InsertPreparationUnit :one
 INSERT INTO preparation_units (order_item_id, unit_number, service_number,
                                category_name, item_name, size_name,
-                               modifiers, preparation_note, queued_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                               modifiers, preparation_note, queued_at,
+                               station_name, skip_kitchen_ticket, print_label)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING id
 `
 
 type InsertPreparationUnitParams struct {
-	OrderItemID     uuid.UUID       `json:"order_item_id"`
-	UnitNumber      int32           `json:"unit_number"`
-	ServiceNumber   string          `json:"service_number"`
-	CategoryName    string          `json:"category_name"`
-	ItemName        string          `json:"item_name"`
-	SizeName        sql.NullString  `json:"size_name"`
-	Modifiers       json.RawMessage `json:"modifiers"`
-	PreparationNote sql.NullString  `json:"preparation_note"`
-	QueuedAt        time.Time       `json:"queued_at"`
+	OrderItemID       uuid.UUID       `json:"order_item_id"`
+	UnitNumber        int32           `json:"unit_number"`
+	ServiceNumber     string          `json:"service_number"`
+	CategoryName      string          `json:"category_name"`
+	ItemName          string          `json:"item_name"`
+	SizeName          sql.NullString  `json:"size_name"`
+	Modifiers         json.RawMessage `json:"modifiers"`
+	PreparationNote   sql.NullString  `json:"preparation_note"`
+	QueuedAt          time.Time       `json:"queued_at"`
+	StationName       sql.NullString  `json:"station_name"`
+	SkipKitchenTicket bool            `json:"skip_kitchen_ticket"`
+	PrintLabel        bool            `json:"print_label"`
 }
 
 func (q *Queries) InsertPreparationUnit(ctx context.Context, arg InsertPreparationUnitParams) (uuid.UUID, error) {
@@ -1022,6 +1033,9 @@ func (q *Queries) InsertPreparationUnit(ctx context.Context, arg InsertPreparati
 		arg.Modifiers,
 		arg.PreparationNote,
 		arg.QueuedAt,
+		arg.StationName,
+		arg.SkipKitchenTicket,
+		arg.PrintLabel,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1624,7 +1638,8 @@ SELECT ca.check_id, ca.id, ca.quantity AS allocated_quantity, ca.created_at,
        ci.id AS committed_item_id, ci.menu_item_id, ci.category_name,
        ci.item_name, ci.size_name, ci.quantity AS committed_quantity,
        ci.unit_price_vnd, ci.total_vnd AS committed_total_vnd,
-       ci.preparation_note
+       ci.preparation_note,
+       ci.station_name, ci.skip_kitchen_ticket, ci.print_label
 FROM charge_allocations ca
 JOIN committed_items ci ON ci.id = ca.committed_item_id
 WHERE ca.check_id = ANY($1::uuid[])
@@ -1645,6 +1660,9 @@ type ListCheckAllocationsByCheckIDsRow struct {
 	UnitPriceVnd      int64          `json:"unit_price_vnd"`
 	CommittedTotalVnd int64          `json:"committed_total_vnd"`
 	PreparationNote   sql.NullString `json:"preparation_note"`
+	StationName       sql.NullString `json:"station_name"`
+	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
+	PrintLabel        bool           `json:"print_label"`
 }
 
 func (q *Queries) ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckAllocationsByCheckIDsRow, error) {
@@ -1670,6 +1688,9 @@ func (q *Queries) ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds [
 			&i.UnitPriceVnd,
 			&i.CommittedTotalVnd,
 			&i.PreparationNote,
+			&i.StationName,
+			&i.SkipKitchenTicket,
+			&i.PrintLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -2218,19 +2239,23 @@ func (q *Queries) ListCommittedItemModifiers(ctx context.Context, committedItemI
 }
 
 const listCommittedItemsForSubmission = `-- name: ListCommittedItemsForSubmission :many
-SELECT id, category_name, item_name, size_name, quantity, preparation_note
+SELECT id, category_name, item_name, size_name, quantity, preparation_note,
+       station_name, skip_kitchen_ticket, print_label
 FROM committed_items
 WHERE order_draft_id = $1
 ORDER BY committed_at ASC, id ASC
 `
 
 type ListCommittedItemsForSubmissionRow struct {
-	ID              uuid.UUID      `json:"id"`
-	CategoryName    string         `json:"category_name"`
-	ItemName        string         `json:"item_name"`
-	SizeName        sql.NullString `json:"size_name"`
-	Quantity        int32          `json:"quantity"`
-	PreparationNote sql.NullString `json:"preparation_note"`
+	ID                uuid.UUID      `json:"id"`
+	CategoryName      string         `json:"category_name"`
+	ItemName          string         `json:"item_name"`
+	SizeName          sql.NullString `json:"size_name"`
+	Quantity          int32          `json:"quantity"`
+	PreparationNote   sql.NullString `json:"preparation_note"`
+	StationName       sql.NullString `json:"station_name"`
+	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
+	PrintLabel        bool           `json:"print_label"`
 }
 
 func (q *Queries) ListCommittedItemsForSubmission(ctx context.Context, orderDraftID uuid.UUID) ([]ListCommittedItemsForSubmissionRow, error) {
@@ -2249,6 +2274,9 @@ func (q *Queries) ListCommittedItemsForSubmission(ctx context.Context, orderDraf
 			&i.SizeName,
 			&i.Quantity,
 			&i.PreparationNote,
+			&i.StationName,
+			&i.SkipKitchenTicket,
+			&i.PrintLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -3454,7 +3482,8 @@ const listPreparationUnitsBySessionIDs = `-- name: ListPreparationUnitsBySession
 SELECT o.service_session_id, pu.id, pu.order_item_id, pu.unit_number, pu.state,
        pu.service_number, pu.category_name, pu.item_name, pu.size_name,
        pu.modifiers, pu.preparation_note, pu.queued_at, pu.priority,
-       pu.remake_of_preparation_unit_id
+       pu.remake_of_preparation_unit_id,
+       pu.station_name, pu.skip_kitchen_ticket, pu.print_label
 FROM preparation_units pu
 JOIN order_items oi ON oi.id = pu.order_item_id
 JOIN orders o ON o.id = oi.order_id
@@ -3477,6 +3506,9 @@ type ListPreparationUnitsBySessionIDsRow struct {
 	QueuedAt                  time.Time       `json:"queued_at"`
 	Priority                  string          `json:"priority"`
 	RemakeOfPreparationUnitID uuid.NullUUID   `json:"remake_of_preparation_unit_id"`
+	StationName               sql.NullString  `json:"station_name"`
+	SkipKitchenTicket         bool            `json:"skip_kitchen_ticket"`
+	PrintLabel                bool            `json:"print_label"`
 }
 
 // One read feeding both the live Service Session and Completed Sale unit
@@ -3506,6 +3538,9 @@ func (q *Queries) ListPreparationUnitsBySessionIDs(ctx context.Context, serviceS
 			&i.QueuedAt,
 			&i.Priority,
 			&i.RemakeOfPreparationUnitID,
+			&i.StationName,
+			&i.SkipKitchenTicket,
+			&i.PrintLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -4224,26 +4259,33 @@ SELECT di.id, di.menu_item_id, di.size_id, di.quantity, di.preparation_note,
        mi.name AS item_name, mi.price_vnd AS item_price_vnd,
        mi.available AS item_available,
        (mi.retired_at IS NOT NULL) AS item_retired,
-       mc.name AS category_name
+       mc.name AS category_name,
+       ps.name AS station_name,
+       mc.skip_kitchen_ticket,
+       mc.print_label
 FROM order_draft_items di
 JOIN menu_items mi ON mi.id = di.menu_item_id
 JOIN menu_categories mc ON mc.id = mi.category_id
+LEFT JOIN preparation_stations ps ON ps.id = mc.preparation_station_id AND ps.retired_at IS NULL
 WHERE di.order_draft_id = $1
 ORDER BY di.created_at ASC, di.id ASC
 FOR UPDATE OF di FOR SHARE OF mi
 `
 
 type LockDraftItemsForCommitRow struct {
-	ID              uuid.UUID      `json:"id"`
-	MenuItemID      uuid.UUID      `json:"menu_item_id"`
-	SizeID          uuid.NullUUID  `json:"size_id"`
-	Quantity        int32          `json:"quantity"`
-	PreparationNote sql.NullString `json:"preparation_note"`
-	ItemName        string         `json:"item_name"`
-	ItemPriceVnd    sql.NullInt64  `json:"item_price_vnd"`
-	ItemAvailable   bool           `json:"item_available"`
-	ItemRetired     interface{}    `json:"item_retired"`
-	CategoryName    string         `json:"category_name"`
+	ID                uuid.UUID      `json:"id"`
+	MenuItemID        uuid.UUID      `json:"menu_item_id"`
+	SizeID            uuid.NullUUID  `json:"size_id"`
+	Quantity          int32          `json:"quantity"`
+	PreparationNote   sql.NullString `json:"preparation_note"`
+	ItemName          string         `json:"item_name"`
+	ItemPriceVnd      sql.NullInt64  `json:"item_price_vnd"`
+	ItemAvailable     bool           `json:"item_available"`
+	ItemRetired       interface{}    `json:"item_retired"`
+	CategoryName      string         `json:"category_name"`
+	StationName       sql.NullString `json:"station_name"`
+	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
+	PrintLabel        bool           `json:"print_label"`
 }
 
 // Every draft item with the Catalog facts Commit revalidates against, locked
@@ -4271,6 +4313,9 @@ func (q *Queries) LockDraftItemsForCommit(ctx context.Context, orderDraftID uuid
 			&i.ItemAvailable,
 			&i.ItemRetired,
 			&i.CategoryName,
+			&i.StationName,
+			&i.SkipKitchenTicket,
+			&i.PrintLabel,
 		); err != nil {
 			return nil, err
 		}

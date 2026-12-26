@@ -562,6 +562,7 @@ func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uui
 			TotalVnd:          snapshot.TotalVND,
 			PreparationNote:   nullString(snapshot.PreparationNote),
 			CommittedAt:       committedAt,
+			PrintLabel:        true,
 		})
 		if err != nil {
 			return fmt.Errorf("insert committed item: %w", err)

@@ -321,6 +321,9 @@ func insertRemakeUnit(ctx context.Context, q *sqlc.Queries, orderItemID uuid.UUI
 		PreparationNote:           sourceUnit.PreparationNote,
 		QueuedAt:                  occurredAt,
 		RemakeOfPreparationUnitID: uuid.NullUUID{UUID: sourceUnit.ID, Valid: true},
+		StationName:               sourceUnit.StationName,
+		SkipKitchenTicket:         sourceUnit.SkipKitchenTicket,
+		PrintLabel:                sourceUnit.PrintLabel,
 	})
 	if err != nil {
 		return sqlc.PreparationUnit{}, fmt.Errorf("insert preparation remake unit: %w", err)
