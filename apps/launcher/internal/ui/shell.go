@@ -51,6 +51,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 	snapSig := ui.NewSignal(coord.Snapshot())
 	statusSig := ui.NewSignal(coord.BackupStatus())
 	updateSig := ui.NewSignal(coord.UpdateStatus())
+	tunnelSig := ui.NewSignal(coord.TunnelStatus())
 	uninstallingSig := ui.NewSignal(coord.Uninstalling())
 	serviceModeSig := ui.NewSignal(coord.ServiceModeStatus())
 	activeNav := ui.NewSignal("overview")
@@ -93,6 +94,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 			snapSig.Set(coord.Snapshot())
 			statusSig.Set(coord.BackupStatus())
 			updateSig.Set(coord.UpdateStatus())
+			tunnelSig.Set(coord.TunnelStatus())
 			uninstallingSig.Set(coord.Uninstalling())
 			serviceModeSig.Set(coord.ServiceModeStatus())
 		})
@@ -316,7 +318,7 @@ func AppView(coord *app.Coordinator, dialogs DialogHooks) {
 						LogsView(coord)
 					})
 					ui.Show(func() bool { return activeNav.Get() == "lan" }, func() {
-						LANView(coord, cfgSig, dialogs)
+						LANView(coord, cfgSig, tunnelSig, dialogs)
 					})
 					ui.Show(func() bool { return activeNav.Get() == "backup" }, func() {
 						ui.DynamicOn(func() string { return layoutSig.Get().Root }, func(string) {
