@@ -51,7 +51,7 @@ func lanAdapterLabel(adapters []sysnet.LANAdapter, ip string) string {
 	return ip
 }
 
-func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], dialogs DialogHooks) {
+func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnelSig *ui.Signal[app.TunnelStatus], dialogs DialogHooks) {
 	c := ui.Current()
 	fwState := ui.NewSignal(firewallChecking)
 	qrBitmap := ui.NewSignal[*ui.Bitmap](nil)
@@ -268,6 +268,8 @@ func LANView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], dialogs D
 					ui.Text("Truy cập mạng LAN đang tắt hoặc chưa chọn địa chỉ IP. Hãy bật trong mục Cài đặt.").Style(mutedTextStyle)
 				})
 			})
+
+			tunnelCard(coord, cfgSig, tunnelSig, dialogs)
 
 			Card(func() {
 				ui.Text("Bộ chuyển mạng & địa chỉ LAN").Style(sectionHeadStyle)

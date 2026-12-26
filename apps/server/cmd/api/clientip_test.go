@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 )
@@ -46,6 +47,36 @@ func TestConfigureClientIP(t *testing.T) {
 			e.ServeHTTP(httptest.NewRecorder(), req)
 
 			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// The Launcher's Internet gateway runs on the server's own machine, so its
+// guests get their own limits without anyone setting TRUSTED_PROXIES.
+func TestClientIP_LauncherGateway(t *testing.T) {
+	for name, tc := range map[string]struct {
+		remote, marker, forwarded, want string
+	}{
+		"gateway request":          {"127.0.0.1:5000", "1", "203.0.113.9", "203.0.113.9"},
+		"gateway over IPv6":        {"[::1]:5000", "1", "203.0.113.9", "203.0.113.9"},
+		"no marker":                {"127.0.0.1:5000", "", "203.0.113.9", "127.0.0.1"},
+		"LAN phone forging marker": {"192.168.1.20:5000", "1", "203.0.113.9", "192.168.1.20"},
+		"marker without address":   {"127.0.0.1:5000", "1", "", "127.0.0.1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, trusted := range [][]netip.Prefix{nil, {netip.MustParsePrefix("10.0.0.0/8")}} {
+				e := echo.New()
+				configureClientIP(e, trusted)
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				req.RemoteAddr = tc.remote
+				if tc.marker != "" {
+					req.Header.Set(auth.TunnelHeader, tc.marker)
+				}
+				if tc.forwarded != "" {
+					req.Header.Set(echo.HeaderXForwardedFor, tc.forwarded)
+				}
+				assert.Equal(t, tc.want, e.NewContext(req, nil).RealIP())
+			}
 		})
 	}
 }

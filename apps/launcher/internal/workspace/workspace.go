@@ -16,28 +16,33 @@ const (
 
 // Layout defines every managed file and directory inside a workspace <DataDir>.
 type Layout struct {
-	Root              string
-	ConfigFile        string
-	RuntimeDir        string
-	TmpDir            string
-	UpdatesDir        string
-	PostgresDir       string
-	PostgresBinDir    string
-	ServerDir         string
-	ServerExe         string
-	ServerPrevExe     string
-	ServerEnvFile     string
-	ServiceDir        string
-	ServiceExe        string
-	UpdateJournalFile string
-	DataDir           string
-	PGDataDir         string
-	MediaDir          string
-	BackupsDir        string
-	LogsDir           string
-	LauncherLog       string
-	PostgresLog       string
-	ServerLog         string
+	Root                  string
+	ConfigFile            string
+	RuntimeDir            string
+	TmpDir                string
+	UpdatesDir            string
+	PostgresDir           string
+	PostgresBinDir        string
+	ServerDir             string
+	ServerExe             string
+	ServerPrevExe         string
+	ServerEnvFile         string
+	ServiceDir            string
+	ServiceExe            string
+	UpdateJournalFile     string
+	TunnelDir             string
+	CloudflaredExe        string
+	TunnelTokenFile       string
+	TunnelConfigFile      string
+	TunnelCredentialsFile string
+	DataDir               string
+	PGDataDir             string
+	MediaDir              string
+	BackupsDir            string
+	LogsDir               string
+	LauncherLog           string
+	PostgresLog           string
+	ServerLog             string
 }
 
 func NewLayout(root string) Layout {
@@ -47,32 +52,38 @@ func NewLayout(root string) Layout {
 	pgDir := filepath.Join(runtimeDir, "postgres")
 	serverDir := filepath.Join(runtimeDir, "server")
 	serviceDir := filepath.Join(runtimeDir, "service")
+	tunnelDir := filepath.Join(runtimeDir, "tunnel")
 	dataDir := filepath.Join(clean, "data")
 	logsDir := filepath.Join(clean, "logs")
 
 	return Layout{
-		Root:              clean,
-		ConfigFile:        filepath.Join(clean, "launcher.json"),
-		RuntimeDir:        runtimeDir,
-		TmpDir:            tmpDir,
-		UpdatesDir:        filepath.Join(tmpDir, "updates"),
-		PostgresDir:       pgDir,
-		PostgresBinDir:    filepath.Join(pgDir, "bin"),
-		ServerDir:         serverDir,
-		ServerExe:         filepath.Join(serverDir, "open-pos.exe"),
-		ServerPrevExe:     filepath.Join(serverDir, "open-pos.exe.prev"),
-		ServerEnvFile:     filepath.Join(serverDir, ".env"),
-		ServiceDir:        serviceDir,
-		ServiceExe:        filepath.Join(serviceDir, "open-pos-service.exe"),
-		UpdateJournalFile: filepath.Join(runtimeDir, ".update-journal.json"),
-		DataDir:           dataDir,
-		PGDataDir:         filepath.Join(dataDir, "pgdata"),
-		MediaDir:          filepath.Join(dataDir, "media"),
-		BackupsDir:        filepath.Join(clean, "backups"),
-		LogsDir:           logsDir,
-		LauncherLog:       filepath.Join(logsDir, "launcher.log"),
-		PostgresLog:       filepath.Join(logsDir, "postgres.log"),
-		ServerLog:         filepath.Join(logsDir, "server.log"),
+		Root:                  clean,
+		ConfigFile:            filepath.Join(clean, "launcher.json"),
+		RuntimeDir:            runtimeDir,
+		TmpDir:                tmpDir,
+		UpdatesDir:            filepath.Join(tmpDir, "updates"),
+		PostgresDir:           pgDir,
+		PostgresBinDir:        filepath.Join(pgDir, "bin"),
+		ServerDir:             serverDir,
+		ServerExe:             filepath.Join(serverDir, "open-pos.exe"),
+		ServerPrevExe:         filepath.Join(serverDir, "open-pos.exe.prev"),
+		ServerEnvFile:         filepath.Join(serverDir, ".env"),
+		ServiceDir:            serviceDir,
+		ServiceExe:            filepath.Join(serviceDir, "open-pos-service.exe"),
+		UpdateJournalFile:     filepath.Join(runtimeDir, ".update-journal.json"),
+		TunnelDir:             tunnelDir,
+		CloudflaredExe:        filepath.Join(tunnelDir, "cloudflared.exe"),
+		TunnelTokenFile:       filepath.Join(tunnelDir, "token.dat"),
+		TunnelConfigFile:      filepath.Join(tunnelDir, "cloudflared.yml"),
+		TunnelCredentialsFile: filepath.Join(tunnelDir, "credentials.json"),
+		DataDir:               dataDir,
+		PGDataDir:             filepath.Join(dataDir, "pgdata"),
+		MediaDir:              filepath.Join(dataDir, "media"),
+		BackupsDir:            filepath.Join(clean, "backups"),
+		LogsDir:               logsDir,
+		LauncherLog:           filepath.Join(logsDir, "launcher.log"),
+		PostgresLog:           filepath.Join(logsDir, "postgres.log"),
+		ServerLog:             filepath.Join(logsDir, "server.log"),
 	}
 }
 

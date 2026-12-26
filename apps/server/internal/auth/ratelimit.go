@@ -10,6 +10,7 @@ type RateLimiter struct {
 	attempts map[string][]time.Time
 	max      int
 	window   time.Duration
+	maxKeys  int // 0 means unlimited
 	stopCh   chan struct{}
 }
 
@@ -22,13 +23,23 @@ func NewRateLimiter(maxAttempts int, window time.Duration) *RateLimiter {
 	}
 }
 
+// WithMaxKeys bounds memory for limiters outsiders can reach: once n keys are
+// tracked, attempts for further keys are refused.
+func (r *RateLimiter) WithMaxKeys(n int) *RateLimiter {
+	r.maxKeys = n
+	return r
+}
+
 func (r *RateLimiter) Allow(key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	now := time.Now()
 	cutoff := now.Add(-r.window)
-	attempts := r.attempts[key]
+	attempts, tracked := r.attempts[key]
+	if !tracked && r.maxKeys > 0 && len(r.attempts) >= r.maxKeys {
+		return false
+	}
 	valid := attempts[:0]
 	for _, attempt := range attempts {
 		if attempt.After(cutoff) {

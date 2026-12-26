@@ -32,6 +32,7 @@ func seedWorkspace(t *testing.T) workspace.Layout {
 	mustWrite(l.ServerEnvFile, "DATABASE_URL=postgres://cafe_pos:secret@127.0.0.1:5432/cafe_pos\n")
 	mustWrite(l.ServerExe, "server-bin")
 	mustWrite(l.ServerPrevExe, "server-prev")
+	mustWrite(l.TunnelTokenFile, "sealed")
 	mustWrite(filepath.Join(l.PostgresBinDir, "postgres.exe"), "pg-bin")
 	mustWrite(filepath.Join(l.UpdatesDir, "v9.9.9", "open-pos.exe"), "staged")
 	mustWrite(l.UpdateJournalFile, `{"state":"applying"}`)
@@ -130,6 +131,7 @@ func TestCleanWorkspace_KeepData(t *testing.T) {
 	assertMissing(t, l.ServerPrevExe)
 	assertMissing(t, l.TmpDir)
 	assertMissing(t, l.UpdateJournalFile)
+	assertMissing(t, l.TunnelDir)
 	assertMissing(t, l.LogsDir)
 
 	// Preserved store data, config, credentials, backups, and user files

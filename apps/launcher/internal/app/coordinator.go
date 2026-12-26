@@ -48,6 +48,7 @@ type Coordinator struct {
 	autoStartDone     chan struct{}
 	backup            *backupController
 	updater           *updateController
+	tunnel            *tunnelController
 	svcMode           *serviceModeController
 	newServiceManager func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error)
 }
@@ -65,6 +66,7 @@ func NewCoordinator(hooks HostHooks) *Coordinator {
 	}
 	c.backup = newBackupController(c)
 	c.updater = newUpdateController(c)
+	c.tunnel = newTunnelController(c)
 	c.svcMode = newServiceModeController(c)
 	return c
 }
@@ -215,6 +217,7 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 		return err
 	}
 	c.backup.stop()
+	c.tunnel.stop()
 	if err := c.attachSupervisorContext(ctx, layout, cfg); err != nil {
 		return err
 	}
@@ -226,6 +229,7 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 	c.updater.recoverInterrupted(ctx)
 	c.backup.startAfterRecovery()
 	c.updater.start()
+	c.tunnel.start()
 	return nil
 }
 
@@ -392,6 +396,8 @@ func (c *Coordinator) AttachServiceManager(svc supervisor.ServiceManager) {
 	c.notifyChange()
 }
 
+// detachSupervisor leaves the tunnel running: it only needs the server port, and
+// answers visitors with a "try again later" page meanwhile.
 func (c *Coordinator) detachSupervisor() {
 	_ = c.updater.stop(context.Background())
 	c.backup.stop()
@@ -482,6 +488,8 @@ func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Con
 	// Service Mode persistence is exclusively owned by EnableServiceMode/DisableServiceMode;
 	// preserve the current config so a stale settings snapshot cannot revert service_mode.
 	newCfg.ServiceMode = oldCfg.ServiceMode
+	// Likewise the tunnel: a stale snapshot must never reopen the POS to the Internet.
+	newCfg.Tunnel = oldCfg.Tunnel
 	if err := newCfg.Validate(); err != nil {
 		return err
 	}
@@ -624,8 +632,10 @@ func (c *Coordinator) SwitchDataDir(ctx context.Context, newDir string) error {
 		if backupActive {
 			c.backup.resumeAfterFailedStop()
 		}
+		c.tunnel.start()
 	}
 
+	c.tunnel.stop()
 	if err := c.updater.stop(ctx); err != nil {
 		restoreLoops()
 		return err
@@ -789,6 +799,7 @@ func (c *Coordinator) Shutdown(ctx context.Context) error {
 	c.mu.Unlock()
 
 	var errs []error
+	c.tunnel.stop()
 	if cancel != nil {
 		cancel()
 	}

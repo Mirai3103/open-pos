@@ -98,7 +98,10 @@ func VerifyManagerApproval(
 	if found {
 		pinHash = approver.PinHash
 	}
-	pinOK := VerifyPin(pinHash, managerPin)
+	pinOK, err := CheckPIN(ctx, normalized, pinHash, managerPin)
+	if err != nil {
+		return ApproverSummary{}, err
+	}
 
 	var roles []string
 	if found && pinOK && approver.Enabled {

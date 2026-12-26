@@ -149,8 +149,10 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 		if backupActive {
 			c.backup.resumeAfterFailedStop()
 		}
+		c.tunnel.start()
 	}
 
+	c.tunnel.stop()
 	if err := c.updater.stop(ctx); err != nil {
 		restoreLoops()
 		return uninstall.Result{}, fmt.Errorf("không thể dừng trình kiểm tra cập nhật: %w", err)

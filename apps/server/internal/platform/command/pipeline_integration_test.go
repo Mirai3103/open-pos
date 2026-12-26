@@ -17,6 +17,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
@@ -808,4 +809,39 @@ func TestMutationDoesNotPublishWithoutCommit(t *testing.T) {
 		require.ErrorIs(t, err, bodyErr)
 		assertNothingPublished(t, hub, cursor)
 	})
+}
+
+// Requests from the Internet carry PIN limiters in their context; both PIN
+// gates must obey them, or a stolen session could guess a Manager's PIN.
+func TestPINGates_ObeyContextLimiters(t *testing.T) {
+	runner, q := newRunner(t, strictPolicy)
+	for name, spec := range map[string]func(manager identity, pin string) command.MutationSpec{
+		"own PIN": func(_ identity, pin string) command.MutationSpec {
+			return command.MutationSpec{Gate: command.ManagerPINGate(pin, capAdminister)}
+		},
+		"approval": func(m identity, pin string) command.MutationSpec {
+			return command.MutationSpec{Approval: &command.Approval{
+				ApproverLoginCode: m.LoginCode, ManagerPIN: pin, RequiredCapability: capAdminister,
+			}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			manager := newIdentity(t, q, auth.RoleManager)
+			ctx := auth.WithPINLimiters(context.Background(), auth.NewRateLimiter(2, time.Hour))
+			try := func(ctx context.Context, pin string) error {
+				s := spec(manager, pin)
+				op := newOperation()
+				s.RequestID, s.Operation, s.Fingerprint = uuid.New(), op, op
+				_, _, err := command.ExecuteMutation(ctx, runner, manager.Actor, s, okBody("ran"))
+				return err
+			}
+			for range 2 {
+				err := try(ctx, "0000")
+				require.Error(t, err)
+				require.NotErrorIs(t, err, response.ErrTooManyRequests)
+			}
+			require.ErrorIs(t, try(ctx, testManagerPIN), response.ErrTooManyRequests)
+			require.NoError(t, try(context.Background(), testManagerPIN), "LAN requests are not limited")
+		})
+	}
 }

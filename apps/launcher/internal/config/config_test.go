@@ -324,3 +324,55 @@ func TestServiceModeConfig_RoundTripAndBackwardsCompat(t *testing.T) {
 		t.Fatalf("unexpected legacy ServiceMode: %+v", loadedLegacy.ServiceMode)
 	}
 }
+
+func TestTunnelConfig_DefaultsForOlderFiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launcher.json")
+	legacy := `{"schema_version":3,"postgres":{"port":5432,"user":"cafe_pos","database":"cafe_pos"},"server":{"port":8790}}`
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("a shop already using port 8790 must still open: %v", err)
+	}
+	if cfg.Tunnel != (TunnelConfig{GatewayPort: 8790}) {
+		t.Fatalf("tunnel=%+v", cfg.Tunnel)
+	}
+}
+
+func TestTunnelConfig_Validate(t *testing.T) {
+	for name, edit := range map[string]func(*Config){
+		"server port clash":   func(c *Config) { c.Tunnel.Enabled = true; c.Server.Port = 8790 },
+		"postgres port clash": func(c *Config) { c.Tunnel.Enabled = true; c.Postgres.Port = 8790 },
+		"port out of range":   func(c *Config) { c.Tunnel.GatewayPort = 0 },
+		"bad hostname":        func(c *Config) { c.Tunnel.Hostname = "a b" },
+	} {
+		cfg := Default()
+		edit(&cfg)
+		if cfg.Validate() == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	cfg := Default()
+	cfg.Tunnel = TunnelConfig{Enabled: true, ExposeStaff: true, Hostname: "order.quan.vn", GatewayPort: 8790}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNormalizeHostname(t *testing.T) {
+	for in, want := range map[string]string{
+		" https://Order.Quan.vn/ ": "order.quan.vn",
+		"order.quan.vn":            "order.quan.vn",
+		"http://a-1.example.com":   "a-1.example.com",
+	} {
+		if got, err := NormalizeHostname(in); err != nil || got != want {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "https://", "order.quan.vn/pos", "order.quan.vn:8080", "192.168.1.5", "localhost", "-a.vn", "a..vn", "quán.vn", "a b.vn", "u@a.vn", "a.vn?x=1"} {
+		if got, err := NormalizeHostname(in); err == nil {
+			t.Errorf("%q accepted as %q", in, got)
+		}
+	}
+}

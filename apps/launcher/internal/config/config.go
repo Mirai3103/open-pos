@@ -27,6 +27,7 @@ type Config struct {
 	Backup        BackupConfig      `json:"backup"`
 	Update        UpdateConfig      `json:"update"`       // Reserved for L3
 	ServiceMode   ServiceModeConfig `json:"service_mode"` // Reserved for L3
+	Tunnel        TunnelConfig      `json:"tunnel"`
 }
 
 type PostgresConfig struct {
@@ -162,6 +163,7 @@ func Default() Config {
 		},
 		Backup: DefaultBackup(),
 		Update: DefaultUpdate(),
+		Tunnel: DefaultTunnel(),
 	}
 }
 
@@ -186,7 +188,7 @@ func (c Config) Validate() error {
 	if err := c.Backup.Validate(); err != nil {
 		return err
 	}
-	return nil
+	return c.Tunnel.validate(c.Server.Port, c.Postgres.Port)
 }
 
 func Load(path string) (Config, error) {
