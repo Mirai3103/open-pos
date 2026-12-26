@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -290,4 +292,10 @@ func TestNoticesShownOnce(t *testing.T) {
 	if r.notes[1] != "Cập nhật: xong" {
 		t.Fatalf("notes = %v", r.notes)
 	}
+}
+
+func (r *launcherRig) notified(text string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.ContainsFunc(r.notes, func(n string) bool { return strings.Contains(n, text) })
 }

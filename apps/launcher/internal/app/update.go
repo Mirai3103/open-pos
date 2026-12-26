@@ -75,7 +75,7 @@ func (s updaterServiceControl) StopServer(ctx context.Context) error {
 }
 
 func (s updaterServiceControl) StartServer(ctx context.Context) (string, error) {
-	svc := s.c.Services()
+	svc := s.c.manager()
 	if svc == nil {
 		return "", errors.New("dịch vụ chưa sẵn sàng")
 	}
@@ -116,6 +116,7 @@ type updateController struct {
 	hasRelease      bool
 	cachedRel       updater.ReleaseInfo
 	nightAttempt    string // touched only by the agent's installation run
+	recoveryFailure string // last failure notified
 	stageCancel     context.CancelFunc
 	stageDone       chan struct{}
 	loopCtx         context.Context
@@ -462,11 +463,19 @@ func (u *updateController) recoverInterrupted(ctx context.Context) {
 		msg := config.RedactSecrets(rerr.Error())
 		slog.Error("không xử lý được bản cập nhật dở dang", "error", msg)
 		u.update(func(st *UpdateStatus) { st.LastApplyError = msg })
-		if u.c.hooks.Notify != nil {
+		// The agent retries every minute: say it again only when it changes.
+		u.mu.Lock()
+		repeat := msg == u.recoveryFailure
+		u.recoveryFailure = msg
+		u.mu.Unlock()
+		if !repeat && u.c.hooks.Notify != nil {
 			u.c.hooks.Notify("Khôi phục cập nhật thất bại", msg)
 		}
 		return
 	}
+	u.mu.Lock()
+	u.recoveryFailure = ""
+	u.mu.Unlock()
 	switch out {
 	case updater.RecoveryRestoredBinary:
 		slog.Info("recovered interrupted server binary swap")

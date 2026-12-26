@@ -120,7 +120,7 @@ func (b *backupController) schemaProbe(l workspace.Layout) backup.SchemaProbe {
 type supervisorControl struct{ c *Coordinator }
 
 func (s supervisorControl) svc() (supervisor.ServiceManager, error) {
-	if svc := s.c.Services(); svc != nil {
+	if svc := s.c.manager(); svc != nil {
 		return svc, nil
 	}
 	return nil, errors.New("dịch vụ chưa sẵn sàng")

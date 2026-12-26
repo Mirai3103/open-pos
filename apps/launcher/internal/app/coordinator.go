@@ -200,7 +200,11 @@ func (c *Coordinator) Boot(ctx context.Context, _ bool) error {
 			if svc == nil {
 				return
 			}
-			if err := svc.StartAll(autoCtx); err != nil && !errors.Is(err, supervisor.ErrClosed) && autoCtx.Err() == nil {
+			err := svc.StartAll(autoCtx)
+			if errors.Is(err, ErrRecoveryPending) && c.hooks.Notify != nil {
+				c.hooks.Notify(brand.Current().LauncherName, ErrRecoveryPending.Error())
+			}
+			if err != nil && !errors.Is(err, supervisor.ErrClosed) && autoCtx.Err() == nil {
 				slog.Warn("auto-start services failed", "error", config.RedactSecrets(err.Error()))
 			}
 		}()
@@ -250,6 +254,11 @@ func (c *Coordinator) openExistingWorkspaceLocked(ctx context.Context, dir strin
 	slog.Info("workspace opened", "root", layout.Root)
 	c.notifyChange()
 	c.startBackground(ctx)
+	// The agent owns recovery, but it looks only once a minute and may be
+	// stopped. jobs.lock keeps this from colliding with it.
+	if c.agentOwns() && recoveryPending(layout) {
+		c.updater.recoverInterrupted(ctx)
+	}
 	return nil
 }
 
@@ -534,6 +543,11 @@ func (c *Coordinator) applySettingsLocked(ctx context.Context, newCfg config.Con
 	if networkChanged && svc != nil && snapshotStartingOrRunning(svc.Snapshot()) && !restartServices {
 		return ErrRestartRequired
 	}
+	if restartServices {
+		if err := c.startAllowed(); err != nil {
+			return err
+		}
+	}
 
 	// Validate and preserve the existing DB password before persisting anything so
 	// a missing/malformed .env never leaves launcher.json updated with a stale runtime env.
@@ -755,7 +769,17 @@ func (c *Coordinator) Config() config.Config {
 	return c.cfg
 }
 
+// Services is the manager for the UI, the tray and everything that starts the
+// POS on someone's behalf.
 func (c *Coordinator) Services() supervisor.ServiceManager {
+	if svc := c.manager(); svc != nil {
+		return guardedServices{ServiceManager: svc, c: c}
+	}
+	return nil
+}
+
+// manager is the unguarded service manager, for the restore and update flows.
+func (c *Coordinator) manager() supervisor.ServiceManager {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.svc
