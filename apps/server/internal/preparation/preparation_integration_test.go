@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
+	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
@@ -366,6 +368,8 @@ func TestPreparationHTTPQueuePrivacyContract(t *testing.T) {
 		"size_name", "modifiers", "preparation_note", "queued_at", "in_preparation_at",
 		// Phase 6B (spec §6.1): unit responses gain Remake priority metadata.
 		"priority", "remake_of_preparation_unit_id",
+		// BA-3: snapshotted station & print routing flags (zero financial fields).
+		"station_name", "skip_kitchen_ticket", "print_label",
 	}, keysOf(queue.Units[0]), "the queue unit must expose exactly the bar projection keys")
 
 	assert.ElementsMatch(t, []string{
@@ -1411,6 +1415,86 @@ func TestPreparationHTTPCancelRoute(t *testing.T) {
 				preparation.CancelKindCancellation, preparation.ReasonCustomerRequest)))
 		assertPreparationError(t, rec, http.StatusConflict, "OPEN_SALES_SHIFT_REQUIRED")
 	})
+}
+
+func TestPreparationHTTPQueueStationQueryParam(t *testing.T) {
+	env := newPrepEnv(t)
+	e := mountPreparationTestServer(env.DB, env.Queries)
+	token := signInPreparation(t, e, env.Queries, []string{"BARISTA"})
+
+	var coffeeStationID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO preparation_stations (name, display_order)
+		VALUES ('Quầy Cà phê', 1) RETURNING id`).Scan(&coffeeStationID))
+
+	var coffeeCatID, unassignedCatID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO menu_categories (
+			name, normalized_name, preparation_station_id, skip_kitchen_ticket, print_label
+		) VALUES ('Cà phê HTTP', 'cà phê http', $1, false, true) RETURNING id`,
+		coffeeStationID).Scan(&coffeeCatID))
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO menu_categories (
+			name, normalized_name, preparation_station_id, skip_kitchen_ticket, print_label
+		) VALUES ('Đồ uống chai HTTP', 'đồ uống chai http', NULL, true, false) RETURNING id`).Scan(&unassignedCatID))
+
+	coffeeItemID := seedMenuItemInCategory(t, env.DB, coffeeCatID, "Cappuccino", 45000)
+	unassignedItemID := seedMenuItemInCategory(t, env.DB, unassignedCatID, "Nước lọc", 12000)
+
+	ctx := context.Background()
+	salesActor := env.salesActor(env.manager)
+	_, session, err := sales.NewStartDineInSessionHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.StartDineInSessionCommand{
+			RequestID: uuid.New(),
+			TableIDs:  []uuid.UUID{env.TableID},
+		})
+	require.NoError(t, err)
+	for _, itemID := range []uuid.UUID{coffeeItemID, unassignedItemID} {
+		_, _, err = sales.NewAddDraftItemHandler(env.SalesRunner).
+			Handle(ctx, salesActor, sales.AddDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				MenuItemID:       itemID,
+			})
+		require.NoError(t, err)
+	}
+	_, _, err = sales.NewCommitOrderDraftHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.CommitOrderDraftCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: session.ID,
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewSubmitOrderHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.SubmitOrderCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: session.ID,
+		})
+	require.NoError(t, err)
+
+	readUnits := func(t *testing.T, query string) []preparation.QueueUnitResponse {
+		t.Helper()
+		rec := doPreparationRequest(t, e, http.MethodGet, "/api/v1/preparation/queue"+query, token, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		envl := decodeEnvelope(t, rec)
+		require.True(t, envl.Success)
+		var resp preparation.QueueResponse
+		require.NoError(t, json.Unmarshal(envl.Data, &resp))
+		return resp.Units
+	}
+
+	all := readUnits(t, "")
+	require.Len(t, all, 2)
+
+	coffee := readUnits(t, "?station="+url.QueryEscape("  Quầy Cà phê  "))
+	require.Len(t, coffee, 1)
+	assert.Equal(t, "Cappuccino", coffee[0].ItemName)
+	require.NotNil(t, coffee[0].StationName)
+	assert.Equal(t, "Quầy Cà phê", *coffee[0].StationName)
+
+	unassigned := readUnits(t, "?station="+preparation.StationFilterUnassigned)
+	require.Len(t, unassigned, 1)
+	assert.Equal(t, "Nước lọc", unassigned[0].ItemName)
+	assert.Nil(t, unassigned[0].StationName)
 }
 
 // ptrString returns a pointer to the given string literal.

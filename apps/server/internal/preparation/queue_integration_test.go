@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
+	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +24,7 @@ func TestActiveQueueReturnsEmptySliceAndDatabaseTime(t *testing.T) {
 	var before, after time.Time
 	require.NoError(t, env.DB.QueryRow(`SELECT now()`).Scan(&before))
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.NoError(t, env.DB.QueryRow(`SELECT now()`).Scan(&after))
 	require.NotNil(t, got.Units)
@@ -64,7 +65,7 @@ func TestActiveQueueObservedAtDoesNotPrecedeVisibleUnitTimestamps(t *testing.T) 
 		RETURNING queued_at`, unit.ID).Scan(&queuedAt))
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(t.Context(), env.BaristaActor())
+		Handle(t.Context(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 1)
 	require.False(t, got.ObservedAt.Before(queuedAt))
@@ -81,7 +82,7 @@ func TestActiveQueueOrdersFIFOAndExcludesTerminalUnits(t *testing.T) {
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 2)
 	require.Equal(t, units[1].ID, got.Units[0].ID)
@@ -98,7 +99,7 @@ func TestActiveQueueProjectsCurrentTables(t *testing.T) {
 	// Before any reassignment the Session's current unreleased assignment is
 	// the table it opened against.
 	before, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, before.Units, 1)
 	require.Equal(t, []string{"Bàn 1"}, before.Units[0].TableNames)
@@ -109,7 +110,7 @@ func TestActiveQueueProjectsCurrentTables(t *testing.T) {
 	env.SetTables(t, sessionID, secondTable)
 
 	after, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, after.Units, 1)
 	require.Equal(t, []string{"Bàn 2"}, after.Units[0].TableNames)
@@ -118,7 +119,7 @@ func TestActiveQueueProjectsCurrentTables(t *testing.T) {
 func TestActiveQueueDeniesCashier(t *testing.T) {
 	env := newPrepEnv(t)
 	_, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.CashierActor())
+		Handle(context.Background(), env.CashierActor(), "")
 	require.ErrorIs(t, err, preparation.ErrForbidden)
 }
 
@@ -139,7 +140,7 @@ func TestActiveQueueUsesIDAsEqualTimestampTieBreak(t *testing.T) {
 	sort.Slice(ids, func(i, j int) bool { return bytes.Compare(ids[i][:], ids[j][:]) < 0 })
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 3)
 	gotIDs := []uuid.UUID{got.Units[0].ID, got.Units[1].ID, got.Units[2].ID}
@@ -158,7 +159,7 @@ func TestActiveQueueIncludesEveryActiveStateAndStartTime(t *testing.T) {
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 3)
 
@@ -186,7 +187,7 @@ func TestActiveQueueTakeawayHasEmptyTables(t *testing.T) {
 	unit := env.SubmittedTakeawayUnits(t, 1)[0]
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 1)
 	require.Equal(t, unit.ID, got.Units[0].ID)
@@ -245,7 +246,7 @@ func TestActiveQueueOrdersRemakesBeforeStandardUnits(t *testing.T) {
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 4, "two active standards, the remake, and the alert-retained source")
 
@@ -292,7 +293,7 @@ func TestActiveQueueOrdersRemakeLaneFIFOByIDOnEqualTimestamps(t *testing.T) {
 	sort.Slice(remakeIDs, func(i, j int) bool { return bytes.Compare(remakeIDs[i][:], remakeIDs[j][:]) < 0 })
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 4, "two remakes then two alert-retained sources")
 	require.Equal(t, remakeIDs, []uuid.UUID{got.Units[0].ID, got.Units[1].ID},
@@ -329,7 +330,7 @@ func TestActiveQueueAlertRetainedWastedUnitFollowsActiveWorkEvenAsRemake(t *test
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 2)
 	require.Equal(t, later.ID, got.Units[0].ID,
@@ -351,7 +352,7 @@ func TestActiveQueueWastedUnitAndAlertVisibleUntilAcknowledgment(t *testing.T) {
 	require.NoError(t, err)
 
 	before, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, before.Units, 1, "the wasted unit stays visible while its alert is active")
 	require.Equal(t, unit.ID, before.Units[0].ID)
@@ -362,7 +363,7 @@ func TestActiveQueueWastedUnitAndAlertVisibleUntilAcknowledgment(t *testing.T) {
 	require.NoError(t, err)
 
 	after, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Empty(t, after.Units, "acknowledgment removes the retained unit")
 	require.Empty(t, after.Alerts, "acknowledged alerts never appear")
@@ -388,7 +389,7 @@ func TestActiveQueueAlertsAreOldestFirstWithProjectedIdentity(t *testing.T) {
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Alerts, 2)
 	require.Equal(t, firstWaste.Alert.ID, got.Alerts[0].ID,
@@ -437,7 +438,7 @@ func TestActiveQueueTwoAlertsOnOneTerminalUnitProduceOneUnitRow(t *testing.T) {
 		"CHANGE", "ITEM_UNAVAILABLE", time.Now().Add(2*time.Minute))
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Units, 1,
 		"the EXISTS guard keeps several alerts on one unit from duplicating its row")
@@ -479,7 +480,7 @@ func TestActiveQueueCorrectionsAreNewestFirst(t *testing.T) {
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Corrections, 3)
 	require.Equal(t, "REMAKE", got.Corrections[0].EntryKind)
@@ -505,7 +506,7 @@ func TestActiveQueueCorrectionEntriesMapWasteAndRemakeFacts(t *testing.T) {
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Corrections, 2)
 
@@ -566,7 +567,7 @@ func TestActiveQueueCorrectionsIncludeOnlyActiveSessions(t *testing.T) {
 	require.NoError(t, err)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Corrections, 1, "a closed Session's Waste leaves the history")
 	require.Equal(t, "WASTE", got.Corrections[0].EntryKind)
@@ -614,7 +615,7 @@ func TestActiveQueueCorrectionsCapAtFifty(t *testing.T) {
 	require.Len(t, allWasteIDs, 55)
 
 	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	require.Len(t, got.Corrections, 50, "history is capped at 50 entries")
 
@@ -660,7 +661,7 @@ func TestActiveQueueReadIsOneRepeatableSnapshot(t *testing.T) {
 		results := make(chan readResult, 1)
 		go func() {
 			queue, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-				Handle(context.Background(), env.BaristaActor())
+				Handle(context.Background(), env.BaristaActor(), "")
 			results <- readResult{queue: queue, err: err}
 		}()
 
@@ -687,7 +688,7 @@ func TestActiveQueueReadIsOneRepeatableSnapshot(t *testing.T) {
 		require.Equal(t, waste.Alert.ID, result.queue.Alerts[0].ID)
 
 		fresh, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-			Handle(context.Background(), env.BaristaActor())
+			Handle(context.Background(), env.BaristaActor(), "")
 		require.NoError(t, err)
 		require.Empty(t, fresh.Units, "a fresh read sees the acknowledgment")
 		require.Empty(t, fresh.Alerts)
@@ -715,7 +716,7 @@ func TestActiveQueueReadIsOneRepeatableSnapshot(t *testing.T) {
 		results := make(chan readResult, 1)
 		go func() {
 			queue, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-				Handle(context.Background(), env.BaristaActor())
+				Handle(context.Background(), env.BaristaActor(), "")
 			results <- readResult{queue: queue, err: err}
 		}()
 
@@ -744,7 +745,7 @@ func TestActiveQueueReadIsOneRepeatableSnapshot(t *testing.T) {
 		require.Equal(t, waste.ID, result.queue.Corrections[0].ID)
 
 		fresh, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-			Handle(context.Background(), env.BaristaActor())
+			Handle(context.Background(), env.BaristaActor(), "")
 		require.NoError(t, err)
 		require.Len(t, fresh.Units, 2, "a fresh read sees the replacement")
 		require.Equal(t, remake.Unit.ID, fresh.Units[0].ID, "the replacement takes the REMAKE lane")
@@ -754,4 +755,169 @@ func TestActiveQueueReadIsOneRepeatableSnapshot(t *testing.T) {
 		require.Equal(t, remake.ID, fresh.Corrections[0].ID)
 		require.Equal(t, "WASTE", fresh.Corrections[1].EntryKind)
 	})
+}
+
+func TestRemakePreservesStationAndPrintFlags(t *testing.T) {
+	env := newPrepEnv(t)
+
+	var coffeeStationID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO preparation_stations (name, display_order)
+		VALUES ('Quầy Cà phê', 1) RETURNING id`).Scan(&coffeeStationID))
+
+	var catID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO menu_categories (
+			name, normalized_name, preparation_station_id, skip_kitchen_ticket, print_label
+		) VALUES ('Cà phê máy', 'cà phê máy', $1, false, true) RETURNING id`,
+		coffeeStationID).Scan(&catID))
+	itemID := seedMenuItemInCategory(t, env.DB, catID, "Latte nóng", 45000)
+
+	ctx := context.Background()
+	salesActor := env.salesActor(env.manager)
+
+	_, session, err := sales.NewStartDineInSessionHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.StartDineInSessionCommand{
+			RequestID: uuid.New(),
+			TableIDs:  []uuid.UUID{env.TableID},
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewAddDraftItemHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.AddDraftItemCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: session.ID,
+			MenuItemID:       itemID,
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewCommitOrderDraftHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.CommitOrderDraftCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: session.ID,
+		})
+	require.NoError(t, err)
+	_, submitted, err := sales.NewSubmitOrderHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.SubmitOrderCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: session.ID,
+		})
+	require.NoError(t, err)
+	require.Len(t, submitted.PreparationUnits, 1)
+
+	source := submitted.PreparationUnits[0]
+	require.NotNil(t, source.StationName)
+	require.Equal(t, "Quầy Cà phê", *source.StationName)
+	require.False(t, source.SkipKitchenTicket)
+	require.True(t, source.PrintLabel)
+
+	_, _, err = env.Advance(t, source.ID, preparation.StateInPreparation)
+	require.NoError(t, err)
+	waste, _, err := env.Waste(t, source.ID, preparation.ReasonQualityFailure, nil)
+	require.NoError(t, err)
+
+	remake, _, err := env.Remake(t, waste.ID, preparation.ReasonPreparationError, nil)
+	require.NoError(t, err)
+
+	require.NotNil(t, remake.Unit.StationName)
+	require.Equal(t, "Quầy Cà phê", *remake.Unit.StationName)
+	require.False(t, remake.Unit.SkipKitchenTicket)
+	require.True(t, remake.Unit.PrintLabel)
+
+	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
+		Handle(ctx, env.BaristaActor(), "")
+	require.NoError(t, err)
+	require.Len(t, got.Units, 2)
+	require.Equal(t, remake.Unit.ID, got.Units[0].ID)
+	require.NotNil(t, got.Units[0].StationName)
+	require.Equal(t, "Quầy Cà phê", *got.Units[0].StationName)
+	require.False(t, got.Units[0].SkipKitchenTicket)
+	require.True(t, got.Units[0].PrintLabel)
+}
+
+func TestActiveQueueStationFilter(t *testing.T) {
+	env := newPrepEnv(t)
+
+	var coffeeStationID, foodStationID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO preparation_stations (name, display_order)
+		VALUES ('Quầy Cà phê', 1) RETURNING id`).Scan(&coffeeStationID))
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO preparation_stations (name, display_order)
+		VALUES ('Bếp đồ ăn', 2) RETURNING id`).Scan(&foodStationID))
+
+	var coffeeCatID, foodCatID, unassignedCatID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO menu_categories (
+			name, normalized_name, preparation_station_id, skip_kitchen_ticket, print_label
+		) VALUES ('Cà phê lọc', 'cà phê lọc', $1, false, true) RETURNING id`,
+		coffeeStationID).Scan(&coffeeCatID))
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO menu_categories (
+			name, normalized_name, preparation_station_id, skip_kitchen_ticket, print_label
+		) VALUES ('Đồ ăn nhẹ', 'đồ ăn nhẹ', $1, false, false) RETURNING id`,
+		foodStationID).Scan(&foodCatID))
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO menu_categories (
+			name, normalized_name, preparation_station_id, skip_kitchen_ticket, print_label
+		) VALUES ('Nước đóng chai', 'nước đóng chai', NULL, true, false) RETURNING id`).Scan(&unassignedCatID))
+
+	coffeeItemID := seedMenuItemInCategory(t, env.DB, coffeeCatID, "Americano", 35000)
+	foodItemID := seedMenuItemInCategory(t, env.DB, foodCatID, "Croissant", 40000)
+	unassignedItemID := seedMenuItemInCategory(t, env.DB, unassignedCatID, "Nước khoáng", 15000)
+
+	ctx := context.Background()
+	salesActor := env.salesActor(env.manager)
+
+	_, session, err := sales.NewStartDineInSessionHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.StartDineInSessionCommand{
+			RequestID: uuid.New(),
+			TableIDs:  []uuid.UUID{env.TableID},
+		})
+	require.NoError(t, err)
+	for _, itemID := range []uuid.UUID{coffeeItemID, foodItemID, unassignedItemID} {
+		_, _, err = sales.NewAddDraftItemHandler(env.SalesRunner).
+			Handle(ctx, salesActor, sales.AddDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				MenuItemID:       itemID,
+			})
+		require.NoError(t, err)
+	}
+	_, _, err = sales.NewCommitOrderDraftHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.CommitOrderDraftCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: session.ID,
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewSubmitOrderHandler(env.SalesRunner).
+		Handle(ctx, salesActor, sales.SubmitOrderCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: session.ID,
+		})
+	require.NoError(t, err)
+
+	handler := preparation.NewActiveQueueHandler(env.PreparationRunner)
+
+	all, err := handler.Handle(ctx, env.BaristaActor(), "")
+	require.NoError(t, err)
+	require.Len(t, all.Units, 3)
+
+	coffeeOnly, err := handler.Handle(ctx, env.BaristaActor(), "Quầy Cà phê")
+	require.NoError(t, err)
+	require.Len(t, coffeeOnly.Units, 1)
+	require.Equal(t, "Americano", coffeeOnly.Units[0].ItemName)
+	require.NotNil(t, coffeeOnly.Units[0].StationName)
+	require.Equal(t, "Quầy Cà phê", *coffeeOnly.Units[0].StationName)
+
+	unassignedOnly, err := handler.Handle(ctx, env.BaristaActor(), preparation.StationFilterUnassigned)
+	require.NoError(t, err)
+	require.Len(t, unassignedOnly.Units, 1)
+	require.Equal(t, "Nước khoáng", unassignedOnly.Units[0].ItemName)
+	require.Nil(t, unassignedOnly.Units[0].StationName)
+	require.True(t, unassignedOnly.Units[0].SkipKitchenTicket)
+	require.False(t, unassignedOnly.Units[0].PrintLabel)
+
+	none, err := handler.Handle(ctx, env.BaristaActor(), "Quầy không tồn tại")
+	require.NoError(t, err)
+	require.NotNil(t, none.Units)
+	require.Empty(t, none.Units)
 }

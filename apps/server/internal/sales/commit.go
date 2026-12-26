@@ -50,17 +50,20 @@ type CommitSize struct {
 //
 // ItemPriceVND is nil exactly when the Menu Item is priced through its Sizes.
 type CommitCandidate struct {
-	DraftItemID     uuid.UUID
-	MenuItemID      uuid.UUID
-	ItemName        string
-	CategoryName    string
-	Quantity        int32
-	ItemPriceVND    *int64
-	PreparationNote *string
-	SizeID          *uuid.UUID
-	Size            *CommitSize
-	EffectiveGroups []EffectiveGroup
-	Selected        []SelectedOption
+	DraftItemID       uuid.UUID
+	MenuItemID        uuid.UUID
+	ItemName          string
+	CategoryName      string
+	StationName       *string
+	SkipKitchenTicket bool
+	PrintLabel        bool
+	Quantity          int32
+	ItemPriceVND      *int64
+	PreparationNote   *string
+	SizeID            *uuid.UUID
+	Size              *CommitSize
+	EffectiveGroups   []EffectiveGroup
+	Selected          []SelectedOption
 }
 
 // ItemSnapshot is the immutable commercial record Commit persists.
@@ -68,6 +71,9 @@ type ItemSnapshot struct {
 	SourceDraftItemID uuid.UUID
 	MenuItemID        uuid.UUID
 	CategoryName      string
+	StationName       *string
+	SkipKitchenTicket bool
+	PrintLabel        bool
 	ItemName          string
 	SizeName          *string
 	Quantity          int32
@@ -128,6 +134,9 @@ func BuildSnapshot(c CommitCandidate) (ItemSnapshot, error) {
 		SourceDraftItemID: c.DraftItemID,
 		MenuItemID:        c.MenuItemID,
 		CategoryName:      c.CategoryName,
+		StationName:       c.StationName,
+		SkipKitchenTicket: c.SkipKitchenTicket,
+		PrintLabel:        c.PrintLabel,
 		ItemName:          c.ItemName,
 		SizeName:          sizeName,
 		Quantity:          c.Quantity,
@@ -404,14 +413,17 @@ func loadCommitCandidates(ctx context.Context, q *sqlc.Queries, draftID uuid.UUI
 	out := make([]CommitCandidate, 0, len(itemRows))
 	for _, row := range itemRows {
 		candidate := CommitCandidate{
-			DraftItemID:     row.ID,
-			MenuItemID:      row.MenuItemID,
-			ItemName:        row.ItemName,
-			CategoryName:    row.CategoryName,
-			Quantity:        row.Quantity,
-			PreparationNote: nullStringPtr(row.PreparationNote),
-			EffectiveGroups: groups[row.MenuItemID],
-			Selected:        selected[row.ID],
+			DraftItemID:       row.ID,
+			MenuItemID:        row.MenuItemID,
+			ItemName:          row.ItemName,
+			CategoryName:      row.CategoryName,
+			StationName:       nullStringPtr(row.StationName),
+			SkipKitchenTicket: row.SkipKitchenTicket,
+			PrintLabel:        row.PrintLabel,
+			Quantity:          row.Quantity,
+			PreparationNote:   nullStringPtr(row.PreparationNote),
+			EffectiveGroups:   groups[row.MenuItemID],
+			Selected:          selected[row.ID],
 		}
 		if row.ItemPriceVnd.Valid {
 			price := row.ItemPriceVnd.Int64
@@ -562,7 +574,9 @@ func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uui
 			TotalVnd:          snapshot.TotalVND,
 			PreparationNote:   nullString(snapshot.PreparationNote),
 			CommittedAt:       committedAt,
-			PrintLabel:        true,
+			StationName:       nullString(snapshot.StationName),
+			SkipKitchenTicket: snapshot.SkipKitchenTicket,
+			PrintLabel:        snapshot.PrintLabel,
 		})
 		if err != nil {
 			return fmt.Errorf("insert committed item: %w", err)

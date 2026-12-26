@@ -27,7 +27,7 @@ import (
 func readQueue(t *testing.T, env *prepEnv) preparation.QueueResponse {
 	t.Helper()
 	queue, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	return queue
 }

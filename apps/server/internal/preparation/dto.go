@@ -33,6 +33,9 @@ type UnitResponse struct {
 	// RemakeOfPreparationUnitID links a Remake to the wasted source unit it
 	// replaces; nil for originals.
 	RemakeOfPreparationUnitID *uuid.UUID `json:"remake_of_preparation_unit_id"`
+	StationName               *string    `json:"station_name"`
+	SkipKitchenTicket         bool       `json:"skip_kitchen_ticket"`
+	PrintLabel                bool       `json:"print_label"`
 }
 
 // QueueUnitResponse is one active Preparation Unit on the bar's queue.
@@ -62,6 +65,9 @@ type QueueUnitResponse struct {
 	// active Remakes take the queue's priority lane.
 	Priority                  string     `json:"priority"`
 	RemakeOfPreparationUnitID *uuid.UUID `json:"remake_of_preparation_unit_id"`
+	StationName               *string    `json:"station_name"`
+	SkipKitchenTicket         bool       `json:"skip_kitchen_ticket"`
+	PrintLabel                bool       `json:"print_label"`
 }
 
 // QueueResponse is the whole active queue as the bar display reads it.
