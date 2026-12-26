@@ -22,7 +22,9 @@ Sidebar, top to bottom:
 - **Thực đơn:** Món tạm hết (`/manage/availability`), Thực đơn & Topping (`/manage/catalog`).
 - **Kho:** Nguyên liệu (`/manage/ingredients`), Tồn kho (`/manage/stock`), Công thức & Giá vốn (`/manage/recipes`).
 - **Quán:** Nhân viên (`/manage/staff`), Thông tin Quán & VietQR (`/manage/store`).
-- "Về Quầy thu ngân" with the F1 hint, only for `sales.operate`; F1 keeps working.
+- "Về Quầy thu ngân" with the F1 hint, for `sales.operate`; F1 keeps working.
+  Without it, a session with `preparation.operate` gets "Về Bếp KDS" instead: a
+  barista can open Quản lý and would otherwise have no way out.
 - The user menu.
 
 Rules:
