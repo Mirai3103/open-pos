@@ -95,7 +95,7 @@ func probeErrString(err error) string {
 }
 
 func (s *serviceModeController) probeWorkspaceServices(ctx context.Context, layout workspace.Layout, cfg config.Config) (winservice.ServiceNames, scmProbeResult) {
-	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName)
+	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName, cfg.ServiceMode.AgentServiceName)
 	if !s.supported() {
 		return names, scmProbeResult{probeErr: winservice.ErrUnsupportedPlatform}
 	}
@@ -231,7 +231,7 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 	snap := c.Snapshot()
 	wasRunning := snap.Postgres.State == supervisor.StateRunning || snap.Server.State == supervisor.StateRunning
 	wasActive := c.ServiceModeActive()
-	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName)
+	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName, cfg.ServiceMode.AgentServiceName)
 
 	updaterActive := c.updater.hasLoop()
 	updaterHadStatus := c.updater.hasLocalStatus()
@@ -318,7 +318,7 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 		return fmt.Errorf("lưu cấu hình Windows Service thất bại: %w", err)
 	}
 
-	installedNames := winservice.ResolveNames(brand.Current().AppName, pgName, srvName)
+	installedNames := winservice.ResolveNames(brand.Current().AppName, pgName, srvName, "")
 	if err := c.attachWindowsServiceManager(layout, nextCfg, installedNames); err != nil {
 		if fallbackErr := c.attachProcessSupervisor(layout, nextCfg); fallbackErr != nil {
 			c.mu.Lock()
@@ -550,7 +550,7 @@ func (c *Coordinator) SyncServiceShim(ctx context.Context) error {
 	defer c.svcMode.setStatus(func(st *ServiceModeStatus) { st.Switching = false })
 
 	layout, cfg := c.Layout(), c.Config()
-	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName)
+	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName, cfg.ServiceMode.AgentServiceName)
 	_, err = c.svcMode.runCtl(ctx, exe, winservice.CtlRequest{
 		Action:          winservice.ActionSyncShim,
 		DataDir:         layout.Root,

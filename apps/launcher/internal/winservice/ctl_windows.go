@@ -76,6 +76,9 @@ func RunElevatedCtl(ctx context.Context, launcherExe string, req CtlRequest) (Ct
 	if strings.TrimSpace(req.ServerService) != "" {
 		args = append(args, "--server-service", req.ServerService)
 	}
+	if strings.TrimSpace(req.AgentService) != "" {
+		args = append(args, "--agent-service", req.AgentService)
+	}
 	paramLine := joinWindowsArgs(args)
 
 	verbPtr, err := windows.UTF16PtrFromString("runas")

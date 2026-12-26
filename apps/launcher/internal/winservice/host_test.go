@@ -133,7 +133,7 @@ func TestRunHostCLI(t *testing.T) {
 		{"--service-ctl=install", "--data-dir", `C:\pos`},
 	}
 	for _, args := range nonMatching {
-		handled, code := RunHostCLI(args)
+		handled, code := RunHostCLI(args, nil)
 		if handled || code != 0 {
 			t.Fatalf("RunHostCLI(%v) = (%v, %d), want (false, 0)", args, handled, code)
 		}
@@ -144,7 +144,7 @@ func TestRunHostCLI(t *testing.T) {
 		{"--service-host=false", "--role=postgres", "--data-dir", `C:\pos`},
 	}
 	for _, args := range invalid {
-		handled, code := RunHostCLI(args)
+		handled, code := RunHostCLI(args, nil)
 		if !handled || code != 2 {
 			t.Fatalf("RunHostCLI(%v) = (%v, %d), want (true, 2)", args, handled, code)
 		}

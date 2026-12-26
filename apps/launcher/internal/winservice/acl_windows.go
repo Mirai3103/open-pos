@@ -109,7 +109,17 @@ func grantPathACL(path string, sid *windows.SID, accessMask uint32, inheritance 
 	)
 }
 
+// controlAccess is what the agent may do with the POS services.
+const controlAccess = windows.SERVICE_QUERY_CONFIG | windows.SERVICE_QUERY_STATUS |
+	windows.SERVICE_START | windows.SERVICE_STOP | windows.SERVICE_INTERROGATE | windows.READ_CONTROL
+
 func buildScopedServiceSecurityDescriptor() (*windows.SECURITY_DESCRIPTOR, error) {
+	return serviceSecurityDescriptor(nil)
+}
+
+// serviceSecurityDescriptor lets signed-in users, and the control accounts,
+// start and stop a service without Administrator rights.
+func serviceSecurityDescriptor(control []*windows.SID) (*windows.SECURITY_DESCRIPTOR, error) {
 	sysSID, err := windows.CreateWellKnownSid(windows.WinLocalSystemSid)
 	if err != nil {
 		return nil, err
@@ -156,7 +166,20 @@ func buildScopedServiceSecurityDescriptor() (*windows.SECURITY_DESCRIPTOR, error
 		},
 	}
 
+	for _, sid := range control {
+		entries = append(entries, windows.EXPLICIT_ACCESS{
+			AccessPermissions: controlAccess,
+			AccessMode:        windows.SET_ACCESS,
+			Inheritance:       windows.NO_INHERITANCE,
+			Trustee: windows.TRUSTEE{
+				TrusteeForm:  windows.TRUSTEE_IS_SID,
+				TrusteeValue: windows.TrusteeValueFromSID(sid),
+			},
+		})
+	}
+
 	dacl, err := windows.ACLFromEntries(entries, nil)
+	runtime.KeepAlive(control)
 	runtime.KeepAlive(sysSID)
 	runtime.KeepAlive(adminSID)
 	runtime.KeepAlive(interactiveSID)
@@ -173,8 +196,16 @@ func buildScopedServiceSecurityDescriptor() (*windows.SECURITY_DESCRIPTOR, error
 	return sd.ToSelfRelative()
 }
 
-func applyScopedServiceDACL(svcHandle windows.Handle) error {
-	sd, err := buildScopedServiceSecurityDescriptor()
+func applyScopedServiceDACL(svcHandle windows.Handle, controlAccounts []string) error {
+	var control []*windows.SID
+	for _, account := range controlAccounts {
+		sid, _, _, err := windows.LookupSID("", account)
+		if err != nil {
+			return fmt.Errorf("không tìm thấy tài khoản %s: %w", account, err)
+		}
+		control = append(control, sid)
+	}
+	sd, err := serviceSecurityDescriptor(control)
 	if err != nil {
 		return err
 	}

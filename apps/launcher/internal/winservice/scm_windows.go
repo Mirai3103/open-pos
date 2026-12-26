@@ -204,7 +204,7 @@ func (c *windowsSCMClient) CreateOrUpdate(ctx context.Context, spec ServiceConfi
 	if err := s.SetRecoveryActionsOnNonCrashFailures(true); err != nil {
 		return fmt.Errorf("bật tự khôi phục khi thoát lỗi cho %s: %w", spec.Name, err)
 	}
-	if err := applyScopedServiceDACL(s.Handle); err != nil {
+	if err := applyScopedServiceDACL(s.Handle, spec.ControlAccounts); err != nil {
 		return fmt.Errorf("cấp quyền điều khiển cho %s: %w", spec.Name, err)
 	}
 	return nil

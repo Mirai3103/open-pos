@@ -24,7 +24,10 @@ import (
 )
 
 func main() {
-	if handled, code := winservice.RunHostCLI(os.Args[1:]); handled {
+	newAgent := func(dataDir string) winservice.ManagedProcess {
+		return app.NewAgent(dataDir, mygo.App.Version())
+	}
+	if handled, code := winservice.RunHostCLI(os.Args[1:], newAgent); handled {
 		os.Exit(code)
 	}
 	if handled, code := winservice.RunCtlCLI(os.Args[1:]); handled {

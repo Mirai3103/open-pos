@@ -105,13 +105,14 @@ func mapToSVCStatus(st HostStatus) svc.Status {
 	return out
 }
 
-func runPlatformServiceHost(role, dataDir string) error {
+func runPlatformServiceHost(role, dataDir string, newAgent func(string) ManagedProcess) error {
 	layout := workspace.NewLayout(dataDir)
 	cfg, err := config.Load(layout.ConfigFile)
 	if err != nil {
 		return err
 	}
-	names := ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName)
+	mode := cfg.ServiceMode
+	names := ResolveNames(brand.Current().AppName, mode.PostgresServiceName, mode.ServerServiceName, mode.AgentServiceName)
 
 	var (
 		svcName string
@@ -124,6 +125,12 @@ func runPlatformServiceHost(role, dataDir string) error {
 	case RoleServer:
 		svcName = names.ServerName
 		proc = &serverManagedProcess{layout: layout}
+	case RoleAgent:
+		if newAgent == nil {
+			return fmt.Errorf("no agent in this build")
+		}
+		svcName = names.AgentName
+		proc = newAgent(layout.Root)
 	default:
 		return fmt.Errorf("unknown service role: %q", role)
 	}

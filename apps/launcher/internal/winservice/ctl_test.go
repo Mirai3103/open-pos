@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -150,17 +151,18 @@ func TestExecuteCtl_InstallSuccessAndRollbackOnSecondServiceFailure(t *testing.T
 		DataDir:   l.Root,
 		SourceExe: srcExe,
 	}, CtlDeps{
-		OpenSCM:   func() (SCMClient, error) { return scmFail, nil },
-		GrantACLs: func(workspace.Layout) error { return nil },
-		GrantShim: func(string) error { return nil },
-		AppName:   "Open POS",
-		PollDelay: 0,
+		OpenSCM:        func() (SCMClient, error) { return scmFail, nil },
+		GrantACLs:      func(workspace.Layout) error { return nil },
+		GrantShim:      func(string) error { return nil },
+		GrantAgentACLs: noAgentACLs,
+		AppName:        "Open POS",
+		PollDelay:      0,
 	})
 	if res.OK {
 		t.Fatalf("expected failure when server service fails")
 	}
-	if len(scmFail.deleted) != 1 || scmFail.deleted[0] != "OpenPOS-PostgreSQL" {
-		t.Fatalf("expected rollback delete of OpenPOS-PostgreSQL, got %v", scmFail.deleted)
+	if !slices.Equal(scmFail.deleted, []string{"OpenPOS-PostgreSQL", "OpenPOS-Agent"}) {
+		t.Fatalf("expected rollback of everything created, got %v", scmFail.deleted)
 	}
 
 	// 2. Happy path install registers both with dependency.
@@ -170,16 +172,17 @@ func TestExecuteCtl_InstallSuccessAndRollbackOnSecondServiceFailure(t *testing.T
 		DataDir:   l.Root,
 		SourceExe: srcExe,
 	}, CtlDeps{
-		OpenSCM:   func() (SCMClient, error) { return scmOK, nil },
-		GrantACLs: func(workspace.Layout) error { return nil },
-		GrantShim: func(string) error { return nil },
-		AppName:   "Open POS",
-		PollDelay: 0,
+		OpenSCM:        func() (SCMClient, error) { return scmOK, nil },
+		GrantACLs:      func(workspace.Layout) error { return nil },
+		GrantShim:      func(string) error { return nil },
+		GrantAgentACLs: noAgentACLs,
+		AppName:        "Open POS",
+		PollDelay:      0,
 	})
-	if !res.OK || res.PostgresService != "OpenPOS-PostgreSQL" || res.ServerService != "OpenPOS-Server" {
+	if !res.OK || res.PostgresService != "OpenPOS-PostgreSQL" || res.ServerService != "OpenPOS-Server" || res.AgentService != "OpenPOS-Agent" {
 		t.Fatalf("unexpected install result: %+v", res)
 	}
-	if len(scmOK.created) != 2 || len(scmOK.created[1].Dependencies) != 1 || scmOK.created[1].Dependencies[0] != "OpenPOS-PostgreSQL" {
+	if len(scmOK.created) != 3 || len(scmOK.created[2].Dependencies) != 1 || scmOK.created[2].Dependencies[0] != "OpenPOS-PostgreSQL" {
 		t.Fatalf("expected server dependency on PG, got %+v", scmOK.created)
 	}
 	match, err := FilesSHA256Match(srcExe, l.ServiceExe)
@@ -249,10 +252,11 @@ func TestExecuteCtl_SyncShimRestartsOnlyPreviouslyRunningServices(t *testing.T) 
 		PostgresService: "OpenPOS-PostgreSQL",
 		ServerService:   "OpenPOS-Server",
 	}, CtlDeps{
-		OpenSCM:   func() (SCMClient, error) { return scm, nil },
-		GrantShim: func(string) error { return nil },
-		AppName:   "Open POS",
-		PollDelay: 0,
+		OpenSCM:        func() (SCMClient, error) { return scm, nil },
+		GrantShim:      func(string) error { return nil },
+		GrantAgentACLs: noAgentACLs,
+		AppName:        "Open POS",
+		PollDelay:      0,
 	})
 	if !res.OK {
 		t.Fatalf("sync-shim failed: %+v", res)
@@ -428,9 +432,10 @@ func TestExecuteCtl_InstallStopsRunningServicesBeforeCopyingShim(t *testing.T) {
 			events = append(events, "grant_acls")
 			return nil
 		},
-		GrantShim: func(string) error { return nil },
-		AppName:   "Open POS",
-		PollDelay: 0,
+		GrantShim:      func(string) error { return nil },
+		GrantAgentACLs: noAgentACLs,
+		AppName:        "Open POS",
+		PollDelay:      0,
 	})
 	if !res.OK {
 		t.Fatalf("expected ActionInstall to succeed, got %+v", res)
@@ -440,6 +445,7 @@ func TestExecuteCtl_InstallStopsRunningServicesBeforeCopyingShim(t *testing.T) {
 		"stop:OpenPOS-Server",
 		"stop:OpenPOS-PostgreSQL",
 		"grant_acls",
+		"create:OpenPOS-Agent",
 		"create:OpenPOS-PostgreSQL",
 		"create:OpenPOS-Server",
 	}
@@ -454,5 +460,164 @@ func TestExecuteCtl_InstallStopsRunningServicesBeforeCopyingShim(t *testing.T) {
 	match, err := FilesSHA256Match(srcExe, l.ServiceExe)
 	if err != nil || !match {
 		t.Fatalf("expected final shim to match source exe, match=%v err=%v", match, err)
+	}
+}
+
+func noAgentACLs(workspace.Layout, string, string) error { return nil }
+
+func agentDeps(scm *fakeSCM) CtlDeps {
+	return CtlDeps{
+		OpenSCM:        func() (SCMClient, error) { return scm, nil },
+		GrantACLs:      func(workspace.Layout) error { return nil },
+		GrantShim:      func(string) error { return nil },
+		GrantAgentACLs: noAgentACLs,
+		AppName:        "Open POS",
+	}
+}
+
+func installedSCM(names ...string) *fakeSCM {
+	scm := newFakeSCM()
+	for _, name := range names {
+		scm.services[name] = ServiceInfo{Name: name, Exists: true, State: StateRunning}
+	}
+	return scm
+}
+
+func TestInstallThreeServices(t *testing.T) {
+	l, srcExe := seedFakeWorkspace(t)
+	cfg := config.Default()
+	cfg.Backup.SecondaryDir = t.TempDir()
+	if err := config.Save(l.ConfigFile, cfg); err != nil {
+		t.Fatal(err)
+	}
+	scm := newFakeSCM()
+	deps := agentDeps(scm)
+	var granted []string
+	deps.GrantAgentACLs = func(_ workspace.Layout, account, secondary string) error {
+		if len(scm.created) != 3 {
+			t.Errorf("permissions set before every service existed: %d", len(scm.created))
+		}
+		granted = []string{account, secondary}
+		return nil
+	}
+
+	res := ExecuteCtl(context.Background(), CtlRequest{Action: ActionInstall, DataDir: l.Root, SourceExe: srcExe}, deps)
+
+	if !res.OK || res.AgentService != "OpenPOS-Agent" {
+		t.Fatalf("result = %+v", res)
+	}
+	specs := map[string]ServiceConfigSpec{}
+	for _, spec := range scm.created {
+		specs[spec.Name] = spec
+	}
+	agent := specs["OpenPOS-Agent"]
+	wantArgs := []string{"--service-host", "--role=agent", "--data-dir", l.Root}
+	if agent.StartName != `NT SERVICE\OpenPOS-Agent` || len(agent.Dependencies) != 0 || !slices.Equal(agent.Args, wantArgs) || agent.ExePath != l.ServiceExe {
+		t.Fatalf("agent = %+v", agent)
+	}
+	for _, name := range []string{"OpenPOS-PostgreSQL", "OpenPOS-Server"} {
+		spec := specs[name]
+		if spec.StartName != ServiceAccountNetworkService || !slices.Equal(spec.ControlAccounts, []string{`NT SERVICE\OpenPOS-Agent`}) {
+			t.Fatalf("%s = %+v", name, spec)
+		}
+	}
+	if !slices.Equal(granted, []string{`NT SERVICE\OpenPOS-Agent`, cfg.Backup.SecondaryDir}) {
+		t.Fatalf("granted = %v", granted)
+	}
+}
+
+func TestInstallRollsBackAll(t *testing.T) {
+	cases := map[string]struct {
+		failCreate string
+		failGrant  bool
+		deleted    []string
+	}{
+		"agent":       {failCreate: "OpenPOS-Agent"},
+		"server":      {failCreate: "OpenPOS-Server", deleted: []string{"OpenPOS-PostgreSQL", "OpenPOS-Agent"}},
+		"permissions": {failGrant: true, deleted: []string{"OpenPOS-Server", "OpenPOS-PostgreSQL", "OpenPOS-Agent"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			l, srcExe := seedFakeWorkspace(t)
+			scm := newFakeSCM()
+			scm.failCreateName = tc.failCreate
+			deps := agentDeps(scm)
+			if tc.failGrant {
+				deps.GrantAgentACLs = func(workspace.Layout, string, string) error { return errors.New("denied") }
+			}
+
+			res := ExecuteCtl(context.Background(), CtlRequest{Action: ActionInstall, DataDir: l.Root, SourceExe: srcExe}, deps)
+
+			if res.OK {
+				t.Fatal("expected failure")
+			}
+			if !slices.Equal(scm.deleted, tc.deleted) || len(scm.services) != 0 {
+				t.Fatalf("deleted = %v, left = %v", scm.deleted, scm.services)
+			}
+			if _, err := os.Stat(l.ServiceExe); !os.IsNotExist(err) {
+				t.Fatalf("program file left behind: %v", err)
+			}
+		})
+	}
+}
+
+func TestUninstallOrder(t *testing.T) {
+	l, _ := seedFakeWorkspace(t)
+	all := []string{"OpenPOS-Server", "OpenPOS-PostgreSQL", "OpenPOS-Agent"}
+	scm := installedSCM(all...)
+
+	res := ExecuteCtl(context.Background(), CtlRequest{Action: ActionUninstall, DataDir: l.Root}, agentDeps(scm))
+
+	want := []string{"OpenPOS-Agent", "OpenPOS-Server", "OpenPOS-PostgreSQL"}
+	if !res.OK || !slices.Equal(scm.stopped, want) || !slices.Equal(scm.deleted, want) {
+		t.Fatalf("res=%+v stopped=%v deleted=%v", res, scm.stopped, scm.deleted)
+	}
+
+	old := installedSCM("OpenPOS-Server", "OpenPOS-PostgreSQL")
+	res = ExecuteCtl(context.Background(), CtlRequest{Action: ActionUninstall, DataDir: l.Root}, agentDeps(old))
+	if !res.OK {
+		t.Fatalf("a missing agent is not an error: %+v", res)
+	}
+}
+
+func TestSyncShimInstallsMissingAgent(t *testing.T) {
+	l, srcExe := seedFakeWorkspace(t)
+	if err := CopyShimAtomic(srcExe, l.ServiceExe); err != nil {
+		t.Fatal(err)
+	}
+	newSrc := filepath.Join(t.TempDir(), "v2.exe")
+	if err := os.WriteFile(newSrc, []byte("launcher-binary-v2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	req := CtlRequest{Action: ActionSyncShim, DataDir: l.Root, SourceExe: newSrc}
+
+	scm := installedSCM("OpenPOS-PostgreSQL", "OpenPOS-Server")
+	res := ExecuteCtl(context.Background(), req, agentDeps(scm))
+	if !res.OK || res.AgentService != "OpenPOS-Agent" || !scm.services["OpenPOS-Agent"].Exists {
+		t.Fatalf("res=%+v services=%v", res, scm.services)
+	}
+
+	// An agent already installed is stopped before its program file is replaced.
+	if err := CopyShimAtomic(srcExe, l.ServiceExe); err != nil {
+		t.Fatal(err)
+	}
+	scm = installedSCM("OpenPOS-PostgreSQL", "OpenPOS-Server", "OpenPOS-Agent")
+	scm.onStop = func(name string) {
+		if same, _ := FilesSHA256Match(newSrc, l.ServiceExe); same {
+			t.Errorf("program file replaced before %s stopped", name)
+		}
+	}
+	res = ExecuteCtl(context.Background(), req, agentDeps(scm))
+	if !res.OK || len(scm.stopped) == 0 || scm.stopped[0] != "OpenPOS-Agent" || !slices.Contains(scm.started, "OpenPOS-Agent") {
+		t.Fatalf("res=%+v stopped=%v started=%v", res, scm.stopped, scm.started)
+	}
+
+	// A failed addition removes the agent and leaves the POS running as before.
+	scm = installedSCM("OpenPOS-PostgreSQL", "OpenPOS-Server")
+	deps := agentDeps(scm)
+	deps.GrantAgentACLs = func(workspace.Layout, string, string) error { return errors.New("denied") }
+	res = ExecuteCtl(context.Background(), req, deps)
+	if res.OK || scm.services["OpenPOS-Agent"].Exists || !slices.Equal(scm.started, []string{"OpenPOS-PostgreSQL", "OpenPOS-Server"}) {
+		t.Fatalf("res=%+v services=%v started=%v", res, scm.services, scm.started)
 	}
 }

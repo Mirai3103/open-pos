@@ -2,4 +2,6 @@
 
 package winservice
 
-func runPlatformServiceHost(string, string) error { return ErrUnsupportedPlatform }
+func runPlatformServiceHost(string, string, func(string) ManagedProcess) error {
+	return ErrUnsupportedPlatform
+}

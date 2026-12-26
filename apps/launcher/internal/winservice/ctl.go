@@ -33,6 +33,7 @@ type CtlRequest struct {
 	SourceExe       string
 	PostgresService string
 	ServerService   string
+	AgentService    string
 	ResultFile      string
 }
 
@@ -42,14 +43,16 @@ type CtlResult struct {
 	Code            string `json:"code,omitempty"`
 	PostgresService string `json:"postgres_service,omitempty"`
 	ServerService   string `json:"server_service,omitempty"`
+	AgentService    string `json:"agent_service,omitempty"`
 }
 
 type CtlDeps struct {
-	OpenSCM   func() (SCMClient, error)
-	GrantACLs func(workspace.Layout) error
-	GrantShim func(string) error
-	AppName   string
-	PollDelay time.Duration
+	OpenSCM        func() (SCMClient, error)
+	GrantACLs      func(workspace.Layout) error
+	GrantShim      func(string) error
+	GrantAgentACLs func(layout workspace.Layout, agentAccount, secondaryBackupDir string) error
+	AppName        string
+	PollDelay      time.Duration
 }
 
 func (d CtlDeps) withDefaults() CtlDeps {
@@ -61,6 +64,9 @@ func (d CtlDeps) withDefaults() CtlDeps {
 	}
 	if d.GrantShim == nil {
 		d.GrantShim = GrantShimReadExecuteACL
+	}
+	if d.GrantAgentACLs == nil {
+		d.GrantAgentACLs = GrantAgentACLs
 	}
 	if strings.TrimSpace(d.AppName) == "" {
 		d.AppName = brand.Current().AppName
@@ -93,6 +99,7 @@ func RunCtlCLI(args []string) (handled bool, exitCode int) {
 		sourceExe  string
 		pgService  string
 		srvService string
+		agService  string
 		resultFile string
 	)
 	fs.StringVar(&actionStr, "service-ctl", "", "install|uninstall|sync-shim")
@@ -100,6 +107,7 @@ func RunCtlCLI(args []string) (handled bool, exitCode int) {
 	fs.StringVar(&sourceExe, "source-exe", "", "launcher exe path")
 	fs.StringVar(&pgService, "pg-service", "", "postgres service name")
 	fs.StringVar(&srvService, "server-service", "", "server service name")
+	fs.StringVar(&agService, "agent-service", "", "background agent service name")
 	fs.StringVar(&resultFile, "result-file", "", "result json file")
 
 	if err := fs.Parse(args); err != nil {
@@ -126,6 +134,7 @@ func RunCtlCLI(args []string) (handled bool, exitCode int) {
 		SourceExe:       sourceExe,
 		PostgresService: pgService,
 		ServerService:   srvService,
+		AgentService:    agService,
 		ResultFile:      resultFile,
 	}, CtlDeps{})
 	writeCtlResult(resultFile, res)
@@ -176,7 +185,7 @@ func ExecuteCtl(ctx context.Context, req CtlRequest, deps CtlDeps) CtlResult {
 		return ctlFailure("invalid_data_dir", errors.New("thiếu thư mục dữ liệu"))
 	}
 	layout := workspace.NewLayout(req.DataDir)
-	names := ResolveNames(deps.AppName, req.PostgresService, req.ServerService)
+	names := ResolveNames(deps.AppName, req.PostgresService, req.ServerService, req.AgentService)
 
 	scm, err := deps.OpenSCM()
 	if err != nil {
@@ -200,11 +209,8 @@ func execInstall(ctx context.Context, layout workspace.Layout, sourceExe string,
 	if err := validateInstallWorkspace(layout); err != nil {
 		return ctlFailure("validate_workspace", err)
 	}
-	if err := stopAndWait(ctx, scm, names.ServerName, 20*time.Second, deps.PollDelay); err != nil {
-		return ctlFailure("stop_server", err)
-	}
-	if err := stopAndWait(ctx, scm, names.PostgresName, 35*time.Second, deps.PollDelay); err != nil {
-		return ctlFailure("stop_postgres", err)
+	if err := stopAll(ctx, names, scm, deps); err != nil {
+		return ctlFailure("stop_services", err)
 	}
 	if err := CopyShimAtomic(sourceExe, layout.ServiceExe); err != nil {
 		return ctlFailure("copy_shim", err)
@@ -216,80 +222,187 @@ func execInstall(ctx context.Context, layout workspace.Layout, sourceExe string,
 		return ctlFailure("grant_shim", err)
 	}
 
-	pgSpec := ServiceConfigSpec{
-		Name:        names.PostgresName,
-		DisplayName: names.PostgresDisplay,
-		Description: names.PostgresDescription,
-		ExePath:     layout.ServiceExe,
-		Args:        ServiceHostArgs(RolePostgres, layout.Root),
-		StartName:   ServiceAccountNetworkService,
+	// The agent first: the other permissions name its account, which Windows
+	// resolves only once the service exists.
+	created := createdServices{ctx: ctx, scm: scm}
+	steps := []struct {
+		code string
+		spec ServiceConfigSpec
+	}{
+		{"create_agent_service", agentSpec(layout, names)},
+		{"create_pg_service", pgSpec(layout, names)},
+		{"create_server_service", serverSpec(layout, names)},
 	}
-	if err := scm.CreateOrUpdate(ctx, pgSpec); err != nil {
-		return ctlFailure("create_pg_service", err)
+	fail := func(code string, err error) CtlResult {
+		created.rollback()
+		if !anyExists(ctx, scm, names.PostgresName, names.ServerName, names.AgentName) {
+			_ = removeWithRetry(layout.ServiceExe, 5, deps.PollDelay)
+			_ = os.Remove(layout.ServiceDir)
+		}
+		return ctlFailure(code, err)
 	}
+	for _, step := range steps {
+		if err := created.create(step.spec); err != nil {
+			return fail(step.code, err)
+		}
+	}
+	if err := grantAgent(layout, names, deps); err != nil {
+		return fail("grant_agent_acls", err)
+	}
+	return ctlSuccess(names)
+}
 
-	srvSpec := ServiceConfigSpec{
-		Name:         names.ServerName,
-		DisplayName:  names.ServerDisplay,
-		Description:  names.ServerDescription,
-		ExePath:      layout.ServiceExe,
-		Args:         ServiceHostArgs(RoleServer, layout.Root),
-		StartName:    ServiceAccountNetworkService,
-		Dependencies: []string{names.PostgresName},
-	}
-	if err := scm.CreateOrUpdate(ctx, srvSpec); err != nil {
-		_ = scm.Delete(context.Background(), names.PostgresName)
-		return ctlFailure("create_server_service", err)
-	}
-
+func ctlSuccess(names ServiceNames) CtlResult {
 	return CtlResult{
 		OK:              true,
 		PostgresService: names.PostgresName,
 		ServerService:   names.ServerName,
+		AgentService:    names.AgentName,
 	}
+}
+
+func pgSpec(layout workspace.Layout, names ServiceNames) ServiceConfigSpec {
+	return ServiceConfigSpec{
+		Name:            names.PostgresName,
+		DisplayName:     names.PostgresDisplay,
+		Description:     names.PostgresDescription,
+		ExePath:         layout.ServiceExe,
+		Args:            ServiceHostArgs(RolePostgres, layout.Root),
+		StartName:       ServiceAccountNetworkService,
+		ControlAccounts: []string{AgentAccount(names.AgentName)},
+	}
+}
+
+func serverSpec(layout workspace.Layout, names ServiceNames) ServiceConfigSpec {
+	return ServiceConfigSpec{
+		Name:            names.ServerName,
+		DisplayName:     names.ServerDisplay,
+		Description:     names.ServerDescription,
+		ExePath:         layout.ServiceExe,
+		Args:            ServiceHostArgs(RoleServer, layout.Root),
+		StartName:       ServiceAccountNetworkService,
+		Dependencies:    []string{names.PostgresName},
+		ControlAccounts: []string{AgentAccount(names.AgentName)},
+	}
+}
+
+func agentSpec(layout workspace.Layout, names ServiceNames) ServiceConfigSpec {
+	return ServiceConfigSpec{
+		Name:        names.AgentName,
+		DisplayName: names.AgentDisplay,
+		Description: names.AgentDescription,
+		ExePath:     layout.ServiceExe,
+		Args:        ServiceHostArgs(RoleAgent, layout.Root),
+		StartName:   AgentAccount(names.AgentName),
+	}
+}
+
+// createdServices remembers which services this run added, to remove them again
+// when a later step fails.
+type createdServices struct {
+	ctx   context.Context
+	scm   SCMClient
+	names []string
+}
+
+func (c *createdServices) create(spec ServiceConfigSpec) error {
+	before, err := c.scm.Query(c.ctx, spec.Name)
+	if err != nil {
+		return err
+	}
+	// Registered before the call: it can fail after the service exists.
+	if !before.Exists {
+		c.names = append(c.names, spec.Name)
+	}
+	if err := c.scm.CreateOrUpdate(c.ctx, spec); err != nil {
+		if !before.Exists {
+			if now, qerr := c.scm.Query(c.ctx, spec.Name); qerr == nil && !now.Exists {
+				c.names = c.names[:len(c.names)-1]
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+// rollback deletes the added services, newest first.
+func (c *createdServices) rollback() {
+	for i := len(c.names) - 1; i >= 0; i-- {
+		_ = c.scm.Delete(context.Background(), c.names[i])
+	}
+}
+
+// anyExists reports whether one of the services may still run the program file.
+func anyExists(ctx context.Context, scm SCMClient, names ...string) bool {
+	for _, name := range names {
+		if info, err := scm.Query(ctx, name); err != nil || info.Exists {
+			return true
+		}
+	}
+	return false
+}
+
+func grantAgent(layout workspace.Layout, names ServiceNames, deps CtlDeps) error {
+	secondary := ""
+	if cfg, err := config.Load(layout.ConfigFile); err == nil {
+		secondary = strings.TrimSpace(cfg.Backup.SecondaryDir)
+	}
+	return deps.GrantAgentACLs(layout, AgentAccount(names.AgentName), secondary)
+}
+
+// stopAll stops the agent first: it must not restart what is stopped next.
+func stopAll(ctx context.Context, names ServiceNames, scm SCMClient, deps CtlDeps) error {
+	if err := stopAndWait(ctx, scm, names.AgentName, 40*time.Second, deps.PollDelay); err != nil {
+		return err
+	}
+	if err := stopAndWait(ctx, scm, names.ServerName, 20*time.Second, deps.PollDelay); err != nil {
+		return err
+	}
+	return stopAndWait(ctx, scm, names.PostgresName, 35*time.Second, deps.PollDelay)
 }
 
 func execUninstall(ctx context.Context, layout workspace.Layout, names ServiceNames, scm SCMClient, deps CtlDeps) CtlResult {
-	if err := stopAndWait(ctx, scm, names.ServerName, 20*time.Second, deps.PollDelay); err != nil {
-		return ctlFailure("stop_server", err)
-	}
-	if err := scm.Delete(ctx, names.ServerName); err != nil {
-		return ctlFailure("delete_server", err)
-	}
-	if err := stopAndWait(ctx, scm, names.PostgresName, 35*time.Second, deps.PollDelay); err != nil {
-		return ctlFailure("stop_postgres", err)
-	}
-	if err := scm.Delete(ctx, names.PostgresName); err != nil {
-		return ctlFailure("delete_postgres", err)
+	for _, s := range []struct {
+		name    string
+		timeout time.Duration
+	}{{names.AgentName, 40 * time.Second}, {names.ServerName, 20 * time.Second}, {names.PostgresName, 35 * time.Second}} {
+		if err := stopAndWait(ctx, scm, s.name, s.timeout, deps.PollDelay); err != nil {
+			return ctlFailure("stop_service", err)
+		}
+		if err := scm.Delete(ctx, s.name); err != nil {
+			return ctlFailure("delete_service", err)
+		}
 	}
 	_ = removeWithRetry(layout.ServiceExe, 5, deps.PollDelay)
 	_ = os.Remove(layout.ServiceDir) // removes only if empty
-	return CtlResult{
-		OK:              true,
-		PostgresService: names.PostgresName,
-		ServerService:   names.ServerName,
-	}
+	return ctlSuccess(names)
 }
 
 func execSyncShim(ctx context.Context, layout workspace.Layout, sourceExe string, names ServiceNames, scm SCMClient, deps CtlDeps) CtlResult {
-	pgInfo, err := scm.Query(ctx, names.PostgresName)
-	if err != nil {
-		return ctlFailure("query_pg", err)
+	var exists, running [3]bool
+	services := []string{names.PostgresName, names.ServerName, names.AgentName}
+	for i, name := range services {
+		info, err := scm.Query(ctx, name)
+		if err != nil {
+			return ctlFailure("query_service", err)
+		}
+		exists[i] = info.Exists
+		running[i] = info.Exists && info.State == StateRunning
 	}
-	srvInfo, err := scm.Query(ctx, names.ServerName)
-	if err != nil {
-		return ctlFailure("query_server", err)
+	restart := func() error {
+		for i, name := range services {
+			if running[i] {
+				if err := scm.Start(ctx, name); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	}
-	pgWasRunning := pgInfo.Exists && pgInfo.State == StateRunning
-	srvWasRunning := srvInfo.Exists && srvInfo.State == StateRunning
 
-	if err := stopAndWait(ctx, scm, names.ServerName, 20*time.Second, deps.PollDelay); err != nil {
-		return ctlFailure("stop_server", err)
+	if err := stopAll(ctx, names, scm, deps); err != nil {
+		return ctlFailure("stop_services", err)
 	}
-	if err := stopAndWait(ctx, scm, names.PostgresName, 35*time.Second, deps.PollDelay); err != nil {
-		return ctlFailure("stop_postgres", err)
-	}
-
 	if err := CopyShimAtomic(sourceExe, layout.ServiceExe); err != nil {
 		return ctlFailure("copy_shim", err)
 	}
@@ -297,21 +410,34 @@ func execSyncShim(ctx context.Context, layout workspace.Layout, sourceExe string
 		return ctlFailure("grant_shim", err)
 	}
 
-	if pgWasRunning {
-		if err := scm.Start(ctx, names.PostgresName); err != nil {
-			return ctlFailure("restart_pg", err)
+	// An installation from before the agent gains it here.
+	created := createdServices{ctx: ctx, scm: scm}
+	fail := func(code string, err error) CtlResult {
+		created.rollback()
+		_ = restart()
+		return ctlFailure(code, err)
+	}
+	if exists[0] && exists[1] {
+		if !exists[2] {
+			if err := created.create(agentSpec(layout, names)); err != nil {
+				return fail("create_agent_service", err)
+			}
+		}
+		// Lets the agent control services registered without it.
+		for _, spec := range []ServiceConfigSpec{pgSpec(layout, names), serverSpec(layout, names)} {
+			if err := scm.CreateOrUpdate(ctx, spec); err != nil {
+				return fail("update_service", err)
+			}
+		}
+		if err := grantAgent(layout, names, deps); err != nil {
+			return fail("grant_agent_acls", err)
 		}
 	}
-	if srvWasRunning {
-		if err := scm.Start(ctx, names.ServerName); err != nil {
-			return ctlFailure("restart_server", err)
-		}
+
+	if err := restart(); err != nil {
+		return ctlFailure("restart_service", err)
 	}
-	return CtlResult{
-		OK:              true,
-		PostgresService: names.PostgresName,
-		ServerService:   names.ServerName,
-	}
+	return ctlSuccess(names)
 }
 
 func validateInstallWorkspace(layout workspace.Layout) error {

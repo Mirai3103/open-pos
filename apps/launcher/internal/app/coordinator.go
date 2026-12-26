@@ -362,7 +362,7 @@ func (c *Coordinator) attachProcessSupervisor(layout workspace.Layout, cfg confi
 
 	supported := c.svcMode.supported()
 	if cfg.ServiceMode.Enabled {
-		names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName)
+		names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName, cfg.ServiceMode.AgentServiceName)
 		c.svcMode.setStatus(func(st *ServiceModeStatus) {
 			st.Supported = supported
 			st.Enabled = true

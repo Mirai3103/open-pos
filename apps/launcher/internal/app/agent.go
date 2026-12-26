@@ -306,7 +306,7 @@ func (c *Coordinator) applyAgentSettings(ctx context.Context, layout workspace.L
 	// second PostgreSQL or server.
 	svc := c.Services()
 	if svc == nil || old.ServiceMode != cfg.ServiceMode {
-		names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName)
+		names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName, cfg.ServiceMode.AgentServiceName)
 		if err := c.attachWindowsServiceManager(layout, cfg, names); err != nil {
 			return err
 		}
