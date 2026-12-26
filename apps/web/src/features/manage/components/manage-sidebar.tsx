@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, LogIn } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { UserMenu } from "@/components/layout/user-menu";
 import { useStoreName } from "@/features/store/api/use-store-profile";
@@ -22,6 +22,7 @@ export interface ManageSidebarProps {
 export function ManageSidebar({ counters, onNavigate }: ManageSidebarProps): ReactElement {
   const storeName = useStoreName();
   const capabilities = useSessionStore((s) => s.capabilities);
+  const signedOut = useSessionStore((s) => s.state === "signed_out");
   const { map: features } = useStoreFeatures();
   const groups = groupTabs(permittedTabs(capabilities, enabledFeatureKeys(features)));
   const exit = manageExit(capabilities);
@@ -83,7 +84,18 @@ export function ManageSidebar({ counters, onNavigate }: ManageSidebarProps): Rea
             )}
           </Link>
         )}
-        <UserMenu expanded />
+        {signedOut ? (
+          <Link
+            to="/auth/login"
+            onClick={onNavigate}
+            className={`${ITEM} border border-border font-semibold text-foreground hover:bg-muted`}
+          >
+            <LogIn className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">Đăng nhập lại</span>
+          </Link>
+        ) : (
+          <UserMenu expanded />
+        )}
       </div>
     </div>
   );
