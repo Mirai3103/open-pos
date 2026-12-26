@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "bun:test";
 import type {
   ReportsOverviewReportResponse,
@@ -915,5 +916,16 @@ describe("BrowserPrintTransport.printBatch", () => {
       expect(env.bodyChildren).toHaveLength(0);
       expect(env.headChildren).toHaveLength(0);
     });
+  });
+});
+
+describe("print.css batch page-break scoping", () => {
+  it("scopes break-after: page to label and A4 papers and keeps 80mm/58mm continuous", () => {
+    const css = readFileSync(new URL("./print.css", import.meta.url), "utf8");
+
+    expect(css).toContain('.open-pos-print-doc[data-paper="label_50x30"]:not([data-batch-last="true"])');
+    expect(css).toContain('.open-pos-print-doc[data-paper="label_40x30"]:not([data-batch-last="true"])');
+    expect(css).toContain('.open-pos-print-doc[data-paper="a4"]:not([data-batch-last="true"])');
+    expect(css).not.toMatch(/\.open-pos-print-doc:not\(\[data-batch-last="true"\]\)/);
   });
 });

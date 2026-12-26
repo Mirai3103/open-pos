@@ -33,7 +33,14 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .open-pos-print-doc:not([data-batch-last="true"]) {
+  /*
+   * Page-break between batch documents only on discrete page/sticker formats (labels and A4).
+   * Continuous thermal rolls (80mm/58mm) use a single measured @page height across the batch
+   * and separate tickets inline with .open-pos-print-cut-divider to avoid blank roll gaps.
+   */
+  .open-pos-print-doc[data-paper="label_50x30"]:not([data-batch-last="true"]),
+  .open-pos-print-doc[data-paper="label_40x30"]:not([data-batch-last="true"]),
+  .open-pos-print-doc[data-paper="a4"]:not([data-batch-last="true"]) {
     break-after: page;
     page-break-after: always;
   }
