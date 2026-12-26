@@ -22,6 +22,10 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
   const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
   const canSell = capabilities.includes("sales.operate");
+  const locked = useSessionStore((s) => s.state === "locked");
+  // The drawer is portalled and would paint over the lock overlay, whether the
+  // lock came from its own menu or from inactivity.
+  if (locked && navOpen) setNavOpen(false);
 
   useHotkeys(
     "f1",
