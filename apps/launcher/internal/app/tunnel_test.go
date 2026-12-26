@@ -17,6 +17,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/tunnel"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -428,4 +429,53 @@ func TestTunnel_ShutdownStopsForGood(t *testing.T) {
 	if r.running.Load() != 0 || r.gateways.Load() != 0 {
 		t.Fatal("tunnel outlived the launcher")
 	}
+}
+
+func TestTunnel_SurvivesServiceModeSwitch(t *testing.T) {
+	ctx := context.Background()
+	l, exe := seedServiceModeWorkspace(t, false)
+	c := NewCoordinator(HostHooks{ExeDir: filepath.Dir(exe), LauncherVersion: "v1.0.0"})
+	c.newServiceManager = func(workspace.Layout, config.Config, func(string)) (supervisor.ServiceManager, error) {
+		return &svcModeFakeMgr{}, nil
+	}
+	c.svcMode.supported = func() bool { return true }
+	c.svcMode.exePath = func() (string, error) { return exe, nil }
+	c.svcMode.isDevExe = func(string) bool { return false }
+	c.svcMode.newWinManager = func(workspace.Layout, config.Config, winservice.ServiceNames) (supervisor.ServiceManager, error) {
+		return &svcModeFakeMgr{isWinSvc: true}, nil
+	}
+	c.svcMode.openSCM = func() (winservice.SCMClient, error) {
+		return matchingWorkspaceSCM(l, winservice.StateRunning, winservice.StateRunning), nil
+	}
+	r := &tunnelRig{t: t, layout: l}
+	r.install(c)
+	t.Cleanup(func() { _ = c.Shutdown(ctx) })
+	if err := c.OpenExistingWorkspace(ctx, l.Root); err != nil {
+		t.Fatal(err)
+	}
+	r.enable()
+
+	ctlErr := winservice.ErrElevationCancelled
+	c.svcMode.runCtl = func(context.Context, string, winservice.CtlRequest) (winservice.CtlResult, error) {
+		return winservice.CtlResult{OK: ctlErr == nil}, ctlErr
+	}
+	check := func(step string) {
+		t.Helper()
+		if st := c.TunnelStatus(); st.State != tunnel.StateOnline || r.running.Load() != 1 || !r.saved().Enabled {
+			t.Fatalf("%s: %+v running=%d", step, st, r.running.Load())
+		}
+	}
+	if err := c.EnableServiceMode(ctx); err == nil {
+		t.Fatal("expected UAC cancel")
+	}
+	check("enable cancelled")
+	ctlErr = nil
+	if err := c.EnableServiceMode(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("enabled")
+	if err := c.DisableServiceMode(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("disabled")
 }

@@ -15,6 +15,7 @@ import (
 
 const (
 	temporaryWarning = "Địa chỉ này đổi mỗi lần chạy lại, đừng dùng để in QR dán bàn."
+	printHint        = "Dán địa chỉ này vào ô địa chỉ khi in QR bàn trong POS."
 	exposeSwitch     = "Mở cả trang nhân viên (POS)"
 )
 
@@ -84,7 +85,7 @@ func TestTunnelCard_AddressOnlyWhenOnline(t *testing.T) {
 	online := tunnel.RunStatus{State: tunnel.StateOnline, PublicURL: "https://demo.trycloudflare.com", Temporary: true}
 
 	tt := newTunnelCardTester(t, coord, tunnelRun(online), DialogHooks{})
-	for _, want := range []string{online.PublicURL, temporaryWarning, "Sao chép", "Mã QR", "Dán địa chỉ này vào ô địa chỉ khi in QR bàn trong POS."} {
+	for _, want := range []string{online.PublicURL, temporaryWarning, "Sao chép", "Mã QR"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing %q; texts=%q", want, tt.Texts())
 		}
@@ -93,8 +94,11 @@ func TestTunnelCard_AddressOnlyWhenOnline(t *testing.T) {
 
 	fixed := online
 	fixed.Temporary = false
-	if tt := newTunnelCardTester(t, coord, tunnelRun(fixed), DialogHooks{}); tt.HasText(temporaryWarning) {
-		t.Error("a fixed address must not be called temporary")
+	if tt := newTunnelCardTester(t, coord, tunnelRun(fixed), DialogHooks{}); tt.HasText(temporaryWarning) || !tt.HasText(printHint) {
+		t.Errorf("a fixed address is the one to print; texts=%q", tt.Texts())
+	}
+	if tt.HasText(printHint) {
+		t.Error("must not suggest printing a temporary address")
 	}
 
 	off := newTunnelCardTester(t, coord, tunnelRun(tunnel.RunStatus{State: tunnel.StateConnecting}), DialogHooks{})
@@ -209,4 +213,16 @@ func TestLANView_HasTunnelCard(t *testing.T) {
 		t.Fatalf("texts=%q", tt.Texts())
 	}
 	assertCleanTester(t, tt)
+}
+
+func TestTunnelCard_HostnameWithoutTokenCanBeCleared(t *testing.T) {
+	coord := newConfiguredCoordinatorWith(t, func(c *config.Config) { c.Tunnel.Hostname = "order.quan.vn" })
+	tt := newTunnelCardTester(t, coord, app.TunnelStatus{}, DialogHooks{})
+	if !tt.HasText("Chưa có token trên máy này") {
+		t.Fatalf("texts=%q", tt.Texts())
+	}
+	if err := tt.Click("Xóa"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, tt, "hostname not cleared", func() bool { return coord.Config().Tunnel.Hostname == "" })
 }

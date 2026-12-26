@@ -39,14 +39,14 @@ type Slices struct {
 func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 	signInLimiter := NewRateLimiter(5, 15*time.Minute)
 	unlockLimiter := NewRateLimiter(3, 5*time.Minute)
-	tunnelLimiter := NewRateLimiter(tunnelSignInMaxAttempts, tunnelSignInWindow)
-	tunnelDailyLimiter := NewRateLimiter(tunnelSignInDailyMax, tunnelSignInDailyWindow)
+	tunnelLimiter := NewRateLimiter(tunnelSignInMaxAttempts, tunnelSignInWindow).WithMaxKeys(tunnelSignInMaxKeys)
+	tunnelDailyLimiter := NewRateLimiter(tunnelSignInDailyMax, tunnelSignInDailyWindow).WithMaxKeys(tunnelSignInMaxKeys)
 	stopSignInCleanup := signInLimiter.StartCleanup()
 	stopUnlockCleanup := unlockLimiter.StartCleanup()
 
 	return &Slices{
 		stopCleanup:              []func(){stopSignInCleanup, stopUnlockCleanup, tunnelLimiter.StartCleanup(), tunnelDailyLimiter.StartCleanup()},
-		Middleware:               NewMiddleware(queries),
+		Middleware:               NewMiddleware(queries, tunnelLimiter, tunnelDailyLimiter),
 		SignInLimiter:            signInLimiter,
 		UnlockLimiter:            unlockLimiter,
 		Bootstrap:                NewBootstrapManagerHandler(db, queries),
@@ -80,7 +80,13 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group) {
 	authGroup.GET("/identities", s.ListIdentities.HandleHTTP)
 	authGroup.POST("/sign-in", s.SignIn.HandleHTTP, s.limitSignIn())
 	authGroup.GET("/session", s.GetSession.HandleHTTP)
-	authGroup.POST("/unlock", s.Unlock.HandleHTTP, s.Middleware.RateLimit(s.UnlockLimiter, func(c echo.Context) string {
+	limitPINs := func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			limitTunnelPINs(c, s.Middleware.tunnelLimiters)
+			return next(c)
+		}
+	}
+	authGroup.POST("/unlock", s.Unlock.HandleHTTP, limitPINs, s.Middleware.RateLimit(s.UnlockLimiter, func(c echo.Context) string {
 		return unlockRateLimitKey(extractToken(c))
 	}))
 	authGroup.POST("/lock", s.Lock.HandleHTTP, s.Middleware.RequireAuth())

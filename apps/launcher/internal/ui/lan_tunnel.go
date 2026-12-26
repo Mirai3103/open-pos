@@ -123,7 +123,7 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 			}, func() {
 				ui.Text("Tên miền cố định, dùng được để in QR dán bàn.").Style(mutedTextStyle)
 			})
-			ui.Show(func() bool { return !exposed() }, func() {
+			ui.Show(func() bool { return !exposed() && !tunnelSig.Get().Temporary }, func() {
 				ui.Text("Dán địa chỉ này vào ô địa chỉ khi in QR bàn trong POS.").Style(mutedTextStyle)
 			})
 			ui.Show(showQR.Get, func() {
@@ -178,11 +178,16 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 
 		dashedDivider()
 		ui.Text("Tên miền cố định").Style(labelStyle)
-		ui.Show(func() bool { return tunnelSig.Get().HasToken && !editing.Get() }, func() {
+		ui.Show(func() bool { return (tunnelSig.Get().HasToken || cfgSig.Get().Tunnel.Hostname != "") && !editing.Get() }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 					ui.Text(func() string { return valueOr(cfgSig.Get().Tunnel.Hostname, "Chưa có tên miền") }).Style(monoTextStyle)
-					ui.Text("Token ••••••••").Style(mutedTextStyle)
+					ui.Text(func() string {
+						if tunnelSig.Get().HasToken {
+							return "Token ••••••••"
+						}
+						return "Chưa có token trên máy này"
+					}).Style(mutedTextStyle)
 				})
 				ui.Button("Thay đổi").Disabled(busy).OnClick(func() {
 					token.Set("")

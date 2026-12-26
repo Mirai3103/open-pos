@@ -44,7 +44,11 @@ func (h *UnlockSessionHandler) Handle(ctx context.Context, token string, pin str
 		return nil, fmt.Errorf("%w: session đã hết hạn", response.ErrUnauthorized)
 	}
 
-	if !VerifyPin(sess.PinHash, pin) {
+	pinOK, err := CheckPIN(ctx, sess.LoginCode, sess.PinHash, pin)
+	if err != nil {
+		return nil, err
+	}
+	if !pinOK {
 		return nil, fmt.Errorf("%w: mã PIN không đúng", response.ErrUnauthorized)
 	}
 

@@ -133,7 +133,7 @@ The launcher can publish guest ordering to the Internet without opening a router
 | **Mở cả trang nhân viên (POS)** on | The staff POS and its API as well |
 | Never | `/api/v1/auth/bootstrap`, `/swagger/*` |
 
-Before opening the staff POS, update the server and the launcher together, and give managers 8-digit PINs. Wrong PINs from the Internet are limited to 5 per 15 minutes and 20 per day for each login code, and do not lock out terminals in the store.
+Before opening the staff POS, update the server and the launcher together, and give managers 8-digit PINs. Wrong PINs from the Internet are limited to 5 per 15 minutes and 20 per day for each login code. The limit covers sign-in, session unlock and Manager approval together, and does not lock out terminals in the store.
 
 ### Temporary address
 

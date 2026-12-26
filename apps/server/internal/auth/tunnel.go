@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/labstack/echo/v4"
@@ -24,10 +26,56 @@ const (
 	tunnelSignInDailyMax    = 20
 	tunnelSignInDailyWindow = 24 * time.Hour
 	tunnelSignInMaxBody     = 4 << 10
+	tunnelSignInMaxCode     = 24 // as SignInRequest validates
+	tunnelSignInMaxKeys     = 10_000
 )
 
 func viaTunnel(c echo.Context) bool {
 	return c.Request().Header.Get(TunnelHeader) == "1"
+}
+
+type pinLimiters []*RateLimiter
+
+func (l pinLimiters) allow(key string) error {
+	for _, limiter := range l {
+		if !limiter.Allow(key) {
+			return fmt.Errorf("%w: quá nhiều lần thử, vui lòng thử lại sau", response.ErrTooManyRequests)
+		}
+	}
+	return nil
+}
+
+type pinLimitersKey struct{}
+
+// WithPINLimiters makes every CheckPIN under ctx count against limiters.
+func WithPINLimiters(ctx context.Context, limiters ...*RateLimiter) context.Context {
+	return context.WithValue(ctx, pinLimitersKey{}, pinLimiters(limiters))
+}
+
+// limitTunnelPINs applies limiters to the PIN checks of a tunnel request. LAN
+// requests are left alone.
+func limitTunnelPINs(c echo.Context, limiters []*RateLimiter) {
+	if viaTunnel(c) {
+		c.SetRequest(c.Request().WithContext(WithPINLimiters(c.Request().Context(), limiters...)))
+	}
+}
+
+// CheckPIN verifies a PIN outside sign-in: Manager approval, Manager
+// re-authentication and session unlock. Every such check must use it, so that
+// guesses from the Internet share the sign-in limits of the same login code.
+func CheckPIN(ctx context.Context, loginCode, pinHash, pin string) (bool, error) {
+	limiters, _ := ctx.Value(pinLimitersKey{}).(pinLimiters)
+	key := signInRateLimitKey(loginCode)
+	if err := limiters.allow(key); err != nil {
+		return false, err
+	}
+	if !VerifyPin(pinHash, pin) {
+		return false, nil
+	}
+	for _, limiter := range limiters {
+		limiter.Reset(key)
+	}
+	return true, nil
 }
 
 // limitSignIn applies the LAN limiter to LAN requests and the stricter pair of
@@ -44,8 +92,8 @@ func (s *Slices) limitSignIn() echo.MiddlewareFunc {
 			if err != nil {
 				return response.Error(c, err)
 			}
-			if !s.TunnelSignInLimiter.Allow(key) || !s.TunnelSignInDailyLimiter.Allow(key) {
-				return response.Error(c, fmt.Errorf("%w: quá nhiều lần thử, vui lòng thử lại sau", response.ErrTooManyRequests))
+			if err := (pinLimiters{s.TunnelSignInLimiter, s.TunnelSignInDailyLimiter}).allow(key); err != nil {
+				return response.Error(c, err)
 			}
 			return next(c)
 		}
@@ -70,7 +118,7 @@ func tunnelSignInKey(c echo.Context) (string, error) {
 	request.Body = io.NopCloser(bytes.NewReader(body))
 
 	var req SignInRequest
-	if err := json.Unmarshal(body, &req); err != nil || strings.TrimSpace(req.LoginCode) == "" {
+	if err := json.Unmarshal(body, &req); err != nil || strings.TrimSpace(req.LoginCode) == "" || utf8.RuneCountInString(req.LoginCode) > tunnelSignInMaxCode {
 		return "", invalid
 	}
 	return signInRateLimitKey(req.LoginCode), nil

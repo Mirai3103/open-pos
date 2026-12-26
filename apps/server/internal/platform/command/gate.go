@@ -40,7 +40,10 @@ func ManagerPINGate(pin, requiredCapability string) Gate {
 			return fmt.Errorf("lock staff roles: %w", err)
 		}
 
-		pinOK := auth.VerifyPin(identity.PinHash, pin)
+		pinOK, err := auth.CheckPIN(ctx, identity.LoginCode, identity.PinHash, pin)
+		if err != nil {
+			return err
+		}
 
 		if !identity.Enabled {
 			return fmt.Errorf("%w: identity disabled", ErrForbidden)

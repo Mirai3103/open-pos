@@ -37,10 +37,12 @@ func GetStaff(c echo.Context) *StaffClaims {
 
 type Middleware struct {
 	queries sqlc.Querier
+	// tunnelLimiters bound PIN checks made by requests from the Internet.
+	tunnelLimiters []*RateLimiter
 }
 
-func NewMiddleware(queries sqlc.Querier) *Middleware {
-	return &Middleware{queries: queries}
+func NewMiddleware(queries sqlc.Querier, tunnelLimiters ...*RateLimiter) *Middleware {
+	return &Middleware{queries: queries, tunnelLimiters: tunnelLimiters}
 }
 
 func (m *Middleware) RateLimit(limiter *RateLimiter, keyFunc func(echo.Context) string) echo.MiddlewareFunc {
@@ -57,6 +59,7 @@ func (m *Middleware) RateLimit(limiter *RateLimiter, keyFunc func(echo.Context) 
 func (m *Middleware) RequireAuth(allowedRoles ...string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			limitTunnelPINs(c, m.tunnelLimiters)
 			token := extractToken(c)
 			if token == "" {
 				return response.Error(c, fmt.Errorf("%w: vui lòng đăng nhập", response.ErrUnauthorized))

@@ -396,8 +396,9 @@ func (c *Coordinator) AttachServiceManager(svc supervisor.ServiceManager) {
 	c.notifyChange()
 }
 
+// detachSupervisor leaves the tunnel running: it only needs the server port, and
+// answers visitors with a "try again later" page meanwhile.
 func (c *Coordinator) detachSupervisor() {
-	c.tunnel.stop()
 	_ = c.updater.stop(context.Background())
 	c.backup.stop()
 	c.mu.Lock()

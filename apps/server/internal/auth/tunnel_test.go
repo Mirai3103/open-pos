@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
@@ -146,4 +147,87 @@ func TestTunnelIdentities_Empty(t *testing.T) {
 
 	rec = f.do(http.MethodGet, "/identities", "", "", false)
 	assert.Contains(t, rec.Body.String(), "QL01")
+}
+
+// pinFixture serves an authenticated route that checks another person's PIN,
+// as refunds and cash movements do for the approving manager.
+func newPINFixture(t *testing.T) (try func(pin string, tunnel bool) int, s *auth.Slices) {
+	t.Helper()
+	pinHash, err := auth.HashPin("1234")
+	require.NoError(t, err)
+	f := newTunnelFixture(t, func(created *auth.Slices) {
+		s = created
+		s.Middleware = auth.NewMiddleware(&mockMiddlewareStore{
+			getSessionByTokenHashFunc: func(context.Context, string) (sqlc.GetSessionByTokenHashRow, error) {
+				return sqlc.GetSessionByTokenHashRow{
+					SessionID: uuid.New(), StaffIdentityID: uuid.New(), IdentityEnabled: true,
+					SessionState: auth.SessionStateActive, LastHumanActivityAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
+				}, nil
+			},
+			getStaffRolesFunc: func(context.Context, uuid.UUID) ([]string, error) { return []string{auth.RoleCashier}, nil },
+		}, s.TunnelSignInLimiter, s.TunnelSignInDailyLimiter)
+	})
+	f.e.POST("/api/v1/auth/approve", func(c echo.Context) error {
+		ok, err := auth.CheckPIN(c.Request().Context(), "ql01 ", pinHash, c.QueryParam("pin"))
+		if err != nil {
+			return response.Error(c, err)
+		}
+		if !ok {
+			return c.NoContent(http.StatusForbidden)
+		}
+		return c.NoContent(http.StatusOK)
+	}, s.Middleware.RequireAuth())
+	return func(pin string, tunnel bool) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/approve?pin="+pin, nil)
+		req.Header.Set(echo.HeaderAuthorization, "Bearer t")
+		if tunnel {
+			req.Header.Set(auth.TunnelHeader, "1")
+		}
+		rec := httptest.NewRecorder()
+		f.e.ServeHTTP(rec, req)
+		return rec.Code
+	}, s
+}
+
+func TestTunnelPINCheck_IsLimitedAndSharedWithSignIn(t *testing.T) {
+	try, s := newPINFixture(t)
+	for range 5 {
+		require.Equal(t, http.StatusForbidden, try("9999", true))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, try("1234", true), "even the right PIN must wait")
+	assert.False(t, s.TunnelSignInLimiter.Allow("sign-in:QL01"), "guesses must count against sign-in too")
+	assert.Equal(t, http.StatusOK, try("1234", false), "the shop itself is unaffected")
+}
+
+func TestLANPINCheck_IsNotLimited(t *testing.T) {
+	try, _ := newPINFixture(t)
+	for range 30 {
+		require.Equal(t, http.StatusForbidden, try("9999", false))
+	}
+	assert.Equal(t, http.StatusOK, try("1234", true))
+}
+
+func TestTunnelPINCheck_SuccessResets(t *testing.T) {
+	try, _ := newPINFixture(t)
+	for range 3 {
+		for range 4 {
+			require.Equal(t, http.StatusForbidden, try("9999", true))
+		}
+		require.Equal(t, http.StatusOK, try("1234", true))
+	}
+}
+
+func TestTunnelSignIn_RejectsOverlongCode(t *testing.T) {
+	f := newTunnelFixture(t, nil)
+	assert.Equal(t, http.StatusBadRequest, f.signIn(`{"login_code":"`+strings.Repeat("A", 25)+`","pin":"1234"}`, true))
+}
+
+func TestRateLimiter_MaxKeys(t *testing.T) {
+	r := auth.NewRateLimiter(5, time.Hour).WithMaxKeys(2)
+	assert.True(t, r.Allow("a"))
+	assert.True(t, r.Allow("b"))
+	assert.False(t, r.Allow("c"), "a flood of new codes must not grow memory")
+	assert.True(t, r.Allow("a"))
+	r.Reset("b")
+	assert.True(t, r.Allow("c"))
 }
