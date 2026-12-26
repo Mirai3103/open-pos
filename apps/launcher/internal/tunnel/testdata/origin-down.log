@@ -1,0 +1,12 @@
+2026-12-09T17:20:06Z INF Version 2026.12.0 (Checksum d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba)
+2026-12-09T17:20:06Z INF GOOS: windows, GOVersion: go1.27.4, GoArch: amd64
+2026-12-09T17:20:06Z INF Settings: map[ha-connections:1 loglevel:info no-autoupdate:true url:http://127.0.0.1:59999]
+2026-12-09T17:20:06Z INF cloudflared will not automatically update on Windows systems.
+2026-12-09T17:20:06Z INF Generated Connector ID: 11111111-2222-3333-4444-555555555555
+2026-12-09T17:20:06Z INF Initial protocol quic
+2026-12-09T17:20:06Z INF Starting metrics server on 127.0.0.1:20241/metrics
+2026-12-09T17:20:06Z INF precheck complete hard_fail=false run_id=11111111-2222-3333-4444-555555555555 suggested_protocol=quic
+2026-12-09T17:20:13Z ERR  error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:59999: connectex: No connection could be made because the target machine actively refused it." connIndex=0 event=1 ingressRule=0 originService=http://127.0.0.1:59999
+2026-12-09T17:20:13Z ERR Request failed error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:59999: connectex: No connection could be made because the target machine actively refused it." connIndex=0 dest=https://demo-words-here.trycloudflare.com/health event=0 ip=198.51.100.10 type=http
+2026-12-09T17:20:16Z ERR  error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:59999: connectex: No connection could be made because the target machine actively refused it." connIndex=0 event=1 ingressRule=0 originService=http://127.0.0.1:59999
+2026-12-09T17:20:16Z ERR Request failed error="Unable to reach the origin service. The service may be down or it may not be responding to traffic from cloudflared: dial tcp 127.0.0.1:59999: connectex: No connection could be made because the target machine actively refused it." connIndex=0 dest=https://demo-words-here.trycloudflare.com/health event=0 ip=198.51.100.10 type=http
