@@ -222,6 +222,7 @@ func (c *Coordinator) runUninstall(ctx context.Context, opts uninstall.Options) 
 				DataDir:         layout.Root,
 				PostgresService: names.PostgresName,
 				ServerService:   names.ServerName,
+				AgentService:    names.AgentName,
 			})
 			if ctlErr != nil {
 				_ = c.attachSupervisorContext(context.Background(), layout, cfg)

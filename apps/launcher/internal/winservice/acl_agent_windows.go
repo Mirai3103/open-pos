@@ -31,6 +31,16 @@ func GrantAgentACLs(layout workspace.Layout, agentAccount, secondaryBackupDir st
 	return grantAgentACLs(layout, sid, secondaryBackupDir)
 }
 
+// GrantFolderChange lets a service account change a folder the user chose,
+// such as the second backup folder.
+func GrantFolderChange(dir, account string) error {
+	sid, _, _, err := windows.LookupSID("", account)
+	if err != nil {
+		return fmt.Errorf("không tìm thấy tài khoản %s: %w", account, err)
+	}
+	return grantPathACL(dir, sid, aclChange, aclBoth)
+}
+
 func grantAgentACLs(layout workspace.Layout, agent *windows.SID, secondaryBackupDir string) error {
 	known := map[windows.WELL_KNOWN_SID_TYPE]*windows.SID{}
 	for _, kind := range []windows.WELL_KNOWN_SID_TYPE{

@@ -18,6 +18,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/workspace"
 )
 
@@ -746,22 +747,32 @@ func (c *Coordinator) RestoreBackup(ctx context.Context, path string, allowWitho
 	return c.backup.restore(ctx, path, allowWithoutSafety)
 }
 
-func (c *Coordinator) SaveBackupSettings(ctx context.Context, nb config.BackupConfig) error {
+// SaveBackupSettings saves them. warning is set when they are saved but the
+// agent may not be able to write the second folder.
+func (c *Coordinator) SaveBackupSettings(ctx context.Context, nb config.BackupConfig) (warning string, err error) {
 	if c.Uninstalling() {
-		return errUninstalling
+		return "", errUninstalling
 	}
 	nb.SecondaryDir = strings.TrimSpace(nb.SecondaryDir)
 	if err := nb.Validate(); err != nil {
-		return err
+		return "", err
 	}
 	if err := nb.ValidateLocation(c.Layout().Root); err != nil {
-		return err
+		return "", err
 	}
 	next := c.Config()
+	changed := nb.SecondaryDir != "" && nb.SecondaryDir != next.Backup.SecondaryDir
 	next.Backup = nb
 	if err := c.ApplySettings(ctx, next, false); err != nil {
-		return err
+		return "", err
+	}
+	if changed && c.agentOwns() {
+		account := winservice.AgentAccount(c.Config().ServiceMode.AgentServiceName)
+		if err := c.grantFolder(nb.SecondaryDir, account); err != nil {
+			slog.Warn("không cấp được quyền cho thư mục sao lưu thứ hai", "error", err)
+			warning = "Đã lưu, nhưng chưa cấp được quyền ghi thư mục thứ hai cho dịch vụ nền. Bản sao vào thư mục này có thể thất bại."
+		}
 	}
 	c.backup.refresh()
-	return nil
+	return warning, nil
 }

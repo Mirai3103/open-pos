@@ -12,6 +12,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/brand"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/config"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/supervisor"
+	"github.com/Mirai3103/open-pos/apps/launcher/internal/tunnel"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/uninstall"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/updater"
 	"github.com/Mirai3103/open-pos/apps/launcher/internal/winservice"
@@ -30,7 +31,10 @@ type ServiceModeStatus struct {
 	Switching           bool
 	PostgresServiceName string
 	ServerServiceName   string
-	LastError           string
+	AgentServiceName    string
+	// AgentMissing means a Service mode installation from before the agent.
+	AgentMissing bool
+	LastError    string
 }
 
 type serviceModeController struct {
@@ -45,6 +49,9 @@ type serviceModeController struct {
 
 	mu     sync.Mutex
 	status ServiceModeStatus
+	// agentAbsent means Service mode drifted and Windows has no agent, so the
+	// background work stays in this process.
+	agentAbsent bool
 }
 
 func newServiceModeController(c *Coordinator) *serviceModeController {
@@ -139,7 +146,50 @@ func (s *serviceModeController) checkShimOutdated(layout workspace.Layout) bool 
 }
 
 func (c *Coordinator) ServiceModeStatus() ServiceModeStatus {
-	return c.svcMode.snapshot()
+	st := c.svcMode.snapshot()
+	if st.Enabled {
+		st.AgentServiceName = c.Config().ServiceMode.AgentServiceName
+		st.AgentMissing = !st.Drifted && st.AgentServiceName == ""
+	}
+	return st
+}
+
+func (s *serviceModeController) setAgentAbsent(absent bool) {
+	s.mu.Lock()
+	s.agentAbsent = absent
+	s.mu.Unlock()
+}
+
+func (s *serviceModeController) isAgentAbsent() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.agentAbsent
+}
+
+// StartAgent starts the background agent service.
+func (c *Coordinator) StartAgent(ctx context.Context) error {
+	return c.controlAgent(ctx, winservice.SCMClient.Start)
+}
+
+// StopAgent stops the background agent service: the way to close Internet
+// access when the agent does not answer.
+func (c *Coordinator) StopAgent(ctx context.Context) error {
+	return c.controlAgent(ctx, winservice.SCMClient.Stop)
+}
+
+func (c *Coordinator) controlAgent(ctx context.Context, do func(winservice.SCMClient, context.Context, string) error) error {
+	name := c.Config().ServiceMode.AgentServiceName
+	if name == "" {
+		return winservice.ErrServiceNotInstalled
+	}
+	scm, err := c.svcMode.openSCM()
+	if err != nil {
+		return err
+	}
+	defer scm.Close()
+	err = do(scm, ctx, name)
+	c.notifyChange()
+	return err
 }
 
 func (c *Coordinator) ServiceModeActive() bool {
@@ -151,7 +201,8 @@ func (c *Coordinator) checkServiceModeSwitchIdle() error {
 	if bStatus.Job != "" || bStatus.Restoring {
 		return errors.New("đang sao lưu hoặc khôi phục dữ liệu, vui lòng chờ hoàn tất trước khi đổi chế độ dịch vụ")
 	}
-	if c.updater.isBusy() {
+	// UpdateStatus includes an installation the agent is running.
+	if u := c.UpdateStatus(); c.updater.isBusy() || u.Staging || u.Applying {
 		return errors.New("đang tải hoặc cài bản cập nhật, vui lòng chờ hoàn tất trước khi đổi chế độ dịch vụ")
 	}
 	if c.Uninstalling() {
@@ -174,6 +225,7 @@ func (c *Coordinator) clearDriftedServiceModeConfig(layout workspace.Layout, cfg
 	if svc != nil {
 		svc.UpdateConfig(nextCfg)
 	}
+	c.svcMode.setAgentAbsent(false)
 	supported := c.svcMode.supported()
 	c.svcMode.setStatus(func(cur *ServiceModeStatus) {
 		cur.Supported = supported
@@ -186,6 +238,8 @@ func (c *Coordinator) clearDriftedServiceModeConfig(layout workspace.Layout, cfg
 		cur.ServerServiceName = ""
 		cur.LastError = ""
 	})
+	c.rescopeToken(tunnel.ScopeUser)
+	c.startBackground(context.Background())
 	return nil
 }
 
@@ -233,28 +287,12 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 	wasActive := c.ServiceModeActive()
 	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName, cfg.ServiceMode.AgentServiceName)
 
-	updaterActive := c.updater.hasLoop()
-	updaterHadStatus := c.updater.hasLocalStatus()
-	backupActive := c.backup.hasScheduler()
-	restartLoops := func() {
-		if c.isClosed() {
-			return
-		}
-		c.updater.resumeAfterFailedStop(updaterActive, updaterHadStatus)
-		if backupActive {
-			c.backup.resumeAfterFailedStop()
-		}
-	}
-
-	if err := c.updater.stop(ctx); err != nil {
-		restartLoops()
+	// Stop everything here first; startBackground then decides who continues:
+	// this process, or the agent.
+	restartLoops := func() { c.startBackground(context.Background()) }
+	if err := c.stopForSwitch(ctx); err != nil {
 		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
-		return fmt.Errorf("không thể dừng trình kiểm tra cập nhật trước khi bật Windows Service: %w", err)
-	}
-	if err := c.backup.stopContext(ctx); err != nil {
-		restartLoops()
-		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
-		return fmt.Errorf("không thể dừng trình sao lưu tự động trước khi bật Windows Service: %w", err)
+		return fmt.Errorf("không thể dừng tác vụ nền trước khi bật Windows Service: %w", err)
 	}
 
 	if svc := c.Services(); svc != nil {
@@ -272,6 +310,7 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 		SourceExe:       exe,
 		PostgresService: names.PostgresName,
 		ServerService:   names.ServerName,
+		AgentService:    names.AgentName,
 	})
 	if ctlErr != nil {
 		// Rollback: re-attach previous supervisor and restart if services were running.
@@ -306,8 +345,14 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 		Enabled:             true,
 		PostgresServiceName: pgName,
 		ServerServiceName:   srvName,
+		AgentServiceName:    strings.TrimSpace(res.AgentService),
+	}
+	// The folder is locked down now, so the agent's copy can be written.
+	if nextCfg.ServiceMode.AgentServiceName != "" {
+		c.rescopeToken(tunnel.ScopeMachine)
 	}
 	if err := config.Save(layout.ConfigFile, nextCfg); err != nil {
+		c.rescopeToken(tunnel.ScopeUser)
 		if wasActive {
 			_ = c.attachWindowsServiceManager(layout, cfg, names)
 		} else {
@@ -318,7 +363,7 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 		return fmt.Errorf("lưu cấu hình Windows Service thất bại: %w", err)
 	}
 
-	installedNames := winservice.ResolveNames(brand.Current().AppName, pgName, srvName, "")
+	installedNames := winservice.ResolveNames(brand.Current().AppName, pgName, srvName, nextCfg.ServiceMode.AgentServiceName)
 	if err := c.attachWindowsServiceManager(layout, nextCfg, installedNames); err != nil {
 		if fallbackErr := c.attachProcessSupervisor(layout, nextCfg); fallbackErr != nil {
 			c.mu.Lock()
@@ -336,11 +381,16 @@ func (c *Coordinator) EnableServiceMode(ctx context.Context) error {
 				st.ServerServiceName = installedNames.ServerName
 			})
 		}
+		c.startAgentAfterSwitch(ctx)
 		restartLoops()
 		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
 		return err
 	}
-	restartLoops()
+	// The POS services come up first, then whoever does the background work.
+	defer func() {
+		c.startAgentAfterSwitch(ctx)
+		restartLoops()
+	}()
 	if svc := c.Services(); svc != nil {
 		if err := svc.StartAll(ctx); err != nil {
 			slog.Warn("khởi động Windows Service ngay sau khi đăng ký gặp lỗi", "error", config.RedactSecrets(err.Error()))
@@ -420,28 +470,10 @@ func (c *Coordinator) DisableServiceMode(ctx context.Context) error {
 	snap := c.Snapshot()
 	wasRunning := snap.Postgres.State == supervisor.StateRunning || snap.Server.State == supervisor.StateRunning
 
-	updaterActive := c.updater.hasLoop()
-	updaterHadStatus := c.updater.hasLocalStatus()
-	backupActive := c.backup.hasScheduler()
-	restartLoops := func() {
-		if c.isClosed() {
-			return
-		}
-		c.updater.resumeAfterFailedStop(updaterActive, updaterHadStatus)
-		if backupActive {
-			c.backup.resumeAfterFailedStop()
-		}
-	}
-
-	if err := c.updater.stop(ctx); err != nil {
-		restartLoops()
+	restartLoops := func() { c.startBackground(context.Background()) }
+	if err := c.stopForSwitch(ctx); err != nil {
 		c.svcMode.setStatus(func(cur *ServiceModeStatus) { cur.LastError = config.RedactSecrets(err.Error()) })
-		return fmt.Errorf("không thể dừng trình kiểm tra cập nhật trước khi tắt Windows Service: %w", err)
-	}
-	if err := c.backup.stopContext(ctx); err != nil {
-		restartLoops()
-		c.svcMode.setStatus(func(cur *ServiceModeStatus) { cur.LastError = config.RedactSecrets(err.Error()) })
-		return fmt.Errorf("không thể dừng trình sao lưu tự động trước khi tắt Windows Service: %w", err)
+		return fmt.Errorf("không thể dừng tác vụ nền trước khi tắt Windows Service: %w", err)
 	}
 
 	if svc := c.Services(); svc != nil {
@@ -456,6 +488,7 @@ func (c *Coordinator) DisableServiceMode(ctx context.Context) error {
 		DataDir:         layout.Root,
 		PostgresService: names.PostgresName,
 		ServerService:   names.ServerName,
+		AgentService:    names.AgentName,
 	})
 	if ctlErr != nil {
 		// Rollback: re-attach previous supervisor.
@@ -477,6 +510,8 @@ func (c *Coordinator) DisableServiceMode(ctx context.Context) error {
 		return ctlErr
 	}
 
+	// The agent is gone: the token goes back to this account only.
+	c.rescopeToken(tunnel.ScopeUser)
 	nextCfg := cfg
 	nextCfg.ServiceMode = config.ServiceModeConfig{Enabled: false}
 	if err := config.Save(layout.ConfigFile, nextCfg); err != nil {
@@ -504,7 +539,7 @@ func (c *Coordinator) DisableServiceMode(ctx context.Context) error {
 		restartLoops()
 		return err
 	}
-	restartLoops()
+	defer restartLoops()
 	if wasRunning {
 		if svc := c.Services(); svc != nil {
 			if err := svc.StartAll(ctx); err != nil {
@@ -551,12 +586,19 @@ func (c *Coordinator) SyncServiceShim(ctx context.Context) error {
 
 	layout, cfg := c.Layout(), c.Config()
 	names := winservice.ResolveNames(brand.Current().AppName, cfg.ServiceMode.PostgresServiceName, cfg.ServiceMode.ServerServiceName, cfg.ServiceMode.AgentServiceName)
-	_, err = c.svcMode.runCtl(ctx, exe, winservice.CtlRequest{
+	// An installation without the agent gains one here, and the helper stops the
+	// POS services meanwhile: no job may start in this process.
+	if err := c.stopForSwitch(ctx); err != nil {
+		return fmt.Errorf("không thể dừng tác vụ nền trước khi cập nhật dịch vụ: %w", err)
+	}
+	defer c.startBackground(context.Background())
+	res, err := c.svcMode.runCtl(ctx, exe, winservice.CtlRequest{
 		Action:          winservice.ActionSyncShim,
 		DataDir:         layout.Root,
 		SourceExe:       exe,
 		PostgresService: names.PostgresName,
 		ServerService:   names.ServerName,
+		AgentService:    names.AgentName,
 	})
 	if err != nil {
 		if !errors.Is(err, winservice.ErrElevationCancelled) {
@@ -564,9 +606,37 @@ func (c *Coordinator) SyncServiceShim(ctx context.Context) error {
 		}
 		return err
 	}
+	if added := strings.TrimSpace(res.AgentService); added != "" && added != cfg.ServiceMode.AgentServiceName {
+		c.rescopeToken(tunnel.ScopeMachine)
+		next := cfg
+		next.ServiceMode.AgentServiceName = added
+		if err := config.Save(layout.ConfigFile, next); err != nil {
+			c.rescopeToken(tunnel.ScopeUser)
+			c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
+			return fmt.Errorf("lưu cấu hình Windows Service thất bại: %w", err)
+		}
+		c.mu.Lock()
+		c.cfg.ServiceMode = next.ServiceMode
+		c.mu.Unlock()
+		c.startAgentAfterSwitch(ctx)
+	}
 	c.svcMode.setStatus(func(st *ServiceModeStatus) {
 		st.ShimOutdated = false
 		st.LastError = ""
 	})
 	return nil
+}
+
+// startAgentAfterSwitch starts a newly registered agent. A failure is not one of
+// the switch: the screens report a stopped agent and offer to start it.
+func (c *Coordinator) startAgentAfterSwitch(ctx context.Context) {
+	if !c.agentOwns() {
+		return
+	}
+	// The agent takes the owner lock as soon as it starts.
+	c.releaseOwnership()
+	if err := c.StartAgent(ctx); err != nil {
+		slog.Warn("không khởi động được dịch vụ nền", "error", config.RedactSecrets(err.Error()))
+		c.svcMode.setStatus(func(st *ServiceModeStatus) { st.LastError = config.RedactSecrets(err.Error()) })
+	}
 }

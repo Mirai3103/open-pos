@@ -276,7 +276,7 @@ func BackupView(coord *app.Coordinator, statusSig *ui.Signal[app.BackupStatus], 
 		settingsErr.Set("")
 		saving.Set(true)
 		go func() {
-			err := coord.SaveBackupSettings(context.Background(), nb)
+			warning, err := coord.SaveBackupSettings(context.Background(), nb)
 			c.Post(func() {
 				if !alive {
 					return
@@ -286,7 +286,11 @@ func BackupView(coord *app.Coordinator, statusSig *ui.Signal[app.BackupStatus], 
 					c.AddToast(ui.Toast{Title: "Lưu cài đặt sao lưu thất bại", Description: err.Error(), Type: "error"})
 					return
 				}
-				c.Toast("Đã lưu cài đặt sao lưu")
+				if warning != "" {
+					c.AddToast(ui.Toast{Title: "Thư mục sao lưu thứ hai", Description: warning, Type: "error"})
+				} else {
+					c.Toast("Đã lưu cài đặt sao lưu")
+				}
 			})
 		}()
 	}

@@ -70,7 +70,7 @@ type backgroundState struct {
 // work. It stays true while the agent is stopped.
 func (c *Coordinator) agentOwns() bool {
 	mode := c.Config().ServiceMode
-	return !c.isAgent && mode.Enabled && mode.AgentServiceName != ""
+	return !c.isAgent && mode.Enabled && mode.AgentServiceName != "" && !c.svcMode.isAgentAbsent()
 }
 
 // startBackground starts the background work if it falls to this process.
@@ -110,6 +110,28 @@ func (c *Coordinator) stopBackground(ctx context.Context) error {
 	}
 	c.releaseOwnership()
 	return nil
+}
+
+// stopForSwitch stops the background work before the service mode changes. When
+// stopping fails it restores what ran, without waiting for the job in the way.
+func (c *Coordinator) stopForSwitch(ctx context.Context) error {
+	updaterActive := c.updater.hasLoop()
+	updaterHadStatus := c.updater.hasLocalStatus()
+	backupActive := c.backup.hasScheduler()
+	err := c.stopBackground(ctx)
+	if err == nil || c.isClosed() {
+		return err
+	}
+	if c.agentOwns() {
+		c.startBackground(context.Background())
+		return err
+	}
+	c.updater.resumeAfterFailedStop(updaterActive, updaterHadStatus)
+	if backupActive {
+		c.backup.resumeAfterFailedStop()
+	}
+	c.restartTunnel()
+	return err
 }
 
 // stopJobs stops the backup scheduler and the update loop. The tunnel keeps

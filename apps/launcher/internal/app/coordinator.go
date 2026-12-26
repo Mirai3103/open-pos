@@ -44,12 +44,14 @@ type Coordinator struct {
 	closed       bool
 	uninstalling bool
 
-	autoStartCancel   context.CancelFunc
-	autoStartDone     chan struct{}
-	backup            *backupController
-	updater           *updateController
-	tunnel            *tunnelController
-	svcMode           *serviceModeController
+	autoStartCancel context.CancelFunc
+	autoStartDone   chan struct{}
+	backup          *backupController
+	updater         *updateController
+	tunnel          *tunnelController
+	svcMode         *serviceModeController
+	// grantFolder lets the agent account write the second backup folder.
+	grantFolder       func(dir, account string) error
 	newServiceManager func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error)
 	runManagerCommand func(ctx context.Context, command managerCommand) (managerResult, error)
 
@@ -89,6 +91,7 @@ func NewCoordinator(hooks HostHooks) *Coordinator {
 	c.updater = newUpdateController(c)
 	c.tunnel = newTunnelController(c)
 	c.svcMode = newServiceModeController(c)
+	c.grantFolder = winservice.GrantFolderChange
 	return c
 }
 
@@ -263,6 +266,7 @@ func (c *Coordinator) attachSupervisorContext(ctx context.Context, layout worksp
 		if probe.probeErr == nil && probe.pgMatches && probe.srvMatches {
 			return c.attachWindowsServiceManager(layout, cfg, names)
 		}
+		c.svcMode.setAgentAbsent(c.agentNotInstalled(ctx, cfg))
 		slog.Warn("windows service mode drifted; falling back to process supervisor",
 			"pg_exists", probe.pgExists,
 			"srv_exists", probe.srvExists,
@@ -272,7 +276,22 @@ func (c *Coordinator) attachSupervisorContext(ctx context.Context, layout worksp
 		)
 		return c.attachProcessSupervisor(layout, cfg)
 	}
+	c.svcMode.setAgentAbsent(false)
 	return c.attachProcessSupervisor(layout, cfg)
+}
+
+// agentNotInstalled reports whether Windows is sure it has no agent.
+func (c *Coordinator) agentNotInstalled(ctx context.Context, cfg config.Config) bool {
+	if cfg.ServiceMode.AgentServiceName == "" || !c.svcMode.supported() {
+		return false
+	}
+	scm, err := c.svcMode.openSCM()
+	if err != nil {
+		return false
+	}
+	defer scm.Close()
+	info, err := scm.Query(ctx, cfg.ServiceMode.AgentServiceName)
+	return err == nil && !info.Exists
 }
 
 func (c *Coordinator) attachWindowsServiceManager(layout workspace.Layout, cfg config.Config, names winservice.ServiceNames) error {
@@ -286,6 +305,7 @@ func (c *Coordinator) attachWindowsServiceManager(layout workspace.Layout, cfg c
 	if err != nil {
 		return err
 	}
+	c.svcMode.setAgentAbsent(false)
 	if err := openWorkspaceLog(c.logFile(layout)); err != nil {
 		_ = sup.Close()
 		return fmt.Errorf("không mở được nhật ký launcher: %w", err)

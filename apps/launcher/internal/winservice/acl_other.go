@@ -9,3 +9,5 @@ func GrantWorkspaceACLs(workspace.Layout) error { return ErrUnsupportedPlatform 
 func GrantShimReadExecuteACL(string) error { return ErrUnsupportedPlatform }
 
 func GrantAgentACLs(workspace.Layout, string, string) error { return ErrUnsupportedPlatform }
+
+func GrantFolderChange(string, string) error { return ErrUnsupportedPlatform }

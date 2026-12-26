@@ -296,13 +296,34 @@ func (c *Coordinator) SaveTunnelCredentials(ctx context.Context, token, hostname
 		return err
 	}
 	if token != "" {
-		if err := tunnel.SaveToken(tokenFile, token); err != nil {
+		if err := tunnel.SaveToken(tokenFile, token, c.tokenScope()); err != nil {
 			_ = c.updateTunnelConfigLocked(func(t *config.TunnelConfig) { t.Hostname = oldHost })
 			return err
 		}
 	}
 	c.restartTunnel()
 	return nil
+}
+
+// tokenScope is who must be able to read the token.
+func (c *Coordinator) tokenScope() tunnel.Scope {
+	if c.agentOwns() {
+		return tunnel.ScopeMachine
+	}
+	return tunnel.ScopeUser
+}
+
+// rescopeToken encrypts the saved token again for scope. A token that cannot be
+// read stays as it is: the tunnel then asks for it again.
+func (c *Coordinator) rescopeToken(scope tunnel.Scope) {
+	path := c.Layout().TunnelTokenFile
+	token, ok, err := tunnel.LoadToken(path)
+	if ok && err == nil {
+		err = tunnel.SaveToken(path, token, scope)
+	}
+	if err != nil {
+		slog.Warn("không chuyển được token Cloudflare, cần nhập lại", "error", err)
+	}
 }
 
 func (c *Coordinator) hasTunnelToken() bool {

@@ -135,7 +135,7 @@ func TestAgentReloadsSettings(t *testing.T) {
 
 	cfg.Tunnel.Hostname = "pos.example.com"
 	saveConfig(t, layout, cfg)
-	if err := tunnel.SaveToken(layout.TunnelTokenFile, validTunnelToken); err != nil {
+	if err := tunnel.SaveToken(layout.TunnelTokenFile, validTunnelToken, tunnel.ScopeUser); err != nil {
 		t.Fatal(err)
 	}
 	waitForCondition(t, 3*time.Second, "a restart with the token", func() bool {
@@ -157,7 +157,7 @@ func TestAgentReloadsSettings(t *testing.T) {
 
 	// A new token for the same address.
 	before = len(r.specs())
-	if err := tunnel.SaveToken(layout.TunnelTokenFile, validTunnelToken); err != nil {
+	if err := tunnel.SaveToken(layout.TunnelTokenFile, validTunnelToken, tunnel.ScopeUser); err != nil {
 		t.Fatal(err)
 	}
 	waitForCondition(t, 3*time.Second, "a restart for the new token", func() bool { return len(r.specs()) > before })
@@ -235,7 +235,7 @@ func TestStatusHasNoSecrets(t *testing.T) {
 	cfg := agentConfig()
 	cfg.Tunnel = config.TunnelConfig{Enabled: true, Hostname: "pos.example.com", GatewayPort: cfg.Tunnel.GatewayPort}
 	layout := writeAgentWorkspace(t, cfg)
-	if err := tunnel.SaveToken(layout.TunnelTokenFile, validTunnelToken); err != nil {
+	if err := tunnel.SaveToken(layout.TunnelTokenFile, validTunnelToken, tunnel.ScopeUser); err != nil {
 		t.Fatal(err)
 	}
 	r := newAgentRig(t, layout)
