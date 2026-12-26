@@ -7,11 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { LocalAccessQrSection } from "./local-access-qr-section";
 import { StoreFeaturesSection } from "@/features/store-features/components/store-features-section";
+import { canAdministerFeatures } from "@/features/store-features/lib/store-features";
 import { playNewOrderChime, playTapChirp } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/use-connection-store";
 import { useDesktopStore } from "@/stores/use-desktop-store";
 import { usePreferencesStore, ZOOM_LEVELS } from "@/stores/use-preferences-store";
+import { useSessionStore } from "@/stores/use-session-store";
 
 const THEMES = [
   { value: "light", label: "Sáng", icon: Sun },
@@ -22,11 +24,14 @@ const THEMES = [
 /**
  * Per-device preferences, which every signed-in staff member may open. With
  * `storeWide` it is the Quản lý page, which adds the store-wide sections
- * (spec §8.1); that route is what guards them.
+ * (spec §8.1). They check the session here too: the route guard lets a locked
+ * session through and does not run again after unlock.
  */
 export function SettingsView({ storeWide = false }: { storeWide?: boolean }): ReactElement {
   const { theme, setTheme } = useTheme();
   const { soundEnabled, newOrderChime, zoom, setSoundEnabled, setNewOrderChime, setZoom } = usePreferencesStore();
+  const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
+  const showStoreWide = storeWide && canAdministerStore;
   const serverVersion = useConnectionStore((s) => s.serverVersion);
   const { isDesktop, serverUrl, lockedByEnv, appVersion, openChangeDialog } = useDesktopStore();
   const webVersion = import.meta.env.VITE_APP_BUILD ?? "dev";
@@ -80,7 +85,7 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
         </Row>
       </Section>
 
-      {storeWide && (
+      {showStoreWide && (
         <>
           <Section icon={<Store className="h-4 w-4" />} title="Tính năng cửa hàng" scope="store">
             <StoreFeaturesSection />
@@ -142,7 +147,9 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
     return (
       <div className="mx-auto w-full max-w-3xl space-y-6">
         <p className="text-sm text-muted-foreground">
-          Mục “Máy này” chỉ áp dụng cho máy đang dùng. Mục “Toàn cửa hàng” áp dụng cho mọi máy trong quán.
+          {showStoreWide
+            ? "Mục “Máy này” chỉ áp dụng cho máy đang dùng. Mục “Toàn cửa hàng” áp dụng cho mọi máy trong quán."
+            : "Các mục dưới đây chỉ áp dụng cho máy đang dùng."}
         </p>
         {sections}
       </div>
