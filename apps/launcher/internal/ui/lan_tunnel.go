@@ -133,7 +133,7 @@ func tunnelCard(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], tunnel
 						return
 					}
 					if bmp, err := ui.DecodeBitmap(png); err == nil {
-						ui.Box().Style(s.Padding(10), s.Radius(10), s.Background(s.Hex("#FFFFFF"))).Children(func() {
+						ui.Box().Style(s.AlignSelf(s.Start), s.Padding(10), s.Radius(10), s.Background(s.Hex("#FFFFFF"))).Children(func() {
 							ui.Image(bmp.Pixelated()).Fit(ui.Contain).Style(s.Width(180), s.Height(180))
 						})
 					}

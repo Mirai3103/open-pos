@@ -118,3 +118,44 @@ curl -X POST http://127.0.0.1:8080/api/v1/auth/bootstrap \
 3. On first launch, enter the POS server base URL (e.g. `http://192.168.1.50:8080`). The desktop shell tests `<server-url>/health` and persists the URL to the per-user configuration directory (`%APPDATA%\Open POS\config.json`).
 4. All `/api`, `/media`, `/swagger`, and `/health` calls are proxied by the desktop shell to the configured server, so no `CORS_ALLOWED_ORIGINS` entry is needed for desktop terminals.
 5. **Managed override:** Setting the `OPENPOS_SERVER_URL` environment variable locks the desktop app to that server URL and disables UI edits.
+
+---
+
+## 7. Internet Access with Cloudflare Tunnel (Windows Launcher)
+
+The launcher can publish guest ordering to the Internet without opening a router port. Turn on **Truy cập từ Internet** on the **Mạng LAN & QR** page. `cloudflared` is downloaded the first time. Internet access works only while the launcher is open; minimized to the tray is fine.
+
+### What is reachable
+
+| Setting | Reachable from the Internet |
+| --- | --- |
+| Default | `/guest/*`, `/api/v1/guest/*`, `/media/*` |
+| **Mở cả trang nhân viên (POS)** on | The staff POS and its API as well |
+| Never | `/api/v1/auth/bootstrap`, `/swagger/*` |
+
+Before opening the staff POS, update the server and the launcher together, and give managers 8-digit PINs. Wrong PINs from the Internet are limited to 5 per 15 minutes and 20 per day for each login code, and do not lock out terminals in the store.
+
+### Temporary address
+
+Leave the token empty. The launcher shows a random `https://….trycloudflare.com` address that changes on every start. Use it for trials, not for printed table QR codes.
+
+### Fixed hostname
+
+You need a domain managed by Cloudflare. Run these commands once on any computer with `cloudflared`, using your own hostname:
+
+```powershell
+cloudflared tunnel login
+cloudflared tunnel create open-pos
+cloudflared tunnel route dns open-pos order.example.com
+cloudflared tunnel token open-pos
+```
+
+Paste the printed token and the hostname into the launcher and select **Lưu tên miền**. Keep the token secret: anyone who has it can answer requests for your hostname. Then use `https://order.example.com` as the address when printing table QR codes in the POS.
+
+Not yet verified: a tunnel created in the Cloudflare dashboard. If you use one, its public hostname must point to `http://127.0.0.1:8790`, never to the POS server port, which would bypass the path filter.
+
+### Troubleshooting
+
+- **Port 8790 is in use:** close the other program, then turn Internet access on again.
+- **Cannot reach Cloudflare:** allow outbound port 7844 (UDP and TCP).
+- **Token must be entered again:** the token is encrypted for one Windows user on one computer, so it does not move with the data folder.

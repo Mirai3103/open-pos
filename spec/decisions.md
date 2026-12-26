@@ -1097,3 +1097,18 @@ CREATE TABLE idempotency_keys (
 * **Decision:** The server deletes stored requests older than 30 days, one minute after it starts and then daily, in batches of 1,000. Business data and `audit_events` are not touched.
 * **Rejected:** a retention setting (no cafe needs another value); deleting inside commands (it would slow down a sale).
 * **Consequences:** A request sent again after 30 days runs as a new one. Clients retry within minutes. PostgreSQL reuses the freed space but does not shrink the files.
+
+---
+
+## ADR-083: Launcher exposes the POS through a filtering gateway and Cloudflare Tunnel
+
+* **Decision Date:** 2026-12-26
+* **Status:** Accepted
+* **Context:** Guests should be able to order over mobile data, and an owner may want to open the POS from home, without port forwarding or a hand-written proxy. ADR-075 lists which paths are safe to publish but leaves enforcing that list to the operator. Cloudflare Tunnel can publish everything on the port it points at, and a 4-digit PIN is weak against the whole Internet.
+* **Decision:**
+* The launcher runs a small reverse proxy on `127.0.0.1:8790`, and `cloudflared` points only at it. By default it passes `/guest`, `/api/v1/guest` and `/media`; a separate switch, off by default, passes the staff POS too. `/api/v1/auth/bootstrap` and `/swagger` are never passed. Encoded separators and paths that change when cleaned are refused.
+* The gateway replaces all forwarding headers and marks requests with `X-Open-POS-Tunnel: 1`. For marked requests the server uses separate sign-in counters (5 per 15 minutes and 20 per day for each login code), accepts only JSON sign-ins, and returns an empty identity list. Attempts from the Internet therefore cannot lock out staff on the LAN.
+* `cloudflared` is pinned by version and SHA256, downloaded on first use, and runs in a Windows job so that it cannot outlive the launcher. The token is encrypted with DPAPI and never appears in arguments, environment variables, logs, `launcher.json` or backups.
+* If a fixed hostname is configured but its token is missing or unreadable, the launcher reports an error. It never falls back to a temporary address.
+* **Rejected:** filtering with `ingress` paths in `cloudflared.yml` (temporary addresses and dashboard-managed tunnels ignore that file, so the whole POS could be published); filtering inside the POS server (it would have to tell LAN and tunnel traffic apart on one port, and a mistake would expose the POS).
+* **Consequences:** Internet access works only while the launcher is open, including minimized to the tray. The launcher and server must be updated together before staff access is opened, because an older server ignores the marker header. A LAN client that forges the marker only moves itself to the stricter counters.
