@@ -161,7 +161,7 @@ export function ReportBarChart({
                   <div
                     className={cn(
                       "absolute inset-x-0",
-                      bar.positive ? cn("rounded-t-[4px]", positiveClass) : "rounded-b-[4px] bg-destructive",
+                      bar.positive ? cn("rounded-t-xs", positiveClass) : "rounded-b-xs bg-destructive",
                     )}
                     style={{ top: `${bar.topPct}%`, height: `${bar.heightPct}%` }}
                   />

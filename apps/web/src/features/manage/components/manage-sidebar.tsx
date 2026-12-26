@@ -76,7 +76,7 @@ export function ManageSidebar({ counters, onNavigate }: ManageSidebarProps): Rea
                     activeOptions={{ exact: tab.exact }}
                     onClick={onNavigate}
                     className={ITEM}
-                    activeProps={{ className: "bg-foreground font-bold text-background shadow-xs", "aria-current": "page" }}
+                    activeProps={{ className: "bg-selected font-bold text-selected-foreground shadow-xs", "aria-current": "page" }}
                     inactiveProps={{ className: "font-semibold text-muted-foreground hover:bg-muted hover:text-foreground" }}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
