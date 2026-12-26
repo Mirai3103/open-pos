@@ -26,6 +26,13 @@ export type Command =
   | { type: "category.rename"; categoryId: string; name: string }
   | { type: "category.details"; categoryId: string; icon: string | null; displayOrder: number }
   | { type: "category.groups"; categoryId: string; groupIds: string[] }
+  | {
+      type: "category.routing";
+      categoryId: string;
+      preparationStationId: string | null;
+      skipKitchenTicket: boolean;
+      printLabel: boolean;
+    }
   | { type: "category.retire"; categoryId: string; retirement: Retirement }
   | {
       type: "group.create";
@@ -199,7 +206,16 @@ export function planItemSave(snap: CatItem | null, form: ItemForm): Step[] {
   return steps;
 }
 
-export function planCategorySave(snap: CatCategory | null, form: CategoryForm): Step[] {
+export interface PlanCategorySaveOptions {
+  /** When false, preserves snap.preparationStationId unchanged (never silently overwrites with null). */
+  preparationStationsEnabled?: boolean;
+}
+
+export function planCategorySave(
+  snap: CatCategory | null,
+  form: CategoryForm,
+  options?: PlanCategorySaveOptions,
+): Step[] {
   const name = form.name.trim();
   const categoryId = snap?.id ?? NEW_ID;
   const steps: Step[] = [];
@@ -213,6 +229,27 @@ export function planCategorySave(snap: CatCategory | null, form: CategoryForm): 
   }
   if (!sameSet(form.groupIds, snap?.groupIds ?? [])) {
     steps.push({ label: "Cập nhật nhóm mặc định", cmd: { type: "category.groups", categoryId, groupIds: [...form.groupIds] } });
+  }
+
+  const baseStationId = snap?.preparationStationId ?? null;
+  const baseSkipKitchenTicket = snap?.skipKitchenTicket ?? false;
+  const basePrintLabel = snap?.printLabel ?? true;
+  const effectiveStationId = options?.preparationStationsEnabled === false ? baseStationId : form.preparationStationId;
+  if (
+    effectiveStationId !== baseStationId ||
+    form.skipKitchenTicket !== baseSkipKitchenTicket ||
+    form.printLabel !== basePrintLabel
+  ) {
+    steps.push({
+      label: "Cập nhật chế biến & in ấn",
+      cmd: {
+        type: "category.routing",
+        categoryId,
+        preparationStationId: effectiveStationId,
+        skipKitchenTicket: form.skipKitchenTicket,
+        printLabel: form.printLabel,
+      },
+    });
   }
   return steps;
 }

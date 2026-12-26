@@ -75,13 +75,49 @@ describe("item form", () => {
 });
 
 describe("category form", () => {
-  it("suggests the next display order for a new category", () => {
+  it("suggests the next display order and routing defaults for a new category", () => {
     const cats: CatCategory[] = [
-      { id: "a", name: "A", icon: null, displayOrder: 3, groupIds: [] },
-      { id: "b", name: "B", icon: null, displayOrder: 7, groupIds: [] },
+      {
+        id: "a",
+        name: "A",
+        icon: null,
+        displayOrder: 3,
+        groupIds: [],
+        preparationStationId: "st-bar",
+        stationName: "Quầy Bar",
+        skipKitchenTicket: true,
+        printLabel: false,
+      },
+      {
+        id: "b",
+        name: "B",
+        icon: null,
+        displayOrder: 7,
+        groupIds: [],
+        preparationStationId: null,
+        stationName: null,
+        skipKitchenTicket: false,
+        printLabel: true,
+      },
     ];
-    expect(categoryFormFrom(null, cats).displayOrder).toBe(8);
-    expect(categoryFormFrom(cats[0], cats)).toEqual({ name: "A", icon: null, displayOrder: 3, groupIds: [] });
+    expect(categoryFormFrom(null, cats)).toEqual({
+      name: "",
+      icon: null,
+      displayOrder: 8,
+      groupIds: [],
+      preparationStationId: null,
+      skipKitchenTicket: false,
+      printLabel: true,
+    });
+    expect(categoryFormFrom(cats[0], cats)).toEqual({
+      name: "A",
+      icon: null,
+      displayOrder: 3,
+      groupIds: [],
+      preparationStationId: "st-bar",
+      skipKitchenTicket: true,
+      printLabel: false,
+    });
   });
 });
 

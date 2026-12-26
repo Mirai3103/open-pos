@@ -21,8 +21,28 @@ function item(id: string, categoryId: string, excluded: string[] = []): CatItem 
 
 const model: CatalogModel = {
   categories: [
-    { id: "c-tea", name: "Trà", icon: null, displayOrder: 1, groupIds: ["g-ice"] },
-    { id: "c-cake", name: "Bánh", icon: null, displayOrder: 2, groupIds: [] },
+    {
+      id: "c-tea",
+      name: "Trà",
+      icon: null,
+      displayOrder: 1,
+      groupIds: ["g-ice"],
+      preparationStationId: null,
+      stationName: null,
+      skipKitchenTicket: false,
+      printLabel: true,
+    },
+    {
+      id: "c-cake",
+      name: "Bánh",
+      icon: null,
+      displayOrder: 2,
+      groupIds: [],
+      preparationStationId: null,
+      stationName: null,
+      skipKitchenTicket: false,
+      printLabel: true,
+    },
   ],
   items: [item("t1", "c-tea"), item("t2", "c-tea", ["g-ice"]), item("k1", "c-cake")],
   groups: [],

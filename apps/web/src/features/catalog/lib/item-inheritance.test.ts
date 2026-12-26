@@ -5,8 +5,28 @@ import { itemFormFrom } from "./forms";
 import { changeCategory, effectiveGroupIds, inheritedGroupIds, toggleDirect, toggleExcluded } from "./item-inheritance";
 
 const categories: CatCategory[] = [
-  { id: "c-tea", name: "Trà", icon: null, displayOrder: 1, groupIds: ["g-ice", "g-sugar"] },
-  { id: "c-cake", name: "Bánh", icon: null, displayOrder: 2, groupIds: ["g-sugar"] },
+  {
+    id: "c-tea",
+    name: "Trà",
+    icon: null,
+    displayOrder: 1,
+    groupIds: ["g-ice", "g-sugar"],
+    preparationStationId: null,
+    stationName: null,
+    skipKitchenTicket: false,
+    printLabel: true,
+  },
+  {
+    id: "c-cake",
+    name: "Bánh",
+    icon: null,
+    displayOrder: 2,
+    groupIds: ["g-sugar"],
+    preparationStationId: null,
+    stationName: null,
+    skipKitchenTicket: false,
+    printLabel: true,
+  },
 ];
 
 describe("item inheritance", () => {

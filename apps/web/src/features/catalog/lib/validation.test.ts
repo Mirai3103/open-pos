@@ -59,8 +59,26 @@ describe("validateItemForm", () => {
 
 describe("validateCategoryForm", () => {
   it("requires a name and an order from 0 to 9999", () => {
-    expect(validateCategoryForm({ name: "Trà", icon: null, displayOrder: 0, groupIds: [] })).toEqual({});
-    const errors = validateCategoryForm({ name: "", icon: null, displayOrder: 10000, groupIds: [] });
+    expect(
+      validateCategoryForm({
+        name: "Trà",
+        icon: null,
+        displayOrder: 0,
+        groupIds: [],
+        preparationStationId: null,
+        skipKitchenTicket: false,
+        printLabel: true,
+      }),
+    ).toEqual({});
+    const errors = validateCategoryForm({
+      name: "",
+      icon: null,
+      displayOrder: 10000,
+      groupIds: [],
+      preparationStationId: null,
+      skipKitchenTicket: false,
+      printLabel: true,
+    });
     expect(Object.keys(errors).sort()).toEqual(["displayOrder", "name"]);
   });
 });

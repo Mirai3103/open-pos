@@ -37,6 +37,10 @@ const menu: CatalogManagementMenuResponse = {
       name: "Trà",
       display_order: 2,
       modifier_group_ids: ["g-ice", "g-old"],
+      preparation_station_id: "st-bar",
+      station_name: "Quầy Bar",
+      skip_kitchen_ticket: true,
+      print_label: false,
       items: [
         {
           id: "i-peach",
@@ -98,6 +102,21 @@ describe("toCatalogModel", () => {
     expect(model.items[0].badge).toBeNull();
     expect(model.items[0].priceVnd).toBeNull();
     expect(model.items[1].priceVnd).toBe(45000);
+  });
+
+  it("maps category routing fields with defaults", () => {
+    expect(model.categories[0]).toMatchObject({
+      preparationStationId: null,
+      stationName: null,
+      skipKitchenTicket: false,
+      printLabel: true,
+    });
+    expect(model.categories[1]).toMatchObject({
+      preparationStationId: "st-bar",
+      stationName: "Quầy Bar",
+      skipKitchenTicket: true,
+      printLabel: false,
+    });
   });
 
   it("handles missing responses", () => {

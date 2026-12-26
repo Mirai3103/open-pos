@@ -1,7 +1,15 @@
 // apps/web/src/features/catalog/components/category-form-modal.tsx
 import { useState, type ReactElement } from "react";
+import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
+import {
+  CUP_LABEL_PRINTING_FEATURE,
+  isFeatureOn,
+  KITCHEN_TICKET_PRINTING_FEATURE,
+  PREPARATION_STATIONS_FEATURE,
+} from "@/features/store-features/lib/store-features";
 import { playErrorBuzz } from "@/lib/sound";
 import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
+import { useActiveStations } from "../api/use-stations";
 import type { CatalogModel, CatCategory } from "../lib/catalog-model";
 import { categoryFormFrom } from "../lib/forms";
 import { planCategorySave } from "../lib/save-plan";
@@ -21,6 +29,13 @@ export function CategoryFormModal({ snapshot, model, onClose, onCreated, onSaved
   const [form, setForm] = useState(() => categoryFormFrom(snapshot, model.categories));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [retiring, setRetiring] = useState(false);
+  const { map: featureMap } = useStoreFeatures();
+  const features = {
+    preparationStations: isFeatureOn(featureMap, PREPARATION_STATIONS_FEATURE),
+    kitchenTicketPrinting: isFeatureOn(featureMap, KITCHEN_TICKET_PRINTING_FEATURE),
+    cupLabelPrinting: isFeatureOn(featureMap, CUP_LABEL_PRINTING_FEATURE),
+  };
+  const { stations } = useActiveStations({ enabled: features.preparationStations });
   const { save, isSaving, results } = useCatalogSave();
   const retireEntity = useRetireEntity();
 
@@ -32,7 +47,9 @@ export function CategoryFormModal({ snapshot, model, onClose, onCreated, onSaved
       playErrorBuzz();
       return;
     }
-    const outcome = await save(planCategorySave(snapshot, form));
+    const outcome = await save(
+      planCategorySave(snapshot, form, { preparationStationsEnabled: features.preparationStations }),
+    );
     if (outcome.cancelled) return;
     if (outcome.ok) {
       onSaved(`Đã lưu danh mục ${form.name.trim()}`);
@@ -51,6 +68,9 @@ export function CategoryFormModal({ snapshot, model, onClose, onCreated, onSaved
         busy={isSaving || retiring}
         results={results}
         groups={model.groups}
+        stations={stations}
+        currentStationName={snapshot?.stationName ?? null}
+        features={features}
         onChange={setForm}
         onSave={() => void handleSave()}
         onClose={onClose}

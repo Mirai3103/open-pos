@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Coffee, Layers, LayoutGrid, Plus, Utensils, Zap, type LucideIcon } from "lucide-react";
+import { Coffee, Flame, Layers, LayoutGrid, Plus, Utensils, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CatalogViewKey } from "../lib/views";
 
@@ -16,7 +16,15 @@ const PILLS: { view: CatalogViewKey; label: string; icon: LucideIcon; count?: (c
   { view: "linker", label: "Ma trận Gán Topping (Batch Linker)", icon: Zap },
 ];
 
-export function CatalogHeader({ canAdd, onNewItem }: { canAdd: boolean; onNewItem: () => void }): ReactElement {
+export function CatalogHeader({
+  canAdd,
+  onNewItem,
+  onManageStations,
+}: {
+  canAdd: boolean;
+  onNewItem: () => void;
+  onManageStations?: () => void;
+}): ReactElement {
   return (
     <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-2xs @min-[40rem]/manage:flex-row @min-[40rem]/manage:items-center">
       <div className="flex items-center gap-3.5">
@@ -32,15 +40,27 @@ export function CatalogHeader({ canAdd, onNewItem }: { canAdd: boolean; onNewIte
           </p>
         </div>
       </div>
-      <button
-        type="button"
-        disabled={!canAdd}
-        title={canAdd ? undefined : "Tạo danh mục trước"}
-        onClick={onNewItem}
-        className="flex h-12 min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover active:scale-[0.98] disabled:opacity-50 sm:text-sm"
-      >
-        <Plus className="h-4 w-4" />+ THÊM MÓN MỚI (Ctrl+N)
-      </button>
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+        {onManageStations && (
+          <button
+            type="button"
+            onClick={onManageStations}
+            className="flex h-12 min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-bold text-foreground shadow-2xs transition hover:bg-muted active:scale-[0.98] sm:text-sm"
+          >
+            <Flame className="h-4 w-4 text-primary" />
+            Quầy pha chế
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!canAdd}
+          title={canAdd ? undefined : "Tạo danh mục trước"}
+          onClick={onNewItem}
+          className="flex h-12 min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover active:scale-[0.98] disabled:opacity-50 sm:text-sm"
+        >
+          <Plus className="h-4 w-4" />+ THÊM MÓN MỚI (Ctrl+N)
+        </button>
+      </div>
     </div>
   );
 }

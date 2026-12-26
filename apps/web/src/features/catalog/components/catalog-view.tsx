@@ -2,6 +2,8 @@ import { useCallback, useRef, useState, type ReactElement } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Button } from "@/components/ui/button";
 import { StockToast, type StockToastMessage } from "@/components/feedback/stock-toast";
+import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
+import { PREPARATION_STATIONS_FEATURE } from "@/features/store-features/lib/store-features";
 import { messageForError } from "@/lib/error-messages";
 import { useCatalogModel } from "../api/use-catalog-admin";
 import type { CatalogViewKey } from "../lib/views";
@@ -11,6 +13,7 @@ import { GroupsView } from "./groups-view";
 import { ItemFormModal } from "./item-form-modal";
 import { ItemsView } from "./items-view";
 import { LinkerView } from "./linker-view";
+import { StationManagerModal } from "./station-manager-modal";
 
 export interface CatalogViewProps {
   view: CatalogViewKey;
@@ -20,8 +23,10 @@ export interface CatalogViewProps {
 /** The "Quản lý Thực đơn & Topping" tab. It hosts the item modal so the hero button and Ctrl+N reach it from any view. */
 export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElement {
   const { model, isPending, error, refetch } = useCatalogModel();
+  const preparationStationsOn = useFeatureEnabled(PREPARATION_STATIONS_FEATURE);
   const [toast, setToast] = useState<StockToastMessage | null>(null);
   const [itemEditor, setItemEditor] = useState<{ id: string | null; session: number } | null>(null);
+  const [stationManagerOpen, setStationManagerOpen] = useState(false);
   const sessions = useRef(0);
   const dismissToast = useCallback(() => setToast(null), []);
   const openItem = useCallback((id: string | null) => setItemEditor({ id, session: ++sessions.current }), []);
@@ -37,7 +42,7 @@ export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElem
       event.preventDefault();
       if (canAdd) newItem();
     },
-    { enabled: itemEditor === null && !isPending },
+    { enabled: itemEditor === null && !stationManagerOpen && !isPending },
   );
 
   if (isPending) {
@@ -69,7 +74,11 @@ export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElem
 
   return (
     <div className="space-y-6">
-      <CatalogHeader canAdd={canAdd} onNewItem={newItem} />
+      <CatalogHeader
+        canAdd={canAdd}
+        onNewItem={newItem}
+        onManageStations={preparationStationsOn ? () => setStationManagerOpen(true) : undefined}
+      />
       <CatalogPills
         view={view}
         counts={{ items: model.items.length, categories: model.categories.length, groups: model.groups.length }}
@@ -88,6 +97,13 @@ export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElem
           onClose={() => setItemEditor(null)}
           onCreated={(id) => setItemEditor((e) => (e ? { ...e, id } : e))}
           onSaved={(text) => setToast({ text, tone: "success" })}
+        />
+      )}
+      {stationManagerOpen && preparationStationsOn && (
+        <StationManagerModal
+          categories={model.categories}
+          onClose={() => setStationManagerOpen(false)}
+          onChanged={(text) => setToast({ text, tone: "success" })}
         />
       )}
       <StockToast toast={toast} onDismiss={dismissToast} />

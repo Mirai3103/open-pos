@@ -17,9 +17,13 @@ describe("catalog nav", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>[\s\S]*?Nhóm Topping/);
   });
 
-  it("renders the hero with the add button", () => {
-    const html = renderToString(<CatalogHeader canAdd onNewItem={() => {}} />);
-    expect(html).toContain("Trung tâm Quản lý Thực đơn &amp; Nhóm Topping");
-    expect(html).toContain("+ THÊM MÓN MỚI (Ctrl+N)");
+  it("renders the hero with the add button and hides Quầy pha chế unless enabled", () => {
+    const off = renderToString(<CatalogHeader canAdd onNewItem={() => {}} />);
+    expect(off).toContain("Trung tâm Quản lý Thực đơn &amp; Nhóm Topping");
+    expect(off).toContain("+ THÊM MÓN MỚI (Ctrl+N)");
+    expect(off).not.toContain("Quầy pha chế");
+
+    const on = renderToString(<CatalogHeader canAdd onNewItem={() => {}} onManageStations={() => {}} />);
+    expect(on).toContain("Quầy pha chế");
   });
 });

@@ -63,6 +63,10 @@ export interface CatCategory {
   icon: string | null;
   displayOrder: number;
   groupIds: string[];
+  preparationStationId: string | null;
+  stationName: string | null;
+  skipKitchenTicket: boolean;
+  printLabel: boolean;
 }
 
 export interface CatOption {
@@ -160,6 +164,10 @@ export function toCatalogModel(
         icon: raw.icon ?? null,
         displayOrder: raw.display_order ?? 0,
         groupIds: keep(raw.modifier_group_ids),
+        preparationStationId: raw.preparation_station_id ?? null,
+        stationName: raw.station_name ?? null,
+        skipKitchenTicket: raw.skip_kitchen_ticket ?? false,
+        printLabel: raw.print_label ?? true,
       },
     }));
   live.sort(

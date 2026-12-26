@@ -151,26 +151,137 @@ describe("planItemSave", () => {
 });
 
 describe("planCategorySave", () => {
-  const tea: CatCategory = { id: "c-tea", name: "Trà", icon: "leaf", displayOrder: 2, groupIds: ["g-ice"] };
+  const tea: CatCategory = {
+    id: "c-tea",
+    name: "Trà",
+    icon: "leaf",
+    displayOrder: 2,
+    groupIds: ["g-ice"],
+    preparationStationId: "st-bar",
+    stationName: "Quầy Bar",
+    skipKitchenTicket: false,
+    printLabel: true,
+  };
 
   it("creates, then sets details and groups on the new id", () => {
-    const steps = planCategorySave(null, { name: "Bánh", icon: "cake", displayOrder: 5, groupIds: ["g-ice"] });
+    const steps = planCategorySave(null, {
+      name: "Bánh",
+      icon: "cake",
+      displayOrder: 5,
+      groupIds: ["g-ice"],
+      preparationStationId: null,
+      skipKitchenTicket: false,
+      printLabel: true,
+    });
     expect(types(steps)).toEqual(["category.create", "category.details", "category.groups"]);
     expect(steps[1].cmd).toEqual({ type: "category.details", categoryId: NEW_ID, icon: "cake", displayOrder: 5 });
   });
 
-  it("creates alone when icon, order, and groups keep their defaults", () => {
-    expect(types(planCategorySave(null, { name: "Bánh", icon: null, displayOrder: 0, groupIds: [] }))).toEqual([
-      "category.create",
-    ]);
+  it("creates alone when icon, order, groups, and routing keep their defaults", () => {
+    expect(
+      types(
+        planCategorySave(null, {
+          name: "Bánh",
+          icon: null,
+          displayOrder: 0,
+          groupIds: [],
+          preparationStationId: null,
+          skipKitchenTicket: false,
+          printLabel: true,
+        }),
+      ),
+    ).toEqual(["category.create"]);
   });
 
-  it("plans only what changed", () => {
+  it("emits category.routing targeting NEW_ID when creating with non-default routing", () => {
+    const steps = planCategorySave(null, {
+      name: "Bánh đóng gói",
+      icon: null,
+      displayOrder: 0,
+      groupIds: [],
+      preparationStationId: "st-pastry",
+      skipKitchenTicket: true,
+      printLabel: false,
+    });
+    expect(types(steps)).toEqual(["category.create", "category.routing"]);
+    expect(steps[1].cmd).toEqual({
+      type: "category.routing",
+      categoryId: NEW_ID,
+      preparationStationId: "st-pastry",
+      skipKitchenTicket: true,
+      printLabel: false,
+    });
+  });
+
+  it("plans only what changed and emits 0 routing steps on a no-op save", () => {
     expect(planCategorySave(tea, categoryFormFrom(tea, []))).toEqual([]);
     const steps = planCategorySave(tea, { ...categoryFormFrom(tea, []), displayOrder: 1 });
     expect(steps.map((s) => s.cmd)).toEqual([
       { type: "category.details", categoryId: "c-tea", icon: "leaf", displayOrder: 1 },
     ]);
+  });
+
+  it("emits category.routing when any of the 3 routing fields changes", () => {
+    const base = categoryFormFrom(tea, []);
+
+    const changeStation = planCategorySave(tea, { ...base, preparationStationId: null });
+    expect(changeStation.map((s) => s.cmd)).toEqual([
+      {
+        type: "category.routing",
+        categoryId: "c-tea",
+        preparationStationId: null,
+        skipKitchenTicket: false,
+        printLabel: true,
+      },
+    ]);
+
+    const changeSkip = planCategorySave(tea, { ...base, skipKitchenTicket: true });
+    expect(changeSkip.map((s) => s.cmd)).toEqual([
+      {
+        type: "category.routing",
+        categoryId: "c-tea",
+        preparationStationId: "st-bar",
+        skipKitchenTicket: true,
+        printLabel: true,
+      },
+    ]);
+
+    const changeLabel = planCategorySave(tea, { ...base, printLabel: false });
+    expect(changeLabel.map((s) => s.cmd)).toEqual([
+      {
+        type: "category.routing",
+        categoryId: "c-tea",
+        preparationStationId: "st-bar",
+        skipKitchenTicket: false,
+        printLabel: false,
+      },
+    ]);
+  });
+
+  it("preserves existing preparationStationId when preparation_stations is OFF", () => {
+    const formWithToggledFlag = {
+      ...categoryFormFrom(tea, []),
+      preparationStationId: null,
+      skipKitchenTicket: true,
+    };
+    const steps = planCategorySave(tea, formWithToggledFlag, { preparationStationsEnabled: false });
+    expect(steps.map((s) => s.cmd)).toEqual([
+      {
+        type: "category.routing",
+        categoryId: "c-tea",
+        preparationStationId: "st-bar",
+        skipKitchenTicket: true,
+        printLabel: true,
+      },
+    ]);
+
+    // When only non-routing fields change while preparation_stations is OFF, emit 0 routing steps.
+    const renameOnly = planCategorySave(
+      tea,
+      { ...categoryFormFrom(tea, []), name: "Trà trái cây", preparationStationId: null },
+      { preparationStationsEnabled: false },
+    );
+    expect(types(renameOnly)).toEqual(["category.rename"]);
   });
 });
 
