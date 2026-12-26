@@ -28,7 +28,7 @@ export function AvailabilityView(): ReactElement {
         <div className="h-[150px] animate-pulse rounded-2xl bg-muted" />
         <div className="grid grid-cols-1 gap-3.5 @3xl/manage:grid-cols-2 @min-[96rem]/manage:grid-cols-3 @min-[108rem]/manage:grid-cols-4 @min-[136rem]/manage:grid-cols-5">
           {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="h-[114px] animate-pulse rounded-2xl bg-muted" />
+            <div key={i} className="h-[138px] animate-pulse rounded-2xl bg-muted" />
           ))}
         </div>
       </div>
