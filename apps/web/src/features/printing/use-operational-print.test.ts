@@ -432,15 +432,84 @@ describe("createOperationalPrintController", () => {
       expect(offCase.printBatch).toHaveBeenCalledTimes(1);
     });
 
-    it("lists distinct printable stations ordered by active stations and counts active cup labels", () => {
+    it("excludes CANCELLED and WASTED units when reprinting an order while keeping active REMAKE units", async () => {
+      const session = makeSession({
+        preparation_units: [
+          {
+            id: "u-cancelled",
+            order_item_id: "oi-1",
+            item_name: "Cà phê sữa",
+            size_name: "L",
+            station_name: "Quầy Cà phê",
+            skip_kitchen_ticket: false,
+            print_label: true,
+            priority: "STANDARD",
+            state: "CANCELLED",
+          },
+          {
+            id: "u-wasted",
+            order_item_id: "oi-2",
+            item_name: "Bánh mì ốp la",
+            station_name: "Bếp đồ ăn",
+            skip_kitchen_ticket: false,
+            print_label: false,
+            priority: "STANDARD",
+            state: "WASTED",
+          },
+          {
+            id: "u-remake",
+            order_item_id: "oi-2",
+            item_name: "Bánh mì ốp la",
+            station_name: "Bếp đồ ăn",
+            skip_kitchen_ticket: false,
+            print_label: false,
+            priority: "REMAKE",
+            state: "QUEUED",
+          },
+        ],
+      });
+
+      const { deps, printBatch } = makeDeps({ splitByStation: true });
+      const ctrl = createOperationalPrintController(deps);
+
+      const res = await ctrl.printOrderKitchenTickets(session, "order-1", { isReprint: true });
+      expect(res.printed).toBe(true);
+      expect(printBatch).toHaveBeenCalledTimes(1);
+      const [docs] = printBatch.mock.calls[0]!;
+      // Only Bếp đồ ăn's active REMAKE remains; Quầy Cà phê's CANCELLED unit and the WASTED original are excluded.
+      expect(docs).toHaveLength(1);
+      expect(docs[0]?.stationName).toBe("Bếp đồ ăn");
+      const itemsBlock = docs[0]?.blocks.find((b) => b.type === "ticket-items");
+      expect(itemsBlock?.type).toBe("ticket-items");
+      if (itemsBlock?.type === "ticket-items") {
+        expect(itemsBlock.items).toHaveLength(1);
+        expect(itemsBlock.items[0]?.quantity).toBe(1);
+        expect(itemsBlock.items[0]?.badge).toBe("REMAKE");
+      }
+
+      // listOrderStations ignores CANCELLED/WASTED units so Quầy Cà phê is not listed.
+      const stations = listOrderStations(session, "order-1", ["Quầy Cà phê", "Bếp đồ ăn"]);
+      expect(stations).toEqual([{ value: "Bếp đồ ăn", label: "Bếp đồ ăn", count: 1 }]);
+    });
+
+    it("lists distinct printable stations ordered by active stations and excludes terminal units from counts", () => {
       const session = makeSession({
         preparation_units: [
           ...makeSession().preparation_units!,
           {
-            id: "u-unassigned",
+            id: "u-unassigned-active",
             order_item_id: "oi-2",
             item_name: "Trà đá",
             station_name: "",
+            skip_kitchen_ticket: false,
+            print_label: false,
+            state: "QUEUED",
+          },
+          {
+            id: "u-cancelled-label",
+            order_item_id: "oi-2",
+            item_name: "Trà chanh",
+            station_name: "Quầy Nước ép",
             skip_kitchen_ticket: false,
             print_label: true,
             state: "CANCELLED",
@@ -454,7 +523,7 @@ describe("createOperationalPrintController", () => {
         "Quầy Cà phê",
         UNASSIGNED_STATION_FILTER,
       ]);
-      expect(countOrderCupLabels(session, "order-1")).toBe(2); // excludes CANCELLED u-unassigned
+      expect(countOrderCupLabels(session, "order-1")).toBe(2); // excludes CANCELLED u-cancelled-label
       expect(findNewlySubmittedOrderId(new Set(["order-0"]), session)).toBe("order-1");
     });
   });

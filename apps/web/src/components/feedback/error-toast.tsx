@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { AlertCircle } from "lucide-react";
 
 export interface ErrorToastProps {
@@ -10,10 +11,10 @@ export interface ErrorToastProps {
 export function ErrorToast({ message, onDismiss, tone = "error" }: ErrorToastProps) {
   if (!message) return null;
   const isInfo = tone === "info";
-  return (
+  const toast = (
     <div
       role={isInfo ? "status" : "alert"}
-      className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-lg animate-in fade-in slide-in-from-bottom-2 ${
+      className={`pointer-events-auto fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-lg animate-in fade-in slide-in-from-bottom-2 ${
         isInfo ? "bg-foreground text-background" : "bg-destructive text-destructive-foreground"
       }`}
     >
@@ -28,4 +29,10 @@ export function ErrorToast({ message, onDismiss, tone = "error" }: ErrorToastPro
       </button>
     </div>
   );
+
+  // Portal above modal/sheet overlays (which portal to document.body at z-50).
+  if (typeof document !== "undefined" && document.body) {
+    return createPortal(toast, document.body);
+  }
+  return toast;
 }

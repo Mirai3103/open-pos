@@ -127,7 +127,12 @@ export interface OperationalPrintController {
   ) => Promise<OperationalPrintResult>;
 }
 
-const EXCLUDED_LABEL_STATES = new Set(["CANCELLED", "WASTED"]);
+const EXCLUDED_TERMINAL_STATES = new Set(["CANCELLED", "WASTED"]);
+
+function isExcludedTerminalState(state: string | undefined): boolean {
+  const normalized = state?.trim().toUpperCase();
+  return Boolean(normalized && EXCLUDED_TERMINAL_STATES.has(normalized));
+}
 
 function normalizeServiceMode(mode: string | undefined): "DINE_IN" | "TAKEAWAY" | (string & {}) {
   const upper = mode?.trim().toUpperCase();
@@ -191,11 +196,15 @@ export function resolveUnitPriceByOrderItem(
   return priceByOrderItem;
 }
 
-/** Selects only the preparation units belonging to `orderId`, never leaking prior rounds. */
+/**
+ * Selects only the preparation units belonging to `orderId`, never leaking prior rounds.
+ * Excludes terminal `CANCELLED` and `WASTED` units by default so order reprints and
+ * station pickers never list cancelled/wasted items as active work to prepare.
+ */
 export function selectOrderPrintableUnits(
   session: SalesServiceSessionResponse,
   orderId: string,
-  opts?: { includePrice?: boolean },
+  opts?: { includePrice?: boolean; excludeTerminalStates?: boolean },
 ): PrintablePreparationUnit[] {
   const order = (session.orders ?? []).find((entry) => entry.id === orderId);
   const orderItemIds = new Set(
@@ -204,10 +213,15 @@ export function selectOrderPrintableUnits(
   if (orderItemIds.size === 0) return [];
 
   const includePrice = opts?.includePrice === true;
+  const excludeTerminal = opts?.excludeTerminalStates !== false;
   const priceByOrderItem = includePrice ? resolveUnitPriceByOrderItem(session, orderId) : null;
 
   return (session.preparation_units ?? [])
-    .filter((unit) => Boolean(unit.order_item_id && orderItemIds.has(unit.order_item_id)))
+    .filter((unit) => {
+      if (!unit.order_item_id || !orderItemIds.has(unit.order_item_id)) return false;
+      if (excludeTerminal && isExcludedTerminalState(unit.state)) return false;
+      return true;
+    })
     .map((unit) => ({
       id: unit.id ?? "",
       itemName: unit.item_name ?? "",
@@ -257,11 +271,7 @@ export function countOrderCupLabels(
   session: SalesServiceSessionResponse,
   orderId: string,
 ): number {
-  return selectOrderPrintableUnits(session, orderId).filter((unit) => {
-    if (!unit.printLabel) return false;
-    const state = unit.state?.trim().toUpperCase();
-    return !state || !EXCLUDED_LABEL_STATES.has(state);
-  }).length;
+  return selectOrderPrintableUnits(session, orderId).filter((unit) => unit.printLabel).length;
 }
 
 function buildStationOptions(
@@ -697,12 +707,12 @@ export function useOperationalPrint(
         defaultActorName,
         printBatch: (docs, paper) => printService.printBatch(docs, paper),
         notifyInfo: (message) => {
-          toast.info(message);
-          onNotify?.({ tone: "info", message });
+          if (onNotify) onNotify({ tone: "info", message });
+          else toast.info(message);
         },
         notifyError: (message) => {
-          toast.error(message);
-          onNotify?.({ tone: "error", message });
+          if (onNotify) onNotify({ tone: "error", message });
+          else toast.error(message);
         },
       }),
     [

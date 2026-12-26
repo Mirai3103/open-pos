@@ -58,6 +58,15 @@ import { PosOrderPanel } from "./pos-order-panel";
 import { PosPaymentDialog } from "./pos-payment-dialog";
 import { WithdrawRoundDialog } from "./withdraw-round-dialog";
 
+/** True only when a post-submit banner belongs to the currently active Session. */
+// oxlint-disable-next-line react/only-export-components
+export function isBannerForSession(
+  banner: { session: SalesServiceSessionResponse; orderId: string } | null,
+  activeSessionId: string | null,
+): boolean {
+  return Boolean(banner && activeSessionId && banner.session.id === activeSessionId);
+}
+
 /** Keeps the POS split view above a real tablet width; narrower screens stack. */
 function useMinWidth(query: string): boolean {
   const [matches, setMatches] = React.useState(() =>
@@ -595,7 +604,9 @@ export function PosView() {
         isDineIn={isDineIn}
         checkout={checkout}
         dineIn={dineIn}
-        postSubmitActions={postSubmitQuickActions}
+        postSubmitActions={
+          isBannerForSession(postSubmitBanner, activeSessionId) ? postSubmitQuickActions : null
+        }
       />
 
       <CompletedSaleDialog
