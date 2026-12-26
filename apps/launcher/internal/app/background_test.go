@@ -113,6 +113,20 @@ func writeStatus(t *testing.T, layout workspace.Layout, at time.Time, edit func(
 	}
 }
 
+// reportUntil reports again and again, as the agent does, until done answers. A
+// single report can come before a slow save, and then rightly confirms nothing.
+func reportUntil(t *testing.T, layout workspace.Layout, done <-chan error) error {
+	t.Helper()
+	for {
+		writeStatus(t, layout, time.Now(), nil)
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 func TestLauncherLeavesBackgroundToAgent(t *testing.T) {
 	cfg := agentConfig()
 	cfg.Tunnel.Enabled = true
@@ -214,8 +228,7 @@ func TestTunnelOffNeedsConfirmation(t *testing.T) {
 				t.Fatalf("reported done before the agent confirmed: %v", err)
 			case <-time.After(150 * time.Millisecond):
 			}
-			writeStatus(t, r.layout, time.Now(), nil)
-			if err := <-done; err != nil {
+			if err := reportUntil(t, r.layout, done); err != nil {
 				t.Fatalf("confirmed: %v", err)
 			}
 		})
