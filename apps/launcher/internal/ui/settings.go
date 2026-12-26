@@ -80,6 +80,8 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 
 	themeIdx := ui.NewSignal(themeToIndex(cur.UI.Theme))
 
+	managerPIN := newManagerPINForm(coord)
+
 	autoCheck := ui.NewSignal(cur.Update.AutoCheck)
 	autoApply := ui.NewSignal(cur.Update.AutoApply)
 	updateActionBusy := ui.NewSignal(false)
@@ -313,6 +315,14 @@ func SettingsView(coord *app.Coordinator, cfgSig *ui.Signal[config.Config], layo
 							openBackup()
 						}
 					})
+				})
+				dashedDivider()
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(6, 0)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+						ui.Text("Quên mã PIN Quản lý").Style(s.FontSize(14), s.FontWeight(s.Medium))
+						ui.Text("Đặt mã mới cho một Quản lý ngay trên máy chủ này.").Style(mutedTextStyle)
+					})
+					managerPIN.view()
 				})
 				dashedDivider()
 				settingsServiceModeSection(coord, backupSig, updateSig, uninstallingSig, switchingDir, serviceModeSig, dialogs, c, func() bool { return alive })

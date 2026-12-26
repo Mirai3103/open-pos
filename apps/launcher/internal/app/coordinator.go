@@ -51,15 +51,17 @@ type Coordinator struct {
 	tunnel            *tunnelController
 	svcMode           *serviceModeController
 	newServiceManager func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error)
+	runManagerCommand func(ctx context.Context, command managerCommand) (managerResult, error)
 }
 
 func NewCoordinator(hooks HostHooks) *Coordinator {
 	c := &Coordinator{
-		hooks: hooks,
-		mode:  ModeWizard,
-		cfg:   config.Default(),
-		subs:  make(map[int]func()),
-		ops:   make(chan struct{}, 1),
+		hooks:             hooks,
+		mode:              ModeWizard,
+		cfg:               config.Default(),
+		subs:              make(map[int]func()),
+		ops:               make(chan struct{}, 1),
+		runManagerCommand: runManagerProcess,
 		newServiceManager: func(layout workspace.Layout, cfg config.Config, onCrash func(string)) (supervisor.ServiceManager, error) {
 			return supervisor.NewProcessSupervisor(layout, cfg, onCrash)
 		},
