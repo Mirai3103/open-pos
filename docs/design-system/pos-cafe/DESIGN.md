@@ -294,7 +294,7 @@ The typographic hierarchy strictly segregates operational text from financial/nu
   - All currency values formatted in whole Vietnamese Dong with dot thousand-separators (e.g., `35.000 đ`, `105.000 đ`).
   - Real-time digital clock (`HH:mm:ss`), table session timers (`01:24:10`), order and item codes, keyboard shortcuts (`[F1]`, `[Enter]`).
   - Strict tabular figures prevent visual jitter when totals update during multi-item ordering.
-- **Display:** `Cormorant Garamond` (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
+- **Display:** `Cormorant Garamond` in The MAY; other presets default to the sans face (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
   - the store name and greeting on sign-in, lock and workspace picker;
   - the page-level title, where a page has one (catalog, settings).
   - Never in POS order panes, KDS tickets, dialogs, cards or buttons.

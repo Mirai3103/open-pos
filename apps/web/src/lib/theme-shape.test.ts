@@ -42,6 +42,11 @@ describe("theme shape", () => {
     expect(css).toMatch(new RegExp(`--shadow-${k}:[^;]*var\\(--shadow-ink-surface\\)`));
   });
 
+  it("keeps the serif display face to The MAY", () => {
+    expect(css).toContain("--preset-font-display: var(--preset-font-sans);");
+    expect(readFileSync(join(SRC, "themes/the-may.css"), "utf8")).toContain("--preset-font-display: 'Cormorant Garamond'");
+  });
+
   it("prints QR cards without on-screen theme colours", () => {
     for (const f of ["table-qr-dialog.tsx", "batch-qr-print-dialog.tsx"]) {
       const code = readFileSync(join(SRC, "features/tables/components", f), "utf8");

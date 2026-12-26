@@ -125,7 +125,7 @@
   --shadow-ink-surface: var(--shadow-ink);
   --preset-font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
   --preset-font-heading: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
-  --preset-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --preset-font-display: var(--preset-font-sans);
   --preset-font-mono: 'JetBrains Mono', monospace;
 }
 
