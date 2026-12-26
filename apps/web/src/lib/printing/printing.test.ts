@@ -11,8 +11,17 @@ import {
   HANDOVER_PAPER_STORAGE_KEY,
   type PrintStorage,
 } from "./service";
-import { renderPrintDocumentHTML } from "./transports/browser-print";
-import type { PrintDocument, PrintOptions, PrintPaperSize, PrintTransport } from "./types";
+import {
+  BrowserPrintTransport,
+  renderPrintBatchHTML,
+  renderPrintDocumentHTML,
+} from "./transports/browser-print";
+import type {
+  PrintDocument,
+  PrintOptions,
+  PrintPaperSize,
+  PrintTransport,
+} from "./types";
 
 function makeClosedHandoverFixture(): ReportsShiftHandoverResponse {
   return {
@@ -479,12 +488,22 @@ describe("createPrintService", () => {
       async print(doc, options) {
         printed.push({ doc, options });
       },
+      async printBatch(docs, options) {
+        for (const doc of docs) {
+          printed.push({ doc, options });
+        }
+      },
     };
     const mockA4Transport: PrintTransport = {
       id: "a4-mock",
       supportedPapers: ["80mm", "a4"],
       async print(doc, options) {
         printed.push({ doc, options });
+      },
+      async printBatch(docs, options) {
+        for (const doc of docs) {
+          printed.push({ doc, options });
+        }
       },
     };
 
@@ -521,6 +540,7 @@ describe("createPrintService", () => {
       id: "dummy",
       supportedPapers: ["80mm", "a4"],
       async print() {},
+      async printBatch() {},
     };
 
     const svc = createPrintService(dummyTransport, memoryStorage);
@@ -544,5 +564,356 @@ describe("createPrintService", () => {
     const safeSvc = createPrintService(dummyTransport, throwingStorage);
     expect(safeSvc.getHandoverPaper()).toBe("80mm");
     expect(() => safeSvc.setHandoverPaper("a4")).not.toThrow();
+  });
+
+  it("routes printBatch to active transport, defaults paper from docs[0], validates paper support, and no-ops on empty batch", async () => {
+    const batches: Array<{ docs: readonly PrintDocument[]; options: PrintOptions }> = [];
+    const labelTransport: PrintTransport = {
+      id: "label-mock",
+      supportedPapers: ["80mm", "58mm", "label_50x30"],
+      async print() {},
+      async printBatch(docs, options) {
+        batches.push({ docs, options });
+      },
+    };
+
+    const service = createPrintService(labelTransport);
+
+    // Empty batch is a clean no-op
+    await service.printBatch([], "label_40x30");
+    expect(batches).toHaveLength(0);
+
+    const cupLabelDoc: PrintDocument = {
+      id: "cup-1",
+      title: "Tem ly #1",
+      kind: "cup_label",
+      defaultPaper: "label_50x30",
+      blocks: [
+        {
+          type: "cup-label",
+          serviceBadge: "Bàn 05",
+          indexText: "1/2",
+          timeText: "10:15",
+          itemName: "Cà phê sữa đá",
+          sizeName: "L",
+          modifiersText: "Ít đường, Ít đá",
+          note: "Không ống hút",
+          priceText: "39.000 ₫",
+        },
+      ],
+    };
+
+    await service.printBatch([cupLabelDoc], "label_50x30");
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.options.paper).toBe("label_50x30");
+    expect(batches[0]?.docs).toHaveLength(1);
+
+    // Default paper falls back to docs[0].defaultPaper
+    await service.printBatch([cupLabelDoc]);
+    expect(batches).toHaveLength(2);
+    expect(batches[1]?.options.paper).toBe("label_50x30");
+
+    // Unsupported paper rejects
+    await expect(service.printBatch([cupLabelDoc], "label_40x30")).rejects.toThrow();
+  });
+});
+
+interface FakeElement {
+  tagName: string;
+  id: string;
+  innerHTML: string;
+  textContent: string | null;
+  scrollHeight: number;
+  style: Record<string, string>;
+  attributes: Map<string, string>;
+  removed: boolean;
+  setAttribute(name: string, value: string): void;
+  getAttribute(name: string): string | null;
+  removeAttribute(name: string): void;
+  remove(): void;
+}
+
+function createFakeElement(tagName: string, scrollHeight = 0): FakeElement {
+  const attributes = new Map<string, string>();
+  const el: FakeElement = {
+    tagName,
+    id: "",
+    innerHTML: "",
+    textContent: null,
+    scrollHeight,
+    style: {},
+    attributes,
+    removed: false,
+    setAttribute(name: string, value: string) {
+      attributes.set(name, value);
+    },
+    getAttribute(name: string) {
+      return attributes.get(name) ?? null;
+    },
+    removeAttribute(name: string) {
+      attributes.delete(name);
+    },
+    remove() {
+      el.removed = true;
+    },
+  };
+  return el;
+}
+
+function withMockBrowserDOM<T>(
+  run: (env: {
+    bodyChildren: FakeElement[];
+    headChildren: FakeElement[];
+    getPrintCalls: () => number;
+    fireAfterPrint: () => void;
+    getTitle: () => string;
+  }) => Promise<T>,
+  scrollHeight = 400,
+): Promise<T> {
+  const originalWindow = (globalThis as Record<string, unknown>).window;
+  const originalDocument = (globalThis as Record<string, unknown>).document;
+
+  const bodyChildren: FakeElement[] = [];
+  const headChildren: FakeElement[] = [];
+  const afterPrintListeners: Array<() => void> = [];
+  let printCalls = 0;
+
+  const fakeDocument = {
+    title: "Open POS",
+    createElement(tag: string) {
+      return createFakeElement(tag, scrollHeight);
+    },
+    body: {
+      appendChild(el: FakeElement) {
+        bodyChildren.push(el);
+        return el;
+      },
+    },
+    head: {
+      appendChild(el: FakeElement) {
+        headChildren.push(el);
+        return el;
+      },
+    },
+  };
+
+  const fakeWindow = {
+    print() {
+      printCalls += 1;
+    },
+    addEventListener(event: string, listener: () => void) {
+      if (event === "afterprint") {
+        afterPrintListeners.push(listener);
+      }
+    },
+    removeEventListener(event: string, listener: () => void) {
+      if (event === "afterprint") {
+        const idx = afterPrintListeners.indexOf(listener);
+        if (idx >= 0) afterPrintListeners.splice(idx, 1);
+      }
+    },
+  };
+
+  (globalThis as Record<string, unknown>).window = fakeWindow;
+  (globalThis as Record<string, unknown>).document = fakeDocument;
+
+  const restore = () => {
+    if (originalWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = originalWindow;
+    }
+    if (originalDocument === undefined) {
+      delete (globalThis as Record<string, unknown>).document;
+    } else {
+      (globalThis as Record<string, unknown>).document = originalDocument;
+    }
+  };
+
+  return run({
+    bodyChildren,
+    headChildren,
+    getPrintCalls: () => printCalls,
+    fireAfterPrint: () => {
+      const listeners = afterPrintListeners.splice(0);
+      for (const fn of listeners) fn();
+    },
+    getTitle: () => fakeDocument.title,
+  }).finally(restore);
+}
+
+function makeKitchenTicketFixture(idx: number, total: number, paper: PrintPaperSize): PrintDocument {
+  return {
+    id: `ticket-${idx}`,
+    title: `Phiếu bếp ${idx}/${total}`,
+    kind: "kitchen_ticket",
+    stationName: `Quầy ${idx}`,
+    cutAfter: true,
+    defaultPaper: paper,
+    blocks: [
+      {
+        type: "banner",
+        text: idx === 1 ? `BAR <script>alert("xss")</script>` : `BẾP ${idx}`,
+        counter: `${idx}/${total}`,
+        tone: idx === 3 ? "alert" : "station",
+      },
+      {
+        type: "ticket-items",
+        items: [
+          {
+            quantity: 2,
+            itemName: idx === 1 ? `Trà sữa <img src=x onerror=1>` : `Bánh mì #${idx}`,
+            sizeName: "L",
+            modifiers: [`Ít đá & <script>bad()</script>`, "Thêm trân châu"],
+            note: `Ghi chú <script>note()</script>`,
+            badge: idx === 3 ? "REMAKE" : undefined,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe("renderPrintBatchHTML", () => {
+  it("renders cut dividers between consecutive 80mm and 58mm kitchen tickets, none after final doc, and escapes XSS across banner, ticket-items, and cup-label blocks", () => {
+    for (const paper of ["80mm", "58mm"] as const) {
+      const docs: PrintDocument[] = [
+        makeKitchenTicketFixture(1, 3, paper),
+        makeKitchenTicketFixture(2, 3, paper),
+        makeKitchenTicketFixture(3, 3, paper),
+      ];
+
+      const html = renderPrintBatchHTML(docs, paper);
+
+      // Cut dividers between 0->1 and 1->2 only (exactly 2)
+      const dividerMatches = html.match(/open-pos-print-cut-divider/g) ?? [];
+      expect(dividerMatches).toHaveLength(2);
+      expect(html.endsWith("</article>")).toBe(true);
+
+      // Final doc has data-batch-last="true", earlier docs do not
+      const batchLastMatches = html.match(/data-batch-last="true"/g) ?? [];
+      expect(batchLastMatches).toHaveLength(1);
+      expect(html).toContain('data-doc-id="ticket-3"');
+      expect(html).toContain(`data-paper="${paper}"`);
+
+      // Banner counter & tone rendered
+      expect(html).toContain("1/3");
+      expect(html).toContain('data-tone="alert"');
+      expect(html).toContain("REMAKE");
+
+      // Strict HTML escaping
+      expect(html).not.toContain("<script>");
+      expect(html).not.toContain("<img");
+      expect(html).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
+      expect(html).toContain("&lt;img src=x onerror=1&gt;");
+      expect(html).toContain("&lt;script&gt;bad()&lt;/script&gt;");
+      expect(html).toContain("&lt;script&gt;note()&lt;/script&gt;");
+    }
+
+    // Cup label batch: NO cut dividers, data-batch-last only on final sticker, strict escaping
+    const labels: PrintDocument[] = [
+      {
+        id: "label-1",
+        title: "Tem 1",
+        kind: "cup_label",
+        defaultPaper: "label_50x30",
+        blocks: [
+          {
+            type: "cup-label",
+            serviceBadge: `Bàn <script>1</script>`,
+            indexText: "1/2",
+            timeText: "09:45",
+            itemName: `Matcha <img src=x>`,
+            sizeName: `L & "Nóng"`,
+            modifiersText: `<script>mod()</script>`,
+            note: `Không đường <script>n()</script>`,
+            priceText: "55.000 ₫",
+            isRemake: true,
+          },
+        ],
+      },
+      {
+        id: "label-2",
+        title: "Tem 2",
+        kind: "cup_label",
+        defaultPaper: "label_50x30",
+        blocks: [
+          {
+            type: "cup-label",
+            serviceBadge: "Mang về",
+            indexText: "2/2",
+            timeText: "09:45",
+            itemName: "Cà phê đen",
+          },
+        ],
+      },
+    ];
+
+    const labelHtml = renderPrintBatchHTML(labels, "label_50x30");
+    expect(labelHtml).not.toContain("open-pos-print-cut-divider");
+    expect(labelHtml.match(/data-batch-last="true"/g) ?? []).toHaveLength(1);
+    expect(labelHtml).toContain('data-paper="label_50x30"');
+    expect(labelHtml).not.toContain("<script>");
+    expect(labelHtml).not.toContain("<img");
+    expect(labelHtml).toContain("&lt;script&gt;1&lt;/script&gt;");
+    expect(labelHtml).toContain("&lt;img src=x&gt;");
+    expect(labelHtml).toContain("&lt;script&gt;mod()&lt;/script&gt;");
+    expect(labelHtml).toContain("&lt;script&gt;n()&lt;/script&gt;");
+  });
+});
+
+describe("BrowserPrintTransport.printBatch", () => {
+  it("sets accurate @page rules for 58mm, label_50x30, and label_40x30", async () => {
+    const transport = new BrowserPrintTransport();
+
+    await withMockBrowserDOM(async (env) => {
+      const doc58 = makeKitchenTicketFixture(1, 1, "58mm");
+      await transport.printBatch([doc58], { paper: "58mm" });
+      expect(env.getPrintCalls()).toBe(1);
+      const style58 = env.headChildren.at(-1)?.textContent ?? "";
+      expect(style58).toMatch(/^@page \{ size: 58mm \d+mm; margin: 3mm; \}$/);
+      env.fireAfterPrint();
+
+      const doc50x30: PrintDocument = {
+        id: "lbl-50",
+        title: "Tem 50x30",
+        kind: "cup_label",
+        defaultPaper: "label_50x30",
+        blocks: [
+          {
+            type: "cup-label",
+            serviceBadge: "Bàn 02",
+            indexText: "1/1",
+            timeText: "11:00",
+            itemName: "Bạc xỉu",
+          },
+        ],
+      };
+      await transport.printBatch([doc50x30], { paper: "label_50x30" });
+      expect(env.getPrintCalls()).toBe(2);
+      expect(env.headChildren.at(-1)?.textContent).toBe(
+        "@page { size: 50mm 30mm; margin: 0; }",
+      );
+      env.fireAfterPrint();
+
+      const doc40x30: PrintDocument = { ...doc50x30, id: "lbl-40", defaultPaper: "label_40x30" };
+      await transport.printBatch([doc40x30], { paper: "label_40x30" });
+      expect(env.getPrintCalls()).toBe(3);
+      expect(env.headChildren.at(-1)?.textContent).toBe(
+        "@page { size: 40mm 30mm; margin: 0; }",
+      );
+      env.fireAfterPrint();
+    });
+  });
+
+  it("is a clean no-op when given an empty docs array and does not invoke window.print()", async () => {
+    const transport = new BrowserPrintTransport();
+
+    await withMockBrowserDOM(async (env) => {
+      await transport.printBatch([], { paper: "80mm" });
+      expect(env.getPrintCalls()).toBe(0);
+      expect(env.bodyChildren).toHaveLength(0);
+      expect(env.headChildren).toHaveLength(0);
+    });
   });
 });

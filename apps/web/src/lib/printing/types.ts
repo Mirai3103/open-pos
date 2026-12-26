@@ -1,5 +1,8 @@
 /** Supported physical paper targets for print documents and transports. */
-export type PrintPaperSize = "80mm" | "a4";
+export type PrintPaperSize = "80mm" | "58mm" | "a4" | "label_50x30" | "label_40x30";
+
+/** Semantic document category for routing, previewing, and transport customization. */
+export type PrintDocumentKind = "report" | "handover" | "kitchen_ticket" | "cup_label";
 
 /** Horizontal text alignment for table cells and headers. */
 export type PrintAlignment = "left" | "center" | "right";
@@ -79,6 +82,44 @@ export interface PrintFooterBlock {
   text: string;
 }
 
+/** High-contrast inverted station or alert banner for kitchen tickets. */
+export interface PrintBannerBlock {
+  type: "banner";
+  text: string;
+  counter?: string | null;
+  tone?: "station" | "alert";
+}
+
+/** Single drink/food line inside a {@link PrintTicketItemsBlock}. */
+export interface PrintTicketItemRow {
+  quantity: number;
+  itemName: string;
+  sizeName?: string | null;
+  modifiers: readonly string[];
+  note?: string | null;
+  badge?: "REMAKE" | "CANCELLED";
+}
+
+/** Kitchen ticket item list block with quantities, modifiers, notes, and remake/cancel badges. */
+export interface PrintTicketItemsBlock {
+  type: "ticket-items";
+  items: readonly PrintTicketItemRow[];
+}
+
+/** Compact cup sticker layout block for 50x30mm and 40x30mm thermal labels. */
+export interface PrintCupLabelBlock {
+  type: "cup-label";
+  serviceBadge: string;
+  indexText: string;
+  timeText: string;
+  itemName: string;
+  sizeName?: string | null;
+  modifiersText?: string | null;
+  note?: string | null;
+  priceText?: string | null;
+  isRemake?: boolean;
+}
+
 /** Pure, transport-agnostic AST node for printable documents. */
 export type PrintBlock =
   | PrintHeaderBlock
@@ -89,7 +130,10 @@ export type PrintBlock =
   | PrintTableBlock
   | PrintNoteBlock
   | PrintSignaturesBlock
-  | PrintFooterBlock;
+  | PrintFooterBlock
+  | PrintBannerBlock
+  | PrintTicketItemsBlock
+  | PrintCupLabelBlock;
 
 /** Transport-agnostic printable document AST. */
 export interface PrintDocument {
@@ -97,6 +141,9 @@ export interface PrintDocument {
   title: string;
   defaultPaper: PrintPaperSize;
   blocks: readonly PrintBlock[];
+  kind?: PrintDocumentKind;
+  stationName?: string | null;
+  cutAfter?: boolean;
 }
 
 /** Options supplied to a {@link PrintTransport} during printing. */
@@ -112,4 +159,5 @@ export interface PrintTransport {
   readonly id: string;
   readonly supportedPapers: readonly PrintPaperSize[];
   print(doc: PrintDocument, options: PrintOptions): Promise<void>;
+  printBatch(docs: readonly PrintDocument[], options: PrintOptions): Promise<void>;
 }

@@ -1,4 +1,4 @@
-/* Dedicated print portal for shift handover receipts (80mm) and business reports (A4). */
+/* Dedicated print portal for receipts (80mm/58mm), reports (A4), kitchen tickets, and cup labels (50x30/40x30). */
 #open-pos-print-root {
   display: none;
 }
@@ -33,6 +33,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .open-pos-print-doc:not([data-batch-last="true"]) {
+    break-after: page;
+    page-break-after: always;
+  }
+
   .open-pos-print-doc[data-paper="80mm"] {
     width: 100%;
     max-width: 72mm;
@@ -41,12 +46,40 @@
     line-height: 1.38;
   }
 
+  .open-pos-print-doc[data-paper="58mm"] {
+    width: 100%;
+    max-width: 50mm;
+    margin: 0 auto;
+    font-size: 9.5px;
+    line-height: 1.32;
+  }
+
   .open-pos-print-doc[data-paper="a4"] {
     width: 100%;
     max-width: 186mm;
     margin: 0 auto;
     font-size: 11.5px;
     line-height: 1.45;
+  }
+
+  .open-pos-print-doc[data-paper="label_50x30"] {
+    width: 50mm;
+    height: 30mm;
+    padding: 2mm;
+    overflow: hidden;
+    box-sizing: border-box;
+    font-size: 9px;
+    line-height: 1.22;
+  }
+
+  .open-pos-print-doc[data-paper="label_40x30"] {
+    width: 40mm;
+    height: 30mm;
+    padding: 1.5mm;
+    overflow: hidden;
+    box-sizing: border-box;
+    font-size: 8px;
+    line-height: 1.18;
   }
 
   .open-pos-print-header {
@@ -245,5 +278,202 @@
     text-align: center;
     font-size: 0.85em;
     color: #555555;
+  }
+
+  .open-pos-print-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: #111111;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 1.15em;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 4px 8px;
+    margin-bottom: 6px;
+  }
+
+  .open-pos-print-banner[data-tone="alert"] {
+    border: 2px solid #111111;
+  }
+
+  .open-pos-print-banner-counter {
+    font-size: 0.9em;
+    white-space: nowrap;
+  }
+
+  .open-pos-print-ticket-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 0;
+  }
+
+  .open-pos-print-ticket-item {
+    padding-bottom: 5px;
+    border-bottom: 1px dashed #bdbdbd;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .open-pos-print-ticket-item:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .open-pos-print-ticket-item-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 1.18em;
+    font-weight: 700;
+    line-height: 1.28;
+  }
+
+  .open-pos-print-ticket-qty {
+    flex-shrink: 0;
+    font-size: 1.1em;
+  }
+
+  .open-pos-print-ticket-name {
+    flex: 1 1 auto;
+  }
+
+  .open-pos-print-ticket-size {
+    font-weight: 600;
+  }
+
+  .open-pos-print-ticket-badge {
+    flex-shrink: 0;
+    padding: 1px 4px;
+    border: 1.5px solid #111111;
+    font-size: 0.72em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .open-pos-print-ticket-item[data-badge="CANCELLED"] .open-pos-print-ticket-name {
+    text-decoration: line-through;
+  }
+
+  .open-pos-print-ticket-modifiers {
+    list-style: none;
+    margin: 2px 0 0;
+    padding: 0 0 0 18px;
+    font-size: 0.96em;
+    line-height: 1.32;
+  }
+
+  .open-pos-print-ticket-note {
+    margin: 4px 0 0 14px;
+    padding: 3px 6px;
+    border: 1px solid #111111;
+    font-size: 0.94em;
+    font-weight: 600;
+  }
+
+  .open-pos-print-cup-label {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .open-pos-print-cup-label-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    border-bottom: 1px solid #111111;
+    padding-bottom: 1.5px;
+    font-size: 0.88em;
+    font-weight: 700;
+  }
+
+  .open-pos-print-cup-label-service {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .open-pos-print-cup-label-remake {
+    display: inline-block;
+    padding: 0 3px;
+    background: #111111;
+    color: #ffffff;
+    font-size: 0.85em;
+  }
+
+  .open-pos-print-cup-label-index {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .open-pos-print-cup-label-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.5px;
+    overflow: hidden;
+    padding: 1.5px 0;
+  }
+
+  .open-pos-print-cup-label-item {
+    font-size: 1.15em;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .open-pos-print-cup-label-size {
+    font-weight: 600;
+  }
+
+  .open-pos-print-cup-label-details {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 0.88em;
+    line-height: 1.18;
+    color: #222222;
+  }
+
+  .open-pos-print-cup-label-note {
+    font-weight: 600;
+  }
+
+  .open-pos-print-cup-label-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    border-top: 1px dashed #666666;
+    padding-top: 1.5px;
+    font-size: 0.84em;
+    font-weight: 600;
+  }
+
+  .open-pos-print-cup-label-price {
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .open-pos-print-cut-divider {
+    margin: 8px 0;
+    padding: 2px 0;
+    text-align: center;
+    font-size: 0.9em;
+    letter-spacing: 0.08em;
+    color: #444444;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
