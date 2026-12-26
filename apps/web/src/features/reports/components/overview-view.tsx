@@ -26,11 +26,18 @@ import {
   formatFullDateKey,
   formatPercent,
   resolveReportRange,
+  resolveReportView,
   type ReportSearchParams,
+  type ReportViewMode,
   type ResolvedReportRange,
 } from "../lib/period";
 import { useMidnightRollover } from "../lib/use-midnight-rollover";
-import { ReportBarChart, type ReportBarPoint } from "./bar-chart";
+import {
+  DonutShareChart,
+  TimeSeriesChart,
+  type DonutSliceInput,
+  type TimeSeriesDatum,
+} from "./charts";
 import { ReportsToolbar } from "./reports-toolbar";
 
 interface DeltaBadgeProps {
@@ -106,35 +113,39 @@ function KpiCard({ label, value, hint, loss = false, delta }: KpiCardProps): Rea
   );
 }
 
-function buildDailyPoints(days: readonly ReportsDailyOverviewRow[]): ReportBarPoint[] {
-  return days.map((day) => {
+function buildDailySeries(days: readonly ReportsDailyOverviewRow[]): TimeSeriesDatum[] {
+  return days.map((day, index) => {
     const key = day.date ?? "";
-    const net = day.net_revenue_vnd ?? 0;
-    const sales = day.sales_count ?? 0;
     const label = dayLabel(key);
+    const cashNet = day.cash_net_vnd ?? 0;
+    const qrNet = day.manual_qr_net_vnd ?? 0;
     return {
-      key: key || label,
+      key: key || `day-${index}`,
       label,
-      value: net,
-      secondaryValue: sales,
-      ariaLabel: `${formatFullDateKey(key)}: doanh thu thuần ${formatVND(net)}, ${sales} đơn, ${day.units_sold ?? 0} món`,
-      tooltipRows: [
-        {
-          label: "Doanh thu thuần",
-          value: formatVND(net),
-          tone: net < 0 ? "negative" : "default",
-          strong: true,
-        },
-        { label: "Số đơn", value: String(sales) },
+      tooltipTitle: formatFullDateKey(key),
+      netRevenue: day.net_revenue_vnd ?? 0,
+      salesCount: day.sales_count ?? 0,
+      tooltipExtras: [
         { label: "Số món", value: String(day.units_sold ?? 0) },
-        { label: "Tiền mặt ròng", value: formatVND(day.cash_net_vnd ?? 0) },
-        { label: "VietQR ròng", value: formatVND(day.manual_qr_net_vnd ?? 0) },
+        {
+          label: "Tiền mặt ròng",
+          value: formatVND(cashNet),
+          tone: cashNet < 0 ? "negative" : "default",
+        },
+        {
+          label: "VietQR ròng",
+          value: formatVND(qrNet),
+          tone: qrNet < 0 ? "negative" : "default",
+        },
       ],
     };
   });
 }
 
-function buildHourlyPoints(hours: readonly ReportsHourlyOverviewRow[]): ReportBarPoint[] {
+function buildHourlySeries(
+  hours: readonly ReportsHourlyOverviewRow[],
+  options: { includeSalesInTooltip?: boolean } = {},
+): TimeSeriesDatum[] {
   const byHour = new Map(hours.map((h) => [h.hour ?? -1, h]));
   return Array.from({ length: 24 }, (_, hour) => {
     const row = byHour.get(hour);
@@ -142,22 +153,19 @@ function buildHourlyPoints(hours: readonly ReportsHourlyOverviewRow[]): ReportBa
     const sales = row?.sales_count ?? 0;
     const units = row?.units_sold ?? 0;
     const label = `${String(hour).padStart(2, "0")}h`;
+    const tooltipExtras = options.includeSalesInTooltip
+      ? [
+          { label: "Số đơn", value: String(sales) },
+          { label: "Số món", value: String(units) },
+        ]
+      : [{ label: "Số món", value: String(units) }];
     return {
       key: `hour-${hour}`,
       label,
-      value: net,
-      secondaryValue: sales,
-      ariaLabel: `${label}: doanh thu thuần ${formatVND(net)}, ${sales} đơn, ${units} món`,
-      tooltipRows: [
-        {
-          label: "Doanh thu thuần",
-          value: formatVND(net),
-          tone: net < 0 ? "negative" : "default",
-          strong: true,
-        },
-        { label: "Số đơn", value: String(sales) },
-        { label: "Số món", value: String(units) },
-      ],
+      tooltipTitle: `${label} (${String(hour).padStart(2, "0")}:00 – ${String(hour).padStart(2, "0")}:59)`,
+      netRevenue: net,
+      salesCount: sales,
+      tooltipExtras,
     };
   });
 }
@@ -358,14 +366,85 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
   );
 }
 
+function HourlyBreakdownTable({ hours }: { hours: readonly ReportsHourlyOverviewRow[] }): ReactElement {
+  const byHour = new Map(hours.map((h) => [h.hour ?? -1, h]));
+  const rows = Array.from({ length: 24 }, (_, hour) => {
+    const row = byHour.get(hour);
+    return {
+      hour,
+      label: `${String(hour).padStart(2, "0")}h`,
+      sales: row?.sales_count ?? 0,
+      units: row?.units_sold ?? 0,
+      net: row?.net_revenue_vnd ?? 0,
+    };
+  });
+
+  let totalSales = 0;
+  let totalUnits = 0;
+  let totalNet = 0;
+  for (const row of rows) {
+    totalSales += row.sales;
+    totalUnits += row.units;
+    totalNet += row.net;
+  }
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+      <h3 className="text-sm font-bold text-foreground">Chi tiết theo giờ</h3>
+      <div className="overflow-x-auto rounded-xl border border-border">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3">Giờ</th>
+              <th className="px-4 py-3 text-right">Số đơn</th>
+              <th className="px-4 py-3 text-right">Số món</th>
+              <th className="px-4 py-3 text-right">Doanh thu thuần</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((row) => (
+              <tr key={`hour-row-${row.hour}`}>
+                <td className="px-4 py-2.5 font-mono font-semibold whitespace-nowrap text-foreground">
+                  {row.label}
+                </td>
+                <td className={NUM_CELL}>{row.sales}</td>
+                <td className={NUM_CELL}>{row.units}</td>
+                <td className={cn(NUM_CELL, "font-semibold", row.net < 0 && "text-destructive")}>
+                  {formatVND(row.net)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="border-t-2 border-border bg-muted/60 text-xs font-bold">
+            <tr>
+              <td className="px-4 py-3 text-foreground">Tổng cộng</td>
+              <td className={NUM_CELL}>{totalSales}</td>
+              <td className={NUM_CELL}>{totalUnits}</td>
+              <td className={cn(NUM_CELL, totalNet < 0 && "text-destructive")}>
+                {formatVND(totalNet)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export interface OverviewPanelProps {
   range: ResolvedReportRange;
   report: ReportsOverviewReportResponse;
   isFetching?: boolean;
+  view?: ReportViewMode;
 }
 
 /** Pure presentational overview panel for unit/SSR tests and the wired route view. */
-export function OverviewPanel({ range, report, isFetching = false }: OverviewPanelProps): ReactElement {
+export function OverviewPanel({
+  range,
+  report,
+  isFetching = false,
+  view = "chart",
+}: OverviewPanelProps): ReactElement {
   const totals = report.totals ?? {};
   const previous = report.previous_totals ?? {};
   const days = report.days ?? [];
@@ -380,9 +459,24 @@ export function OverviewPanel({ range, report, isFetching = false }: OverviewPan
       ? (previous.comp_vnd ?? 0) + (previous.cancelled_vnd ?? 0)
       : undefined);
 
-  const hourlyPoints = buildHourlyPoints(hours);
-  const dailyPoints = buildDailyPoints(days);
   const isSingleDay = range.dayCount === 1;
+  const hourlySeriesData = buildHourlySeries(hours);
+  const hourlyPeakSeriesData = buildHourlySeries(hours, { includeSalesInTooltip: true });
+  const dailySeriesData = buildDailySeries(days);
+
+  const paymentSlices: DonutSliceInput[] = paymentMethods.map((pm, index) => ({
+    key: `payment-${index}`,
+    label: formatPaymentMethodLabel(pm.method),
+    value: pm.net_collected_vnd ?? 0,
+    detail: `Thu ${formatVND(pm.received_vnd ?? 0)} (${pm.received_count ?? 0}) · Hoàn ${formatVND(pm.refunded_vnd ?? 0)} (${pm.refunded_count ?? 0})`,
+  }));
+
+  const serviceModeSlices: DonutSliceInput[] = serviceModes.map((sm, index) => ({
+    key: `service-${index}`,
+    label: formatServiceModeLabel(sm.service_mode),
+    value: sm.net_revenue_vnd ?? 0,
+    detail: `${sm.sales_count ?? 0} đơn · ${sm.units_sold ?? 0} món`,
+  }));
 
   return (
     <div className={cn("space-y-4 transition-opacity", isFetching && "opacity-60")}>
@@ -478,46 +572,102 @@ export function OverviewPanel({ range, report, isFetching = false }: OverviewPan
         />
       </div>
 
-      {isSingleDay ? (
-        <ReportBarChart
-          title="Doanh thu theo giờ"
-          subtitle="Phân bố doanh thu thuần và số đơn trong 24 giờ."
-          points={hourlyPoints}
-          valueLabel="Doanh thu thuần"
-          secondaryLabel="Số đơn"
-          emptyMessage="Chưa có doanh thu phát sinh trong ngày này."
-          tableSummary="Xem bảng theo giờ"
-        />
+      {view === "chart" ? (
+        <>
+          {isSingleDay ? (
+            <TimeSeriesChart
+              title="Doanh thu & số đơn theo giờ"
+              subtitle="Phân bố doanh thu thuần và số đơn trong 24 giờ."
+              data={hourlySeriesData}
+              series={[
+                {
+                  dataKey: "netRevenue",
+                  label: "Doanh thu thuần",
+                  kind: "bar",
+                  color: "var(--chart-1)",
+                  negativeColor: "var(--chart-5)",
+                },
+                {
+                  dataKey: "salesCount",
+                  label: "Số đơn",
+                  kind: "line",
+                  color: "var(--chart-3)",
+                  yAxis: "right",
+                  formatValue: (v) => `${v} đơn`,
+                },
+              ]}
+              emptyMessage="Chưa có doanh thu phát sinh trong ngày này."
+            />
+          ) : (
+            <div className="space-y-4">
+              <TimeSeriesChart
+                title="Doanh thu theo ngày"
+                subtitle="Doanh thu thuần (doanh thu gộp sau comp)."
+                data={dailySeriesData}
+                series={[
+                  {
+                    dataKey: "netRevenue",
+                    label: "Doanh thu thuần",
+                    kind: "area",
+                    color: "var(--chart-1)",
+                  },
+                  {
+                    dataKey: "salesCount",
+                    label: "Số đơn",
+                    kind: "line",
+                    color: "var(--chart-3)",
+                    yAxis: "right",
+                    formatValue: (v) => `${v} đơn`,
+                  },
+                ]}
+                emptyMessage="Chưa có doanh thu phát sinh trong kỳ này."
+              />
+              <TimeSeriesChart
+                title="Khung giờ cao điểm"
+                subtitle="Tổng hợp doanh thu thuần theo từng giờ trong ngày."
+                data={hourlyPeakSeriesData}
+                series={[
+                  {
+                    dataKey: "netRevenue",
+                    label: "Doanh thu thuần",
+                    kind: "bar",
+                    color: "var(--chart-2)",
+                    negativeColor: "var(--chart-5)",
+                  },
+                ]}
+                emptyMessage="Chưa có dữ liệu theo khung giờ."
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2">
+            <DonutShareChart
+              title="Phương thức thanh toán"
+              slices={paymentSlices}
+              centerLabel="Thực thu ròng"
+              centerValue={formatVND(totals.total_net_collected_vnd ?? 0)}
+              emptyMessage="Chưa có giao dịch thanh toán trong kỳ."
+            />
+            <DonutShareChart
+              title="Hình thức phục vụ"
+              slices={serviceModeSlices}
+              centerLabel="Đơn hoàn thành"
+              centerValue={String(totals.completed_sales_count ?? 0)}
+              emptyMessage="Chưa có đơn hàng hoàn thành trong kỳ."
+            />
+          </div>
+        </>
       ) : (
-        <div className="space-y-4">
-          <ReportBarChart
-            title="Doanh thu theo ngày"
-            subtitle="Doanh thu thuần (doanh thu gộp sau comp)."
-            points={dailyPoints}
-            valueLabel="Doanh thu thuần"
-            secondaryLabel="Số đơn"
-            emptyMessage="Chưa có doanh thu phát sinh trong kỳ này."
-            tableSummary="Xem bảng theo ngày"
-          />
-          <ReportBarChart
-            title="Khung giờ cao điểm"
-            subtitle="Tổng hợp doanh thu thuần theo từng giờ trong ngày."
-            points={hourlyPoints}
-            valueLabel="Doanh thu thuần"
-            secondaryLabel="Số đơn"
-            positiveTone="success"
-            emptyMessage="Chưa có dữ liệu theo khung giờ."
-            tableSummary="Xem bảng theo giờ"
-          />
-        </div>
+        <>
+          <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2">
+            <PaymentMethodsCard rows={paymentMethods} />
+            <ServiceModesCard rows={serviceModes} />
+          </div>
+
+          <DailyBreakdownTable days={days} />
+          <HourlyBreakdownTable hours={hours} />
+        </>
       )}
-
-      <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2">
-        <PaymentMethodsCard rows={paymentMethods} />
-        <ServiceModesCard rows={serviceModes} />
-      </div>
-
-      <DailyBreakdownTable days={days} />
     </div>
   );
 }
@@ -607,7 +757,12 @@ export function OverviewView(): ReactElement {
           Đang tải báo cáo…
         </p>
       ) : (
-        <OverviewPanel range={range} report={report} isFetching={isFetching} />
+        <OverviewPanel
+          range={range}
+          report={report}
+          isFetching={isFetching}
+          view={resolveReportView(search)}
+        />
       )}
     </div>
   );

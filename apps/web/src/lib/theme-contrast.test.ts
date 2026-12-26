@@ -51,6 +51,7 @@ function contrast(t: Tokens, fg: string, bg: string): number {
 }
 
 const STATUS = ["success", "warning", "info", "destructive"] as const;
+const CHART_TOKENS = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"] as const;
 
 /** [text token, background token] pairs that the UI renders together (spec §3.4). */
 const PAIRS: [string, string][] = [
@@ -81,7 +82,7 @@ const PAIRS: [string, string][] = [
   ]),
 ];
 
-const REQUIRED = [...new Set([...PAIRS.flat(), "border", "input", "ring", "brand", "scrim"])];
+const REQUIRED = [...new Set([...PAIRS.flat(), ...CHART_TOKENS, "border", "input", "ring", "brand", "scrim"])];
 
 const THEMES = THEME_PRESETS.flatMap((p) => [[p.id, "light"] as const, [p.id, "dark"] as const]);
 
@@ -93,6 +94,10 @@ describe.each(THEMES)("%s %s", (id, mode) => {
 
   it.each(PAIRS)(`${id} ${mode}: %s on %s reaches 4.5:1`, (fg, bg) => {
     expect(contrast(tokens(id, mode), fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(CHART_TOKENS)(`${id} ${mode}: %s on card reaches 3.0:1 for graphics contrast`, (token) => {
+    expect(contrast(tokens(id, mode), token, "card")).toBeGreaterThanOrEqual(3.0);
   });
 });
 

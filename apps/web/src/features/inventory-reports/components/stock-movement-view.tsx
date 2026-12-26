@@ -10,11 +10,21 @@ import { Badge } from "@/components/ui/badge";
 import { Chip, INPUT_CLASS } from "@/features/catalog/components/form-bits";
 import { disabledNotices } from "@/features/inventory/lib/report-range";
 import { unitLabel } from "@/features/inventory/lib/units";
+import {
+  DonutShareChart,
+  HorizontalRankChart,
+  TimeSeriesChart,
+  type DonutSliceInput,
+  type HorizontalRankItem,
+  type TimeSeriesDatum,
+} from "@/features/reports/components/charts";
 import { ReportsToolbar } from "@/features/reports/components/reports-toolbar";
 import {
   currentDate,
   resolveReportRange,
+  resolveReportView,
   type ReportSearchParams,
+  type ReportViewMode,
 } from "@/features/reports/lib/period";
 import { useMidnightRollover } from "@/features/reports/lib/use-midnight-rollover";
 import { useStoreProfile } from "@/features/store/api/use-store-profile";
@@ -120,6 +130,7 @@ function rowKey(row: InventoryStockMovementRow, index: number): string {
 export interface StockMovementPanelProps {
   report: InventoryStockMovementReportResponse;
   isFetching?: boolean;
+  view?: ReportViewMode;
   filters?: StockMovementFilterOptions;
   onFiltersChange?: (next: StockMovementFilterOptions) => void;
 }
@@ -128,6 +139,7 @@ export interface StockMovementPanelProps {
 export function StockMovementPanel({
   report,
   isFetching = false,
+  view = "chart",
   filters: controlledFilters,
   onFiltersChange,
 }: StockMovementPanelProps): ReactElement {
@@ -145,6 +157,104 @@ export function StockMovementPanel({
   const filteredRows = useMemo(
     () => filterStockMovementRows(rawRows ?? [], filters),
     [rawRows, filters],
+  );
+  const movementData = useMemo<TimeSeriesDatum[]>(
+    () => [
+      {
+        key: "opening",
+        label: "Tồn đầu",
+        tooltipTitle: "Giá trị tồn đầu kỳ",
+        value: totals.opening_value_vnd ?? 0,
+      },
+      {
+        key: "receipt",
+        label: "Nhập kho",
+        tooltipTitle: "Tổng chi nhập kho",
+        value: totals.receipt_in_value_vnd ?? 0,
+      },
+      {
+        key: "sale",
+        label: "Xuất bán",
+        tooltipTitle: "Giá vốn xuất bán",
+        value: totals.sale_out_value_vnd ?? 0,
+      },
+      {
+        key: "closing",
+        label: "Tồn cuối",
+        tooltipTitle: "Giá trị tồn cuối kỳ",
+        value: totals.closing_value_vnd ?? 0,
+      },
+    ],
+    [
+      totals.opening_value_vnd,
+      totals.receipt_in_value_vnd,
+      totals.sale_out_value_vnd,
+      totals.closing_value_vnd,
+    ],
+  );
+  const closingByKindSlices = useMemo<DonutSliceInput[]>(() => {
+    let rawTotal = 0;
+    let rawCount = 0;
+    let preparedTotal = 0;
+    let preparedCount = 0;
+
+    for (const row of rawRows ?? []) {
+      if (row.retired === true) continue;
+      const value = row.closing_value_vnd;
+      if (value == null || !Number.isFinite(value) || value <= 0) continue;
+      if (row.kind === "PREPARED") {
+        preparedTotal += value;
+        preparedCount += 1;
+      } else {
+        rawTotal += value;
+        rawCount += 1;
+      }
+    }
+
+    return [
+      {
+        key: "raw",
+        label: "Nguyên liệu thô",
+        value: rawTotal,
+        detail: `${rawCount} nguyên liệu`,
+      },
+      {
+        key: "prepared",
+        label: "Bán thành phẩm",
+        value: preparedTotal,
+        detail: `${preparedCount} nguyên liệu`,
+      },
+    ];
+  }, [rawRows]);
+  const topClosingItems = useMemo<HorizontalRankItem[]>(
+    () =>
+      (rawRows ?? [])
+        .filter(
+          (row) =>
+            row.retired !== true &&
+            row.closing_value_vnd != null &&
+            Number.isFinite(row.closing_value_vnd) &&
+            row.closing_value_vnd > 0,
+        )
+        .sort(
+          (a, b) =>
+            (b.closing_value_vnd ?? 0) - (a.closing_value_vnd ?? 0) ||
+            (a.name ?? "").localeCompare(b.name ?? "", "vi"),
+        )
+        .slice(0, 10)
+        .map((row, index) => ({
+          key: `ing-${index}`,
+          label: row.name || "—",
+          value: row.closing_value_vnd ?? 0,
+          tooltipExtras: [
+            {
+              label: "Tồn cuối",
+              value: `${formatStockQty(row.closing_qty)} ${unitLabel(row.stock_unit ?? "")}`,
+            },
+            { label: "Đơn giá", value: formatUnitCost(row.unit_cost_vnd) },
+          ],
+        })),
+    [rawRows],
   );
   const intervalNotices = disabledNotices(report.disabled_intervals);
   const uncostedSaleLines = totals.uncosted_sale_lines ?? 0;
@@ -193,7 +303,42 @@ export function StockMovementPanel({
         ))}
       </div>
 
-      <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+      {view === "chart" ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 @4xl/manage:grid-cols-2">
+            <TimeSeriesChart
+              title="Luân chuyển giá trị kho trong kỳ"
+              data={movementData}
+              series={[
+                {
+                  dataKey: "value",
+                  label: "Giá trị",
+                  kind: "bar",
+                  color: "var(--chart-1)",
+                  negativeColor: "var(--chart-5)",
+                },
+              ]}
+              showLegend={false}
+              emptyMessage="Chưa có dữ liệu luân chuyển giá trị kho trong kỳ."
+            />
+            <DonutShareChart
+              title="Cơ cấu giá trị tồn cuối kỳ theo loại"
+              slices={closingByKindSlices}
+              centerLabel="Tồn cuối kỳ"
+              centerValue={formatVND(totals.closing_value_vnd ?? 0)}
+              emptyMessage="Chưa có nguyên liệu đang dùng có giá trị tồn cuối kỳ dương."
+            />
+          </div>
+
+          <HorizontalRankChart
+            title="Top 10 nguyên liệu giá trị tồn cuối kỳ cao nhất"
+            items={topClosingItems}
+            valueLabel="Giá trị tồn cuối"
+            emptyMessage="Chưa có nguyên liệu đang dùng có giá trị tồn cuối kỳ dương."
+          />
+        </>
+      ) : (
+        <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-foreground">Chi tiết nhập – xuất – tồn</h3>
@@ -358,7 +503,8 @@ export function StockMovementPanel({
             </table>
           </div>
         )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }
@@ -454,6 +600,7 @@ export function StockMovementView(): ReactElement {
         <StockMovementPanel
           report={report}
           isFetching={isFetching}
+          view={resolveReportView(search)}
           filters={filters}
           onFiltersChange={setFilters}
         />

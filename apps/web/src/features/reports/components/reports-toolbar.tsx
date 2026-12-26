@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react";
-import { ChevronDown, Download, FileSpreadsheet, Printer, RefreshCw } from "lucide-react";
+import { BarChart3, ChevronDown, Download, FileSpreadsheet, Printer, RefreshCw, Table2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,8 +11,10 @@ import {
   currentDate,
   dateKey,
   parseDateKey,
+  resolveReportView,
   type ReportPreset,
   type ReportSearchParams,
+  type ReportViewMode,
   type ResolvedReportRange,
 } from "../lib/period";
 
@@ -75,6 +77,8 @@ export function ReportsToolbar({
   isPrinting = false,
 }: ReportsToolbarProps): ReactElement {
   const activePreset: ReportPreset = search.preset ?? "today";
+  const activeView = resolveReportView(search);
+  const preservedView = search.view === "table" ? ({ view: "table" as const }) : {};
   const [exportOpen, setExportOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [draftFrom, setDraftFrom] = useState(search.from ?? "");
@@ -99,10 +103,11 @@ export function ReportsToolbar({
         preset: "custom",
         from: nextFrom,
         to: nextTo,
+        ...preservedView,
       });
       return;
     }
-    onSearchChange({ preset, from: undefined, to: undefined });
+    onSearchChange({ preset, from: undefined, to: undefined, ...preservedView });
   };
 
   const commitCustomDates = (from: string, to: string) => {
@@ -117,6 +122,7 @@ export function ReportsToolbar({
       preset: "custom",
       from: normalizedFrom || undefined,
       to: normalizedTo || undefined,
+      ...preservedView,
     });
   };
 
@@ -128,6 +134,7 @@ export function ReportsToolbar({
         preset: "custom",
         from: value,
         to: toVal || undefined,
+        ...preservedView,
       });
     }
   };
@@ -140,8 +147,15 @@ export function ReportsToolbar({
         preset: "custom",
         from: fromVal || undefined,
         to: value,
+        ...preservedView,
       });
     }
+  };
+
+  const handleViewChange = (next: ReportViewMode) => {
+    if (next === activeView) return;
+    const { view: _prev, ...rest } = search;
+    onSearchChange(next === "table" ? { ...rest, view: "table" } : rest);
   };
 
   const resolvedExport: ReportsToolbarExportConfig =
@@ -233,6 +247,43 @@ export function ReportsToolbar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div
+            role="radiogroup"
+            aria-label="Chế độ hiển thị báo cáo"
+            className="inline-flex h-12 min-h-[48px] items-center rounded-xl border border-border bg-muted p-1"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={activeView === "chart"}
+              onClick={() => handleViewChange("chart")}
+              className={cn(
+                "inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
+                activeView === "chart"
+                  ? "bg-card text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <BarChart3 aria-hidden className="h-4 w-4" />
+              <span>Biểu đồ</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={activeView === "table"}
+              onClick={() => handleViewChange("table")}
+              className={cn(
+                "inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
+                activeView === "table"
+                  ? "bg-card text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Table2 aria-hidden className="h-4 w-4" />
+              <span>Bảng</span>
+            </button>
+          </div>
+
           <Button
             type="button"
             variant="outline"

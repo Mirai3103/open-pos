@@ -2,6 +2,7 @@ import { useState, type ReactElement } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import type {
+  ReportsClosedShiftReportRow,
   ReportsShiftsReportResponse,
   ReportsStaffRef,
 } from "@/api/generated/models";
@@ -12,11 +13,110 @@ import {
   currentDate,
   formatReportTimestamp,
   resolveReportRange,
+  resolveReportView,
   type ReportSearchParams,
+  type ReportViewMode,
 } from "../lib/period";
 import { useMidnightRollover } from "../lib/use-midnight-rollover";
+import { TimeSeriesChart, safeFinite, type TimeSeriesDatum } from "./charts";
 import { ReportsToolbar } from "./reports-toolbar";
 import { ShiftDetailDrawer } from "./shift-detail-drawer";
+
+const MAX_CHART_SHIFTS = 30;
+
+function formatShiftAxisLabel(openedAt?: string): string {
+  const formatted = formatReportTimestamp(openedAt);
+  if (formatted === "—") return "—";
+  const timeFirst = /(\d{2}:\d{2}).*?(\d{2}\/\d{2})\/\d{4}/.exec(formatted);
+  if (timeFirst) return `${timeFirst[2]} ${timeFirst[1]}`;
+  const dateFirst = /(\d{2}\/\d{2})\/\d{4}.*?(\d{2}:\d{2})/.exec(formatted);
+  if (dateFirst) return `${dateFirst[1]} ${dateFirst[2]}`;
+  return formatted;
+}
+
+function shiftTimestamp(raw?: string): number {
+  if (!raw) return 0;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function buildShiftChartData(shifts: readonly ReportsClosedShiftReportRow[]): {
+  revenueRows: TimeSeriesDatum[];
+  diffRows: TimeSeriesDatum[];
+} {
+  const recent = shifts
+    .map((shift, index) => ({
+      shift,
+      index,
+      closeTime: shiftTimestamp(shift.closed_at ?? shift.opened_at),
+      openTime: shiftTimestamp(shift.opened_at ?? shift.closed_at),
+    }))
+    .sort((a, b) => b.closeTime - a.closeTime || b.openTime - a.openTime || b.index - a.index)
+    .slice(0, MAX_CHART_SHIFTS)
+    .sort((a, b) => a.openTime - b.openTime || a.closeTime - b.closeTime || a.index - b.index);
+
+  const revenueRows: TimeSeriesDatum[] = [];
+  const diffRows: TimeSeriesDatum[] = [];
+
+  for (const { shift: s, index } of recent) {
+    const key = s.shift_id || `shift-${index}`;
+    const label = formatShiftAxisLabel(s.opened_at);
+    const opener = formatStaff(s.opener);
+    const closer = formatStaff(s.closer);
+    const tooltipTitle = `${formatReportTimestamp(s.opened_at)} (${opener} / ${closer})`;
+
+    const netCash =
+      safeFinite(s.cash_payment_vnd) -
+      safeFinite(s.cash_refund_vnd) -
+      safeFinite(s.cash_payment_void_vnd);
+    const netQr =
+      safeFinite(s.manual_qr_payment_vnd) -
+      safeFinite(s.manual_qr_refund_vnd) -
+      safeFinite(s.manual_qr_payment_void_vnd);
+    const cashDiff = safeFinite(s.cash_difference_vnd);
+    const qrReceivedDiff = safeFinite(s.manual_qr_received_difference_vnd);
+    const qrRefundedDiff = safeFinite(s.manual_qr_refunded_difference_vnd);
+    const qrDiff = qrReceivedDiff + qrRefundedDiff;
+
+    revenueRows.push({
+      key,
+      label,
+      tooltipTitle,
+      shiftId: s.shift_id,
+      netCash,
+      netQr,
+      tooltipExtras: [
+        { label: "Tổng thực thu", value: formatVND(netCash + netQr), strong: true },
+        ...(s.completed_sales_count != null
+          ? [{ label: "Số đơn hoàn thành", value: String(s.completed_sales_count) }]
+          : []),
+      ],
+    });
+
+    diffRows.push({
+      key,
+      label,
+      tooltipTitle,
+      shiftId: s.shift_id,
+      cashDiff,
+      qrDiff,
+      tooltipExtras: [
+        {
+          label: "Lệch nhận VietQR",
+          value: formatSignedVND(s.manual_qr_received_difference_vnd),
+          tone: qrReceivedDiff !== 0 ? "negative" : "default",
+        },
+        {
+          label: "Lệch hoàn VietQR",
+          value: formatSignedVND(s.manual_qr_refunded_difference_vnd),
+          tone: qrRefundedDiff !== 0 ? "negative" : "default",
+        },
+      ],
+    });
+  }
+
+  return { revenueRows, diffRows };
+}
 
 function formatStaff(staff?: ReportsStaffRef): string {
   return staff?.display_name?.trim() || staff?.login_code?.trim() || "—";
@@ -71,6 +171,7 @@ function KpiCard({ label, value, hint, tone = "default" }: KpiCardProps): ReactE
 export interface ShiftsPanelProps {
   report: ReportsShiftsReportResponse;
   isFetching?: boolean;
+  view?: ReportViewMode;
   onSelectShift?: (shiftId: string) => void;
   onOpenShift?: () => void;
 }
@@ -79,6 +180,7 @@ export interface ShiftsPanelProps {
 export function ShiftsPanel({
   report,
   isFetching = false,
+  view = "chart",
   onSelectShift,
   onOpenShift,
 }: ShiftsPanelProps): ReactElement {
@@ -93,6 +195,16 @@ export function ShiftsPanel({
   const qrRefundedDiff = summary.total_qr_refunded_difference_vnd ?? 0;
   const hasQrDiff = qrReceivedDiff !== 0 || qrRefundedDiff !== 0;
   const discrepancyCount = summary.discrepancy_shifts_count ?? 0;
+  const { revenueRows, diffRows } = buildShiftChartData(shifts);
+  const capNote =
+    shifts.length > MAX_CHART_SHIFTS
+      ? `Hiển thị ${MAX_CHART_SHIFTS} ca gần nhất — chuyển sang Bảng để xem toàn bộ ${shifts.length} ca.`
+      : undefined;
+  const handleShiftPointClick = onSelectShift
+    ? (datum: TimeSeriesDatum) => {
+        if (datum.shiftId) onSelectShift(String(datum.shiftId));
+      }
+    : undefined;
 
   return (
     <div className={cn("space-y-4 transition-opacity", isFetching && "opacity-60")}>
@@ -169,151 +281,216 @@ export function ShiftsPanel({
         />
       </div>
 
-      <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-foreground">Danh sách ca đã đóng</h3>
-          <span className="text-2xs text-muted-foreground">
-            Nhấn vào một ca để xem đối soát chi tiết và in phiếu kết ca.
-          </span>
+      {view === "chart" ? (
+        <div className="space-y-4">
+          <TimeSeriesChart
+            title="Thực thu theo từng ca"
+            subtitle={
+              capNote ?? "Tiền mặt ròng và VietQR ròng (đã trừ hoàn tiền và hủy thanh toán)."
+            }
+            data={revenueRows}
+            series={[
+              {
+                dataKey: "netCash",
+                label: "Tiền mặt",
+                kind: "bar",
+                color: "var(--chart-1)",
+                stackId: "netSales",
+              },
+              {
+                dataKey: "netQr",
+                label: "VietQR",
+                kind: "bar",
+                color: "var(--chart-2)",
+                stackId: "netSales",
+              },
+            ]}
+            emptyMessage={
+              shifts.length === 0
+                ? "Chưa có ca làm việc nào đã đóng trong kỳ."
+                : "Chưa có phát sinh thực thu trong các ca đã đóng."
+            }
+            onPointClick={handleShiftPointClick}
+          />
+          <TimeSeriesChart
+            title="Chênh lệch đối soát theo ca"
+            subtitle={
+              capNote ?? "Chênh lệch đối soát tiền mặt và VietQR theo từng ca (nhấn vào cột để xem chi tiết)."
+            }
+            data={diffRows}
+            series={[
+              {
+                dataKey: "cashDiff",
+                label: "Lệch Tiền mặt",
+                kind: "bar",
+                color: "var(--chart-3)",
+                negativeColor: "var(--chart-5)",
+                formatValue: formatSignedVND,
+              },
+              {
+                dataKey: "qrDiff",
+                label: "Lệch VietQR",
+                kind: "bar",
+                color: "var(--chart-4)",
+                negativeColor: "var(--chart-5)",
+                formatValue: formatSignedVND,
+              },
+            ]}
+            emptyMessage={
+              shifts.length === 0
+                ? "Chưa có ca làm việc nào đã đóng trong kỳ."
+                : "Không có chênh lệch đối soát trong các ca đã đóng."
+            }
+            onPointClick={handleShiftPointClick}
+          />
         </div>
-
-        {shifts.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-            Chưa có ca làm việc nào đã đóng trong kỳ.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3">Mở – Đóng</th>
-                  <th className="px-4 py-3">Người mở / Đóng</th>
-                  <th className="px-4 py-3 text-right">Quỹ đầu ca</th>
-                  <th className="px-4 py-3 text-right">Tiền mặt (DK / TT / Lệch)</th>
-                  <th className="px-4 py-3 text-right">VietQR (DK / TT / Lệch)</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3 text-right">Chi tiết</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {shifts.map((shift, index) => {
-                  const id = shift.shift_id ?? "";
-                  const hasDiff = Boolean(shift.has_discrepancy);
-
-                  return (
-                    <tr
-                      key={id || `shift-${index}`}
-                      tabIndex={id && onSelectShift ? 0 : undefined}
-                      onClick={() => {
-                        if (id && onSelectShift) onSelectShift(id);
-                      }}
-                      onKeyDown={(event) => {
-                        if (!id || !onSelectShift) return;
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          onSelectShift(id);
-                        }
-                      }}
-                      className={cn(
-                        "transition-colors",
-                        id &&
-                          onSelectShift &&
-                          "cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:bg-muted/60",
-                      )}
-                    >
-                      <td className="px-4 py-2.5 text-xs whitespace-nowrap">
-                        <div className="font-semibold text-foreground">
-                          {formatReportTimestamp(shift.opened_at)}
-                        </div>
-                        <div className="text-muted-foreground">
-                          → {formatReportTimestamp(shift.closed_at)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 text-xs whitespace-nowrap">
-                        <div className="font-semibold text-foreground">{formatStaff(shift.opener)}</div>
-                        <div className="text-muted-foreground">Đóng: {formatStaff(shift.closer)}</div>
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-foreground">
-                        {formatVND(shift.opening_float_vnd ?? 0)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums whitespace-nowrap">
-                        <div className="text-foreground">
-                          {formatVND(shift.expected_cash_vnd ?? 0)} /{" "}
-                          {shift.observed_cash_vnd != null ? formatVND(shift.observed_cash_vnd) : "—"}
-                        </div>
-                        <div
-                          className={cn(
-                            "font-bold",
-                            diffToneClass(shift.cash_difference_vnd),
-                          )}
-                        >
-                          {formatSignedVND(shift.cash_difference_vnd)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums whitespace-nowrap">
-                        <div className="text-foreground">
-                          {formatVND(shift.expected_manual_qr_received_vnd ?? 0)} /{" "}
-                          {shift.observed_manual_qr_received_vnd != null
-                            ? formatVND(shift.observed_manual_qr_received_vnd)
-                            : "—"}
-                        </div>
-                        <div
-                          className={cn(
-                            "font-bold",
-                            diffToneClass(shift.manual_qr_received_difference_vnd),
-                          )}
-                        >
-                          Nhận: {formatSignedVND(shift.manual_qr_received_difference_vnd)}
-                        </div>
-                        <div
-                          className={cn(
-                            "font-bold",
-                            diffToneClass(shift.manual_qr_refunded_difference_vnd),
-                          )}
-                        >
-                          Hoàn: {formatSignedVND(shift.manual_qr_refunded_difference_vnd)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        {hasDiff ? (
-                          <Badge
-                            variant="outline"
-                            className="border-warning/40 bg-warning-soft text-warning font-bold"
-                          >
-                            <AlertTriangle aria-hidden className="h-3 w-3" />
-                            Có lệch
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className="border-success/40 bg-success-soft text-success font-bold"
-                          >
-                            <CheckCircle2 aria-hidden className="h-3 w-3" />
-                            Khớp
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            if (id && onSelectShift) onSelectShift(id);
-                          }}
-                          disabled={!id || !onSelectShift}
-                          className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                        >
-                          Xem
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      ) : (
+        <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-foreground">Danh sách ca đã đóng</h3>
+            <span className="text-2xs text-muted-foreground">
+              Nhấn vào một ca để xem đối soát chi tiết và in phiếu kết ca.
+            </span>
           </div>
-        )}
-      </section>
+
+          {shifts.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+              Chưa có ca làm việc nào đã đóng trong kỳ.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3">Mở – Đóng</th>
+                    <th className="px-4 py-3">Người mở / Đóng</th>
+                    <th className="px-4 py-3 text-right">Quỹ đầu ca</th>
+                    <th className="px-4 py-3 text-right">Tiền mặt (DK / TT / Lệch)</th>
+                    <th className="px-4 py-3 text-right">VietQR (DK / TT / Lệch)</th>
+                    <th className="px-4 py-3">Trạng thái</th>
+                    <th className="px-4 py-3 text-right">Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {shifts.map((shift, index) => {
+                    const id = shift.shift_id ?? "";
+                    const hasDiff = Boolean(shift.has_discrepancy);
+
+                    return (
+                      <tr
+                        key={id || `shift-${index}`}
+                        tabIndex={id && onSelectShift ? 0 : undefined}
+                        onClick={() => {
+                          if (id && onSelectShift) onSelectShift(id);
+                        }}
+                        onKeyDown={(event) => {
+                          if (!id || !onSelectShift) return;
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onSelectShift(id);
+                          }
+                        }}
+                        className={cn(
+                          "transition-colors",
+                          id &&
+                            onSelectShift &&
+                            "cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:bg-muted/60",
+                        )}
+                      >
+                        <td className="px-4 py-2.5 text-xs whitespace-nowrap">
+                          <div className="font-semibold text-foreground">
+                            {formatReportTimestamp(shift.opened_at)}
+                          </div>
+                          <div className="text-muted-foreground">
+                            → {formatReportTimestamp(shift.closed_at)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-xs whitespace-nowrap">
+                          <div className="font-semibold text-foreground">{formatStaff(shift.opener)}</div>
+                          <div className="text-muted-foreground">Đóng: {formatStaff(shift.closer)}</div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-foreground">
+                          {formatVND(shift.opening_float_vnd ?? 0)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                          <div className="text-foreground">
+                            {formatVND(shift.expected_cash_vnd ?? 0)} /{" "}
+                            {shift.observed_cash_vnd != null ? formatVND(shift.observed_cash_vnd) : "—"}
+                          </div>
+                          <div
+                            className={cn(
+                              "font-bold",
+                              diffToneClass(shift.cash_difference_vnd),
+                            )}
+                          >
+                            {formatSignedVND(shift.cash_difference_vnd)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                          <div className="text-foreground">
+                            {formatVND(shift.expected_manual_qr_received_vnd ?? 0)} /{" "}
+                            {shift.observed_manual_qr_received_vnd != null
+                              ? formatVND(shift.observed_manual_qr_received_vnd)
+                              : "—"}
+                          </div>
+                          <div
+                            className={cn(
+                              "font-bold",
+                              diffToneClass(shift.manual_qr_received_difference_vnd),
+                            )}
+                          >
+                            Nhận: {formatSignedVND(shift.manual_qr_received_difference_vnd)}
+                          </div>
+                          <div
+                            className={cn(
+                              "font-bold",
+                              diffToneClass(shift.manual_qr_refunded_difference_vnd),
+                            )}
+                          >
+                            Hoàn: {formatSignedVND(shift.manual_qr_refunded_difference_vnd)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {hasDiff ? (
+                            <Badge
+                              variant="outline"
+                              className="border-warning/40 bg-warning-soft text-warning font-bold"
+                            >
+                              <AlertTriangle aria-hidden className="h-3 w-3" />
+                              Có lệch
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant="outline"
+                              className="border-success/40 bg-success-soft text-success font-bold"
+                            >
+                              <CheckCircle2 aria-hidden className="h-3 w-3" />
+                              Khớp
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (id && onSelectShift) onSelectShift(id);
+                            }}
+                            disabled={!id || !onSelectShift}
+                            className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                          >
+                            Xem
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
@@ -366,6 +543,7 @@ export function ShiftsView(): ReactElement {
         <ShiftsPanel
           report={report}
           isFetching={isFetching}
+          view={resolveReportView(search)}
           onSelectShift={(id) => setSelectedShiftId(id)}
           onOpenShift={() => void navigate({ to: "/shift" })}
         />

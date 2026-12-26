@@ -3,6 +3,7 @@ import {
   formatDeltaPct,
   formatPercent,
   resolveReportRange,
+  resolveReportView,
   toReportApiParams,
   validateReportSearch,
 } from "./period";
@@ -150,5 +151,27 @@ describe("formatting helpers", () => {
     expect(formatPercent(Number.POSITIVE_INFINITY)).toBe("—");
     expect(formatPercent(64.25)).toBe("64,3%");
     expect(formatPercent(0)).toBe("0%");
+  });
+});
+
+describe("report view mode search params", () => {
+  it("validates chart and table view values and strips unknown ones", () => {
+    expect(validateReportSearch({ preset: "7d", view: "table" })).toEqual({
+      preset: "7d",
+      view: "table",
+    });
+    expect(validateReportSearch({ preset: "7d", view: "chart" })).toEqual({
+      preset: "7d",
+      view: "chart",
+    });
+    expect(validateReportSearch({ preset: "7d", view: "grid" })).toEqual({
+      preset: "7d",
+    });
+  });
+
+  it("resolves view mode to chart by default and table when requested", () => {
+    expect(resolveReportView({})).toBe("chart");
+    expect(resolveReportView({ view: "chart" })).toBe("chart");
+    expect(resolveReportView({ view: "table" })).toBe("table");
   });
 });

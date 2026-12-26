@@ -6,6 +6,7 @@ import { OverviewPanel } from "./overview-view";
 import { OperationsPanel } from "./operations-view";
 import { PrintHandoverButton } from "./print-handover-button";
 import { ProductsPanel } from "./products-view";
+import { ReportsToolbar } from "./reports-toolbar";
 import { ShiftsPanel } from "./shifts-view";
 
 function makeRange(preset: "today" | "7d") {
@@ -15,115 +16,163 @@ function makeRange(preset: "today" | "7d") {
 }
 
 describe("OverviewPanel", () => {
-  it("renders KPIs, live active banner, and avoids NaN% on missing shares", () => {
+  const sampleOverviewReport = {
+    totals: {
+      gross_sales_vnd: 600_000,
+      comp_vnd: 25_000,
+      cancelled_vnd: 15_000,
+      refunded_vnd: 10_000,
+      net_revenue_vnd: 575_000,
+      total_net_collected_vnd: 565_000,
+      completed_sales_count: 8,
+      units_sold: 14,
+      average_order_value_vnd: 71_875,
+    },
+    previous_totals: {
+      net_revenue_vnd: 0,
+      completed_sales_count: 4,
+    },
+    live_active: {
+      active_sessions_count: 2,
+      open_checks_charge_vnd: 120_000,
+      payments_received_vnd: 50_000,
+    },
+    days: [{ date: "2026-12-26", net_revenue_vnd: 575_000, sales_count: 8, units_sold: 14 }],
+    hours: [{ hour: 9, net_revenue_vnd: 200_000, sales_count: 3, units_sold: 5 }],
+    payment_methods: [
+      { method: "CASH", received_vnd: 300_000, refunded_vnd: 0, net_collected_vnd: 300_000, share_pct: undefined },
+    ],
+    service_modes: [
+      { service_mode: "DINE_IN", sales_count: 5, units_sold: 9, net_revenue_vnd: 400_000, share_pct: Number.NaN },
+    ],
+  };
+
+  it("renders chart view by default with single-day hourly chart, donuts, KPIs, live banner, and no NaN", () => {
     const html = renderToStaticMarkup(
-      <OverviewPanel
-        range={makeRange("today")}
-        report={{
-          totals: {
-            gross_sales_vnd: 600_000,
-            comp_vnd: 25_000,
-            cancelled_vnd: 15_000,
-            refunded_vnd: 10_000,
-            net_revenue_vnd: 575_000,
-            total_net_collected_vnd: 565_000,
-            completed_sales_count: 8,
-            units_sold: 14,
-            average_order_value_vnd: 71_875,
-          },
-          previous_totals: {
-            net_revenue_vnd: 0,
-            completed_sales_count: 4,
-          },
-          live_active: {
-            active_sessions_count: 2,
-            open_checks_charge_vnd: 120_000,
-            payments_received_vnd: 50_000,
-          },
-          days: [{ date: "2026-12-26", net_revenue_vnd: 575_000, sales_count: 8, units_sold: 14 }],
-          hours: [{ hour: 9, net_revenue_vnd: 200_000, sales_count: 3, units_sold: 5 }],
-          payment_methods: [
-            { method: "CASH", received_vnd: 300_000, refunded_vnd: 0, net_collected_vnd: 300_000, share_pct: undefined },
-          ],
-          service_modes: [
-            { service_mode: "DINE_IN", sales_count: 5, units_sold: 9, net_revenue_vnd: 400_000, share_pct: Number.NaN },
-          ],
-        }}
-      />,
+      <OverviewPanel range={makeRange("today")} report={sampleOverviewReport} />,
     );
 
-    expect(html).toContain("Doanh thu theo giờ");
+    expect(html).toContain("Doanh thu &amp; số đơn theo giờ");
+    expect(html).toContain("Phương thức thanh toán");
+    expect(html).toContain("Hình thức phục vụ");
     expect(html).toContain("Đang có 2 bàn/đơn đang mở chưa kết thúc.");
     expect(html).toContain(formatVND(575_000));
     expect(html).toContain("+100% so với kỳ trước");
+    expect(html).not.toContain("Chi tiết theo ngày");
+    expect(html).not.toContain("Chi tiết theo giờ");
+    expect(html).not.toContain("NaN%");
+    expect(html).not.toContain("NaN");
+  });
+
+  it("renders daily and hourly breakdown tables in table view", () => {
+    const html = renderToStaticMarkup(
+      <OverviewPanel range={makeRange("today")} report={sampleOverviewReport} view="table" />,
+    );
+
+    expect(html).toContain("Phương thức thanh toán");
+    expect(html).toContain("Hình thức phục vụ");
+    expect(html).toContain("Chi tiết theo ngày");
+    expect(html).toContain("Chi tiết theo giờ");
+    expect(html).toContain("00h");
+    expect(html).toContain("23h");
+    expect(html).toContain("09h");
+    expect(html).toContain("Đang có 2 bàn/đơn đang mở chưa kết thúc.");
     expect(html).not.toContain("NaN%");
     expect(html).not.toContain("NaN");
   });
 });
 
 describe("ProductsPanel", () => {
-  it("renders category shares, zero-mover badge, expanded size rows, and modifiers table", () => {
+  const sampleProductsReport = {
+    total_units_sold: 12,
+    total_net_revenue_vnd: 540_000,
+    categories: [
+      {
+        category_name: "Cà phê",
+        units_sold: 12,
+        gross_revenue_vnd: 560_000,
+        comp_vnd: 20_000,
+        net_revenue_vnd: 540_000,
+        share_pct: 100,
+      },
+      {
+        category_name: "Trà trái cây",
+        units_sold: 0,
+        net_revenue_vnd: 0,
+        share_pct: Number.NaN,
+      },
+    ],
+    items: [
+      {
+        menu_item_id: "item-1",
+        item_name: "Cà phê sữa đá",
+        category_name: "Cà phê",
+        units_sold: 12,
+        gross_revenue_vnd: 560_000,
+        comp_vnd: 20_000,
+        net_revenue_vnd: 540_000,
+        share_pct: 100,
+        sizes: [
+          { size_name: "Cỡ M", units_sold: 8, net_revenue_vnd: 320_000 },
+          { size_name: "Cỡ L", units_sold: 4, net_revenue_vnd: 220_000 },
+        ],
+      },
+      {
+        menu_item_id: "item-2",
+        item_name: "Trà đào cam sả",
+        category_name: "Trà trái cây",
+        units_sold: 0,
+        gross_revenue_vnd: 0,
+        comp_vnd: 0,
+        net_revenue_vnd: 0,
+        share_pct: 0,
+        sizes: [],
+      },
+    ],
+    modifiers: [
+      {
+        group_name: "Topping",
+        option_name: "Trân châu trắng",
+        selection_count: 6,
+        surcharge_total_vnd: 60_000,
+      },
+    ],
+  };
+
+  it("renders chart view by default with category donut, top items, top modifiers, and KPIs", () => {
+    const html = renderToStaticMarkup(<ProductsPanel report={sampleProductsReport} />);
+
+    expect(html).toContain("Tổng món đã bán");
+    expect(html).toContain("Tổng doanh thu thuần");
+    expect(html).toContain("Món chưa bán được");
+    expect(html).toContain("Tỷ trọng doanh thu theo nhóm món");
+    expect(html).toContain("Top 10 món bán chạy");
+    expect(html).toContain("Top 10 Topping &amp; Tùy chọn");
+    expect(html).toContain('aria-label="Chỉ số xếp hạng món"');
+    expect(html).toContain("Doanh thu");
+    expect(html).toContain("Số lượng");
+    expect(html).toContain("Cà phê");
+    expect(html).toContain("recharts-wrapper");
+    expect(html).not.toContain("Chưa có dữ liệu nhóm món trong kỳ.");
+    expect(html).not.toContain("Chưa có món nào bán trong kỳ.");
+    expect(html).not.toContain("Chưa có topping/tùy chọn nào được chọn trong kỳ.");
+    expect(html).not.toContain("Xếp hạng món bán");
+    expect(html).not.toContain("Topping &amp; Tùy chọn đã bán");
+    expect(html).not.toContain("NaN%");
+    expect(html).not.toContain("NaN");
+  });
+
+  it("renders category shares, zero-mover badge, expanded size rows, and modifiers table in table view", () => {
     const html = renderToStaticMarkup(
       <ProductsPanel
-        report={{
-          total_units_sold: 12,
-          total_net_revenue_vnd: 540_000,
-          categories: [
-            {
-              category_name: "Cà phê",
-              units_sold: 12,
-              gross_revenue_vnd: 560_000,
-              comp_vnd: 20_000,
-              net_revenue_vnd: 540_000,
-              share_pct: 100,
-            },
-            {
-              category_name: "Trà trái cây",
-              units_sold: 0,
-              net_revenue_vnd: 0,
-              share_pct: Number.NaN,
-            },
-          ],
-          items: [
-            {
-              menu_item_id: "item-1",
-              item_name: "Cà phê sữa đá",
-              category_name: "Cà phê",
-              units_sold: 12,
-              gross_revenue_vnd: 560_000,
-              comp_vnd: 20_000,
-              net_revenue_vnd: 540_000,
-              share_pct: 100,
-              sizes: [
-                { size_name: "Cỡ M", units_sold: 8, net_revenue_vnd: 320_000 },
-                { size_name: "Cỡ L", units_sold: 4, net_revenue_vnd: 220_000 },
-              ],
-            },
-            {
-              menu_item_id: "item-2",
-              item_name: "Trà đào cam sả",
-              category_name: "Trà trái cây",
-              units_sold: 0,
-              gross_revenue_vnd: 0,
-              comp_vnd: 0,
-              net_revenue_vnd: 0,
-              share_pct: 0,
-              sizes: [],
-            },
-          ],
-          modifiers: [
-            {
-              group_name: "Topping",
-              option_name: "Trân châu trắng",
-              selection_count: 6,
-              surcharge_total_vnd: 60_000,
-            },
-          ],
-        }}
+        report={sampleProductsReport}
+        view="table"
         defaultExpandedIds={["item-1\0Cà phê\0Cà phê sữa đá"]}
       />,
     );
 
+    expect(html).toContain("Xếp hạng món bán");
+    expect(html).toContain("Topping &amp; Tùy chọn đã bán");
     expect(html).toContain("Cà phê");
     expect(html).toContain("100%");
     expect(html).toContain("Cà phê sữa đá");
@@ -141,6 +190,7 @@ describe("ProductsPanel", () => {
   it("keeps distinct row keys when the same menu_item_id was renamed mid-period", () => {
     const html = renderToStaticMarkup(
       <ProductsPanel
+        view="table"
         report={{
           total_units_sold: 5,
           total_net_revenue_vnd: 250_000,
@@ -181,9 +231,10 @@ describe("ProductsPanel", () => {
     expect(html).not.toContain("Size Cũ");
   });
 
-  it("renders empty states when no items, categories, or modifiers exist", () => {
+  it("renders empty states when no items, categories, or modifiers exist in table view", () => {
     const html = renderToStaticMarkup(
       <ProductsPanel
+        view="table"
         report={{
           total_units_sold: 0,
           total_net_revenue_vnd: 0,
@@ -198,76 +249,178 @@ describe("ProductsPanel", () => {
     expect(html).toContain("Chưa có món nào khớp bộ lọc.");
     expect(html).toContain("Chưa có topping/tùy chọn nào được chọn trong kỳ.");
   });
-});
 
-describe("ShiftsPanel", () => {
-  it("renders active shift banner, KPI cards, and closed shifts with discrepancy badges", () => {
+  it("renders empty states when no items, categories, or modifiers exist in chart view", () => {
     const html = renderToStaticMarkup(
-      <ShiftsPanel
+      <ProductsPanel
         report={{
-          active_shift: {
-            id: "active-shift-12345678",
-            state: "OPEN",
-            opened_at: "2026-12-26T01:00:00Z",
-            opener: { display_name: "Lan" },
-            opening_float_vnd: 500_000,
-          },
-          summary: {
-            closed_shifts_count: 2,
-            discrepancy_shifts_count: 1,
-            total_net_cash_sales_vnd: 1_200_000,
-            total_net_qr_sales_vnd: 800_000,
-            total_pay_in_vnd: 200_000,
-            total_pay_out_vnd: 100_000,
-            total_cash_difference_vnd: -20_000,
-            total_qr_received_difference_vnd: 0,
-            total_qr_refunded_difference_vnd: 0,
-          },
-          shifts: [
-            {
-              shift_id: "shift-ok-1",
-              opened_at: "2026-12-25T01:00:00Z",
-              closed_at: "2026-12-25T09:00:00Z",
-              opener: { display_name: "An" },
-              closer: { display_name: "An" },
-              opening_float_vnd: 500_000,
-              expected_cash_vnd: 1_000_000,
-              observed_cash_vnd: 1_000_000,
-              cash_difference_vnd: 0,
-              expected_manual_qr_received_vnd: 400_000,
-              observed_manual_qr_received_vnd: 400_000,
-              manual_qr_received_difference_vnd: 0,
-              has_discrepancy: false,
-            },
-            {
-              shift_id: "shift-diff-2",
-              opened_at: "2026-12-25T09:30:00Z",
-              closed_at: "2026-12-25T16:00:00Z",
-              opener: { display_name: "Minh" },
-              closer: { display_name: "Hùng" },
-              opening_float_vnd: 500_000,
-              expected_cash_vnd: 1_100_000,
-              observed_cash_vnd: 1_080_000,
-              cash_difference_vnd: -20_000,
-              expected_manual_qr_received_vnd: 400_000,
-              observed_manual_qr_received_vnd: 400_000,
-              manual_qr_received_difference_vnd: 0,
-              has_discrepancy: true,
-            },
-          ],
+          total_units_sold: 0,
+          total_net_revenue_vnd: 0,
+          categories: [],
+          items: [],
+          modifiers: [],
         }}
       />,
     );
+
+    expect(html).toContain("Chưa có dữ liệu nhóm món trong kỳ.");
+    expect(html).toContain("Chưa có món nào bán trong kỳ.");
+    expect(html).toContain("Chưa có topping/tùy chọn nào được chọn trong kỳ.");
+  });
+});
+
+describe("ShiftsPanel", () => {
+  const sampleShiftsReport = {
+    active_shift: {
+      id: "active-shift-12345678",
+      state: "OPEN",
+      opened_at: "2026-12-26T01:00:00Z",
+      opener: { display_name: "Lan" },
+      opening_float_vnd: 500_000,
+    },
+    summary: {
+      closed_shifts_count: 2,
+      discrepancy_shifts_count: 1,
+      total_net_cash_sales_vnd: 1_200_000,
+      total_net_qr_sales_vnd: 800_000,
+      total_pay_in_vnd: 200_000,
+      total_pay_out_vnd: 100_000,
+      total_cash_difference_vnd: -20_000,
+      total_qr_received_difference_vnd: 0,
+      total_qr_refunded_difference_vnd: 0,
+    },
+    shifts: [
+      {
+        shift_id: "shift-ok-1",
+        opened_at: "2026-12-25T01:00:00Z",
+        closed_at: "2026-12-25T09:00:00Z",
+        opener: { display_name: "An" },
+        closer: { display_name: "An" },
+        opening_float_vnd: 500_000,
+        cash_payment_vnd: 550_000,
+        cash_refund_vnd: 30_000,
+        cash_payment_void_vnd: 20_000,
+        manual_qr_payment_vnd: 420_000,
+        manual_qr_refund_vnd: 20_000,
+        manual_qr_payment_void_vnd: 0,
+        expected_cash_vnd: 1_000_000,
+        observed_cash_vnd: 1_000_000,
+        cash_difference_vnd: 0,
+        expected_manual_qr_received_vnd: 400_000,
+        observed_manual_qr_received_vnd: 400_000,
+        manual_qr_received_difference_vnd: 0,
+        manual_qr_refunded_difference_vnd: 0,
+        has_discrepancy: false,
+      },
+      {
+        shift_id: "shift-diff-2",
+        opened_at: "2026-12-25T09:30:00Z",
+        closed_at: "2026-12-25T16:00:00Z",
+        opener: { display_name: "Minh" },
+        closer: { display_name: "Hùng" },
+        opening_float_vnd: 500_000,
+        cash_payment_vnd: 700_000,
+        cash_refund_vnd: 0,
+        cash_payment_void_vnd: 0,
+        manual_qr_payment_vnd: 400_000,
+        manual_qr_refund_vnd: 0,
+        manual_qr_payment_void_vnd: 0,
+        expected_cash_vnd: 1_100_000,
+        observed_cash_vnd: 1_080_000,
+        cash_difference_vnd: -20_000,
+        expected_manual_qr_received_vnd: 400_000,
+        observed_manual_qr_received_vnd: 400_000,
+        manual_qr_received_difference_vnd: 0,
+        manual_qr_refunded_difference_vnd: 0,
+        has_discrepancy: true,
+      },
+    ],
+  };
+
+  it("renders chart view by default with active shift banner, 6 KPI cards, and shift charts", () => {
+    const html = renderToStaticMarkup(<ShiftsPanel report={sampleShiftsReport} />);
 
     expect(html).toContain('href="/shift"');
     expect(html).toContain("Lan");
     expect(html).toContain("Số ca đã đóng");
     expect(html).toContain("1 ca có chênh lệch");
+    expect(html).toContain("Tổng thực thu Tiền mặt");
+    expect(html).toContain("Tổng thực thu VietQR");
+    expect(html).toContain("Thu / Chi trong ca");
+    expect(html).toContain("Tổng chênh lệch Tiền mặt");
+    expect(html).toContain("Tổng chênh lệch VietQR");
+    expect(html).toContain(formatVND(1_200_000));
+    expect(html).toContain(formatVND(800_000));
+    expect(html).toContain(`-${formatVND(20_000)}`);
+    expect(html).toContain("Thực thu theo từng ca");
+    expect(html).toContain("Chênh lệch đối soát theo ca");
+    expect(html).toContain("recharts-wrapper");
+    expect(html).not.toContain("Danh sách ca đã đóng");
+    expect(html).not.toContain("NaN");
+  });
+
+  it("caps shift charts to 30 most recent closed shifts with Vietnamese subtitle note", () => {
+    const manyShifts = Array.from({ length: 32 }, (_, idx) => {
+      const day = String((idx % 28) + 1).padStart(2, "0");
+      const month = idx < 28 ? "11" : "12";
+      return {
+        shift_id: `shift-${idx + 1}`,
+        opened_at: `2026-${month}-${day}T01:00:00Z`,
+        closed_at: `2026-${month}-${day}T09:00:00Z`,
+        opener: { display_name: `NV ${idx + 1}` },
+        closer: { display_name: `NV ${idx + 1}` },
+        opening_float_vnd: 500_000,
+        cash_payment_vnd: 100_000,
+        manual_qr_payment_vnd: 50_000,
+        cash_difference_vnd: idx === 31 ? -10_000 : 0,
+        manual_qr_received_difference_vnd: 0,
+        manual_qr_refunded_difference_vnd: 0,
+        has_discrepancy: idx === 31,
+      };
+    });
+
+    const chartHtml = renderToStaticMarkup(
+      <ShiftsPanel
+        report={{
+          summary: { closed_shifts_count: 32, discrepancy_shifts_count: 1 },
+          shifts: manyShifts,
+        }}
+      />,
+    );
+    expect(chartHtml).toContain(
+      "Hiển thị 30 ca gần nhất — chuyển sang Bảng để xem toàn bộ 32 ca.",
+    );
+
+    const tableHtml = renderToStaticMarkup(
+      <ShiftsPanel
+        view="table"
+        report={{
+          summary: { closed_shifts_count: 32, discrepancy_shifts_count: 1 },
+          shifts: manyShifts,
+        }}
+      />,
+    );
+    expect(tableHtml).toContain("Danh sách ca đã đóng");
+    expect(tableHtml).toContain("NV 1");
+    expect(tableHtml).toContain("NV 32");
+    expect(tableHtml).not.toContain("Hiển thị 30 ca gần nhất");
+  });
+
+  it("renders active shift banner, KPI cards, and closed shifts table with discrepancy badges in table view", () => {
+    const html = renderToStaticMarkup(<ShiftsPanel view="table" report={sampleShiftsReport} />);
+
+    expect(html).toContain('href="/shift"');
+    expect(html).toContain("Lan");
+    expect(html).toContain("Số ca đã đóng");
+    expect(html).toContain("1 ca có chênh lệch");
+    expect(html).toContain("Danh sách ca đã đóng");
     expect(html).toContain("Khớp");
     expect(html).toContain("Có lệch");
     expect(html).toContain(formatVND(1_200_000));
     expect(html).toContain(formatVND(800_000));
     expect(html).toContain(`-${formatVND(20_000)}`);
+    expect(html).not.toContain("Thực thu theo từng ca");
+    expect(html).not.toContain("Chênh lệch đối soát theo ca");
     expect(html).not.toContain("NaN");
   });
 
@@ -298,9 +451,10 @@ describe("ShiftsPanel", () => {
     expect(qrCardHtml).not.toContain(`Nhận: ${formatVND(0)}`);
   });
 
-  it("renders manual_qr_refunded_difference_vnd in destructive tone and null diffs as muted", () => {
+  it("renders manual_qr_refunded_difference_vnd in destructive tone and null diffs as muted in table view", () => {
     const html = renderToStaticMarkup(
       <ShiftsPanel
+        view="table"
         report={{
           summary: {
             closed_shifts_count: 2,
@@ -360,8 +514,8 @@ describe("ShiftsPanel", () => {
     expect(nullRowHtml).not.toContain('class="font-bold text-success">—</div>');
   });
 
-  it("renders empty state when there are no closed shifts", () => {
-    const html = renderToStaticMarkup(
+  it("renders empty states cleanly when there are no closed shifts or no discrepancies", () => {
+    const emptyChartHtml = renderToStaticMarkup(
       <ShiftsPanel
         report={{
           summary: {
@@ -372,12 +526,108 @@ describe("ShiftsPanel", () => {
         }}
       />,
     );
+    expect(emptyChartHtml).toContain("Chưa có ca làm việc nào đã đóng trong kỳ.");
+    expect(emptyChartHtml).not.toContain("NaN");
 
-    expect(html).toContain("Chưa có ca làm việc nào đã đóng trong kỳ.");
+    const balancedChartHtml = renderToStaticMarkup(
+      <ShiftsPanel
+        report={{
+          summary: {
+            closed_shifts_count: 1,
+            discrepancy_shifts_count: 0,
+          },
+          shifts: [
+            {
+              shift_id: "shift-balanced",
+              opened_at: "2026-12-26T01:00:00Z",
+              closed_at: "2026-12-26T09:00:00Z",
+              cash_payment_vnd: 500_000,
+              cash_difference_vnd: 0,
+              manual_qr_received_difference_vnd: 0,
+              manual_qr_refunded_difference_vnd: 0,
+              has_discrepancy: false,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(balancedChartHtml).toContain("Không có chênh lệch đối soát trong các ca đã đóng.");
+
+    const emptyTableHtml = renderToStaticMarkup(
+      <ShiftsPanel
+        view="table"
+        report={{
+          summary: {
+            closed_shifts_count: 0,
+            discrepancy_shifts_count: 0,
+          },
+          shifts: [],
+        }}
+      />,
+    );
+    expect(emptyTableHtml).toContain("Chưa có ca làm việc nào đã đóng trong kỳ.");
   });
 });
 
 describe("OperationsPanel", () => {
+  const sampleOperationsReport = {
+    losses: {
+      cancellations: { count: 2, amount_vnd: 80_000 },
+      wastes: { count: 1, amount_vnd: 50_000 },
+      remakes: { count: 3, amount_vnd: 120_000 },
+      comps: { count: 1, amount_vnd: 40_000 },
+      refunds: { count: 1, amount_vnd: 30_000 },
+      payment_voids: { count: 1, amount_vnd: 60_000 },
+    },
+    by_reason: [
+      { kind: "CANCELLATION", reason: "ORDER_ENTRY_ERROR", count: 1, amount_vnd: 35_000 },
+      { kind: "CANCELLATION", reason: "ITEM_UNAVAILABLE", count: 1, amount_vnd: 45_000 },
+      { kind: "WASTE", reason: "PREPARATION_ERROR", count: 1, amount_vnd: 50_000 },
+      { kind: "PAYMENT_VOID", reason: "WRONG_METHOD", count: 1, amount_vnd: 60_000 },
+    ],
+    kds: {
+      total_units: 25,
+      fulfilled_units: 18,
+      cancelled_units: 5,
+      wasted_units: 2,
+      remake_units: 3,
+      waste_rate_pct: 10,
+      avg_wait_seconds: 18.5,
+      avg_prep_seconds: 95.1,
+      avg_total_seconds: 113.6,
+      p90_total_seconds: 180,
+      avg_handoff_seconds: undefined,
+    },
+    staff: [
+      {
+        staff_id: "staff-1",
+        display_name: "Minh",
+        login_code: "MINH",
+        roles: ["CASHIER", "MANAGER"],
+        completed_sales_count: 15,
+        payments_collected_vnd: 950_000,
+        units_prepared_count: 4,
+        cancellations_count: 1,
+        wastes_count: 0,
+        refunds_count: 1,
+        payment_voids_count: 1,
+      },
+    ],
+    recent_incidents: [
+      {
+        occurred_at: "2026-12-26T04:00:00Z",
+        kind: "WASTE",
+        item_or_label: "Iced Latte",
+        amount_vnd: 50_000,
+        reason: "PREPARATION_ERROR",
+        note: "Đổ tại quầy",
+        actor_name: "An",
+        approver_name: "Hùng",
+        service_session_id: "session-abc-123",
+      },
+    ],
+  };
+
   it("formats duration values cleanly with em-dash for null/invalid", () => {
     expect(formatDurationSeconds(null)).toBe("—");
     expect(formatDurationSeconds(undefined)).toBe("—");
@@ -387,71 +637,51 @@ describe("OperationsPanel", () => {
     expect(formatDurationSeconds(180)).toBe("03:00");
   });
 
-  it("renders losses, reason breakdown, KDS speeds, staff roles, and audit link for incidents", () => {
+  it("renders chart view by default with 6 loss KPI cards, donut, top reasons, KDS stages, and staff chart", () => {
     const html = renderToStaticMarkup(
-      <OperationsPanel
-        canInspectAudit
-        report={{
-          losses: {
-            cancellations: { count: 2, amount_vnd: 80_000 },
-            wastes: { count: 1, amount_vnd: 50_000 },
-            remakes: { count: 3, amount_vnd: 120_000 },
-            comps: { count: 1, amount_vnd: 40_000 },
-            refunds: { count: 1, amount_vnd: 30_000 },
-            payment_voids: { count: 1, amount_vnd: 60_000 },
-          },
-          by_reason: [
-            { kind: "CANCELLATION", reason: "ORDER_ENTRY_ERROR", count: 1, amount_vnd: 35_000 },
-            { kind: "CANCELLATION", reason: "ITEM_UNAVAILABLE", count: 1, amount_vnd: 45_000 },
-            { kind: "WASTE", reason: "PREPARATION_ERROR", count: 1, amount_vnd: 50_000 },
-            { kind: "PAYMENT_VOID", reason: "WRONG_METHOD", count: 1, amount_vnd: 60_000 },
-          ],
-          kds: {
-            total_units: 25,
-            fulfilled_units: 18,
-            cancelled_units: 5,
-            wasted_units: 2,
-            remake_units: 3,
-            waste_rate_pct: 10,
-            avg_wait_seconds: 18.5,
-            avg_prep_seconds: 95.1,
-            avg_total_seconds: 113.6,
-            p90_total_seconds: 180,
-            avg_handoff_seconds: undefined,
-          },
-          staff: [
-            {
-              staff_id: "staff-1",
-              display_name: "Minh",
-              login_code: "MINH",
-              roles: ["CASHIER", "MANAGER"],
-              completed_sales_count: 15,
-              payments_collected_vnd: 950_000,
-              units_prepared_count: 4,
-              cancellations_count: 1,
-              wastes_count: 0,
-              refunds_count: 1,
-              payment_voids_count: 1,
-            },
-          ],
-          recent_incidents: [
-            {
-              occurred_at: "2026-12-26T04:00:00Z",
-              kind: "WASTE",
-              item_or_label: "Iced Latte",
-              amount_vnd: 50_000,
-              reason: "PREPARATION_ERROR",
-              note: "Đổ tại quầy",
-              actor_name: "An",
-              approver_name: "Hùng",
-              service_session_id: "session-abc-123",
-            },
-          ],
-        }}
-      />,
+      <OperationsPanel canInspectAudit report={sampleOperationsReport} />,
+    );
+
+    expect(html).toContain("Hủy món");
+    expect(html).toContain("Làm hỏng (Waste)");
+    expect(html).toContain("Làm lại (Remake — tham khảo)");
+    expect(html).toContain("Miễn tính tiền (Comp)");
+    expect(html).toContain("Hoàn tiền");
+    expect(html).toContain("Hủy thanh toán");
+    expect(html).toContain("Cơ cấu giá trị thất thoát theo loại");
+    expect(html).toContain("Không bao gồm Làm lại (tham khảo).");
+    expect(html).toContain("Tổng thất thoát");
+    expect(html).toContain(formatVND(260_000));
+    expect(html).toContain("Top lý do thất thoát");
+    expect(html).toContain("Cấu trúc thời gian pha chế (KDS)");
+    expect(html).toContain("01:54");
+    expect(html).toContain("03:00");
+    expect(html).toContain("10%");
+    expect(html).toContain("Hiệu suất nhân viên");
+    expect(html).toContain('aria-label="Chỉ số hiệu suất nhân viên"');
+    expect(html).toContain("Tiền thu");
+    expect(html).toContain("Ly pha");
+    expect(html).toContain("Đơn đóng");
+    expect(html).toContain("recharts-wrapper");
+    expect(html).not.toContain("Thất thoát theo lý do");
+    expect(html).not.toContain("Tốc độ pha chế (KDS)");
+    expect(html).not.toContain("Hoạt động nhân viên");
+    expect(html).not.toContain("Sự cố gần đây");
+    expect(html).not.toContain("/history/audit");
+    expect(html).not.toContain("NaN%");
+    expect(html).not.toContain("NaN");
+  });
+
+  it("renders losses, reason breakdown, KDS speeds, staff roles, and audit link for incidents in table view", () => {
+    const html = renderToStaticMarkup(
+      <OperationsPanel view="table" canInspectAudit report={sampleOperationsReport} />,
     );
 
     expect(html).toContain("Làm lại (Remake — tham khảo)");
+    expect(html).toContain("Thất thoát theo lý do");
+    expect(html).toContain("Tốc độ pha chế (KDS)");
+    expect(html).toContain("Hoạt động nhân viên");
+    expect(html).toContain("Sự cố gần đây");
     expect(html).toContain("Nhập sai đơn");
     expect(html).toContain("Hết món / nguyên liệu");
     expect(html).toContain("Lỗi pha chế");
@@ -465,13 +695,16 @@ describe("OperationsPanel", () => {
     expect(html).toContain("Iced Latte");
     expect(html).toContain("Đổ tại quầy");
     expect(html).toContain("/history/audit?session=session-abc-123");
+    expect(html).not.toContain("Cơ cấu giá trị thất thoát theo loại");
+    expect(html).not.toContain("recharts-wrapper");
     expect(html).not.toContain("NaN%");
     expect(html).not.toContain("NaN");
   });
 
-  it("hides audit links when user lacks audit.inspect and renders empty states cleanly", () => {
+  it("hides audit links when user lacks audit.inspect and renders empty states cleanly in table view", () => {
     const html = renderToStaticMarkup(
       <OperationsPanel
+        view="table"
         canInspectAudit={false}
         report={{
           losses: {},
@@ -508,6 +741,36 @@ describe("OperationsPanel", () => {
     expect(html).toContain("Lỗi của quán");
     expect(html).not.toContain("NaN%");
   });
+
+  it("renders empty states cleanly in chart view", () => {
+    const html = renderToStaticMarkup(
+      <OperationsPanel
+        report={{
+          losses: {},
+          by_reason: [],
+          kds: {
+            total_units: 0,
+            fulfilled_units: 0,
+            waste_rate_pct: undefined,
+            avg_wait_seconds: undefined,
+            avg_prep_seconds: undefined,
+            avg_total_seconds: undefined,
+            p90_total_seconds: undefined,
+            avg_handoff_seconds: undefined,
+          },
+          staff: [],
+          recent_incidents: [],
+        }}
+      />,
+    );
+
+    expect(html).toContain("Không phát sinh thất thoát trong kỳ.");
+    expect(html).toContain("Chưa có dữ liệu thất thoát theo lý do trong kỳ.");
+    expect(html).toContain("Chưa có dữ liệu tốc độ pha chế trong kỳ.");
+    expect(html).toContain("Chưa có hoạt động nhân viên trong kỳ.");
+    expect(html).not.toContain("NaN%");
+    expect(html).not.toContain("NaN");
+  });
 });
 
 describe("PrintHandoverButton", () => {
@@ -528,5 +791,38 @@ describe("PrintHandoverButton", () => {
     expect(html).toContain("In lại phiếu");
     expect(html).toContain("80mm");
     expect(html).toContain("A4");
+  });
+});
+
+describe("ReportsToolbar view toggle", () => {
+  it("renders chart/table radiogroup defaulting to chart and reflecting table mode", () => {
+    const chartHtml = renderToStaticMarkup(
+      <ReportsToolbar
+        section="overview"
+        range={makeRange("7d")}
+        search={{ preset: "7d" }}
+        onSearchChange={() => {}}
+        rangeError={null}
+        isFetching={false}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(chartHtml).toContain('role="radiogroup"');
+    expect(chartHtml).toContain("Biểu đồ");
+    expect(chartHtml).toContain("Bảng");
+    expect(chartHtml).toMatch(/aria-checked="true"[^>]*>.*Biểu đồ/);
+
+    const tableHtml = renderToStaticMarkup(
+      <ReportsToolbar
+        section="overview"
+        range={makeRange("7d")}
+        search={{ preset: "7d", view: "table" }}
+        onSearchChange={() => {}}
+        rangeError={null}
+        isFetching={false}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(tableHtml).toMatch(/aria-checked="true"[^>]*>.*Bảng/);
   });
 });

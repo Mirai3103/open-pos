@@ -9,10 +9,13 @@ export type ReportPreset =
   | "last_month"
   | "custom";
 
+export type ReportViewMode = "chart" | "table";
+
 export interface ReportSearchParams {
   preset?: ReportPreset;
   from?: string;
   to?: string;
+  view?: ReportViewMode;
 }
 
 export interface ResolvedReportRange {
@@ -127,7 +130,14 @@ export function validateReportSearch(search: Record<string, unknown>): ReportSea
   if (typeof search.to === "string" && parseDateKey(search.to)) {
     out.to = search.to;
   }
+  if (search.view === "chart" || search.view === "table") {
+    out.view = search.view;
+  }
   return out;
+}
+
+export function resolveReportView(search: ReportSearchParams): ReportViewMode {
+  return search.view === "table" ? "table" : "chart";
 }
 
 export function resolveReportRange(

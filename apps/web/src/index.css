@@ -86,6 +86,11 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   --radius-xs: calc(var(--radius) / 3);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -128,6 +133,11 @@
   --preset-font-heading: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
   --preset-font-display: var(--preset-font-sans);
   --preset-font-mono: 'JetBrains Mono', monospace;
+  --chart-1: var(--primary);
+  --chart-2: var(--success);
+  --chart-3: var(--info);
+  --chart-4: #b87619;
+  --chart-5: var(--destructive);
 }
 
 .dark {
@@ -145,6 +155,11 @@
   --info: #7fb1d1;
   --info-foreground: #0a0a0a;
   --info-soft: #16252f;
+  --chart-1: var(--primary);
+  --chart-2: var(--success);
+  --chart-3: #79b4d9;
+  --chart-4: var(--warning);
+  --chart-5: var(--destructive);
 }
 
 @layer base {

@@ -37,6 +37,8 @@ describe("OverviewPanel", () => {
     expect(html).not.toContain(formatVND(60_000));
     expect(html).toContain("Doanh thu thuần (doanh thu gộp sau comp).");
     expect(html).not.toContain("Doanh thu thuần sau comp và hoàn tiền.");
+    expect(html).not.toContain("Chi tiết theo ngày");
+    expect(html).not.toContain("Chi tiết theo giờ");
   });
 
   it("splits Comp and Hoàn tiền into separate daily breakdown columns and footer totals", () => {
@@ -47,6 +49,7 @@ describe("OverviewPanel", () => {
     const html = renderToString(
       <OverviewPanel
         range={resolved.range}
+        view="table"
         report={{
           totals: {
             gross_sales_vnd: 500_000,
@@ -100,5 +103,6 @@ describe("OverviewPanel", () => {
     expect(tableHtml).toContain(formatVND(45_000));
     expect(tableHtml).not.toContain(formatVND(130_000));
     expect(tableHtml).not.toContain(formatVND(165_000));
+    expect(html).toContain("Chi tiết theo giờ");
   });
 });

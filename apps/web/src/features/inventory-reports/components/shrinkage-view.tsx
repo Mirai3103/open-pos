@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, Info } from "lucide-react";
 import { toast } from "sonner";
@@ -11,12 +11,20 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { disabledNotices } from "@/features/inventory/lib/report-range";
 import { unitLabel } from "@/features/inventory/lib/units";
+import {
+  DonutShareChart,
+  HorizontalRankChart,
+  type DonutSliceInput,
+  type HorizontalRankItem,
+} from "@/features/reports/components/charts";
 import { ReportsToolbar } from "@/features/reports/components/reports-toolbar";
 import {
   currentDate,
   formatReportTimestamp,
   resolveReportRange,
+  resolveReportView,
   type ReportSearchParams,
+  type ReportViewMode,
 } from "@/features/reports/lib/period";
 import { useMidnightRollover } from "@/features/reports/lib/use-midnight-rollover";
 import { useStoreProfile } from "@/features/store/api/use-store-profile";
@@ -32,6 +40,13 @@ import {
 import { formatStockQty, shrinkageReasonLabel } from "../lib/format";
 
 const NUM_CELL = "px-4 py-2.5 text-right font-mono tabular-nums text-foreground whitespace-nowrap";
+
+const SHRINKAGE_DONUT_PALETTE = [
+  "var(--chart-5)",
+  "var(--chart-4)",
+  "var(--chart-1)",
+  "var(--chart-3)",
+] as const;
 
 const SHRINKAGE_DISCLOSURE =
   "Hao hụt pha chế được tính theo giá vốn thực tế tại thời điểm bán/hủy; hư hỏng, hết hạn và chênh lệch kiểm kê được ước tính theo đơn giá hiện tại.";
@@ -341,20 +356,88 @@ function AdjustmentsLogSection({
 export interface ShrinkagePanelProps {
   report: InventoryShrinkageReportResponse;
   isFetching?: boolean;
+  view?: ReportViewMode;
 }
 
 /** Pure presentational shrinkage & stock-adjustment panel for SSR tests and the wired route view. */
 export function ShrinkagePanel({
   report,
   isFetching = false,
+  view = "chart",
 }: ShrinkagePanelProps): ReactElement {
   const summary = report.summary ?? {};
   const byReason = report.by_reason ?? [];
-  const byIngredient = report.by_ingredient ?? [];
+  const rawByIngredient = report.by_ingredient;
+  const byIngredient = rawByIngredient ?? [];
   const adjustments = report.adjustments ?? [];
   const intervalNotices = disabledNotices(report.disabled_intervals);
   const totalLoss = summary.total_loss_value_vnd ?? 0;
   const uncostedEntries = summary.uncosted_entries_count ?? 0;
+
+  const reasonSlices = useMemo<DonutSliceInput[]>(
+    () => [
+      {
+        key: "waste",
+        label: "Hao hụt pha chế",
+        value: summary.brew_waste_cost_vnd ?? 0,
+        detail: `${summary.wasted_unit_count ?? 0} phần pha hỏng`,
+      },
+      {
+        key: "spoilage",
+        label: "Hư hỏng",
+        value: summary.damaged_loss_value_vnd ?? 0,
+      },
+      {
+        key: "expired",
+        label: "Hết hạn",
+        value: summary.expired_loss_value_vnd ?? 0,
+      },
+      {
+        key: "count-other",
+        label: "Kiểm kê / Khác",
+        value: summary.other_loss_value_vnd ?? 0,
+      },
+    ],
+    [
+      summary.brew_waste_cost_vnd,
+      summary.wasted_unit_count,
+      summary.damaged_loss_value_vnd,
+      summary.expired_loss_value_vnd,
+      summary.other_loss_value_vnd,
+    ],
+  );
+
+  const ingredientItems = useMemo<HorizontalRankItem[]>(
+    () =>
+      (rawByIngredient ?? [])
+        .filter(
+          (row) =>
+            row.total_loss_value_vnd != null &&
+            Number.isFinite(row.total_loss_value_vnd) &&
+            row.total_loss_value_vnd > 0,
+        )
+        .toSorted(
+          (a, b) =>
+            (b.total_loss_value_vnd ?? 0) - (a.total_loss_value_vnd ?? 0) ||
+            (a.ingredient_name ?? "").localeCompare(b.ingredient_name ?? "", "vi"),
+        )
+        .slice(0, 10)
+        .map((row, index) => {
+          const unit = unitLabel(row.stock_unit ?? "");
+          return {
+            key: `ing-${index}`,
+            label: row.ingredient_name || "—",
+            value: row.total_loss_value_vnd ?? 0,
+            tooltipExtras: [
+              { label: "Pha hỏng", value: `${formatStockQty(row.brew_waste_qty ?? 0)} ${unit}` },
+              { label: "Hư hỏng", value: `${formatStockQty(row.damaged_qty ?? 0)} ${unit}` },
+              { label: "Hết hạn", value: `${formatStockQty(row.expired_qty ?? 0)} ${unit}` },
+              { label: "Hao hụt khác", value: `${formatStockQty(row.other_loss_qty ?? 0)} ${unit}` },
+            ],
+          };
+        }),
+    [rawByIngredient],
+  );
 
   return (
     <div className={cn("space-y-4 transition-opacity", isFetching && "opacity-60")}>
@@ -398,13 +481,35 @@ export function ShrinkagePanel({
         ))}
       </div>
 
-      <ReasonBreakdownSection rows={byReason} />
-      <IngredientRankingSection rows={byIngredient} />
-      <AdjustmentsLogSection
-        rows={adjustments}
-        truncated={report.adjustments_truncated === true}
-        totalAdjustmentCount={summary.adjustment_entry_count ?? 0}
-      />
+      {view === "chart" ? (
+        <div className="grid grid-cols-1 gap-4 @4xl/manage:grid-cols-2">
+          <DonutShareChart
+            title="Cơ cấu hao hụt theo nhóm lý do"
+            slices={reasonSlices}
+            centerLabel="Tổng hao hụt"
+            centerValue={formatVND(totalLoss)}
+            palette={SHRINKAGE_DONUT_PALETTE}
+            emptyMessage="Chưa có dữ liệu hao hụt theo nhóm lý do trong kỳ."
+          />
+          <HorizontalRankChart
+            title="Top 10 nguyên liệu hao hụt nhiều nhất"
+            items={ingredientItems}
+            valueLabel="Tổng hao hụt"
+            barColor="var(--chart-5)"
+            emptyMessage="Không có nguyên liệu nào phát sinh hao hụt trong kỳ báo cáo."
+          />
+        </div>
+      ) : (
+        <>
+          <ReasonBreakdownSection rows={byReason} />
+          <IngredientRankingSection rows={byIngredient} />
+          <AdjustmentsLogSection
+            rows={adjustments}
+            truncated={report.adjustments_truncated === true}
+            totalAdjustmentCount={summary.adjustment_entry_count ?? 0}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -493,7 +598,11 @@ export function ShrinkageView(): ReactElement {
           Đang tải báo cáo…
         </p>
       ) : (
-        <ShrinkagePanel report={report} isFetching={isFetching} />
+        <ShrinkagePanel
+          report={report}
+          isFetching={isFetching}
+          view={resolveReportView(search)}
+        />
       )}
     </div>
   );

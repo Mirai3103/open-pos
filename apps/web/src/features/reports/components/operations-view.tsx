@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type {
   ReportsKDSSpeedSummary,
@@ -24,9 +24,21 @@ import {
   formatPercent,
   formatReportTimestamp,
   resolveReportRange,
+  resolveReportView,
   type ReportSearchParams,
+  type ReportViewMode,
 } from "../lib/period";
 import { useMidnightRollover } from "../lib/use-midnight-rollover";
+import {
+  ChartMetricSwitch,
+  DonutShareChart,
+  HorizontalRankChart,
+  KdsStageChart,
+  formatCompactNumber,
+  safeFinite,
+  type DonutSliceInput,
+  type HorizontalRankItem,
+} from "./charts";
 import { ReportsToolbar } from "./reports-toolbar";
 
 const LOSS_KIND_LABELS: Record<string, string> = {
@@ -323,6 +335,7 @@ function RecentIncidentsList({
 export interface OperationsPanelProps {
   report: ReportsOperationsReportResponse;
   isFetching?: boolean;
+  view?: ReportViewMode;
   canInspectAudit?: boolean;
   onOpenAudit?: (serviceSessionId: string) => void;
 }
@@ -331,6 +344,7 @@ export interface OperationsPanelProps {
 export function OperationsPanel({
   report,
   isFetching = false,
+  view = "chart",
   canInspectAudit = false,
   onOpenAudit,
 }: OperationsPanelProps): ReactElement {
@@ -339,6 +353,100 @@ export function OperationsPanel({
   const kds = report.kds ?? {};
   const staff = report.staff ?? [];
   const incidents = report.recent_incidents ?? [];
+  const [staffMetric, setStaffMetric] = useState<"collected" | "prepared" | "orders">("collected");
+
+  const lossSlices: DonutSliceInput[] = [
+    {
+      key: "loss-cancel",
+      label: "Hủy món",
+      value: Math.max(0, safeFinite(losses.cancellations?.amount_vnd)),
+      detail: `${losses.cancellations?.count ?? 0} lượt`,
+    },
+    {
+      key: "loss-waste",
+      label: "Làm hỏng (Waste)",
+      value: Math.max(0, safeFinite(losses.wastes?.amount_vnd)),
+      detail: `${losses.wastes?.count ?? 0} lượt`,
+    },
+    {
+      key: "loss-comp",
+      label: "Miễn tính tiền (Comp)",
+      value: Math.max(0, safeFinite(losses.comps?.amount_vnd)),
+      detail: `${losses.comps?.count ?? 0} lượt`,
+    },
+    {
+      key: "loss-refund",
+      label: "Hoàn tiền",
+      value: Math.max(0, safeFinite(losses.refunds?.amount_vnd)),
+      detail: `${losses.refunds?.count ?? 0} lượt`,
+    },
+    {
+      key: "loss-void",
+      label: "Hủy thanh toán",
+      value: Math.max(0, safeFinite(losses.payment_voids?.amount_vnd)),
+      detail: `${losses.payment_voids?.count ?? 0} lượt`,
+    },
+  ];
+  const totalLossVnd = lossSlices.reduce((sum, slice) => sum + slice.value, 0);
+
+  const topReasonItems: HorizontalRankItem[] = [...byReason]
+    .filter((row) => safeFinite(row.amount_vnd) > 0)
+    .sort(
+      (a, b) =>
+        safeFinite(b.amount_vnd) - safeFinite(a.amount_vnd) ||
+        safeFinite(b.count) - safeFinite(a.count) ||
+        lossReasonLabel(a.kind, a.reason).localeCompare(lossReasonLabel(b.kind, b.reason), "vi"),
+    )
+    .slice(0, 10)
+    .map((row, index) => ({
+      key: `reason-${index}`,
+      label: lossReasonLabel(row.kind, row.reason),
+      value: safeFinite(row.amount_vnd),
+      tooltipExtras: [
+        { label: "Loại", value: lossKindLabel(row.kind) },
+        { label: "Số lượt", value: String(row.count ?? 0) },
+      ],
+    }));
+
+  const staffMetricValue = (row: ReportsStaffActivityRow): number => {
+    switch (staffMetric) {
+      case "prepared":
+        return safeFinite(row.units_prepared_count);
+      case "orders":
+        return safeFinite(row.completed_sales_count);
+      case "collected":
+        return safeFinite(row.payments_collected_vnd);
+    }
+  };
+
+  const staffItems: HorizontalRankItem[] = staff
+    .map((st, index) => ({ st, index, value: staffMetricValue(st) }))
+    .filter(({ value }) => value > 0)
+    .sort(
+      (a, b) =>
+        b.value - a.value ||
+        (a.st.display_name || a.st.login_code || "").localeCompare(
+          b.st.display_name || b.st.login_code || "",
+          "vi",
+        ),
+    )
+    .map(({ st, index, value }) => ({
+      key: `staff-${index}`,
+      label: st.display_name || st.login_code || "—",
+      value,
+      tooltipExtras: [
+        { label: "Vai trò", value: formatRoles(st.roles) },
+        ...(staffMetric !== "collected"
+          ? [{ label: "Tiền đã thu", value: formatVND(safeFinite(st.payments_collected_vnd)) }]
+          : []),
+        ...(staffMetric !== "prepared"
+          ? [{ label: "Ly đã pha", value: `${st.units_prepared_count ?? 0} ly` }]
+          : []),
+        ...(staffMetric !== "orders"
+          ? [{ label: "Đơn đã đóng", value: `${st.completed_sales_count ?? 0} đơn` }]
+          : []),
+      ],
+    }));
 
   return (
     <div className={cn("space-y-4 transition-opacity", isFetching && "opacity-60")}>
@@ -355,14 +463,85 @@ export function OperationsPanel({
         <LossKpiCard label="Hủy thanh toán" figure={losses.payment_voids} />
       </div>
 
-      <ByReasonTable rows={byReason} />
-      <KdsSummarySection kds={kds} />
-      <StaffActivityTable rows={staff} />
-      <RecentIncidentsList
-        rows={incidents}
-        canInspectAudit={canInspectAudit}
-        onOpenAudit={onOpenAudit}
-      />
+      {view === "chart" ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 @4xl/manage:grid-cols-2">
+            <DonutShareChart
+              title="Cơ cấu giá trị thất thoát theo loại"
+              subtitle="Không bao gồm Làm lại (tham khảo)."
+              slices={lossSlices}
+              centerLabel="Tổng thất thoát"
+              centerValue={formatVND(totalLossVnd)}
+              emptyMessage="Không phát sinh thất thoát trong kỳ."
+            />
+            <HorizontalRankChart
+              title="Top lý do thất thoát"
+              items={topReasonItems}
+              valueLabel="Giá trị thất thoát"
+              barColor="var(--chart-5)"
+              emptyMessage="Chưa có dữ liệu thất thoát theo lý do trong kỳ."
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 @4xl/manage:grid-cols-2">
+            <KdsStageChart
+              title="Cấu trúc thời gian pha chế (KDS)"
+              subtitle={`Hủy ${kds.cancelled_units ?? 0} · Hỏng ${kds.wasted_units ?? 0} · Làm lại ${kds.remake_units ?? 0}`}
+              waitSeconds={kds.avg_wait_seconds}
+              prepSeconds={kds.avg_prep_seconds}
+              handoffSeconds={kds.avg_handoff_seconds}
+              totalSeconds={kds.avg_total_seconds}
+              p90Seconds={kds.p90_total_seconds}
+              wasteRatePct={kds.waste_rate_pct}
+              totalUnits={kds.total_units ?? 0}
+              fulfilledUnits={kds.fulfilled_units ?? 0}
+            />
+            <HorizontalRankChart
+              title="Hiệu suất nhân viên"
+              action={
+                <ChartMetricSwitch
+                  ariaLabel="Chỉ số hiệu suất nhân viên"
+                  options={[
+                    { key: "collected", label: "Tiền thu" },
+                    { key: "prepared", label: "Ly pha" },
+                    { key: "orders", label: "Đơn đóng" },
+                  ]}
+                  value={staffMetric}
+                  onChange={setStaffMetric}
+                />
+              }
+              items={staffItems}
+              valueLabel={
+                staffMetric === "collected"
+                  ? "Tiền đã thu"
+                  : staffMetric === "prepared"
+                    ? "Ly đã pha"
+                    : "Đơn đã đóng"
+              }
+              formatValue={
+                staffMetric === "prepared"
+                  ? (v) => `${v} ly`
+                  : staffMetric === "orders"
+                    ? (v) => `${v} đơn`
+                    : undefined
+              }
+              formatAxis={staffMetric === "collected" ? undefined : formatCompactNumber}
+              emptyMessage="Chưa có hoạt động nhân viên trong kỳ."
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          <ByReasonTable rows={byReason} />
+          <KdsSummarySection kds={kds} />
+          <StaffActivityTable rows={staff} />
+          <RecentIncidentsList
+            rows={incidents}
+            canInspectAudit={canInspectAudit}
+            onOpenAudit={onOpenAudit}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -415,6 +594,7 @@ export function OperationsView(): ReactElement {
         <OperationsPanel
           report={report}
           isFetching={isFetching}
+          view={resolveReportView(search)}
           canInspectAudit={canInspectAudit}
           onOpenAudit={(sessionId) =>
             void navigate({
