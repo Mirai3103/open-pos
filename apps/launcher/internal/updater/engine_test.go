@@ -1696,3 +1696,44 @@ func TestEngineApplyStagedRefusesUnresolvedJournals(t *testing.T) {
 		}
 	})
 }
+
+func TestApplyDeferredWhenShiftOpens(t *testing.T) {
+	oldBytes := []byte("old-server-v1.2.0")
+	layout, st, runner := newApplyFixture(t, oldBytes, []byte("new-server-v1.3.0"))
+	bc := &fakeBackupControl{createEntry: backup.Entry{Path: filepath.Join(layout.BackupsDir, "safety.opbak"), Kind: backup.KindSafety}}
+	sc := &fakeServiceControl{}
+	var order []string
+	bc.onCreate = func() { order = append(order, "safety") }
+	e := NewEngine(Deps{
+		Layout: layout, Runner: runner, Backup: bc, Services: sc,
+		Schema: &fakeSchemaQuerier{defaultReply: schemaReply{schema: "000028_init.sql", count: 28}},
+		BeforeStop: func(context.Context) error {
+			order = append(order, "before-stop")
+			return errors.New("a shift is open")
+		},
+	})
+
+	_, err := e.ApplyStaged(context.Background(), st, nil)
+
+	if !errors.Is(err, ErrDeferred) {
+		t.Fatalf("error = %v, want ErrDeferred", err)
+	}
+	if !reflect.DeepEqual(order, []string{"safety", "before-stop"}) {
+		t.Errorf("order = %v", order)
+	}
+	if !reflect.DeepEqual(sc.calls, []string{"ensure_pg"}) {
+		t.Errorf("service calls = %v", sc.calls)
+	}
+	if _, ok, _ := ReadJournal(layout.UpdateJournalFile); ok {
+		t.Error("journal left behind")
+	}
+	if _, ok := ReadFailedMarker(layout.UpdatesDir); ok {
+		t.Error("version marked as failed")
+	}
+	if _, err := os.Stat(st.ExePath); err != nil {
+		t.Errorf("staged file removed: %v", err)
+	}
+	if got, _ := os.ReadFile(layout.ServerExe); string(got) != string(oldBytes) {
+		t.Errorf("server replaced: %q", got)
+	}
+}

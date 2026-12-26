@@ -16,4 +16,5 @@ var (
 	ErrRollbackFailed     = errors.New("cập nhật thất bại và không thể quay về phiên bản trước")
 	ErrNotModified        = errors.New("thông tin phát hành không thay đổi")
 	ErrUpdateBusy         = errors.New("đang có thao tác cập nhật khác")
+	ErrDeferred           = errors.New("đã hoãn cài đặt bản cập nhật")
 )

@@ -46,6 +46,8 @@ type UpdateStatus struct {
 	LastCheckedAt            time.Time
 	LastCheckError           string
 	LastApplyError           string
+	// WaitingForShift means a staged update is held back by an open Shift.
+	WaitingForShift bool
 }
 
 type updaterBackupControl struct{ b *backupController }
@@ -113,6 +115,7 @@ type updateController struct {
 	lastETag        string
 	hasRelease      bool
 	cachedRel       updater.ReleaseInfo
+	nightAttempt    string // touched only by the agent's installation run
 	stageCancel     context.CancelFunc
 	stageDone       chan struct{}
 	loopCtx         context.Context
@@ -140,6 +143,10 @@ func newUpdateController(c *Coordinator) *updateController {
 }
 
 func (u *updateController) engine() (*updater.Engine, workspace.Layout, config.Config, error) {
+	return u.engineWith(nil)
+}
+
+func (u *updateController) engineWith(beforeStop func(context.Context) error) (*updater.Engine, workspace.Layout, config.Config, error) {
 	layout, cfg := u.c.Layout(), u.c.Config()
 	if layout.Root == "" {
 		return nil, layout, cfg, errors.New("chưa có thư mục dữ liệu")
@@ -152,6 +159,7 @@ func (u *updateController) engine() (*updater.Engine, workspace.Layout, config.C
 		Backup:          updaterBackupControl{b: u.c.backup},
 		Services:        updaterServiceControl{c: u.c},
 		Schema:          updaterSchemaQuerier{b: u.c.backup},
+		BeforeStop:      beforeStop,
 		Now:             u.clock.Now,
 		FreeBytes:       u.freeBytes,
 		LauncherVersion: u.c.hooks.LauncherVersion,
@@ -1162,14 +1170,22 @@ func (u *updateController) applyOnline(ctx context.Context) (updater.ApplyResult
 	if err != nil {
 		return updater.ApplyResult{}, err
 	}
-	return u.applyStagedWithEpoch(ctx, st, epoch)
+	return u.applyStagedWithEpoch(ctx, st, epoch, nil)
 }
 
 func (u *updateController) applyStaged(ctx context.Context, st updater.StagedUpdate) (updater.ApplyResult, error) {
-	return u.applyStagedWithEpoch(ctx, st, 0)
+	return u.applyStagedWithEpoch(ctx, st, 0, nil)
 }
 
-func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.StagedUpdate, expectedEpoch uint64) (updater.ApplyResult, error) {
+// applyStagedGuarded installs st unless beforeStop refuses just before the
+// server would be stopped.
+func (u *updateController) applyStagedGuarded(ctx context.Context, st updater.StagedUpdate, beforeStop func(context.Context) error) (updater.ApplyResult, error) {
+	return u.applyStagedWithEpoch(ctx, st, 0, beforeStop)
+}
+
+func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.StagedUpdate, expectedEpoch uint64,
+	beforeStop func(context.Context) error,
+) (updater.ApplyResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -1196,7 +1212,7 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 		return updater.ApplyResult{}, err
 	}
 
-	e, layout, _, err := u.engine()
+	e, layout, _, err := u.engineWith(beforeStop)
 	if err != nil {
 		msg := config.RedactSecrets(err.Error())
 		u.update(func(status *UpdateStatus) { status.LastApplyError = msg })
@@ -1249,7 +1265,7 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 		if u.hasRelease {
 			u.applyReleaseFlagsLocked(status, u.cachedRel, installedVer)
 		}
-		if applyErr != nil {
+		if applyErr != nil && !errors.Is(applyErr, updater.ErrDeferred) {
 			status.LastApplyError = config.RedactSecrets(applyErr.Error())
 		} else {
 			status.LastApplyError = ""
@@ -1259,6 +1275,8 @@ func (u *updateController) applyStagedWithEpoch(ctx context.Context, st updater.
 	notify := u.c.hooks.Notify
 	appName := brand.Current().AppName
 	switch {
+	case errors.Is(applyErr, updater.ErrDeferred):
+		slog.Info("server update deferred", "version", st.Version, "reason", applyErr)
 	case applyErr == nil:
 		toVer := updater.NormalizeVersion(firstNonEmptyString(res.ToVersion, st.Version))
 		slog.Info("server update applied", "from", res.FromVersion, "to", toVer, "safety_backup", res.SafetyBackupPath)

@@ -40,10 +40,11 @@ type Agent struct {
 	token    []byte
 	rejected string
 
-	dirty  atomic.Bool
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-	exit   chan error
+	dirty       atomic.Bool
+	maintaining atomic.Bool
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	exit        chan error
 }
 
 // NewAgent builds the agent for one data directory.
@@ -90,7 +91,15 @@ func (a *Agent) Stop(ctx context.Context) error {
 		return nil
 	}
 	a.cancel()
-	a.wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		a.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 	a.cancel = nil
 	err := a.c.Shutdown(ctx)
 	closeWorkspaceLog(a.layout.AgentLog)
@@ -124,7 +133,16 @@ func (a *Agent) followSettings(ctx context.Context) {
 		case <-reload.C:
 			a.reload(ctx)
 		case <-maintain.C:
-			a.maintain(ctx)
+			// Apart from the settings loop: an installation takes minutes, and
+			// turning access off must not wait for it.
+			if a.maintaining.CompareAndSwap(false, true) {
+				a.wg.Add(1)
+				go func() {
+					defer a.wg.Done()
+					defer a.maintaining.Store(false)
+					a.maintain(ctx)
+				}()
+			}
 		}
 	}
 }
@@ -178,6 +196,7 @@ func (a *Agent) maintain(ctx context.Context) {
 	// The Launcher makes backups and stages updates of its own.
 	a.c.backup.refresh()
 	a.c.updater.refreshLocalStatus(ctx)
+	a.c.autoInstall(ctx)
 }
 
 // report writes status.json when something changed, and regularly otherwise.
@@ -252,17 +271,28 @@ func (a *Agent) writeStatus() error {
 }
 
 // applyAgentSettings puts cfg in force. Outside Service mode with an agent the
-// work belongs to the Launcher, so the agent idles.
+// work belongs to the Launcher, so the agent idles. ops is taken only to change
+// who works or which services are managed: an installation holds it for minutes.
 func (c *Coordinator) applyAgentSettings(ctx context.Context, layout workspace.Layout, cfg config.Config, tokenChanged bool) error {
-	if err := c.acquireOps(ctx); err != nil {
-		return err
-	}
-	defer c.releaseOps()
 	old := c.Config()
 	if !cfg.Tunnel.ExposeStaff {
 		c.tunnel.expose.Store(false)
 	}
-	if !cfg.ServiceMode.Enabled || cfg.ServiceMode.AgentServiceName == "" {
+	hasAgent := cfg.ServiceMode.Enabled && cfg.ServiceMode.AgentServiceName != ""
+	if svc := c.Services(); svc != nil && hasAgent && old.ServiceMode == cfg.ServiceMode && c.ownsBackground() {
+		c.mu.Lock()
+		c.cfg = cfg
+		c.mu.Unlock()
+		svc.UpdateConfig(cfg)
+		c.applyToRunningWork(old, cfg, tokenChanged)
+		return nil
+	}
+
+	if err := c.acquireOps(ctx); err != nil {
+		return err
+	}
+	defer c.releaseOps()
+	if !hasAgent {
 		if err := c.stopBackground(ctx); err != nil {
 			return err
 		}
@@ -294,9 +324,14 @@ func (c *Coordinator) applyAgentSettings(ctx context.Context, layout workspace.L
 		c.startBackground(ctx)
 		return nil
 	}
-	if !c.ownsBackground() {
-		return nil
+	if c.ownsBackground() {
+		c.applyToRunningWork(old, cfg, tokenChanged)
 	}
+	return nil
+}
+
+// applyToRunningWork brings running background work in line with new settings.
+func (c *Coordinator) applyToRunningWork(old, cfg config.Config, tokenChanged bool) {
 	connection := func(t config.TunnelConfig) config.TunnelConfig {
 		t.ExposeStaff = false // changes without reconnecting
 		return t
@@ -310,5 +345,4 @@ func (c *Coordinator) applyAgentSettings(ctx context.Context, layout workspace.L
 		c.backup.refresh()
 	}
 	c.updater.onSettingsApplied(old, cfg)
-	return nil
 }

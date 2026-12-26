@@ -81,6 +81,7 @@ type Update struct {
 	LastCheckedAt            time.Time
 	LastCheckError           string
 	LastApplyError           string
+	WaitingForShift          bool
 }
 
 // Notice is a message the agent could not show, since it has no screen.
