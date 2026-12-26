@@ -1,26 +1,26 @@
-import type { ReactElement, ReactNode } from "react";
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Menu } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
-import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
-import { enabledFeatureKeys } from "@/features/store-features/lib/store-features";
+import { salesHeaderControls } from "@/components/layout/header-controls";
+import { ShellControls } from "@/components/layout/shell-controls";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useSessionStore } from "@/stores/use-session-store";
-import { cn } from "@/lib/utils";
-import { permittedTabs } from "../lib/tabs";
+import { playTapChirp } from "@/lib/sound";
+import { activeTabLabel } from "../lib/tabs";
+import { ManageSidebar } from "./manage-sidebar";
 
 export interface ManageLayoutProps {
-  /** Rendered after a tab's label, keyed by the tab's route. */
+  /** Rendered at the end of a sidebar row, keyed by the row's route. */
   counters?: Partial<Record<string, ReactNode>>;
 }
 
-const TAB_BASE =
-  "group flex h-12 min-h-[48px] shrink-0 items-center whitespace-nowrap gap-2.5 rounded-xl px-4 py-2 text-xs select-none transition sm:text-sm";
-
 export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement {
   const capabilities = useSessionStore((s) => s.capabilities);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
-  const { map: features } = useStoreFeatures();
-  const tabs = permittedTabs(capabilities, enabledFeatureKeys(features));
+  const [navOpen, setNavOpen] = useState(false);
   const canSell = capabilities.includes("sales.operate");
 
   useHotkeys(
@@ -33,55 +33,47 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
   );
 
   return (
-    <div className="flex h-full w-full flex-col bg-background">
-      <div className="w-full shrink-0 border-b border-border bg-card px-4 py-2 sm:px-6">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 overflow-x-auto">
-          <nav aria-label="Quản lý" className="flex items-center gap-2 sm:gap-3">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <Link
-                  key={tab.to}
-                  to={tab.to}
-                  className={cn(TAB_BASE, "outline-none focus-visible:ring-2 focus-visible:ring-ring")}
-                  activeProps={{
-                    className: "bg-foreground font-bold text-background shadow-xs",
-                    "aria-current": "page",
-                  }}
-                  inactiveProps={{
-                    className:
-                      "border border-transparent font-semibold text-muted-foreground hover:bg-muted hover:text-foreground",
-                  }}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{tab.label}</span>
-                  {counters[tab.to]}
-                </Link>
-              );
-            })}
-          </nav>
+    <div className="flex h-full w-full bg-background">
+      <aside className="hidden w-72 shrink-0 border-r border-border lg:block">
+        <ManageSidebar counters={counters} />
+      </aside>
 
-          {canSell && (
-            <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap md:flex">
-              <Link
-                to="/"
-                className="flex h-12 min-h-[48px] items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground shadow-2xs transition hover:bg-muted active:scale-[0.98]"
-              >
-                <ArrowLeft className="h-4 w-4 text-muted-foreground" />
-                <span>Về Quầy thu ngân</span>
-                <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
-                  F1
-                </kbd>
-              </Link>
-            </div>
-          )}
-        </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 select-none sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => {
+                playTapChirp();
+                setNavOpen(true);
+              }}
+              className="h-11 w-11 shrink-0 rounded-xl lg:hidden"
+              aria-label="Mở menu điều hướng"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <h1 className="truncate text-lg font-bold text-foreground">{activeTabLabel(pathname)}</h1>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <ShellControls showShift={salesHeaderControls(capabilities, pathname).showShift} showPendingOrders={false} />
+          </div>
+        </header>
+
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+            <Outlet />
+          </div>
+        </main>
       </div>
-      <main className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
-          <Outlet />
-        </div>
-      </main>
+
+      <Sheet open={navOpen} onOpenChange={setNavOpen}>
+        <SheetContent side="left" className="w-72 p-0" showCloseButton={false}>
+          <SheetTitle className="sr-only">Quản lý</SheetTitle>
+          <ManageSidebar counters={counters} onNavigate={() => setNavOpen(false)} />
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

@@ -58,7 +58,7 @@ export interface AvailabilityStatsProps {
 
 export function AvailabilityStats({ summary, restoreCount, onRestore }: AvailabilityStatsProps): ReactElement {
   return (
-    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         label="Tổng danh mục"
         value={summary.total}

@@ -75,7 +75,6 @@ export function StoreProfileView(): ReactElement {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-2xl font-semibold text-foreground">Thông tin Quán & VietQR</h1>
       <StoreProfileForm
         draft={draft}
         banks={banks}

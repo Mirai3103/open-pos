@@ -25,61 +25,61 @@ export function ShellControls({ showShift, showPendingOrders }: { showShift: boo
 
   return (
     <>
-        {showShift && <ShiftStatusBadge />}
+      {showShift && <ShiftStatusBadge />}
 
-        {/* Guest QR Table Orders Inbox Pill */}
-        {guestInbox.enabled && (
-          <button
-            type="button"
-            onClick={() => {
-              playTapChirp();
-              openInboxDrawer(null);
-            }}
-            className={`flex h-11 min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
-              guestInbox.totalCount > 0
-                ? "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft/80 focus-visible:ring-warning"
-                : "border-border bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-muted-foreground"
-            }`}
-            aria-label={
-              guestInbox.totalCount > 0
-                ? `Yêu cầu từ bàn (${guestInbox.totalCount} chờ xử lý)`
-                : "Yêu cầu từ bàn"
-            }
-          >
-            {guestInbox.totalCount > 0 ? (
-              <BellRing className="size-4 shrink-0" />
-            ) : (
-              <Bell className="size-4 shrink-0" />
-            )}
-            <span className="sr-only min-[1366px]:not-sr-only">Từ bàn</span>
-            {guestInbox.totalCount > 0 && (
-              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-warning px-1.5 py-0.5 font-mono text-2xs font-bold leading-none text-warning-foreground tabular-nums">
-                {guestInbox.totalCount}
-              </span>
-            )}
-          </button>
-        )}
-
-        {showPendingOrders && <PendingOrdersHeaderButton />}
-
-        {/* Real-time Digital Clock */}
-        <HeaderClock />
-
-        {/* Sound Feedback Toggle */}
+      {/* Guest QR Table Orders Inbox Pill */}
+      {guestInbox.enabled && (
         <button
           type="button"
-          onClick={toggleSound}
-          className={`flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
-            soundEnabled
-              ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus-visible:ring-ring"
-              : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus-visible:ring-muted-foreground"
+          onClick={() => {
+            playTapChirp();
+            openInboxDrawer(null);
+          }}
+          className={`flex h-11 min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
+            guestInbox.totalCount > 0
+              ? "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft/80 focus-visible:ring-warning"
+              : "border-border bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-muted-foreground"
           }`}
-          title={soundEnabled ? "Âm thanh phản hồi: Đang bật (Click để tắt)" : "Âm thanh phản hồi: Đang tắt (Click để bật)"}
-          aria-label="Bật/tắt âm thanh"
-          aria-pressed={soundEnabled}
+          aria-label={
+            guestInbox.totalCount > 0
+              ? `Yêu cầu từ bàn (${guestInbox.totalCount} chờ xử lý)`
+              : "Yêu cầu từ bàn"
+          }
         >
-          {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          {guestInbox.totalCount > 0 ? (
+            <BellRing className="size-4 shrink-0" />
+          ) : (
+            <Bell className="size-4 shrink-0" />
+          )}
+          <span className="sr-only min-[1366px]:not-sr-only">Từ bàn</span>
+          {guestInbox.totalCount > 0 && (
+            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-warning px-1.5 py-0.5 font-mono text-2xs font-bold leading-none text-warning-foreground tabular-nums">
+              {guestInbox.totalCount}
+            </span>
+          )}
         </button>
+      )}
+
+      {showPendingOrders && <PendingOrdersHeaderButton />}
+
+      {/* Real-time Digital Clock */}
+      <HeaderClock />
+
+      {/* Sound Feedback Toggle */}
+      <button
+        type="button"
+        onClick={toggleSound}
+        className={`flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${
+          soundEnabled
+            ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus-visible:ring-ring"
+            : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus-visible:ring-muted-foreground"
+        }`}
+        title={soundEnabled ? "Âm thanh phản hồi: Đang bật (Click để tắt)" : "Âm thanh phản hồi: Đang tắt (Click để bật)"}
+        aria-label="Bật/tắt âm thanh"
+        aria-pressed={soundEnabled}
+      >
+        {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+      </button>
       {guestInbox.enabled && (
         <GuestInboxDrawer
           open={inboxDrawerOpen}
