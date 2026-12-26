@@ -124,7 +124,7 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 @3xl/manage:grid-cols-2 @min-[96rem]/manage:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 @3xl/manage:grid-cols-2 @min-[96rem]/manage:grid-cols-3 @min-[108rem]/manage:grid-cols-4 @min-[136rem]/manage:grid-cols-5">
         {cards.length === 0 ? (
           <EmptyPanel
             title="Không tìm thấy món hoặc topping phù hợp"

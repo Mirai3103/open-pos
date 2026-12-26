@@ -71,7 +71,7 @@ export function ManageLayout({ counters = {} }: ManageLayoutProps): ReactElement
           </header>
 
           <main className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-7xl space-y-6 p-4 @min-[40rem]/manage:p-6 @5xl/manage:p-8">
+            <div className="w-full space-y-6 p-4 @min-[40rem]/manage:p-6 @5xl/manage:p-8">
               <Outlet />
             </div>
           </main>

@@ -43,7 +43,7 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
         Hiển thị: <span className="font-mono font-bold text-foreground">{model.categories.length} danh mục</span>
       </p>
 
-      <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3 @min-[108rem]/manage:grid-cols-4 @min-[136rem]/manage:grid-cols-5">
         {model.categories.map((c) => {
           const Icon = categoryIcon(c.icon);
           const count = model.items.filter((i) => i.categoryId === c.id).length;

@@ -28,7 +28,7 @@ export function StaffView(): ReactElement {
   const openForm = (row: StaffRow | null) => setForm({ open: true, row, key: Date.now() });
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 sm:p-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"

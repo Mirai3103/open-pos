@@ -81,7 +81,7 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
           Không tìm thấy món phù hợp
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 @3xl/manage:grid-cols-2 @7xl/manage:grid-cols-3 @min-[108rem]/manage:grid-cols-4 @min-[136rem]/manage:grid-cols-5">
           {visible.map((item) => (
             <ItemCard
               key={item.id}
