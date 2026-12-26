@@ -209,7 +209,7 @@ func tunnelCard(coord tunnelCoordinator, cfgSig *ui.Signal[config.Config], tunne
 						failed("Chưa tắt được trang nhân viên", err)
 					case err != nil && !on:
 						revert()
-						failed("Đã chặn tạm thời nhưng chưa lưu được", err)
+						failed("Chưa lưu được cài đặt tắt trang nhân viên", err)
 					case err != nil:
 						revert()
 						failed("Chưa mở được trang nhân viên", err)
