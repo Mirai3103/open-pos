@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { useStoreProfile } from "@/features/store/api/use-store-profile";
 import { STORE_CAPABILITY } from "@/features/store/lib/store-form";
@@ -17,13 +18,21 @@ export interface PosPaymentDialogProps {
   isDineIn: boolean;
   checkout: CheckoutFlow;
   dineIn: DineInFlow;
+  postSubmitActions?: ReactNode;
 }
 
 /**
  * The cash payment dialog, wired to whichever flow owns the current Session:
  * a seated party's bill (dine-in) or the takeaway checkout.
  */
-export function PosPaymentDialog({ session, phase, isDineIn, checkout, dineIn }: PosPaymentDialogProps) {
+export function PosPaymentDialog({
+  session,
+  phase,
+  isDineIn,
+  checkout,
+  dineIn,
+  postSubmitActions,
+}: PosPaymentDialogProps) {
   const { profile } = useStoreProfile();
   const canConfigure = useSessionStore((s) => s.capabilities.includes(STORE_CAPABILITY));
   const initialMethod = usePaymentMethodStore((s) => s.method);
@@ -84,6 +93,7 @@ export function PosPaymentDialog({ session, phase, isDineIn, checkout, dineIn }:
       paidAmountVnd={checkout.paidAmountVnd}
       submitStatus={checkout.submitStatus}
       submitError={checkout.submitError}
+      postSubmitActions={postSubmitActions}
       onClose={checkout.closePaymentDialog}
       onConfirm={checkout.confirmPayment}
       onPrepareQr={() => void checkout.prepareQr()}

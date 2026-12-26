@@ -19,6 +19,8 @@ export interface PendingOrder {
   totalVnd: number;
   itemSummary: string;
   tableLabel: string | null;
+  /** Full server projection when built from live sessions, used for operational reprinting. */
+  session?: SalesServiceSessionResponse;
 }
 
 export const PENDING_PHASE_LABELS: Record<PosPhase, string> = {
@@ -82,6 +84,7 @@ export function toPendingOrders(
       totalVnd: totalVnd(session),
       itemSummary: summarizeItems(itemNames(session)),
       tableLabel: isDineIn(session) ? sessionTableLabel(session) : null,
+      session,
     }))
     .sort((a, b) => {
       const byPriority =

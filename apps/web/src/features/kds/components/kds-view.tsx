@@ -1,13 +1,21 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Coffee, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Coffee, Printer, Tag, WifiOff } from "lucide-react";
+import type { PreparationQueueCorrectionResponse, PreparationUnitResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
+import { useActiveStations } from "@/features/catalog/api/use-stations";
+import {
+  useOperationalPrint,
+  type RemakePrintMeta,
+} from "@/features/printing/use-operational-print";
 import { messageForError } from "@/lib/error-messages";
 import { playNewOrderChime } from "@/lib/sound";
 import { usePreparationQueue } from "../api/use-preparation-queue";
 import { usePreparationActions } from "../api/use-preparation-actions";
 import {
   buildBoard,
+  countActiveUnitsByStation,
   distinctCategories,
+  distinctStations,
   hasNewUnits,
   summarizeBulkOutcomes,
   COLUMN_KEYS,
@@ -18,9 +26,17 @@ import { QueueColumn } from "./queue-column";
 import { AlertsPanel } from "./alerts-panel";
 import { CorrectionsLog } from "./corrections-log";
 import { CategoryFilterBar } from "./category-filter-bar";
+import { StationFilterBar } from "./station-filter-bar";
 import { WasteDialog } from "./waste-dialog";
 import { CorrectStateDialog } from "./correct-state-dialog";
 import { ErrorToast } from "@/components/feedback/error-toast";
+
+const REMAKE_REASON_LABELS: Record<string, string> = {
+  PREPARATION_ERROR: "Lỗi pha chế",
+  QUALITY_FAILURE: "Không đạt chất lượng",
+  CUSTOMER_REQUEST: "Khách yêu cầu",
+  OTHER: "Khác",
+};
 
 /** Reasons Remake accepts (internal/preparation/domain.go's remakeReasons) — narrower than Waste's. */
 const REMAKE_REASONS = new Set(["PREPARATION_ERROR", "QUALITY_FAILURE", "OTHER"]);
@@ -44,11 +60,25 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
   const actions = usePreparationActions();
 
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [stationFilter, setStationFilter] = useState<string | null>(null);
   const [wasteTarget, setWasteTarget] = useState<BoardUnit | null>(null);
   const [correctTarget, setCorrectTarget] = useState<{ unit: BoardUnit; column: ColumnKey } | null>(null);
   const [failedUnitIds, setFailedUnitIds] = useState<ReadonlySet<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [printNotice, setPrintNotice] = useState<{ tone: "info" | "error"; message: string } | null>(null);
+  const [remakeBanner, setRemakeBanner] = useState<{
+    unit: PreparationUnitResponse;
+    meta: RemakePrintMeta;
+  } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const handlePrintNotify = useCallback((notice: { tone: "info" | "error"; message: string }) => {
+    setPrintNotice(notice);
+  }, []);
+  const print = useOperationalPrint({ onNotify: handlePrintNotify });
+  const { stations: activeStations } = useActiveStations({ enabled: print.splitByStation });
+
+  const effectiveStationFilter = print.splitByStation ? stationFilter : null;
 
   // Elapsed-time badges only need to refresh coarsely; the queue's own 5s
   // poll already redraws the board on every real change.
@@ -99,11 +129,30 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
 
   // Carries the original Waste's own reason and note forward, rather than
   // asking the barista to re-describe an event that already happened.
-  const handleRemake = async (entry: { id?: string; reason?: string; note?: string }) => {
+  const handleRemake = async (entry: PreparationQueueCorrectionResponse) => {
     if (!entry.id) return;
     const { reason, note } = remakeRequestFor(entry);
     try {
-      await actions.remakeWaste(entry.id, reason, note);
+      const remake = await actions.remakeWaste(entry.id, reason, note);
+      if (remake.unit) {
+        const matchingUnit = (data?.units ?? []).find(
+          (unit) =>
+            unit.service_number &&
+            unit.service_number === (remake.unit?.service_number ?? entry.service_number),
+        );
+        const tableNames = matchingUnit?.table_names ?? [];
+        const meta: RemakePrintMeta = {
+          serviceNumber: remake.unit.service_number ?? entry.service_number ?? "",
+          serviceMode: tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY",
+          tableNames,
+          reasonLabel: note?.trim() || REMAKE_REASON_LABELS[reason] || reason,
+          occurredAt: remake.created_at ?? new Date(),
+        };
+        void print.autoPrintAfterRemake(remake.unit, meta);
+        if (print.canPrintKitchen || print.canPrintLabels) {
+          setRemakeBanner({ unit: remake.unit, meta });
+        }
+      }
     } catch (err) {
       setErrorMessage(messageForError(err));
     }
@@ -130,7 +179,9 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
 
   const units = data?.units ?? [];
   const categories = distinctCategories(units);
-  const board = buildBoard(units, categoryFilter);
+  const queueStations = distinctStations(units);
+  const stationCounts = countActiveUnitsByStation(units);
+  const board = buildBoard(units, categoryFilter, effectiveStationFilter);
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4 p-3 sm:p-4 md:p-6 h-full min-h-0 bg-background text-foreground overflow-hidden select-none">
@@ -159,6 +210,17 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
       </div>
 
       <AlertsPanel alerts={data?.alerts ?? []} busy={actions.isPending} onAcknowledge={handleAcknowledge} />
+
+      {print.splitByStation && (
+        <StationFilterBar
+          stations={activeStations}
+          queueStations={queueStations}
+          totalActiveCount={stationCounts.total}
+          countsByStation={stationCounts.byStation}
+          active={effectiveStationFilter}
+          onSelect={setStationFilter}
+        />
+      )}
 
       <CategoryFilterBar categories={categories} active={categoryFilter} onSelect={setCategoryFilter} />
 
@@ -190,12 +252,22 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
             column={column}
             tickets={board[column]}
             nowMs={nowMs}
-            filterActive={categoryFilter !== null}
+            filterActive={categoryFilter !== null || effectiveStationFilter !== null}
             busy={actions.isPending}
             failedUnitIds={failedUnitIds}
             onAdvance={handleAdvance}
             onRequestWaste={setWasteTarget}
             onRequestCorrectState={(unit) => setCorrectTarget({ unit, column })}
+            canPrintKitchen={print.canPrintKitchen}
+            canPrintLabels={print.canPrintLabels}
+            splitByStation={print.splitByStation}
+            stationOrder={print.stationOrder}
+            activeStationFilter={effectiveStationFilter}
+            onPrintTicket={(ticket, station) =>
+              void print.printKdsTicket(ticket, { isReprint: true, stationFilter: station })
+            }
+            onPrintLabels={(ticket) => void print.printKdsLabels(ticket)}
+            onPrintUnitLabel={(ticket, unit) => void print.printSingleKdsLabel(ticket, unit)}
           />
         ))}
       </div>
@@ -209,6 +281,56 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
         onClose={() => setCorrectTarget(null)}
       />
 
+      {remakeBanner && (print.canPrintKitchen || print.canPrintLabels) && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl"
+        >
+          <span className="font-bold text-foreground">
+            {`Đã tạo món làm lại: ${remakeBanner.unit.item_name ?? ""} (#${remakeBanner.meta.serviceNumber})`}
+          </span>
+          {print.canPrintKitchen && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void print.printRemakeDocuments(remakeBanner.unit, remakeBanner.meta, {
+                  kind: "kitchen",
+                })
+              }
+              className="rounded-xl gap-1.5"
+            >
+              <Printer aria-hidden className="h-3.5 w-3.5" />
+              In phiếu làm lại
+            </Button>
+          )}
+          {print.canPrintLabels && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void print.printRemakeDocuments(remakeBanner.unit, remakeBanner.meta, {
+                  kind: "label",
+                })
+              }
+              className="rounded-xl gap-1.5"
+            >
+              <Tag aria-hidden className="h-3.5 w-3.5" />
+              In tem làm lại
+            </Button>
+          )}
+          <button
+            type="button"
+            onClick={() => setRemakeBanner(null)}
+            className="ml-1 px-2 py-1 text-muted-foreground hover:text-foreground underline cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
       <ErrorToast
         message={errorMessage}
         onDismiss={() => {
@@ -216,6 +338,13 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
           setFailedUnitIds(new Set());
         }}
       />
+      {!errorMessage && printNotice && (
+        <ErrorToast
+          tone={printNotice.tone}
+          message={printNotice.message}
+          onDismiss={() => setPrintNotice(null)}
+        />
+      )}
     </div>
   );
 }

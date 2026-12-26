@@ -6,13 +6,21 @@ export interface QueueColumnProps {
   column: ColumnKey;
   tickets: BoardTicket[];
   nowMs: number;
-  /** True while a category filter is active, so the empty state blames the filter, not the queue. */
+  /** True while a category or station filter is active, so the empty state blames the filter, not the queue. */
   filterActive?: boolean;
   busy: boolean;
   failedUnitIds: ReadonlySet<string>;
   onAdvance: (unitIds: string[], targetState: string) => void;
   onRequestWaste: (unit: BoardUnit) => void;
   onRequestCorrectState: (unit: BoardUnit) => void;
+  canPrintKitchen?: boolean;
+  canPrintLabels?: boolean;
+  splitByStation?: boolean;
+  stationOrder?: readonly string[];
+  activeStationFilter?: string | null;
+  onPrintTicket?: (ticket: BoardTicket, stationFilter?: string | null) => void;
+  onPrintLabels?: (ticket: BoardTicket) => void;
+  onPrintUnitLabel?: (ticket: BoardTicket, unit: BoardUnit) => void;
 }
 
 const COLUMN_HEADER_CONFIG = {
@@ -58,6 +66,14 @@ export function QueueColumn({
   onAdvance,
   onRequestWaste,
   onRequestCorrectState,
+  canPrintKitchen = false,
+  canPrintLabels = false,
+  splitByStation = false,
+  stationOrder,
+  activeStationFilter = null,
+  onPrintTicket,
+  onPrintLabels,
+  onPrintUnitLabel,
 }: QueueColumnProps) {
   const unitCount = tickets.reduce((sum, t) => sum + t.units.length, 0);
   const config = COLUMN_HEADER_CONFIG[column];
@@ -113,6 +129,14 @@ export function QueueColumn({
               onAdvance={onAdvance}
               onRequestWaste={onRequestWaste}
               onRequestCorrectState={onRequestCorrectState}
+              canPrintKitchen={canPrintKitchen}
+              canPrintLabels={canPrintLabels}
+              splitByStation={splitByStation}
+              stationOrder={stationOrder}
+              activeStationFilter={activeStationFilter}
+              onPrintTicket={onPrintTicket}
+              onPrintLabels={onPrintLabels}
+              onPrintUnitLabel={onPrintUnitLabel}
             />
           ))
         )}

@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
   buildBoard,
   distinctCategories,
+  distinctStations,
+  UNASSIGNED_STATION_FILTER,
   minutesSince,
   formatElapsed,
   summarizeBulkOutcomes,
@@ -101,6 +103,74 @@ describe("buildBoard", () => {
 
   it("tolerates a missing list", () => {
     expect(buildBoard(undefined, null)).toEqual({ QUEUED: [], IN_PREPARATION: [], READY: [] });
+  });
+
+  it("filters by station, unassigned sentinel, and combined station + category", () => {
+    const units = [
+      u({ id: "a", category_name: "Cà phê", station_name: "Quầy Cà phê" }),
+      u({ id: "b", category_name: "Trà", station_name: "Quầy Cà phê" }),
+      u({ id: "c", category_name: "Đồ ăn", station_name: "Bếp nóng" }),
+      u({ id: "d", category_name: "Khác", station_name: "" }),
+      u({ id: "e", category_name: "Khác", station_name: undefined }),
+    ];
+
+    expect(
+      buildBoard(units, null, "Quầy Cà phê").QUEUED.flatMap((t) => t.units.map((x) => x.id)),
+    ).toEqual(["a", "b"]);
+
+    expect(
+      buildBoard(units, null, UNASSIGNED_STATION_FILTER).QUEUED.flatMap((t) =>
+        t.units.map((x) => x.id),
+      ),
+    ).toEqual(["d", "e"]);
+
+    expect(
+      buildBoard(units, "Trà", "Quầy Cà phê").QUEUED.flatMap((t) => t.units.map((x) => x.id)),
+    ).toEqual(["b"]);
+  });
+
+  it("carries stationName, skipKitchenTicket, and printLabel on BoardUnit", () => {
+    const board = buildBoard(
+      [
+        u({
+          id: "a",
+          station_name: "Quầy Cà phê",
+          skip_kitchen_ticket: true,
+          print_label: true,
+        }),
+      ],
+      null,
+    );
+    const unit = board.QUEUED[0]!.units[0]!;
+    expect(unit.stationName).toBe("Quầy Cà phê");
+    expect(unit.skipKitchenTicket).toBe(true);
+    expect(unit.printLabel).toBe(true);
+  });
+});
+
+describe("distinctStations", () => {
+  it("returns sorted unique stations plus the unassigned sentinel when unassigned units exist", () => {
+    expect(
+      distinctStations([
+        u({ id: "a", station_name: "Quầy Trà" }),
+        u({ id: "b", station_name: "Bếp nóng" }),
+        u({ id: "c", station_name: "Quầy Trà" }),
+        u({ id: "d", station_name: "" }),
+      ]),
+    ).toEqual(["Bếp nóng", "Quầy Trà", UNASSIGNED_STATION_FILTER]);
+  });
+
+  it("omits the unassigned sentinel when every active unit has a station", () => {
+    expect(
+      distinctStations([
+        u({ id: "a", station_name: "Quầy Cà phê" }),
+        u({ id: "b", station_name: "", state: "WASTED" }),
+      ]),
+    ).toEqual(["Quầy Cà phê"]);
+  });
+
+  it("tolerates a missing list", () => {
+    expect(distinctStations(undefined)).toEqual([]);
   });
 });
 

@@ -7,14 +7,16 @@ import {
   Clock,
   Info,
   Play,
-  Printer,
   ShoppingBag,
   Table2,
+  Tag,
   Trash2,
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
+import { listTicketStations } from "@/features/printing/use-operational-print";
 import { compactTableLabel } from "@/lib/table-label";
 import { cn } from "@/lib/utils";
 import {
@@ -37,6 +39,14 @@ export interface TicketCardProps {
   onAdvance: (unitIds: string[], targetState: string) => void;
   onRequestWaste: (unit: BoardUnit) => void;
   onRequestCorrectState: (unit: BoardUnit) => void;
+  canPrintKitchen?: boolean;
+  canPrintLabels?: boolean;
+  splitByStation?: boolean;
+  stationOrder?: readonly string[];
+  activeStationFilter?: string | null;
+  onPrintTicket?: (ticket: BoardTicket, stationFilter?: string | null) => void;
+  onPrintLabels?: (ticket: BoardTicket) => void;
+  onPrintUnitLabel?: (ticket: BoardTicket, unit: BoardUnit) => void;
 }
 
 // oxlint-disable-next-line react/only-export-components
@@ -58,6 +68,14 @@ export function TicketCard({
   onAdvance,
   onRequestWaste,
   onRequestCorrectState,
+  canPrintKitchen = false,
+  canPrintLabels = false,
+  splitByStation = false,
+  stationOrder,
+  activeStationFilter = null,
+  onPrintTicket,
+  onPrintLabels,
+  onPrintUnitLabel,
 }: TicketCardProps): ReactElement {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -108,6 +126,7 @@ export function TicketCard({
     selectedUnitIds.length > 0
       ? `${PRIMARY_ACTION_LABEL[column]} (${selectedUnitIds.length})`
       : PRIMARY_ACTION_LABEL[column];
+  const ticketStations = splitByStation ? listTicketStations(ticket.units, stationOrder) : [];
 
   return (
     <div
@@ -175,6 +194,11 @@ export function TicketCard({
                     {unit.itemName}
                   </span>
                   {unit.sizeName && <span className="text-xs font-normal text-muted-foreground">({unit.sizeName})</span>}
+                  {splitByStation && !activeStationFilter && unit.stationName && (
+                    <span className="bg-muted text-muted-foreground border border-border px-1.5 py-0.5 rounded-xs text-3xs font-semibold">
+                      {unit.stationName}
+                    </span>
+                  )}
                   {unit.isRemake && (
                     <span className="bg-destructive-soft text-destructive border border-destructive/30 px-1.5 py-0.5 rounded-xs text-3xs font-bold">
                       PHA LẠI
@@ -198,6 +222,18 @@ export function TicketCard({
                 )}
                 {failed && <p className="text-2xs font-semibold text-destructive mt-0.5">Không thể chuyển trạng thái</p>}
               </div>
+              {canPrintLabels && unit.printLabel && onPrintUnitLabel && (
+                <button
+                  type="button"
+                  onClick={() => onPrintUnitLabel(ticket, unit)}
+                  disabled={busy}
+                  title="In 1 tem"
+                  aria-label={`In 1 tem ${unit.itemName} #${unit.unitNumber}`}
+                  className="h-10 w-10 min-h-[40px] min-w-[40px] rounded-xl border border-border bg-muted hover:bg-primary-soft hover:border-primary/30 hover:text-primary text-muted-foreground flex items-center justify-center transition disabled:opacity-50 shrink-0 cursor-pointer"
+                >
+                  <Tag className="h-4 w-4" />
+                </button>
+              )}
               {column !== "QUEUED" && (
                 <button
                   type="button"
@@ -228,7 +264,7 @@ export function TicketCard({
       </div>
 
       {/* Action Buttons Row */}
-      <div className="pt-2 flex items-center gap-2">
+      <div className="pt-2 flex flex-wrap items-center gap-2">
         <Button
           type="button"
           disabled={busy}
@@ -245,6 +281,29 @@ export function TicketCard({
           {column === "READY" && <CheckCheck className="w-4 h-4" />}
           <span>{primaryLabel}</span>
         </Button>
+        {canPrintKitchen && onPrintTicket && (
+          <PrintActionMenu
+            label="In phiếu"
+            size="md"
+            stations={activeStationFilter ? [] : ticketStations}
+            splitByStation={splitByStation && !activeStationFilter}
+            disabled={busy}
+            onPrint={(stationFilter) => onPrintTicket(ticket, stationFilter ?? activeStationFilter)}
+          />
+        )}
+        {canPrintLabels && onPrintLabels && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            aria-label="In tem"
+            onClick={() => onPrintLabels(ticket)}
+            className="min-h-[48px] h-12 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Tag aria-hidden className="w-4 h-4" />
+            <span>In tem</span>
+          </Button>
+        )}
         <button
           type="button"
           disabled
@@ -254,15 +313,6 @@ export function TicketCard({
         >
           <AlertTriangle className="w-4 h-4 text-warning" />
           <span className="hidden sm:inline text-xs font-semibold text-muted-foreground">Báo thiếu</span>
-        </button>
-        <button
-          type="button"
-          disabled
-          title="Chưa hỗ trợ"
-          aria-label="In lại nhãn"
-          className="min-h-[48px] min-w-[48px] h-12 w-12 rounded-xl border border-border bg-muted text-muted-foreground opacity-50 cursor-not-allowed flex items-center justify-center shrink-0"
-        >
-          <Printer className="w-4 h-4 text-muted-foreground" />
         </button>
       </div>
     </div>
