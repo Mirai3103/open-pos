@@ -22,7 +22,7 @@ import { INVENTORY_FEATURE } from "@/features/store-features/lib/store-features"
 export type ManageGroup = "Báo cáo" | "Thực đơn" | "Kho" | "Quán";
 
 /** Sidebar order. */
-const GROUPS: readonly ManageGroup[] = ["Báo cáo", "Thực đơn", "Kho", "Quán"];
+const GROUPS: readonly ManageGroup[] = ["Thực đơn", "Kho", "Báo cáo", "Quán"];
 
 export interface ManageTab {
   to:
