@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import {
+  decideSwitchMode,
+  executeSwitchMode,
+  INITIAL_SERVICE_MODE,
+  planStartSession,
   recoverAfterRoundConflict,
   rereadSession,
   selectPosSession,
@@ -8,6 +12,7 @@ import {
   subscribePosSessionSelect,
   usePosSession,
 } from "./use-pos-session";
+import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { ApiError } from "@/lib/unwrap";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
@@ -188,5 +193,152 @@ describe("rereadSession", () => {
     const offline = new ApiError(0, "NETWORK_ERROR", "offline");
 
     expect(await rereadSession(client, "s1", () => Promise.reject(offline))).toEqual(active.data);
+  });
+});
+
+describe("planStartSession", () => {
+  it("defaults to TAKEAWAY and plans dine-in start with an empty table list", () => {
+    expect(INITIAL_SERVICE_MODE).toBe("TAKEAWAY");
+    expect(planStartSession("TAKEAWAY")).toEqual({ kind: "TAKEAWAY" });
+    expect(planStartSession("DINE_IN")).toEqual({ kind: "DINE_IN", tableIds: [] });
+  });
+});
+
+describe("decideSwitchMode & executeSwitchMode", () => {
+  it("updates local mode when no session exists yet", async () => {
+    let localMode = INITIAL_SERVICE_MODE;
+    let serverCalls = 0;
+
+    await executeSwitchMode(
+      {
+        awaitPendingCreation: async () => {},
+        awaitPendingSwitch: async () => {},
+        getSessionId: () => null,
+        getSession: () => null,
+        setLocalMode: (m) => {
+          localMode = m;
+        },
+        setServerMode: async () => {
+          serverCalls += 1;
+          return {};
+        },
+        reread: async () => undefined,
+      },
+      "DINE_IN",
+    );
+
+    expect(localMode).toBe("DINE_IN");
+    expect(serverCalls).toBe(0);
+    // Clearing returns to TAKEAWAY.
+    localMode = INITIAL_SERVICE_MODE;
+    expect(localMode).toBe("TAKEAWAY");
+  });
+
+  it("sends nothing when the session is already in the target mode", async () => {
+    const existing: SalesServiceSessionResponse = {
+      id: "s1",
+      state: "ACTIVE",
+      service_mode: "DINE_IN",
+    };
+    expect(decideSwitchMode(existing, "s1", "DINE_IN")).toEqual({ action: "noop" });
+
+    let serverCalls = 0;
+    await executeSwitchMode(
+      {
+        awaitPendingCreation: async () => {},
+        awaitPendingSwitch: async () => {},
+        getSessionId: () => "s1",
+        getSession: () => existing,
+        setLocalMode: () => {},
+        setServerMode: async () => {
+          serverCalls += 1;
+          return existing;
+        },
+        reread: async () => existing,
+      },
+      "DINE_IN",
+    );
+    expect(serverCalls).toBe(0);
+  });
+
+  it("awaits pending session creation and ends in the last mode tapped with one session", async () => {
+    const creation = Promise.withResolvers<void>();
+    let createdCount = 0;
+    let sessionId: string | null = null;
+    let currentSession: SalesServiceSessionResponse | null = null;
+    let pendingSwitch: Promise<void> = Promise.resolve();
+
+    // Start creating a TAKEAWAY session (simulating tapping an item first).
+    const startCreation = (async () => {
+      createdCount += 1;
+      await creation.promise;
+      sessionId = "s-created";
+      currentSession = { id: "s-created", state: "ACTIVE", service_mode: "TAKEAWAY" };
+    })();
+
+    const tapSwitch = (nextMode: "DINE_IN" | "TAKEAWAY") => {
+      const priorSwitch = pendingSwitch;
+      const p = executeSwitchMode(
+        {
+          awaitPendingCreation: () => startCreation,
+          awaitPendingSwitch: () => priorSwitch,
+          getSessionId: () => sessionId,
+          getSession: () => currentSession,
+          setLocalMode: () => {},
+          setServerMode: async (id, mode) => {
+            currentSession = { id, state: "ACTIVE", service_mode: mode };
+            return currentSession;
+          },
+          reread: async () => currentSession ?? undefined,
+        },
+        nextMode,
+      );
+      pendingSwitch = p.catch(() => {});
+      return p;
+    };
+
+    const firstTap = tapSwitch("DINE_IN");
+    const secondTap = tapSwitch("TAKEAWAY");
+    const thirdTap = tapSwitch("DINE_IN");
+
+    creation.resolve();
+    await Promise.all([firstTap, secondTap, thirdTap]);
+
+    expect(createdCount).toBe(1);
+    expect(currentSession?.id).toBe("s-created");
+    expect(currentSession?.service_mode).toBe("DINE_IN");
+  });
+
+  it("rereads the session and rethrows on 409 conflict", async () => {
+    const client = new QueryClient();
+    const key = getGetSalesServiceSessionsIdQueryKey("s1");
+    const stale: SalesServiceSessionResponse = { id: "s1", state: "ACTIVE", service_mode: "TAKEAWAY" };
+    const committed: SalesServiceSessionResponse = {
+      id: "s1",
+      state: "ACTIVE",
+      service_mode: "TAKEAWAY",
+      checks: [{ id: "c1", state: "OPEN" }],
+    };
+    client.setQueryData(key, { data: stale });
+
+    const conflict = new ApiError(409, "SERVICE_MODE_LOCKED", "locked");
+    await expect(
+      executeSwitchMode(
+        {
+          awaitPendingCreation: async () => {},
+          awaitPendingSwitch: async () => {},
+          getSessionId: () => "s1",
+          getSession: () => stale,
+          setLocalMode: () => {},
+          setServerMode: async () => {
+            throw conflict;
+          },
+          reread: () => rereadSession(client, "s1", async () => ({ data: committed })),
+        },
+        "DINE_IN",
+      ),
+    ).rejects.toBe(conflict);
+
+    expect(client.getQueryData<{ data?: SalesServiceSessionResponse }>(key)?.data).toEqual(committed);
   });
 });

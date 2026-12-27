@@ -100,6 +100,10 @@ mock.module("../api/use-pos", () => ({
   useStartNextDraft: () => ({
     startNextDraft: async () => ({}),
   }),
+  useSetServiceMode: () => ({
+    setServiceMode: async () => ({}),
+    isPending: false,
+  }),
 }));
 
 // Stub only the hook PosView drives checkout through. Bun's mock.module

@@ -5,8 +5,10 @@ import {
   getSalesServiceSessionsId,
   getGetSalesServiceSessionsIdQueryOptions,
 } from "@/api/generated/endpoints/sales/sales";
+import { useStartDineInSession } from "@/features/tables";
+import { newRequestId } from "@/lib/command";
 import { ApiError } from "@/lib/unwrap";
-import { needsNewRound } from "../lib/dine-in";
+import { needsNewRound, type ServiceMode } from "../lib/dine-in";
 import {
   extendFollow,
   followNotice,
@@ -16,15 +18,103 @@ import {
   type PendingFollow,
   type TableSnapshot,
 } from "../lib/session-actions";
-import { useServiceSession, useStartNextDraft, useStartTakeawaySession } from "./use-pos";
+import {
+  useServiceSession,
+  useSetServiceMode,
+  useStartNextDraft,
+  useStartTakeawaySession,
+} from "./use-pos";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 
 const STORAGE_SESSION_KEY = "pos_active_session_id";
+
+export const INITIAL_SERVICE_MODE: ServiceMode = "TAKEAWAY";
+
+export type StartSessionPlan =
+  | { kind: "TAKEAWAY" }
+  | { kind: "DINE_IN"; tableIds: string[] };
+
+/** Chooses the start command for the cashier's pre-session mode toggle. */
+export function planStartSession(mode: ServiceMode): StartSessionPlan {
+  if (mode === "DINE_IN") return { kind: "DINE_IN", tableIds: [] };
+  return { kind: "TAKEAWAY" };
+}
+
+export type SwitchModeDecision =
+  | { action: "set_local"; mode: ServiceMode }
+  | { action: "noop" }
+  | { action: "update_server"; sessionId: string; mode: ServiceMode };
+
+/** Decides whether a mode tap changes local state, is a no-op, or calls the server. */
+export function decideSwitchMode(
+  session: SalesServiceSessionResponse | null | undefined,
+  sessionId: string | null,
+  nextMode: ServiceMode,
+): SwitchModeDecision {
+  if (!sessionId) return { action: "set_local", mode: nextMode };
+  if (session?.service_mode === nextMode) return { action: "noop" };
+  return { action: "update_server", sessionId, mode: nextMode };
+}
+
+export interface SwitchModeDeps {
+  awaitPendingCreation: () => Promise<unknown>;
+  awaitPendingSwitch: () => Promise<unknown>;
+  getSessionId: () => string | null;
+  getSession: (sessionId: string) => SalesServiceSessionResponse | null | undefined;
+  setLocalMode: (mode: ServiceMode) => void;
+  setServerMode: (sessionId: string, mode: ServiceMode) => Promise<SalesServiceSessionResponse>;
+  reread: (sessionId: string) => Promise<SalesServiceSessionResponse | undefined>;
+}
+
+/**
+ * Waits for any in-flight lazy Session creation and prior mode switch before
+ * applying `nextMode`. A 409 rereads the Session and rethrows so the UI shows why.
+ */
+export async function executeSwitchMode(
+  deps: SwitchModeDeps,
+  nextMode: ServiceMode,
+): Promise<void> {
+  try {
+    await deps.awaitPendingCreation();
+  } catch {
+    // Creation failed; the caller of ensureSessionId handles that error, and
+    // the cashier can still switch the local pre-session mode.
+  }
+  try {
+    await deps.awaitPendingSwitch();
+  } catch {
+    // Prior switch failed; proceed with the latest user intent.
+  }
+
+  const sessionId = deps.getSessionId();
+  const session = sessionId ? deps.getSession(sessionId) : null;
+  const decision = decideSwitchMode(session, sessionId, nextMode);
+
+  if (decision.action === "set_local") {
+    deps.setLocalMode(decision.mode);
+    return;
+  }
+  if (decision.action === "noop") {
+    return;
+  }
+
+  try {
+    await deps.setServerMode(decision.sessionId, decision.mode);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409) {
+      await deps.reread(decision.sessionId);
+    }
+    throw err;
+  }
+}
 
 export interface PosSessionHandle {
   activeSessionId: string | null;
   session: SalesServiceSessionResponse | null;
   isSessionError: boolean;
+  mode: ServiceMode;
+  switchMode: (mode: ServiceMode) => Promise<void>;
+  isSwitchingMode: boolean;
   ensureSessionId: () => Promise<string>;
   clearSession: () => void;
   switchSession: (id: string) => void;
@@ -163,7 +253,10 @@ export function usePosSession(): PosSessionHandle {
     activeSessionIdRef.current = activeSessionId;
   }, [activeSessionId]);
 
+  const [draftMode, setDraftMode] = React.useState<ServiceMode>(INITIAL_SERVICE_MODE);
+  const draftModeRef = React.useRef<ServiceMode>(INITIAL_SERVICE_MODE);
   const creatingSessionPromiseRef = React.useRef<Promise<string> | null>(null);
+  const switchingPromiseRef = React.useRef<Promise<void>>(Promise.resolve());
 
   const {
     data: session,
@@ -171,6 +264,8 @@ export function usePosSession(): PosSessionHandle {
     isError: isSessionError,
   } = useServiceSession(activeSessionId);
   const { startTakeaway } = useStartTakeawaySession();
+  const { startDineIn } = useStartDineInSession();
+  const { setServiceMode, isPending: isSwitchingMode } = useSetServiceMode();
 
   const queryClient = useQueryClient();
   const { startNextDraft } = useStartNextDraft();
@@ -224,6 +319,8 @@ export function usePosSession(): PosSessionHandle {
   const clearSession = React.useCallback(() => {
     writeStoredSessionId(null);
     activeSessionIdRef.current = null;
+    draftModeRef.current = INITIAL_SERVICE_MODE;
+    setDraftMode(INITIAL_SERVICE_MODE);
     setActiveSessionId(null);
     setPendingFollow(null);
   }, []);
@@ -280,7 +377,9 @@ export function usePosSession(): PosSessionHandle {
     if (next.action === "drop") {
       writeStoredSessionId(null);
       activeSessionIdRef.current = null;
+      draftModeRef.current = INITIAL_SERVICE_MODE;
       // oxlint-disable-next-line react/set-state-in-effect
+      setDraftMode(INITIAL_SERVICE_MODE);
       setActiveSessionId(null);
     } else if (next.action === "follow" && session) {
       followTo(session, next.sessionId);
@@ -314,9 +413,13 @@ export function usePosSession(): PosSessionHandle {
     if (activeSessionIdRef.current) return activeSessionIdRef.current;
     if (creatingSessionPromiseRef.current) return await creatingSessionPromiseRef.current;
 
+    const plan = planStartSession(draftModeRef.current);
     const promise = (async () => {
       try {
-        const newSession = await startTakeaway();
+        const newSession =
+          plan.kind === "DINE_IN"
+            ? await startDineIn(plan.tableIds, newRequestId())
+            : await startTakeaway();
         if (!newSession.id) {
           throw new Error("Không thể khởi tạo phiên phục vụ: thiếu mã phiên");
         }
@@ -332,12 +435,51 @@ export function usePosSession(): PosSessionHandle {
 
     creatingSessionPromiseRef.current = promise;
     return await promise;
-  }, [startTakeaway]);
+  }, [startTakeaway, startDineIn]);
+
+  const switchMode = React.useCallback(
+    async (nextMode: ServiceMode): Promise<void> => {
+      const priorSwitch = switchingPromiseRef.current;
+      const promise = executeSwitchMode(
+        {
+          awaitPendingCreation: () => creatingSessionPromiseRef.current ?? Promise.resolve(),
+          awaitPendingSwitch: () => priorSwitch,
+          getSessionId: () => activeSessionIdRef.current,
+          getSession: (id) =>
+            sessionRef.current?.id === id
+              ? sessionRef.current
+              : queryClient.getQueryData<{ data?: SalesServiceSessionResponse }>(
+                  getGetSalesServiceSessionsIdQueryKey(id),
+                )?.data,
+          setLocalMode: (m) => {
+            draftModeRef.current = m;
+            setDraftMode(m);
+          },
+          setServerMode: (id, m) => setServiceMode(id, m),
+          reread: (id) => rereadSession(queryClient, id),
+        },
+        nextMode,
+      );
+      switchingPromiseRef.current = promise.catch(() => {});
+      return await promise;
+    },
+    [queryClient, setServiceMode],
+  );
+
+  const mode: ServiceMode =
+    session?.service_mode === "DINE_IN"
+      ? "DINE_IN"
+      : session?.service_mode === "TAKEAWAY"
+        ? "TAKEAWAY"
+        : draftMode;
 
   return {
     activeSessionId,
     session: session ?? null,
     isSessionError,
+    mode,
+    switchMode,
+    isSwitchingMode,
     ensureSessionId,
     clearSession,
     switchSession,
