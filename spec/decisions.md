@@ -1299,7 +1299,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-096: One pure leaf decides whether an item can be ordered
 
 * **Decision Date:** 2026-12-27
-* **Status:** Accepted. Amends ADR-012. Amended by ADR-098.
+* **Status:** Accepted. Amends ADR-012. Amended by ADR-098 and ADR-099.
 * **Context:** Catalog, guest ordering and Sales each interpreted Availability, Retirement and Modifier Group rules. The copies drifted: the staff menu offered items whose required Modifier Group was retired while the guest menu hid them and Commit refused them (#63). ADR-012 avoided importing another slice by expressing group resolution in SQL, but the rules applied to the resolved groups were still written by hand in each slice.
 * **Decision:**
 * `internal/orderability` is a leaf importing only the standard library and `uuid`. It resolves effective groups, reports whether an item can be ordered and why not, and validates and prices one selection. It reads no database and takes no locks.
@@ -1347,6 +1347,24 @@ CREATE TABLE idempotency_keys (
   * *Allowing `AddDraftItem` when a required group is short of options only temporarily:* an item is not sellable while a required group has no valid available selection, and `AddDraftItem` already refuses `MENU_ITEM_UNAVAILABLE`, `SIZE_UNAVAILABLE` and `MODIFIER_OPTION_UNAVAILABLE`.
   * *Exposing `orderability.Reason` in JSON:* breaks ADR-096's boundary between the leaf module and slice contracts.
 * **Consequences:** Single and list Session reads run one more query when drafts hold items (two more when any active required group is present) and one fewer when drafts are empty, independent of the number of sessions or lines. The POS warns staff on the realtime `catalog` refresh with the reason and, where only removal helps, a prominent remove action. A line breaking several rules reports the first one only.
+
+---
+
+## ADR-099: Management catalog reads expose orderability reasons, and retiring a required Modifier Group warns without blocking
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted. Amends ADR-096.
+* **Context:** ADR-096 centralized orderability rules in `internal/orderability` and kept its reasons out of HTTP responses. That left managers without an explanation when an active Menu Item disappeared from the staff menu because a required Modifier Group was retired or ran out of options, or because all Sizes were retired: the availability board copied a partial rule in TypeScript (blind to retired groups and retired Sizes), and catalog administration showed no status and stripped retired group assignments so Managers could not detach them. Retiring a required Modifier Group also gave no advance notice of the affected items.
+* **Decision:**
+* `internal/orderability` adds `CheckDetail(Menu) CheckResult`, returning the existing `Reason` plus the offending `GroupID` when a Modifier Group caused it; `Check(Menu) Reason` delegates to it.
+* `GET /catalog/menu/availability` and `GET /catalog/menu/manage` include an optional `unorderable` object (`reason`, `group_id`, `group_name`) on each item, computed in bulk from `catalogSnapshot` with effective groups ordered by `(normalized_name, id)`. `internal/catalog` maps `orderability.Reason` explicitly into its own response strings. Error responses stay translated per caller, as in ADR-096.
+* The web availability board reads `unorderable` from the API instead of re-implementing orderability rules.
+* Retiring a Modifier Group that active items still require remains allowed. The retirement confirmation warns the Manager with the number of affected items, by effective-group rules (Category inheritance minus exclusions plus direct assignments), and up to three item names.
+* **Rejected:**
+  * *Refusing Modifier Group retirement while assigned:* forces a Manager to hunt down every Category and item before retiring a discontinued group.
+  * *Returning every failing group per item:* duplicates the rule walk for little gain; fixing the first blocker reveals the next.
+  * *Adding impact queries to `GET /catalog/modifier-groups`:* the admin screens already load `GET /catalog/menu/manage` in bulk.
+* **Consequences:** The availability and catalog administration screens agree with the staff menu on why an item cannot be ordered, with no extra queries and one rule source. Managers detach retired groups from the item or category editor with the existing replace-set commands (ADR-059), and ordinary saves keep the retired attachments they do not touch.
 
 ---
 

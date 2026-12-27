@@ -33,38 +33,23 @@ func (h *SellableMenuHandler) Handle(ctx context.Context, actor Actor) (Sellable
 // options that can be ordered right now, and only items that pass
 // orderability.Check.
 type sellableProjection struct {
-	assignments         assignmentIndex
-	optionsByGroup      map[uuid.UUID][]sqlc.ModifierOption
-	orderabilityOptions map[uuid.UUID][]orderability.Option
-	defaultsByGroup     map[uuid.UUID][]uuid.UUID
-	sizesByItem         map[uuid.UUID][]sqlc.MenuItemSize
-	retiredCategories   map[uuid.UUID]bool
+	assignments     assignmentIndex
+	eval            orderabilityEvaluator
+	optionsByGroup  map[uuid.UUID][]sqlc.ModifierOption
+	defaultsByGroup map[uuid.UUID][]uuid.UUID
+	sizesByItem     map[uuid.UUID][]sqlc.MenuItemSize
 }
 
 func newSellableProjection(snap *catalogSnapshot) sellableProjection {
-	retiredCategories := make(map[uuid.UUID]bool, len(snap.categories))
-	for _, cat := range snap.categories {
-		if cat.RetiredAt.Valid {
-			retiredCategories[cat.ID] = true
-		}
-	}
+	assignments := newAssignmentIndex(snap)
 	return sellableProjection{
-		assignments:    newAssignmentIndex(snap),
-		optionsByGroup: groupBy(snap.options, modifierOptionGroupID, func(o sqlc.ModifierOption) sqlc.ModifierOption { return o }),
-		orderabilityOptions: groupBy(snap.options, modifierOptionGroupID, func(o sqlc.ModifierOption) orderability.Option {
-			return orderability.Option{
-				ID:           o.ID,
-				GroupID:      o.ModifierGroupID,
-				SurchargeVND: o.SurchargeVnd,
-				Available:    o.Available,
-				Retired:      o.RetiredAt.Valid,
-			}
-		}),
+		assignments:     assignments,
+		eval:            newOrderabilityEvaluator(snap, assignments),
+		optionsByGroup:  groupBy(snap.options, modifierOptionGroupID, func(o sqlc.ModifierOption) sqlc.ModifierOption { return o }),
 		defaultsByGroup: defaultOptionsByGroup(snap.defaults),
 		sizesByItem: groupBy(snap.sizes,
 			func(s sqlc.MenuItemSize) uuid.UUID { return s.MenuItemID },
 			func(s sqlc.MenuItemSize) sqlc.MenuItemSize { return s }),
-		retiredCategories: retiredCategories,
 	}
 }
 
@@ -95,52 +80,13 @@ func (p sellableProjection) menu(snap *catalogSnapshot) SellableMenuResponse {
 
 // item projects one menu item, reporting false when it cannot be sold.
 func (p sellableProjection) item(item sqlc.MenuItem) (SellableItemResponse, bool) {
+	if p.eval.checkDetail(item).Reason != orderability.OK {
+		return SellableItemResponse{}, false
+	}
+
 	var price *int64
 	if item.PriceVnd.Valid && item.PriceVnd.Int64 > 0 {
 		price = nullInt64Ptr(item.PriceVnd)
-	}
-
-	rawSizes := p.sizesByItem[item.ID]
-	sizes := make([]orderability.Size, 0, len(rawSizes))
-	for _, s := range rawSizes {
-		sizes = append(sizes, orderability.Size{
-			ID:        s.ID,
-			ItemID:    s.MenuItemID,
-			PriceVND:  s.PriceVnd,
-			Available: s.Available,
-			Retired:   s.RetiredAt.Valid,
-		})
-	}
-
-	effIDs := p.assignments.effectiveGroups(item)
-	effGroups := make([]orderability.Group, 0, len(effIDs))
-	for _, gID := range effIDs {
-		grp, ok := p.assignments.groupByID[gID]
-		if !ok {
-			continue
-		}
-		effGroups = append(effGroups, orderability.Group{
-			ID:            grp.ID,
-			MinSelections: grp.MinSelections,
-			MaxSelections: grp.MaxSelections,
-			Retired:       grp.RetiredAt.Valid,
-		})
-	}
-
-	reason := orderability.Check(orderability.Menu{
-		Item: orderability.Item{
-			ID:              item.ID,
-			CategoryRetired: p.retiredCategories[item.CategoryID],
-			Retired:         item.RetiredAt.Valid,
-			Available:       item.Available,
-			PriceVND:        price,
-		},
-		Sizes:   sizes,
-		Groups:  effGroups,
-		Options: p.orderabilityOptions,
-	})
-	if reason != orderability.OK {
-		return SellableItemResponse{}, false
 	}
 
 	groups := p.modifierGroups(item)
@@ -210,6 +156,6 @@ func (p sellableProjection) modifierGroup(grp sqlc.ModifierGroup) SellableModifi
 		MinSelections:    grp.MinSelections,
 		MaxSelections:    grp.MaxSelections,
 		Options:          nonNil(options),
-		DefaultOptionIDs: orderability.OrderableDefaults(p.defaultsByGroup[grp.ID], p.orderabilityOptions[grp.ID]),
+		DefaultOptionIDs: orderability.OrderableDefaults(p.defaultsByGroup[grp.ID], p.eval.optionsByGroup[grp.ID]),
 	}
 }

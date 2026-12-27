@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { StockCard } from "./availability-item-card";
+import { StockCard, type StockCardProps } from "./availability-item-card";
 import type { StockCard as StockCardData } from "../lib/availability-cards";
 
 const base: StockCardData = {
@@ -16,13 +16,14 @@ const base: StockCardData = {
     { id: "s", name: "Size S", available: true },
     { id: "l", name: "Size L", available: false },
   ],
-  blockedBy: [],
+  unorderable: null,
   icon: "coffee",
   priceVnd: 25_000,
   imageUrl: null,
 };
 
-const render = (card: StockCardData) => renderToString(<StockCard card={card} onToggle={() => {}} />);
+const render = (card: StockCardData, extra: Partial<StockCardProps> = {}) =>
+  renderToString(<StockCard card={card} onToggle={() => {}} {...extra} />);
 
 describe("StockCard", () => {
   it("shows name, code, price, group with sizes, state, and one switch per size", () => {
@@ -40,10 +41,15 @@ describe("StockCard", () => {
     expect(html).toContain('aria-checked="false"');
   });
 
-  it("marks a card that is off", () => {
-    const html = render({ ...base, available: false });
+  it("marks a card that is off without a redundant amber banner", () => {
+    const html = render({
+      ...base,
+      available: false,
+      unorderable: { reason: "ITEM_UNAVAILABLE", groupId: null, groupName: null },
+    });
     expect(html).toContain(">Tạm hết<");
     expect(html).toContain("border-destructive/40");
+    expect(html).not.toContain("bg-warning-soft");
   });
 
   it("is as tall with sizes as without", () => {
@@ -57,8 +63,67 @@ describe("StockCard", () => {
     expect(render({ ...base, priceVnd: null })).toContain("—");
   });
 
-  it("warns when a required group has run out", () => {
-    expect(render({ ...base, blockedBy: ["Mức đường"] })).toContain("Không bán được: hết tùy chọn bắt buộc (Mức đường)");
+  it("renders NO_SIZE_AVAILABLE warning without extra action button", () => {
+    const html = render({
+      ...base,
+      unorderable: { reason: "NO_SIZE_AVAILABLE", groupId: null, groupName: null },
+    });
+    expect(html).toContain("border-warning/50");
+    expect(html).toContain("Không bán được: tất cả kích cỡ đều đang tạm hết");
+    expect(html).not.toContain("Mở trong Thực đơn");
+    expect(html).not.toContain("Liên hệ Quản lý");
+  });
+
+  it("gates PRICING_INVALID and GROUP_RETIRED catalog links by canAdministerCatalog", () => {
+    const pricingCard: StockCardData = {
+      ...base,
+      unorderable: { reason: "PRICING_INVALID", groupId: null, groupName: null },
+    };
+    const mgrPricing = render(pricingCard, { canAdministerCatalog: true, onOpenCatalog: () => {} });
+    expect(mgrPricing).toContain("Không bán được: chưa có kích cỡ còn hoạt động");
+    expect(mgrPricing).toContain("Mở trong Thực đơn");
+    const staffPricing = render(pricingCard, { canAdministerCatalog: false });
+    expect(staffPricing).toContain("Liên hệ Quản lý để thêm kích cỡ");
+    expect(staffPricing).not.toContain("Mở trong Thực đơn");
+
+    const retiredCard: StockCardData = {
+      ...base,
+      unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
+    };
+    const mgrRetired = render(retiredCard, { canAdministerCatalog: true, onOpenCatalog: () => {} });
+    expect(mgrRetired).toContain("Không bán được: nhóm bắt buộc “Topping cũ” đã ngừng bán");
+    expect(mgrRetired).toContain("Mở trong Thực đơn");
+    const staffRetired = render(retiredCard, { canAdministerCatalog: false });
+    expect(staffRetired).toContain("Liên hệ Quản lý để gỡ nhóm đã ngừng bán");
+    expect(staffRetired).not.toContain("Mở trong Thực đơn");
+  });
+
+  it("shows inspect-options button when GROUP_UNSATISFIABLE has off options and catalog link/hint otherwise", () => {
+    const card: StockCardData = {
+      ...base,
+      unorderable: { reason: "GROUP_UNSATISFIABLE", groupId: "g-sugar", groupName: "Mức đường" },
+    };
+    const withOff = render(card, {
+      canAdministerCatalog: false,
+      hasOffOptionForGroup: true,
+      onInspectGroupOptions: () => {},
+    });
+    expect(withOff).toContain("Không bán được: nhóm bắt buộc “Mức đường” không đủ tùy chọn còn hàng");
+    expect(withOff).toContain("Xem tùy chọn “Mức đường”");
+
+    const mgrNoOff = render(card, {
+      canAdministerCatalog: true,
+      hasOffOptionForGroup: false,
+      onOpenCatalog: () => {},
+    });
+    expect(mgrNoOff).toContain("Chỉnh nhóm trong Thực đơn");
+
+    const staffNoOff = render(card, {
+      canAdministerCatalog: false,
+      hasOffOptionForGroup: false,
+    });
+    expect(staffNoOff).toContain("Liên hệ Quản lý để chỉnh nhóm tùy chọn");
+    expect(staffNoOff).not.toContain("Chỉnh nhóm trong Thực đơn");
   });
 
   it("renders a topping without size switches", () => {

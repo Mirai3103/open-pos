@@ -9,7 +9,10 @@ import {
   currentAssignment,
   displayCode,
   filterItems,
+  formatGroupRetireWarning,
+  itemUnorderableBadgeLabel,
   priceLabel,
+  requiredItemsAffectedByRetiringGroup,
   ruleLabel,
   sameSet,
   toCatalogModel,
@@ -90,11 +93,60 @@ describe("toCatalogModel", () => {
     expect(model.groups.map((g) => g.id)).toEqual(["g-ice"]);
     expect(model.groups[0].options.map((o) => o.id)).toEqual(["o-full"]);
     expect(model.groups[0].defaultOptionIds).toEqual(["o-full"]);
+    expect(model.retiredGroups).toEqual([{ id: "g-old", name: "Nhóm cũ", min: 0, max: 1 }]);
   });
 
-  it("drops references to retired groups", () => {
+  it("keeps retired groups separate from active picker lists", () => {
     expect(model.categories[1].groupIds).toEqual(["g-ice"]);
+    expect(model.categories[1].retiredGroupIds).toEqual(["g-old"]);
     expect(model.items[1].directGroupIds).toEqual([]);
+    expect(model.items[1].retiredDirectGroupIds).toEqual(["g-old"]);
+    expect(model.items[1].retiredExcludedGroupIds).toEqual([]);
+  });
+
+  it("maps available and unorderable on items", () => {
+    const withUnorderable = toCatalogModel(
+      {
+        categories: [
+          {
+            id: "c",
+            name: "Trà",
+            items: [
+              {
+                id: "i-1",
+                category_id: "c",
+                name: "Trà xanh",
+                available: false,
+                unorderable: { reason: "ITEM_UNAVAILABLE" },
+              },
+              {
+                id: "i-2",
+                category_id: "c",
+                name: "Trà đào",
+                available: true,
+                unorderable: { reason: "GROUP_RETIRED", group_id: "g-old", group_name: "Nhóm cũ" },
+                modifier_groups: [{ id: "g-old", name: "Nhóm cũ", min_selections: 1, max_selections: 1, retired: true }],
+              },
+            ],
+          },
+        ],
+      },
+      [],
+    );
+    expect(withUnorderable.items[0].available).toBe(false);
+    expect(withUnorderable.items[0].unorderable).toEqual({
+      reason: "ITEM_UNAVAILABLE",
+      groupId: null,
+      groupName: null,
+    });
+    expect(withUnorderable.items[1].available).toBe(true);
+    expect(withUnorderable.items[1].unorderable).toEqual({
+      reason: "GROUP_RETIRED",
+      groupId: "g-old",
+      groupName: "Nhóm cũ",
+    });
+    // Fallback retired group populated from item.modifier_groups
+    expect(withUnorderable.retiredGroups).toEqual([{ id: "g-old", name: "Nhóm cũ", min: 1, max: 1 }]);
   });
 
   it("keeps only known badges and marks sized items with a null price", () => {
@@ -120,7 +172,7 @@ describe("toCatalogModel", () => {
   });
 
   it("handles missing responses", () => {
-    expect(toCatalogModel(undefined, undefined)).toEqual({ categories: [], items: [], groups: [] });
+    expect(toCatalogModel(undefined, undefined)).toEqual({ categories: [], items: [], groups: [], retiredGroups: [] });
   });
 });
 
@@ -159,5 +211,75 @@ describe("display helpers", () => {
   it("compares id lists as sets", () => {
     expect(sameSet(["a", "b"], ["b", "a"])).toBe(true);
     expect(sameSet(["a"], ["a", "b"])).toBe(false);
+  });
+
+  it("computes effective active items affected by retiring a required group", () => {
+    const m = toCatalogModel(
+      {
+        categories: [
+          {
+            id: "c-coffee",
+            name: "Cà phê",
+            modifier_group_ids: ["g-req"],
+            items: [
+              { id: "i-inh", category_id: "c-coffee", name: "Cà phê đen", available: true },
+              { id: "i-exc", category_id: "c-coffee", name: "Bạc xỉu", available: true, excluded_modifier_group_ids: ["g-req"] },
+              { id: "i-both", category_id: "c-coffee", name: "Americano", available: false, direct_modifier_group_ids: ["g-req"] },
+              { id: "i-ret", category_id: "c-coffee", name: "Cũ", retired: true, direct_modifier_group_ids: ["g-req"] },
+            ],
+          },
+          {
+            id: "c-tea",
+            name: "Trà",
+            items: [
+              { id: "i-dir", category_id: "c-tea", name: "Trà đào", available: true, direct_modifier_group_ids: ["g-req"] },
+            ],
+          },
+          {
+            id: "c-ret",
+            name: "Đã bỏ",
+            retired: true,
+            modifier_group_ids: ["g-req"],
+            items: [{ id: "i-in-ret-cat", category_id: "c-ret", name: "Ẩn", available: true }],
+          },
+        ],
+      },
+      [
+        { id: "g-req", name: "Mức đường", min_selections: 1, max_selections: 1, options: [] },
+        { id: "g-opt", name: "Topping", min_selections: 0, max_selections: 2, options: [] },
+      ],
+    );
+
+    expect(requiredItemsAffectedByRetiringGroup(m, { id: "g-opt", min: 0 })).toEqual([]);
+    expect(requiredItemsAffectedByRetiringGroup(m, { id: "g-req", min: 1 }).map((i) => i.name)).toEqual([
+      "Americano",
+      "Cà phê đen",
+      "Trà đào",
+    ]);
+  });
+
+  it("formats group retire warnings and item unorderable badge labels", () => {
+    expect(formatGroupRetireWarning([])).toBeNull();
+    expect(formatGroupRetireWarning([{ name: "Americano" }])).toBe(
+      "Ngừng bán nhóm bắt buộc này sẽ làm ẩn 1 món khỏi thực đơn bán hàng: Americano. Bạn vẫn có thể tiếp tục và gỡ nhóm khỏi các món sau.",
+    );
+    expect(formatGroupRetireWarning([{ name: "A" }, { name: "B" }, { name: "C" }])).toBe(
+      "Ngừng bán nhóm bắt buộc này sẽ làm ẩn 3 món khỏi thực đơn bán hàng: A, B, C. Bạn vẫn có thể tiếp tục và gỡ nhóm khỏi các món sau.",
+    );
+    expect(formatGroupRetireWarning([{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }, { name: "E" }])).toBe(
+      "Ngừng bán nhóm bắt buộc này sẽ làm ẩn 5 món khỏi thực đơn bán hàng: A, B, C và 2 món khác. Bạn vẫn có thể tiếp tục và gỡ nhóm khỏi các món sau.",
+    );
+
+    expect(itemUnorderableBadgeLabel({ reason: "ITEM_UNAVAILABLE", groupId: null, groupName: null })).toBe("Tạm hết hàng");
+    expect(itemUnorderableBadgeLabel({ reason: "NO_SIZE_AVAILABLE", groupId: null, groupName: null })).toBe("Hết kích cỡ");
+    expect(itemUnorderableBadgeLabel({ reason: "PRICING_INVALID", groupId: null, groupName: null })).toBe("Chưa có kích cỡ");
+    expect(itemUnorderableBadgeLabel({ reason: "GROUP_RETIRED", groupId: "g", groupName: "Trân châu" })).toBe(
+      "Nhóm “Trân châu” đã ngừng bán",
+    );
+    expect(itemUnorderableBadgeLabel({ reason: "GROUP_UNSATISFIABLE", groupId: "g", groupName: "Đường" })).toBe(
+      "Thiếu tùy chọn: Đường",
+    );
+    expect(itemUnorderableBadgeLabel({ reason: "ITEM_RETIRED", groupId: null, groupName: null })).toBeNull();
+    expect(itemUnorderableBadgeLabel({ reason: "CATEGORY_RETIRED", groupId: null, groupName: null })).toBeNull();
   });
 });

@@ -32,6 +32,7 @@ func (h *ManagementMenuHandler) Handle(ctx context.Context, actor Actor) (Manage
 // size, group, and option, retired or not, with assignment id lists sorted.
 type managementProjection struct {
 	assignments           assignmentIndex
+	eval                  orderabilityEvaluator
 	activeStationNameByID map[uuid.UUID]string
 	optionsByGroup        map[uuid.UUID][]ManagementModifierOptionResponse
 	defaultsByGroup       map[uuid.UUID][]uuid.UUID
@@ -49,6 +50,7 @@ func newManagementProjection(snap *catalogSnapshot) managementProjection {
 	}
 	return managementProjection{
 		assignments:           assignments,
+		eval:                  newOrderabilityEvaluator(snap, assignments),
 		activeStationNameByID: activeStationNameByID,
 		optionsByGroup:        groupBy(snap.options, modifierOptionGroupID, buildManagementModifierOption),
 		defaultsByGroup:       defaultOptionsByGroup(snap.defaults),
@@ -110,6 +112,7 @@ func (p managementProjection) item(item sqlc.MenuItem) ManagementItemResponse {
 		ImageURL:                 ImageURL(item.ImageKey),
 		PriceVND:                 nullInt64Ptr(item.PriceVnd),
 		Available:                item.Available,
+		Unorderable:              p.eval.unorderableInfo(item),
 		Retired:                  item.RetiredAt.Valid,
 		RetiredAt:                retiredAt,
 		RetirementReason:         reason,

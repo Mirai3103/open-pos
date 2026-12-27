@@ -87,6 +87,8 @@ export * from './catalogSetSelectionRuleRequest';
 export * from './catalogSizeResponse';
 export * from './catalogStationResponse';
 export * from './catalogStationsListResponse';
+export * from './catalogUnorderableInfo';
+export * from './catalogUnorderableInfoReason';
 export * from './catalogUpdateStationRequest';
 export * from './changesSignalResponse';
 export * from './changesTopic';

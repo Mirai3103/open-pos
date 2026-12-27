@@ -7,6 +7,7 @@
  */
 import type { CatalogManagementModifierGroupResponse } from './catalogManagementModifierGroupResponse';
 import type { CatalogManagementSizeResponse } from './catalogManagementSizeResponse';
+import type { CatalogUnorderableInfo } from './catalogUnorderableInfo';
 
 export interface CatalogManagementItemResponse {
   available?: boolean;
@@ -26,4 +27,5 @@ export interface CatalogManagementItemResponse {
   retirement_note?: string;
   retirement_reason?: string;
   sizes?: CatalogManagementSizeResponse[];
+  unorderable?: CatalogUnorderableInfo;
 }

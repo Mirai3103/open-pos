@@ -36,6 +36,7 @@ func (h *AvailabilityMenuHandler) Handle(ctx context.Context, actor Actor) (Avai
 // prices only when showPrices is set.
 type availabilityProjection struct {
 	assignments    assignmentIndex
+	eval           orderabilityEvaluator
 	showPrices     bool
 	optionsByGroup map[uuid.UUID][]AvailabilityModifierOptionResponse
 	sizesByItem    map[uuid.UUID][]AvailabilitySizeResponse
@@ -45,8 +46,10 @@ type availabilityProjection struct {
 }
 
 func newAvailabilityProjection(snap *catalogSnapshot, showPrices bool) availabilityProjection {
+	assignments := newAssignmentIndex(snap)
 	p := availabilityProjection{
-		assignments:     newAssignmentIndex(snap),
+		assignments:     assignments,
+		eval:            newOrderabilityEvaluator(snap, assignments),
 		showPrices:      showPrices,
 		optionsByGroup:  make(map[uuid.UUID][]AvailabilityModifierOptionResponse),
 		sizesByItem:     make(map[uuid.UUID][]AvailabilitySizeResponse),
@@ -106,6 +109,7 @@ func (p availabilityProjection) item(item sqlc.MenuItem) AvailabilityItemRespons
 		Code:           nullStringPtr(item.Code),
 		ImageURL:       ImageURL(item.ImageKey),
 		Available:      item.Available,
+		Unorderable:    p.eval.unorderableInfo(item),
 		Sizes:          nonNil(p.sizesByItem[item.ID]),
 		ModifierGroups: p.modifierGroups(item),
 	}

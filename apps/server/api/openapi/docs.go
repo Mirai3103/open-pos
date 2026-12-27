@@ -14300,6 +14300,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/catalog.AvailabilitySizeResponse"
                     }
+                },
+                "unorderable": {
+                    "$ref": "#/definitions/catalog.UnorderableInfo"
                 }
             }
         },
@@ -14804,6 +14807,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/catalog.ManagementSizeResponse"
                     }
+                },
+                "unorderable": {
+                    "$ref": "#/definitions/catalog.UnorderableInfo"
                 }
             }
         },
@@ -15452,6 +15458,29 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/catalog.StationResponse"
                     }
+                }
+            }
+        },
+        "catalog.UnorderableInfo": {
+            "type": "object",
+            "properties": {
+                "group_id": {
+                    "type": "string"
+                },
+                "group_name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "CATEGORY_RETIRED",
+                        "ITEM_RETIRED",
+                        "PRICING_INVALID",
+                        "ITEM_UNAVAILABLE",
+                        "NO_SIZE_AVAILABLE",
+                        "GROUP_RETIRED",
+                        "GROUP_UNSATISFIABLE"
+                    ]
                 }
             }
         },

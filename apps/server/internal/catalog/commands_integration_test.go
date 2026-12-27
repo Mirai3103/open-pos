@@ -565,7 +565,7 @@ func TestCreateItem(t *testing.T) {
 		assert.Equal(t, cat.ID.String(), details["category_id"])
 		assert.Equal(t, expectedDisplayName, details["name"])
 		assert.Equal(t, float64(price), details["price_vnd"])
-		assert.False(t, strings.Contains(string(detailsJSON), manager.PIN), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, manager.PIN, "audit details must never record manager PIN")
 	})
 
 	t.Run("Success_SizedItem_MultipleAbsoluteSizes_Audit", func(t *testing.T) {
@@ -672,7 +672,7 @@ func TestCreateItem(t *testing.T) {
 		sizesRaw, ok := details["sizes"].([]any)
 		require.True(t, ok)
 		assert.Len(t, sizesRaw, 3)
-		assert.False(t, strings.Contains(string(detailsJSON), manager.PIN), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, manager.PIN, "audit details must never record manager PIN")
 	})
 
 	t.Run("InvalidPricingConfiguration_NeitherNorBoth", func(t *testing.T) {
@@ -1371,7 +1371,7 @@ func TestCreateModifierGroup(t *testing.T) {
 		assert.Equal(t, res.Options[2].ID.String(), defsList[0])
 
 		// Generic PIN secrecy check: audit details must NEVER contain manager PIN
-		assert.False(t, strings.Contains(string(detailsJSON), manager.PIN), "audit details must never leak manager PIN")
+		assertNoPIN(t, detailsJSON, manager.PIN, "audit details must never leak manager PIN")
 	})
 
 	t.Run("Success_NoDefaults", func(t *testing.T) {

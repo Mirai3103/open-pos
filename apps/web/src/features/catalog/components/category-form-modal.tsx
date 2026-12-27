@@ -10,9 +10,9 @@ import {
 import { playErrorBuzz } from "@/lib/sound";
 import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
 import { useActiveStations } from "../api/use-stations";
-import type { CatalogModel, CatCategory } from "../lib/catalog-model";
-import { categoryFormFrom } from "../lib/forms";
-import { planCategorySave } from "../lib/save-plan";
+import type { CatalogModel, CatCategory, CatRetiredGroup } from "../lib/catalog-model";
+import { categoryFormFrom, forgetCategoryGroup } from "../lib/forms";
+import { planCategorySave, planDetachRetiredGroupFromCategory } from "../lib/save-plan";
 import { hasErrors, validateCategoryForm, type FieldErrors } from "../lib/validation";
 import { CategoryFormPanel } from "./category-form-panel";
 import { RetireDialog } from "./retire-dialog";
@@ -38,6 +38,23 @@ export function CategoryFormModal({ snapshot, model, onClose, onCreated, onSaved
   const { stations } = useActiveStations({ enabled: features.preparationStations });
   const { save, isSaving, results } = useCatalogSave();
   const retireEntity = useRetireEntity();
+  const retiredById = new Map(model.retiredGroups.map((g) => [g.id, g]));
+  const retiredGroups = snapshot
+    ? snapshot.retiredGroupIds
+        .map((id) => retiredById.get(id))
+        .filter((g): g is CatRetiredGroup => Boolean(g))
+    : [];
+
+  const handleDetachRetiredGroup = async (groupId: string, groupName: string) => {
+    if (isSaving || !snapshot) return;
+    const steps = planDetachRetiredGroupFromCategory(snapshot, groupId, groupName);
+    if (steps.length === 0) return;
+    setForm((f) => forgetCategoryGroup(f, groupId));
+    const outcome = await save(steps);
+    if (outcome.ok && !outcome.cancelled) {
+      onSaved(`Đã gỡ nhóm “${groupName}” khỏi danh mục “${snapshot.name}”`);
+    }
+  };
 
   const handleSave = async () => {
     if (isSaving) return;
@@ -68,6 +85,8 @@ export function CategoryFormModal({ snapshot, model, onClose, onCreated, onSaved
         busy={isSaving || retiring}
         results={results}
         groups={model.groups}
+        retiredGroups={retiredGroups}
+        onDetachRetiredGroup={(id, name) => void handleDetachRetiredGroup(id, name)}
         stations={stations}
         currentStationName={snapshot?.stationName ?? null}
         features={features}

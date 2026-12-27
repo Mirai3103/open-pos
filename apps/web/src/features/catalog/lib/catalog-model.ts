@@ -1,11 +1,14 @@
 // apps/web/src/features/catalog/lib/catalog-model.ts
-import type {
-  CatalogManagementItemResponse,
-  CatalogManagementMenuResponse,
-  CatalogManagementModifierGroupResponse,
+import {
+  CatalogUnorderableInfoReason,
+  type CatalogManagementItemResponse,
+  type CatalogManagementMenuResponse,
+  type CatalogManagementModifierGroupResponse,
+  type CatalogUnorderableInfo,
 } from "@/api/generated/models";
 import { getAcronym, normalizeVietnamese } from "@/lib/search";
 import { formatVND } from "@/lib/utils";
+import { effectiveGroupIds, inheritedGroupIds } from "./item-inheritance";
 
 export type Badge = "BEST_SELLER" | "HOT" | "NEW" | "SIGNATURE" | "CHEF_PICK";
 
@@ -35,6 +38,19 @@ export interface Retirement {
   note: string;
 }
 
+export interface CatRetiredGroup {
+  id: string;
+  name: string;
+  min: number;
+  max: number;
+}
+
+export interface CatItemUnorderable {
+  reason: CatalogUnorderableInfoReason;
+  groupId: string | null;
+  groupName: string | null;
+}
+
 export interface CatSize {
   id: string;
   name: string;
@@ -52,9 +68,14 @@ export interface CatItem {
   imageUrl: string | null;
   /** Set for a single-price item; null when the item is priced by Sizes (ADR-060). */
   priceVnd: number | null;
+  available: boolean;
+  unorderable: CatItemUnorderable | null;
   sizes: CatSize[];
   directGroupIds: string[];
   excludedGroupIds: string[];
+  /** Retired group attachments preserved separately from active picker lists so managers can see and detach them. */
+  retiredDirectGroupIds: string[];
+  retiredExcludedGroupIds: string[];
 }
 
 export interface CatCategory {
@@ -63,6 +84,8 @@ export interface CatCategory {
   icon: string | null;
   displayOrder: number;
   groupIds: string[];
+  /** Retired group attachments preserved separately from active picker lists so managers can see and detach them. */
+  retiredGroupIds: string[];
   preparationStationId: string | null;
   stationName: string | null;
   skipKitchenTicket: boolean;
@@ -89,6 +112,7 @@ export interface CatalogModel {
   categories: CatCategory[];
   items: CatItem[];
   groups: CatGroup[];
+  retiredGroups: CatRetiredGroup[];
 }
 
 /** A modifier group's direct attachments: what the Batch Linker edits. */
@@ -97,10 +121,21 @@ export interface Assignment {
   categoryIds: string[];
 }
 
-export const EMPTY_CATALOG: CatalogModel = { categories: [], items: [], groups: [] };
+export const EMPTY_CATALOG: CatalogModel = { categories: [], items: [], groups: [], retiredGroups: [] };
+
+const VALID_UNORDERABLE_REASONS = new Set<string>(Object.values(CatalogUnorderableInfoReason));
 
 function toBadge(value: string | undefined): Badge | null {
   return value !== undefined && value in BADGE_LABELS ? (value as Badge) : null;
+}
+
+function toUnorderable(info: CatalogUnorderableInfo | undefined): CatItemUnorderable | null {
+  if (!info?.reason || !VALID_UNORDERABLE_REASONS.has(info.reason)) return null;
+  return {
+    reason: info.reason,
+    groupId: info.group_id ?? null,
+    groupName: info.group_name ?? null,
+  };
 }
 
 function toGroup(g: CatalogManagementModifierGroupResponse): CatGroup {
@@ -123,7 +158,20 @@ function toGroup(g: CatalogManagementModifierGroupResponse): CatGroup {
   };
 }
 
-function toItem(i: CatalogManagementItemResponse, keep: (ids?: string[]) => string[]): CatItem {
+function toRetiredGroup(g: CatalogManagementModifierGroupResponse): CatRetiredGroup {
+  return {
+    id: g.id ?? "",
+    name: g.name ?? "",
+    min: g.min_selections ?? 0,
+    max: g.max_selections ?? 1,
+  };
+}
+
+function toItem(
+  i: CatalogManagementItemResponse,
+  keepLive: (ids?: string[]) => string[],
+  keepRetired: (ids?: string[]) => string[],
+): CatItem {
   return {
     id: i.id ?? "",
     categoryId: i.category_id ?? "",
@@ -133,26 +181,48 @@ function toItem(i: CatalogManagementItemResponse, keep: (ids?: string[]) => stri
     description: i.description ?? null,
     imageUrl: i.image_url ?? null,
     priceVnd: i.price_vnd ?? null,
+    available: i.available ?? true,
+    unorderable: toUnorderable(i.unorderable),
     sizes: (i.sizes ?? [])
       .filter((s) => !s.retired)
       .map((s) => ({ id: s.id ?? "", name: s.name ?? "", priceVnd: s.price_vnd ?? 0, available: s.available ?? false })),
-    directGroupIds: keep(i.direct_modifier_group_ids),
-    excludedGroupIds: keep(i.excluded_modifier_group_ids),
+    directGroupIds: keepLive(i.direct_modifier_group_ids),
+    excludedGroupIds: keepLive(i.excluded_modifier_group_ids),
+    retiredDirectGroupIds: keepRetired(i.direct_modifier_group_ids),
+    retiredExcludedGroupIds: keepRetired(i.excluded_modifier_group_ids),
   };
 }
 
 /**
  * Flattens the management projection into the non-retired catalog the admin
- * screens edit. Retired entities have no reinstate command, so they are
- * dropped, and so are references to retired groups.
+ * screens edit. Retired categories, items, sizes, and options are dropped,
+ * while retired modifier groups and their existing attachments are preserved
+ * separately so managers can inspect and detach them without polluting pickers.
  */
 export function toCatalogModel(
   menu: CatalogManagementMenuResponse | undefined,
   groups: CatalogManagementModifierGroupResponse[] | undefined,
 ): CatalogModel {
   const liveGroups = (groups ?? []).filter((g) => !g.retired).map(toGroup);
+  const retiredGroupMap = new Map<string, CatRetiredGroup>();
+  for (const g of groups ?? []) {
+    if (g.retired && g.id) retiredGroupMap.set(g.id, toRetiredGroup(g));
+  }
+  // Fallback in case a retired group is present on an item projection but omitted from the groups list.
+  for (const cat of menu?.categories ?? []) {
+    for (const item of cat.items ?? []) {
+      for (const g of item.modifier_groups ?? []) {
+        if (g.retired && g.id && !retiredGroupMap.has(g.id)) {
+          retiredGroupMap.set(g.id, toRetiredGroup(g));
+        }
+      }
+    }
+  }
+  const retiredGroups = [...retiredGroupMap.values()];
   const liveIds = new Set(liveGroups.map((g) => g.id));
-  const keep = (ids?: string[]) => (ids ?? []).filter((id) => liveIds.has(id));
+  const retiredIds = new Set(retiredGroupMap.keys());
+  const keepLive = (ids?: string[]) => (ids ?? []).filter((id) => liveIds.has(id));
+  const keepRetired = (ids?: string[]) => (ids ?? []).filter((id) => retiredIds.has(id));
 
   const live = (menu?.categories ?? [])
     .filter((c) => !c.retired)
@@ -163,7 +233,8 @@ export function toCatalogModel(
         name: raw.name ?? "",
         icon: raw.icon ?? null,
         displayOrder: raw.display_order ?? 0,
-        groupIds: keep(raw.modifier_group_ids),
+        groupIds: keepLive(raw.modifier_group_ids),
+        retiredGroupIds: keepRetired(raw.modifier_group_ids),
         preparationStationId: raw.preparation_station_id ?? null,
         stationName: raw.station_name ?? null,
         skipKitchenTicket: raw.skip_kitchen_ticket ?? false,
@@ -177,8 +248,9 @@ export function toCatalogModel(
 
   return {
     categories: live.map((l) => l.category),
-    items: live.flatMap((l) => (l.raw.items ?? []).filter((i) => !i.retired).map((i) => toItem(i, keep))),
+    items: live.flatMap((l) => (l.raw.items ?? []).filter((i) => !i.retired).map((i) => toItem(i, keepLive, keepRetired))),
     groups: liveGroups,
+    retiredGroups,
   };
 }
 
@@ -216,6 +288,61 @@ export function currentAssignment(model: CatalogModel, groupId: string): Assignm
     itemIds: model.items.filter((i) => i.directGroupIds.includes(groupId)).map((i) => i.id),
     categoryIds: model.categories.filter((c) => c.groupIds.includes(groupId)).map((c) => c.id),
   };
+}
+
+/**
+ * Active items (in active categories) that would become unorderable if a
+ * required Modifier Group were retired, resolved by effective-group rules.
+ */
+export function requiredItemsAffectedByRetiringGroup(
+  model: CatalogModel,
+  group: Pick<CatGroup, "id" | "min">,
+): CatItem[] {
+  if (group.min <= 0) return [];
+  return model.items
+    .filter((item) =>
+      effectiveGroupIds(
+        inheritedGroupIds(model.categories, item.categoryId),
+        item.directGroupIds,
+        item.excludedGroupIds,
+      ).includes(group.id),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+}
+
+const MAX_SAMPLE_ITEMS = 3;
+
+export function formatGroupRetireWarning(items: readonly Pick<CatItem, "name">[]): string | null {
+  const count = items.length;
+  if (count === 0) return null;
+  if (count <= MAX_SAMPLE_ITEMS) {
+    const names = items.map((i) => i.name).join(", ");
+    return `Ngừng bán nhóm bắt buộc này sẽ làm ẩn ${count} món khỏi thực đơn bán hàng: ${names}. Bạn vẫn có thể tiếp tục và gỡ nhóm khỏi các món sau.`;
+  }
+  const sample = items
+    .slice(0, MAX_SAMPLE_ITEMS)
+    .map((i) => i.name)
+    .join(", ");
+  return `Ngừng bán nhóm bắt buộc này sẽ làm ẩn ${count} món khỏi thực đơn bán hàng: ${sample} và ${count - MAX_SAMPLE_ITEMS} món khác. Bạn vẫn có thể tiếp tục và gỡ nhóm khỏi các món sau.`;
+}
+
+export function itemUnorderableBadgeLabel(u: CatItemUnorderable): string | null {
+  const groupName = u.groupName?.trim() || "";
+  switch (u.reason) {
+    case "ITEM_UNAVAILABLE":
+      return "Tạm hết hàng";
+    case "NO_SIZE_AVAILABLE":
+      return "Hết kích cỡ";
+    case "PRICING_INVALID":
+      return "Chưa có kích cỡ";
+    case "GROUP_RETIRED":
+      return groupName ? `Nhóm “${groupName}” đã ngừng bán` : "Nhóm bắt buộc đã ngừng bán";
+    case "GROUP_UNSATISFIABLE":
+      return groupName ? `Thiếu tùy chọn: ${groupName}` : "Thiếu tùy chọn bắt buộc";
+    case "ITEM_RETIRED":
+    case "CATEGORY_RETIRED":
+      return null;
+  }
 }
 
 /** Id lists never hold duplicates, so equal length plus containment is set equality. */

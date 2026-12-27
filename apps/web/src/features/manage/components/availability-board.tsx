@@ -1,13 +1,14 @@
 import type { ReactElement } from "react";
 import { Filter, Inbox, LayoutGrid, RotateCcw, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StockCard } from "./availability-item-card";
+import { StockCard, type CatalogDeepLinkTarget } from "./availability-item-card";
 import { AvailabilityStats } from "./availability-stats";
 import { StockIconGlyph } from "./stock-icon";
 import {
   ALL_SCOPE,
   EMPTY_FILTER,
   TOPPINGS_SCOPE,
+  hasUnavailableOptionInGroup,
   type AvailabilityFilter,
   type AvailabilityKind,
   type AvailabilityView,
@@ -20,6 +21,9 @@ export interface AvailabilityBoardProps {
   onFilterChange: (filter: AvailabilityFilter) => void;
   onToggle: (kind: AvailabilityKind, id: string, next: boolean, name: string) => void;
   onRestore: () => void;
+  canAdministerCatalog?: boolean;
+  onInspectGroupOptions?: (groupName: string) => void;
+  onOpenCatalog?: (target: CatalogDeepLinkTarget) => void;
 }
 
 function Pill({ active, label, icon, onClick }: { active: boolean; label: string; icon?: StockIcon | "all"; onClick: () => void }) {
@@ -54,7 +58,16 @@ function EmptyPanel({ title, hint, action }: { title: string; hint: string; acti
   );
 }
 
-export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRestore }: AvailabilityBoardProps): ReactElement {
+export function AvailabilityBoard({
+  view,
+  filter,
+  onFilterChange,
+  onToggle,
+  onRestore,
+  canAdministerCatalog = false,
+  onInspectGroupOptions,
+  onOpenCatalog,
+}: AvailabilityBoardProps): ReactElement {
   const allCards = toStockCards(view);
   const summary = summarizeCards(allCards);
   const set = (patch: Partial<AvailabilityFilter>) => onFilterChange({ ...filter, ...patch });
@@ -141,7 +154,21 @@ export function AvailabilityBoard({ view, filter, onFilterChange, onToggle, onRe
             }
           />
         ) : (
-          cards.map((card) => <StockCard key={`${card.kind}:${card.id}`} card={card} onToggle={onToggle} />)
+          cards.map((card) => (
+            <StockCard
+              key={`${card.kind}:${card.id}`}
+              card={card}
+              onToggle={onToggle}
+              canAdministerCatalog={canAdministerCatalog}
+              hasOffOptionForGroup={
+                card.unorderable?.reason === "GROUP_UNSATISFIABLE"
+                  ? hasUnavailableOptionInGroup(view, card.unorderable.groupId)
+                  : false
+              }
+              onInspectGroupOptions={onInspectGroupOptions}
+              onOpenCatalog={onOpenCatalog}
+            />
+          ))
         )}
       </div>
     </section>

@@ -258,6 +258,8 @@ definitions:
         items:
           $ref: '#/definitions/catalog.AvailabilitySizeResponse'
         type: array
+      unorderable:
+        $ref: '#/definitions/catalog.UnorderableInfo'
     type: object
   catalog.AvailabilityMenuResponse:
     properties:
@@ -587,6 +589,8 @@ definitions:
         items:
           $ref: '#/definitions/catalog.ManagementSizeResponse'
         type: array
+      unorderable:
+        $ref: '#/definitions/catalog.UnorderableInfo'
     type: object
   catalog.ManagementMenuResponse:
     properties:
@@ -1010,6 +1014,23 @@ definitions:
         items:
           $ref: '#/definitions/catalog.StationResponse'
         type: array
+    type: object
+  catalog.UnorderableInfo:
+    properties:
+      group_id:
+        type: string
+      group_name:
+        type: string
+      reason:
+        enum:
+        - CATEGORY_RETIRED
+        - ITEM_RETIRED
+        - PRICING_INVALID
+        - ITEM_UNAVAILABLE
+        - NO_SIZE_AVAILABLE
+        - GROUP_RETIRED
+        - GROUP_UNSATISFIABLE
+        type: string
     type: object
   catalog.UpdateStationRequest:
     properties:

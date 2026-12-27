@@ -1,14 +1,15 @@
 // apps/web/src/features/catalog/components/item-form-modal.tsx
 import { useState, type ReactElement } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz } from "@/lib/sound";
 import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
-import type { CatalogModel, CatItem } from "../lib/catalog-model";
-import { itemFormFrom, removeSizeRow } from "../lib/forms";
+import type { CatalogModel, CatItem, CatRetiredGroup } from "../lib/catalog-model";
+import { forgetItemGroup, itemFormFrom, removeSizeRow } from "../lib/forms";
 import { resizeToWebp } from "../lib/image-resize";
-import { planItemSave } from "../lib/save-plan";
+import { planEditorDetach, planItemSave, type DetachScope } from "../lib/save-plan";
 import { hasErrors, validateItemForm, type FieldErrors } from "../lib/validation";
-import { ItemFormPanel } from "./item-form-panel";
+import { ItemFormPanel, type AvailabilityDeepLinkTarget } from "./item-form-panel";
 import { RetireDialog } from "./retire-dialog";
 
 export interface ItemFormModalProps {
@@ -20,16 +21,46 @@ export interface ItemFormModalProps {
   /** A create step succeeded but a later step failed: continue in edit mode. */
   onCreated: (itemId: string) => void;
   onSaved: (message: string) => void;
+  onOpenGroup?: (groupId: string) => void;
 }
 
 type Retiring = { kind: "item" } | { kind: "size"; key: string; name: string } | null;
 
-export function ItemFormModal({ snapshot, model, defaultCategoryId, onClose, onCreated, onSaved }: ItemFormModalProps): ReactElement {
+export function ItemFormModal({
+  snapshot,
+  model,
+  defaultCategoryId,
+  onClose,
+  onCreated,
+  onSaved,
+  onOpenGroup,
+}: ItemFormModalProps): ReactElement {
+  const navigate = useNavigate();
   const [form, setForm] = useState(() => itemFormFrom(snapshot, defaultCategoryId));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [retiring, setRetiring] = useState<Retiring>(null);
   const { save, isSaving, results } = useCatalogSave();
   const retireEntity = useRetireEntity();
+
+  const snapshotCategory = snapshot ? (model.categories.find((c) => c.id === snapshot.categoryId) ?? null) : null;
+  const retiredById = new Map(model.retiredGroups.map((g) => [g.id, g]));
+  const retiredDirectGroups = snapshot
+    ? snapshot.retiredDirectGroupIds
+        .map((id) => retiredById.get(id))
+        .filter((g): g is CatRetiredGroup => Boolean(g))
+    : [];
+  const retiredInheritedGroups =
+    snapshot && snapshotCategory
+      ? snapshotCategory.retiredGroupIds
+          .filter((id) => !snapshot.retiredExcludedGroupIds.includes(id))
+          .map((id) => retiredById.get(id))
+          .filter((g): g is CatRetiredGroup => Boolean(g))
+      : [];
+  const unsatisfiableGroupId =
+    snapshot?.unorderable?.reason === "GROUP_UNSATISFIABLE" ? snapshot.unorderable.groupId : null;
+  const groupHasOffOption = unsatisfiableGroupId
+    ? (model.groups.find((g) => g.id === unsatisfiableGroupId)?.options.some((o) => !o.available) ?? false)
+    : false;
 
   const handleSave = async () => {
     if (isSaving) return;
@@ -39,7 +70,7 @@ export function ItemFormModal({ snapshot, model, defaultCategoryId, onClose, onC
       playErrorBuzz();
       return;
     }
-    const outcome = await save(planItemSave(snapshot, form));
+    const outcome = await save(planItemSave(snapshot, form, model.categories));
     if (outcome.cancelled) return;
     if (outcome.ok) {
       onSaved(`Đã lưu món ${form.name.trim()}`);
@@ -52,6 +83,34 @@ export function ItemFormModal({ snapshot, model, defaultCategoryId, onClose, onC
     if (outcome.results.some((r) => r.type === "item.image.set" && r.status === "done")) {
       setForm((f) => ({ ...f, image: { kind: "keep" } }));
     }
+  };
+
+  const handleDetachRetiredGroup = async (groupId: string, groupName: string, scope: DetachScope) => {
+    if (isSaving) return;
+    const { steps, message } = planEditorDetach({
+      item: snapshot,
+      savedCategory: snapshotCategory,
+      selectedCategory: model.categories.find((c) => c.id === form.categoryId) ?? null,
+      groupId,
+      groupName,
+      scope,
+    });
+    if (steps.length === 0) return;
+    setForm((f) => forgetItemGroup(f, groupId));
+    const outcome = await save(steps);
+    if (outcome.ok && !outcome.cancelled) onSaved(message);
+  };
+
+  const handleOpenAvailability = (target: AvailabilityDeepLinkTarget) => {
+    // Without a scope the panel searches by item name: use the saved one, not the unsaved form value.
+    const search = target.scope ? target : { q: snapshot?.name };
+    void navigate({ to: "/manage/availability", search });
+  };
+
+  const handleOpenGroup = (groupId: string) => {
+    if (!onOpenGroup) return;
+    onClose();
+    onOpenGroup(groupId);
   };
 
   const pickImage = (file: File) => {
@@ -88,6 +147,16 @@ export function ItemFormModal({ snapshot, model, defaultCategoryId, onClose, onC
         categories={model.categories}
         groups={model.groups}
         storedImageUrl={snapshot?.imageUrl ?? null}
+        unorderable={snapshot?.unorderable ?? null}
+        categoryName={snapshotCategory?.name ?? null}
+        retiredDirectGroups={retiredDirectGroups}
+        retiredInheritedGroups={retiredInheritedGroups}
+        retiredGroups={model.retiredGroups}
+        retiredExcludedGroupIds={snapshot?.retiredExcludedGroupIds}
+        groupHasOffOption={groupHasOffOption}
+        onDetachRetiredGroup={(id, name, scope) => void handleDetachRetiredGroup(id, name, scope)}
+        onOpenAvailability={handleOpenAvailability}
+        onOpenGroup={onOpenGroup ? handleOpenGroup : undefined}
         onChange={setForm}
         onPickImage={pickImage}
         onRemoveSize={removeSize}
