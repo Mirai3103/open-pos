@@ -30,10 +30,7 @@ import {
 } from "@/features/reports/components/shift-detail-sections";
 import { useStartReconciliation } from "@/features/shift/api/use-shift";
 import { startReconciliationAmountCommand } from "@/features/shift/lib/commands";
-import {
-  type DenominationCounts,
-  calculateDenominationTotal,
-} from "@/features/shift/lib/denomination";
+import type { DenominationCounts } from "@/features/shift/lib/denomination";
 import { useBlindShiftCountEnabled } from "@/features/store-features/api/use-store-features";
 import { useRetryableRequestId } from "@/lib/command";
 import { playClick, playError, playSuccess } from "@/lib/sound";
@@ -41,7 +38,7 @@ import { cn, formatVND } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
 import {
   CashCountEntrySection,
-  parseWholeVnd,
+  useCashCountEntry,
   type CashCountMode,
 } from "./cash-count-dialog";
 import { CashMovementDialog } from "./cash-movement-dialog";
@@ -423,6 +420,7 @@ export interface StartReconciliationModalContentProps {
   countMode: CashCountMode;
   quickTotalInput: string;
   counts: DenominationCounts;
+  countedCash?: number;
   isPending: boolean;
   error: string | null;
   onClose: () => void;
@@ -440,6 +438,7 @@ export function StartReconciliationModalContent({
   countMode,
   quickTotalInput,
   counts,
+  countedCash,
   isPending,
   error,
   onClose,
@@ -457,7 +456,7 @@ export function StartReconciliationModalContent({
       onClose={onClose}
       dismissible={!isPending}
       overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
-      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto flex flex-col p-6 gap-4"
     >
       <div>
         <h2 id="reconcile-prompt-title" className="text-base font-bold text-foreground">
@@ -474,6 +473,7 @@ export function StartReconciliationModalContent({
         countMode={guided ? countMode : "denomination"}
         quickTotalInput={quickTotalInput}
         counts={counts}
+        countedCash={countedCash}
         totalLabel="Tổng tiền kiểm đếm:"
         quickInputId="reconcile-quick-total"
         onModeChange={onModeChange}
@@ -528,83 +528,46 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
   const [selectedSaleId, setSelectedSaleId] = useState<string | undefined>(undefined);
   const [showReconcileDialog, setShowReconcileDialog] = useState(false);
 
-  const [countMode, setCountMode] = useState<CashCountMode>("denomination");
-  const [quickTotalInput, setQuickTotalInput] = useState("");
-  const [counts, setCounts] = useState<DenominationCounts>({});
-  const [countsDirty, setCountsDirty] = useState(false);
-  const [reconcileError, setReconcileError] = useState<string | null>(null);
+  const entry = useCashCountEntry({
+    guided: !blindCountOn,
+    expectedCashVnd,
+  });
   const [prevBlindCountOn, setPrevBlindCountOn] = useState(blindCountOn);
   const requestId = useRetryableRequestId();
 
-  // Mid-shift toggle OFF -> ON must drop live modals, selected order, and any
-  // guided cash input immediately so no stale financial figures stay on screen.
+  // Mid-shift toggle OFF -> ON must drop live modals and selected order
+  // immediately so no stale financial figures stay on screen.
+  // Guided cash-count fields are cleared inside useCashCountEntry.
   if (blindCountOn !== prevBlindCountOn) {
     setPrevBlindCountOn(blindCountOn);
     if (blindCountOn) {
       setDetailModalOpen(false);
       setSelectedSaleId(undefined);
-      setCountMode("denomination");
-      setQuickTotalInput("");
-      setCountsDirty(false);
-      setReconcileError(null);
     }
   }
 
-  const guided = !blindCountOn && expectedCashVnd != null;
-  const effectiveMode: CashCountMode = guided ? countMode : "denomination";
-  const countedCash =
-    effectiveMode === "quick"
-      ? parseWholeVnd(quickTotalInput)
-      : calculateDenominationTotal(counts);
-
   const openReconcileDialog = () => {
-    setCounts({});
-    setCountsDirty(false);
-    setQuickTotalInput("");
-    setCountMode(!blindCountOn && expectedCashVnd != null ? "quick" : "denomination");
-    setReconcileError(null);
+    entry.reset();
     setShowReconcileDialog(true);
-  };
-
-  const handleModeChange = (nextMode: CashCountMode) => {
-    if (nextMode === "quick" && effectiveMode === "denomination" && countsDirty) {
-      setQuickTotalInput(String(calculateDenominationTotal(counts)));
-      setCountsDirty(false);
-    }
-    setCountMode(nextMode);
-  };
-
-  const handleCountsChange = (nextCounts: DenominationCounts) => {
-    setCounts(nextCounts);
-    setCountsDirty(true);
-  };
-
-  const handleQuickFill = () => {
-    if (blindCountOn || expectedCashVnd == null) return;
-    playClick();
-    setCountMode("quick");
-    setQuickTotalInput(String(Math.trunc(expectedCashVnd)));
-    setCountsDirty(false);
-    setReconcileError(null);
   };
 
   const handleStartReconciliation = async () => {
     playClick();
-    if (countedCash < 0) {
+    if (entry.countedCash < 0) {
       playError();
-      setReconcileError("Số tiền kiểm đếm không hợp lệ");
+      entry.setError("Số tiền kiểm đếm không hợp lệ");
       return;
     }
 
     try {
-      const command = startReconciliationAmountCommand(countedCash);
+      const command = startReconciliationAmountCommand(entry.countedCash);
       await startReconciliation({ request_id: requestId.idFor(command), ...command });
       requestId.reset();
       playSuccess();
       setShowReconcileDialog(false);
     } catch (err: unknown) {
       playError();
-      setReconcileError(err instanceof Error ? err.message : "Lỗi bắt đầu đối soát");
+      entry.setError(err instanceof Error ? err.message : "Lỗi bắt đầu đối soát");
     }
   };
 
@@ -656,16 +619,17 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
         <StartReconciliationModalContent
           blindCountOn={blindCountOn}
           expectedCashVnd={expectedCashVnd}
-          countMode={effectiveMode}
-          quickTotalInput={quickTotalInput}
-          counts={counts}
+          countMode={entry.effectiveMode}
+          quickTotalInput={entry.quickTotalInput}
+          counts={entry.counts}
+          countedCash={entry.countedCash}
           isPending={isPending}
-          error={reconcileError}
+          error={entry.error}
           onClose={() => setShowReconcileDialog(false)}
-          onModeChange={handleModeChange}
-          onQuickTotalInputChange={setQuickTotalInput}
-          onCountsChange={handleCountsChange}
-          onQuickFill={handleQuickFill}
+          onModeChange={entry.handleModeChange}
+          onQuickTotalInputChange={entry.handleQuickTotalInputChange}
+          onCountsChange={entry.handleCountsChange}
+          onQuickFill={entry.handleQuickFill}
           onSubmit={handleStartReconciliation}
         />
       )}

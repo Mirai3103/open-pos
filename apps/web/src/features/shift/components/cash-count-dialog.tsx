@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,14 @@ import { playClick, playSuccess, playError } from "@/lib/sound";
 
 export type CashCountMode = "quick" | "denomination";
 
+export interface CashCountFormState {
+  countMode: CashCountMode;
+  quickTotalInput: string;
+  counts: DenominationCounts;
+  countsDirty: boolean;
+  error: string | null;
+}
+
 /** Parses a numeric VND text field into an exact non-negative integer. */
 // oxlint-disable-next-line react/only-export-components
 export function parseWholeVnd(raw: string): number {
@@ -25,12 +33,157 @@ export function parseWholeVnd(raw: string): number {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
+// oxlint-disable-next-line react/only-export-components
+export function createCashCountFormState(showGuided: boolean): CashCountFormState {
+  return {
+    countMode: showGuided ? "quick" : "denomination",
+    quickTotalInput: "",
+    counts: {},
+    countsDirty: false,
+    error: null,
+  };
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function computeCountedCash(
+  state: Pick<CashCountFormState, "countMode" | "quickTotalInput" | "counts">,
+  showGuided: boolean,
+): { effectiveMode: CashCountMode; countedCash: number } {
+  const effectiveMode: CashCountMode = showGuided ? state.countMode : "denomination";
+  const countedCash =
+    effectiveMode === "quick"
+      ? parseWholeVnd(state.quickTotalInput)
+      : calculateDenominationTotal(state.counts);
+  return { effectiveMode, countedCash };
+}
+
+/**
+ * Handles a live `showGuided` change without wiping in-progress denomination counts:
+ * - Turning guided OFF (`true -> false`): fail closed by clearing guided fields only.
+ * - Turning guided ON (`false -> true`): preserve whatever the cashier already entered.
+ */
+// oxlint-disable-next-line react/only-export-components
+export function applyGuidedChange(
+  state: CashCountFormState,
+  nextShowGuided: boolean,
+): CashCountFormState {
+  if (nextShowGuided) return state;
+  return {
+    ...state,
+    countMode: "denomination",
+    quickTotalInput: "",
+    countsDirty: false,
+    error: null,
+  };
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function applyCashCountModeChange(
+  state: CashCountFormState,
+  effectiveMode: CashCountMode,
+  nextMode: CashCountMode,
+): CashCountFormState {
+  if (nextMode === "quick" && effectiveMode === "denomination" && state.countsDirty) {
+    return {
+      ...state,
+      countMode: nextMode,
+      quickTotalInput: String(calculateDenominationTotal(state.counts)),
+      countsDirty: false,
+    };
+  }
+  return { ...state, countMode: nextMode };
+}
+
+// oxlint-disable-next-line react/only-export-components
+export function applyCashCountQuickFill(
+  state: CashCountFormState,
+  expectedCashVnd: number,
+): CashCountFormState {
+  return {
+    ...state,
+    countMode: "quick",
+    quickTotalInput: String(Math.trunc(expectedCashVnd)),
+    countsDirty: false,
+    error: null,
+  };
+}
+
+export interface UseCashCountEntryOptions {
+  guided: boolean;
+  expectedCashVnd?: number | null;
+}
+
+/**
+ * Shared cash-count state machine used by both Start Reconciliation and
+ * Closing Cash Count dialogs so mode switching, exact quick-fill, reset, and
+ * mid-shift blind-count flips behave identically.
+ */
+// oxlint-disable-next-line react/only-export-components
+export function useCashCountEntry({ guided, expectedCashVnd }: UseCashCountEntryOptions) {
+  const showGuided = guided && expectedCashVnd != null;
+  const [state, setState] = useState<CashCountFormState>(() =>
+    createCashCountFormState(showGuided),
+  );
+  const [prevGuided, setPrevGuided] = useState(showGuided);
+
+  if (showGuided !== prevGuided) {
+    setPrevGuided(showGuided);
+    if (!showGuided) {
+      setState((current) => applyGuidedChange(current, false));
+    }
+  }
+
+  const { effectiveMode, countedCash } = computeCountedCash(state, showGuided);
+
+  const reset = () => {
+    setState(createCashCountFormState(showGuided));
+  };
+
+  const setError = (error: string | null) => {
+    setState((current) => ({ ...current, error }));
+  };
+
+  const handleModeChange = (nextMode: CashCountMode) => {
+    setState((current) => applyCashCountModeChange(current, effectiveMode, nextMode));
+  };
+
+  const handleQuickTotalInputChange = (quickTotalInput: string) => {
+    setState((current) => ({ ...current, quickTotalInput }));
+  };
+
+  const handleCountsChange = (counts: DenominationCounts) => {
+    setState((current) => ({ ...current, counts, countsDirty: true }));
+  };
+
+  const handleQuickFill = () => {
+    if (!showGuided || expectedCashVnd == null) return;
+    playClick();
+    setState((current) => applyCashCountQuickFill(current, expectedCashVnd));
+  };
+
+  return {
+    showGuided,
+    effectiveMode,
+    countedCash,
+    quickTotalInput: state.quickTotalInput,
+    counts: state.counts,
+    error: state.error,
+    setError,
+    reset,
+    handleModeChange,
+    handleQuickTotalInputChange,
+    handleCountsChange,
+    handleQuickFill,
+  };
+}
+
 export interface CashCountEntrySectionProps {
   guided: boolean;
   expectedCashVnd?: number | null;
   countMode: CashCountMode;
   quickTotalInput: string;
   counts: DenominationCounts;
+  countedCash?: number;
   totalLabel: string;
   quickInputId?: string;
   onModeChange: (mode: CashCountMode) => void;
@@ -50,6 +203,7 @@ export function CashCountEntrySection({
   countMode,
   quickTotalInput,
   counts,
+  countedCash: providedCountedCash,
   totalLabel,
   quickInputId = "cash-count-quick-total",
   onModeChange,
@@ -58,11 +212,12 @@ export function CashCountEntrySection({
   onQuickFill,
 }: CashCountEntrySectionProps): ReactElement {
   const showGuided = guided && expectedCashVnd != null;
-  const effectiveMode: CashCountMode = showGuided ? countMode : "denomination";
-  const countedCash =
-    effectiveMode === "quick"
-      ? parseWholeVnd(quickTotalInput)
-      : calculateDenominationTotal(counts);
+  const computed = computeCountedCash(
+    { countMode, quickTotalInput, counts },
+    showGuided,
+  );
+  const effectiveMode = computed.effectiveMode;
+  const countedCash = providedCountedCash ?? computed.countedCash;
   const diff = showGuided ? countedCash - expectedCashVnd : 0;
 
   return (
@@ -195,86 +350,37 @@ export function CashCountDialog({
   guidedMode = false,
 }: CashCountDialogProps) {
   const { recordCashCount, isPending } = useRecordCashCount(shiftId);
-  const showGuided = guidedMode && expectedCashVnd != null;
-
-  const [countMode, setCountMode] = useState<CashCountMode>(
-    showGuided ? "quick" : "denomination",
-  );
-  const [quickTotalInput, setQuickTotalInput] = useState("");
-  const [counts, setCounts] = useState<DenominationCounts>({});
-  const [countsDirty, setCountsDirty] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [prevGuided, setPrevGuided] = useState(showGuided);
+  const entry = useCashCountEntry({ guided: guidedMode, expectedCashVnd });
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   const requestId = useRetryableRequestId();
 
-  // Fail closed immediately if blind_shift_count flips ON while this dialog is open.
-  if (showGuided !== prevGuided) {
-    setPrevGuided(showGuided);
-    if (!showGuided) {
-      setCountMode("denomination");
-      setQuickTotalInput("");
-      setError(null);
+  // Reset form state only when the dialog opens (`false -> true`), never on `blind_shift_count` changes.
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      entry.reset();
     }
   }
 
-  useEffect(() => {
-    if (isOpen) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setCounts({});
-      setCountsDirty(false);
-      setQuickTotalInput("");
-      setCountMode(showGuided ? "quick" : "denomination");
-      setError(null);
-    }
-  }, [isOpen, showGuided]);
-
   if (!isOpen) return null;
-
-  const effectiveMode: CashCountMode = showGuided ? countMode : "denomination";
-  const countedCash =
-    effectiveMode === "quick"
-      ? parseWholeVnd(quickTotalInput)
-      : calculateDenominationTotal(counts);
-
-  const handleModeChange = (nextMode: CashCountMode) => {
-    if (nextMode === "quick" && effectiveMode === "denomination" && countsDirty) {
-      setQuickTotalInput(String(calculateDenominationTotal(counts)));
-      setCountsDirty(false);
-    }
-    setCountMode(nextMode);
-  };
-
-  const handleCountsChange = (nextCounts: DenominationCounts) => {
-    setCounts(nextCounts);
-    setCountsDirty(true);
-  };
-
-  const handleQuickFill = () => {
-    if (!showGuided || expectedCashVnd == null) return;
-    playClick();
-    setCountMode("quick");
-    setQuickTotalInput(String(Math.trunc(expectedCashVnd)));
-    setCountsDirty(false);
-    setError(null);
-  };
 
   const handleSubmit = async () => {
     playClick();
-    if (countedCash < 0) {
+    if (entry.countedCash < 0) {
       playError();
-      setError("Số tiền không hợp lệ");
+      entry.setError("Số tiền không hợp lệ");
       return;
     }
 
     try {
-      const command = cashCountAmountCommand(countedCash);
+      const command = cashCountAmountCommand(entry.countedCash);
       await recordCashCount({ request_id: requestId.idFor(command), ...command });
       requestId.reset();
       playSuccess();
       onClose();
     } catch (err: unknown) {
       playError();
-      setError(err instanceof Error ? err.message : "Không thể ghi nhận kiểm đếm lại");
+      entry.setError(err instanceof Error ? err.message : "Không thể ghi nhận kiểm đếm lại");
     }
   };
 
@@ -284,7 +390,7 @@ export function CashCountDialog({
       onClose={onClose}
       dismissible={!isPending}
       overlayClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/60 backdrop-blur-xs animate-in fade-in duration-200"
-      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4"
+      panelClassName="bg-card border border-border shadow-xl rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto flex flex-col p-6 gap-4"
     >
       <div className="flex items-start justify-between">
         <div>
@@ -306,22 +412,23 @@ export function CashCountDialog({
       </div>
 
       <CashCountEntrySection
-        guided={showGuided}
+        guided={entry.showGuided}
         expectedCashVnd={expectedCashVnd}
-        countMode={effectiveMode}
-        quickTotalInput={quickTotalInput}
-        counts={counts}
+        countMode={entry.effectiveMode}
+        quickTotalInput={entry.quickTotalInput}
+        counts={entry.counts}
+        countedCash={entry.countedCash}
         totalLabel="Tổng tiền kiểm đếm lần này:"
         quickInputId="cash-count-quick-total"
-        onModeChange={handleModeChange}
-        onQuickTotalInputChange={setQuickTotalInput}
-        onCountsChange={handleCountsChange}
-        onQuickFill={handleQuickFill}
+        onModeChange={entry.handleModeChange}
+        onQuickTotalInputChange={entry.handleQuickTotalInputChange}
+        onCountsChange={entry.handleCountsChange}
+        onQuickFill={entry.handleQuickFill}
       />
 
-      {error && (
+      {entry.error && (
         <p role="alert" className="text-xs text-destructive text-center font-medium">
-          {error}
+          {entry.error}
         </p>
       )}
 
