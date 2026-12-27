@@ -353,19 +353,15 @@ func TestRefund_CannotExceedNetAdjustment(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, status)
 }
 
-// Both Shift pending-refund calculations subtract discounts from the corrected
-// charge: without that term this Check would owe 52,000, not 90,000.
-func TestRefund_ShiftPendingSubtractsDiscounts(t *testing.T) {
+// The closure blockers subtract discounts from the corrected charge: without
+// that term this Check would owe 52,000, not 90,000.
+func TestRefund_UnresolvedCorrectionSubtractsDiscounts(t *testing.T) {
 	env := newRefundEnv(t)
 	menu := seedSpecPromotions(t, env.salesEnv)
 	session, _ := env.round(t, true, menu.coffee, menu.coffee, menu.cake)
 	env.cancelUnit(t, session.ID, menu.cake)
 
-	ctx := context.Background()
-	totals, err := env.Queries.GetShiftReconciliationTotals(ctx, env.ShiftID)
-	require.NoError(t, err)
-	assert.EqualValues(t, 90_000, totals.PendingRefundVnd)
-	blockers, err := env.Queries.GetGlobalShiftClosureBlockers(ctx)
+	blockers, err := env.Queries.GetGlobalShiftClosureBlockers(context.Background())
 	require.NoError(t, err)
 	assert.EqualValues(t, 90_000, blockers.UnresolvedCorrectionVnd)
 }

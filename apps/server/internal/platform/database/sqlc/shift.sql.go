@@ -297,16 +297,16 @@ type GetGlobalShiftClosureBlockersRow struct {
 
 // Every closure blocker for the whole cafe in one row (spec 8), so Go chooses
 // the first public error by precedence without a race between separate reads.
-// Deliberately distinct from GetShiftReconciliationTotals: no Shift filter.
-// The unresolved-correction amount is defined independently of Shift
+// This query is the only owner of outstanding obligations, so it has no Shift
+// filter. The unresolved-correction amount is defined independently of Shift
 // attribution: for every Check carrying any LIVE_CHECK Charge Adjustment it
 // sums greatest(valid non-voided Payments - completed live Refunds
-// - (base Charge Allocations - all LIVE_CHECK adjustments on that Check), 0),
-// plus, for every POST_SALE Charge Adjustment, greatest(its amount - its
-// completed Refund allocations, 0). It reuses GetShiftReconciliationTotals'
-// conventions: valid Payments exclude voided ones, completed live Refunds are
-// completed Refunds without a Completed Sale, and base charge comes from the
-// Charge Allocations' frozen unit prices.
+// - (base Charge Allocations - discount allocations - all LIVE_CHECK
+// adjustments on that Check), 0), plus, for every POST_SALE Charge Adjustment,
+// greatest(its amount - its completed Refund allocations, 0). Valid Payments
+// exclude voided ones, completed live Refunds are completed Refunds without a
+// Completed Sale, and base charge comes from the Charge Allocations' frozen
+// unit prices.
 // Phase 08 adds awaiting_submission_count: ACTIVE Sessions whose committed, orderless draft sits on a Check holding net money.
 func (q *Queries) GetGlobalShiftClosureBlockers(ctx context.Context) (GetGlobalShiftClosureBlockersRow, error) {
 	row := q.db.QueryRowContext(ctx, getGlobalShiftClosureBlockers)
@@ -488,60 +488,6 @@ const getShiftReconciliationTotals = `-- name: GetShiftReconciliationTotals :one
 
 WITH shift AS (
     SELECT $1::uuid AS shift_id
-),
-live_check_obligations AS (
-    SELECT DISTINCT ca.check_id
-    FROM charge_adjustments AS ca, shift
-    WHERE ca.scope = 'LIVE_CHECK'
-      AND ca.sales_shift_id = shift.shift_id
-),
-live_check_financials AS (
-    SELECT lc.check_id,
-           COALESCE((SELECT SUM(ca.quantity::BIGINT * ci.unit_price_vnd)
-                     FROM charge_allocations AS ca
-                     JOIN committed_items AS ci ON ci.id = ca.committed_item_id
-                     WHERE ca.check_id = lc.check_id), 0)::BIGINT
-               AS base_charge_vnd,
-           COALESCE((SELECT SUM(cda.amount_vnd)
-                     FROM check_discounts AS cd
-                     JOIN check_discount_allocations AS cda
-                       ON cda.check_discount_id = cd.id
-                     WHERE cd.check_id = lc.check_id), 0)::BIGINT
-               AS discount_vnd,
-           COALESCE((SELECT SUM(ca.amount_vnd)
-                     FROM charge_adjustments AS ca
-                     WHERE ca.check_id = lc.check_id
-                       AND ca.scope = 'LIVE_CHECK'), 0)::BIGINT
-               AS live_adjustment_vnd,
-           COALESCE((SELECT SUM(p.applied_amount_vnd)
-                     FROM payments AS p
-                     WHERE p.check_id = lc.check_id
-                       AND NOT EXISTS (SELECT 1
-                                       FROM payment_voids AS pv
-                                       WHERE pv.payment_id = p.id)), 0)::BIGINT
-               AS valid_payment_vnd,
-           COALESCE((SELECT SUM(r.amount_vnd)
-                     FROM refunds AS r
-                     JOIN refund_completions AS rc ON rc.refund_id = r.id
-                     WHERE r.check_id = lc.check_id
-                       AND r.completed_sale_id IS NULL), 0)::BIGINT
-               AS completed_live_refund_vnd
-    FROM live_check_obligations AS lc
-),
-post_sale AS (
-    SELECT (COALESCE((SELECT SUM(ca.amount_vnd)
-                      FROM charge_adjustments AS ca
-                      WHERE ca.sales_shift_id = (SELECT shift_id FROM shift)
-                        AND ca.scope = 'POST_SALE'), 0)
-            - COALESCE((SELECT SUM(raa.amount_vnd)
-                        FROM refund_adjustment_allocations AS raa
-                        JOIN refunds AS r ON r.id = raa.refund_id
-                        JOIN refund_completions AS rc ON rc.refund_id = r.id
-                        JOIN charge_adjustments AS ca2
-                          ON ca2.id = raa.charge_adjustment_id
-                        WHERE ca2.sales_shift_id = (SELECT shift_id FROM shift)
-                          AND ca2.scope = 'POST_SALE'), 0))::BIGINT
-               AS unresolved_post_sale_adjustment_vnd
 )
 SELECT
     (SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::BIGINT
@@ -571,60 +517,25 @@ SELECT
      FROM refunds AS r
      JOIN refund_completions AS rc ON rc.refund_id = r.id, shift
      WHERE r.sales_shift_id = shift.shift_id
-       AND r.method = 'MANUAL_QR') AS manual_qr_refund_vnd,
-    (SELECT COALESCE(SUM(r.amount_vnd), 0)::BIGINT
-     FROM refunds AS r
-     LEFT JOIN refund_completions AS rc ON rc.refund_id = r.id, shift
-     WHERE r.sales_shift_id = shift.shift_id
-       AND r.method = 'MANUAL_QR'
-       AND rc.id IS NULL) AS pending_manual_qr_refund_vnd,
-    (((SELECT COALESCE(SUM(GREATEST(cf.valid_payment_vnd
-                                    - cf.completed_live_refund_vnd
-                                    - (cf.base_charge_vnd - cf.discount_vnd
-                                       - cf.live_adjustment_vnd),
-                                    0)), 0)::BIGINT
-       FROM live_check_financials AS cf)
-      + (SELECT unresolved_post_sale_adjustment_vnd FROM post_sale)))::BIGINT
-         AS pending_refund_vnd,
-    (SELECT unresolved_post_sale_adjustment_vnd FROM post_sale)
-         AS unresolved_post_sale_adjustment_vnd
+       AND r.method = 'MANUAL_QR') AS manual_qr_refund_vnd
 `
 
 type GetShiftReconciliationTotalsRow struct {
-	CashPaymentVnd                  int64 `json:"cash_payment_vnd"`
-	CashPaymentVoidVnd              int64 `json:"cash_payment_void_vnd"`
-	CashRefundVnd                   int64 `json:"cash_refund_vnd"`
-	ManualQrPaymentVnd              int64 `json:"manual_qr_payment_vnd"`
-	ManualQrPaymentVoidVnd          int64 `json:"manual_qr_payment_void_vnd"`
-	ManualQrRefundVnd               int64 `json:"manual_qr_refund_vnd"`
-	PendingManualQrRefundVnd        int64 `json:"pending_manual_qr_refund_vnd"`
-	PendingRefundVnd                int64 `json:"pending_refund_vnd"`
-	UnresolvedPostSaleAdjustmentVnd int64 `json:"unresolved_post_sale_adjustment_vnd"`
+	CashPaymentVnd         int64 `json:"cash_payment_vnd"`
+	CashPaymentVoidVnd     int64 `json:"cash_payment_void_vnd"`
+	CashRefundVnd          int64 `json:"cash_refund_vnd"`
+	ManualQrPaymentVnd     int64 `json:"manual_qr_payment_vnd"`
+	ManualQrPaymentVoidVnd int64 `json:"manual_qr_payment_void_vnd"`
+	ManualQrRefundVnd      int64 `json:"manual_qr_refund_vnd"`
 }
 
 // -- Phase 6C: Payment Void, Refund & correction reconciliation --
-// Every Phase 6C reconciliation term for one Shift in one read (ADR-046).
-// Cash and Manual QR Payment terms count original applied amounts; a Payment
-// Void removes its source's whole amount; completed Refunds count money out;
-// a pending Manual QR Refund has not moved money yet.
-//
-// pending_refund_vnd is money owed back, matching the Check equation in spec
-// 6.1. For every distinct Check carrying a LIVE_CHECK Charge Adjustment
-// attributed to this Shift it sums
-//
-//	greatest(valid_payments - completed_live_refunds - corrected_charge, 0)
-//
-// where corrected_charge = base allocations - all LIVE_CHECK adjustments on
-// that Check (from every shift, because they all shape its current charge),
-// valid_payments excludes voided Payments, and completed_live_refunds counts
-// only completed Refunds without a Completed Sale. A Check touched by more
-// than one shift reports its whole live obligation in each affected shift's
-// read; a single shift read is the authoritative view of its own obligations
-// and never over-reports from adjustment capacity. unresolved_post_sale_
-// adjustment_vnd keeps its capacity-based meaning (the POST_SALE adjustment
-// amount not yet covered by completed Refunds) and is included in
-// pending_refund_vnd. internal/shift owns this SQL and imports neither sales
-// nor preparation.
+// The Cash and Manual QR source terms of one Shift in one read (ADR-046).
+// Payment terms count original applied amounts; a Payment Void removes its
+// source's whole amount; completed Refunds count money out; a pending Manual QR
+// Refund has not moved money yet and so appears in no term. Outstanding
+// obligations are not Shift terms: GetGlobalShiftClosureBlockers owns them.
+// internal/shift owns this SQL and imports neither sales nor preparation.
 func (q *Queries) GetShiftReconciliationTotals(ctx context.Context, salesShiftID uuid.UUID) (GetShiftReconciliationTotalsRow, error) {
 	row := q.db.QueryRowContext(ctx, getShiftReconciliationTotals, salesShiftID)
 	var i GetShiftReconciliationTotalsRow
@@ -635,9 +546,6 @@ func (q *Queries) GetShiftReconciliationTotals(ctx context.Context, salesShiftID
 		&i.ManualQrPaymentVnd,
 		&i.ManualQrPaymentVoidVnd,
 		&i.ManualQrRefundVnd,
-		&i.PendingManualQrRefundVnd,
-		&i.PendingRefundVnd,
-		&i.UnresolvedPostSaleAdjustmentVnd,
 	)
 	return i, err
 }
