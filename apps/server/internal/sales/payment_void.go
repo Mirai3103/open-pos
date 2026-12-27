@@ -229,22 +229,7 @@ type voidTarget struct {
 func lockVoidTarget(ctx context.Context, q *sqlc.Queries, checkID, paymentID uuid.UUID) (
 	voidTarget, error,
 ) {
-	checkRow, err := q.LockCheckForPayment(ctx, checkID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return voidTarget{}, fmt.Errorf("%w: check %s", ErrCheckNotFound, checkID)
-		}
-		return voidTarget{}, fmt.Errorf("lock void check: %w", err)
-	}
-	sessionRow, err := q.LockServiceSessionForUpdate(ctx, checkRow.ServiceSessionID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return voidTarget{}, fmt.Errorf("%w: session %s",
-				ErrServiceSessionNotFound, checkRow.ServiceSessionID)
-		}
-		return voidTarget{}, fmt.Errorf("lock void service session: %w", err)
-	}
-	shiftID, err := lockOpenSalesShift(ctx, q)
+	locks, err := lockCheckSessionShift(ctx, q, checkID)
 	if err != nil {
 		return voidTarget{}, err
 	}
@@ -258,7 +243,12 @@ func lockVoidTarget(ctx context.Context, q *sqlc.Queries, checkID, paymentID uui
 		return voidTarget{}, fmt.Errorf("lock void payment: %w", err)
 	}
 
-	target := voidTarget{check: checkRow, session: sessionRow, shiftID: shiftID, payment: paymentRow}
+	target := voidTarget{
+		check:   locks.check,
+		session: locks.session,
+		shiftID: locks.shiftID,
+		payment: paymentRow,
+	}
 	if err := revalidateVoidTarget(target, checkID); err != nil {
 		return voidTarget{}, err
 	}

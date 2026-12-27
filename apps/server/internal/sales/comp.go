@@ -269,27 +269,15 @@ type compLocks struct {
 func lockCompSource(ctx context.Context, q *sqlc.Queries, pre compWasteSource, wasteID uuid.UUID) (
 	compLocks, error,
 ) {
-	checkRow, err := q.LockCheckForPayment(ctx, pre.CheckID.UUID)
+	locks, err := lockCheckSessionShift(ctx, q, pre.CheckID.UUID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, ErrCheckNotFound) || errors.Is(err, ErrServiceSessionNotFound) {
 			return compLocks{}, fmt.Errorf(
-				"%w: check %s vanished", ErrChargeInvariantViolated, pre.CheckID.UUID)
+				"%w: %v", ErrChargeInvariantViolated, err)
 		}
-		return compLocks{}, fmt.Errorf("lock comp check: %w", err)
-	}
-	sessionRow, err := q.LockServiceSessionForUpdate(ctx, pre.ServiceSessionID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return compLocks{}, fmt.Errorf(
-				"%w: session %s vanished", ErrChargeInvariantViolated, pre.ServiceSessionID)
-		}
-		return compLocks{}, fmt.Errorf("lock comp service session: %w", err)
-	}
-	shiftID, err := lockOpenSalesShift(ctx, q)
-	if err != nil {
 		return compLocks{}, err
 	}
-	if shiftID == uuid.Nil {
+	if locks.shiftID == uuid.Nil {
 		return compLocks{}, fmt.Errorf("%w: no sales shift is open", ErrOpenShiftRequired)
 	}
 	wasteRow, err := q.LockWasteForComp(ctx, wasteID)
@@ -299,7 +287,7 @@ func lockCompSource(ctx context.Context, q *sqlc.Queries, pre compWasteSource, w
 		}
 		return compLocks{}, fmt.Errorf("lock comp waste: %w", err)
 	}
-	return compLocks{check: checkRow, session: sessionRow, shiftID: shiftID, waste: wasteRow}, nil
+	return compLocks{check: locks.check, session: locks.session, shiftID: locks.shiftID, waste: wasteRow}, nil
 }
 
 // revalidateCompSource revalidates the locked Waste and re-resolves its charge

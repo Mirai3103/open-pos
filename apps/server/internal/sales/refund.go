@@ -220,32 +220,16 @@ type refundScope struct {
 // scope structurally: closure takes the same lock, so a Refund observes
 // exactly one state rather than racing it.
 func lockRefundScope(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (refundScope, error) {
-	checkRow, err := q.LockCheckForPayment(ctx, checkID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return refundScope{}, fmt.Errorf("%w: check %s", ErrCheckNotFound, checkID)
-		}
-		return refundScope{}, fmt.Errorf("lock refund check: %w", err)
-	}
-
-	sessionRow, err := q.LockServiceSessionForUpdate(ctx, checkRow.ServiceSessionID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return refundScope{}, fmt.Errorf(
-				"%w: session %s", ErrServiceSessionNotFound, checkRow.ServiceSessionID)
-		}
-		return refundScope{}, fmt.Errorf("lock refund service session: %w", err)
-	}
-
-	shiftID, err := lockOpenSalesShift(ctx, q)
+	locks, err := lockCheckSessionShift(ctx, q, checkID)
 	if err != nil {
 		return refundScope{}, err
 	}
-	if shiftID == uuid.Nil {
+	if locks.shiftID == uuid.Nil {
 		return refundScope{}, fmt.Errorf("%w: no sales shift is open", ErrOpenShiftRequired)
 	}
 
-	scope := refundScope{check: checkRow, shiftID: shiftID}
+	checkRow, sessionRow := locks.check, locks.session
+	scope := refundScope{check: checkRow, shiftID: locks.shiftID}
 	switch sessionRow.State {
 	case StateActive:
 		if checkRow.State != CheckStateOpen && checkRow.State != CheckStateSettled {
@@ -733,29 +717,19 @@ func lockRefundForConfirmation(ctx context.Context, q *sqlc.Queries, refundID, c
 		zeroCheck  sqlc.LockCheckForPaymentRow
 		zeroRefund sqlc.LockRefundForConfirmationRow
 	)
-	checkRow, err := q.LockCheckForPayment(ctx, checkID)
+	locks, err := lockCheckSessionShift(ctx, q, checkID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, ErrCheckNotFound) {
 			return zeroCheck, zeroRefund, fmt.Errorf(
-				"%w: refund %s references check %s",
-				ErrFinancialInvariantViolated, refundID, checkID)
+				"%w: refund %s references check %s (%v)",
+				ErrFinancialInvariantViolated, refundID, checkID, err)
 		}
-		return zeroCheck, zeroRefund, fmt.Errorf("lock confirmation check: %w", err)
-	}
-	if _, err := q.LockServiceSessionForUpdate(ctx, checkRow.ServiceSessionID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return zeroCheck, zeroRefund, fmt.Errorf(
-				"%w: session %s", ErrServiceSessionNotFound, checkRow.ServiceSessionID)
-		}
-		return zeroCheck, zeroRefund, fmt.Errorf("lock confirmation service session: %w", err)
-	}
-	shiftID, err := lockOpenSalesShift(ctx, q)
-	if err != nil {
 		return zeroCheck, zeroRefund, err
 	}
-	if shiftID == uuid.Nil {
+	if locks.shiftID == uuid.Nil {
 		return zeroCheck, zeroRefund, fmt.Errorf("%w: no sales shift is open", ErrOpenShiftRequired)
 	}
+	checkRow, shiftID := locks.check, locks.shiftID
 	refundRow, err := q.LockRefundForConfirmation(ctx, refundID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

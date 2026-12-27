@@ -2,8 +2,6 @@ package sales
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -58,18 +56,7 @@ func lockChecks(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) (
 	// Check statement would put it between two Check locks and deadlock against
 	// a Payment holding a sibling Check. The state used by checkPreconditions
 	// comes from this lock, not from the Check rows.
-	//
-	// The not-found branch is defensive: a Session row cannot disappear while
-	// its Checks are locked by the same transaction, because there is no
-	// session-delete path.
-	sessionRow, err := q.LockServiceSessionForUpdate(ctx, session)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w: session %s", ErrServiceSessionNotFound, session)
-		}
-		return nil, fmt.Errorf("lock service session: %w", err)
-	}
-	shiftID, err := lockOpenSalesShift(ctx, q)
+	sessionRow, shiftID, err := lockSessionThenShift(ctx, q, session)
 	if err != nil {
 		return nil, err
 	}
