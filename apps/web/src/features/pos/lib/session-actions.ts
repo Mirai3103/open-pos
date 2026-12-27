@@ -1,4 +1,8 @@
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import type {
+  SalesCheckResponse,
+  SalesPreparationUnitResponse,
+  SalesServiceSessionResponse,
+} from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { ApiError } from "@/lib/unwrap";
 import { isDineIn, sessionTableLabel } from "./dine-in";
@@ -83,6 +87,63 @@ export function cancelActionFor(session: MaybeSession, surface: CancelSurface): 
 export function canWithdrawRound(session: MaybeSession, sendError: string | null): boolean {
   if (!session || !isDineIn(session) || sendError === null) return false;
   return (session.orders?.length ?? 0) > 0 && hasUnsubmittedWork(session);
+}
+
+/**
+ * Returns active `QUEUED` preparation units that can safely be cancelled from POS
+ * without creating an unhandled pending refund (`PENDING_REFUND_FOR_CLOSURE`).
+ *
+ * Until the web app exposes a refund workflow, any unit belonging to a live Check
+ * that already received payment (`effective_received_vnd > 0` or `pending_refund_vnd > 0`)
+ * is excluded. When a unit cannot be mapped to a specific Check, falls back to
+ * requiring every live Check of the Session to hold no money.
+ */
+export function selectCancellableQueuedUnits(
+  session: MaybeSession,
+): SalesPreparationUnitResponse[] {
+  if (!session || session.state !== SESSION_ACTIVE) return [];
+  const queuedUnits = (session.preparation_units ?? []).filter(
+    (unit) => Boolean(unit.id) && unit.state === "QUEUED",
+  );
+  if (queuedUnits.length === 0) return [];
+
+  const liveChecks = listLiveChecks(session);
+  const checkHoldsMoney = (check: SalesCheckResponse): boolean =>
+    (check.effective_received_vnd ?? 0) > 0 || (check.pending_refund_vnd ?? 0) > 0;
+  const anyLiveCheckHoldsMoney = liveChecks.some(checkHoldsMoney);
+
+  const committedItemByOrderItem = new Map<string, string>();
+  for (const order of session.orders ?? []) {
+    for (const item of order.items ?? []) {
+      if (item.id && item.committed_item_id) {
+        committedItemByOrderItem.set(item.id, item.committed_item_id);
+      }
+    }
+  }
+
+  const checksByCommittedItem = new Map<string, SalesCheckResponse[]>();
+  for (const check of liveChecks) {
+    for (const allocation of check.allocations ?? []) {
+      if (!allocation.committed_item_id || allocation.withdrawn) continue;
+      const list = checksByCommittedItem.get(allocation.committed_item_id);
+      if (list) {
+        if (!list.includes(check)) list.push(check);
+      } else {
+        checksByCommittedItem.set(allocation.committed_item_id, [check]);
+      }
+    }
+  }
+
+  return queuedUnits.filter((unit) => {
+    const committedId = unit.order_item_id
+      ? committedItemByOrderItem.get(unit.order_item_id)
+      : undefined;
+    const owningChecks = committedId ? checksByCommittedItem.get(committedId) : undefined;
+    if (owningChecks && owningChecks.length > 0) {
+      return owningChecks.every((check) => !checkHoldsMoney(check));
+    }
+    return !anyLiveCheckHoldsMoney;
+  });
 }
 
 /**

@@ -36,9 +36,36 @@ export const EMPTY_KITCHEN_TICKET_MESSAGE = "Đơn này không có món cần in
 export const EMPTY_CUP_LABEL_MESSAGE = "Đơn này không có món cần in tem";
 const DEFAULT_PRINT_ERROR_MESSAGE = "Không thể in. Vui lòng kiểm tra máy in và thử lại.";
 
+/** Sentinel key recorded when all stations of an order have already been printed. */
+export const ALL_STATIONS_PRINTED_KEY = "__all__";
+
+/**
+ * Reports whether printing a kitchen ticket for `stationFilter` (`null` = all stations)
+ * should carry the `[IN LẠI]` reprint marker given previously printed keys for the order.
+ */
+export function isKitchenPrintReprint(
+  printedKeys: ReadonlySet<string>,
+  stationFilter: string | null,
+): boolean {
+  if (printedKeys.has(ALL_STATIONS_PRINTED_KEY)) return true;
+  if (stationFilter === null) return printedKeys.size > 0;
+  return printedKeys.has(stationFilter);
+}
+
+/** Returns a new printed-key set recording a completed kitchen ticket print. */
+export function recordKitchenPrintKey(
+  printedKeys: ReadonlySet<string>,
+  stationFilter: string | null,
+): ReadonlySet<string> {
+  const next = new Set(printedKeys);
+  next.add(stationFilter ?? ALL_STATIONS_PRINTED_KEY);
+  return next;
+}
+
 export interface OperationalPrintResult {
   printed: boolean;
   count: number;
+  kind?: "kitchen" | "label";
   empty?: boolean;
   error?: string;
 }
@@ -346,6 +373,7 @@ export function toKdsPrintableUnit(unit: BoardUnit): PrintablePreparationUnit {
     priority: unit.isRemake ? "REMAKE" : "STANDARD",
     state: unit.state,
     unitPriceVnd: null,
+    occurredAt: unit.queuedAt || null,
   };
 }
 
@@ -566,14 +594,16 @@ export function createOperationalPrintController(
 
     autoPrintAfterSubmit: async (session, submittedOrderId, actorName) => {
       if (deps.kitchenAutoPrint === "kitchen" && deps.canPrintKitchen) {
-        return printOrderKitchenTicketsInternal(session, submittedOrderId, {
+        const res = await printOrderKitchenTicketsInternal(session, submittedOrderId, {
           actorName,
           isReprint: false,
           silentIfEmpty: true,
         });
+        return { ...res, kind: "kitchen" };
       }
       if (deps.kitchenAutoPrint === "label" && deps.canPrintLabels) {
-        return printOrderCupLabelsInternal(session, submittedOrderId, true);
+        const res = await printOrderCupLabelsInternal(session, submittedOrderId, true);
+        return { ...res, kind: "label" };
       }
       return { printed: false, count: 0 };
     },
@@ -626,12 +656,18 @@ export function createOperationalPrintController(
     printKdsLabels: async (ticket) => {
       if (!deps.canPrintLabels) return { printed: false, count: 0 };
       const units = ticket.units.map(toKdsPrintableUnit);
+      const earliestQueuedAt =
+        ticket.units.reduce<string | null>((earliest, unit) => {
+          if (!unit.queuedAt) return earliest;
+          if (!earliest) return unit.queuedAt;
+          return unit.queuedAt < earliest ? unit.queuedAt : earliest;
+        }, null) ?? new Date();
       const docs = buildCupLabelDocuments({
         orderId: ticket.serviceNumber,
         serviceNumber: ticket.serviceNumber,
         serviceMode: ticket.tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY",
         tableNames: ticket.tableNames,
-        occurredAt: new Date(),
+        occurredAt: earliestQueuedAt,
         paper: deps.labelPaper,
         showPrice: false, // ADR-024: KDS never prints prices
         units,
@@ -641,16 +677,20 @@ export function createOperationalPrintController(
 
     printSingleKdsLabel: async (ticket, unit) => {
       if (!deps.canPrintLabels) return { printed: false, count: 0 };
-      const printable = toKdsPrintableUnit(unit);
+      const allUnits = ticket.units.map(toKdsPrintableUnit);
+      const units = allUnits.some((entry) => entry.id === unit.id)
+        ? allUnits
+        : [toKdsPrintableUnit(unit)];
       const docs = buildCupLabelDocuments({
         orderId: ticket.serviceNumber,
         serviceNumber: ticket.serviceNumber,
         serviceMode: ticket.tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY",
         tableNames: ticket.tableNames,
-        occurredAt: new Date(),
+        occurredAt: unit.queuedAt || new Date(),
         paper: deps.labelPaper,
         showPrice: false, // ADR-024: KDS never prints prices
-        units: [printable],
+        targetUnitId: unit.id,
+        units,
       });
       return safePrint(docs, deps.labelPaper, EMPTY_CUP_LABEL_MESSAGE, false);
     },

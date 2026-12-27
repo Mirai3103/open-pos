@@ -124,7 +124,7 @@ ORDER BY ta.service_session_id, ta.sequence, ta.id;
 -- FOR NO KEY UPDATE, not FOR UPDATE: the audit trigger's service_session_id
 -- reference makes every Audit Event insert take FOR KEY SHARE on the Session,
 -- which FOR UPDATE would block against a correction holding the Session.
-SELECT id, service_number, state
+SELECT id, service_number, service_mode, state
 FROM service_sessions
 WHERE id = ANY(sqlc.arg(service_session_ids)::uuid[])
 ORDER BY id ASC

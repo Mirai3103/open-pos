@@ -27,6 +27,7 @@ export interface PrintablePreparationUnit {
   priority?: string;
   state?: string;
   unitPriceVnd?: number | null;
+  occurredAt?: Date | string | number | null;
 }
 
 /** Input payload for building one or more kitchen ticket {@link PrintDocument}s. */
@@ -93,7 +94,7 @@ function formatKitchenServiceHeadline(
 
 function matchesStationFilter(unit: PrintablePreparationUnit, stationFilter: string): boolean {
   const unitStation = unit.stationName?.trim() || "";
-  if (stationFilter === UNASSIGNED_STATION_FILTER || stationFilter === UNASSIGNED_STATION_LABEL) {
+  if (stationFilter === UNASSIGNED_STATION_FILTER) {
     return unitStation.length === 0;
   }
   return unitStation === stationFilter;
@@ -115,7 +116,7 @@ function partitionUnits(
 
   const byStation = new Map<string, PrintablePreparationUnit[]>();
   for (const unit of units) {
-    const key = unit.stationName?.trim() || UNASSIGNED_STATION_LABEL;
+    const key = unit.stationName?.trim() || UNASSIGNED_STATION_FILTER;
     const bucket = byStation.get(key);
     if (bucket) {
       bucket.push(unit);
@@ -127,14 +128,14 @@ function partitionUnits(
   const orderIndex = new Map<string, number>();
   for (const rawName of stationOrder ?? []) {
     const name = rawName.trim();
-    if (name && !orderIndex.has(name)) {
+    if (name && name !== UNASSIGNED_STATION_FILTER && !orderIndex.has(name)) {
       orderIndex.set(name, orderIndex.size);
     }
   }
 
-  const sortedNames = Array.from(byStation.keys()).sort((a, b) => {
-    if (a === UNASSIGNED_STATION_LABEL && b !== UNASSIGNED_STATION_LABEL) return 1;
-    if (b === UNASSIGNED_STATION_LABEL && a !== UNASSIGNED_STATION_LABEL) return -1;
+  const sortedKeys = Array.from(byStation.keys()).sort((a, b) => {
+    if (a === UNASSIGNED_STATION_FILTER && b !== UNASSIGNED_STATION_FILTER) return 1;
+    if (b === UNASSIGNED_STATION_FILTER && a !== UNASSIGNED_STATION_FILTER) return -1;
 
     const idxA = orderIndex.get(a);
     const idxB = orderIndex.get(b);
@@ -147,9 +148,9 @@ function partitionUnits(
     return a.localeCompare(b, "vi");
   });
 
-  return sortedNames.map((stationName) => ({
-    stationName,
-    units: byStation.get(stationName)!,
+  return sortedKeys.map((key) => ({
+    stationName: key === UNASSIGNED_STATION_FILTER ? UNASSIGNED_STATION_LABEL : key,
+    units: byStation.get(key)!,
   }));
 }
 

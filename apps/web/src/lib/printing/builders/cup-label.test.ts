@@ -23,6 +23,7 @@ function makeUnit(overrides: Partial<PrintablePreparationUnit> = {}): PrintableP
     priority: overrides.priority,
     state: overrides.state ?? "QUEUED",
     unitPriceVnd: overrides.unitPriceVnd !== undefined ? overrides.unitPriceVnd : 35_000,
+    occurredAt: overrides.occurredAt,
   };
 }
 
@@ -197,6 +198,31 @@ describe("buildCupLabelDocuments", () => {
       }),
     );
     expect(getCupLabelBlock(dineInNoTables[0]!).serviceBadge).toBe("#18 · Tại bàn");
+  });
+
+  it("preserves original k/N index and per-unit occurredAt when filtering to a single targetUnitId", () => {
+    const t1 = new Date(2026, 11, 27, 9, 10, 0);
+    const t2 = new Date(2026, 11, 27, 9, 25, 0);
+    const t3 = new Date(2026, 11, 27, 9, 30, 0);
+
+    const single = buildCupLabelDocuments(
+      makeBaseInput({
+        occurredAt: t1,
+        targetUnitId: "u-2",
+        units: [
+          makeUnit({ id: "u-1", itemName: "Cà phê đen", occurredAt: t1 }),
+          makeUnit({ id: "u-2", itemName: "Trà đào", occurredAt: t2 }),
+          makeUnit({ id: "u-skip", itemName: "Bánh mì", printLabel: false }),
+          makeUnit({ id: "u-3", itemName: "Nước cam", occurredAt: t3 }),
+        ],
+      }),
+    );
+
+    expect(single).toHaveLength(1);
+    const block = getCupLabelBlock(single[0]!);
+    expect(block.itemName).toBe("Trà đào");
+    expect(block.indexText).toBe("2/3");
+    expect(block.timeText).toBe("09:25");
   });
 });
 

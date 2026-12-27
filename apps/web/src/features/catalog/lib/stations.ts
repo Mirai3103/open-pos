@@ -24,13 +24,18 @@ export function nextStationDisplayOrder(stations: readonly PreparationStation[])
   return Math.min(max + 1, 9999);
 }
 
+const RESERVED_STATION_NAME_KEYS = new Set(["__unassigned__", "quầy chung"]);
+
 export function validateStationDraft(draft: StationDraft): FieldErrors {
   const errors: FieldErrors = {};
   const trimmed = draft.name.trim();
+  const normalizedKey = trimmed.toLowerCase().replace(/\s+/g, " ");
   if (!trimmed) {
     errors.name = "Vui lòng nhập tên quầy";
   } else if (Array.from(trimmed).length > MAX_STATION_NAME) {
     errors.name = `Tên quầy tối đa ${MAX_STATION_NAME} ký tự`;
+  } else if (RESERVED_STATION_NAME_KEYS.has(normalizedKey)) {
+    errors.name = "Tên này dành cho nhóm chưa gán quầy, vui lòng chọn tên khác";
   }
   if (!Number.isInteger(draft.displayOrder) || draft.displayOrder < 0 || draft.displayOrder > 9999) {
     errors.displayOrder = "Thứ tự hiển thị từ 0 đến 9999";

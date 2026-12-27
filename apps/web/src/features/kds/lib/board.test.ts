@@ -3,6 +3,7 @@ import {
   buildBoard,
   distinctCategories,
   distinctStations,
+  resolveKdsStationFilter,
   UNASSIGNED_STATION_FILTER,
   minutesSince,
   formatElapsed,
@@ -255,5 +256,58 @@ describe("hasNewUnits", () => {
 
   it("ignores units that arrive outside the queued column", () => {
     expect(hasNewUnits(new Set(), [u({ id: "a", state: "READY" })])).toBe(false);
+  });
+});
+
+describe("resolveKdsStationFilter", () => {
+  it("follows a renamed active station by stationId so new orders stay visible", () => {
+    expect(
+      resolveKdsStationFilter(
+        { key: "Quầy Cà phê", stationId: "st-1" },
+        [{ id: "st-1", name: "Bar Espresso" }],
+        ["Bar Espresso"],
+        true,
+      ),
+    ).toBe("Bar Espresso");
+  });
+
+  it("keeps a retired station filter while historical units remain on the queue, then resets to all", () => {
+    expect(
+      resolveKdsStationFilter(
+        { key: "Quầy cũ", stationId: "st-old" },
+        [{ id: "st-1", name: "Quầy mới" }],
+        ["Quầy cũ", "Quầy mới"],
+        true,
+      ),
+    ).toBe("Quầy cũ");
+
+    expect(
+      resolveKdsStationFilter(
+        { key: "Quầy cũ", stationId: "st-old" },
+        [{ id: "st-1", name: "Quầy mới" }],
+        ["Quầy mới"],
+        true,
+      ),
+    ).toBeNull();
+  });
+
+  it("resets unassigned or queue-only selection once it disappears after stations load", () => {
+    expect(
+      resolveKdsStationFilter(
+        { key: UNASSIGNED_STATION_FILTER, stationId: null },
+        [{ id: "st-1", name: "Quầy Cà phê" }],
+        [UNASSIGNED_STATION_FILTER],
+        true,
+      ),
+    ).toBe(UNASSIGNED_STATION_FILTER);
+
+    expect(
+      resolveKdsStationFilter(
+        { key: UNASSIGNED_STATION_FILTER, stationId: null },
+        [{ id: "st-1", name: "Quầy Cà phê" }],
+        ["Quầy Cà phê"],
+        true,
+      ),
+    ).toBeNull();
   });
 });

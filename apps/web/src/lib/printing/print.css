@@ -26,465 +26,472 @@
     color: #111111 !important;
   }
 
-  .open-pos-print-doc {
-    font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
-    color: #111111;
-    background: #ffffff;
-    font-variant-numeric: tabular-nums;
-  }
-
   /*
    * Page-break between batch documents only on discrete page/sticker formats (labels and A4).
    * Continuous thermal rolls (80mm/58mm) use a single measured @page height across the batch
    * and separate tickets inline with .open-pos-print-cut-divider to avoid blank roll gaps.
    */
-  .open-pos-print-doc[data-paper="label_50x30"]:not([data-batch-last="true"]),
-  .open-pos-print-doc[data-paper="label_40x30"]:not([data-batch-last="true"]),
-  .open-pos-print-doc[data-paper="a4"]:not([data-batch-last="true"]) {
+  #open-pos-print-root .open-pos-print-doc[data-paper="label_50x30"]:not([data-batch-last="true"]),
+  #open-pos-print-root .open-pos-print-doc[data-paper="label_40x30"]:not([data-batch-last="true"]),
+  #open-pos-print-root .open-pos-print-doc[data-paper="a4"]:not([data-batch-last="true"]) {
     break-after: page;
     page-break-after: always;
   }
-
-  .open-pos-print-doc[data-paper="80mm"] {
-    width: 100%;
-    max-width: 72mm;
-    margin: 0 auto;
-    font-size: 10.5px;
-    line-height: 1.38;
-  }
-
-  .open-pos-print-doc[data-paper="58mm"] {
-    width: 100%;
-    max-width: 50mm;
-    margin: 0 auto;
-    font-size: 9.5px;
-    line-height: 1.32;
-  }
-
-  .open-pos-print-doc[data-paper="a4"] {
-    width: 100%;
-    max-width: 186mm;
-    margin: 0 auto;
-    font-size: 11.5px;
-    line-height: 1.45;
-  }
-
-  .open-pos-print-doc[data-paper="label_50x30"] {
-    width: 50mm;
-    height: 30mm;
-    padding: 2mm;
-    overflow: hidden;
-    box-sizing: border-box;
-    font-size: 9px;
-    line-height: 1.22;
-  }
-
-  .open-pos-print-doc[data-paper="label_40x30"] {
-    width: 40mm;
-    height: 30mm;
-    padding: 1.5mm;
-    overflow: hidden;
-    box-sizing: border-box;
-    font-size: 8px;
-    line-height: 1.18;
-  }
-
-  .open-pos-print-header {
-    text-align: center;
-    margin-bottom: 6px;
-  }
-
-  .open-pos-print-store {
-    font-size: 1.2em;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-  }
-
-  .open-pos-print-header-line {
-    margin: 1px 0 0;
-    font-size: 0.9em;
-    color: #444444;
-  }
-
-  .open-pos-print-title {
-    margin: 6px 0 0;
-    font-size: 1.25em;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-  }
-
-  .open-pos-print-meta {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 2px 12px;
-    margin: 6px 0;
-    font-size: 0.94em;
-  }
-
-  .open-pos-print-doc[data-paper="a4"] .open-pos-print-meta {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .open-pos-print-meta-label {
-    color: #444444;
-  }
-
-  .open-pos-print-meta-value {
-    font-weight: 600;
-  }
-
-  .open-pos-print-divider {
-    border: 0;
-    border-top: 1px solid #bdbdbd;
-    margin: 6px 0;
-  }
-
-  .open-pos-print-divider[data-style="dashed"] {
-    border-top-style: dashed;
-    border-top-color: #666666;
-  }
-
-  .open-pos-print-section {
-    margin: 8px 0 4px;
-    font-size: 1em;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-    break-after: avoid;
-    page-break-after: avoid;
-  }
-
-  .open-pos-print-kv {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .open-pos-print-doc[data-paper="a4"] .open-pos-print-kv {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 20px;
-  }
-
-  .open-pos-print-kv-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 8px;
-    padding: 1.5px 0;
-  }
-
-  .open-pos-print-kv-row[data-emphasis="strong"] {
-    font-weight: 700;
-  }
-
-  .open-pos-print-kv-row[data-emphasis="muted"] {
-    color: #555555;
-  }
-
-  .open-pos-print-kv-row[data-emphasis="danger"] {
-    font-weight: 700;
-    color: #b42318;
-  }
-
-  .open-pos-print-kv-value {
-    text-align: right;
-    white-space: nowrap;
-  }
-
-  .open-pos-print-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 4px 0 8px;
-    font-size: 0.92em;
-  }
-
-  .open-pos-print-table thead {
-    display: table-header-group;
-  }
-
-  .open-pos-print-table tr {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .open-pos-print-table th,
-  .open-pos-print-table td {
-    padding: 3px 4px;
-    border-bottom: 1px solid #d4d4d4;
-    vertical-align: top;
-  }
-
-  .open-pos-print-doc[data-paper="a4"] .open-pos-print-table th,
-  .open-pos-print-doc[data-paper="a4"] .open-pos-print-table td {
-    padding: 4px 6px;
-  }
-
-  .open-pos-print-table thead th {
-    font-weight: 700;
-    border-bottom: 1.5px solid #444444;
-    text-align: left;
-  }
-
-  .open-pos-print-table tfoot {
-    display: table-row-group;
-  }
-
-  .open-pos-print-table tfoot td {
-    font-weight: 700;
-    border-top: 1.5px solid #444444;
-    border-bottom: 0;
-  }
-
-  .open-pos-print-table [data-align="right"] {
-    text-align: right;
-  }
-
-  .open-pos-print-table [data-align="center"] {
-    text-align: center;
-  }
-
-  .open-pos-print-note {
-    margin: 4px 0 6px;
-    font-size: 0.92em;
-    color: #444444;
-  }
-
-  .open-pos-print-note p {
-    margin: 2px 0;
-  }
-
-  .open-pos-print-note-title {
-    font-weight: 700;
-    color: #111111;
-  }
-
-  .open-pos-print-signatures {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 10px;
-    text-align: center;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .open-pos-print-signature-label {
-    font-weight: 600;
-    font-size: 0.94em;
-  }
-
-  .open-pos-print-signature-space {
-    height: 18mm;
-  }
-
-  .open-pos-print-footer {
-    margin-top: 8px;
-    padding-top: 4px;
-    border-top: 1px dashed #999999;
-    text-align: center;
-    font-size: 0.85em;
-    color: #555555;
-  }
-
-  .open-pos-print-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    background: #111111;
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 1.15em;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    padding: 4px 8px;
-    margin-bottom: 6px;
-  }
-
-  .open-pos-print-banner[data-tone="alert"] {
-    border: 2px solid #111111;
-  }
-
-  .open-pos-print-banner-counter {
-    font-size: 0.9em;
-    white-space: nowrap;
-  }
-
-  .open-pos-print-ticket-items {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 6px 0;
-  }
-
-  .open-pos-print-ticket-item {
-    padding-bottom: 5px;
-    border-bottom: 1px dashed #bdbdbd;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .open-pos-print-ticket-item:last-child {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
-
-  .open-pos-print-ticket-item-head {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    font-size: 1.18em;
-    font-weight: 700;
-    line-height: 1.28;
-  }
-
-  .open-pos-print-ticket-qty {
-    flex-shrink: 0;
-    font-size: 1.1em;
-  }
-
-  .open-pos-print-ticket-name {
-    flex: 1 1 auto;
-  }
-
-  .open-pos-print-ticket-size {
-    font-weight: 600;
-  }
-
-  .open-pos-print-ticket-badge {
-    flex-shrink: 0;
-    padding: 1px 4px;
-    border: 1.5px solid #111111;
-    font-size: 0.72em;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-
-  .open-pos-print-ticket-item[data-badge="CANCELLED"] .open-pos-print-ticket-name {
-    text-decoration: line-through;
-  }
-
-  .open-pos-print-ticket-modifiers {
-    list-style: none;
-    margin: 2px 0 0;
-    padding: 0 0 0 18px;
-    font-size: 0.96em;
-    line-height: 1.32;
-  }
-
-  .open-pos-print-ticket-note {
-    margin: 4px 0 0 14px;
-    padding: 3px 6px;
-    border: 1px solid #111111;
-    font-size: 0.94em;
-    font-weight: 600;
-  }
-
-  .open-pos-print-cup-label {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    height: 100%;
-    overflow: hidden;
-  }
-
-  .open-pos-print-cup-label-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-    border-bottom: 1px solid #111111;
-    padding-bottom: 1.5px;
-    font-size: 0.88em;
-    font-weight: 700;
-  }
-
-  .open-pos-print-cup-label-service {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .open-pos-print-cup-label-remake {
-    display: inline-block;
-    flex-shrink: 0;
-    white-space: nowrap;
-    padding: 0 3px;
-    background: #111111;
-    color: #ffffff;
-    font-size: 0.85em;
-  }
-
-  .open-pos-print-cup-label-index {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
-  .open-pos-print-cup-label-body {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 1.5px;
-    overflow: hidden;
-    padding: 1.5px 0;
-  }
-
-  .open-pos-print-cup-label-item {
-    font-size: 1.15em;
-    font-weight: 700;
-    line-height: 1.15;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .open-pos-print-cup-label-size {
-    font-weight: 600;
-  }
-
-  .open-pos-print-cup-label-details {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    font-size: 0.88em;
-    line-height: 1.18;
-    color: #222222;
-  }
-
-  .open-pos-print-cup-label-note {
-    font-weight: 600;
-  }
-
-  .open-pos-print-cup-label-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-    border-top: 1px dashed #666666;
-    padding-top: 1.5px;
-    font-size: 0.84em;
-    font-weight: 600;
-  }
-
-  .open-pos-print-cup-label-price {
-    font-weight: 700;
-    white-space: nowrap;
-  }
-
-  .open-pos-print-cut-divider {
-    margin: 8px 0;
-    padding: 2px 0;
-    text-align: center;
-    font-size: 0.9em;
-    letter-spacing: 0.08em;
-    color: #444444;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
 }
+
+/*
+ * Document layout and typography live outside @media print (scoped under
+ * #open-pos-print-root, which stays display: none on screen except during
+ * off-screen height measurement) so measureThermalHeightMm reads the exact
+ * print font metrics and avoids an inflated blank tail on thermal rolls.
+ */
+#open-pos-print-root .open-pos-print-doc {
+  font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #111111;
+  background: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="80mm"] {
+  width: 100%;
+  max-width: 72mm;
+  margin: 0 auto;
+  font-size: 10.5px;
+  line-height: 1.38;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="58mm"] {
+  width: 100%;
+  max-width: 50mm;
+  margin: 0 auto;
+  font-size: 9.5px;
+  line-height: 1.32;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="a4"] {
+  width: 100%;
+  max-width: 186mm;
+  margin: 0 auto;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="label_50x30"] {
+  width: 50mm;
+  height: 30mm;
+  padding: 2mm;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-size: 9px;
+  line-height: 1.22;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="label_40x30"] {
+  width: 40mm;
+  height: 30mm;
+  padding: 1.5mm;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-size: 8px;
+  line-height: 1.18;
+}
+
+#open-pos-print-root .open-pos-print-header {
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+#open-pos-print-root .open-pos-print-store {
+  font-size: 1.2em;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+#open-pos-print-root .open-pos-print-header-line {
+  margin: 1px 0 0;
+  font-size: 0.9em;
+  color: #444444;
+}
+
+#open-pos-print-root .open-pos-print-title {
+  margin: 6px 0 0;
+  font-size: 1.25em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+#open-pos-print-root .open-pos-print-meta {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px 12px;
+  margin: 6px 0;
+  font-size: 0.94em;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="a4"] .open-pos-print-meta {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#open-pos-print-root .open-pos-print-meta-label {
+  color: #444444;
+}
+
+#open-pos-print-root .open-pos-print-meta-value {
+  font-weight: 600;
+}
+
+#open-pos-print-root .open-pos-print-divider {
+  border: 0;
+  border-top: 1px solid #bdbdbd;
+  margin: 6px 0;
+}
+
+#open-pos-print-root .open-pos-print-divider[data-style="dashed"] {
+  border-top-style: dashed;
+  border-top-color: #666666;
+}
+
+#open-pos-print-root .open-pos-print-section {
+  margin: 8px 0 4px;
+  font-size: 1em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+#open-pos-print-root .open-pos-print-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="a4"] .open-pos-print-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 20px;
+}
+
+#open-pos-print-root .open-pos-print-kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1.5px 0;
+}
+
+#open-pos-print-root .open-pos-print-kv-row[data-emphasis="strong"] {
+  font-weight: 700;
+}
+
+#open-pos-print-root .open-pos-print-kv-row[data-emphasis="muted"] {
+  color: #555555;
+}
+
+#open-pos-print-root .open-pos-print-kv-row[data-emphasis="danger"] {
+  font-weight: 700;
+  color: #b42318;
+}
+
+#open-pos-print-root .open-pos-print-kv-value {
+  text-align: right;
+  white-space: nowrap;
+}
+
+#open-pos-print-root .open-pos-print-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4px 0 8px;
+  font-size: 0.92em;
+}
+
+#open-pos-print-root .open-pos-print-table thead {
+  display: table-header-group;
+}
+
+#open-pos-print-root .open-pos-print-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#open-pos-print-root .open-pos-print-table th,
+#open-pos-print-root .open-pos-print-table td {
+  padding: 3px 4px;
+  border-bottom: 1px solid #d4d4d4;
+  vertical-align: top;
+}
+
+#open-pos-print-root .open-pos-print-doc[data-paper="a4"] .open-pos-print-table th,
+#open-pos-print-root .open-pos-print-doc[data-paper="a4"] .open-pos-print-table td {
+  padding: 4px 6px;
+}
+
+#open-pos-print-root .open-pos-print-table thead th {
+  font-weight: 700;
+  border-bottom: 1.5px solid #444444;
+  text-align: left;
+}
+
+#open-pos-print-root .open-pos-print-table tfoot {
+  display: table-row-group;
+}
+
+#open-pos-print-root .open-pos-print-table tfoot td {
+  font-weight: 700;
+  border-top: 1.5px solid #444444;
+  border-bottom: 0;
+}
+
+#open-pos-print-root .open-pos-print-table [data-align="right"] {
+  text-align: right;
+}
+
+#open-pos-print-root .open-pos-print-table [data-align="center"] {
+  text-align: center;
+}
+
+#open-pos-print-root .open-pos-print-note {
+  margin: 4px 0 6px;
+  font-size: 0.92em;
+  color: #444444;
+}
+
+#open-pos-print-root .open-pos-print-note p {
+  margin: 2px 0;
+}
+
+#open-pos-print-root .open-pos-print-note-title {
+  font-weight: 700;
+  color: #111111;
+}
+
+#open-pos-print-root .open-pos-print-signatures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+  text-align: center;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#open-pos-print-root .open-pos-print-signature-label {
+  font-weight: 600;
+  font-size: 0.94em;
+}
+
+#open-pos-print-root .open-pos-print-signature-space {
+  height: 18mm;
+}
+
+#open-pos-print-root .open-pos-print-footer {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px dashed #999999;
+  text-align: center;
+  font-size: 0.85em;
+  color: #555555;
+}
+
+#open-pos-print-root .open-pos-print-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: #111111;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.15em;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+}
+
+#open-pos-print-root .open-pos-print-banner[data-tone="alert"] {
+  border: 2px solid #111111;
+}
+
+#open-pos-print-root .open-pos-print-banner-counter {
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+#open-pos-print-root .open-pos-print-ticket-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+#open-pos-print-root .open-pos-print-ticket-item {
+  padding-bottom: 5px;
+  border-bottom: 1px dashed #bdbdbd;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+#open-pos-print-root .open-pos-print-ticket-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+#open-pos-print-root .open-pos-print-ticket-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 1.18em;
+  font-weight: 700;
+  line-height: 1.28;
+}
+
+#open-pos-print-root .open-pos-print-ticket-qty {
+  flex-shrink: 0;
+  font-size: 1.1em;
+}
+
+#open-pos-print-root .open-pos-print-ticket-name {
+  flex: 1 1 auto;
+}
+
+#open-pos-print-root .open-pos-print-ticket-size {
+  font-weight: 600;
+}
+
+#open-pos-print-root .open-pos-print-ticket-badge {
+  flex-shrink: 0;
+  padding: 1px 4px;
+  border: 1.5px solid #111111;
+  font-size: 0.72em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+#open-pos-print-root .open-pos-print-ticket-item[data-badge="CANCELLED"] .open-pos-print-ticket-name {
+  text-decoration: line-through;
+}
+
+#open-pos-print-root .open-pos-print-ticket-modifiers {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0 0 0 18px;
+  font-size: 0.96em;
+  line-height: 1.32;
+}
+
+#open-pos-print-root .open-pos-print-ticket-note {
+  margin: 4px 0 0 14px;
+  padding: 3px 6px;
+  border: 1px solid #111111;
+  font-size: 0.94em;
+  font-weight: 600;
+}
+
+#open-pos-print-root .open-pos-print-cup-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  overflow: hidden;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid #111111;
+  padding-bottom: 1.5px;
+  font-size: 0.88em;
+  font-weight: 700;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-service {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-remake {
+  display: inline-block;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0 3px;
+  background: #111111;
+  color: #ffffff;
+  font-size: 0.85em;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-index {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5px;
+  overflow: hidden;
+  padding: 1.5px 0;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-item {
+  font-size: 1.15em;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-size {
+  font-weight: 600;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-details {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.88em;
+  line-height: 1.18;
+  color: #222222;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-note {
+  font-weight: 600;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px dashed #666666;
+  padding-top: 1.5px;
+  font-size: 0.84em;
+  font-weight: 600;
+}
+
+#open-pos-print-root .open-pos-print-cup-label-price {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#open-pos-print-root .open-pos-print-cut-divider {
+  margin: 8px 0;
+  padding: 2px 0;
+  text-align: center;
+  font-size: 0.9em;
+  letter-spacing: 0.08em;
+  color: #444444;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+  }

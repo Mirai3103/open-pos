@@ -16,7 +16,11 @@ import {
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
-import { holdsMoneyWithoutOrder, type CancelAction } from "../lib/session-actions";
+import {
+  holdsMoneyWithoutOrder,
+  selectCancellableQueuedUnits,
+  type CancelAction,
+} from "../lib/session-actions";
 import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
 
@@ -99,9 +103,7 @@ export function CheckPanel({
   const progress = preparationProgress(session);
   const percent = progress.total > 0 ? Math.round((progress.done * 100) / progress.total) : 0;
   const submittedOrders = (session?.orders ?? []).filter((o) => Boolean(o.id));
-  const cancellableUnits = (session?.preparation_units ?? []).filter(
-    (unit) => unit.id && unit.state === "QUEUED",
-  );
+  const cancellableUnits = selectCancellableQueuedUnits(session);
   const showReprintControls =
     showProgress &&
     Boolean(session) &&

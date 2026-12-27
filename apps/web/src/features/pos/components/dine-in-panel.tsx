@@ -15,7 +15,11 @@ import { DineInActions } from "./dine-in-actions";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import type { DineInStatus } from "../lib/dine-in";
-import { cancelActionFor, type CancelSurface } from "../lib/session-actions";
+import {
+  cancelActionFor,
+  selectCancellableQueuedUnits,
+  type CancelSurface,
+} from "../lib/session-actions";
 
 export interface DineInPanelProps {
   session: SalesServiceSessionResponse;
@@ -67,9 +71,7 @@ export function DineInPanel(props: DineInPanelProps) {
   const { done, total } = status.progress;
   const clearDraftAction = cancelActionFor(session, "draft");
   const submittedOrders = (session.orders ?? []).filter((o) => Boolean(o.id));
-  const cancellableUnits = (session.preparation_units ?? []).filter(
-    (unit) => unit.id && unit.state === "QUEUED",
-  );
+  const cancellableUnits = selectCancellableQueuedUnits(session);
   const showReprintControls =
     submittedOrders.length > 0 &&
     ((props.canPrintKitchen && Boolean(props.onReprintKitchen)) ||

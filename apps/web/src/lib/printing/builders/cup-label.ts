@@ -23,6 +23,8 @@ export interface CupLabelBuildInput {
   paper: CupLabelPaperSize;
   showPrice: boolean;
   includeTerminalStates?: boolean;
+  /** When set, return only the label for this unit while preserving its `k/N` index across all eligible units. */
+  targetUnitId?: string | null;
   units: readonly PrintablePreparationUnit[];
 }
 
@@ -73,11 +75,17 @@ export function buildCupLabelDocuments(input: CupLabelBuildInput): PrintDocument
     input.serviceNumber,
     input.tableNames,
   );
-  const timeText = formatTimeHHMM(input.occurredAt);
+  const fallbackTimeText = formatTimeHHMM(input.occurredAt);
   const orderKey =
     input.orderId?.trim() || String(input.serviceNumber).trim().replace(/^#/, "") || "order";
+  const targetUnitId = input.targetUnitId?.trim() || null;
 
-  return eligibleUnits.map((unit, index) => {
+  const docs: PrintDocument[] = [];
+  for (let index = 0; index < eligibleUnits.length; index += 1) {
+    const unit = eligibleUnits[index]!;
+    if (targetUnitId && unit.id !== targetUnitId) {
+      continue;
+    }
     const itemName = unit.itemName.trim();
     const sizeName = unit.sizeName?.trim() || null;
     const cleanModifiers = unit.modifiers.map((m) => m.trim()).filter((m) => m.length > 0);
@@ -90,8 +98,9 @@ export function buildCupLabelDocuments(input: CupLabelBuildInput): PrintDocument
     const isRemake = unit.priority?.trim().toUpperCase() === "REMAKE";
     const stationName = unit.stationName?.trim() || null;
     const indexText = `${index + 1}/${total}`;
+    const timeText = unit.occurredAt != null ? formatTimeHHMM(unit.occurredAt) : fallbackTimeText;
 
-    return {
+    docs.push({
       id: `cup-label-${orderKey}-${index + 1}-of-${total}-${unit.id}`,
       title: `Tem ly ${indexText} — ${itemName}`,
       kind: "cup_label",
@@ -112,8 +121,9 @@ export function buildCupLabelDocuments(input: CupLabelBuildInput): PrintDocument
           isRemake,
         },
       ],
-    };
-  });
+    });
+  }
+  return docs;
 }
 
 /**

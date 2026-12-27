@@ -12,7 +12,9 @@ export interface PreparationRemakeResponse {
   id?: string;
   note?: string;
   reason?: string;
+  service_mode?: string;
   source_preparation_unit_id?: string;
+  table_names?: string[];
   unit?: PreparationUnitResponse;
   waste_id?: string;
 }

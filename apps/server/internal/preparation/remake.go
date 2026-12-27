@@ -166,7 +166,8 @@ func applyRemake(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, actor Act
 	source remakeSource, reason string, note *string,
 ) (RemakeResponse, error) {
 	// 1–2. Session-first locking, then the Order Item.
-	if err := lockRemakeSession(ctx, q, source.ServiceSessionID); err != nil {
+	serviceMode, err := lockRemakeSession(ctx, q, source.ServiceSessionID)
+	if err != nil {
 		return RemakeResponse{}, err
 	}
 	if err := lockRemakeOrderItem(ctx, q, source); err != nil {
@@ -232,31 +233,42 @@ func applyRemake(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, actor Act
 	}
 
 	// 9. The replacement is loaded through the same read the bar's unit view
-	// uses, so the client reads back exactly what the database accepted.
+	// uses, alongside the Session's current unreleased table names, so the
+	// client reads back exactly what the database accepted and can print
+	// accurate dine-in/takeaway context even when no sibling unit is queued.
 	unit, err := loadUnit(ctx, q, replacement.ID)
 	if err != nil {
 		return RemakeResponse{}, err
 	}
-	return buildRemakeResponse(fact, waste.PreparationUnitID, unit), nil
+	tableRows, err := q.ListCurrentPreparationTables(ctx, []uuid.UUID{source.ServiceSessionID})
+	if err != nil {
+		return RemakeResponse{}, fmt.Errorf("list current preparation tables for remake: %w", err)
+	}
+	tableNames := make([]string, 0, len(tableRows))
+	for _, row := range tableRows {
+		tableNames = append(tableNames, row.Name)
+	}
+	return buildRemakeResponse(fact, waste.PreparationUnitID, serviceMode, tableNames, unit), nil
 }
 
-// lockRemakeSession locks the owning Service Session and requires it ACTIVE.
-// The row lock serializes this Remake against Service Session closure.
-func lockRemakeSession(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) error {
+// lockRemakeSession locks the owning Service Session, requires it ACTIVE, and
+// returns its service_mode. The row lock serializes this Remake against
+// Service Session closure.
+func lockRemakeSession(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (string, error) {
 	sessions, err := q.LockPreparationServiceSessions(ctx, []uuid.UUID{sessionID})
 	if err != nil {
-		return fmt.Errorf("lock preparation service session: %w", err)
+		return "", fmt.Errorf("lock preparation service session: %w", err)
 	}
 	if len(sessions) != 1 {
-		return fmt.Errorf(
+		return "", fmt.Errorf(
 			"lock preparation service session: expected exactly 1 row for %s, got %d",
 			sessionID, len(sessions))
 	}
 	if sessions[0].State != stateServiceSessionActive {
-		return fmt.Errorf("%w: %s is %s",
+		return "", fmt.Errorf("%w: %s is %s",
 			ErrServiceSessionClosed, sessionID, sessions[0].State)
 	}
-	return nil
+	return sessions[0].ServiceMode, nil
 }
 
 // lockRemakeOrderItem locks the Order Item, which guards the unit-number
@@ -331,14 +343,17 @@ func insertRemakeUnit(ctx context.Context, q *sqlc.Queries, orderItemID uuid.UUI
 	return replacement, nil
 }
 
-// buildRemakeResponse assembles the response from the stored fact and the
-// reloaded replacement unit.
+// buildRemakeResponse assembles the response from the stored fact, owning
+// session context, and the reloaded replacement unit.
 func buildRemakeResponse(fact sqlc.PreparationRemake, sourceUnitID uuid.UUID,
-	unit UnitResponse,
+	serviceMode string, tableNames []string, unit UnitResponse,
 ) RemakeResponse {
 	var factNote *string
 	if fact.Note.Valid {
 		factNote = &fact.Note.String
+	}
+	if tableNames == nil {
+		tableNames = make([]string, 0)
 	}
 	return RemakeResponse{
 		ID:                      fact.ID,
@@ -347,6 +362,8 @@ func buildRemakeResponse(fact sqlc.PreparationRemake, sourceUnitID uuid.UUID,
 		Reason:                  fact.Reason,
 		Note:                    factNote,
 		CreatedAt:               fact.CreatedAt,
+		ServiceMode:             serviceMode,
+		TableNames:              tableNames,
 		Unit:                    unit,
 	}
 }

@@ -450,6 +450,45 @@ describe("buildKitchenTicketDocuments", () => {
       }),
     );
     expect(filteredMissing).toEqual([]);
+
+    // Display label "Quầy chung" must NOT alias __unassigned__ when filtering or partitioning
+    const literalLabelUnits = [
+      makeUnit({ id: "u-unassigned", itemName: "Khăn lạnh", stationName: null }),
+      makeUnit({ id: "u-literal", itemName: "Cà phê đặc biệt", stationName: UNASSIGNED_STATION_LABEL }),
+    ];
+    const onlyUnassigned = buildKitchenTicketDocuments(
+      makeBaseInput({
+        splitByStation: true,
+        stationFilter: UNASSIGNED_STATION_FILTER,
+        units: literalLabelUnits,
+      }),
+    );
+    expect(
+      findBlock<PrintTicketItemsBlock>(onlyUnassigned[0]!, "ticket-items")?.items.map(
+        (i) => i.itemName,
+      ),
+    ).toEqual(["Khăn lạnh"]);
+
+    const onlyLiteral = buildKitchenTicketDocuments(
+      makeBaseInput({
+        splitByStation: true,
+        stationFilter: UNASSIGNED_STATION_LABEL,
+        units: literalLabelUnits,
+      }),
+    );
+    expect(
+      findBlock<PrintTicketItemsBlock>(onlyLiteral[0]!, "ticket-items")?.items.map(
+        (i) => i.itemName,
+      ),
+    ).toEqual(["Cà phê đặc biệt"]);
+
+    const splitBoth = buildKitchenTicketDocuments(
+      makeBaseInput({
+        splitByStation: true,
+        units: literalLabelUnits,
+      }),
+    );
+    expect(splitBoth).toHaveLength(2);
   });
 
   it("keeps REMAKE priority units distinct from normal units in NEW_ORDER context and produces JSON-serializable ASTs", () => {

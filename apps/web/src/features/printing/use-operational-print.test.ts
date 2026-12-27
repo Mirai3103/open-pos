@@ -7,15 +7,19 @@ import type { PrintDocument, PrintPaperSize } from "@/lib/printing/types";
 import type { BoardTicket, BoardUnit } from "@/features/kds/lib/board";
 import { UNASSIGNED_STATION_FILTER } from "@/lib/printing/builders/kitchen-ticket";
 import {
+  ALL_STATIONS_PRINTED_KEY,
   countOrderCupLabels,
   createOperationalPrintController,
   findNewlySubmittedOrderId,
+  isKitchenPrintReprint,
   listOrderStations,
+  recordKitchenPrintKey,
   resolveOrderTicketContext,
   resolveUnitPriceByOrderItem,
   selectOrderPrintableUnits,
   type OperationalPrintDeps,
 } from "./use-operational-print";
+import { formatTimeHHMM } from "@/lib/printing/builders/kitchen-ticket";
 
 function makeSession(overrides: Partial<SalesServiceSessionResponse> = {}): SalesServiceSessionResponse {
   return {
@@ -334,26 +338,58 @@ describe("createOperationalPrintController", () => {
       skipKitchenTicket: false,
       printLabel: true,
     };
-    const ticket: BoardTicket = {
-      serviceNumber: "015",
-      tableNames: ["Bàn 3"],
-      units: [unit],
-    };
 
     it("prints KDS labels without price even when labelShowPrice is true", async () => {
+      const unit2: BoardUnit = {
+        ...unit,
+        id: "kds-u2",
+        itemName: "Cà phê sữa",
+        unitNumber: 2,
+        queuedAt: "2026-12-27T09:42:00Z",
+      };
+      const unit3: BoardUnit = {
+        ...unit,
+        id: "kds-u3",
+        itemName: "Bánh mì",
+        printLabel: false,
+      };
+      const multiTicket: BoardTicket = {
+        serviceNumber: "015",
+        tableNames: ["Bàn 3"],
+        units: [unit, unit2, unit3],
+      };
+
       const { deps, printBatch } = makeDeps({ labelShowPrice: true });
       const ctrl = createOperationalPrintController(deps);
 
-      await ctrl.printKdsLabels(ticket);
-      await ctrl.printSingleKdsLabel(ticket, unit);
+      await ctrl.printKdsLabels(multiTicket);
+      await ctrl.printSingleKdsLabel(multiTicket, unit2);
 
       expect(printBatch).toHaveBeenCalledTimes(2);
-      for (const call of printBatch.mock.calls) {
-        const block = call[0][0]?.blocks[0];
-        expect(block?.type).toBe("cup-label");
-        if (block?.type === "cup-label") {
-          expect(block.priceText).toBeNull();
-        }
+      const batchDocs = printBatch.mock.calls[0]?.[0] ?? [];
+      expect(batchDocs).toHaveLength(2);
+      const firstBlock = batchDocs[0]?.blocks[0];
+      const secondBlock = batchDocs[1]?.blocks[0];
+      expect(firstBlock?.type).toBe("cup-label");
+      expect(secondBlock?.type).toBe("cup-label");
+      if (firstBlock?.type === "cup-label" && secondBlock?.type === "cup-label") {
+        expect(firstBlock.priceText).toBeNull();
+        expect(firstBlock.indexText).toBe("1/2");
+        expect(firstBlock.timeText).toBe(formatTimeHHMM(unit.queuedAt));
+        expect(secondBlock.priceText).toBeNull();
+        expect(secondBlock.indexText).toBe("2/2");
+        expect(secondBlock.timeText).toBe(formatTimeHHMM(unit2.queuedAt));
+      }
+
+      // Single KDS label reprint keeps the unit's original 2/2 index and queuedAt timestamp
+      const singleDocs = printBatch.mock.calls[1]?.[0] ?? [];
+      expect(singleDocs).toHaveLength(1);
+      const singleBlock = singleDocs[0]?.blocks[0];
+      expect(singleBlock?.type).toBe("cup-label");
+      if (singleBlock?.type === "cup-label") {
+        expect(singleBlock.priceText).toBeNull();
+        expect(singleBlock.indexText).toBe("2/2");
+        expect(singleBlock.timeText).toBe(formatTimeHHMM(unit2.queuedAt));
       }
     });
 
@@ -530,6 +566,24 @@ describe("createOperationalPrintController", () => {
       // When previousOrderIds is empty/undefined, return the latest order
       expect(findNewlySubmittedOrderId(new Set(), session)).toBe("order-1");
       expect(findNewlySubmittedOrderId(undefined, session)).toBe("order-1");
+    });
+
+    it("tracks printed station keys so repeat prints are always marked as reprints", () => {
+      let printed: ReadonlySet<string> = new Set();
+      expect(isKitchenPrintReprint(printed, null)).toBe(false);
+      expect(isKitchenPrintReprint(printed, "Quầy Cà phê")).toBe(false);
+
+      // Printing one station marks that station (and subsequent Print All) as reprint,
+      // while another unprinted station remains a first print.
+      printed = recordKitchenPrintKey(printed, "Quầy Cà phê");
+      expect(isKitchenPrintReprint(printed, "Quầy Cà phê")).toBe(true);
+      expect(isKitchenPrintReprint(printed, "Quầy Trà")).toBe(false);
+      expect(isKitchenPrintReprint(printed, null)).toBe(true);
+
+      // Auto-print or Print All records __all__, marking every subsequent print as reprint.
+      const allPrinted = recordKitchenPrintKey(new Set(), ALL_STATIONS_PRINTED_KEY);
+      expect(isKitchenPrintReprint(allPrinted, null)).toBe(true);
+      expect(isKitchenPrintReprint(allPrinted, "Quầy Trà")).toBe(true);
     });
   });
 });

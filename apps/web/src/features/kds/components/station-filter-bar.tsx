@@ -12,7 +12,7 @@ export interface StationFilterBarProps {
   totalActiveCount: number;
   countsByStation: Readonly<Record<string, number>>;
   active: string | null;
-  onSelect: (station: string | null) => void;
+  onSelect: (station: string | null, stationId?: string | null) => void;
 }
 
 export function StationFilterBar({
@@ -23,14 +23,19 @@ export function StationFilterBar({
   active,
   onSelect,
 }: StationFilterBarProps): ReactElement {
-  const items: Array<{ key: string; label: string; count: number }> = [];
+  const items: Array<{ key: string; label: string; count: number; stationId: string | null }> = [];
   const seen = new Set<string>();
 
   for (const station of stations) {
     const name = station.name.trim();
     if (!name || seen.has(name)) continue;
     seen.add(name);
-    items.push({ key: name, label: name, count: countsByStation[name] ?? 0 });
+    items.push({
+      key: name,
+      label: name,
+      count: countsByStation[name] ?? 0,
+      stationId: station.id,
+    });
   }
 
   let hasUnassigned = false;
@@ -41,7 +46,7 @@ export function StationFilterBar({
     }
     if (!seen.has(key)) {
       seen.add(key);
-      items.push({ key, label: key, count: countsByStation[key] ?? 0 });
+      items.push({ key, label: key, count: countsByStation[key] ?? 0, stationId: null });
     }
   }
 
@@ -50,6 +55,7 @@ export function StationFilterBar({
       key: UNASSIGNED_STATION_FILTER,
       label: UNASSIGNED_STATION_LABEL,
       count: countsByStation[UNASSIGNED_STATION_FILTER] ?? 0,
+      stationId: null,
     });
   }
 
@@ -62,7 +68,7 @@ export function StationFilterBar({
       <button
         type="button"
         aria-pressed={active === null}
-        onClick={() => onSelect(null)}
+        onClick={() => onSelect(null, null)}
         className={cn(
           "min-h-[40px] h-10 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
           active === null
@@ -93,7 +99,7 @@ export function StationFilterBar({
             key={item.key}
             type="button"
             aria-pressed={isActive}
-            onClick={() => onSelect(item.key)}
+            onClick={() => onSelect(item.key, item.stationId)}
             className={cn(
               "min-h-[40px] h-10 px-4 rounded-xl text-xs font-semibold transition flex items-center gap-2 cursor-pointer shrink-0",
               isActive

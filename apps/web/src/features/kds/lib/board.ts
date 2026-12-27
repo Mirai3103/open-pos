@@ -150,6 +150,43 @@ export function countActiveUnitsByStation(units: PreparationQueueUnitResponse[] 
   return { total, byStation };
 }
 
+export interface KdsStationSelection {
+  /** Station name snapshot key (or `__unassigned__`). */
+  key: string;
+  /** Active catalog station ID when selected from the configured station list. */
+  stationId: string | null;
+}
+
+/**
+ * Resolves the effective KDS station filter key from the operator's selection.
+ *
+ * - If the selected active catalog station was renamed, follows its new name
+ *   via `stationId` so new orders are not hidden.
+ * - If the selected station was retired or disappeared from both active
+ *   stations and the current queue (once stations have loaded), resets to
+ *   `null` ("Tất cả quầy") instead of stranding the board on an empty filter.
+ */
+export function resolveKdsStationFilter(
+  selection: KdsStationSelection | null,
+  activeStations: ReadonlyArray<{ id: string; name: string }>,
+  queueStations: readonly string[],
+  stationsLoaded: boolean,
+): string | null {
+  if (!selection) return null;
+
+  if (selection.stationId) {
+    const activeMatch = activeStations.find((s) => s.id === selection.stationId);
+    const activeName = activeMatch?.name.trim();
+    if (activeName) return activeName;
+    if (!stationsLoaded) return selection.key;
+    return queueStations.includes(selection.key) ? selection.key : null;
+  }
+
+  if (queueStations.includes(selection.key)) return selection.key;
+  if (activeStations.some((s) => s.name.trim() === selection.key)) return selection.key;
+  return stationsLoaded ? null : selection.key;
+}
+
 function matchesStationFilter(
   raw: PreparationQueueUnitResponse,
   stationFilter: string | null,

@@ -1204,7 +1204,7 @@ func (q *Queries) LockPreparationOrderItem(ctx context.Context, id uuid.UUID) (L
 
 const lockPreparationServiceSessions = `-- name: LockPreparationServiceSessions :many
 
-SELECT id, service_number, state
+SELECT id, service_number, service_mode, state
 FROM service_sessions
 WHERE id = ANY($1::uuid[])
 ORDER BY id ASC
@@ -1214,6 +1214,7 @@ FOR NO KEY UPDATE
 type LockPreparationServiceSessionsRow struct {
 	ID            uuid.UUID `json:"id"`
 	ServiceNumber string    `json:"service_number"`
+	ServiceMode   string    `json:"service_mode"`
 	State         string    `json:"state"`
 }
 
@@ -1236,7 +1237,12 @@ func (q *Queries) LockPreparationServiceSessions(ctx context.Context, serviceSes
 	items := []LockPreparationServiceSessionsRow{}
 	for rows.Next() {
 		var i LockPreparationServiceSessionsRow
-		if err := rows.Scan(&i.ID, &i.ServiceNumber, &i.State); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceNumber,
+			&i.ServiceMode,
+			&i.State,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

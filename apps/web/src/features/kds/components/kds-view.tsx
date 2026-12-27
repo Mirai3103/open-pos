@@ -17,10 +17,12 @@ import {
   distinctCategories,
   distinctStations,
   hasNewUnits,
+  resolveKdsStationFilter,
   summarizeBulkOutcomes,
   COLUMN_KEYS,
   type BoardUnit,
   type ColumnKey,
+  type KdsStationSelection,
 } from "../lib/board";
 import { QueueColumn } from "./queue-column";
 import { AlertsPanel } from "./alerts-panel";
@@ -60,7 +62,7 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
   const actions = usePreparationActions();
 
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  const [stationFilter, setStationFilter] = useState<string | null>(null);
+  const [stationSelection, setStationSelection] = useState<KdsStationSelection | null>(null);
   const [wasteTarget, setWasteTarget] = useState<BoardUnit | null>(null);
   const [correctTarget, setCorrectTarget] = useState<{ unit: BoardUnit; column: ColumnKey } | null>(null);
   const [failedUnitIds, setFailedUnitIds] = useState<ReadonlySet<string>>(new Set());
@@ -69,6 +71,7 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
   const [remakeBanner, setRemakeBanner] = useState<{
     unit: PreparationUnitResponse;
     meta: RemakePrintMeta;
+    kitchenPrinted: boolean;
   } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -76,9 +79,16 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
     setPrintNotice(notice);
   }, []);
   const print = useOperationalPrint({ onNotify: handlePrintNotify });
-  const { stations: activeStations } = useActiveStations({ enabled: print.splitByStation });
+  const { stations: activeStations, isPending: stationsLoading } = useActiveStations({
+    enabled: print.splitByStation,
+  });
 
-  const effectiveStationFilter = print.splitByStation ? stationFilter : null;
+  const handleSelectStation = useCallback(
+    (key: string | null, stationId: string | null = null) => {
+      setStationSelection(key ? { key, stationId } : null);
+    },
+    [],
+  );
 
   // Elapsed-time badges only need to refresh coarsely; the queue's own 5s
   // poll already redraws the board on every real change.
@@ -135,23 +145,29 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
     try {
       const remake = await actions.remakeWaste(entry.id, reason, note);
       if (remake.unit) {
-        const matchingUnit = (data?.units ?? []).find(
-          (unit) =>
-            unit.service_number &&
-            unit.service_number === (remake.unit?.service_number ?? entry.service_number),
-        );
-        const tableNames = matchingUnit?.table_names ?? [];
+        const remakeUnit = remake.unit;
+        const tableNames = remake.table_names ?? [];
+        const serviceMode =
+          remake.service_mode || (tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY");
         const meta: RemakePrintMeta = {
-          serviceNumber: remake.unit.service_number ?? entry.service_number ?? "",
-          serviceMode: tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY",
+          serviceNumber: remakeUnit.service_number ?? entry.service_number ?? "",
+          serviceMode,
           tableNames,
           reasonLabel: note?.trim() || REMAKE_REASON_LABELS[reason] || reason,
           occurredAt: remake.created_at ?? new Date(),
         };
-        void print.autoPrintAfterRemake(remake.unit, meta);
         if (print.canPrintKitchen || print.canPrintLabels) {
-          setRemakeBanner({ unit: remake.unit, meta });
+          setRemakeBanner({ unit: remakeUnit, meta, kitchenPrinted: false });
         }
+        void print.autoPrintAfterRemake(remakeUnit, meta).then((res) => {
+          if (res.printed) {
+            setRemakeBanner((prev) =>
+              prev && prev.unit.id === remakeUnit.id
+                ? { ...prev, kitchenPrinted: true }
+                : prev,
+            );
+          }
+        });
       }
     } catch (err) {
       setErrorMessage(messageForError(err));
@@ -181,6 +197,14 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
   const categories = distinctCategories(units);
   const queueStations = distinctStations(units);
   const stationCounts = countActiveUnitsByStation(units);
+  const effectiveStationFilter = print.splitByStation
+    ? resolveKdsStationFilter(
+        stationSelection,
+        activeStations,
+        queueStations,
+        !stationsLoading,
+      )
+    : null;
   const board = buildBoard(units, categoryFilter, effectiveStationFilter);
 
   return (
@@ -218,7 +242,7 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
           totalActiveCount={stationCounts.total}
           countsByStation={stationCounts.byStation}
           active={effectiveStationFilter}
-          onSelect={setStationFilter}
+          onSelect={handleSelectStation}
         />
       )}
 
@@ -294,15 +318,27 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() =>
-                void print.printRemakeDocuments(remakeBanner.unit, remakeBanner.meta, {
-                  kind: "kitchen",
-                })
-              }
+              onClick={() => {
+                const targetUnitId = remakeBanner.unit.id;
+                void print
+                  .printRemakeDocuments(remakeBanner.unit, remakeBanner.meta, {
+                    kind: "kitchen",
+                    isReprint: remakeBanner.kitchenPrinted,
+                  })
+                  .then((res) => {
+                    if (res.printed) {
+                      setRemakeBanner((prev) =>
+                        prev && prev.unit.id === targetUnitId
+                          ? { ...prev, kitchenPrinted: true }
+                          : prev,
+                      );
+                    }
+                  });
+              }}
               className="rounded-xl gap-1.5"
             >
               <Printer aria-hidden className="h-3.5 w-3.5" />
-              In phiếu làm lại
+              {remakeBanner.kitchenPrinted ? "In lại phiếu làm lại" : "In phiếu làm lại"}
             </Button>
           )}
           {print.canPrintLabels && (

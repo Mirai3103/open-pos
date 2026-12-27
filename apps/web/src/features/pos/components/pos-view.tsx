@@ -8,8 +8,11 @@ import type {
 import { Button } from "@/components/ui/button";
 import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
 import {
+  ALL_STATIONS_PRINTED_KEY,
   countOrderCupLabels,
+  isKitchenPrintReprint,
   listOrderStations,
+  recordKitchenPrintKey,
   resolveOrderTicketContext,
   useOperationalPrint,
   type CancellationPrintInput,
@@ -116,6 +119,7 @@ export function PosView() {
   const [postSubmitBanner, setPostSubmitBanner] = React.useState<{
     session: SalesServiceSessionResponse;
     orderId: string;
+    printedKitchenKeys: ReadonlySet<string>;
   } | null>(null);
   const [postCancelBanner, setPostCancelBanner] = React.useState<{
     itemName: string;
@@ -132,20 +136,34 @@ export function PosView() {
 
   const handleOrderSubmitted = React.useCallback(
     (submittedSession: SalesServiceSessionResponse, submittedOrderId: string) => {
-      void operationalPrint.autoPrintAfterSubmit(submittedSession, submittedOrderId);
       if (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) {
-        setPostSubmitBanner({ session: submittedSession, orderId: submittedOrderId });
+        setPostSubmitBanner({
+          session: submittedSession,
+          orderId: submittedOrderId,
+          printedKitchenKeys: new Set<string>(),
+        });
         setPostCancelBanner(null);
       }
+      void operationalPrint
+        .autoPrintAfterSubmit(submittedSession, submittedOrderId)
+        .then((res) => {
+          if (res.printed && res.kind === "kitchen") {
+            setPostSubmitBanner((prev) =>
+              prev && prev.orderId === submittedOrderId
+                ? {
+                    ...prev,
+                    printedKitchenKeys: recordKitchenPrintKey(
+                      prev.printedKitchenKeys,
+                      ALL_STATIONS_PRINTED_KEY,
+                    ),
+                  }
+                : prev,
+            );
+          }
+        });
     },
     [operationalPrint],
   );
-
-  React.useEffect(() => {
-    if (!postSubmitBanner) return;
-    const timer = setTimeout(() => setPostSubmitBanner(null), 12_000);
-    return () => clearTimeout(timer);
-  }, [postSubmitBanner]);
 
   React.useEffect(() => {
     if (!postCancelBanner) return;
@@ -193,6 +211,15 @@ export function PosView() {
     onDraftError: setErrorMessage,
     onSubmitted: handleOrderSubmitted,
   });
+
+  // Keep post-submit print buttons visible while the payment result dialog is
+  // open; only start the 12s auto-dismiss countdown for the floating banner.
+  const isPaymentDialogOpen = checkout.isPaymentOpen || dineIn.isPaymentOpen;
+  React.useEffect(() => {
+    if (!postSubmitBanner || isPaymentDialogOpen) return;
+    const timer = setTimeout(() => setPostSubmitBanner(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [postSubmitBanner, isPaymentDialogOpen]);
 
   const closeFlow = useCloseFlow({
     activeSessionId,
@@ -511,22 +538,46 @@ export function PosView() {
         )
       : [];
 
+  const postSubmitKitchenAlreadyPrinted = postSubmitBanner
+    ? isKitchenPrintReprint(postSubmitBanner.printedKitchenKeys, null)
+    : false;
+
   const postSubmitQuickActions =
     postSubmitBanner && (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) ? (
       <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
         {operationalPrint.canPrintKitchen && (
           <PrintActionMenu
-            label="In phiếu bếp"
+            label={postSubmitKitchenAlreadyPrinted ? "In lại phiếu bếp" : "In phiếu bếp"}
             size="sm"
             stations={postSubmitStations}
             splitByStation={operationalPrint.splitByStation}
-            onPrint={(stationFilter) =>
-              void operationalPrint.printOrderKitchenTickets(
-                postSubmitBanner.session,
-                postSubmitBanner.orderId,
-                { isReprint: false, stationFilter },
-              )
-            }
+            onPrint={(stationFilter) => {
+              const targetOrderId = postSubmitBanner.orderId;
+              const isReprint = isKitchenPrintReprint(
+                postSubmitBanner.printedKitchenKeys,
+                stationFilter,
+              );
+              void operationalPrint
+                .printOrderKitchenTickets(postSubmitBanner.session, targetOrderId, {
+                  isReprint,
+                  stationFilter,
+                })
+                .then((res) => {
+                  if (res.printed) {
+                    setPostSubmitBanner((prev) =>
+                      prev && prev.orderId === targetOrderId
+                        ? {
+                            ...prev,
+                            printedKitchenKeys: recordKitchenPrintKey(
+                              prev.printedKitchenKeys,
+                              stationFilter,
+                            ),
+                          }
+                        : prev,
+                    );
+                  }
+                });
+            }}
           />
         )}
         {operationalPrint.canPrintLabels && (

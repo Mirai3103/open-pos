@@ -927,7 +927,7 @@ describe("BrowserPrintTransport.printBatch", () => {
 });
 
 describe("print.css batch page-break scoping", () => {
-  it("scopes break-after: page to label and A4 papers and keeps 80mm/58mm continuous", () => {
+  it("scopes break-after: page to label and A4 papers, keeps 80mm/58mm continuous, and exposes print layout styles for off-screen height measurement", () => {
     const css = readFileSync(new URL("./print.css", import.meta.url), "utf8");
 
     expect(css).toContain('.open-pos-print-doc[data-paper="label_50x30"]:not([data-batch-last="true"])');
@@ -935,5 +935,13 @@ describe("print.css batch page-break scoping", () => {
     expect(css).toContain('.open-pos-print-doc[data-paper="a4"]:not([data-batch-last="true"])');
     expect(css).not.toMatch(/\.open-pos-print-doc:not\(\[data-batch-last="true"\]\)/);
     expect(css).toMatch(/\.open-pos-print-cup-label-remake\s*\{[^}]*flex-shrink:\s*0/);
+
+    // Layout styles live outside @media print (scoped under #open-pos-print-root) so
+    // measureThermalHeightMm measures the actual print font metrics instead of default 16px text.
+    const mediaPrintEnd = css.indexOf("\n}\n");
+    expect(mediaPrintEnd).toBeGreaterThan(0);
+    const outsideMediaPrint = css.slice(mediaPrintEnd);
+    expect(outsideMediaPrint).toContain("#open-pos-print-root .open-pos-print-doc[data-paper=\"80mm\"]");
+    expect(outsideMediaPrint).toContain("#open-pos-print-root .open-pos-print-ticket-items");
   });
 });

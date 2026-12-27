@@ -145,13 +145,24 @@ func NormalizeName(s string) (display, key string) {
 	return display, key
 }
 
-// ValidateStationName trims surrounding whitespace and enforces a length of
-// 1 to 60 Unicode runes.
+// reservedStationNameKeys are normalized keys reserved for the unassigned
+// preparation station sentinel and its default display label.
+var reservedStationNameKeys = map[string]bool{
+	"__unassigned__": true,
+	"quầy chung":     true,
+}
+
+// ValidateStationName trims surrounding whitespace, enforces a length of
+// 1 to 60 Unicode runes, and rejects names reserved for unassigned units.
 func ValidateStationName(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	n := utf8.RuneCountInString(trimmed)
 	if n < 1 || n > MaxStationNameRunes {
 		return "", fmt.Errorf("station name must be between 1 and %d characters", MaxStationNameRunes)
+	}
+	normalizedKey := strings.Join(strings.Fields(strings.ToLower(trimmed)), " ")
+	if reservedStationNameKeys[normalizedKey] {
+		return "", fmt.Errorf("station name %q is reserved", trimmed)
 	}
 	return trimmed, nil
 }

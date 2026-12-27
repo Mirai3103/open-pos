@@ -11,8 +11,8 @@ const PRINT_ROOT_ID = "open-pos-print-root";
 const PRINT_PAGE_STYLE_ID = "open-pos-print-page-style";
 const CLEANUP_FALLBACK_MS = 120_000;
 const DEFAULT_THERMAL_HEIGHT_MM = 297;
-const MIN_THERMAL_HEIGHT_MM = 120;
-const RECEIPT_VERTICAL_PADDING_MM = 16;
+const MIN_THERMAL_HEIGHT_MM = 45;
+const RECEIPT_VERTICAL_PADDING_MM = 12;
 const CUT_DIVIDER_HTML = '<div class="open-pos-print-cut-divider">✂ - - - - - - - - - -</div>';
 
 const TICKET_BADGE_LABELS: Record<NonNullable<PrintTicketItemRow["badge"]>, string> = {

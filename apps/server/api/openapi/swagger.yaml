@@ -2701,8 +2701,14 @@ definitions:
         type: string
       reason:
         type: string
+      service_mode:
+        type: string
       source_preparation_unit_id:
         type: string
+      table_names:
+        items:
+          type: string
+        type: array
       unit:
         $ref: '#/definitions/preparation.UnitResponse'
       waste_id:

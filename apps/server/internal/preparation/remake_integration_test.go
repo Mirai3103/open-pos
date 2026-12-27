@@ -44,7 +44,7 @@ func TestRemakeUnit(t *testing.T) {
 		require.Equal(t, http.StatusCreated, status, "a first remake answers 201")
 
 		// Exact response fields: the Remake fact's identity and meaning plus
-		// the replacement unit.
+		// the owning session context and the replacement unit.
 		require.NotEqual(t, uuid.Nil, resp.ID)
 		require.Equal(t, waste.ID, resp.WasteID)
 		require.Equal(t, source.ID, resp.SourcePreparationUnitID)
@@ -52,6 +52,8 @@ func TestRemakeUnit(t *testing.T) {
 		require.NotNil(t, resp.Note)
 		require.Equal(t, "làm lại ly mới", *resp.Note, "the note is stored trimmed")
 		require.NotZero(t, resp.CreatedAt)
+		require.Equal(t, "DINE_IN", resp.ServiceMode)
+		require.NotEmpty(t, resp.TableNames, "dine-in remake carries the session's current table names")
 
 		// The replacement is one new QUEUED unit of the same Order Item with
 		// the next unit number.
@@ -141,6 +143,9 @@ func TestRemakeUnit(t *testing.T) {
 		resp, status, err := env.Remake(t, waste.ID, preparation.ReasonPreparationError, nil)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusCreated, status)
+		require.Equal(t, "TAKEAWAY", resp.ServiceMode)
+		require.NotNil(t, resp.TableNames)
+		require.Empty(t, resp.TableNames)
 
 		after := env.SessionFinancials(t, sessionID)
 		require.Equal(t, before.State, after.State)

@@ -181,6 +181,9 @@ describe("station manager helpers", () => {
     expect(validateStationDraft({ name: "Quầy Bar", displayOrder: 1 })).toEqual({});
     expect(validateStationDraft({ name: "   ", displayOrder: 1 }).name).toBeDefined();
     expect(validateStationDraft({ name: "a".repeat(61), displayOrder: 1 }).name).toBeDefined();
+    expect(validateStationDraft({ name: "Quầy chung", displayOrder: 1 }).name).toBeDefined();
+    expect(validateStationDraft({ name: "QUẦY   CHUNG", displayOrder: 1 }).name).toBeDefined();
+    expect(validateStationDraft({ name: "__unassigned__", displayOrder: 1 }).name).toBeDefined();
     expect(validateStationDraft({ name: "Bar", displayOrder: -1 }).displayOrder).toBeDefined();
     expect(validateStationDraft({ name: "Bar", displayOrder: 10000 }).displayOrder).toBeDefined();
   });

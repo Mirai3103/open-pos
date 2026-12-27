@@ -178,7 +178,9 @@ type WasteUnitCommand struct {
 // RemakeResponse is the result of remaking one Waste: the Remake fact's
 // identity and meaning plus the replacement unit as the bar now sees it —
 // a fresh QUEUED unit with the next number of the same Order Item and the
-// source's immutable preparation snapshot (spec §7.4).
+// source's immutable preparation snapshot (spec §7.4). ServiceMode and
+// TableNames carry the owning Session's current dine-in/takeaway context so
+// KDS printing does not have to guess when no sibling unit remains on the queue.
 type RemakeResponse struct {
 	ID                      uuid.UUID    `json:"id"`
 	WasteID                 uuid.UUID    `json:"waste_id"`
@@ -186,6 +188,8 @@ type RemakeResponse struct {
 	Reason                  string       `json:"reason"`
 	Note                    *string      `json:"note"`
 	CreatedAt               time.Time    `json:"created_at"`
+	ServiceMode             string       `json:"service_mode"`
+	TableNames              []string     `json:"table_names"`
 	Unit                    UnitResponse `json:"unit"`
 }
 

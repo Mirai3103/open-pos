@@ -17195,8 +17195,17 @@ const docTemplate = `{
                 "reason": {
                     "type": "string"
                 },
+                "service_mode": {
+                    "type": "string"
+                },
                 "source_preparation_unit_id": {
                     "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "unit": {
                     "$ref": "#/definitions/preparation.UnitResponse"

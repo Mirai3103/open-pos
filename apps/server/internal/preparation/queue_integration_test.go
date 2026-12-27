@@ -703,10 +703,15 @@ func TestActiveQueueReadIsOneRepeatableSnapshot(t *testing.T) {
 		waste, _, err := env.Waste(t, source.ID, preparation.ReasonQualityFailure, nil)
 		require.NoError(t, err)
 
+		// Barrier: an ACCESS EXCLUSIVE lock on preparation_alerts parks the
+		// queue read after reloadAuthority has already pinned its REPEATABLE
+		// READ snapshot, while touching nothing Remake reads or writes (Remake
+		// reads tables to project the replacement's dine-in table names, so
+		// locking tables here would block Remake itself).
 		barrier, err := env.DB.BeginTx(context.Background(), nil)
 		require.NoError(t, err)
 		_, err = barrier.ExecContext(context.Background(),
-			`LOCK TABLE tables IN ACCESS EXCLUSIVE MODE`)
+			`LOCK TABLE preparation_alerts IN ACCESS EXCLUSIVE MODE`)
 		require.NoError(t, err)
 
 		type readResult struct {
@@ -722,7 +727,7 @@ func TestActiveQueueReadIsOneRepeatableSnapshot(t *testing.T) {
 
 		require.Eventually(t, func() bool { return lockWaiters(t, env) > 0 },
 			10*time.Second, 10*time.Millisecond,
-			"the queue read must park on the barrier's tables lock")
+			"the queue read must park on the barrier's preparation_alerts lock")
 
 		// The remake commits entirely while the read is parked: it writes
 		// replacement units, a Remake fact, and its own locks, none of
