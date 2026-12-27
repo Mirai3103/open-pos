@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import type { PromotionsPromotionResponse } from "@/api/generated/models";
 import {
   fromCampaign,
   fromPromotion,
