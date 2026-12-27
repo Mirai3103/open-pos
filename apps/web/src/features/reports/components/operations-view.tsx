@@ -43,9 +43,9 @@ import { ReportsToolbar } from "./reports-toolbar";
 
 const LOSS_KIND_LABELS: Record<string, string> = {
   CANCELLATION: "Hủy món",
-  WASTE: "Làm hỏng (Waste)",
-  REMAKE: "Làm lại (Remake)",
-  COMP: "Miễn tính tiền (Comp)",
+  WASTE: "Làm hỏng",
+  REMAKE: "Làm lại",
+  COMP: "Miễn tính tiền",
   REFUND: "Hoàn tiền",
   PAYMENT_VOID: "Hủy thanh toán",
 };
@@ -201,7 +201,7 @@ function StaffActivityTable({ rows }: { rows: readonly ReportsStaffActivityRow[]
                 <th className="px-4 py-3 text-right">Đơn đã đóng</th>
                 <th className="px-4 py-3 text-right">Tiền đã thu</th>
                 <th className="px-4 py-3 text-right">Ly đã pha</th>
-                <th className="px-4 py-3 text-right">Hủy / Hỏng / Hoàn / Void</th>
+                <th className="px-4 py-3 text-right">Hủy / Hỏng / Hoàn / Hủy TT</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -364,13 +364,13 @@ export function OperationsPanel({
     },
     {
       key: "loss-waste",
-      label: "Làm hỏng (Waste)",
+      label: "Làm hỏng",
       value: Math.max(0, safeFinite(losses.wastes?.amount_vnd)),
       detail: `${losses.wastes?.count ?? 0} lượt`,
     },
     {
       key: "loss-comp",
-      label: "Miễn tính tiền (Comp)",
+      label: "Miễn tính tiền",
       value: Math.max(0, safeFinite(losses.comps?.amount_vnd)),
       detail: `${losses.comps?.count ?? 0} lượt`,
     },
@@ -452,13 +452,13 @@ export function OperationsPanel({
     <div className={cn("space-y-4 transition-opacity", isFetching && "opacity-60")}>
       <div className="grid grid-cols-2 gap-3 @3xl/manage:grid-cols-3 @min-[96rem]/manage:grid-cols-6">
         <LossKpiCard label="Hủy món" figure={losses.cancellations} />
-        <LossKpiCard label="Làm hỏng (Waste)" figure={losses.wastes} />
+        <LossKpiCard label="Làm hỏng" figure={losses.wastes} />
         <LossKpiCard
-          label="Làm lại (Remake — tham khảo)"
+          label="Làm lại (tham khảo)"
           figure={losses.remakes}
           informational
         />
-        <LossKpiCard label="Miễn tính tiền (Comp)" figure={losses.comps} />
+        <LossKpiCard label="Miễn tính tiền" figure={losses.comps} />
         <LossKpiCard label="Hoàn tiền" figure={losses.refunds} />
         <LossKpiCard label="Hủy thanh toán" figure={losses.payment_voids} />
       </div>

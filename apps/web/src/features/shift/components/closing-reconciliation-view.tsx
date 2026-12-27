@@ -77,7 +77,7 @@ export function ClosingReconciliationView({
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <Badge variant="outline" className="border-warning text-warning bg-warning-soft font-bold">
-              Đang đối soát kết ca (CLOSING)
+              Đang đối soát kết ca
             </Badge>
             <span className="text-xs font-mono text-muted-foreground">ID: {shiftId.slice(0, 8)}</span>
           </div>
@@ -115,7 +115,7 @@ export function ClosingReconciliationView({
         </div>
         <div className="p-4 rounded-xl border border-border bg-card shadow-2xs space-y-1">
           <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-            <ArrowDownRight className="w-3.5 h-3.5 text-success" /> Nộp thêm (Pay In)
+            <ArrowDownRight className="w-3.5 h-3.5 text-success" /> Nộp thêm
           </span>
           <p className="font-mono text-lg font-bold text-success">
             +{formatVND(recon.pay_in_vnd ?? 0)}
@@ -123,7 +123,7 @@ export function ClosingReconciliationView({
         </div>
         <div className="p-4 rounded-xl border border-border bg-card shadow-2xs space-y-1">
           <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-            <ArrowUpRight className="w-3.5 h-3.5 text-destructive" /> Rút chi (Pay Out)
+            <ArrowUpRight className="w-3.5 h-3.5 text-destructive" /> Rút chi
           </span>
           <p className="font-mono text-lg font-bold text-destructive">
             -{formatVND(recon.pay_out_vnd ?? 0)}

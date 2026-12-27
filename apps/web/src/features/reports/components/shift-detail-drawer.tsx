@@ -165,7 +165,7 @@ export function ShiftSalesSummarySection({
           </dd>
         </div>
         <div className="flex justify-between gap-2">
-          <dt className="text-muted-foreground">Miễn tính tiền (Comp)</dt>
+          <dt className="text-muted-foreground">Miễn tính tiền</dt>
           <dd className="font-mono font-semibold text-foreground">
             {formatVND(summary.comp_vnd ?? 0)}
           </dd>

@@ -61,6 +61,9 @@ export interface DineInPanelProps {
   onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
   onReprintLabels?: (orderId: string) => void;
   onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
+  onPrintPreCheck?: () => void;
+  onPrintReceipt?: () => void;
+  receiptPrinted?: boolean;
   className?: string;
 }
 
@@ -73,6 +76,11 @@ export function DineInPanel(props: DineInPanelProps) {
   const { session, status, className } = props;
   const draftItems = status.hasEditableDraft ? (session.draft?.items ?? []) : [];
   const checks = listLiveChecks(session);
+  const hasSettledCheck = checks.some(
+    (c) =>
+      c.state === "SETTLED" ||
+      ((c.balance_vnd ?? 0) === 0 && (c.payments ?? []).some((p) => !p.void)),
+  );
   // Only what the kitchen actually has; a committed-but-unsubmitted round
   // (submit failed, or hasn't run yet) is not "Đã gửi bếp" yet.
   const allocations = checks.flatMap((c) =>
@@ -306,6 +314,10 @@ export function DineInPanel(props: DineInPanelProps) {
         onLeave={props.onLeave}
         cancelAction={cancelActionFor(session, "dine-in-panel")}
         onCancelAction={() => props.onRequestCancel?.("dine-in-panel")}
+        onPrintPreCheck={props.onPrintPreCheck}
+        onPrintReceipt={props.onPrintReceipt}
+        hasSettledCheck={hasSettledCheck}
+        receiptPrinted={props.receiptPrinted}
       />
     </aside>
   );

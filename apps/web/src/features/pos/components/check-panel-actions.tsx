@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckCircle2, ChefHat, Trash2 } from "lucide-react";
+import { CheckCircle2, ChefHat, Printer, Receipt, Trash2 } from "lucide-react";
 import type { PosPhase } from "../lib/phase";
 import { REFUND_FIRST_HINT, type CancelAction } from "../lib/session-actions";
 
@@ -19,12 +19,14 @@ export interface CheckPanelActionsProps {
   cancelBlocked?: boolean;
   /** Hủy đơn follows the shift like the other actions; closed shift disables it. */
   isShiftOpen?: boolean;
+  onPrintPreCheck?: () => void;
+  onPrintReceipt?: () => void;
 }
 
 const PRIMARY =
   "min-h-[48px] h-12 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 select-none active:scale-[0.98] transition";
 const SECONDARY =
-  "min-h-[48px] h-12 w-full rounded-xl border border-border bg-card text-sm font-bold text-foreground hover:bg-muted flex items-center justify-center gap-2 select-none active:scale-[0.98] transition";
+  "min-h-[48px] h-12 w-full rounded-xl border border-border bg-card text-sm font-bold text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 select-none active:scale-[0.98] transition";
 
 function CancelButton({ onClick, disabled, hint }: { onClick?: () => void; disabled: boolean; hint?: string }) {
   return (
@@ -65,6 +67,8 @@ export function CheckPanelActions({
   onCancelAction,
   cancelBlocked = false,
   isShiftOpen = true,
+  onPrintPreCheck,
+  onPrintReceipt,
 }: CheckPanelActionsProps) {
   const cancel =
     cancelAction !== null ? (
@@ -73,6 +77,13 @@ export function CheckPanelActions({
       <CancelButton disabled hint={REFUND_FIRST_HINT} />
     ) : null;
 
+  const receiptButton = onPrintReceipt ? (
+    <button type="button" onClick={onPrintReceipt} className={SECONDARY}>
+      <Printer className="h-4 w-4" />
+      In lại phiếu thanh toán
+    </button>
+  ) : null;
+
   switch (phase) {
     case "AWAITING_PAYMENT":
       return (
@@ -80,6 +91,12 @@ export function CheckPanelActions({
           <button type="button" onClick={onCollect} disabled={!canCollect} className={PRIMARY}>
             Thu tiền (F9)
           </button>
+          {onPrintPreCheck && (
+            <button type="button" onClick={onPrintPreCheck} disabled={!canCollect} className={SECONDARY}>
+              <Receipt className="h-4 w-4" />
+              In tạm tính
+            </button>
+          )}
           {cancel}
         </Bar>
       );
@@ -93,6 +110,7 @@ export function CheckPanelActions({
           <button type="button" onClick={onNextCustomer} className={SECONDARY}>
             Khách tiếp theo
           </button>
+          {receiptButton}
           {cancel}
         </Bar>
       );
@@ -107,6 +125,7 @@ export function CheckPanelActions({
             <span>Hoàn tất</span>
             <span className="text-2xs font-normal">Chờ bếp hoàn tất</span>
           </button>
+          {receiptButton}
         </Bar>
       );
     case "READY_TO_CLOSE":
@@ -119,6 +138,7 @@ export function CheckPanelActions({
           <button type="button" onClick={onNextCustomer} className={SECONDARY}>
             Khách tiếp theo
           </button>
+          {receiptButton}
         </Bar>
       );
     default:

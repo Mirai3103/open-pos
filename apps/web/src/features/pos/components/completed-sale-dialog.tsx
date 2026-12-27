@@ -1,9 +1,9 @@
-import { CheckCircle2, ChefHat } from "lucide-react";
+import { CheckCircle2, ChefHat, Printer } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Modal } from "@/components/ui/modal";
 import type { SalesCompletedSaleResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
-import { playSuccessChirp } from "@/lib/sound";
+import { playSuccessChirp, playTapChirp } from "@/lib/sound";
 import {
   completedSaleTotals,
   completedSalePayments,
@@ -16,10 +16,11 @@ import { DiscountLines } from "./discount-lines";
 export interface CompletedSaleDialogProps {
   sale: SalesCompletedSaleResponse | null;
   onDone: () => void;
+  onPrintReceipt?: () => void;
 }
 
 /** The immutable record of a closed sale, shown once before the next customer. */
-export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) {
+export function CompletedSaleDialog({ sale, onDone, onPrintReceipt }: CompletedSaleDialogProps) {
   const handleDone = () => {
     playSuccessChirp();
     onDone();
@@ -138,7 +139,20 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
           </p>
         </div>
 
-        <div className="border-t border-border bg-muted/20 p-4 shrink-0">
+        <div className="border-t border-border bg-muted/20 p-4 space-y-2 shrink-0">
+          {onPrintReceipt && (
+            <button
+              type="button"
+              onClick={() => {
+                playTapChirp();
+                onPrintReceipt();
+              }}
+              className="min-h-[48px] w-full rounded-xl border border-border bg-card text-sm font-bold text-foreground hover:bg-muted flex items-center justify-center gap-2 select-none active:scale-[0.98] transition cursor-pointer"
+            >
+              <Printer aria-hidden className="h-4 w-4" />
+              In lại phiếu thanh toán
+            </button>
+          )}
           <button
             type="button"
             onClick={handleDone}

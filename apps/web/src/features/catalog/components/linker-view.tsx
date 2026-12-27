@@ -17,7 +17,7 @@ export interface LinkerViewProps {
   onToast: (toast: StockToastMessage) => void;
 }
 
-const STATE_LABEL = { excluded: "Đang loại trừ, bỏ loại trừ trong form Món", inherited: "Kế thừa", direct: "", none: "" } as const;
+const STATE_LABEL = { excluded: "Đang loại trừ, bỏ loại trừ trong mục chỉnh sửa Món", inherited: "Kế thừa", direct: "", none: "" } as const;
 
 export function LinkerView({ model, onToast }: LinkerViewProps): ReactElement {
   const [groupId, setGroupId] = useState<string | null>(null);
@@ -80,9 +80,9 @@ export function LinkerView({ model, onToast }: LinkerViewProps): ReactElement {
           <Zap className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="text-sm font-bold text-foreground sm:text-base">Ma trận Gán Topping Hàng Loạt (Batch Linker)</h2>
+          <h2 className="text-sm font-bold text-foreground sm:text-base">Ma trận Gán Topping Hàng Loạt</h2>
           <p className="text-xs text-muted-foreground">
-            Chọn 1 nhóm topping, tick nhanh theo danh mục hoặc nhiều món cùng lúc, và xem trước mô phỏng màn hình thu ngân tức thì.
+            Chọn 1 nhóm topping, chọn nhanh theo danh mục hoặc nhiều món cùng lúc, và xem trước mô phỏng màn hình thu ngân tức thì.
           </p>
         </div>
       </div>

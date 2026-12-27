@@ -56,6 +56,17 @@ func TestNormalizeProfile(t *testing.T) {
 	assert.Nil(t, NormalizeProfile(UpdateProfileCommand{StoreName: "x"}).VietQR)
 }
 
+func TestNormalizeProfileReceiptFields(t *testing.T) {
+	got := NormalizeProfile(UpdateProfileCommand{
+		StoreName:      "Quán Mây",
+		TransferPrefix: "MAY",
+		WifiInfo:       "  The MAY · MK: 12345678  ",
+		ReceiptFooter:  "  Cảm ơn quý khách!\r\nHẹn gặp lại\r\n  ",
+	})
+	assert.Equal(t, "The MAY · MK: 12345678", got.WifiInfo)
+	assert.Equal(t, "Cảm ơn quý khách!\nHẹn gặp lại", got.ReceiptFooter)
+}
+
 func TestValidateProfile(t *testing.T) {
 	banks := MustLoadBanks()
 	require.NoError(t, ValidateProfile(validProfile(), banks))
@@ -81,11 +92,23 @@ func TestValidateProfile(t *testing.T) {
 		{"symbol in account", func(p *Profile) { p.VietQR.AccountNumber = "1234-5678" }, ErrAccountNumberInvalid},
 		{"digit in holder", func(p *Profile) { p.VietQR.AccountName = "NGAN 2" }, ErrAccountNameInvalid},
 		{"empty holder", func(p *Profile) { p.VietQR.AccountName = "" }, ErrAccountNameInvalid},
+		{"valid receipt fields", func(p *Profile) {
+			p.WifiInfo = strings.Repeat("á", 120)
+			p.ReceiptFooter = "Dòng 1\nDòng 2\nDòng 3"
+		}, nil},
+		{"long wifi info", func(p *Profile) { p.WifiInfo = strings.Repeat("á", 121) }, ErrWifiInfoInvalid},
+		{"multiline wifi info", func(p *Profile) { p.WifiInfo = "SSID\nPASS" }, ErrWifiInfoInvalid},
+		{"long receipt footer", func(p *Profile) { p.ReceiptFooter = strings.Repeat("a", 201) }, ErrReceiptFooterInvalid},
+		{"too many footer lines", func(p *Profile) { p.ReceiptFooter = "1\n2\n3\n4" }, ErrReceiptFooterInvalid},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := validProfile()
 			tc.mutate(&p)
+			if tc.want == nil {
+				require.NoError(t, ValidateProfile(p, banks))
+				return
+			}
 			assert.ErrorIs(t, ValidateProfile(p, banks), tc.want)
 		})
 	}

@@ -29,6 +29,8 @@ type UpdateProfileCommand struct {
 	Hotline        string       `json:"hotline"`
 	TransferPrefix string       `json:"transfer_prefix"`
 	VietQR         *VietQRInput `json:"vietqr" extensions:"x-nullable"`
+	WifiInfo       string       `json:"wifi_info"`
+	ReceiptFooter  string       `json:"receipt_footer"`
 }
 
 // Profile is a normalized Store Profile: the idempotency fingerprint, the
@@ -39,6 +41,8 @@ type Profile struct {
 	Hotline        string       `json:"hotline"`
 	TransferPrefix string       `json:"transfer_prefix"`
 	VietQR         *VietQRInput `json:"vietqr" extensions:"x-nullable"`
+	WifiInfo       string       `json:"wifi_info"`
+	ReceiptFooter  string       `json:"receipt_footer"`
 }
 
 var (
@@ -62,11 +66,15 @@ func FoldAccountName(s string) string {
 // NormalizeProfile trims every field, uppercases the prefix, removes spaces
 // from the account number and folds the holder's name.
 func NormalizeProfile(cmd UpdateProfileCommand) Profile {
+	footer := strings.ReplaceAll(cmd.ReceiptFooter, "\r\n", "\n")
+	footer = strings.ReplaceAll(footer, "\r", "\n")
 	p := Profile{
 		StoreName:      strings.TrimSpace(cmd.StoreName),
 		Address:        strings.TrimSpace(cmd.Address),
 		Hotline:        strings.TrimSpace(cmd.Hotline),
 		TransferPrefix: strings.ToUpper(strings.TrimSpace(cmd.TransferPrefix)),
+		WifiInfo:       strings.TrimSpace(cmd.WifiInfo),
+		ReceiptFooter:  strings.TrimSpace(footer),
 	}
 	if cmd.VietQR != nil {
 		p.VietQR = &VietQRInput{
@@ -91,6 +99,12 @@ func ValidateProfile(p Profile, banks BankList) error {
 	}
 	if !prefixPattern.MatchString(p.TransferPrefix) {
 		return ErrTransferPrefixInvalid
+	}
+	if utf8.RuneCountInString(p.WifiInfo) > 120 || strings.ContainsAny(p.WifiInfo, "\r\n") {
+		return ErrWifiInfoInvalid
+	}
+	if utf8.RuneCountInString(p.ReceiptFooter) > 200 || strings.Count(p.ReceiptFooter, "\n") > 2 {
+		return ErrReceiptFooterInvalid
 	}
 	if p.VietQR == nil {
 		return nil

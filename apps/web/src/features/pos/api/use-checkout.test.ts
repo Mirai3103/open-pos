@@ -6,10 +6,13 @@ import {
   SUBMIT_ALREADY_DONE_CODES,
   runCheckoutCashPayment,
   runCheckoutPrepareQr,
+  settleAfterCheckout,
   useCommitDraft,
   usePayCash,
   usePayManualQr,
   useSubmitOrder,
+  type CheckoutSettledOutcome,
+  type SubmitRunResult,
 } from "./use-checkout";
 
 describe("use-checkout API seam exports", () => {
@@ -62,6 +65,8 @@ describe("submit seam", () => {
   });
 });
 
+const submitResult = (ok: boolean): SubmitRunResult => ({ ok, session: null, orderId: ok ? "o1" : null });
+
 const noopEffects = { onSettledZero: () => {}, onPaid: () => {}, onSuccess: () => {} };
 
 const zeroBillProjection: SalesServiceSessionResponse = {
@@ -72,7 +77,7 @@ const zeroBillProjection: SalesServiceSessionResponse = {
 describe("paid state is set before the kitchen submit", () => {
   it("has bill 162.000, tendered 200.000, change 38.000 while submit is still pending", async () => {
     const events: unknown[] = [];
-    let finishSubmit: (ok: boolean) => void = () => {};
+    let finishSubmit: (result: SubmitRunResult) => void = () => {};
     const pending = runCheckoutCashPayment({
       session: { id: "s1" },
       phase: "DRAFTING",
@@ -95,7 +100,7 @@ describe("paid state is set before the kitchen submit", () => {
       onSuccess: () => events.push("chirp"),
       runSubmit: () => {
         events.push("submit");
-        return new Promise<boolean>((resolve) => {
+        return new Promise<SubmitRunResult>((resolve) => {
           finishSubmit = resolve;
         });
       },
@@ -105,7 +110,7 @@ describe("paid state is set before the kitchen submit", () => {
     expect(events).toEqual([{ appliedVnd: 162_000, changeDueVnd: 38_000 }, "chirp", "submit"]);
 
     // A failed submit keeps the paid state: nothing undoes it.
-    finishSubmit(false);
+    finishSubmit(submitResult(false));
     expect((await pending).outcome).toBe("paid");
     expect(events).toHaveLength(3);
   });
@@ -119,7 +124,7 @@ describe("0 ₫ bill chirps only when the submit succeeded", () => {
       onSuccess: () => events.push("chirp"),
       runSubmit: async () => {
         events.push("submit");
-        return submitted;
+        return submitResult(submitted);
       },
     });
 
@@ -155,7 +160,7 @@ describe("runCheckoutCashPayment", () => {
     const payCash = mock(async (_checkId: string, _cmd: SalesPayCashCommand): Promise<SalesServiceSessionResponse> => ({
       id: "s1",
     }));
-    const runSubmit = mock(async () => true);
+    const runSubmit = mock(async () => submitResult(true));
 
     const result = await runCheckoutCashPayment({
       ...noopEffects,
@@ -205,7 +210,7 @@ describe("runCheckoutCashPayment", () => {
       ],
     }));
     const payCash = mock(async (): Promise<SalesServiceSessionResponse> => ({ id: "s1" }));
-    const runSubmit = mock(async () => true);
+    const runSubmit = mock(async () => submitResult(true));
 
     const result = await runCheckoutCashPayment({
       ...noopEffects,
@@ -241,7 +246,7 @@ describe("runCheckoutCashPayment", () => {
       checks: [{ id: "c1", state: "OPEN", balance_vnd: 100_000, charge_vnd: 100_000 }],
     }));
     const payCash = mock(async (): Promise<SalesServiceSessionResponse> => ({ id: "s1" }));
-    const runSubmit = mock(async () => true);
+    const runSubmit = mock(async () => submitResult(true));
 
     const result = await runCheckoutCashPayment({
       ...noopEffects,
@@ -293,7 +298,7 @@ describe("runCheckoutCashPayment", () => {
         },
       ],
     }));
-    const runSubmit = mock(async () => true);
+    const runSubmit = mock(async () => submitResult(true));
 
     const result = await runCheckoutCashPayment({
       ...noopEffects,
@@ -319,4 +324,191 @@ describe("runCheckoutCashPayment", () => {
     });
     expect(runSubmit).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("settleAfterCheckout", () => {
+  const paidWithUnsubmitted: SalesServiceSessionResponse = {
+    id: "s1",
+    checks: [
+      {
+        id: "c1",
+        state: "SETTLED",
+        balance_vnd: 0,
+        allocations: [{ id: "a1", submitted: false }],
+      },
+    ],
+  };
+
+  it("does nothing when an open check remains", async () => {
+    let submitted = false;
+    let settled = false;
+    await settleAfterCheckout({
+      paid: { id: "s1", checks: [{ id: "c1", state: "OPEN", balance_vnd: 10_000 }] },
+      checkId: "c1",
+      runSubmit: async () => {
+        submitted = true;
+        return { ok: true, session: null, orderId: null };
+      },
+      onCheckoutSettled: () => {
+        settled = true;
+      },
+    });
+    expect(submitted).toBe(false);
+    expect(settled).toBe(false);
+  });
+
+  it("suppresses onSubmitted when onCheckoutSettled is provided and forwards the submit outcome", async () => {
+    let receivedSuppress: boolean | undefined;
+    const submittedSession: SalesServiceSessionResponse = { ...paidWithUnsubmitted, orders: [{ id: "o1" }] };
+    const outcomes: CheckoutSettledOutcome[] = [];
+
+    await settleAfterCheckout({
+      paid: paidWithUnsubmitted,
+      checkId: "c1",
+      runSubmit: async (opts) => {
+        receivedSuppress = opts?.suppressOnSubmitted;
+        return { ok: true, session: submittedSession, orderId: "o1" };
+      },
+      onCheckoutSettled: (outcome) => outcomes.push(outcome),
+    });
+
+    expect(receivedSuppress).toBe(true);
+    expect(outcomes).toEqual([
+      {
+        session: submittedSession,
+        checkId: "c1",
+        submittedOrderId: "o1",
+        submitSucceeded: true,
+      },
+    ]);
+  });
+
+  it("does not suppress onSubmitted when onCheckoutSettled is omitted", async () => {
+    let receivedSuppress: boolean | undefined;
+    await settleAfterCheckout({
+      paid: paidWithUnsubmitted,
+      checkId: "c1",
+      runSubmit: async (opts) => {
+        receivedSuppress = opts?.suppressOnSubmitted;
+        return { ok: true, session: paidWithUnsubmitted, orderId: "o1" };
+      },
+    });
+    expect(receivedSuppress).toBe(false);
+  });
+
+  it("falls back to paid session when submit fails and swallows callback errors", async () => {
+    const outcomes: CheckoutSettledOutcome[] = [];
+    await settleAfterCheckout({
+      paid: paidWithUnsubmitted,
+      checkId: "c1",
+      runSubmit: async () => ({ ok: false, session: null, orderId: null }),
+      onCheckoutSettled: (outcome) => {
+        outcomes.push(outcome);
+        throw new Error("print exploded");
+      },
+    });
+    expect(outcomes).toEqual([
+      {
+        session: paidWithUnsubmitted,
+        checkId: "c1",
+        submittedOrderId: null,
+        submitSucceeded: false,
+      },
+    ]);
+  });
+
+  it("notifies onCheckoutSettled with submitSucceeded false when there is no unsubmitted work", async () => {
+    const paidNoWork: SalesServiceSessionResponse = {
+      id: "s1",
+      checks: [
+        {
+          id: "c1",
+          state: "SETTLED",
+          balance_vnd: 0,
+          allocations: [{ id: "a1", submitted: true }],
+        },
+      ],
+    };
+    let submitCalled = false;
+    const outcomes: CheckoutSettledOutcome[] = [];
+    await settleAfterCheckout({
+      paid: paidNoWork,
+      checkId: "c1",
+      runSubmit: async () => {
+        submitCalled = true;
+        return { ok: true, session: null, orderId: null };
+      },
+      onCheckoutSettled: (outcome) => outcomes.push(outcome),
+    });
+    expect(submitCalled).toBe(false);
+    expect(outcomes).toEqual([
+      {
+        session: paidNoWork,
+        checkId: "c1",
+        submittedOrderId: null,
+        submitSucceeded: false,
+      },
+    ]);
+  });
+});
+
+describe("one coordinated settle per takeaway checkout", () => {
+  for (const submitted of [true, false]) {
+    const label = submitted ? "succeeds" : "fails";
+    const harness = () => {
+      const outcomes: CheckoutSettledOutcome[] = [];
+      const suppressed: (boolean | undefined)[] = [];
+      return {
+        outcomes,
+        suppressed,
+        deps: {
+          ...noopEffects,
+          onCheckoutSettled: (outcome: CheckoutSettledOutcome) => void outcomes.push(outcome),
+          runSubmit: async (options?: { suppressOnSubmitted?: boolean }) => {
+            suppressed.push(options?.suppressOnSubmitted);
+            return submitResult(submitted);
+          },
+        },
+      };
+    };
+    const expectOneSettle = (h: ReturnType<typeof harness>) => {
+      expect(h.suppressed).toEqual([true]);
+      expect(h.outcomes).toHaveLength(1);
+      expect(h.outcomes[0]).toMatchObject({ checkId: "c1", submitSucceeded: submitted });
+    };
+
+    it(`0 ₫ cash path, submit ${label}`, async () => {
+      const h = harness();
+      await runCheckoutCashPayment({
+        ...h.deps,
+        session: { id: "s1" },
+        phase: "DRAFTING",
+        tenderedVnd: 0,
+        expectedTotalVnd: 0,
+        commitDraft: async () => zeroBillProjection,
+        payCash: async () => ({ id: "s1" }),
+      });
+      expectOneSettle(h);
+    });
+
+    it(`0 ₫ QR path, submit ${label}`, async () => {
+      const h = harness();
+      await runCheckoutPrepareQr({ ...h.deps, commitDraft: async () => zeroBillProjection });
+      expectOneSettle(h);
+    });
+
+    it(`paid cash, submit ${label}`, async () => {
+      const h = harness();
+      await runCheckoutCashPayment({
+        ...h.deps,
+        session: { id: "s1", checks: [{ id: "c1", state: "OPEN", balance_vnd: 162_000 }] },
+        phase: "AWAITING_PAYMENT",
+        tenderedVnd: 200_000,
+        expectedTotalVnd: null,
+        commitDraft: async () => ({ id: "s1" }),
+        payCash: async () => ({ id: "s1", checks: [{ ...zeroBillProjection.checks![0]! }] }),
+      });
+      expectOneSettle(h);
+    });
+  }
 });

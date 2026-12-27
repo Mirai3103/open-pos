@@ -80,6 +80,15 @@ describe("messageForError", () => {
     expect(messageForError(new ApiError(403, "FEATURE_DISABLED", "off"))).toBe("Tính năng này đang tắt cho toàn cửa hàng.");
     expect(messageForError(new ApiError(404, "FEATURE_NOT_FOUND", "x"))).toBe("Không tìm thấy tính năng cửa hàng.");
   });
+
+  it("maps Store Profile receipt printing error codes", () => {
+    expect(messageForError(new ApiError(400, "STORE_WIFI_INFO_INVALID", "wifi"))).toBe(
+      "Thông tin Wi-Fi chỉ gồm 1 dòng, tối đa 120 ký tự.",
+    );
+    expect(messageForError(new ApiError(400, "STORE_RECEIPT_FOOTER_INVALID", "footer"))).toBe(
+      "Lời chào cuối phiếu tối đa 3 dòng và 200 ký tự.",
+    );
+  });
 });
 
 describe("commit and payment error codes", () => {

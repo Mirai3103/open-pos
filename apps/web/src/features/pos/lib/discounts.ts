@@ -46,7 +46,7 @@ export function itemDiscounts(check: CheckWithDiscounts, allocationId: string): 
 /** The Charge Adjustment kinds, worded as the rest of the app words them. */
 const ADJUSTMENT_LABELS = [
   ["CANCELLATION", "Hủy món"],
-  ["COMP", "Miễn tính tiền (Comp)"],
+  ["COMP", "Miễn tính tiền"],
   ["WITHDRAWAL", "Bỏ đợt chưa gửi bếp"],
 ] as const;
 

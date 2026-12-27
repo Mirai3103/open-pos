@@ -46,6 +46,8 @@ export interface CheckPanelProps {
   onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
   onReprintLabels?: (orderId: string) => void;
   onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
+  onPrintPreCheck?: () => void;
+  onPrintReceipt?: () => void;
   className?: string;
 }
 
@@ -84,6 +86,8 @@ export function CheckPanel({
   onReprintKitchen,
   onReprintLabels,
   onRequestCancelUnit,
+  onPrintPreCheck,
+  onPrintReceipt,
   className,
 }: CheckPanelProps) {
   const asideLayout =
@@ -322,6 +326,10 @@ export function CheckPanel({
         onCancelAction={onCancelAction}
         cancelBlocked={holdsMoneyWithoutOrder(session)}
         isShiftOpen={isShiftOpen}
+        onPrintPreCheck={
+          openCheck && (openCheck.balance_vnd ?? 0) <= 0 ? undefined : onPrintPreCheck
+        }
+        onPrintReceipt={onPrintReceipt}
       />
     </aside>
   );

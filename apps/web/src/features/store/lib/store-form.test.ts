@@ -16,6 +16,8 @@ const PROFILE: StoreProfileResponse = {
   address: "12 Lý Tự Trọng",
   hotline: "0987 654 321",
   transfer_prefix: "MAY",
+  wifi_info: "The MAY Guest · MK: 12345678",
+  receipt_footer: "Cảm ơn quý khách!",
   vietqr: { bank_bin: "970422", bank_short_name: "MBBank", account_number: "0987654321", account_name: "NGUYEN THU NGAN" },
   updated_at: "2026-12-08T09:00:00+07:00",
 };
@@ -33,11 +35,19 @@ describe("draftFromProfile", () => {
       address: "12 Lý Tự Trọng",
       hotline: "0987 654 321",
       transferPrefix: "MAY",
+      wifiInfo: "The MAY Guest · MK: 12345678",
+      receiptFooter: "Cảm ơn quý khách!",
       vietqrEnabled: true,
       bankBin: "970422",
       accountNumber: "0987654321",
       accountName: "NGUYEN THU NGAN",
     });
+  });
+
+  it("defaults wifiInfo and receiptFooter to empty strings when missing", () => {
+    const draft = draftFromProfile({ ...PROFILE, wifi_info: undefined, receipt_footer: undefined });
+    expect(draft.wifiInfo).toBe("");
+    expect(draft.receiptFooter).toBe("");
   });
 
   it("starts VietQR off when unconfigured", () => {
@@ -65,6 +75,8 @@ describe("toUpdateCommand", () => {
     expect(off.vietqr).toBeNull();
     expect(off.request_id).toBe("rid");
     expect(off.store_name).toBe("The MAY Coffee");
+    expect(off.wifi_info).toBe("The MAY Guest · MK: 12345678");
+    expect(off.receipt_footer).toBe("Cảm ơn quý khách!");
   });
 });
 
@@ -80,6 +92,8 @@ describe("isDraftDirty", () => {
     const draft = draftFromProfile(PROFILE);
     expect(isDraftDirty(draft, { ...draft })).toBe(false);
     expect(isDraftDirty(draft, { ...draft, hotline: "1" })).toBe(true);
+    expect(isDraftDirty(draft, { ...draft, wifiInfo: "Other Wifi" })).toBe(true);
+    expect(isDraftDirty(draft, { ...draft, receiptFooter: "Hẹn gặp lại" })).toBe(true);
   });
 });
 
@@ -87,6 +101,8 @@ describe("fieldForErrorCode", () => {
   it("maps each server code to its input", () => {
     expect(fieldForErrorCode("STORE_NAME_INVALID")).toBe("storeName");
     expect(fieldForErrorCode("TRANSFER_PREFIX_INVALID")).toBe("transferPrefix");
+    expect(fieldForErrorCode("STORE_WIFI_INFO_INVALID")).toBe("wifiInfo");
+    expect(fieldForErrorCode("STORE_RECEIPT_FOOTER_INVALID")).toBe("receiptFooter");
     expect(fieldForErrorCode("VIETQR_BANK_UNKNOWN")).toBe("bankBin");
     expect(fieldForErrorCode("VIETQR_ACCOUNT_NAME_INVALID")).toBe("accountName");
     expect(fieldForErrorCode("FORBIDDEN")).toBeNull();

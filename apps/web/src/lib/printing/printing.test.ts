@@ -406,7 +406,7 @@ describe("buildBusinessReportDocument", () => {
         "Tiền mặt ròng",
         "VietQR ròng",
         "Giảm giá",
-        "Comp",
+        "Miễn phí",
         "Hoàn tiền",
         "Doanh thu thuần",
       ]);
@@ -1033,5 +1033,120 @@ describe("print.css batch page-break scoping", () => {
     const outsideMediaPrint = css.slice(mediaPrintEnd);
     expect(outsideMediaPrint).toContain("#open-pos-print-root .open-pos-print-doc[data-paper=\"80mm\"]");
     expect(outsideMediaPrint).toContain("#open-pos-print-root .open-pos-print-ticket-items");
+    expect(outsideMediaPrint).toContain("#open-pos-print-root .open-pos-print-receipt-items");
+    expect(outsideMediaPrint).toContain("#open-pos-print-root .open-pos-print-qr");
+  });
+});
+
+describe("receipt-items and qr printing blocks", () => {
+  it("renders receipt-items block with stacked layout and escapes XSS", () => {
+    const doc: PrintDocument = {
+      id: "receipt-1",
+      title: "PHIẾU THANH TOÁN",
+      defaultPaper: "80mm",
+      kind: "payment_receipt",
+      blocks: [
+        {
+          type: "receipt-items",
+          items: [
+            {
+              quantity: 2,
+              itemName: "Cà phê <script>",
+              sizeName: "L",
+              modifiers: ["Trân châu (+5.000₫)", "Ít đá & <img src=x>"],
+              note: "Mang ly riêng <script>n()</script>",
+              unitPriceText: "40.000₫",
+              lineTotalText: "80.000₫",
+            },
+            {
+              quantity: 1,
+              itemName: "Trà đào",
+              modifiers: [],
+              unitPriceText: "35.000₫",
+              lineTotalText: "35.000₫",
+            },
+          ],
+        },
+      ],
+    };
+
+    const html = renderPrintDocumentHTML(doc, "80mm");
+    expect(html).toContain('data-kind="payment_receipt"');
+    expect(html).toContain("open-pos-print-receipt-items");
+    expect(html).toContain("open-pos-print-receipt-item");
+    expect(html).toContain("Cà phê &lt;script&gt;");
+    expect(html).toContain("(L)");
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("2 × 40.000₫");
+    expect(html).toContain("80.000₫");
+    expect(html).toContain("+ Trân châu (+5.000₫)");
+    expect(html).toContain("+ Ít đá &amp; &lt;img src=x&gt;");
+    expect(html).toContain("Ghi chú: Mang ly riêng &lt;script&gt;n()&lt;/script&gt;");
+    expect(html).toContain("Trà đào");
+    expect(html).toContain("1 × 35.000₫");
+  });
+
+  it("renders qr block as inline SVG sized by paper (120px on 58mm, 144px on 80mm) and skips empty payload", () => {
+    const doc: PrintDocument = {
+      id: "precheck-1",
+      title: "PHIẾU TẠM TÍNH",
+      defaultPaper: "58mm",
+      kind: "pre_check",
+      blocks: [
+        {
+          type: "qr",
+          payload:
+            "00020101021238570010A00000072701270006970422011009876543210208QRIBFTTA53037045405450005802VN62110807MAY00016304ABCD",
+          title: "Quét VietQR để thanh toán <script>",
+          lines: ["MBBank · 0987654321", "Nội dung CK: MAY0001 & <b>safe</b>"],
+        },
+        {
+          type: "qr",
+          payload: "   ",
+          title: "Should not render",
+        },
+      ],
+    };
+
+    const html58 = renderPrintDocumentHTML(doc, "58mm");
+    expect(html58).toContain('data-kind="pre_check"');
+    expect(html58).toContain("open-pos-print-qr");
+    expect(html58).toContain("<svg");
+    expect(html58).toContain('width="120"');
+    expect(html58).toContain('height="120"');
+    expect(html58).toContain("Quét VietQR để thanh toán &lt;script&gt;");
+    expect(html58).toContain("MBBank · 0987654321");
+    expect(html58).toContain("Nội dung CK: MAY0001 &amp; &lt;b&gt;safe&lt;/b&gt;");
+    expect(html58).not.toContain("<script>");
+    expect(html58).not.toContain("Should not render");
+
+    const html80 = renderPrintDocumentHTML(doc, "80mm");
+    expect(html80).toContain('width="144"');
+    expect(html80).toContain('height="144"');
+  });
+
+  it("renders payment_receipt + kitchen_ticket thermal batch with cut divider", () => {
+    const receipt: PrintDocument = {
+      id: "r-1",
+      title: "PHIẾU THANH TOÁN",
+      defaultPaper: "80mm",
+      kind: "payment_receipt",
+      cutAfter: true,
+      blocks: [{ type: "footer", text: "Phiếu nội bộ" }],
+    };
+    const kitchen: PrintDocument = {
+      id: "k-1",
+      title: "PHIẾU BẾP",
+      defaultPaper: "80mm",
+      kind: "kitchen_ticket",
+      cutAfter: true,
+      blocks: [{ type: "banner", text: "QUẦY CÀ PHÊ" }],
+    };
+
+    const html = renderPrintBatchHTML([receipt, kitchen], "80mm");
+    expect(html).toContain("open-pos-print-cut-divider");
+    expect(html).toContain('data-kind="payment_receipt"');
+    expect(html).toContain('data-kind="kitchen_ticket"');
   });
 });

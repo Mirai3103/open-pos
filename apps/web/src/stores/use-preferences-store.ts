@@ -14,6 +14,9 @@ export type KitchenPaperSize = (typeof KITCHEN_PAPER_SIZES)[number];
 export const LABEL_PAPER_SIZES = ["label_50x30", "label_40x30"] as const;
 export type LabelPaperSize = (typeof LABEL_PAPER_SIZES)[number];
 
+export const RECEIPT_PAPER_SIZES = ["80mm", "58mm"] as const;
+export type ReceiptPaperSize = (typeof RECEIPT_PAPER_SIZES)[number];
+
 /**
  * Per-device preferences shown on the "Cài đặt" screen. They belong to the
  * terminal, not to the signed-in staff member, so they live in localStorage.
@@ -28,6 +31,9 @@ export interface PreferencesState {
   kitchenPaper: KitchenPaperSize;
   labelPaper: LabelPaperSize;
   labelShowPrice: boolean;
+  receiptAutoPrint: boolean;
+  receiptPaper: ReceiptPaperSize;
+  receiptShowQr: boolean;
   setSoundEnabled: (enabled: boolean) => void;
   setNewOrderChime: (enabled: boolean) => void;
   setZoom: (zoom: ZoomLevel) => void;
@@ -36,6 +42,9 @@ export interface PreferencesState {
   setKitchenPaper: (paper: KitchenPaperSize) => void;
   setLabelPaper: (paper: LabelPaperSize) => void;
   setLabelShowPrice: (show: boolean) => void;
+  setReceiptAutoPrint: (enabled: boolean) => void;
+  setReceiptPaper: (paper: ReceiptPaperSize) => void;
+  setReceiptShowQr: (show: boolean) => void;
 }
 
 function resolveKitchenAutoPrintMode(value: unknown, fallback: KitchenAutoPrintMode): KitchenAutoPrintMode {
@@ -48,6 +57,10 @@ function resolveKitchenPaperSize(value: unknown, fallback: KitchenPaperSize): Ki
 
 function resolveLabelPaperSize(value: unknown, fallback: LabelPaperSize): LabelPaperSize {
   return value === "label_50x30" || value === "label_40x30" ? value : fallback;
+}
+
+function resolveReceiptPaperSize(value: unknown, fallback: ReceiptPaperSize): ReceiptPaperSize {
+  return value === "80mm" || value === "58mm" ? value : fallback;
 }
 
 function resolveBoolean(value: unknown, fallback: boolean): boolean {
@@ -67,6 +80,9 @@ export function mergePreferences(persisted: unknown, current: PreferencesState):
     kitchenPaper: resolveKitchenPaperSize(saved.kitchenPaper, current.kitchenPaper),
     labelPaper: resolveLabelPaperSize(saved.labelPaper, current.labelPaper),
     labelShowPrice: resolveBoolean(saved.labelShowPrice, current.labelShowPrice),
+    receiptAutoPrint: resolveBoolean(saved.receiptAutoPrint, current.receiptAutoPrint),
+    receiptPaper: resolveReceiptPaperSize(saved.receiptPaper, current.receiptPaper),
+    receiptShowQr: resolveBoolean(saved.receiptShowQr, current.receiptShowQr),
   };
 }
 
@@ -82,6 +98,9 @@ export function createPreferencesStore(storage?: StateStorage) {
         kitchenPaper: "80mm",
         labelPaper: "label_50x30",
         labelShowPrice: false,
+        receiptAutoPrint: false,
+        receiptPaper: "80mm",
+        receiptShowQr: true,
         setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
         setNewOrderChime: (newOrderChime) => set({ newOrderChime }),
         setZoom: (zoom) => set({ zoom }),
@@ -90,6 +109,9 @@ export function createPreferencesStore(storage?: StateStorage) {
         setKitchenPaper: (kitchenPaper) => set({ kitchenPaper }),
         setLabelPaper: (labelPaper) => set({ labelPaper }),
         setLabelShowPrice: (labelShowPrice) => set({ labelShowPrice }),
+        setReceiptAutoPrint: (receiptAutoPrint) => set({ receiptAutoPrint }),
+        setReceiptPaper: (receiptPaper) => set({ receiptPaper }),
+        setReceiptShowQr: (receiptShowQr) => set({ receiptShowQr }),
       }),
       {
         name: "pos_preferences",

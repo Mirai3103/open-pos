@@ -421,7 +421,7 @@ export function ProductsPanel({
                       <th className="px-4 py-3 text-right">Số lượng</th>
                       <th className="px-4 py-3 text-right">Doanh thu gộp</th>
                       <th className="px-4 py-3 text-right">Giảm giá</th>
-                      <th className="px-4 py-3 text-right">Comp</th>
+                      <th className="px-4 py-3 text-right">Miễn phí</th>
                       <th className="px-4 py-3 text-right">Doanh thu thuần</th>
                       <th className="px-4 py-3 text-right">Tỷ trọng</th>
                     </tr>

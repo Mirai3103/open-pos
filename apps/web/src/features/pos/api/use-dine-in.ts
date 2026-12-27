@@ -86,6 +86,24 @@ export const PAYMENT_DIALOG_RESET_STATE: {
   paidMethod: null,
 };
 
+/** Invokes `onPaid` (non-blocking) when the paid Check is settled. */
+export function notifyDineInPaid(
+  paid: SalesServiceSessionResponse,
+  checkId: string,
+  onPaid?: (paidSession: SalesServiceSessionResponse, checkId: string) => void,
+): void {
+  if (!onPaid) return;
+  const paidCheck = findCheckById(paid, checkId);
+  if (paidCheck && paidCheck.state !== "SETTLED" && (paidCheck.balance_vnd ?? 0) > 0) {
+    return;
+  }
+  try {
+    onPaid(paid, checkId);
+  } catch {
+    // Printing hooks must never break Dine-in payment.
+  }
+}
+
 export interface DineInFlowOptions {
   activeSessionId: string | null;
   session?: SalesServiceSessionResponse | null;
@@ -94,6 +112,8 @@ export interface DineInFlowOptions {
   onDraftError: (message: string) => void;
   /** Fired (non-blocking) once a fresh submit returns the updated session and new Order ID. */
   onSubmitted?: (session: SalesServiceSessionResponse, submittedOrderId: string) => void;
+  /** Fired (non-blocking) once payment settles a Dine-in Check. */
+  onPaid?: (paidSession: SalesServiceSessionResponse, checkId: string) => void;
 }
 
 export interface DineInFlow {
@@ -128,6 +148,7 @@ export function useDineInFlow({
   status,
   onDraftError,
   onSubmitted,
+  onPaid,
 }: DineInFlowOptions): DineInFlow {
   const sid = activeSessionId ?? "";
   const queryClient = useQueryClient();
@@ -292,8 +313,9 @@ export function useDineInFlow({
       idsRef.current = pay.ids;
       const requestId = pay.id;
       const balanceVnd = check.balance_vnd ?? 0;
+      let paid: SalesServiceSessionResponse;
       if (method === "CASH") {
-        const paid = await payCash(
+        paid = await payCash(
           check.id,
           { applied_amount_vnd: balanceVnd, cash_tendered_vnd: tenderedVnd },
           requestId,
@@ -301,11 +323,12 @@ export function useDineInFlow({
         );
         setChangeDueVnd(latestPaymentChangeDue(findCheckById(paid, check.id)));
       } else {
-        await payManualQr(check.id, balanceVnd, requestId, activeSessionId);
+        paid = await payManualQr(check.id, balanceVnd, requestId, activeSessionId);
         setChangeDueVnd(0);
       }
       setPaidMethod(method);
       playSuccessChirp();
+      notifyDineInPaid(paid, check.id, onPaid);
     } catch (err) {
       playErrorBuzz();
       setPaymentError(messageForError(err));

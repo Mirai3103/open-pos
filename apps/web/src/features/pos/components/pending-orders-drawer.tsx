@@ -52,6 +52,8 @@ export interface PendingOrdersListProps {
     stationFilter: string | null,
   ) => void;
   onReprintLabels?: (session: SalesServiceSessionResponse, orderId: string) => void;
+  onPrintPreCheck?: (session: SalesServiceSessionResponse) => void;
+  onPrintReceipt?: (session: SalesServiceSessionResponse) => void;
 }
 
 /** The drawer body: loading, error, empty, or one row per order. */
@@ -69,6 +71,8 @@ export function PendingOrdersList({
   stationOrder,
   onReprintKitchen,
   onReprintLabels,
+  onPrintPreCheck,
+  onPrintReceipt,
 }: PendingOrdersListProps) {
   if (isLoading) {
     return (
@@ -123,6 +127,8 @@ export function PendingOrdersList({
           stationOrder={stationOrder}
           onReprintKitchen={onReprintKitchen}
           onReprintLabels={onReprintLabels}
+          onPrintPreCheck={onPrintPreCheck}
+          onPrintReceipt={onPrintReceipt}
         />
       ))}
     </div>

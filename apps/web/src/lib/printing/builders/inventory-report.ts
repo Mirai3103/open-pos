@@ -312,7 +312,7 @@ export function buildStockMovementPrintDocument(
         type: "note",
         title: "Lưu ý chênh lệch đối chiếu",
         lines: [
-          "Cột Lệch đối chiếu = Tồn cuối − (Tồn đầu + Nhập + SX vào − Xuất SX − Xuất bán + Điều chỉnh), phát sinh khi chốt tồn kiểm kê (SET), bán trước lần nhập kho đầu tiên, hoặc chứng từ trước mốc chốt tồn bị thay đổi.",
+          "Cột Lệch đối chiếu = Tồn cuối − (Tồn đầu + Nhập + SX vào − Xuất SX − Xuất bán + Điều chỉnh), phát sinh khi chốt tồn kiểm kê, bán trước lần nhập kho đầu tiên, hoặc chứng từ trước mốc chốt tồn bị thay đổi.",
         ],
       });
     }

@@ -21689,6 +21689,9 @@
                 "hotline": {
                     "type": "string"
                 },
+                "receipt_footer": {
+                    "type": "string"
+                },
                 "store_name": {
                     "type": "string"
                 },
@@ -21705,6 +21708,9 @@
                         }
                     ],
                     "x-nullable": true
+                },
+                "wifi_info": {
+                    "type": "string"
                 }
             }
         },
@@ -21725,6 +21731,9 @@
                 "hotline": {
                     "type": "string"
                 },
+                "receipt_footer": {
+                    "type": "string"
+                },
                 "request_id": {
                     "type": "string"
                 },
@@ -21741,6 +21750,9 @@
                         }
                     ],
                     "x-nullable": true
+                },
+                "wifi_info": {
+                    "type": "string"
                 }
             }
         },

@@ -285,6 +285,44 @@ describe("SaleDetailContent", () => {
     expect(prevented).toBe(true);
     expect(opened).toEqual([["session-1", "K7Q2M9"]]);
   });
+
+  it("renders 'In lại phiếu thanh toán' for both Cashier and Manager when onPrintReceipt is provided and invokes it with the sale", () => {
+    for (const canInspectAudit of [false, true]) {
+      const printed: SalesCompletedSaleResponse[] = [];
+      const onPrintReceipt = (target: SalesCompletedSaleResponse) => {
+        printed.push(target);
+      };
+
+      const html = renderToString(
+        <SaleDetailContent
+          sale={SALE}
+          canInspectAudit={canInspectAudit}
+          onPrintReceipt={onPrintReceipt}
+        />,
+      );
+      expect(html).toContain("In lại phiếu thanh toán");
+
+      const tree = SaleDetailContent({
+        sale: SALE,
+        canInspectAudit,
+        onPrintReceipt,
+      });
+      const button = findElement(
+        tree,
+        (props) =>
+          props.type === "button" &&
+          Array.isArray(props.children) &&
+          props.children.includes("In lại phiếu thanh toán"),
+      );
+      (button.props.onClick as () => void)();
+      expect(printed).toEqual([SALE]);
+    }
+  });
+
+  it("omits 'In lại phiếu thanh toán' when onPrintReceipt is not provided", () => {
+    expect(render(false)).not.toContain("In lại phiếu thanh toán");
+    expect(render(true)).not.toContain("In lại phiếu thanh toán");
+  });
 });
 
 describe("SaleDetailSheet", () => {

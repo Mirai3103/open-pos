@@ -650,9 +650,9 @@ describe("OperationsPanel", () => {
     );
 
     expect(html).toContain("Hủy món");
-    expect(html).toContain("Làm hỏng (Waste)");
-    expect(html).toContain("Làm lại (Remake — tham khảo)");
-    expect(html).toContain("Miễn tính tiền (Comp)");
+    expect(html).toContain("Làm hỏng");
+    expect(html).toContain("Làm lại (tham khảo)");
+    expect(html).toContain("Miễn tính tiền");
     expect(html).toContain("Hoàn tiền");
     expect(html).toContain("Hủy thanh toán");
     expect(html).toContain("Cơ cấu giá trị thất thoát theo loại");
@@ -684,7 +684,7 @@ describe("OperationsPanel", () => {
       <OperationsPanel view="table" canInspectAudit report={sampleOperationsReport} />,
     );
 
-    expect(html).toContain("Làm lại (Remake — tham khảo)");
+    expect(html).toContain("Làm lại (tham khảo)");
     expect(html).toContain("Thất thoát theo lý do");
     expect(html).toContain("Tốc độ pha chế (KDS)");
     expect(html).toContain("Hoạt động nhân viên");
@@ -835,7 +835,7 @@ describe("ReportsToolbar view toggle", () => {
 });
 
 describe("ShiftSalesSummarySection", () => {
-  it("renders Giảm giá beside Miễn tính tiền (Comp) with API amounts", () => {
+  it("renders Giảm giá beside Miễn tính tiền with API amounts", () => {
     const html = renderToStaticMarkup(
       <ShiftSalesSummarySection
         summary={{
@@ -849,7 +849,7 @@ describe("ShiftSalesSummarySection", () => {
 
     expect(html).toContain("Giảm giá");
     expect(html).toContain(formatVND(42_000));
-    expect(html).toContain("Miễn tính tiền (Comp)");
+    expect(html).toContain("Miễn tính tiền");
     expect(html).toContain(formatVND(18_000));
     expect(html).toContain(formatVND(500_000));
     expect(html).toContain(formatVND(440_000));

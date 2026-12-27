@@ -67,10 +67,10 @@ export function GroupFormPanel(p: GroupFormPanelProps): ReactElement {
           <p className="text-xs font-bold text-foreground">Quy tắc chọn của khách hàng</p>
           <div className="grid grid-cols-2 gap-2">
             <Chip active={type === "single"} onClick={() => onChange(setSelectionType(form, "single"))}>
-              Chọn 1 duy nhất (Radio)
+              Chọn 1 duy nhất
             </Chip>
             <Chip active={type === "multiple"} onClick={() => onChange(setSelectionType(form, "multiple"))}>
-              Chọn nhiều (Checkbox)
+              Chọn nhiều
             </Chip>
           </div>
         </div>

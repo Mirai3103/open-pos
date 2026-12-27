@@ -15,7 +15,7 @@ export function NoActiveShiftView({ onOpen }: NoActiveShiftViewProps) {
       <div className="space-y-2">
         <h2 className="text-xl font-bold text-foreground">Chưa có ca làm việc nào đang mở</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Quầy thu ngân cần mở ca làm việc và ghi nhận số tiền mặt đầu ca (Opening Float) trước khi có thể thực hiện thanh toán đơn hàng.
+          Quầy thu ngân cần mở ca làm việc và ghi nhận số tiền mặt đầu ca trước khi có thể thực hiện thanh toán đơn hàng.
         </p>
       </div>
 

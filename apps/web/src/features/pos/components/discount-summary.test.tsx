@@ -64,7 +64,7 @@ const BILLS = [
         { id: "j3", kind: "CANCELLATION", amount_vnd: 0 },
       ],
     }),
-    rows: ["Giảm giá món", "Miễn tính tiền (Comp)", "Bỏ đợt chưa gửi bếp"],
+    rows: ["Giảm giá món", "Miễn tính tiền", "Bỏ đợt chưa gửi bếp"],
   },
 ];
 

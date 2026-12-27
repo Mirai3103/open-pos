@@ -255,7 +255,7 @@ func writeOverviewSheet(
 	s.AddRow(xlsx.TextCell("Giảm giá (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.DiscountVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.DiscountVND, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Miễn phí / Comp (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.CompVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.CompVND, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Hủy trước pha chế (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.CancelledVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.CancelledVND, xlsx.StyleVND))
-	s.AddRow(xlsx.TextCell("Giảm trừ (Comp & Hủy) (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.DeductionsVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.DeductionsVND, xlsx.StyleVND))
+	s.AddRow(xlsx.TextCell("Giảm trừ (Miễn phí & Hủy) (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.DeductionsVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.DeductionsVND, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Hoàn tiền thực chi (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.RefundedVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.RefundedVND, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Doanh thu ròng (VND)", xlsx.StyleTotalText), xlsx.IntCell(ov.Totals.NetRevenueVND, xlsx.StyleTotalVND), xlsx.IntCell(ov.PreviousTotals.NetRevenueVND, xlsx.StyleTotalVND))
 	s.AddRow(xlsx.TextCell("Thực thu ròng (VND)", xlsx.StyleTotalText), xlsx.IntCell(ov.Totals.TotalNetCollectedVND, xlsx.StyleTotalVND), xlsx.IntCell(ov.PreviousTotals.TotalNetCollectedVND, xlsx.StyleTotalVND))

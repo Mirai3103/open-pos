@@ -25,6 +25,8 @@ var (
 	ErrBankUnknown           = errors.New("bank BIN is not in the VietQR bank list")
 	ErrAccountNumberInvalid  = errors.New("account number must be 6 to 19 letters or digits")
 	ErrAccountNameInvalid    = errors.New("account holder name must be 2 to 50 letters and spaces")
+	ErrWifiInfoInvalid       = errors.New("wifi info must be a single line of at most 120 characters")
+	ErrReceiptFooterInvalid  = errors.New("receipt footer must be at most 200 characters and 3 lines")
 )
 
 var policy = command.Policy{

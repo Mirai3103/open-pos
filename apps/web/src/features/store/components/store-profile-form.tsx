@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { QrCode, Store } from "lucide-react";
+import { QrCode, Receipt, Store } from "lucide-react";
 import type { StoreBank } from "@/api/generated/models";
 import { VietQrCode } from "@/components/vietqr/vietqr-code";
 import { formatVND } from "@/lib/utils";
@@ -71,6 +71,43 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
         </section>
 
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <Receipt className="h-4 w-4 text-primary" /> Thông tin in trên hóa đơn
+          </h2>
+          <Field
+            id="store-wifi"
+            label="Thông tin Wi-Fi"
+            hint={`${draft.wifiInfo.length}/120 ký tự · In ở cuối phiếu tạm tính và phiếu thanh toán`}
+            error={fieldErrors.wifiInfo}
+          >
+            <input
+              id="store-wifi"
+              maxLength={120}
+              placeholder="VD: The MAY Guest · MK: 12345678"
+              value={draft.wifiInfo}
+              onChange={(e) => onChange({ wifiInfo: e.target.value })}
+              className={`${INPUT} ${border("wifiInfo")}`}
+            />
+          </Field>
+          <Field
+            id="store-receipt-footer"
+            label="Lời chào cuối phiếu"
+            hint={`${draft.receiptFooter.length}/200 ký tự · Tối đa 3 dòng. Để trống sẽ dùng lời chào mặc định.`}
+            error={fieldErrors.receiptFooter}
+          >
+            <textarea
+              id="store-receipt-footer"
+              rows={3}
+              maxLength={200}
+              placeholder="Cảm ơn quý khách & hẹn gặp lại!"
+              value={draft.receiptFooter}
+              onChange={(e) => onChange({ receiptFooter: e.target.value })}
+              className={`${INPUT} py-3 ${border("receiptFooter")}`}
+            />
+          </Field>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
           <label className="flex min-h-[48px] items-center justify-between gap-3">
             <span className="flex items-center gap-2 text-sm font-bold text-foreground">
               <QrCode className="h-4 w-4 text-primary" /> Nhận chuyển khoản VietQR
@@ -119,7 +156,7 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
             <p className="font-mono text-xs text-foreground">{draft.accountNumber.replace(/\s+/g, "")}</p>
             <p className="text-xs font-semibold text-foreground">{foldAccountName(draft.accountName)}</p>
             <p className="font-mono text-sm font-bold text-success">{formatVND(SAMPLE_AMOUNT_VND)}</p>
-            <p className="text-2xs italic text-muted-foreground">Quét thử bằng app ngân hàng để kiểm tra tên người nhận trước khi dùng.</p>
+            <p className="text-2xs italic text-muted-foreground">Quét thử bằng ứng dụng ngân hàng để kiểm tra tên người nhận trước khi dùng.</p>
           </>
         ) : (
           <p className="py-10 text-xs text-muted-foreground">

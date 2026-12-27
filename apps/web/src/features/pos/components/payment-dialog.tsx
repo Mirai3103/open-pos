@@ -1,6 +1,15 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { X, Banknote, QrCode, AlertCircle, CheckCircle2, ChefHat, Loader2 } from "lucide-react";
+import {
+  X,
+  Banknote,
+  QrCode,
+  AlertCircle,
+  CheckCircle2,
+  ChefHat,
+  Loader2,
+  Receipt,
+} from "lucide-react";
 import { changeDue, isTenderSufficient, suggestTenders } from "../lib/payment";
 import { formatVND } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
@@ -39,8 +48,12 @@ export interface PaymentDialogProps {
   /** The automatic submit that follows payment; shown on the result screen only. */
   submitStatus: SubmitStatus;
   submitError: string | null;
+  /** Optional quick payment-receipt actions rendered unconditionally once paid. */
+  postPaymentActions?: React.ReactNode;
   /** Optional quick print buttons shown on the takeaway result screen once submitted. */
   postSubmitActions?: React.ReactNode;
+  /** Optional handler to print a pre-check bill while unpaid and committed. */
+  onPrintPreCheck?: () => void;
   onClose: () => void;
   onConfirm: (tenderedVnd: number) => void;
   onPrepareQr: () => void;
@@ -73,7 +86,9 @@ export function PaymentDialog({
   tableLabel,
   submitStatus,
   submitError,
+  postPaymentActions,
   postSubmitActions,
+  onPrintPreCheck,
   onClose,
   onConfirm,
   onPrepareQr,
@@ -247,6 +262,7 @@ export function PaymentDialog({
               </>
             )}
             <SubmitOutcome status={submitStatus} error={submitError} collected={paidAmountVnd !== 0} />
+            {postPaymentActions}
             {submitStatus === "submitted" && postSubmitActions}
           </div>
         ) : isZeroBill ? (
@@ -297,6 +313,22 @@ export function PaymentDialog({
               <p className="font-mono text-3xl font-bold text-success tabular-nums">
                 {formatVND(totalVnd)}
               </p>
+              {isCommitted && totalVnd > 0 && onPrintPreCheck && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTapChirp();
+                      onPrintPreCheck();
+                    }}
+                    disabled={isSubmitting}
+                    className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition cursor-pointer"
+                  >
+                    <Receipt aria-hidden className="h-3.5 w-3.5" />
+                    <span>In tạm tính</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {!isQr && (

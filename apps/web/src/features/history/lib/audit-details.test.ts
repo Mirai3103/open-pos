@@ -79,7 +79,7 @@ describe("detailEntries", () => {
   it("labels discount and check_charge_vnd audit keys in Vietnamese", () => {
     expect(detailEntries({ discount_vnd: 38_000, check_charge_vnd: 162_000 })).toEqual([
       { key: "discount_vnd", label: "Giảm giá", value: formatVND(38_000) },
-      { key: "check_charge_vnd", label: "Tiền check", value: formatVND(162_000) },
+      { key: "check_charge_vnd", label: "Tiền hóa đơn", value: formatVND(162_000) },
     ]);
   });
 });

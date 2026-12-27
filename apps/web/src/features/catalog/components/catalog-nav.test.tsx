@@ -8,7 +8,7 @@ describe("catalog nav", () => {
       <CatalogPills view="groups" counts={{ items: 12, categories: 5, groups: 4 }} onChange={() => {}} />,
     );
     // renderToString escapes "&" as "&amp;".
-    for (const label of ["Món &amp; Định giá", "Danh mục món", "Nhóm Topping", "Ma trận Gán Topping (Batch Linker)"]) {
+    for (const label of ["Món &amp; Định giá", "Danh mục món", "Nhóm Topping", "Ma trận Gán Topping"]) {
       expect(html).toContain(label);
     }
     expect(html).toContain("12 món");

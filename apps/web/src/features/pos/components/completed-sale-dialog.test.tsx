@@ -37,6 +37,7 @@ describe("CompletedSaleDialog", () => {
     expect(html).toContain("3.000");
     expect(html).toContain("2 món đã giao");
     expect(html).toContain("Xong (Enter)");
+    expect(html).not.toContain("In lại phiếu thanh toán");
     expect(html).not.toContain("Tạm tính");
     expect(html).not.toContain("Phải trả");
   });
@@ -93,5 +94,15 @@ describe("CompletedSaleDialog", () => {
     expect(html.indexOf("Cà phê -20%")).toBeLessThan(html.indexOf("Bánh"));
     expect(html.indexOf("Tạm tính")).toBeLessThan(html.indexOf("Bill lớn -10%"));
     expect(html.indexOf("Bill lớn -10%")).toBeLessThan(html.indexOf("Phải trả"));
+  });
+
+  it("renders In lại phiếu thanh toán above Xong (Enter) when onPrintReceipt is provided", () => {
+    const html = renderToString(
+      <CompletedSaleDialog sale={sale} onDone={() => {}} onPrintReceipt={() => {}} />,
+    );
+    const receiptIdx = html.indexOf("In lại phiếu thanh toán");
+    const doneIdx = html.indexOf("Xong (Enter)");
+    expect(receiptIdx).toBeGreaterThan(-1);
+    expect(doneIdx).toBeGreaterThan(receiptIdx);
   });
 });

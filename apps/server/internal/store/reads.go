@@ -24,6 +24,8 @@ type ProfileResponse struct {
 	Hotline        string             `json:"hotline"`
 	TransferPrefix string             `json:"transfer_prefix"`
 	VietQR         *VietQRBeneficiary `json:"vietqr" extensions:"x-nullable"`
+	WifiInfo       string             `json:"wifi_info"`
+	ReceiptFooter  string             `json:"receipt_footer"`
 	UpdatedAt      time.Time          `json:"updated_at"`
 }
 
@@ -39,6 +41,8 @@ func profileFromRow(row sqlc.StoreProfile) Profile {
 		Address:        row.Address,
 		Hotline:        row.Hotline,
 		TransferPrefix: row.TransferPrefix,
+		WifiInfo:       row.WifiInfo,
+		ReceiptFooter:  row.ReceiptFooter,
 	}
 	if row.VietqrBankBin.Valid {
 		p.VietQR = &VietQRInput{
@@ -59,6 +63,8 @@ func toResponse(row sqlc.StoreProfile, banks BankList) ProfileResponse {
 		Address:        p.Address,
 		Hotline:        p.Hotline,
 		TransferPrefix: p.TransferPrefix,
+		WifiInfo:       p.WifiInfo,
+		ReceiptFooter:  p.ReceiptFooter,
 		UpdatedAt:      row.UpdatedAt,
 	}
 	if p.VietQR != nil {

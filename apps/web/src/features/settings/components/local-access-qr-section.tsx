@@ -44,7 +44,7 @@ export function LocalAccessQrSection(): ReactElement {
   if (!data?.configured || !data.url) {
     return (
       <div className="space-y-1 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Chưa cấu hình Local Access QR</p>
+        <p className="font-medium text-foreground">Chưa cấu hình mã QR truy cập nội bộ</p>
         <p>
           Đặt biến môi trường{" "}
           <code className="rounded-xs bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">STAFF_LAN_URL</code>{" "}

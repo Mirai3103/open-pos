@@ -1,4 +1,6 @@
-import type { ReactElement, ReactNode } from "react";
+import { Printer } from "lucide-react";
+import { useCallback, type ReactElement, type ReactNode } from "react";
+import { toast } from "sonner";
 import { useGetSalesCompletedSalesId } from "@/api/generated/endpoints/sales/sales";
 import type {
   SalesCompletedSaleCheckResponse,
@@ -9,6 +11,7 @@ import type {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DiscountLines } from "@/features/pos/components/discount-lines";
 import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/features/pos/lib/discounts";
+import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap } from "@/lib/unwrap";
 import { cn, formatVND } from "@/lib/utils";
@@ -190,13 +193,20 @@ export interface SaleDetailContentProps {
   canInspectAudit: boolean;
   /** Opens the sale's Nhật ký in-app; without it the link still carries the real URL. */
   onOpenAudit?: (serviceSessionId: string, serviceNumber: string) => void;
+  /** Reprints the customer payment receipt marked `[IN LẠI]`. */
+  onPrintReceipt?: (sale: SalesCompletedSaleResponse) => void;
 }
 
 /**
  * The whole sale detail as props, free of hooks so the SSR tests can render it
  * directly. Every figure is the server's frozen record.
  */
-export function SaleDetailContent({ sale, canInspectAudit, onOpenAudit }: SaleDetailContentProps): ReactElement {
+export function SaleDetailContent({
+  sale,
+  canInspectAudit,
+  onOpenAudit,
+  onPrintReceipt,
+}: SaleDetailContentProps): ReactElement {
   // A withdrawn round keeps its allocations as history; they were never sold.
   const items = (sale.checks ?? []).flatMap((check) =>
     (check.allocations ?? [])
@@ -344,18 +354,32 @@ export function SaleDetailContent({ sale, canInspectAudit, onOpenAudit }: SaleDe
         )}
       </SaleSection>
 
-      {canInspectAudit && sale.service_session_id && (
-        <a
-          href={auditHref}
-          onClick={(event) => {
-            if (!onOpenAudit) return;
-            event.preventDefault();
-            onOpenAudit(sale.service_session_id ?? "", sale.service_number ?? "");
-          }}
-          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground transition hover:bg-muted"
-        >
-          Xem nhật ký của đơn này
-        </a>
+      {(onPrintReceipt || (canInspectAudit && sale.service_session_id)) && (
+        <div className="space-y-2 border-t border-border pt-4">
+          {onPrintReceipt && (
+            <button
+              type="button"
+              onClick={() => onPrintReceipt(sale)}
+              className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground transition hover:bg-muted active:scale-[0.98]"
+            >
+              <Printer aria-hidden className="h-4 w-4" />
+              In lại phiếu thanh toán
+            </button>
+          )}
+          {canInspectAudit && sale.service_session_id && (
+            <a
+              href={auditHref}
+              onClick={(event) => {
+                if (!onOpenAudit) return;
+                event.preventDefault();
+                onOpenAudit(sale.service_session_id ?? "", sale.service_number ?? "");
+              }}
+              className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-border bg-card px-4 text-sm font-bold text-foreground transition hover:bg-muted"
+            >
+              Xem nhật ký của đơn này
+            </a>
+          )}
+        </div>
       )}
     </div>
   );
@@ -385,6 +409,11 @@ function SaleDetailSheetBody({
 }: SaleDetailSheetProps & { saleId: string }): ReactElement {
   const saleQuery = useGetSalesCompletedSalesId(saleId, { query: { select: unwrap } });
   const sale = saleQuery.data;
+  const notifyPrint = useCallback((kind: "info" | "error", message: string) => {
+    if (kind === "error") toast.error(message);
+    else toast.info(message);
+  }, []);
+  const customerBillPrint = useCustomerBillPrint({ onNotify: notifyPrint });
 
   return (
     <Sheet
@@ -409,7 +438,12 @@ function SaleDetailSheetBody({
               {messageForError(saleQuery.error)}
             </div>
           ) : sale ? (
-            <SaleDetailContent sale={sale} canInspectAudit={canInspectAudit} onOpenAudit={onOpenAudit} />
+            <SaleDetailContent
+              sale={sale}
+              canInspectAudit={canInspectAudit}
+              onOpenAudit={onOpenAudit}
+              onPrintReceipt={(target) => void customerBillPrint.printCompletedSaleReceipt(target)}
+            />
           ) : null}
         </div>
       </SheetContent>

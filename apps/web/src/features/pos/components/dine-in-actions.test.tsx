@@ -63,4 +63,104 @@ describe("DineInActions", () => {
     );
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Hủy bàn/s);
   });
+
+  describe("pre-check and receipt buttons", () => {
+    const openCheckStatus: DineInStatus = {
+      ...idle,
+      openCheck: { id: "c1", balance_vnd: 30_000 },
+    };
+
+    it("renders In tạm tính enabled when an open check is collectible", () => {
+      const html = renderToString(
+        <DineInActions
+          status={openCheckStatus}
+          isShiftOpen
+          isSending={false}
+          isClosing={false}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onPrintPreCheck={noop}
+        />,
+      );
+      expect(html).toContain("In tạm tính");
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
+    });
+
+    it("disables In tạm tính when draft items exist", () => {
+      const html = renderToString(
+        <DineInActions
+          status={{ ...openCheckStatus, draftItemCount: 2 }}
+          isShiftOpen
+          isSending={false}
+          isClosing={false}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onPrintPreCheck={noop}
+        />,
+      );
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
+    });
+
+    it("renders In phiếu thanh toán when settled and not yet printed", () => {
+      const html = renderToString(
+        <DineInActions
+          status={idle}
+          isShiftOpen
+          isSending={false}
+          isClosing={false}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          hasSettledCheck
+          receiptPrinted={false}
+          onPrintReceipt={noop}
+        />,
+      );
+      expect(html).toContain("In phiếu thanh toán");
+      expect(html).not.toContain("In lại phiếu thanh toán");
+    });
+
+    it("renders In lại phiếu thanh toán when settled and already printed", () => {
+      const html = renderToString(
+        <DineInActions
+          status={idle}
+          isShiftOpen
+          isSending={false}
+          isClosing={false}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          hasSettledCheck
+          receiptPrinted
+          onPrintReceipt={noop}
+        />,
+      );
+      expect(html).toContain("In lại phiếu thanh toán");
+    });
+
+    it("hides receipt button while an open check can still be collected", () => {
+      const html = renderToString(
+        <DineInActions
+          status={openCheckStatus}
+          isShiftOpen
+          isSending={false}
+          isClosing={false}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          hasSettledCheck
+          onPrintReceipt={noop}
+        />,
+      );
+      expect(html).not.toContain("In phiếu thanh toán");
+      expect(html).not.toContain("In lại phiếu thanh toán");
+    });
+  });
 });

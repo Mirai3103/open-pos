@@ -10,8 +10,10 @@ import type { StoreVietQRInput } from './storeVietQRInput';
 export interface StoreUpdateProfileCommand {
   address?: string;
   hotline?: string;
+  receipt_footer?: string;
   request_id?: string;
   store_name?: string;
   transfer_prefix?: string;
   vietqr?: StoreVietQRInput | null;
+  wifi_info?: string;
 }
