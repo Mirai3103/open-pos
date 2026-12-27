@@ -21,7 +21,9 @@ What canonical Order lifecycle supports counter takeaway plus table-service dine
 - Staff enter table orders directly through a portable browser client rather than transcribing paper notes.
 - Service Sessions and Tables are many-to-many: a party may occupy several Tables and multiple independent parties may share a Table.
 - Shared occupancy warns but does not block. Moving a party changes the Service Session's Table assignments, preserving prior history.
+- A dine-in Service Session may have zero Table assignments (for guests seated later or at temporary tables), and Tables may be assigned or changed at any time while active.
 - Takeaway Service Sessions have no Table.
+- While a Service Session is still a draft with no Check and no Order, its service mode may switch between dine-in and takeaway without losing its Service Number or items; switching to takeaway releases any held Tables, and the mode is fixed once anything is committed.
 
 ### Ordering and payment timing
 
