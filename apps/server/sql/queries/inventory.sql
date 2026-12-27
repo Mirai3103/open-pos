@@ -163,11 +163,13 @@ INSERT INTO inventory_consumption_lines (consumption_id, ingredient_id, ingredie
                                          cost_per_stock_unit, line_cost_vnd)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
--- name: InventoryVoidConsumptions :exec
+-- name: InventoryVoidConsumptions :many
+-- Returns when each voided record's stock movement happened.
 UPDATE inventory_consumptions
 SET status = 'VOIDED', voided_at = sqlc.arg(voided_at)::timestamptz
 WHERE preparation_unit_id = ANY(sqlc.arg(preparation_unit_ids)::uuid[])
-  AND status = 'ACTIVE';
+  AND status = 'ACTIVE'
+RETURNING recorded_at;
 
 -- name: InventoryListMenuForCosting :many
 -- Read-only join into catalog tables (spec §7.1 read-model exception).

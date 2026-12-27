@@ -511,7 +511,8 @@ type Querier interface {
 	InventoryTryStockSnapshotLock(ctx context.Context, key int64) (bool, error)
 	InventoryUpdateIngredientUnit(ctx context.Context, arg InventoryUpdateIngredientUnitParams) (InventoryIngredientUnit, error)
 	InventoryUpdateRecipeYield(ctx context.Context, arg InventoryUpdateRecipeYieldParams) error
-	InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) error
+	// Returns when each voided record's stock movement happened.
+	InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) ([]time.Time, error)
 	InventoryVoidProduction(ctx context.Context, arg InventoryVoidProductionParams) (InventoryBatchProduction, error)
 	InventoryVoidReceipt(ctx context.Context, arg InventoryVoidReceiptParams) (InventoryStockReceipt, error)
 	// Phase 08: the terminal record the Service Session projection reads. At most

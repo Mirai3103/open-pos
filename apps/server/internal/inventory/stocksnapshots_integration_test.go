@@ -284,6 +284,82 @@ func TestSnapshotsMatchFullHistory(t *testing.T) {
 	}
 }
 
+// TestEveryStockWriteInvalidatesSnapshots writes snapshots for days that have
+// not started yet, so that each real command records or voids a movement that
+// existing snapshots cover, and checks that none of them survives.
+func TestEveryStockWriteInvalidatesSnapshots(t *testing.T) {
+	ctx := context.Background()
+	clearSnapshots(t)
+	env := newInvEnv(t)
+	env.SetFeature(t, true)
+	defer env.SetFeature(t, false)
+	c, m, powder := env.Commands, env.Manager, env.Ing.Powder.ID
+
+	var receipt inventory.ReceiptResponse
+	var production inventory.ProductionResponse
+	var unit uuid.UUID
+	twoDaysAgo := time.Now().Add(-48 * time.Hour)
+	adjust := func(mode string, qty float64) error {
+		_, _, err := c.RecordAdjustment(ctx, m, inventory.RecordAdjustmentCommand{
+			RequestID: uuid.New(), IngredientID: powder, Mode: mode, Quantity: qty, Unit: code("g"),
+			Reason: inventory.ReasonOpening,
+		})
+		return err
+	}
+	writes := []struct {
+		name string
+		do   func() error
+		at   func() time.Time // the movement's time; nil: now
+	}{
+		{"set", func() error { return adjust(inventory.ModeSet, 5000) }, nil},
+		{"delta", func() error { return adjust(inventory.ModeDelta, -20) }, nil},
+		{"backdated receipt", func() (err error) {
+			_, receipt, err = c.RecordReceipt(ctx, m, inventory.RecordReceiptCommand{
+				RequestID: uuid.New(), OccurredAt: &twoDaysAgo,
+				Lines: []inventory.ReceiptLineInput{{IngredientID: powder, Quantity: 1, Unit: code("kg"), AmountVND: 250000}},
+			})
+			return err
+		}, func() time.Time { return twoDaysAgo }},
+		{"void receipt", func() error {
+			_, _, err := c.VoidReceipt(ctx, m, inventory.VoidCommand{RequestID: uuid.New(), ID: receipt.ID, Reason: "Nhập nhầm"})
+			return err
+		}, func() time.Time { return twoDaysAgo }},
+		{"production", func() (err error) {
+			_, production, err = c.RecordProduction(ctx, m, inventory.RecordProductionCommand{
+				RequestID: uuid.New(), IngredientID: env.Ing.Base.ID, Batches: 1,
+			})
+			return err
+		}, nil},
+		{"void production", func() error {
+			_, _, err := c.VoidProduction(ctx, m, inventory.VoidCommand{RequestID: uuid.New(), ID: production.ID, Reason: "Làm hỏng"})
+			return err
+		}, nil},
+		{"sale", func() error { unit = env.Submit(t, env.Menu.CoffeeID, nil, nil, 1)[0].ID; return nil }, nil},
+		{"cancelled sale", func() error { env.Cancel(t, unit); return nil }, nil},
+	}
+	for _, w := range writes {
+		t.Run(w.name, func(t *testing.T) {
+			future := time.Now().Add(72 * time.Hour)
+			refreshSnapshots(t, future)
+			if times := snapshotTimes(t); w.name != "set" {
+				require.NotEmpty(t, times)
+				require.True(t, times[len(times)-1].After(time.Now()), "a snapshot must cover the write")
+			}
+			require.NoError(t, w.do())
+			at := time.Now()
+			if w.at != nil {
+				at = w.at()
+			}
+			for _, asOf := range snapshotTimes(t) {
+				assert.False(t, asOf.After(at), "snapshot %s covers a movement at %s", asOf, at)
+			}
+			refreshSnapshots(t, future)
+			requireSnapshotsMatchFullHistory(t)
+			requireStockMatchesFullHistory(t, allIngredientIDs(t), future)
+		})
+	}
+}
+
 // insertDelta records a DELTA at an explicit instant inside tx.
 func insertDelta(ctx context.Context, tx *sql.Tx, actor command.Actor, ing uuid.UUID, at time.Time) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO inventory_stock_adjustments

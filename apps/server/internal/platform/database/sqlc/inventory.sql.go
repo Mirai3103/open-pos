@@ -1794,11 +1794,12 @@ func (q *Queries) InventoryUpdateRecipeYield(ctx context.Context, arg InventoryU
 	return err
 }
 
-const inventoryVoidConsumptions = `-- name: InventoryVoidConsumptions :exec
+const inventoryVoidConsumptions = `-- name: InventoryVoidConsumptions :many
 UPDATE inventory_consumptions
 SET status = 'VOIDED', voided_at = $1::timestamptz
 WHERE preparation_unit_id = ANY($2::uuid[])
   AND status = 'ACTIVE'
+RETURNING recorded_at
 `
 
 type InventoryVoidConsumptionsParams struct {
@@ -1806,9 +1807,28 @@ type InventoryVoidConsumptionsParams struct {
 	PreparationUnitIds []uuid.UUID `json:"preparation_unit_ids"`
 }
 
-func (q *Queries) InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) error {
-	_, err := q.db.ExecContext(ctx, inventoryVoidConsumptions, arg.VoidedAt, pq.Array(arg.PreparationUnitIds))
-	return err
+// Returns when each voided record's stock movement happened.
+func (q *Queries) InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) ([]time.Time, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryVoidConsumptions, arg.VoidedAt, pq.Array(arg.PreparationUnitIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []time.Time{}
+	for rows.Next() {
+		var recorded_at time.Time
+		if err := rows.Scan(&recorded_at); err != nil {
+			return nil, err
+		}
+		items = append(items, recorded_at)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const inventoryVoidProduction = `-- name: InventoryVoidProduction :one

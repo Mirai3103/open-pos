@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
@@ -39,7 +40,7 @@ func recordConsumptions(ctx context.Context, q *sqlc.Queries, ev hooks.Preparati
 			return err
 		}
 	}
-	return nil
+	return InvalidateStockSnapshots(ctx, q, ev.At)
 }
 
 func insertConsumption(ctx context.Context, q *sqlc.Queries, book *Book, unit hooks.CreatedUnit, at time.Time) error {
@@ -78,10 +79,14 @@ func insertConsumption(ctx context.Context, q *sqlc.Queries, book *Book, unit ho
 // voidConsumptions voids cancelled units' records. It runs whether or not the
 // feature is on: it corrects records already written (spec §4.6).
 func voidConsumptions(ctx context.Context, q *sqlc.Queries, ev hooks.PreparationUnitsCancelled) error {
-	if err := q.InventoryVoidConsumptions(ctx, sqlc.InventoryVoidConsumptionsParams{
+	recordedAt, err := q.InventoryVoidConsumptions(ctx, sqlc.InventoryVoidConsumptionsParams{
 		VoidedAt: ev.At, PreparationUnitIds: ev.PreparationUnitIDs,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("void consumptions: %w", err)
 	}
-	return nil
+	if len(recordedAt) == 0 {
+		return nil
+	}
+	return InvalidateStockSnapshots(ctx, q, slices.MinFunc(recordedAt, time.Time.Compare))
 }

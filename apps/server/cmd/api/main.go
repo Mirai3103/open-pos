@@ -151,6 +151,8 @@ func run(ctx context.Context) error {
 	queries := sqlc.New(db)
 	stopRequestCleanup := command.StartRequestCleanup(queries)
 	defer stopRequestCleanup()
+	stopStockSnapshots := inventory.StartStockSnapshots(db)
+	defer stopStockSnapshots()
 
 	// 4. Setup Echo Web Server & HTTP Timeouts
 	e := echo.New()
