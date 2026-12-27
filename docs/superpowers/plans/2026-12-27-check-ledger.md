@@ -1477,7 +1477,7 @@ pendingVND := check.Financials().PendingRefundVND
 **Interfaces (consumes):** `Open`, `PaymentRecorded`, `PaymentVoided`, `SettleIfCovered`.
 **Interfaces (produces):** `ledgerEvidence(actor Actor, shiftID uuid.UUID, at time.Time) checkledger.Evidence` in `sales/discounts.go`, used by Tasks 4, 5 and 7.
 
-- [ ] **Step 1: Failing web test.** Add to `audit-details.test.ts`:
+- [x] **Step 1: Failing web test.** Add to `audit-details.test.ts`:
 
 ```ts
   it("labels what a settlement did to the charge", () => {
@@ -1497,9 +1497,9 @@ Run `bun test src/features/history/lib/audit-details.test.ts` in `apps/web`; it 
   charge_adjustment_ids: "Mã điều chỉnh",
 ```
 
-- [ ] **Step 2: Failing server test.** In the test that pays a Check in full, read the `CHECK_SETTLED` details and assert `charge_before_vnd` and `charge_after_vnd` both equal the charge and `payment_id` is the Payment. It fails: the keys are missing.
+- [x] **Step 2: Failing server test.** In the test that pays a Check in full, read the `CHECK_SETTLED` details and assert `charge_before_vnd` and `charge_after_vnd` both equal the charge and `payment_id` is the Payment. It fails: the keys are missing.
 
-- [ ] **Step 3: Payment.** In `discounts.go`:
+- [x] **Step 3: Payment.** In `discounts.go`:
 
 ```go
 // ledgerEvidence is who changes a Check, in the open Shift the caller locked.
@@ -1537,7 +1537,7 @@ if err := ledger.SettleIfCovered(ctx,
 
 Delete `settleCheckByPayment`. Keep `checkSettledAudit` until Task 7, without its `PaymentID` field.
 
-- [ ] **Step 4: Void.** In `applyVoidPayment`, open the ledger after `assertPaymentVoidable` and before `InsertPaymentVoid`. Pass it to `reopenCheckAfterPaymentVoid`, whose body becomes:
+- [x] **Step 4: Void.** In `applyVoidPayment`, open the ledger after `assertPaymentVoidable` and before `InsertPaymentVoid`. Pass it to `reopenCheckAfterPaymentVoid`, whose body becomes:
 
 ```go
 reopened, err := ledger.PaymentVoided(ctx)
@@ -1560,8 +1560,8 @@ return writeSalesAudit(ctx, q, actor, occurredAt, EventCheckReopenedAfterPayment
 	})
 ```
 
-- [ ] **Step 5: Verify** `sales`, then `bun test src/features/history` in `apps/web`.
-- [ ] **Step 6: Commit** `refactor(sales): record Payments and Voids through the Check ledger (#64)`
+- [x] **Step 5: Verify** `sales`, then `bun test src/features/history` in `apps/web`.
+- [x] **Step 6: Commit** `refactor(sales): record Payments and Voids through the Check ledger (#64)`
 
 ---
 

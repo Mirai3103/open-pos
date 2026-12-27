@@ -6,10 +6,18 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
+
+// ledgerEvidence is who changes a Check, in the open Shift the caller locked.
+func ledgerEvidence(actor Actor, shiftID uuid.UUID, at time.Time) checkledger.Evidence {
+	return checkledger.Evidence{
+		StaffID: actor.StaffID, AccessSessionID: actor.SessionID, ShiftID: shiftID, At: at,
+	}
+}
 
 // discountCommittedLines gives the lines just allocated to a Check their
 // Promotions and returns its new charge: a locked Check keeps what it has and

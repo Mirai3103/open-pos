@@ -226,11 +226,11 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, err
 	}
 
-	balanceVND, err := checkBalance(ctx, q, check.ID)
+	ledger, err := checkledger.Open(ctx, q, check.ID)
 	if err != nil {
 		return zero, AuditRecord{}, err
 	}
-	if in.AppliedAmountVND > balanceVND {
+	if balanceVND := ledger.Financials().BalanceVND; in.AppliedAmountVND > balanceVND {
 		return zero, AuditRecord{}, fmt.Errorf("%w: applying %d to a balance of %d",
 			ErrPaymentExceedsBalance, in.AppliedAmountVND, balanceVND)
 	}
@@ -252,20 +252,13 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, fmt.Errorf("insert payment: %w", err)
 	}
 
-	// Money was recorded, so the discounts are fixed. A Payment never
-	// recalculates them: the amount shown is the amount collected.
-	if err := discount.Lock(ctx, q, check.ID, receivedAt); err != nil {
+	// Settlement is the ledger's consequence, in this transaction.
+	if err := ledger.PaymentRecorded(ctx, paymentID, receivedAt); err != nil {
 		return zero, AuditRecord{}, err
 	}
-
-	remainingVND, err := SubtractCharge(balanceVND, in.AppliedAmountVND)
-	if err != nil {
+	if err := ledger.SettleIfCovered(ctx,
+		ledgerEvidence(actor, check.SalesShiftID, receivedAt)); err != nil {
 		return zero, AuditRecord{}, err
-	}
-	if SettlesCheck(remainingVND) {
-		if err := settleCheckByPayment(ctx, q, actor, check, paymentID, receivedAt); err != nil {
-			return zero, AuditRecord{}, err
-		}
 	}
 
 	result, err := LoadServiceSession(ctx, q, check.ServiceSessionID)
@@ -278,46 +271,9 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 	}, nil
 }
 
-// settleCheckByPayment settles a Check the Payment fully covered and audits
-// the settlement. Payment and settlement are two distinct facts.
-// ExecuteMutation writes the one it is handed, so the settlement event is
-// written here, inside the same transaction.
-func settleCheckByPayment(ctx context.Context, q *sqlc.Queries, actor Actor, check lockedCheck,
-	paymentID uuid.UUID, receivedAt time.Time,
-) error {
-	if err := q.SettleCheck(ctx, sqlc.SettleCheckParams{
-		ID:                          check.ID,
-		SettledAt:                   sql.NullTime{Time: receivedAt, Valid: true},
-		SettledByStaffIdentityID:    uuid.NullUUID{UUID: actor.StaffID, Valid: true},
-		SettledDuringSalesShiftID:   uuid.NullUUID{UUID: check.SalesShiftID, Valid: true},
-		SettledStaffAccessSessionID: uuid.NullUUID{UUID: actor.SessionID, Valid: true},
-	}); err != nil {
-		return fmt.Errorf("settle check: %w", err)
-	}
-	settledDetails, err := marshalAuditDetails(checkSettledAudit{
-		CheckID:      check.ID,
-		PaymentID:    &paymentID,
-		SalesShiftID: check.SalesShiftID,
-	})
-	if err != nil {
-		return err
-	}
-	if _, err := q.InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		EventType:  EventCheckSettled,
-		ActorID:    uuid.NullUUID{UUID: actor.StaffID, Valid: true},
-		SessionID:  uuid.NullUUID{UUID: actor.SessionID, Valid: true},
-		Details:    settledDetails,
-		OccurredAt: receivedAt,
-	}); err != nil {
-		return fmt.Errorf("insert check settled audit event: %w", err)
-	}
-	return nil
-}
-
 type checkSettledAudit struct {
-	CheckID      uuid.UUID  `json:"check_id"`
-	PaymentID    *uuid.UUID `json:"payment_id,omitempty"` // nil when no Payment settled it
-	SalesShiftID uuid.UUID  `json:"sales_shift_id"`
+	CheckID      uuid.UUID `json:"check_id"`
+	SalesShiftID uuid.UUID `json:"sales_shift_id"`
 }
 
 type cashPaymentAudit struct {

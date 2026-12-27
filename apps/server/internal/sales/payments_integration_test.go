@@ -4,6 +4,7 @@ package sales_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -105,6 +106,26 @@ func TestPayCash(t *testing.T) {
 
 		require.Equal(t, before+1, env.countAuditEvents(t, sales.EventCheckSettled))
 		require.Equal(t, 1, env.countAuditEventsForCheck(t, sales.EventCashPaymentRecorded, checkID))
+
+		var raw []byte
+		require.NoError(t, env.DB.QueryRow(`
+			SELECT details FROM audit_events
+			WHERE event_type = $1 AND details->>'check_id' = $2`,
+			sales.EventCheckSettled, checkID.String()).Scan(&raw))
+		var details struct {
+			PaymentID       uuid.UUID `json:"payment_id"`
+			ChargeBeforeVND *int64    `json:"charge_before_vnd"`
+			ChargeAfterVND  *int64    `json:"charge_after_vnd"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &details))
+		var paymentID uuid.UUID
+		require.NoError(t, env.DB.QueryRow(
+			`SELECT id FROM payments WHERE check_id = $1`, checkID).Scan(&paymentID))
+		require.Equal(t, paymentID, details.PaymentID)
+		require.NotNil(t, details.ChargeBeforeVND)
+		require.NotNil(t, details.ChargeAfterVND)
+		require.Equal(t, charge, *details.ChargeBeforeVND)
+		require.Equal(t, charge, *details.ChargeAfterVND)
 	})
 
 	t.Run("an exact replay records only one payment", func(t *testing.T) {

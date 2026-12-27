@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -160,6 +161,12 @@ func applyVoidPayment(ctx context.Context, runner *Runner, q *sqlc.Queries, acto
 		return zero, AuditRecord{}, err
 	}
 
+	// The ledger verifies the stored charge before anything is written.
+	ledger, err := checkledger.Open(ctx, q, checkID)
+	if err != nil {
+		return zero, AuditRecord{}, err
+	}
+
 	// 5. Append the whole Void. The amount is the frozen applied amount.
 	occurredAt, err := q.GetSalesOccurredAt(ctx)
 	if err != nil {
@@ -181,7 +188,7 @@ func applyVoidPayment(ctx context.Context, runner *Runner, q *sqlc.Queries, acto
 	}
 
 	// 6. Reopen a SETTLED Check the Void left uncovered.
-	if err := reopenCheckAfterPaymentVoid(ctx, q, actor, occurredAt, target, void.ID); err != nil {
+	if err := reopenCheckAfterPaymentVoid(ctx, q, ledger, actor, occurredAt, target, void.ID); err != nil {
 		return zero, AuditRecord{}, err
 	}
 
@@ -325,25 +332,18 @@ func assertPaymentVoidable(ctx context.Context, q *sqlc.Queries, checkID, paymen
 	return nil
 }
 
-// reopenCheckAfterPaymentVoid recomputes the corrected financials without the
-// voided Payment. A SETTLED Check whose remaining valid coverage no longer
-// covers the charge reopens, clearing all four evidence columns in the same
-// statement, and the reopening is audited; otherwise the Check stays exactly
-// as it was.
-func reopenCheckAfterPaymentVoid(ctx context.Context, q *sqlc.Queries, actor Actor,
-	occurredAt time.Time, target voidTarget, voidID uuid.UUID,
+// reopenCheckAfterPaymentVoid tells the ledger of the Void. A SETTLED Check
+// whose remaining valid coverage no longer covers the charge reopens, and the
+// reopening is audited; otherwise the Check stays exactly as it was.
+func reopenCheckAfterPaymentVoid(ctx context.Context, q *sqlc.Queries, ledger *checkledger.Check,
+	actor Actor, occurredAt time.Time, target voidTarget, voidID uuid.UUID,
 ) error {
 	checkRow, paymentRow := target.check, target.payment
-	balanceVND, err := checkBalance(ctx, q, checkRow.ID)
-	if err != nil {
+	reopened, err := ledger.PaymentVoided(ctx)
+	if err != nil || !reopened {
 		return err
 	}
-	if checkRow.State != CheckStateSettled || balanceVND <= 0 {
-		return nil
-	}
-	if err := q.ReopenCheckAfterPaymentVoid(ctx, checkRow.ID); err != nil {
-		return fmt.Errorf("reopen check after payment void: %w", err)
-	}
+	financials := ledger.Financials()
 	return writeSalesAudit(ctx, q, actor, occurredAt, EventCheckReopenedAfterPaymentVoid,
 		checkReopenedAfterPaymentVoidAudit{
 			CheckID:          checkRow.ID,
@@ -353,8 +353,8 @@ func reopenCheckAfterPaymentVoid(ctx context.Context, q *sqlc.Queries, actor Act
 			SalesShiftID:     paymentRow.SalesShiftID,
 			PriorState:       CheckStateSettled,
 			ResultingState:   CheckStateOpen,
-			ChargeVND:        checkRow.ChargeVnd,
-			BalanceVND:       balanceVND,
+			ChargeVND:        financials.ChargeVND,
+			BalanceVND:       financials.BalanceVND,
 			VoidedAmountVND:  paymentRow.AppliedAmountVnd,
 		})
 }
