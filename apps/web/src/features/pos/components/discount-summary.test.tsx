@@ -7,7 +7,7 @@ import { CheckPanel } from "./check-panel";
 import { CompletedSaleDialog } from "./completed-sale-dialog";
 import { DineInPanel } from "./dine-in-panel";
 import { DiscountLines } from "./discount-lines";
-import { summaryDeductions } from "../lib/discounts";
+import { summaryDeductions } from "@/lib/discounts";
 import { deriveDineInStatus } from "../lib/dine-in";
 
 const noop = () => {};

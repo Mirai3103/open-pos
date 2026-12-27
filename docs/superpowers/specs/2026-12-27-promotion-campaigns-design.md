@@ -22,7 +22,7 @@ There is no discount capability today. `docs/domain-rationale/02` excluded one f
 - Decided: voucher codes.
 - Combos, buy-X-get-Y, manual cashier discounts, loyalty benefits.
 - Struck-through prices or promotion badges on the POS menu or guest menu.
-- Building the printed customer receipt. It is being built on a separate branch (decided). Once that branch merges, pull it into this one and add the discount lines to the receipt as a follow-up step of this work: item discounts under their line, then subtotal, bill discount and amount due, as in 5.2. Nothing else here waits for it; this work exposes the data the receipt needs.
+- Building the printed customer receipt (delivered separately, ADR-091). This work only adds the discount lines to the pre-check, payment receipt and reprint: item discounts under their line, then subtotal, reductions and amount due, as in 5.2.
 - Kitchen tickets do not change, and cup labels keep showing the menu price.
 
 ### Anti-goals

@@ -13,7 +13,7 @@ import {
   preparationProgress,
   type PosPhase,
 } from "../lib/phase";
-import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "../lib/discounts";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";

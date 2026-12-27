@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { SalesCheckResponse, SalesOrderDraftResponse } from "@/api/generated/models";
-import {
-  checkHasDiscounts,
-  draftExpectedChargeVnd,
-  itemDiscounts,
-  summaryDeductions,
-} from "./discounts";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
+import { draftExpectedChargeVnd } from "./discounts";
 
 // Spec §5.2 & §6 example:
 // 2 x 50.000 coffee (-20% = -20.000) + 1 x 100.000 cake, then -10% bill (-18.000, split 8.000 / 10.000).

@@ -1,5 +1,5 @@
 import { formatVND } from "@/lib/utils";
-import type { DiscountLineItem } from "../lib/discounts";
+import type { DiscountLineItem } from "@/lib/discounts";
 
 export interface DiscountLinesProps {
   lines: readonly DiscountLineItem[];

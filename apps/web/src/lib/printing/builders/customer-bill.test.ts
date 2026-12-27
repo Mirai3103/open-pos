@@ -28,6 +28,7 @@ import {
   NON_FISCAL_DISCLAIMER,
   PRE_CHECK_SUBTITLE,
 } from "./customer-bill";
+import { renderPrintDocumentHTML } from "../transports/browser-print";
 
 // 2026-12-26T09:45:00Z === 26/12/2026 16:45 in Asia/Ho_Chi_Minh (UTC+7)
 const PRINTED_AT = new Date("2026-12-26T09:45:00.000Z");
@@ -873,5 +874,257 @@ describe("sample receipt builders", () => {
     expect(fallback.defaultPaper).toBe("58mm");
     expect(findBlock<PrintHeaderBlock>(fallback, "header")?.storeName).toBe("Open POS Cafe");
     expect(findBlocks<PrintNoteBlock>(fallback, "note")[0]?.lines).toEqual([DEFAULT_RECEIPT_FOOTER]);
+  });
+});
+
+describe("promotion discounts on customer slips", () => {
+  const PAPERS = ["80mm", "58mm"] as const;
+  const money = (vnd: number) => formatVND(vnd);
+  const off = (vnd: number) => `-${formatVND(vnd)}`;
+
+  const coffee = (id = "a-coffee", quantity = 2) => ({
+    id,
+    name: "Cà phê sữa",
+    allocated_quantity: quantity,
+    committed_quantity: 2,
+    committed_total_vnd: 100_000,
+    amount_vnd: quantity * 50_000,
+  });
+  const cake = {
+    id: "a-cake",
+    name: "Bánh",
+    allocated_quantity: 1,
+    committed_quantity: 1,
+    committed_total_vnd: 100_000,
+    amount_vnd: 100_000,
+  };
+  const itemDiscount = (...shares: [string, number][]) => ({
+    id: "d-item",
+    scope: "ITEM" as const,
+    promotion_name: "Cà phê -20%",
+    amount_vnd: shares.reduce((sum, [, amount]) => sum + amount, 0),
+    allocations: shares.map(([charge_allocation_id, amount_vnd]) => ({ charge_allocation_id, amount_vnd })),
+  });
+  const billDiscount = (amount_vnd: number, name = "Bill lớn -10%") => ({
+    id: "d-bill",
+    scope: "BILL" as const,
+    promotion_name: name,
+    amount_vnd,
+  });
+
+  const specCheck = (over: Partial<SalesCheckResponse> = {}): SalesCheckResponse => ({
+    id: "chk-1",
+    state: "OPEN",
+    base_charge_vnd: 200_000,
+    discount_vnd: 38_000,
+    charge_vnd: 162_000,
+    effective_received_vnd: 0,
+    balance_vnd: 162_000,
+    allocations: [coffee(), cake],
+    discounts: [itemDiscount(["a-coffee", 20_000]), billDiscount(18_000)],
+    ...over,
+  });
+  const cash: NonNullable<SalesCheckResponse["payments"]> = [
+    { id: "p1", method: "CASH", applied_amount_vnd: 162_000, cash_tendered_vnd: 200_000, change_due_vnd: 38_000 },
+  ];
+  const settled = (over: Partial<SalesCheckResponse> = {}) =>
+    specCheck({ state: "SETTLED", balance_vnd: 0, effective_received_vnd: 162_000, payments: cash, ...over });
+  const session = (...checks: SalesCheckResponse[]): SalesServiceSessionResponse => ({
+    id: "sess-1",
+    service_number: "12",
+    service_mode: "TAKEAWAY",
+    checks,
+  });
+
+  const preCheck = (check: SalesCheckResponse, paper: "80mm" | "58mm" = "80mm") =>
+    buildPreCheckDocument({ session: session(check), paper, showQr: false, printedAt: PRINTED_AT })!;
+  const receipt = (check: SalesCheckResponse, paper: "80mm" | "58mm" = "80mm") =>
+    buildPaymentReceiptDocuments({ session: session(check), paper, printedAt: PRINTED_AT })[0]!;
+  const reprint = (check: SalesCheckResponse, paper: "80mm" | "58mm" = "80mm", corrections: object[] = []) =>
+    buildCompletedSaleReceiptDocuments({
+      sale: { id: "sale-1", service_number: "12", checks: [check], post_sale_corrections: corrections },
+      paper,
+      printedAt: PRINTED_AT,
+    })[0]!;
+
+  const itemsOf = (doc: PrintDocument) => findBlock<PrintReceiptItemsBlock>(doc, "receipt-items")!.items;
+  const kvRows = (doc: PrintDocument, index = 0) =>
+    (findBlocks<PrintKeyValueBlock>(doc, "kv")[index]?.rows ?? []).map((row) => [row.label, row.value]);
+
+  const SPEC_ROWS = [
+    ["Tổng số món", "3 món"],
+    ["Tạm tính", money(200_000)],
+    ["Giảm giá món", off(20_000)],
+    ["Bill lớn -10%", off(18_000)],
+  ];
+
+  for (const paper of PAPERS) {
+    it(`prints the spec example on the pre-check, receipt and reprint at ${paper}`, () => {
+      const docs = [
+        { doc: preCheck(specCheck(), paper), total: "TỔNG CỘNG" },
+        { doc: receipt(settled(), paper), total: "TỔNG THANH TOÁN" },
+        { doc: reprint(settled(), paper), total: "TỔNG THANH TOÁN" },
+      ];
+      for (const { doc, total } of docs) {
+        const [coffeeRow, cakeRow] = itemsOf(doc);
+        expect(coffeeRow!.lineTotalText).toBe(money(100_000));
+        expect(coffeeRow!.discounts).toEqual([{ label: "Cà phê -20%", amountText: off(20_000) }]);
+        expect(cakeRow!.discounts).toBeUndefined();
+        expect(kvRows(doc)).toEqual([...SPEC_ROWS, [total, money(162_000)]]);
+        expect(doc.defaultPaper).toBe(paper);
+      }
+    });
+  }
+
+  it("reconciles a cancellation on a locked bill with the refund", () => {
+    const doc = receipt(
+      settled({
+        charge_vnd: 72_000,
+        total_refunded_vnd: 90_000,
+        charge_adjustments: [{ id: "j1", kind: "CANCELLATION", amount_vnd: 90_000 }],
+      }),
+    );
+    expect(kvRows(doc)).toEqual([...SPEC_ROWS, ["Hủy món", off(90_000)], ["TỔNG THANH TOÁN", money(72_000)]]);
+    expect(kvRows(doc, 1)).toEqual([
+      ["Tiền mặt (khách đưa)", money(200_000)],
+      ["Tiền thối", money(38_000)],
+      ["Đã hoàn tiền", off(90_000)],
+    ]);
+  });
+
+  it("keeps Đã thanh toán and CÒN PHẢI THU on a partially paid pre-check", () => {
+    const doc = preCheck(specCheck({ effective_received_vnd: 100_000, balance_vnd: 62_000 }));
+    expect(kvRows(doc)).toEqual([...SPEC_ROWS, ["Đã thanh toán", off(100_000)], ["CÒN PHẢI THU", money(62_000)]]);
+  });
+
+  it("sums one consolidated line's discounts per promotion name", () => {
+    const allocations = [coffee("a-1", 1), coffee("a-2", 1)];
+    const half = preCheck(
+      specCheck({
+        base_charge_vnd: 100_000,
+        charge_vnd: 90_000,
+        balance_vnd: 90_000,
+        allocations,
+        discounts: [itemDiscount(["a-2", 10_000])],
+      }),
+    );
+    expect(itemsOf(half)).toHaveLength(1);
+    expect(itemsOf(half)[0]!.quantity).toBe(2);
+    expect(itemsOf(half)[0]!.discounts).toEqual([{ label: "Cà phê -20%", amountText: off(10_000) }]);
+
+    const both = preCheck(
+      specCheck({ allocations, discounts: [itemDiscount(["a-1", 10_000], ["a-2", 10_000])] }),
+    );
+    expect(itemsOf(both)[0]!.discounts).toEqual([{ label: "Cà phê -20%", amountText: off(20_000) }]);
+  });
+
+  it("gives each Check of a split bill its own discounts", () => {
+    const docs = buildPaymentReceiptDocuments({
+      session: session(
+        settled({
+          id: "chk-1",
+          base_charge_vnd: 100_000,
+          charge_vnd: 72_000,
+          allocations: [coffee()],
+          discounts: [itemDiscount(["a-coffee", 20_000]), billDiscount(8_000)],
+        }),
+        settled({
+          id: "chk-2",
+          base_charge_vnd: 100_000,
+          charge_vnd: 90_000,
+          allocations: [cake],
+          discounts: [billDiscount(10_000)],
+        }),
+      ),
+      paper: "80mm",
+      printedAt: PRINTED_AT,
+    });
+    expect(docs).toHaveLength(2);
+    expect(kvRows(docs[0]!)).toEqual([
+      ["Tổng số món", "2 món"],
+      ["Tạm tính", money(100_000)],
+      ["Giảm giá món", off(20_000)],
+      ["Bill lớn -10%", off(8_000)],
+      ["TỔNG THANH TOÁN", money(72_000)],
+    ]);
+    expect(kvRows(docs[1]!)).toEqual([
+      ["Tổng số món", "1 món"],
+      ["Tạm tính", money(100_000)],
+      ["Bill lớn -10%", off(10_000)],
+      ["TỔNG THANH TOÁN", money(90_000)],
+    ]);
+    expect(itemsOf(docs[1]!)[0]!.discounts).toBeUndefined();
+  });
+
+  it("says nothing was collected for a bill a promotion brought to 0", () => {
+    const free = specCheck({
+      state: "SETTLED",
+      charge_vnd: 0,
+      balance_vnd: 0,
+      discounts: [billDiscount(200_000, "Miễn phí khai trương")],
+    });
+    for (const doc of [receipt(free), reprint(free)]) {
+      expect(kvRows(doc)).toEqual([
+        ["Tổng số món", "3 món"],
+        ["Tạm tính", money(200_000)],
+        ["Miễn phí khai trương", off(200_000)],
+        ["TỔNG THANH TOÁN", money(0)],
+      ]);
+      expect(kvRows(doc, 1)).toEqual([["Thanh toán", "Miễn phí toàn bộ (0₫)"]]);
+    }
+  });
+
+  it("reprints a discounted bill with its post-sale correction", () => {
+    const doc = reprint(settled(), "58mm", [
+      { comp: { id: "c1", amount_vnd: 90_000 }, outstanding_refund_vnd: 90_000 },
+    ]);
+    expect(kvRows(doc)).toEqual([...SPEC_ROWS, ["TỔNG THANH TOÁN", money(162_000)]]);
+    expect(kvRows(doc, 2)).toEqual([
+      ["Miễn phí sau bán", money(90_000)],
+      ["Còn phải hoàn", money(90_000)],
+    ]);
+  });
+
+  it("leaves an undiscounted bill with an adjustment on the single reduction row", () => {
+    const doc = preCheck(
+      specCheck({
+        charge_vnd: 110_000,
+        balance_vnd: 110_000,
+        discounts: [],
+        charge_adjustments: [{ id: "j1", kind: "CANCELLATION", amount_vnd: 90_000 }],
+      }),
+    );
+    expect(kvRows(doc)).toEqual([
+      ["Tổng số món", "3 món"],
+      ["Tạm tính", money(200_000)],
+      ["Miễn phí / Giảm trừ", off(90_000)],
+      ["TỔNG CỘNG", money(110_000)],
+    ]);
+    for (const item of itemsOf(doc)) expect("discounts" in item).toBe(false);
+  });
+
+  for (const paper of PAPERS) {
+    it(`prints long promotion names under their line at ${paper}`, () => {
+      const name = `Mừng khai trương <đợt 1> giảm giá cà phê ${"rất ".repeat(12)}dài`;
+      const doc = preCheck(
+        specCheck({ discounts: [{ ...itemDiscount(["a-coffee", 20_000]), promotion_name: name }] }),
+        paper,
+      );
+      const html = renderPrintDocumentHTML(doc, paper);
+      const escaped = name.replace("<", "&lt;").replace(">", "&gt;");
+      expect(html).toContain(
+        `<div class="open-pos-print-receipt-item-discount"><span class="open-pos-print-receipt-item-discount-name">${escaped}</span><span class="open-pos-print-receipt-item-discount-amount">${off(20_000)}</span></div>`,
+      );
+    });
+  }
+
+  it("styles discount names to wrap and amounts to stay whole", async () => {
+    const css = await Bun.file(new URL("../print.css", import.meta.url)).text();
+    const rule = (selector: string) =>
+      css.slice(css.indexOf(`${selector} {`)).split("}")[0] ?? "";
+    expect(rule(".open-pos-print-receipt-item-discount-name")).toContain("overflow-wrap: anywhere");
+    expect(rule(".open-pos-print-receipt-item-discount-name")).toContain("min-width: 0");
+    expect(rule(".open-pos-print-receipt-item-discount-amount")).toContain("white-space: nowrap");
+    expect(rule(".open-pos-print-kv-label")).toContain("overflow-wrap: anywhere");
   });
 });

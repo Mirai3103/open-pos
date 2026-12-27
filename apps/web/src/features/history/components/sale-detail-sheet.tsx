@@ -10,7 +10,7 @@ import type {
 } from "@/api/generated/models";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DiscountLines } from "@/features/pos/components/discount-lines";
-import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/features/pos/lib/discounts";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
 import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap } from "@/lib/unwrap";

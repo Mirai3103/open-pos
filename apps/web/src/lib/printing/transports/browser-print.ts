@@ -252,6 +252,12 @@ function renderBlockHTML(
           const noteHtml = item.note
             ? `<div class="open-pos-print-receipt-item-note">Ghi chú: ${escapeHTML(item.note)}</div>`
             : "";
+          const discountsHtml = (item.discounts ?? [])
+            .map(
+              (discount) =>
+                `<div class="open-pos-print-receipt-item-discount"><span class="open-pos-print-receipt-item-discount-name">${escapeHTML(discount.label)}</span><span class="open-pos-print-receipt-item-discount-amount">${escapeHTML(discount.amountText)}</span></div>`,
+            )
+            .join("");
           return [
             '<div class="open-pos-print-receipt-item">',
             '<div class="open-pos-print-receipt-item-head">',
@@ -261,6 +267,7 @@ function renderBlockHTML(
             `<div class="open-pos-print-receipt-item-calc">${escapeHTML(String(item.quantity))} × ${escapeHTML(item.unitPriceText)}</div>`,
             modifiersHtml,
             noteHtml,
+            discountsHtml,
             "</div>",
           ].join("");
         })

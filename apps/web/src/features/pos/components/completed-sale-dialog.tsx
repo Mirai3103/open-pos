@@ -10,7 +10,7 @@ import {
   summarizePreparation,
   formatCompletedAt,
 } from "../lib/completed-sale";
-import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "../lib/discounts";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
 import { DiscountLines } from "./discount-lines";
 
 export interface CompletedSaleDialogProps {

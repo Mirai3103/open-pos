@@ -13,12 +13,8 @@ import { DiscountLines } from "./discount-lines";
 import { DraftItemRow } from "./draft-item-row";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
-import {
-  summaryDeductions,
-  checkHasDiscounts,
-  estimateDiscounts,
-  itemDiscounts,
-} from "../lib/discounts";
+import { summaryDeductions, checkHasDiscounts, itemDiscounts } from "@/lib/discounts";
+import { estimateDiscounts } from "../lib/discounts";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import type { DineInStatus } from "../lib/dine-in";
