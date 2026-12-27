@@ -100,17 +100,13 @@ func BenchmarkStockHistory(b *testing.B) {
 			})
 			b.Run("after/endpoint-movement-1day-yesterday", func(b *testing.B) {
 				measureMedian(b, func() {
-					_, err := reads.StockMovement(ctx, actor, inventory.ReportPeriodQuery{
-						From: yesterdayFrom, To: yesterdayTo,
-					})
+					_, err := reads.StockMovement(ctx, actor, rawPeriod(yesterdayFrom, yesterdayTo, 420))
 					require.NoError(b, err)
 				})
 			})
 			b.Run("after/endpoint-movement-1day-60d-ago", func(b *testing.B) {
 				measureMedian(b, func() {
-					_, err := reads.StockMovement(ctx, actor, inventory.ReportPeriodQuery{
-						From: oldDayFrom, To: oldDayTo,
-					})
+					_, err := reads.StockMovement(ctx, actor, rawPeriod(oldDayFrom, oldDayTo, 420))
 					require.NoError(b, err)
 				})
 			})
