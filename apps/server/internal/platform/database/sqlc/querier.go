@@ -1156,11 +1156,25 @@ type Querier interface {
 	ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error)
 	// Completed sales grouped by service mode (always emits DINE_IN and TAKEAWAY).
 	ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGetServiceModeTotalsParams) ([]ReportsGetServiceModeTotalsRow, error)
+	// Completed billable units and same-shift comps for one shift, grouped by
+	// category and item snapshot names.
+	ReportsGetShiftCategoryItems(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftCategoryItemsRow, error)
 	// Loads one shift with optional reconciliation and closure records for dual-path
 	// handover authorization and slip rendering (CLOSING or CLOSED).
 	ReportsGetShiftForHandover(ctx context.Context, shiftID uuid.UUID) (ReportsGetShiftForHandoverRow, error)
+	// Live cash and manual QR drawer totals for one shift, matching
+	// shift.sql GetShiftReconciliationTotals and SumCashMovements.
+	ReportsGetShiftLiveDrawerTotals(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftLiveDrawerTotalsRow, error)
+	// Completed sales in one shift that carry no effective promotion discount.
+	ReportsGetShiftNoPromotionSummary(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftNoPromotionSummaryRow, error)
+	// Actual cashflow grouped by payment method for one shift (always emits CASH and MANUAL_QR).
+	ReportsGetShiftPaymentMethods(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftPaymentMethodsRow, error)
+	// Per-promotion discount totals for completed sales in one shift, largest first.
+	ReportsGetShiftPromotions(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftPromotionsRow, error)
 	// Sales, adjustment, and preparation exception summary for one shift handover slip.
 	ReportsGetShiftSalesSummary(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftSalesSummaryRow, error)
+	// Completed sales grouped by service mode for one shift (always emits DINE_IN and TAKEAWAY).
+	ReportsGetShiftServiceModes(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftServiceModesRow, error)
 	// Operational activity per staff identity having any activity in [from_at, to_at).
 	ReportsGetStaffActivity(ctx context.Context, arg ReportsGetStaffActivityParams) ([]ReportsGetStaffActivityRow, error)
 	// Store identity header printed on shift handover slips and exported workbooks.
@@ -1175,6 +1189,19 @@ type Querier interface {
 	ReportsListShiftCashMovements(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsListShiftCashMovementsRow, error)
 	// Nonzero discrepancy rows for a closed shift.
 	ReportsListShiftDiscrepancies(ctx context.Context, shiftClosureID uuid.UUID) ([]ReportsListShiftDiscrepanciesRow, error)
+	// Completed sales belonging to one shift, newest first. net_total_vnd carries
+	// the settled Check billed total; post_sale_comp_vnd carries same-shift
+	// POST_SALE COMP adjustments separately so SUM(net_total_vnd - post_sale_comp_vnd)
+	// equals sales_summary.net_revenue_vnd.
+	ReportsListShiftOrders(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsListShiftOrdersRow, error)
+	// Committed billable items allocated to OPEN checks of ACTIVE service sessions.
+	// Allocation ranges are computed across all checks for each committed item so
+	// split checks (one settled, one open) map billable preparation units accurately
+	// without double-counting, unsubmitted drafts keep their allocated quantity,
+	// and cancelled (withdrawn) drafts are excluded.
+	ReportsListShiftUnpaidItems(ctx context.Context) ([]ReportsListShiftUnpaidItemsRow, error)
+	// Active service sessions with OPEN checks and their current unpaid balance.
+	ReportsListShiftUnpaidSessions(ctx context.Context) ([]ReportsListShiftUnpaidSessionsRow, error)
 	RepriceMenuItem(ctx context.Context, arg RepriceMenuItemParams) (MenuItem, error)
 	RepriceMenuItemSize(ctx context.Context, arg RepriceMenuItemSizeParams) (MenuItemSize, error)
 	RepriceModifierOption(ctx context.Context, arg RepriceModifierOptionParams) (ModifierOption, error)

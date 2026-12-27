@@ -226,18 +226,19 @@ type HandoverShiftInfo struct {
 
 // HandoverSalesSummary summarizes sales and preparation exceptions for one shift.
 type HandoverSalesSummary struct {
-	CompletedSalesCount int64 `json:"completed_sales_count"`
-	UnitsSold           int64 `json:"units_sold"`
-	GrossSalesVND       int64 `json:"gross_sales_vnd"`
-	DiscountVND         int64 `json:"discount_vnd"`
-	CompVND             int64 `json:"comp_vnd"`
-	PriorShiftCompVND   int64 `json:"prior_shift_comp_vnd"`
-	CancelledVND        int64 `json:"cancelled_vnd"`
-	RefundedVND         int64 `json:"refunded_vnd"`
-	NetRevenueVND       int64 `json:"net_revenue_vnd"`
-	CancelledUnits      int64 `json:"cancelled_units"`
-	WastedUnits         int64 `json:"wasted_units"`
-	RemakeUnits         int64 `json:"remake_units"`
+	CompletedSalesCount  int64  `json:"completed_sales_count"`
+	UnitsSold            int64  `json:"units_sold"`
+	GrossSalesVND        int64  `json:"gross_sales_vnd"`
+	DiscountVND          int64  `json:"discount_vnd"`
+	CompVND              int64  `json:"comp_vnd"`
+	PriorShiftCompVND    int64  `json:"prior_shift_comp_vnd"`
+	CancelledVND         int64  `json:"cancelled_vnd"`
+	RefundedVND          int64  `json:"refunded_vnd"`
+	NetRevenueVND        int64  `json:"net_revenue_vnd"`
+	AverageOrderValueVND *int64 `json:"average_order_value_vnd"`
+	CancelledUnits       int64  `json:"cancelled_units"`
+	WastedUnits          int64  `json:"wasted_units"`
+	RemakeUnits          int64  `json:"remake_units"`
 }
 
 // HandoverReconciliation holds expected, observed, and difference figures for a handover slip.
@@ -285,12 +286,120 @@ type HandoverDiscrepancy struct {
 
 // ShiftHandoverResponse is the response payload for GET /api/v1/reports/shifts/:shiftId/handover.
 type ShiftHandoverResponse struct {
-	Store          HandoverStoreInfo      `json:"store"`
-	Shift          HandoverShiftInfo      `json:"shift"`
-	SalesSummary   HandoverSalesSummary   `json:"sales_summary"`
-	Reconciliation HandoverReconciliation `json:"reconciliation"`
-	CashMovements  []HandoverCashMovement `json:"cash_movements"`
-	Discrepancies  []HandoverDiscrepancy  `json:"discrepancies"`
+	Store          HandoverStoreInfo        `json:"store"`
+	Shift          HandoverShiftInfo        `json:"shift"`
+	SalesSummary   HandoverSalesSummary     `json:"sales_summary"`
+	Reconciliation HandoverReconciliation   `json:"reconciliation"`
+	CashMovements  []HandoverCashMovement   `json:"cash_movements"`
+	Discrepancies  []HandoverDiscrepancy    `json:"discrepancies"`
+	PaymentMethods []PaymentMethodBreakdown `json:"payment_methods"`
+	ServiceModes   []ServiceModeBreakdown   `json:"service_modes"`
+	Categories     []ShiftCategoryBreakdown `json:"categories"`
+	Promotions     ShiftPromotionsSummary   `json:"promotions"`
+}
+
+// ShiftCategoryItemRow summarizes completed billable unit sales for one item
+// snapshot within a shift category breakdown.
+type ShiftCategoryItemRow struct {
+	ItemName        string `json:"item_name"`
+	UnitsSold       int64  `json:"units_sold"`
+	GrossRevenueVND int64  `json:"gross_revenue_vnd"`
+	DiscountVND     int64  `json:"discount_vnd"`
+	CompVND         int64  `json:"comp_vnd"`
+	NetRevenueVND   int64  `json:"net_revenue_vnd"`
+}
+
+// ShiftCategoryBreakdown aggregates completed billable unit sales for one
+// category within a shift, nesting its item rows.
+type ShiftCategoryBreakdown struct {
+	CategoryName    string                 `json:"category_name"`
+	UnitsSold       int64                  `json:"units_sold"`
+	GrossRevenueVND int64                  `json:"gross_revenue_vnd"`
+	DiscountVND     int64                  `json:"discount_vnd"`
+	CompVND         int64                  `json:"comp_vnd"`
+	NetRevenueVND   int64                  `json:"net_revenue_vnd"`
+	SharePct        *float64               `json:"share_pct"`
+	Items           []ShiftCategoryItemRow `json:"items"`
+}
+
+// ShiftPromotionRow summarizes one promotion's effective discount on completed
+// sales belonging to a single shift.
+type ShiftPromotionRow struct {
+	PromotionID   uuid.UUID `json:"promotion_id"`
+	PromotionName string    `json:"promotion_name"`
+	BillCount     int64     `json:"bill_count"`
+	DiscountVND   int64     `json:"discount_vnd"`
+}
+
+// ShiftPromotionsSummary groups promotion rows alongside unpromoted completed
+// sales totals for one shift.
+type ShiftPromotionsSummary struct {
+	Promotions               []ShiftPromotionRow `json:"promotions"`
+	NoPromotionSalesCount    int64               `json:"no_promotion_sales_count"`
+	NoPromotionNetRevenueVND int64               `json:"no_promotion_net_revenue_vnd"`
+}
+
+// ShiftDetailSalesSummary holds the shift detail sales summary, sharing the
+// handover sales summary fields including AverageOrderValueVND.
+type ShiftDetailSalesSummary struct {
+	HandoverSalesSummary
+}
+
+// ShiftOrderRow summarizes one completed sale belonging to a shift.
+type ShiftOrderRow struct {
+	CompletedSaleID  uuid.UUID `json:"completed_sale_id"`
+	ServiceSessionID uuid.UUID `json:"service_session_id"`
+	ServiceNumber    string    `json:"service_number"`
+	ServiceMode      string    `json:"service_mode"`
+	TableNames       []string  `json:"table_names"`
+	NetTotalVND      int64     `json:"net_total_vnd"`
+	PostSaleCompVND  int64     `json:"post_sale_comp_vnd"`
+	PaymentMethods   []string  `json:"payment_methods"`
+	CompletedAt      time.Time `json:"completed_at"`
+}
+
+// ShiftUnpaidItemRow summarizes a committed billable item on an active
+// session's open checks.
+type ShiftUnpaidItemRow struct {
+	ItemName     string  `json:"item_name"`
+	SizeName     *string `json:"size_name"`
+	Quantity     int64   `json:"quantity"`
+	LineTotalVND int64   `json:"line_total_vnd"`
+}
+
+// ShiftUnpaidSessionRow summarizes one active service session with an open
+// balance or committed open-check items.
+type ShiftUnpaidSessionRow struct {
+	ServiceSessionID uuid.UUID            `json:"service_session_id"`
+	ServiceNumber    string               `json:"service_number"`
+	ServiceMode      string               `json:"service_mode"`
+	TableNames       []string             `json:"table_names"`
+	OpenedAt         time.Time            `json:"opened_at"`
+	UnpaidTotalVND   int64                `json:"unpaid_total_vnd"`
+	ItemsCount       int64                `json:"items_count"`
+	Items            []ShiftUnpaidItemRow `json:"items"`
+}
+
+// ShiftUnpaidSummary aggregates active unpaid sessions and their billable items.
+type ShiftUnpaidSummary struct {
+	SessionsCount  int64                   `json:"sessions_count"`
+	ItemsCount     int64                   `json:"items_count"`
+	UnpaidTotalVND int64                   `json:"unpaid_total_vnd"`
+	Sessions       []ShiftUnpaidSessionRow `json:"sessions"`
+}
+
+// ShiftDetailResponse is the response payload for GET /api/v1/reports/shifts/:shiftId/detail.
+type ShiftDetailResponse struct {
+	Shift          HandoverShiftInfo        `json:"shift"`
+	SalesSummary   ShiftDetailSalesSummary  `json:"sales_summary"`
+	Drawer         HandoverReconciliation   `json:"drawer"`
+	PaymentMethods []PaymentMethodBreakdown `json:"payment_methods"`
+	ServiceModes   []ServiceModeBreakdown   `json:"service_modes"`
+	Categories     []ShiftCategoryBreakdown `json:"categories"`
+	Promotions     ShiftPromotionsSummary   `json:"promotions"`
+	CashMovements  []HandoverCashMovement   `json:"cash_movements"`
+	Orders         []ShiftOrderRow          `json:"orders"`
+	Unpaid         ShiftUnpaidSummary       `json:"unpaid"`
 }
 
 // LossCategoryFigure holds the incident count and total VND for one loss or adjustment kind.
