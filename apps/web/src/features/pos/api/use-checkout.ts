@@ -46,14 +46,40 @@ import type {
 export const COMMITTED_TOTAL_CHANGED_MESSAGE =
   "Số tiền đã thay đổi sau khi chốt đơn. Vui lòng kiểm tra và xác nhận lại.";
 
-export interface CheckoutCashDeps {
+/** The two ways a bill that needs no money reaches the bar. */
+export interface ZeroBillDeps {
+  /** Shows the "nothing to collect" result, before the submit starts. */
+  onSettledZero: () => void;
+  runSubmit: () => Promise<boolean>;
+  /** The success chirp. */
+  onSuccess: () => void;
+}
+
+/** A Commit that settled the bill at 0 ₫: chirp only once the bar has it. */
+async function submitSettledZero(deps: ZeroBillDeps): Promise<void> {
+  deps.onSettledZero();
+  if (await deps.runSubmit()) deps.onSuccess();
+}
+
+/** Commits for the VietQR tab; a bill settled at 0 ₫ needs no QR and is submitted. */
+export async function runCheckoutPrepareQr(
+  deps: ZeroBillDeps & { commitDraft: () => Promise<SalesServiceSessionResponse> },
+): Promise<void> {
+  const projection = await deps.commitDraft();
+  if (!selectOpenCheck(projection) && hasUnsubmittedWork(projection)) {
+    await submitSettledZero(deps);
+  }
+}
+
+export interface CheckoutCashDeps extends ZeroBillDeps {
   session: SalesServiceSessionResponse | null;
   phase: PosPhase;
   tenderedVnd: number;
   expectedTotalVnd: number | null;
   commitDraft: () => Promise<SalesServiceSessionResponse>;
   payCash: (checkId: string, command: SalesPayCashCommand) => Promise<SalesServiceSessionResponse>;
-  runSubmit: () => Promise<boolean>;
+  /** Shows the change due. Runs as soon as the money is recorded, before the submit. */
+  onPaid: (paid: { appliedVnd: number; changeDueVnd: number }) => void;
 }
 
 export type CheckoutCashResult =
@@ -78,7 +104,7 @@ export async function runCheckoutCashPayment(deps: CheckoutCashDeps): Promise<Ch
   const check = selectOpenCheck(projection);
   if (!check?.id) {
     if (didCommit && hasUnsubmittedWork(projection)) {
-      await deps.runSubmit();
+      await submitSettledZero(deps);
       return { outcome: "settled-zero" };
     }
     throw new ApiError(0, "CHECK_NOT_FOUND", "Không tìm thấy hóa đơn vừa chốt");
@@ -98,6 +124,10 @@ export async function runCheckoutCashPayment(deps: CheckoutCashDeps): Promise<Ch
     cash_tendered_vnd: deps.tenderedVnd,
   });
 
+  const changeDueVnd = latestPaymentChangeDue(findCheckById(paid, check.id));
+  deps.onPaid({ appliedVnd: committedBalanceVnd, changeDueVnd });
+  deps.onSuccess();
+
   const needsSubmit = !selectOpenCheck(paid) && hasUnsubmittedWork(paid);
   if (needsSubmit) {
     await deps.runSubmit();
@@ -107,7 +137,7 @@ export async function runCheckoutCashPayment(deps: CheckoutCashDeps): Promise<Ch
     outcome: "paid",
     checkId: check.id,
     appliedVnd: committedBalanceVnd,
-    changeDueVnd: latestPaymentChangeDue(findCheckById(paid, check.id)),
+    changeDueVnd,
     needsSubmit,
   };
 }
@@ -387,6 +417,12 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     if (await runSubmit(activeSessionId)) playSuccessChirp();
   };
 
+  const showResult = (method: PaymentMethod, appliedVnd: number, changeVnd: number) => {
+    setPaidMethod(method);
+    setPaidAmountVnd(appliedVnd);
+    setChangeDueVnd(changeVnd);
+  };
+
   const openPaymentDialog = () => {
     if (!isShiftOpen && phase === "DRAFTING") return;
     if (phase !== "DRAFTING" && phase !== "AWAITING_PAYMENT") return;
@@ -435,24 +471,14 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
           return payCash(checkId, command, cashPay.id, activeSessionId);
         },
         runSubmit: () => runSubmit(activeSessionId),
+        onSettledZero: () => showResult("CASH", 0, 0),
+        onPaid: ({ appliedVnd, changeDueVnd }) => showResult("CASH", appliedVnd, changeDueVnd),
+        onSuccess: playSuccessChirp,
       });
 
       if (result.outcome === "total-changed") {
         setPaymentError(result.message);
-        return;
       }
-      if (result.outcome === "settled-zero") {
-        setChangeDueVnd(0);
-        setPaidMethod("CASH");
-        setPaidAmountVnd(0);
-        playSuccessChirp();
-        return;
-      }
-
-      setChangeDueVnd(result.changeDueVnd);
-      setPaidMethod("CASH");
-      setPaidAmountVnd(result.appliedVnd);
-      playSuccessChirp();
     } catch (err) {
       // A failed commit leaves the draft editable, so the cashier belongs back
       // on the bill to fix whatever the server rejected.
@@ -467,14 +493,12 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setPaymentError(null);
     setIsPaying(true);
     try {
-      const projection = await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
-      if (!selectOpenCheck(projection) && hasUnsubmittedWork(projection)) {
-        await runSubmit(activeSessionId);
-        setPaidMethod("MANUAL_QR");
-        setPaidAmountVnd(0);
-        setChangeDueVnd(0);
-        playSuccessChirp();
-      }
+      await runCheckoutPrepareQr({
+        commitDraft: () => commitDraft(idsRef.current.commit ?? undefined, activeSessionId),
+        runSubmit: () => runSubmit(activeSessionId),
+        onSettledZero: () => showResult("MANUAL_QR", 0, 0),
+        onSuccess: playSuccessChirp,
+      });
     } catch (err) {
       handlePaymentFailure(err);
     } finally {
@@ -493,9 +517,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
       const qrPay = payId(idsRef.current, "MANUAL_QR", newRequestId);
       idsRef.current = qrPay.ids;
       const paid = await payManualQr(check.id, appliedVnd, qrPay.id, activeSessionId);
-      setPaidMethod("MANUAL_QR");
-      setPaidAmountVnd(appliedVnd);
-      setChangeDueVnd(0);
+      showResult("MANUAL_QR", appliedVnd, 0);
       playSuccessChirp();
       if (!selectOpenCheck(paid) && hasUnsubmittedWork(paid)) {
         await runSubmit(activeSessionId);

@@ -84,6 +84,7 @@ export function PosPaymentDialog({
       modeLabel="Đơn mang đi"
       totalVnd={totalVnd}
       isCommitted={isCommitted}
+      isZeroBill={phase === "DRAFTING" && totalVnd === 0}
       isSubmitting={checkout.isPaying}
       errorMessage={checkout.paymentError}
       changeDueVnd={checkout.changeDueVnd}

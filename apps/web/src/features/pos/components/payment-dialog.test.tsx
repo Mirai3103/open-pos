@@ -209,6 +209,7 @@ describe("PaymentDialog VietQR tab", () => {
           {...base}
           totalVnd={0}
           isCommitted={false}
+          isZeroBill
           initialMethod={initialMethod}
           qr={{ status: "unconfigured", canConfigure: false }}
         />,
@@ -219,5 +220,27 @@ describe("PaymentDialog VietQR tab", () => {
       expect(html).not.toContain("Chưa cấu hình VietQR");
       expect(html).not.toContain('id="cash-tendered"');
     }
+  });
+});
+
+describe("PaymentDialog after a failed submit", () => {
+  const failed = { changeDueVnd: 0, submitStatus: "failed" as const, submitError: "Mất kết nối.", isCommitted: true };
+
+  it("does not claim money was taken for a 0 ₫ bill, on either path", () => {
+    for (const paidMethod of ["CASH", "MANUAL_QR"] as const) {
+      const html = renderToString(
+        <PaymentDialog {...base} {...failed} totalVnd={0} paidAmountVnd={0} paidMethod={paidMethod} />,
+      );
+      expect(html).toContain("Đơn 0 ₫ đã chốt nhưng chưa gửi được bếp");
+      expect(html).not.toContain("Đã thu tiền");
+    }
+  });
+
+  it("keeps the paid wording and the change when money was taken", () => {
+    const html = renderToString(
+      <PaymentDialog {...base} {...failed} changeDueVnd={38_000} paidAmountVnd={162_000} paidMethod="CASH" />,
+    );
+    expect(html).toContain("Đã thu tiền nhưng chưa gửi được bếp");
+    expect(html).toContain("38.000");
   });
 });

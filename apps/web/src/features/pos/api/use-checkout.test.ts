@@ -5,6 +5,7 @@ import {
   COMMITTED_TOTAL_CHANGED_MESSAGE,
   SUBMIT_ALREADY_DONE_CODES,
   runCheckoutCashPayment,
+  runCheckoutPrepareQr,
   useCommitDraft,
   usePayCash,
   usePayManualQr,
@@ -61,6 +62,90 @@ describe("submit seam", () => {
   });
 });
 
+const noopEffects = { onSettledZero: () => {}, onPaid: () => {}, onSuccess: () => {} };
+
+const zeroBillProjection: SalesServiceSessionResponse = {
+  id: "s1",
+  checks: [{ id: "c1", state: "SETTLED", charge_vnd: 0, balance_vnd: 0, allocations: [{ id: "a1", submitted: false }] }],
+};
+
+describe("paid state is set before the kitchen submit", () => {
+  it("has bill 162.000, tendered 200.000, change 38.000 while submit is still pending", async () => {
+    const events: unknown[] = [];
+    let finishSubmit: (ok: boolean) => void = () => {};
+    const pending = runCheckoutCashPayment({
+      session: { id: "s1" },
+      phase: "DRAFTING",
+      tenderedVnd: 200_000,
+      expectedTotalVnd: 162_000,
+      commitDraft: async () => ({ id: "s1", checks: [{ id: "c1", state: "OPEN", balance_vnd: 162_000 }] }),
+      payCash: async () => ({
+        id: "s1",
+        checks: [
+          {
+            id: "c1",
+            state: "SETTLED",
+            allocations: [{ id: "a1", submitted: false }],
+            payments: [{ change_due_vnd: 38_000, received_at: "2026-12-27T04:00:00Z" }],
+          },
+        ],
+      }),
+      onSettledZero: () => events.push("zero"),
+      onPaid: (paid) => events.push(paid),
+      onSuccess: () => events.push("chirp"),
+      runSubmit: () => {
+        events.push("submit");
+        return new Promise<boolean>((resolve) => {
+          finishSubmit = resolve;
+        });
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(events).toEqual([{ appliedVnd: 162_000, changeDueVnd: 38_000 }, "chirp", "submit"]);
+
+    // A failed submit keeps the paid state: nothing undoes it.
+    finishSubmit(false);
+    expect((await pending).outcome).toBe("paid");
+    expect(events).toHaveLength(3);
+  });
+});
+
+describe("0 ₫ bill chirps only when the submit succeeded", () => {
+  for (const submitted of [true, false]) {
+    const expected = submitted ? ["zero", "submit", "chirp"] : ["zero", "submit"];
+    const effects = (events: string[]) => ({
+      onSettledZero: () => events.push("zero"),
+      onSuccess: () => events.push("chirp"),
+      runSubmit: async () => {
+        events.push("submit");
+        return submitted;
+      },
+    });
+
+    it(`cash path, submit ${submitted ? "succeeds" : "fails"}`, async () => {
+      const events: string[] = [];
+      await runCheckoutCashPayment({
+        ...effects(events),
+        session: { id: "s1" },
+        phase: "DRAFTING",
+        tenderedVnd: 0,
+        expectedTotalVnd: 0,
+        commitDraft: async () => zeroBillProjection,
+        payCash: async () => ({ id: "s1" }),
+        onPaid: () => events.push("paid"),
+      });
+      expect(events).toEqual(expected);
+    });
+
+    it(`QR path, submit ${submitted ? "succeeds" : "fails"}`, async () => {
+      const events: string[] = [];
+      await runCheckoutPrepareQr({ ...effects(events), commitDraft: async () => zeroBillProjection });
+      expect(events).toEqual(expected);
+    });
+  }
+});
+
 describe("runCheckoutCashPayment", () => {
   it("estimate 80.000, committed 100.000: shows 100.000 and does not post the old cash amount", async () => {
     const commitDraft = mock(async (): Promise<SalesServiceSessionResponse> => ({
@@ -73,6 +158,7 @@ describe("runCheckoutCashPayment", () => {
     const runSubmit = mock(async () => true);
 
     const result = await runCheckoutCashPayment({
+      ...noopEffects,
       session: {
         id: "s1",
         draft: {
@@ -122,6 +208,7 @@ describe("runCheckoutCashPayment", () => {
     const runSubmit = mock(async () => true);
 
     const result = await runCheckoutCashPayment({
+      ...noopEffects,
       session: {
         id: "s1",
         draft: {
@@ -157,6 +244,7 @@ describe("runCheckoutCashPayment", () => {
     const runSubmit = mock(async () => true);
 
     const result = await runCheckoutCashPayment({
+      ...noopEffects,
       session: {
         id: "s1",
         draft: {
@@ -208,6 +296,7 @@ describe("runCheckoutCashPayment", () => {
     const runSubmit = mock(async () => true);
 
     const result = await runCheckoutCashPayment({
+      ...noopEffects,
       session: { id: "s1" },
       phase: "DRAFTING",
       tenderedVnd: 200_000,
