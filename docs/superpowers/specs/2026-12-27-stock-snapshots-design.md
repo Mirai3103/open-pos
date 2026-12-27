@@ -108,7 +108,7 @@ The original SQL is kept in a test file as the oracle.
 2. **Every real write path:** snapshots are written for future midnights, so each real command must delete them; results are then compared with the oracle.
 3. **Races:** an open movement writer makes the pass step aside; a waiting writer deletes a snapshot that missed it; four concurrent writers against a busy pass.
 
-All passed on the prototype, as did the rest of the `internal/inventory` integration suite. TODO: the check that these tests fail when an invalidation or the lock is removed was started but its result is not recorded here.
+All passed on the prototype, as did the rest of the `internal/inventory` integration suite. Three deliberate defects were each caught: no invalidation after voiding a production, none after a cancellation, and no shared lock.
 
 ## 5. Benchmark
 
@@ -124,7 +124,19 @@ Prototype, PostgreSQL 18 in Docker, development machine, 83 Ingredients (8 never
 
 Results matched the original query at four instants. With no snapshots the new query is slower than the old one; this lasts only until the first pass.
 
-TODO: 3 months against 1 year, and whole-endpoint timings, are **not measured yet**. The plan's benchmark task does both; the acceptance criterion is not proven until it runs. Watch `InventoryListCurrentCosts` (reads all cost rows) and the `InventoryReport*` queries, which may also get generic plans.
+90 against 365 days, median of 7, same machine while other work was running (so differences of a few ms are noise):
+
+| Query | 90 days (90,732 movements) | 365 days (367,752 movements) |
+|---|---|---|
+| Original stock query, now | 64 ms | 322 ms |
+| `inventory_stock_as_of`, now | 2.9 ms | 8.5 ms (about 3 ms in earlier quieter runs) |
+| `inventory_stock_as_of`, end of a day | 10.0 ms | 4.4 ms |
+| 1-day sales movements of the report | 4.2 ms | 2.9 ms |
+| `InventoryListCurrentCosts` (both endpoints) | 0.7 ms | 7.5 ms |
+
+The stock query no longer grows with history. `InventoryListCurrentCosts` still does: it sorts every cost row. The plan therefore also rewrites it to one indexed lookup per Ingredient (`inventory_cost_current_index`); that rewrite is **not prototyped**. The `InventoryReport*` queries are bounded by the period, but a generic plan could still scan all sale lines; the benchmark must check this.
+
+**TODO: whole-endpoint timings are not measured yet.** The plan's benchmark task does it, and the acceptance criterion is only proven once it passes.
 
 Reproducible method: a Go benchmark in the integration package, on the test harness's own temporary database, seeded by SQL with 90 and 365 days (240 units a day, 4 lines each; daily receipts, some backdated or voided; 8 productions a day; counts every 14 days), comparing the oracle, `LoadStock`, `Reads.Stock` and a 1-day `Reads.StockMovement`. Accept when each endpoint's 365-day median is at most 1.5 times its 90-day median.
 
