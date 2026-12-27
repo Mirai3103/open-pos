@@ -1,21 +1,36 @@
 import { useCallback, useState, type ReactElement } from "react";
 import { Percent } from "lucide-react";
-import type { PromotionsCampaignResponse, PromotionsPromotionResponse } from "@/api/generated/models";
+import type {
+  PromotionsCampaignResponse,
+  PromotionsCampaignResponseStatus,
+  PromotionsPromotionResponse,
+} from "@/api/generated/models";
 import { StockToast, type StockToastMessage } from "@/components/feedback/stock-toast";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { useCatalogModel } from "@/features/catalog/api/use-catalog-admin";
+import type { CatalogModel } from "@/features/catalog/lib/catalog-model";
 import { useRetryableRequestId } from "@/lib/command";
 import type { ApiError } from "@/lib/unwrap";
+import { cn } from "@/lib/utils";
 import { useCampaigns, usePromotionCommands } from "../api/use-promotions";
 import { promotionErrorMessage } from "../lib/errors";
+import { campaignStatus, campaignStatusLabel } from "../lib/promotion-summary";
 import { ArchiveDialog } from "./archive-dialog";
-import { CampaignCard } from "./campaign-card";
 import { CampaignFormModal } from "./campaign-form-modal";
+import { CampaignTable } from "./campaign-table";
 import { PromotionFormModal } from "./promotion-form-modal";
+
+const STATUS_ORDER: readonly PromotionsCampaignResponseStatus[] = [
+  "RUNNING",
+  "UPCOMING",
+  "DISABLED",
+  "ENDED",
+  "ARCHIVED",
+];
 
 export interface PromotionsBoardProps {
   campaigns: PromotionsCampaignResponse[];
+  catalog: CatalogModel;
   isPending: boolean;
   error: ApiError | null;
   showArchived: boolean;
@@ -34,6 +49,7 @@ export interface PromotionsBoardProps {
 
 export function PromotionsBoard({
   campaigns,
+  catalog,
   isPending,
   error,
   showArchived,
@@ -49,6 +65,8 @@ export function PromotionsBoard({
   onTogglePromotion,
   onArchivePromotion,
 }: PromotionsBoardProps): ReactElement {
+  const [statusFilter, setStatusFilter] = useState<PromotionsCampaignResponseStatus | null>(null);
+
   if (isPending) {
     return (
       <div className="space-y-4">
@@ -72,24 +90,45 @@ export function PromotionsBoard({
     );
   }
 
+  const statuses = STATUS_ORDER.map((status) => ({
+    status,
+    count: campaigns.filter((c) => campaignStatus(c) === status).length,
+  })).filter((s) => s.count > 0);
+  // A filter whose last campaign changed status falls back to showing everything.
+  const activeFilter = statuses.length > 1 && statuses.some((s) => s.status === statusFilter) ? statusFilter : null;
+  const visible = activeFilter ? campaigns.filter((c) => campaignStatus(c) === activeFilter) : campaigns;
+
   return (
-    <div className="w-full space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex h-12 min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground">
-          <Switch
-            checked={showArchived}
-            aria-label="Hiện đã lưu trữ"
-            onCheckedChange={onToggleShowArchived}
-          />
-          <span>Hiện đã lưu trữ</span>
-        </label>
+    <div className="w-full space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={onNewCampaign}
-          className="flex h-12 min-h-[48px] items-center rounded-xl bg-primary px-5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover active:scale-[0.98] sm:text-sm"
+          className="min-h-touch rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground transition hover:bg-primary-hover active:scale-[0.98]"
         >
           + Tạo chương trình
         </button>
+        {statuses.length > 1 && (
+          <div role="group" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1">
+            <FilterButton active={activeFilter === null} onClick={() => setStatusFilter(null)}>
+              {`Tất cả ${campaigns.length}`}
+            </FilterButton>
+            {statuses.map(({ status, count }) => (
+              <FilterButton key={status} active={activeFilter === status} onClick={() => setStatusFilter(status)}>
+                {`${campaignStatusLabel(status)} ${count}`}
+              </FilterButton>
+            ))}
+          </div>
+        )}
+        <label className="ml-auto flex min-h-touch cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
+          <input
+            type="checkbox"
+            checked={showArchived}
+            onChange={(e) => onToggleShowArchived(e.target.checked)}
+            className="h-5 w-5 accent-primary"
+          />
+          Hiện đã lưu trữ
+        </label>
       </div>
 
       {campaigns.length === 0 ? (
@@ -110,25 +149,45 @@ export function PromotionsBoard({
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {campaigns.map((campaign) => (
-            <CampaignCard
-              key={campaign.id}
-              campaign={campaign}
-              showArchived={showArchived}
-              busyId={busyId}
-              onEditCampaign={onEditCampaign}
-              onToggleCampaign={onToggleCampaign}
-              onArchiveCampaign={onArchiveCampaign}
-              onNewPromotion={onNewPromotion}
-              onEditPromotion={onEditPromotion}
-              onTogglePromotion={onTogglePromotion}
-              onArchivePromotion={onArchivePromotion}
-            />
-          ))}
-        </div>
+        <CampaignTable
+          campaigns={visible}
+          catalog={catalog}
+          showArchived={showArchived}
+          busyId={busyId}
+          onEditCampaign={onEditCampaign}
+          onToggleCampaign={onToggleCampaign}
+          onArchiveCampaign={onArchiveCampaign}
+          onNewPromotion={onNewPromotion}
+          onEditPromotion={onEditPromotion}
+          onTogglePromotion={onTogglePromotion}
+          onArchivePromotion={onArchivePromotion}
+        />
       )}
     </div>
+  );
+}
+
+function FilterButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: string;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "min-h-touch rounded-xl px-3.5 text-sm font-semibold transition",
+        active ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -201,6 +260,7 @@ export function PromotionsView(): ReactElement {
     <>
       <PromotionsBoard
         campaigns={campaigns}
+        catalog={catalog}
         isPending={isPending}
         error={error}
         showArchived={showArchived}

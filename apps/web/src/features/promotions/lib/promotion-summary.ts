@@ -4,6 +4,7 @@ import type {
   PromotionsPromotionResponse,
   PromotionsWindow,
 } from "@/api/generated/models";
+import { formatVND } from "@/lib/utils";
 
 export const WEEKDAY_LABELS: Readonly<Record<number, string>> = {
   1: "T2",
@@ -64,29 +65,32 @@ export function groupWindows(windows: readonly PromotionsWindow[] | undefined): 
   return groups;
 }
 
-function formatWindowGroup(group: GroupedWindow): string {
-  const days = group.weekdays.map((d) => WEEKDAY_LABELS[d] ?? String(d)).join(", ");
-  return `${days} ${formatMinute(group.startMinute)}–${formatMinute(group.endMinute)}`;
+export function formatWindowHours(window: GroupedWindow): string {
+  if (window.startMinute === 0 && window.endMinute === 1440) return "Cả ngày";
+  return `${formatMinute(window.startMinute)}–${formatMinute(window.endMinute)}`;
 }
 
-function formatShortDate(iso: string): string {
-  const parts = iso.split("-");
-  if (parts.length !== 3) return iso;
-  return `${parts[2]}/${parts[1]}`;
-}
-
-export function formatCampaignDates(campaign: Pick<PromotionsCampaignResponse, "starts_on" | "ends_on">): string {
-  const start = campaign.starts_on ? formatShortDate(campaign.starts_on) : "";
-  const end = campaign.ends_on ? formatShortDate(campaign.ends_on) : "";
-  if (start && end) return `${start} – ${end}`;
-  if (start) return `Từ ${start}`;
-  if (end) return `Đến ${end}`;
+/** The dates a campaign or promotion runs, naming the year once when both ends share it. */
+export function formatDateRange(range: { starts_on?: string; ends_on?: string }): string {
+  const format = (iso: string) => iso.split("-").reverse().join("/");
+  const { starts_on: start, ends_on: end } = range;
+  if (start && end) {
+    const from = format(start);
+    return `${start.slice(0, 4) === end.slice(0, 4) ? from.slice(0, 5) : from} – ${format(end)}`;
+  }
+  if (start) return `Từ ${format(start)}`;
+  if (end) return `Đến ${format(end)}`;
   return "";
 }
 
 export function formatPromotionValue(p: Pick<PromotionsPromotionResponse, "kind" | "value">): string {
   const val = p.value ?? 0;
-  return p.kind === "PERCENT" ? `-${val}%` : `-${formatPlainVnd(val)}đ`;
+  return p.kind === "PERCENT" ? `-${val}%` : `-${formatVND(val)}`;
+}
+
+export function campaignStatus(campaign: PromotionsCampaignResponse): PromotionsCampaignResponseStatus {
+  if (campaign.archived_at) return "ARCHIVED";
+  return campaign.status ?? (campaign.enabled ? "RUNNING" : "DISABLED");
 }
 
 export function campaignStatusLabel(status: PromotionsCampaignResponseStatus | undefined): string {
@@ -94,31 +98,48 @@ export function campaignStatusLabel(status: PromotionsCampaignResponseStatus | u
   return CAMPAIGN_STATUS_LABELS[status] ?? CAMPAIGN_STATUS_LABELS.DISABLED;
 }
 
-/**
- * Concise summary matching spec §5.1:
- *   "Món · T4 11:00–15:00"
- *   "Bill · 150.000–500.000, tối đa 50.000"
- */
-export function promotionSummary(p: PromotionsPromotionResponse): string {
-  const parts: string[] = [p.scope === "BILL" ? "Bill" : "Món"];
+interface TargetCatalog {
+  categories: readonly { id: string; name: string }[];
+  items: readonly { id: string; name: string }[];
+}
 
-  const moneyBits: string[] = [];
+/** What the promotion discounts. Counts instead of names while the catalog lacks one (loading or retired). */
+export function promotionTarget(
+  p: Pick<PromotionsPromotionResponse, "scope" | "whole_menu" | "category_ids" | "menu_item_ids">,
+  catalog: TargetCatalog,
+): string {
+  if (p.scope === "BILL") return "Toàn bill";
+  if (p.whole_menu) return "Toàn bộ thực đơn";
+  const categoryIds = p.category_ids ?? [];
+  const itemIds = p.menu_item_ids ?? [];
+  const names = [
+    ...categoryIds.map((id) => {
+      const name = catalog.categories.find((c) => c.id === id)?.name;
+      return name && `Nhóm ${name}`;
+    }),
+    ...itemIds.map((id) => catalog.items.find((i) => i.id === id)?.name),
+  ];
+  if (names.some((name) => !name)) {
+    const counts: string[] = [];
+    if (categoryIds.length > 0) counts.push(`${categoryIds.length} nhóm`);
+    if (itemIds.length > 0) counts.push(`${itemIds.length} món`);
+    return counts.join(", ");
+  }
+  const shown = names.slice(0, 2).join(", ");
+  return names.length > 2 ? `${shown} và ${names.length - 2} mục khác` : shown;
+}
+
+export function promotionBillCondition(
+  p: Pick<PromotionsPromotionResponse, "min_bill_vnd" | "max_bill_vnd">,
+): string {
   if (p.min_bill_vnd !== undefined && p.max_bill_vnd !== undefined) {
-    moneyBits.push(`${formatPlainVnd(p.min_bill_vnd)}–${formatPlainVnd(p.max_bill_vnd)}`);
-  } else if (p.min_bill_vnd !== undefined) {
-    moneyBits.push(`từ ${formatPlainVnd(p.min_bill_vnd)}`);
-  } else if (p.max_bill_vnd !== undefined) {
-    moneyBits.push(`đến ${formatPlainVnd(p.max_bill_vnd)}`);
+    return `Bill ${formatPlainVnd(p.min_bill_vnd)}–${formatVND(p.max_bill_vnd)}`;
   }
-  if (p.max_discount_vnd !== undefined) {
-    moneyBits.push(`tối đa ${formatPlainVnd(p.max_discount_vnd)}`);
-  }
-  if (moneyBits.length > 0) parts.push(moneyBits.join(", "));
+  if (p.min_bill_vnd !== undefined) return `Bill từ ${formatVND(p.min_bill_vnd)}`;
+  if (p.max_bill_vnd !== undefined) return `Bill đến ${formatVND(p.max_bill_vnd)}`;
+  return "Mọi bill";
+}
 
-  const grouped = groupWindows(p.windows);
-  if (grouped.length > 0) {
-    parts.push(grouped.map(formatWindowGroup).join(", "));
-  }
-
-  return parts.join(" · ");
+export function promotionCap(p: Pick<PromotionsPromotionResponse, "max_discount_vnd">): string | null {
+  return p.max_discount_vnd === undefined ? null : `Giảm tối đa ${formatVND(p.max_discount_vnd)}`;
 }

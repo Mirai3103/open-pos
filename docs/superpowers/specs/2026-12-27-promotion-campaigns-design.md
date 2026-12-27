@@ -130,12 +130,15 @@ All four money paths, sales, preparation, preview and guest acceptance, must sha
 A "Khuyến mãi" page in the Thực đơn group of `/manage`, guarded by a new manager-only capability `promotions.administer` (call). It is always available, with no Store Feature switch: having no Campaign means having no discounts (call).
 
 ```
-Khuyến mãi                                   [+ Tạo chương trình]
-Mừng khai trương      01/01 – 31/01    Đang chạy        [Bật]
-  Cà phê -20%         Món · T4 11:00–15:00              [Bật] [Sửa]
-  Bill lớn -10%       Bill · 150.000–500.000, tối đa 50.000
-                                         [+ Thêm khuyến mãi]
+[+ Tạo chương trình]  Tất cả · Đang chạy · Đã kết thúc      [ ] Hiện đã lưu trữ
+Mức giảm  Khuyến mãi     Áp dụng cho       Điều kiện               Thời gian
+Mừng khai trương  Đang chạy  01/01 – 31/01/2027      + Thêm khuyến mãi  [on] […]
+-20%      Cà phê -20%    Nhóm Cà phê       Mọi bill                11:00–15:00, T4  [on] […]
+-10%      Bill lớn -10%  Toàn bill         Bill 150.000–500.000 ₫  Cả ngày, mọi ngày [on] […]
+                                           Giảm tối đa 50.000 ₫
 ```
+
+One table groups promotions under their Campaign (owner, 2026-12-27). Selecting a promotion row edits it; "…" holds Sửa and Lưu trữ. Status filters appear only when Campaigns differ in status. Cells stack on narrow screens.
 
 Campaign status is derived: Sắp chạy, Đang chạy, Đã kết thúc, Đang tắt. The form shows only fields relevant to its scope and value type, and validates on the server too. Create, edit, enable, disable and archive write audit events.
 
