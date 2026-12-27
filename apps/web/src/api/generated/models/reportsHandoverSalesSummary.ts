@@ -11,6 +11,7 @@ export interface ReportsHandoverSalesSummary {
   cancelled_vnd?: number;
   comp_vnd?: number;
   completed_sales_count?: number;
+  discount_vnd?: number;
   gross_sales_vnd?: number;
   net_revenue_vnd?: number;
   prior_shift_comp_vnd?: number;

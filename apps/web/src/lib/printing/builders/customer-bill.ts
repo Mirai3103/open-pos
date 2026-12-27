@@ -9,6 +9,7 @@ import type {
   SalesServiceSessionResponse,
   StoreProfileResponse,
 } from "@/api/generated/models";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
 import { compactTableLabel } from "@/lib/table-label";
 import { formatVND } from "@/lib/utils";
 import { buildVietQrPayload } from "@/lib/vietqr";
@@ -85,6 +86,7 @@ type ReceiptCheck = Pick<
   | "effective_received_vnd"
   | "balance_vnd"
   | "charge_adjustments"
+  | "discounts"
   | "payments"
   | "total_refunded_vnd"
   | "transfer_reference"
@@ -98,6 +100,8 @@ interface ConsolidatedAllocation {
   note: string | null;
   unitPriceVnd: number;
   lineTotalVnd: number;
+  /** Item-Promotion amounts on this line, by Promotion name. */
+  discounts: Map<string, number>;
 }
 
 function formatDateTimeVN(value: Date | string | number): string {
@@ -189,11 +193,11 @@ function formatModifiers(allocation: SalesChargeAllocationResponse): string[] {
 }
 
 function consolidateAllocations(
-  allocations: readonly SalesChargeAllocationResponse[] | undefined,
+  check: ReceiptCheck,
 ): { rows: PrintReceiptItemRow[]; totalQuantity: number } {
   const grouped = new Map<string, ConsolidatedAllocation>();
 
-  for (const allocation of allocations ?? []) {
+  for (const allocation of check.allocations ?? []) {
     const qty = allocation.allocated_quantity ?? 0;
     if (allocation.withdrawn === true || qty <= 0) {
       continue;
@@ -208,12 +212,12 @@ function consolidateAllocations(
     const lineTotalVnd = allocation.amount_vnd ?? 0;
 
     const key = JSON.stringify([itemName, sizeName ?? "", sortedModifiers, note ?? "", unitPriceVnd]);
-    const existing = grouped.get(key);
-    if (existing) {
-      existing.quantity += qty;
-      existing.lineTotalVnd += lineTotalVnd;
+    let line = grouped.get(key);
+    if (line) {
+      line.quantity += qty;
+      line.lineTotalVnd += lineTotalVnd;
     } else {
-      grouped.set(key, {
+      line = {
         quantity: qty,
         itemName,
         sizeName,
@@ -221,7 +225,12 @@ function consolidateAllocations(
         note,
         unitPriceVnd,
         lineTotalVnd,
-      });
+        discounts: new Map(),
+      };
+      grouped.set(key, line);
+    }
+    for (const discount of itemDiscounts(check, allocation.id ?? "")) {
+      line.discounts.set(discount.name, (line.discounts.get(discount.name) ?? 0) + discount.amountVnd);
     }
   }
 
@@ -237,10 +246,38 @@ function consolidateAllocations(
       note: item.note,
       unitPriceText: formatVND(item.unitPriceVnd),
       lineTotalText: formatVND(item.lineTotalVnd),
+      ...(item.discounts.size > 0
+        ? {
+            discounts: [...item.discounts].map(([label, amountVnd]) => ({
+              label,
+              amountText: `-${formatVND(amountVnd)}`,
+            })),
+          }
+        : {}),
     });
   }
 
   return { rows, totalQuantity };
+}
+
+/**
+ * The rows from "Tạm tính" down to what the Check charges. A discounted Check
+ * lists the same stored amounts as the screens; without a discount the single
+ * reduction row covers its Charge Adjustments.
+ */
+function buildReductionRows(check: ReceiptCheck, baseChargeVnd: number, chargeVnd: number): PrintKeyValueRow[] {
+  const reductions = checkHasDiscounts(check)
+    ? summaryDeductions([check])
+    : baseChargeVnd > chargeVnd
+      ? [{ name: "Miễn phí / Giảm trừ", amountVnd: baseChargeVnd - chargeVnd }]
+      : [];
+  if (reductions.length === 0) {
+    return [];
+  }
+  return [
+    { label: "Tạm tính", value: formatVND(baseChargeVnd) },
+    ...reductions.map((row) => ({ label: row.name, value: `-${formatVND(row.amountVnd)}` })),
+  ];
 }
 
 function isMergedCheck(check: ReceiptCheck): boolean {
@@ -430,7 +467,7 @@ interface ReceiptCoreInput {
 
 function buildReceiptDocumentFromCheck(input: ReceiptCoreInput): PrintDocument {
   const { check, checkIndex, totalChecks, isReprint, printedAt } = input;
-  const { rows: itemRows, totalQuantity } = consolidateAllocations(check.allocations);
+  const { rows: itemRows, totalQuantity } = consolidateAllocations(check);
   const validPayments = getValidPayments(check);
   const paidAt = resolvePaymentTimestamp(validPayments, input.completedAt, printedAt);
   const serviceRef = input.serviceNumber?.trim() ? formatServiceRef(input.serviceNumber) : "—";
@@ -457,12 +494,7 @@ function buildReceiptDocumentFromCheck(input: ReceiptCoreInput): PrintDocument {
   }
 
   const totalRows: PrintKeyValueRow[] = [{ label: "Tổng số món", value: `${totalQuantity} món` }];
-  if (baseChargeVnd > chargeVnd) {
-    totalRows.push(
-      { label: "Tạm tính", value: formatVND(baseChargeVnd) },
-      { label: "Miễn phí / Giảm trừ", value: `-${formatVND(baseChargeVnd - chargeVnd)}` },
-    );
-  }
+  totalRows.push(...buildReductionRows(check, baseChargeVnd, chargeVnd));
   totalRows.push({
     label: "TỔNG THANH TOÁN",
     value: formatVND(chargeVnd),
@@ -518,7 +550,7 @@ export function buildPreCheckDocument(input: PreCheckBuildInput): PrintDocument 
     return null;
   }
 
-  const { rows: itemRows, totalQuantity } = consolidateAllocations(targetCheck.allocations);
+  const { rows: itemRows, totalQuantity } = consolidateAllocations(targetCheck);
   if (itemRows.length === 0) {
     return null;
   }
@@ -544,24 +576,19 @@ export function buildPreCheckDocument(input: PreCheckBuildInput): PrintDocument 
   const chargeVnd = targetCheck.charge_vnd ?? balanceVnd;
   const baseChargeVnd = targetCheck.base_charge_vnd ?? chargeVnd;
   const effectiveReceivedVnd = targetCheck.effective_received_vnd ?? 0;
-  const hasAdjustments = baseChargeVnd > chargeVnd;
   const hasPartialPayments = effectiveReceivedVnd > 0;
 
   const totalRows: PrintKeyValueRow[] = [{ label: "Tổng số món", value: `${totalQuantity} món` }];
-  if (hasAdjustments || hasPartialPayments) {
-    totalRows.push({ label: "Tạm tính", value: formatVND(baseChargeVnd) });
-    if (hasAdjustments) {
-      totalRows.push({
-        label: "Miễn phí / Giảm trừ",
-        value: `-${formatVND(baseChargeVnd - chargeVnd)}`,
-      });
+  const reductionRows = buildReductionRows(targetCheck, baseChargeVnd, chargeVnd);
+  totalRows.push(...reductionRows);
+  if (hasPartialPayments) {
+    if (reductionRows.length === 0) {
+      totalRows.push({ label: "Tạm tính", value: formatVND(baseChargeVnd) });
     }
-    if (hasPartialPayments) {
-      totalRows.push({
-        label: "Đã thanh toán",
-        value: `-${formatVND(effectiveReceivedVnd)}`,
-      });
-    }
+    totalRows.push({
+      label: "Đã thanh toán",
+      value: `-${formatVND(effectiveReceivedVnd)}`,
+    });
   }
   totalRows.push({
     label: hasPartialPayments ? "CÒN PHẢI THU" : "TỔNG CỘNG",

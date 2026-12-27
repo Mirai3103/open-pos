@@ -1,0 +1,246 @@
+package discount
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+var now = time.Date(2027, time.January, 6, 12, 0, 0, 0, cafe)
+
+func id(n byte) uuid.UUID { return uuid.UUID{15: n} }
+
+func vnd(v int64) *int64 { return &v }
+
+func line(n byte, price int64, quantity int32) Line {
+	return Line{AllocationID: id(n), MenuItemID: id(n + 100), UnitPriceVND: price, Quantity: quantity, EligibleAt: now}
+}
+
+func promo(n byte, scope Scope, kind Kind, value int64) Promotion {
+	p := january()
+	p.ID, p.Scope, p.Kind, p.Value = id(n), scope, kind, value
+	p.WholeMenu = scope == ScopeItem
+	return p
+}
+
+func evaluate(t *testing.T, lines []Line, promotions ...Promotion) Result {
+	t.Helper()
+	got, err := Evaluate(lines, promotions, now)
+	require.NoError(t, err)
+	return got
+}
+
+func TestEvaluate_SpecExample(t *testing.T) {
+	coffee, cake := id(1), id(2)
+	item := promo(10, ScopeItem, KindPercent, 20)
+	item.WholeMenu = false
+	item.MenuItemIDs = map[uuid.UUID]struct{}{id(101): {}}
+	bill := promo(11, ScopeBill, KindPercent, 10)
+	bill.MinBillVND, bill.MaxBillVND = vnd(150_000), vnd(500_000)
+
+	got := evaluate(t, []Line{line(1, 50_000, 2), line(2, 100_000, 1)}, item, bill)
+
+	require.Equal(t, int64(200_000), got.SubtotalVND)
+	require.Equal(t, int64(38_000), got.DiscountVND)
+	require.Len(t, got.Applied, 2)
+	require.Equal(t, item.ID, got.Applied[0].Promotion.ID)
+	require.Equal(t, int64(20_000), got.Applied[0].AmountVND)
+	require.Equal(t, []Share{{coffee, 20_000}}, got.Applied[0].Shares)
+	require.Equal(t, bill.ID, got.Applied[1].Promotion.ID)
+	require.Equal(t, int64(18_000), got.Applied[1].AmountVND)
+	require.Equal(t, []Share{{coffee, 8_000}, {cake, 10_000}}, got.Applied[1].Shares)
+}
+
+func TestPercentRoundsUpPerUnit(t *testing.T) {
+	got := evaluate(t, []Line{line(1, 29_000, 2)}, promo(10, ScopeItem, KindPercent, 15))
+	assert.Equal(t, int64(10_000), got.DiscountVND)
+}
+
+func TestPercentNeverExceedsPrice(t *testing.T) {
+	got := evaluate(t, []Line{line(1, 500, 1)}, promo(10, ScopeItem, KindPercent, 50))
+	assert.Equal(t, int64(500), got.DiscountVND)
+
+	got = evaluate(t, []Line{line(1, 500, 1)}, promo(10, ScopeBill, KindPercent, 50))
+	assert.Equal(t, int64(500), got.DiscountVND)
+}
+
+func TestBillPercentCapAfterRounding(t *testing.T) {
+	bill := promo(10, ScopeBill, KindPercent, 10)
+	bill.MaxDiscountVND = vnd(33_500)
+	got := evaluate(t, []Line{line(1, 333_000, 1)}, bill)
+	assert.Equal(t, int64(33_500), got.DiscountVND)
+}
+
+func TestFixedItemAppliesPerUnitAndClamps(t *testing.T) {
+	got := evaluate(t, []Line{line(1, 10_000, 3)}, promo(10, ScopeItem, KindFixed, 15_000))
+	assert.Equal(t, int64(30_000), got.DiscountVND)
+
+	got = evaluate(t, []Line{line(1, 10_000, 3)}, promo(10, ScopeItem, KindFixed, 2_500))
+	assert.Equal(t, int64(7_500), got.DiscountVND, "fixed amounts are not rounded")
+}
+
+func TestBestPromotionWinsThenOldestThenLowestID(t *testing.T) {
+	for _, scope := range []Scope{ScopeItem, ScopeBill} {
+		t.Run(string(scope), func(t *testing.T) {
+			winner := func(promotions ...Promotion) uuid.UUID {
+				got := evaluate(t, []Line{line(1, 100_000, 1)}, promotions...)
+				require.Len(t, got.Applied, 1)
+				return got.Applied[0].Promotion.ID
+			}
+			small := promo(1, scope, KindFixed, 5_000)
+			big := promo(2, scope, KindPercent, 10)
+			assert.Equal(t, big.ID, winner(small, big))
+
+			older := promo(4, scope, KindFixed, 10_000)
+			older.CreatedAt = now.Add(-time.Hour)
+			newer := promo(3, scope, KindFixed, 10_000)
+			newer.CreatedAt = now
+			assert.Equal(t, older.ID, winner(newer, older))
+			assert.Equal(t, older.ID, winner(older, newer))
+
+			low, high := promo(5, scope, KindFixed, 10_000), promo(6, scope, KindFixed, 10_000)
+			assert.Equal(t, low.ID, winner(high, low))
+			assert.Equal(t, low.ID, winner(low, high))
+		})
+	}
+}
+
+func TestBillBoundsAreInclusiveOnSubtotal(t *testing.T) {
+	bill := promo(10, ScopeBill, KindFixed, 1_000)
+	bill.MinBillVND, bill.MaxBillVND = vnd(150_000), vnd(500_000)
+	for price, want := range map[int64]int64{149_999: 0, 150_000: 1_000, 500_000: 1_000, 500_001: 0} {
+		got := evaluate(t, []Line{line(1, price, 1)}, bill)
+		assert.Equal(t, want, got.DiscountVND, "subtotal %d", price)
+	}
+
+	// Item discounts do not move the Subtotal the bounds test.
+	got := evaluate(t, []Line{line(1, 150_000, 1)}, bill, promo(11, ScopeItem, KindPercent, 50))
+	assert.Equal(t, int64(76_000), got.DiscountVND)
+}
+
+func TestItemPromotionHonoursBillBounds(t *testing.T) {
+	item := promo(10, ScopeItem, KindFixed, 1_000)
+	item.MinBillVND = vnd(100_000)
+	lines := []Line{line(1, 50_000, 1)}
+	assert.Zero(t, evaluate(t, lines, item).DiscountVND)
+
+	applied, err := EvaluateItems(lines, []Promotion{item, promo(11, ScopeBill, KindFixed, 9_000)}, 100_000)
+	require.NoError(t, err)
+	require.Len(t, applied, 1)
+	assert.Equal(t, []Share{{id(1), 1_000}}, applied[0].Shares)
+}
+
+func TestCompedUnitsCountTowardSubtotalOnly(t *testing.T) {
+	bill := promo(10, ScopeBill, KindPercent, 10)
+	bill.MinBillVND = vnd(150_000)
+	comped := line(1, 50_000, 1)
+	comped.CompedQuantity = 2
+	allComped := line(2, 20_000, 0)
+	allComped.CompedQuantity = 1
+
+	got := evaluate(t, []Line{comped, allComped}, bill, promo(11, ScopeItem, KindFixed, 10_000))
+
+	assert.Equal(t, int64(170_000), got.SubtotalVND)
+	assert.Equal(t, int64(14_000), got.DiscountVND) // 10_000 item + 10% of 40_000
+	for _, applied := range got.Applied {
+		require.Len(t, applied.Shares, 1)
+		assert.Equal(t, id(1), applied.Shares[0].AllocationID)
+	}
+}
+
+func TestLargestRemainderSharesSumExactly(t *testing.T) {
+	lines := []Line{line(1, 10_000, 1), line(2, 10_000, 1), line(3, 10_000, 1)}
+	got := evaluate(t, lines, promo(10, ScopeBill, KindFixed, 10_000))
+	require.Len(t, got.Applied, 1)
+	assert.Equal(t, []Share{{id(1), 3_334}, {id(2), 3_333}, {id(3), 3_333}}, got.Applied[0].Shares)
+
+	// The leftover goes to the largest remainder, not the first line.
+	got = evaluate(t, []Line{line(1, 1, 1), line(2, 2, 1)}, promo(10, ScopeBill, KindFixed, 2))
+	assert.Equal(t, []Share{{id(1), 1}, {id(2), 1}}, got.Applied[0].Shares)
+
+	// Amount times net exceeds int64.
+	huge := int64(math.MaxInt64 / 2)
+	got = evaluate(t, []Line{line(1, huge, 1), line(2, huge, 1)}, promo(10, ScopeBill, KindFixed, huge))
+	assert.Equal(t, []Share{{id(1), huge/2 + 1}, {id(2), huge / 2}}, got.Applied[0].Shares)
+}
+
+func TestCategoryItemAndWholeMenuTargets(t *testing.T) {
+	drinks := id(50)
+	inCategory := line(1, 10_000, 1)
+	inCategory.CategoryID = uuid.NullUUID{UUID: drinks, Valid: true}
+	byItem, neither := line(2, 10_000, 1), line(3, 10_000, 1)
+
+	targeted := promo(10, ScopeItem, KindFixed, 1_000)
+	targeted.WholeMenu = false
+	targeted.CategoryIDs = map[uuid.UUID]struct{}{drinks: {}}
+	targeted.MenuItemIDs = map[uuid.UUID]struct{}{byItem.MenuItemID: {}}
+	lines := []Line{inCategory, byItem, neither}
+
+	got := evaluate(t, lines, targeted)
+	require.Len(t, got.Applied, 1)
+	assert.Equal(t, []Share{{id(1), 1_000}, {id(2), 1_000}}, got.Applied[0].Shares)
+
+	got = evaluate(t, lines, targeted, promo(11, ScopeItem, KindFixed, 500))
+	require.Len(t, got.Applied, 2)
+	assert.Equal(t, []Share{{id(3), 500}}, got.Applied[1].Shares)
+}
+
+func TestItemsUseEligibleAtAndBillUsesBillAt(t *testing.T) {
+	window := []Window{{Weekday: 3, StartMinute: 660, EndMinute: 900}}
+	item, bill := promo(10, ScopeItem, KindFixed, 1_000), promo(11, ScopeBill, KindFixed, 2_000)
+	item.Windows, bill.Windows = window, window
+	outside := now.Add(4 * time.Hour)
+	late := line(2, 10_000, 1)
+	late.EligibleAt = outside
+
+	got := evaluate(t, []Line{line(1, 10_000, 1), late}, item, bill)
+	assert.Equal(t, int64(3_000), got.DiscountVND)
+
+	got, err := Evaluate([]Line{line(1, 10_000, 1)}, []Promotion{item, bill}, outside)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1_000), got.DiscountVND)
+}
+
+func TestEvaluateRejectsOverflow(t *testing.T) {
+	comped := line(1, 1, math.MaxInt32)
+	comped.CompedQuantity = math.MaxInt32
+	comped.UnitPriceVND = math.MaxInt64 / math.MaxInt32
+	cases := map[string][]Line{
+		"line":            {line(1, math.MaxInt64, 2)},
+		"sum":             {line(1, math.MaxInt64, 1), line(2, 1, 1)},
+		"comped":          {comped},
+		"negative price":  {line(1, -1, 1)},
+		"negative amount": {line(1, 1, -1)},
+	}
+	for name, lines := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := Evaluate(lines, nil, now)
+			assert.ErrorIs(t, err, ErrInvalidAmount)
+			_, err = EvaluateItems(lines, nil, 0)
+			assert.ErrorIs(t, err, ErrInvalidAmount)
+		})
+	}
+
+	got := evaluate(t, []Line{line(1, math.MaxInt64, 1)}, promo(10, ScopeBill, KindPercent, 100))
+	assert.Equal(t, int64(math.MaxInt64), got.DiscountVND)
+}
+
+func TestEmptyLinesGiveZeroResult(t *testing.T) {
+	got := evaluate(t, nil, promo(10, ScopeBill, KindFixed, 1_000), promo(11, ScopeItem, KindFixed, 1_000))
+	assert.Equal(t, Result{}, got)
+}
+
+func TestSplitUnitShare(t *testing.T) {
+	remaining := int64(10_000)
+	var released []int64
+	for units := int32(3); units > 0; units-- {
+		share := SplitUnitShare(remaining, units)
+		released = append(released, share)
+		remaining -= share
+	}
+	assert.Equal(t, []int64{3_333, 3_333, 3_334}, released)
+}

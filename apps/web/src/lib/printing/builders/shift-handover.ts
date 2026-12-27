@@ -146,6 +146,7 @@ export function buildShiftHandoverDocument(
         { label: "Số đơn hoàn thành", value: `${sales?.completed_sales_count ?? 0}` },
         { label: "Số ly/món bán", value: `${sales?.units_sold ?? 0}` },
         { label: "Doanh thu gộp", value: formatVND(sales?.gross_sales_vnd ?? 0) },
+        { label: "Giảm giá", value: formatVND(sales?.discount_vnd ?? 0) },
         { label: "Miễn tính tiền", value: formatVND(sales?.comp_vnd ?? 0) },
         {
           label: "Doanh thu thuần",

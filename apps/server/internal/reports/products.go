@@ -94,6 +94,7 @@ func buildProductsResponse(
 		}
 		cat.UnitsSold += row.UnitsSold
 		cat.GrossRevenueVND += row.GrossRevenueVnd
+		cat.DiscountVND += row.DiscountVnd
 		cat.CompVND += row.CompVnd
 		cat.NetRevenueVND += row.NetRevenueVnd
 
@@ -117,6 +118,7 @@ func buildProductsResponse(
 		}
 		acc.row.UnitsSold += row.UnitsSold
 		acc.row.GrossRevenueVND += row.GrossRevenueVnd
+		acc.row.DiscountVND += row.DiscountVnd
 		acc.row.CompVND += row.CompVnd
 		acc.row.NetRevenueVND += row.NetRevenueVnd
 
@@ -132,6 +134,7 @@ func buildProductsResponse(
 			acc.sizes[sKey] = sz
 		}
 		sz.UnitsSold += row.UnitsSold
+		sz.DiscountVND += row.DiscountVnd
 		sz.NetRevenueVND += row.NetRevenueVnd
 	}
 

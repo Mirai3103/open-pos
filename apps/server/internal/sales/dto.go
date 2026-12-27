@@ -207,6 +207,39 @@ type DraftItemResponse struct {
 	Available               bool                             `json:"available"`
 	PreparationNote         *string                          `json:"preparation_note"`
 	SelectedModifierOptions []SelectedModifierOptionResponse `json:"selected_modifier_options"`
+
+	// categoryID is what Category-targeted Promotions judge the estimate by.
+	categoryID uuid.UUID
+}
+
+// DraftEstimateDiscount is one discount the resulting Check would carry.
+type DraftEstimateDiscount struct {
+	PromotionName string `json:"promotion_name"`
+	Scope         string `json:"scope"`
+	AmountVND     int64  `json:"amount_vnd"`
+}
+
+// DraftEstimateItem is a draft item that gets an ITEM discount: what its line
+// costs after that discount. A BILL discount belongs to no single line.
+type DraftEstimateItem struct {
+	DraftItemID uuid.UUID `json:"draft_item_id"`
+	DiscountVND int64     `json:"discount_vnd"`
+	NetVND      int64     `json:"net_vnd"`
+}
+
+// DraftEstimateResponse is what Commit would charge if it ran now. Commit
+// decides: Promotion windows may open or close in between.
+//
+// Discounts covers the whole resulting Check, CheckChargeVND is that Check after
+// Commit, and AddedChargeVND is its change, which a newly reached bill discount
+// can make negative.
+type DraftEstimateResponse struct {
+	DraftSubtotalVND int64                   `json:"draft_subtotal_vnd"`
+	Discounts        []DraftEstimateDiscount `json:"discounts"`
+	// Items lists only the draft items that get an ITEM discount.
+	Items          []DraftEstimateItem `json:"items"`
+	CheckChargeVND int64               `json:"check_charge_vnd"`
+	AddedChargeVND int64               `json:"added_charge_vnd"`
 }
 
 // OrderDraftResponse is the editable Order Draft.
@@ -219,6 +252,9 @@ type OrderDraftResponse struct {
 	State       string              `json:"state"`
 	CheckTarget string              `json:"check_target"`
 	Items       []DraftItemResponse `json:"items"`
+	// Estimate is set only for a non-empty draft in the single-Session
+	// projection, never in the Session list.
+	Estimate *DraftEstimateResponse `json:"estimate" extensions:"x-nullable"`
 }
 
 // ServiceSessionResponse is the one projection every Sales operation returns.
@@ -390,6 +426,25 @@ type RefundResponse struct {
 	Completion                *RefundCompletionResponse  `json:"completion,omitempty"`
 }
 
+// CheckDiscountShareResponse is the part of one discount that falls on one
+// Charge Allocation.
+type CheckDiscountShareResponse struct {
+	ChargeAllocationID uuid.UUID `json:"charge_allocation_id"`
+	AmountVND          int64     `json:"amount_vnd"`
+}
+
+// CheckDiscountResponse is one Promotion applied to a Check, with the names it
+// had when it was applied. Corrections after lock do not change it.
+type CheckDiscountResponse struct {
+	ID            uuid.UUID                    `json:"id"`
+	PromotionID   uuid.UUID                    `json:"promotion_id"`
+	CampaignName  string                       `json:"campaign_name"`
+	PromotionName string                       `json:"promotion_name"`
+	Scope         string                       `json:"scope"`
+	AmountVND     int64                        `json:"amount_vnd"`
+	Allocations   []CheckDiscountShareResponse `json:"allocations"`
+}
+
 // CheckResponse is a grouping of charges awaiting settlement.
 //
 // ChargeVND is the live adjusted charge and BaseChargeVND is the original
@@ -403,18 +458,20 @@ type CheckResponse struct {
 	ID uuid.UUID `json:"id"`
 	// TransferReference is the code a bank transfer paying this Check carries
 	// in its content. Fixed at creation; never reused (BA-2, ADR-068).
-	TransferReference    string     `json:"transfer_reference"`
-	State                string     `json:"state"`
-	BaseChargeVND        int64      `json:"base_charge_vnd"`
-	ChargeVND            int64      `json:"charge_vnd"`
-	TotalAppliedVND      int64      `json:"total_applied_vnd"`
-	TotalVoidedVND       int64      `json:"total_voided_vnd"`
-	TotalRefundedVND     int64      `json:"total_refunded_vnd"`
-	EffectiveReceivedVND int64      `json:"effective_received_vnd"`
-	BalanceVND           int64      `json:"balance_vnd"`
-	PendingRefundVND     int64      `json:"pending_refund_vnd"`
-	MergedIntoCheckID    *uuid.UUID `json:"merged_into_check_id,omitempty"`
-	CreatedAt            time.Time  `json:"created_at"`
+	TransferReference    string                  `json:"transfer_reference"`
+	State                string                  `json:"state"`
+	BaseChargeVND        int64                   `json:"base_charge_vnd"`
+	DiscountVND          int64                   `json:"discount_vnd"`
+	Discounts            []CheckDiscountResponse `json:"discounts"`
+	ChargeVND            int64                   `json:"charge_vnd"`
+	TotalAppliedVND      int64                   `json:"total_applied_vnd"`
+	TotalVoidedVND       int64                   `json:"total_voided_vnd"`
+	TotalRefundedVND     int64                   `json:"total_refunded_vnd"`
+	EffectiveReceivedVND int64                   `json:"effective_received_vnd"`
+	BalanceVND           int64                   `json:"balance_vnd"`
+	PendingRefundVND     int64                   `json:"pending_refund_vnd"`
+	MergedIntoCheckID    *uuid.UUID              `json:"merged_into_check_id,omitempty"`
+	CreatedAt            time.Time               `json:"created_at"`
 
 	Payments          []PaymentResponse          `json:"payments"`
 	Allocations       []ChargeAllocationResponse `json:"allocations"`
@@ -501,6 +558,8 @@ type CompletedSaleCheckResponse struct {
 	ID                   uuid.UUID                  `json:"id"`
 	State                string                     `json:"state"`
 	BaseChargeVND        int64                      `json:"base_charge_vnd"`
+	DiscountVND          int64                      `json:"discount_vnd"`
+	Discounts            []CheckDiscountResponse    `json:"discounts"`
 	ChargeVND            int64                      `json:"charge_vnd"`
 	TotalAppliedVND      int64                      `json:"total_applied_vnd"`
 	TotalVoidedVND       int64                      `json:"total_voided_vnd"`

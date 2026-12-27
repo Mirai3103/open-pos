@@ -46,10 +46,6 @@ var (
 	ErrCancellationSessionMismatch  = errors.New("cancellation units belong to different service sessions")
 	ErrChargeAdjustmentConflict     = errors.New("charge adjustment conflicts with an existing correction")
 	ErrOpenShiftRequired            = errors.New("an open sales shift is required")
-	// ErrCancellationChargeOutOfRange reports a guarded monetary range
-	// failure caused by the request's own size, so it is a client-shaped
-	// 422 rather than a defect.
-	ErrCancellationChargeOutOfRange = errors.New("cancellation charge out of range")
 	// ErrChargeInvariantViolated reports that a Check's stored charge_vnd
 	// disagrees with base allocations less live adjustments. That is a
 	// defect, not a business state, so it is deliberately absent from
@@ -103,7 +99,6 @@ var httpErrors = response.ErrorMapper{
 	fixed(ErrCancellationSessionMismatch, http.StatusConflict, "CANCELLATION_SESSION_MISMATCH"),
 	fixed(ErrChargeAdjustmentConflict, http.StatusConflict, "CHARGE_ADJUSTMENT_CONFLICT"),
 	fixed(ErrOpenShiftRequired, http.StatusConflict, "OPEN_SALES_SHIFT_REQUIRED"),
-	fixed(ErrCancellationChargeOutOfRange, http.StatusUnprocessableEntity, "CANCELLATION_CHARGE_OUT_OF_RANGE"),
 	denied(ErrUnauthorized, http.StatusUnauthorized),
 	denied(ErrSessionExpired, http.StatusUnauthorized),
 	denied(ErrSessionRevoked, http.StatusUnauthorized),

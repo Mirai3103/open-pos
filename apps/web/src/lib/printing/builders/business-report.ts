@@ -1,6 +1,7 @@
 import type {
   ReportsOverviewReportResponse,
   ReportsProductsReportResponse,
+  ReportsPromotionsReportResponse,
 } from "@/api/generated/models";
 import { formatDateTime, formatVND } from "@/lib/utils";
 import type { PrintBlock, PrintDocument } from "../types";
@@ -70,6 +71,7 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
         { label: "Đơn hoàn thành", value: `${totals?.completed_sales_count ?? 0}` },
         { label: "Số ly/món bán", value: `${totals?.units_sold ?? 0}` },
         { label: "Doanh thu gộp", value: formatVND(totals?.gross_sales_vnd ?? 0) },
+        { label: "Giảm giá", value: formatVND(totals?.discount_vnd ?? 0) },
         { label: "Miễn tính tiền", value: formatVND(totals?.comp_vnd ?? 0) },
         {
           label: "Doanh thu thuần",
@@ -145,6 +147,7 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
     let totalUnits = 0;
     let totalCash = 0;
     let totalQR = 0;
+    let totalDiscount = 0;
     let totalComp = 0;
     let totalRefunded = 0;
     let totalNet = 0;
@@ -154,6 +157,7 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
       const unitsSold = day.units_sold ?? 0;
       const cashNet = day.cash_net_vnd ?? 0;
       const qrNet = day.manual_qr_net_vnd ?? 0;
+      const discount = day.discount_vnd ?? 0;
       const comp = day.comp_vnd ?? 0;
       const refunded = day.refunded_vnd ?? 0;
       const netRev = day.net_revenue_vnd ?? 0;
@@ -162,6 +166,7 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
       totalUnits += unitsSold;
       totalCash += cashNet;
       totalQR += qrNet;
+      totalDiscount += discount;
       totalComp += comp;
       totalRefunded += refunded;
       totalNet += netRev;
@@ -172,6 +177,7 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
         `${unitsSold}`,
         formatVND(cashNet),
         formatVND(qrNet),
+        formatVND(discount),
         formatVND(comp),
         formatVND(refunded),
         formatVND(netRev),
@@ -186,6 +192,7 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
         { label: "Số món", align: "right" },
         { label: "Tiền mặt ròng", align: "right" },
         { label: "VietQR ròng", align: "right" },
+        { label: "Giảm giá", align: "right" },
         { label: "Miễn phí", align: "right" },
         { label: "Hoàn tiền", align: "right" },
         { label: "Doanh thu thuần", align: "right" },
@@ -197,6 +204,7 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
         `${totalUnits}`,
         formatVND(totalCash),
         formatVND(totalQR),
+        formatVND(totalDiscount),
         formatVND(totalComp),
         formatVND(totalRefunded),
         formatVND(totalNet),
@@ -253,6 +261,96 @@ export function buildBusinessReportDocument(input: BusinessReportPrintInput): Pr
   return {
     id: `business-report-${overview.from ?? "custom"}-${overview.to ?? "custom"}`,
     title: `Báo cáo kinh doanh (${input.periodLabel})`,
+    defaultPaper: "a4",
+    blocks,
+  };
+}
+
+/** Input payload for building a printable A4 promotion campaign report document. */
+export interface PromotionsReportPrintInput {
+  storeName: string;
+  storeAddress?: string;
+  storeHotline?: string;
+  periodLabel: string;
+  printedBy: string;
+  printedAt?: Date;
+  report: ReportsPromotionsReportResponse;
+}
+
+/**
+ * Build a transport-agnostic {@link PrintDocument} AST for the promotion campaign report.
+ * Defaults to A4 portrait layout.
+ */
+export function buildPromotionsReportDocument(input: PromotionsReportPrintInput): PrintDocument {
+  const printedAt = input.printedAt ?? new Date();
+  const { report } = input;
+  const campaigns = report.campaigns ?? [];
+  const totalDiscount = report.total_discount_vnd ?? 0;
+  const billCount = report.bill_count ?? 0;
+
+  const blocks: PrintBlock[] = [
+    {
+      type: "header",
+      storeName: input.storeName.trim() || "Cửa hàng",
+      title: "BÁO CÁO KHUYẾN MÃI",
+      lines: buildStoreLines(input.storeAddress, input.storeHotline),
+    },
+    {
+      type: "meta",
+      items: [
+        { label: "Kỳ báo cáo", value: input.periodLabel },
+        { label: "Ngày in", value: formatDateTime(printedAt) },
+        { label: "Người in", value: input.printedBy.trim() || "Nhân viên" },
+      ],
+    },
+    { type: "divider", style: "solid" },
+    { type: "section", title: "Tổng quan khuyến mãi" },
+    {
+      type: "kv",
+      rows: [
+        { label: "Tổng giảm giá", value: formatVND(totalDiscount), emphasis: "strong" },
+        { label: "Số bill được giảm", value: `${billCount}` },
+        { label: "Chương trình phát sinh", value: `${campaigns.length}` },
+      ],
+    },
+    { type: "section", title: "Chi tiết theo chương trình" },
+  ];
+
+  if (campaigns.length > 0) {
+    const rows: string[][] = [];
+    for (const campaign of campaigns) {
+      rows.push([
+        campaign.campaign_name?.trim() || "—",
+        `${campaign.bill_count ?? 0}`,
+        formatVND(campaign.discount_vnd ?? 0),
+      ]);
+      for (const promo of campaign.promotions ?? []) {
+        rows.push([
+          `  ↳ ${promo.promotion_name?.trim() || "—"}`,
+          `${promo.bill_count ?? 0}`,
+          formatVND(promo.discount_vnd ?? 0),
+        ]);
+      }
+    }
+    blocks.push({
+      type: "table",
+      columns: [
+        { label: "Chương trình / Khuyến mãi", align: "left" },
+        { label: "Số bill", align: "right" },
+        { label: "Tiền giảm", align: "right" },
+      ],
+      rows,
+      footerRow: ["Tổng cộng", `${billCount}`, formatVND(totalDiscount)],
+    });
+  } else {
+    blocks.push({ type: "note", lines: ["Không có bill nào được giảm giá trong kỳ này"] });
+  }
+
+  blocks.push({ type: "footer", text: formatPrintFooter(printedAt, input.printedBy) });
+
+  return {
+    id: `promotions-report-${report.from ?? "custom"}-${report.to ?? "custom"}`,
+    title: `Báo cáo khuyến mãi (${input.periodLabel})`,
     defaultPaper: "a4",
     blocks,
   };

@@ -114,11 +114,12 @@ func roundedAverageOrderValue(netRevenueVND, salesCount int64) *int64 {
 }
 
 func buildOverviewTotals(row sqlc.ReportsGetOverviewTotalsRow) OverviewTotals {
-	netRevenue := row.GrossSalesVnd - row.CompVnd
+	netRevenue := row.GrossSalesVnd - row.DiscountVnd - row.CompVnd
 	return OverviewTotals{
 		CompletedSalesCount:  row.CompletedSalesCount,
 		UnitsSold:            row.UnitsSold,
 		GrossSalesVND:        row.GrossSalesVnd,
+		DiscountVND:          row.DiscountVnd,
 		CompVND:              row.CompVnd,
 		CancelledVND:         row.CancelledVnd,
 		RefundedVND:          row.RefundedVnd,
@@ -164,13 +165,13 @@ func buildServiceModes(rows []sqlc.ReportsGetServiceModeTotalsRow) []ServiceMode
 	out := make([]ServiceModeBreakdown, 0, len(rows))
 	var totalPositive int64
 	for _, row := range rows {
-		if netRev := row.GrossSalesVnd - row.CompVnd; netRev > 0 {
+		if netRev := row.GrossSalesVnd - row.DiscountVnd - row.CompVnd; netRev > 0 {
 			totalPositive += netRev
 		}
 	}
 
 	for _, row := range rows {
-		netRev := row.GrossSalesVnd - row.CompVnd
+		netRev := row.GrossSalesVnd - row.DiscountVnd - row.CompVnd
 		var share *float64
 		if totalPositive > 0 && netRev >= 0 {
 			share = SafePct(netRev, totalPositive)
@@ -208,8 +209,9 @@ func buildDailyRows(period PeriodQuery, rows []sqlc.ReportsGetOverviewDailyRow) 
 			item.CashNetVND = row.CashNetVnd
 			item.ManualQRNetVND = row.ManualQrNetVnd
 			item.RefundedVND = row.RefundedVnd
+			item.DiscountVND = row.DiscountVnd
 			item.CompVND = row.CompVnd
-			item.NetRevenueVND = row.GrossSalesVnd - row.CompVnd
+			item.NetRevenueVND = row.GrossSalesVnd - row.DiscountVnd - row.CompVnd
 		}
 		out = append(out, item)
 	}
@@ -233,7 +235,7 @@ func buildHourlyRows(rows []sqlc.ReportsGetOverviewHourlyRow) []HourlyOverviewRo
 		if row, ok := byHour[h]; ok {
 			item.SalesCount = row.SalesCount
 			item.UnitsSold = row.UnitsSold
-			item.NetRevenueVND = row.GrossSalesVnd - row.CompVnd
+			item.NetRevenueVND = row.GrossSalesVnd - row.DiscountVnd - row.CompVnd
 		}
 		out = append(out, item)
 	}

@@ -10,6 +10,7 @@ export interface ReportsDailyOverviewRow {
   cash_net_vnd?: number;
   comp_vnd?: number;
   date?: string;
+  discount_vnd?: number;
   manual_qr_net_vnd?: number;
   net_revenue_vnd?: number;
   refunded_vnd?: number;

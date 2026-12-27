@@ -190,17 +190,25 @@ ORDER BY g.name, o.name;
 
 -- name: InventoryListGrossProfitUnits :many
 -- Read-only join into Core tables (spec §7.2 read-model exception).
-SELECT c.preparation_unit_id, c.menu_item_id, c.recorded_at, c.cost_status,
-       c.cost_total_vnd, pu.item_name, pu.size_name, pu.priority, pu.state,
-       ci.unit_price_vnd
-FROM inventory_consumptions c
-JOIN preparation_units pu ON pu.id = c.preparation_unit_id
-JOIN order_items oi ON oi.id = pu.order_item_id
-JOIN committed_items ci ON ci.id = oi.committed_item_id
-WHERE c.status = 'ACTIVE'
-  AND c.recorded_at >= sqlc.arg(from_at)::timestamptz
-  AND c.recorded_at < sqlc.arg(to_at)::timestamptz
-ORDER BY c.recorded_at;
+WITH units AS (
+    SELECT c.preparation_unit_id, c.menu_item_id, c.recorded_at, c.cost_status,
+           c.cost_total_vnd, pu.item_name, pu.size_name, pu.priority, pu.state,
+           ci.id AS committed_item_id, ci.unit_price_vnd
+    FROM inventory_consumptions c
+    JOIN preparation_units pu ON pu.id = c.preparation_unit_id
+    JOIN order_items oi ON oi.id = pu.order_item_id
+    JOIN committed_items ci ON ci.id = oi.committed_item_id
+    WHERE c.status = 'ACTIVE'
+      AND c.recorded_at >= sqlc.arg(from_at)::timestamptz
+      AND c.recorded_at < sqlc.arg(to_at)::timestamptz
+)
+SELECT u.preparation_unit_id, u.menu_item_id, u.recorded_at, u.cost_status,
+       u.cost_total_vnd, u.item_name, u.size_name, u.priority, u.state,
+       u.unit_price_vnd, coalesce(pud.amount_vnd, 0)::bigint AS discount_vnd
+FROM units u
+LEFT JOIN preparation_unit_discounts(ARRAY(SELECT committed_item_id FROM units)) pud
+  ON pud.preparation_unit_id = u.preparation_unit_id
+ORDER BY u.recorded_at;
 
 -- name: InventoryListUnitComps :many
 SELECT preparation_unit_id, amount_vnd FROM charge_adjustments

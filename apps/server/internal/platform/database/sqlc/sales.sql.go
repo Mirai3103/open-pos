@@ -582,9 +582,10 @@ func (q *Queries) InsertAbandonedCheckout(ctx context.Context, arg InsertAbandon
 	return id, err
 }
 
-const insertChargeAllocation = `-- name: InsertChargeAllocation :exec
+const insertChargeAllocation = `-- name: InsertChargeAllocation :one
 INSERT INTO charge_allocations (committed_item_id, check_id, quantity, created_at)
 VALUES ($1, $2, $3, $4)
+RETURNING id
 `
 
 type InsertChargeAllocationParams struct {
@@ -594,14 +595,16 @@ type InsertChargeAllocationParams struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
-func (q *Queries) InsertChargeAllocation(ctx context.Context, arg InsertChargeAllocationParams) error {
-	_, err := q.db.ExecContext(ctx, insertChargeAllocation,
+func (q *Queries) InsertChargeAllocation(ctx context.Context, arg InsertChargeAllocationParams) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, insertChargeAllocation,
 		arg.CommittedItemID,
 		arg.CheckID,
 		arg.Quantity,
 		arg.CreatedAt,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertChargeAllocations = `-- name: InsertChargeAllocations :exec
@@ -633,15 +636,16 @@ func (q *Queries) InsertChargeAllocations(ctx context.Context, arg InsertChargeA
 }
 
 const insertCheck = `-- name: InsertCheck :one
-INSERT INTO checks (service_session_id, created_at)
-VALUES ($1, $2)
+INSERT INTO checks (service_session_id, created_at, discount_evaluated_at)
+VALUES ($1, $2, $3)
 ON CONFLICT (transfer_reference) DO NOTHING
 RETURNING id, charge_vnd, transfer_reference
 `
 
 type InsertCheckParams struct {
-	ServiceSessionID uuid.UUID `json:"service_session_id"`
-	CreatedAt        time.Time `json:"created_at"`
+	ServiceSessionID    uuid.UUID `json:"service_session_id"`
+	CreatedAt           time.Time `json:"created_at"`
+	DiscountEvaluatedAt time.Time `json:"discount_evaluated_at"`
 }
 
 type InsertCheckRow struct {
@@ -653,7 +657,7 @@ type InsertCheckRow struct {
 // transfer_reference comes from the column default. A colliding default
 // returns no row; the caller retries (insertCheckWithReference).
 func (q *Queries) InsertCheck(ctx context.Context, arg InsertCheckParams) (InsertCheckRow, error) {
-	row := q.db.QueryRowContext(ctx, insertCheck, arg.ServiceSessionID, arg.CreatedAt)
+	row := q.db.QueryRowContext(ctx, insertCheck, arg.ServiceSessionID, arg.CreatedAt, arg.DiscountEvaluatedAt)
 	var i InsertCheckRow
 	err := row.Scan(&i.ID, &i.ChargeVnd, &i.TransferReference)
 	return i, err
@@ -664,26 +668,29 @@ INSERT INTO committed_items (
     order_draft_id, source_draft_item_id, menu_item_id, category_name,
     item_name, size_name, quantity, unit_price_vnd, total_vnd,
     preparation_note, committed_at,
-    station_name, skip_kitchen_ticket, print_label
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    station_name, skip_kitchen_ticket, print_label,
+    menu_category_id, promotion_eligible_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 RETURNING id
 `
 
 type InsertCommittedItemParams struct {
-	OrderDraftID      uuid.UUID      `json:"order_draft_id"`
-	SourceDraftItemID uuid.UUID      `json:"source_draft_item_id"`
-	MenuItemID        uuid.UUID      `json:"menu_item_id"`
-	CategoryName      string         `json:"category_name"`
-	ItemName          string         `json:"item_name"`
-	SizeName          sql.NullString `json:"size_name"`
-	Quantity          int32          `json:"quantity"`
-	UnitPriceVnd      int64          `json:"unit_price_vnd"`
-	TotalVnd          int64          `json:"total_vnd"`
-	PreparationNote   sql.NullString `json:"preparation_note"`
-	CommittedAt       time.Time      `json:"committed_at"`
-	StationName       sql.NullString `json:"station_name"`
-	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
-	PrintLabel        bool           `json:"print_label"`
+	OrderDraftID        uuid.UUID      `json:"order_draft_id"`
+	SourceDraftItemID   uuid.UUID      `json:"source_draft_item_id"`
+	MenuItemID          uuid.UUID      `json:"menu_item_id"`
+	CategoryName        string         `json:"category_name"`
+	ItemName            string         `json:"item_name"`
+	SizeName            sql.NullString `json:"size_name"`
+	Quantity            int32          `json:"quantity"`
+	UnitPriceVnd        int64          `json:"unit_price_vnd"`
+	TotalVnd            int64          `json:"total_vnd"`
+	PreparationNote     sql.NullString `json:"preparation_note"`
+	CommittedAt         time.Time      `json:"committed_at"`
+	StationName         sql.NullString `json:"station_name"`
+	SkipKitchenTicket   bool           `json:"skip_kitchen_ticket"`
+	PrintLabel          bool           `json:"print_label"`
+	MenuCategoryID      uuid.NullUUID  `json:"menu_category_id"`
+	PromotionEligibleAt time.Time      `json:"promotion_eligible_at"`
 }
 
 func (q *Queries) InsertCommittedItem(ctx context.Context, arg InsertCommittedItemParams) (uuid.UUID, error) {
@@ -702,6 +709,8 @@ func (q *Queries) InsertCommittedItem(ctx context.Context, arg InsertCommittedIt
 		arg.StationName,
 		arg.SkipKitchenTicket,
 		arg.PrintLabel,
+		arg.MenuCategoryID,
+		arg.PromotionEligibleAt,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1824,6 +1833,59 @@ func (q *Queries) ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, chec
 	return items, nil
 }
 
+const listCheckDiscountsByCheckIDs = `-- name: ListCheckDiscountsByCheckIDs :many
+SELECT d.check_id, d.id, d.promotion_id, d.campaign_name, d.promotion_name,
+       d.scope, a.charge_allocation_id, a.amount_vnd
+FROM check_discounts AS d
+JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
+WHERE d.check_id = ANY($1::uuid[])
+ORDER BY d.check_id, d.scope DESC, d.id, a.id
+`
+
+type ListCheckDiscountsByCheckIDsRow struct {
+	CheckID            uuid.UUID `json:"check_id"`
+	ID                 uuid.UUID `json:"id"`
+	PromotionID        uuid.UUID `json:"promotion_id"`
+	CampaignName       string    `json:"campaign_name"`
+	PromotionName      string    `json:"promotion_name"`
+	Scope              string    `json:"scope"`
+	ChargeAllocationID uuid.UUID `json:"charge_allocation_id"`
+	AmountVnd          int64     `json:"amount_vnd"`
+}
+
+// One row per discount allocation: ITEM discounts first, then the BILL one.
+func (q *Queries) ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckDiscountsByCheckIDs, pq.Array(checkIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckDiscountsByCheckIDsRow{}
+	for rows.Next() {
+		var i ListCheckDiscountsByCheckIDsRow
+		if err := rows.Scan(
+			&i.CheckID,
+			&i.ID,
+			&i.PromotionID,
+			&i.CampaignName,
+			&i.PromotionName,
+			&i.Scope,
+			&i.ChargeAllocationID,
+			&i.AmountVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckPayments = `-- name: ListCheckPayments :many
 SELECT p.check_id, p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
        p.change_due_vnd, p.transaction_reference, p.sales_shift_id,
@@ -2534,6 +2596,12 @@ SELECT p.id,
                   JOIN charge_allocations AS ca ON ca.check_id = c.id
                   JOIN committed_items AS ci ON ci.id = ca.committed_item_id
                   WHERE c.service_session_id = p.service_session_id), 0)
+        - COALESCE((SELECT SUM(cda.amount_vnd)
+                    FROM checks AS c
+                    JOIN check_discounts AS cd ON cd.check_id = c.id
+                    JOIN check_discount_allocations AS cda
+                      ON cda.check_discount_id = cd.id
+                    WHERE c.service_session_id = p.service_session_id), 0)
         - COALESCE((SELECT SUM(ca.amount_vnd)
                     FROM checks AS c
                     JOIN charge_adjustments AS ca ON ca.check_id = c.id
@@ -2622,7 +2690,7 @@ type ListCompletedSaleSummariesRow struct {
 //
 // Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
 // charge_vnd is the sum over its Checks of base allocations minus every
-// LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
+// discount allocation and LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
 // derives from its Checks (a POST_SALE correction never rewrites the closed
 // sale's Check, so it is reported through refunded_vnd and has_corrections
 // instead); paid_vnd sums non-voided Payments; refunded_vnd sums completed
@@ -2979,6 +3047,7 @@ func (q *Queries) ListDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([
 
 const listDraftItemsByDraftIDs = `-- name: ListDraftItemsByDraftIDs :many
 SELECT di.order_draft_id, di.id, di.menu_item_id, mi.name AS menu_item_name,
+       mi.category_id,
        di.size_id, s.name AS size_name,
        COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
        di.quantity, di.preparation_note,
@@ -2996,6 +3065,7 @@ type ListDraftItemsByDraftIDsRow struct {
 	ID              uuid.UUID      `json:"id"`
 	MenuItemID      uuid.UUID      `json:"menu_item_id"`
 	MenuItemName    string         `json:"menu_item_name"`
+	CategoryID      uuid.UUID      `json:"category_id"`
 	SizeID          uuid.NullUUID  `json:"size_id"`
 	SizeName        sql.NullString `json:"size_name"`
 	PriceVnd        sql.NullInt64  `json:"price_vnd"`
@@ -3019,6 +3089,7 @@ func (q *Queries) ListDraftItemsByDraftIDs(ctx context.Context, orderDraftIds []
 			&i.ID,
 			&i.MenuItemID,
 			&i.MenuItemName,
+			&i.CategoryID,
 			&i.SizeID,
 			&i.SizeName,
 			&i.PriceVnd,
@@ -3916,8 +3987,7 @@ func (q *Queries) ListSubmittedCommittedItems(ctx context.Context, committedItem
 }
 
 const listWithdrawableAllocations = `-- name: ListWithdrawableAllocations :many
-SELECT ca.id, ca.check_id,
-       (ca.quantity::BIGINT * ci.unit_price_vnd)::BIGINT AS amount_vnd
+SELECT ca.id, ca.check_id
 FROM charge_allocations AS ca
 JOIN committed_items AS ci ON ci.id = ca.committed_item_id
 WHERE ci.order_draft_id = $1
@@ -3925,13 +3995,12 @@ ORDER BY ca.check_id, ca.id
 `
 
 type ListWithdrawableAllocationsRow struct {
-	ID        uuid.UUID `json:"id"`
-	CheckID   uuid.UUID `json:"check_id"`
-	AmountVnd int64     `json:"amount_vnd"`
+	ID      uuid.UUID `json:"id"`
+	CheckID uuid.UUID `json:"check_id"`
 }
 
-// Phase 08: the committed draft's Charge Allocations with their frozen charge,
-// computed the way GetGlobalShiftClosureBlockers computes base charge.
+// Phase 08: the committed draft's Charge Allocations. Their withdrawal amounts
+// come from internal/discount.
 func (q *Queries) ListWithdrawableAllocations(ctx context.Context, orderDraftID uuid.UUID) ([]ListWithdrawableAllocationsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listWithdrawableAllocations, orderDraftID)
 	if err != nil {
@@ -3941,7 +4010,7 @@ func (q *Queries) ListWithdrawableAllocations(ctx context.Context, orderDraftID 
 	items := []ListWithdrawableAllocationsRow{}
 	for rows.Next() {
 		var i ListWithdrawableAllocationsRow
-		if err := rows.Scan(&i.ID, &i.CheckID, &i.AmountVnd); err != nil {
+		if err := rows.Scan(&i.ID, &i.CheckID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -4259,6 +4328,7 @@ SELECT di.id, di.menu_item_id, di.size_id, di.quantity, di.preparation_note,
        mi.name AS item_name, mi.price_vnd AS item_price_vnd,
        mi.available AS item_available,
        (mi.retired_at IS NOT NULL) AS item_retired,
+       mc.id AS category_id,
        mc.name AS category_name,
        ps.name AS station_name,
        mc.skip_kitchen_ticket,
@@ -4282,6 +4352,7 @@ type LockDraftItemsForCommitRow struct {
 	ItemPriceVnd      sql.NullInt64  `json:"item_price_vnd"`
 	ItemAvailable     bool           `json:"item_available"`
 	ItemRetired       interface{}    `json:"item_retired"`
+	CategoryID        uuid.UUID      `json:"category_id"`
 	CategoryName      string         `json:"category_name"`
 	StationName       sql.NullString `json:"station_name"`
 	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
@@ -4312,6 +4383,7 @@ func (q *Queries) LockDraftItemsForCommit(ctx context.Context, orderDraftID uuid
 			&i.ItemPriceVnd,
 			&i.ItemAvailable,
 			&i.ItemRetired,
+			&i.CategoryID,
 			&i.CategoryName,
 			&i.StationName,
 			&i.SkipKitchenTicket,
@@ -5001,18 +5073,19 @@ func (q *Queries) MoveAllocationsToCheck(ctx context.Context, arg MoveAllocation
 	return err
 }
 
-const raiseCheckCharge = `-- name: RaiseCheckCharge :exec
-UPDATE checks SET charge_vnd = $2 WHERE id = $1
+const preparationUnitHasComp = `-- name: PreparationUnitHasComp :one
+SELECT EXISTS (
+    SELECT 1 FROM charge_adjustments
+    WHERE preparation_unit_id = $1::uuid AND kind = 'COMP'
+) AS has_comp
 `
 
-type RaiseCheckChargeParams struct {
-	ID        uuid.UUID `json:"id"`
-	ChargeVnd int64     `json:"charge_vnd"`
-}
-
-func (q *Queries) RaiseCheckCharge(ctx context.Context, arg RaiseCheckChargeParams) error {
-	_, err := q.db.ExecContext(ctx, raiseCheckCharge, arg.ID, arg.ChargeVnd)
-	return err
+// A unit admits one Comp, live or post-sale. Read under the Check lock.
+func (q *Queries) PreparationUnitHasComp(ctx context.Context, preparationUnitID uuid.UUID) (bool, error) {
+	row := q.db.QueryRowContext(ctx, preparationUnitHasComp, preparationUnitID)
+	var has_comp bool
+	err := row.Scan(&has_comp)
+	return has_comp, err
 }
 
 const releaseTableAssignment = `-- name: ReleaseTableAssignment :exec
@@ -5364,6 +5437,7 @@ func (q *Queries) SetOrderDraftCheckTarget(ctx context.Context, arg SetOrderDraf
 const settleCheck = `-- name: SettleCheck :exec
 UPDATE checks
 SET state = 'SETTLED',
+    discounts_locked_at = COALESCE(discounts_locked_at, $2),
     settled_at = $2,
     settled_by_staff_identity_id = $3,
     settled_during_sales_shift_id = $4,
@@ -5380,7 +5454,8 @@ type SettleCheckParams struct {
 }
 
 // Writes all four evidence columns together, because the composite constraint
-// check_settlement_evidence_valid rejects any partial set.
+// check_settlement_evidence_valid rejects any partial set. Settlement also
+// fixes the Check's discounts, so no settlement path can forget to.
 func (q *Queries) SettleCheck(ctx context.Context, arg SettleCheckParams) error {
 	_, err := q.db.ExecContext(ctx, settleCheck,
 		arg.ID,
@@ -5423,6 +5498,25 @@ func (q *Queries) SumCheckPayments(ctx context.Context, checkID uuid.UUID) (int6
 	var total_applied_vnd int64
 	err := row.Scan(&total_applied_vnd)
 	return total_applied_vnd, err
+}
+
+const takeEarliestDiscountEvaluatedAt = `-- name: TakeEarliestDiscountEvaluatedAt :exec
+UPDATE checks
+SET discount_evaluated_at = LEAST(discount_evaluated_at, (
+    SELECT min(s.discount_evaluated_at) FROM checks AS s
+    WHERE s.id = ANY($1::uuid[])))
+WHERE checks.id = $2
+`
+
+type TakeEarliestDiscountEvaluatedAtParams struct {
+	SourceIds []uuid.UUID `json:"source_ids"`
+	ID        uuid.UUID   `json:"id"`
+}
+
+// A merge's surviving Check keeps the earliest opening time among its sources.
+func (q *Queries) TakeEarliestDiscountEvaluatedAt(ctx context.Context, arg TakeEarliestDiscountEvaluatedAtParams) error {
+	_, err := q.db.ExecContext(ctx, takeEarliestDiscountEvaluatedAt, pq.Array(arg.SourceIds), arg.ID)
+	return err
 }
 
 const updateDraftItemComposition = `-- name: UpdateDraftItemComposition :exec

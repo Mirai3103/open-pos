@@ -9,7 +9,9 @@ import type {
   SalesRefundResponse,
 } from "@/api/generated/models";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { completedSaleItems } from "@/features/pos/lib/completed-sale";
+import { DiscountLines } from "@/features/pos/components/discount-lines";
+import { LinePrice } from "@/features/pos/components/line-price";
+import { checkHasDiscounts, itemDiscounts, itemDiscountVnd, summaryDeductions } from "@/lib/discounts";
 import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap } from "@/lib/unwrap";
@@ -129,7 +131,13 @@ function CheckBlock({
 }): ReactElement {
   const payments = check.payments ?? [];
   const refunds = check.refunds ?? [];
-  const comps = (check.charge_adjustments ?? []).filter((adjustment) => adjustment.kind === "COMP");
+  const showDiscounts = checkHasDiscounts(check);
+  // A discounted Check's summary already lists its comps; a 0 ₫ comp has no
+  // summary row, so it keeps its card.
+  const comps = (check.charge_adjustments ?? []).filter(
+    (adjustment) => adjustment.kind === "COMP" && !(showDiscounts && (adjustment.amount_vnd ?? 0) > 0),
+  );
+  const deductions = summaryDeductions([check]);
   return (
     <div className="space-y-2 rounded-2xl border border-border bg-muted/20 p-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -138,6 +146,22 @@ function CheckBlock({
           {`Thu ${formatVND(check.charge_vnd ?? 0)}`}
         </span>
       </div>
+
+      {showDiscounts && (
+        <div className="space-y-1 border-t border-border/60 pt-2">
+          <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+            <span>Tạm tính</span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {formatVND(check.base_charge_vnd ?? check.charge_vnd ?? 0)}
+            </span>
+          </div>
+          <DiscountLines lines={deductions} />
+          <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-xs font-bold text-foreground">
+            <span>Phải trả</span>
+            <span className="font-mono tabular-nums">{formatVND(check.charge_vnd ?? 0)}</span>
+          </div>
+        </div>
+      )}
 
       {payments.length > 0 && (
         <ul className="space-y-1.5">
@@ -189,7 +213,11 @@ export function SaleDetailContent({
   onPrintReceipt,
 }: SaleDetailContentProps): ReactElement {
   // A withdrawn round keeps its allocations as history; they were never sold.
-  const items = completedSaleItems(sale).filter((item) => !item.withdrawn);
+  const items = (sale.checks ?? []).flatMap((check) =>
+    (check.allocations ?? [])
+      .filter((item) => !item.withdrawn)
+      .map((item) => ({ check, item })),
+  );
   const unitsById = new Map((sale.preparation_units ?? []).map((unit) => [unit.id, unit]));
   const transitions = sale.preparation_history ?? [];
   const corrections = sale.post_sale_corrections ?? [];
@@ -218,29 +246,34 @@ export function SaleDetailContent({
 
       <SaleSection title="Món">
         <ul className="space-y-2">
-          {items.map((item, index) => (
-            <li key={item.id ?? `item-${index}`} className="flex items-baseline justify-between gap-3 text-sm">
-              <div className="min-w-0">
-                <p className="text-foreground">
-                  <span className="mr-2 font-mono tabular-nums text-muted-foreground">{`${item.allocated_quantity ?? 0}×`}</span>
-                  <span className="font-semibold">{item.name ?? ""}</span>
-                  {item.size_name && <span className="ml-1.5 text-xs text-muted-foreground">{item.size_name}</span>}
-                </p>
-                {(item.modifiers ?? []).length > 0 && (
-                  <p className="text-2xs text-muted-foreground">
-                    {(item.modifiers ?? [])
-                      .map((modifier) => [modifier.group_name, modifier.option_name].filter(Boolean).join(": "))
-                      .filter(Boolean)
-                      .join(" · ")}
+          {items.map(({ check, item }, index) => (
+            <li key={item.id ?? `item-${index}`} className="space-y-0.5 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-foreground">
+                    <span className="mr-2 font-mono tabular-nums text-muted-foreground">{`${item.allocated_quantity ?? 0}×`}</span>
+                    <span className="font-semibold">{item.name ?? ""}</span>
+                    {item.size_name && <span className="ml-1.5 text-xs text-muted-foreground">{item.size_name}</span>}
                   </p>
-                )}
-                {item.preparation_note && (
-                  <p className="text-2xs text-warning">{item.preparation_note}</p>
-                )}
+                  {(item.modifiers ?? []).length > 0 && (
+                    <p className="text-2xs text-muted-foreground">
+                      {(item.modifiers ?? [])
+                        .map((modifier) => [modifier.group_name, modifier.option_name].filter(Boolean).join(": "))
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+                  {item.preparation_note && (
+                    <p className="text-2xs text-warning">{item.preparation_note}</p>
+                  )}
+                </div>
+                <LinePrice
+                  menuVnd={item.amount_vnd ?? 0}
+                  discountVnd={itemDiscountVnd(check, item.id ?? "")}
+                  className="text-sm font-semibold text-foreground"
+                />
               </div>
-              <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-foreground">
-                {formatVND(item.amount_vnd ?? 0)}
-              </span>
+              <DiscountLines lines={itemDiscounts(check, item.id ?? "")} className="pl-6 space-y-0.5" />
             </li>
           ))}
         </ul>

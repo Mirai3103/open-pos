@@ -260,13 +260,18 @@ export function CartView({
       {/* Clean Sticky Bottom Summary & Primary CTA */}
       {items.length > 0 && (
         <footer className="sticky bottom-0 z-20 px-page-margin py-5 pb-[max(20px,env(safe-area-inset-bottom))] border-t border-outline-variant bg-surface-container-lowest flex flex-col gap-4">
-          <div className="flex items-baseline justify-between gap-4">
-            <span className="font-body text-body-md text-on-surface-variant">
-              Tạm tính lượt này
-            </span>
-            <span className="font-headline text-headline-sm text-on-surface tabular-nums">
-              {formatVND(totalVnd)}
-            </span>
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="font-body text-body-md text-on-surface-variant">
+                Tạm tính lượt này
+              </span>
+              <span className="font-headline text-headline-sm text-on-surface tabular-nums">
+                {formatVND(totalVnd)}
+              </span>
+            </div>
+            <p className="font-body text-body-sm text-on-surface-variant">
+              Giá trước khuyến mãi
+            </p>
           </div>
 
           <Button

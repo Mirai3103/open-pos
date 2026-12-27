@@ -32,6 +32,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/system"
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
+	"github.com/Mirai3103/open-pos/apps/server/internal/promotions"
 	"github.com/Mirai3103/open-pos/apps/server/internal/reports"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/shift"
@@ -225,6 +226,7 @@ func run(ctx context.Context) error {
 	featuresSlices.RegisterRoutes(v1, authSlices.Middleware)
 	storeSlices := store.NewSlices(db, queries)
 	storeSlices.RegisterRoutes(v1, authSlices.Middleware)
+	promotions.NewSlices(db, queries).RegisterRoutes(v1, authSlices.Middleware)
 	system.RegisterRoutes(v1, authSlices.Middleware, cfg.StaffLANURL)
 
 	// Inventory Extension (outside the Core POS; gated by its Store Feature).
@@ -379,6 +381,7 @@ func (a salesRoundAdapter) AcceptGuestOrderRound(
 		TargetServiceSessionID: in.TargetServiceSessionID,
 		CreateNewSession:       in.CreateNewSession,
 		Items:                  items,
+		SubmittedAt:            in.SubmittedAt,
 	})
 	if err != nil {
 		switch {

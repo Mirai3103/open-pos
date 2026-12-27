@@ -282,6 +282,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
   let totalUnits = 0;
   let totalCash = 0;
   let totalQr = 0;
+  let totalDiscount = 0;
   let totalComp = 0;
   let totalRefunded = 0;
   let totalNet = 0;
@@ -291,6 +292,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
     totalUnits += day.units_sold ?? 0;
     totalCash += day.cash_net_vnd ?? 0;
     totalQr += day.manual_qr_net_vnd ?? 0;
+    totalDiscount += day.discount_vnd ?? 0;
     totalComp += day.comp_vnd ?? 0;
     totalRefunded += day.refunded_vnd ?? 0;
     totalNet += day.net_revenue_vnd ?? 0;
@@ -308,6 +310,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
               <th className="px-4 py-3 text-right">Số món</th>
               <th className="px-4 py-3 text-right">Tiền mặt ròng</th>
               <th className="px-4 py-3 text-right">VietQR ròng</th>
+              <th className="px-4 py-3 text-right">Giảm giá</th>
               <th className="px-4 py-3 text-right">Miễn phí</th>
               <th className="px-4 py-3 text-right">Hoàn tiền</th>
               <th className="px-4 py-3 text-right">Doanh thu thuần</th>
@@ -317,6 +320,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
             {days.map((day) => {
               const cashNet = day.cash_net_vnd ?? 0;
               const qrNet = day.manual_qr_net_vnd ?? 0;
+              const discount = day.discount_vnd ?? 0;
               const comp = day.comp_vnd ?? 0;
               const refunded = day.refunded_vnd ?? 0;
               const netRev = day.net_revenue_vnd ?? 0;
@@ -333,6 +337,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
                   <td className={cn(NUM_CELL, qrNet < 0 && "text-destructive")}>
                     {formatVND(qrNet)}
                   </td>
+                  <td className={NUM_CELL}>{formatVND(discount)}</td>
                   <td className={NUM_CELL}>{formatVND(comp)}</td>
                   <td className={NUM_CELL}>{formatVND(refunded)}</td>
                   <td className={cn(NUM_CELL, "font-semibold", netRev < 0 && "text-destructive")}>
@@ -353,6 +358,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
               <td className={cn(NUM_CELL, totalQr < 0 && "text-destructive")}>
                 {formatVND(totalQr)}
               </td>
+              <td className={NUM_CELL}>{formatVND(totalDiscount)}</td>
               <td className={NUM_CELL}>{formatVND(totalComp)}</td>
               <td className={NUM_CELL}>{formatVND(totalRefunded)}</td>
               <td className={cn(NUM_CELL, totalNet < 0 && "text-destructive")}>
@@ -505,7 +511,7 @@ export function OverviewPanel({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 @3xl/manage:grid-cols-3 @min-[96rem]/manage:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 @3xl/manage:grid-cols-4 @min-[96rem]/manage:grid-cols-7">
         <KpiCard
           label="Doanh thu thuần"
           value={formatVND(totals.net_revenue_vnd ?? 0)}
@@ -560,6 +566,16 @@ export function OverviewPanel({
           }}
         />
         <KpiCard
+          label="Giảm giá"
+          value={formatVND(totals.discount_vnd ?? 0)}
+          delta={{
+            current: totals.discount_vnd,
+            previous: previous.discount_vnd,
+            invertTone: true,
+            partial: report.previous_period_partial,
+          }}
+        />
+        <KpiCard
           label="Giảm trừ (Miễn phí & Hủy)"
           value={formatVND(deductions)}
           hint={`Miễn phí ${formatVND(totals.comp_vnd ?? 0)} · Hủy ${formatVND(totals.cancelled_vnd ?? 0)}`}
@@ -602,7 +618,7 @@ export function OverviewPanel({
             <div className="space-y-4">
               <TimeSeriesChart
                 title="Doanh thu theo ngày"
-                subtitle="Doanh thu thuần (doanh thu gộp sau miễn phí)."
+                subtitle="Doanh thu thuần (doanh thu gộp sau giảm giá và miễn phí)."
                 data={dailySeriesData}
                 series={[
                   {

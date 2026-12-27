@@ -42,6 +42,8 @@ export interface DraftEditor {
   /** Props for the item configuration dialog. */
   pickerProps: ItemPickerDialogProps;
   isPickerOpen: boolean;
+  /** True while any draft edit mutation is in flight so the estimate dims. */
+  isEditing: boolean;
   /** A menu tap: adds a simple item directly, or opens the picker to configure it. */
   selectItem: (item: CatalogSellableItemResponse) => Promise<void>;
   /** Reopens the picker on an existing draft line. */
@@ -65,11 +67,11 @@ export function useDraftEditor({
   setErrorMessage,
 }: DraftEditorOptions): DraftEditor {
   const { addDraftItem, isPending: isAddingItem } = useAddDraftItem(activeSessionId ?? "");
-  const { updateQuantity } = useUpdateDraftItemQuantity(activeSessionId ?? "");
-  const { updateSize } = useUpdateDraftItemSize(activeSessionId ?? "");
-  const { updateModifiers } = useUpdateDraftItemModifiers(activeSessionId ?? "");
-  const { updatePreparationNote } = useUpdateDraftItemPreparationNote(activeSessionId ?? "");
-  const { removeDraftItem } = useRemoveDraftItem(activeSessionId ?? "");
+  const { updateQuantity, isPending: isUpdatingQuantity } = useUpdateDraftItemQuantity(activeSessionId ?? "");
+  const { updateSize, isPending: isUpdatingSize } = useUpdateDraftItemSize(activeSessionId ?? "");
+  const { updateModifiers, isPending: isUpdatingModifiers } = useUpdateDraftItemModifiers(activeSessionId ?? "");
+  const { updatePreparationNote, isPending: isUpdatingNote } = useUpdateDraftItemPreparationNote(activeSessionId ?? "");
+  const { removeDraftItem, isPending: isRemovingItem } = useRemoveDraftItem(activeSessionId ?? "");
 
   const [pickerItem, setPickerItem] = React.useState<CatalogSellableItemResponse | null>(null);
   const [editingDraftItemId, setEditingDraftItemId] = React.useState<string | null>(null);
@@ -243,6 +245,14 @@ export function useDraftEditor({
       confirmLabel: editingDraftItemId ? "Cập nhật món" : "Thêm vào đơn",
     },
     isPickerOpen,
+    isEditing:
+      isAddingItem ||
+      isUpdatingQuantity ||
+      isUpdatingSize ||
+      isUpdatingModifiers ||
+      isUpdatingNote ||
+      isRemovingItem ||
+      isSubmittingPicker,
     selectItem,
     editDraftItem,
     changeQuantity,

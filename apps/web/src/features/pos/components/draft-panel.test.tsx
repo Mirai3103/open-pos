@@ -401,3 +401,108 @@ describe("DraftPanel Hủy đơn", () => {
     expect(render(null, { ...mockEmptySession, state: "ACTIVE" })).not.toContain("Hoàn tiền cho khách");
   });
 });
+
+describe("DraftPanel server estimate", () => {
+  const noop = () => {};
+
+  it("shows server estimate subtotal, discounts, and Dự kiến phải trả", () => {
+    const session: SalesServiceSessionResponse = {
+      ...mockSessionWithItems,
+      draft: {
+        items: [
+          { id: "i1", name: "Cà phê sữa", price_vnd: 50_000, quantity: 2, available: true },
+          { id: "i2", name: "Bánh", price_vnd: 100_000, quantity: 1, available: true },
+        ],
+        estimate: {
+          draft_subtotal_vnd: 200_000,
+          discounts: [
+            { promotion_name: "Cà phê -20%", scope: "ITEM", amount_vnd: 20_000 },
+            { promotion_name: "Bill lớn -10%", scope: "BILL", amount_vnd: 18_000 },
+          ],
+          added_charge_vnd: 162_000,
+          check_charge_vnd: 162_000,
+        },
+      },
+    };
+    const html = renderToString(
+      <DraftPanel
+        session={session}
+        isShiftOpen
+        onEditItem={noop}
+        onQuantityChange={noop}
+        onRemoveItem={noop}
+        onCheckout={noop}
+        canCheckout
+      />,
+    );
+    expect(html).toContain("Tạm tính");
+    expect(html).toContain("200.000");
+    expect(html).toContain("Cà phê -20%");
+    expect(html).toContain("-20.000");
+    expect(html).toContain("Bill lớn -10%");
+    expect(html).toContain("-18.000");
+    expect(html).toContain("Dự kiến phải trả");
+    expect(html).toContain("162.000");
+    expect(html).not.toContain("Bill sau khi thêm món");
+  });
+
+  it("shows Bill sau khi thêm món when joining an existing Check charge", () => {
+    const session: SalesServiceSessionResponse = {
+      ...mockSessionWithItems,
+      draft: {
+        check_target: "CURRENT_UNPAID",
+        items: [{ id: "i1", name: "Trà", price_vnd: 100_000, quantity: 1, available: true }],
+        estimate: {
+          draft_subtotal_vnd: 100_000,
+          discounts: [{ promotion_name: "Bill -10%", scope: "BILL", amount_vnd: 20_000 }],
+          added_charge_vnd: 80_000,
+          check_charge_vnd: 180_000,
+        },
+      },
+    };
+    const html = renderToString(
+      <DraftPanel
+        session={session}
+        isShiftOpen
+        onEditItem={noop}
+        onQuantityChange={noop}
+        onRemoveItem={noop}
+        onCheckout={noop}
+        canCheckout
+      />,
+    );
+    expect(html).toContain("Dự kiến phải trả");
+    expect(html).toContain("80.000");
+    expect(html).toContain("Bill sau khi thêm món");
+    expect(html).toContain("180.000");
+  });
+
+  it("dims the estimate while an edit is pending", () => {
+    const session: SalesServiceSessionResponse = {
+      ...mockSessionWithItems,
+      draft: {
+        items: [{ id: "i1", name: "Cà phê", price_vnd: 50_000, quantity: 2, available: true }],
+        estimate: {
+          draft_subtotal_vnd: 100_000,
+          discounts: [{ promotion_name: "Cà phê -20%", scope: "ITEM", amount_vnd: 20_000 }],
+          added_charge_vnd: 80_000,
+          check_charge_vnd: 80_000,
+        },
+      },
+    };
+    const html = renderToString(
+      <DraftPanel
+        session={session}
+        isShiftOpen
+        isEstimatePending
+        onEditItem={noop}
+        onQuantityChange={noop}
+        onRemoveItem={noop}
+        onCheckout={noop}
+        canCheckout
+      />,
+    );
+    expect(html).toContain("opacity-50");
+    expect(html).toContain("80.000");
+  });
+});

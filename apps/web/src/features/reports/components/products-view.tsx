@@ -107,8 +107,8 @@ function CategoriesSummary({ rows }: { rows: readonly ReportsCategorySalesRow[] 
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-muted-foreground">
                   <span>
-                    {cat.units_sold ?? 0} món · Gộp {formatVND(cat.gross_revenue_vnd ?? 0)} · Comp{" "}
-                    {formatVND(cat.comp_vnd ?? 0)}
+                    {cat.units_sold ?? 0} món · Gộp {formatVND(cat.gross_revenue_vnd ?? 0)} · Giảm giá{" "}
+                    {formatVND(cat.discount_vnd ?? 0)} · Comp {formatVND(cat.comp_vnd ?? 0)}
                   </span>
                   <span className="font-mono font-semibold text-foreground">
                     {formatPercent(rawShare)}
@@ -420,6 +420,7 @@ export function ProductsPanel({
                       <th className="px-4 py-3">Nhóm</th>
                       <th className="px-4 py-3 text-right">Số lượng</th>
                       <th className="px-4 py-3 text-right">Doanh thu gộp</th>
+                      <th className="px-4 py-3 text-right">Giảm giá</th>
                       <th className="px-4 py-3 text-right">Miễn phí</th>
                       <th className="px-4 py-3 text-right">Doanh thu thuần</th>
                       <th className="px-4 py-3 text-right">Tỷ trọng</th>
@@ -475,6 +476,7 @@ export function ProductsPanel({
                             </td>
                             <td className={NUM_CELL}>{item.units_sold ?? 0}</td>
                             <td className={NUM_CELL}>{formatVND(item.gross_revenue_vnd ?? 0)}</td>
+                            <td className={NUM_CELL}>{formatVND(item.discount_vnd ?? 0)}</td>
                             <td className={NUM_CELL}>{formatVND(item.comp_vnd ?? 0)}</td>
                             <td
                               className={cn(
@@ -502,6 +504,9 @@ export function ProductsPanel({
                                   {sz.units_sold ?? 0}
                                 </td>
                                 <td className="px-4 py-2 text-right text-muted-foreground">—</td>
+                                <td className="px-4 py-2 text-right font-mono tabular-nums text-foreground">
+                                  {formatVND(sz.discount_vnd ?? 0)}
+                                </td>
                                 <td className="px-4 py-2 text-right text-muted-foreground">—</td>
                                 <td className="px-4 py-2 text-right font-mono tabular-nums text-foreground">
                                   {formatVND(sz.net_revenue_vnd ?? 0)}

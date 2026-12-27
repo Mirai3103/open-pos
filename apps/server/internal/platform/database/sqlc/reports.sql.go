@@ -56,6 +56,64 @@ func (q *Queries) ReportsGetActiveShift(ctx context.Context) (ReportsGetActiveSh
 	return i, err
 }
 
+const reportsGetCampaignDiscountTotals = `-- name: ReportsGetCampaignDiscountTotals :many
+SELECT d.campaign_id, pc.name AS campaign_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN promotion_campaigns AS pc ON pc.id = d.campaign_id
+WHERE e.amount_vnd > 0
+  AND cs.completed_at >= $1::timestamptz
+  AND cs.completed_at < $2::timestamptz
+GROUP BY d.campaign_id, pc.name
+ORDER BY discount_vnd DESC, pc.name ASC, d.campaign_id ASC
+`
+
+type ReportsGetCampaignDiscountTotalsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type ReportsGetCampaignDiscountTotalsRow struct {
+	CampaignID   uuid.UUID `json:"campaign_id"`
+	CampaignName string    `json:"campaign_name"`
+	BillCount    int64     `json:"bill_count"`
+	DiscountVnd  int64     `json:"discount_vnd"`
+}
+
+// Per Campaign, largest first; a Check counts once however many of its
+// Promotions it used. The name is the current one.
+func (q *Queries) ReportsGetCampaignDiscountTotals(ctx context.Context, arg ReportsGetCampaignDiscountTotalsParams) ([]ReportsGetCampaignDiscountTotalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, reportsGetCampaignDiscountTotals, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsGetCampaignDiscountTotalsRow{}
+	for rows.Next() {
+		var i ReportsGetCampaignDiscountTotalsRow
+		if err := rows.Scan(
+			&i.CampaignID,
+			&i.CampaignName,
+			&i.BillCount,
+			&i.DiscountVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reportsGetKDSSpeed = `-- name: ReportsGetKDSSpeed :one
 WITH units AS (
     SELECT pu.id,
@@ -274,9 +332,11 @@ const reportsGetLossesByKindAndReason = `-- name: ReportsGetLossesByKindAndReaso
 WITH events AS (
     SELECT 'CANCELLATION'::text AS kind,
            pc.reason::text AS reason,
-           COALESCE(ca.amount_vnd, 0)::bigint AS amount_vnd
+           (CASE WHEN pc.charge_adjustment_id IS NULL THEN 0 ELSE ci.unit_price_vnd END)::bigint AS amount_vnd
     FROM preparation_cancellations AS pc
-    LEFT JOIN charge_adjustments AS ca ON ca.id = pc.charge_adjustment_id
+    JOIN preparation_units AS pu ON pu.id = pc.preparation_unit_id
+    JOIN order_items AS oi ON oi.id = pu.order_item_id
+    JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     WHERE pc.occurred_at >= $1::timestamptz
       AND pc.occurred_at < $2::timestamptz
     UNION ALL
@@ -457,10 +517,11 @@ daily_sales AS (
     FROM sales_in_period
     GROUP BY day
 ),
-daily_units AS (
+sold_daily_units AS (
     SELECT sp.day,
-           COUNT(*)::bigint AS units_sold,
-           COALESCE(SUM(ci.unit_price_vnd), 0)::bigint AS gross_sales_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
     FROM sales_in_period AS sp
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
@@ -472,7 +533,17 @@ daily_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
-    GROUP BY sp.day
+),
+daily_units AS (
+    SELECT u.day,
+           COUNT(*)::bigint AS units_sold,
+           COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
+           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+    FROM sold_daily_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_daily_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+    GROUP BY u.day
 ),
 daily_comps AS (
     SELECT day, COALESCE(SUM(amount_vnd), 0)::bigint AS comp_vnd
@@ -533,6 +604,7 @@ SELECT
     COALESCE(ds.sales_count, 0)::bigint AS sales_count,
     COALESCE(du.units_sold, 0)::bigint AS units_sold,
     COALESCE(du.gross_sales_vnd, 0)::bigint AS gross_sales_vnd,
+    COALESCE(du.discount_vnd, 0)::bigint AS discount_vnd,
     COALESCE(dc.comp_vnd, 0)::bigint AS comp_vnd,
     (COALESCE(dp.cash_received_vnd, 0) - COALESCE(dr.cash_refunded_vnd, 0))::bigint AS cash_net_vnd,
     (COALESCE(dp.manual_qr_received_vnd, 0) - COALESCE(dr.manual_qr_refunded_vnd, 0))::bigint AS manual_qr_net_vnd,
@@ -557,6 +629,7 @@ type ReportsGetOverviewDailyRow struct {
 	SalesCount     int64     `json:"sales_count"`
 	UnitsSold      int64     `json:"units_sold"`
 	GrossSalesVnd  int64     `json:"gross_sales_vnd"`
+	DiscountVnd    int64     `json:"discount_vnd"`
 	CompVnd        int64     `json:"comp_vnd"`
 	CashNetVnd     int64     `json:"cash_net_vnd"`
 	ManualQrNetVnd int64     `json:"manual_qr_net_vnd"`
@@ -579,6 +652,7 @@ func (q *Queries) ReportsGetOverviewDaily(ctx context.Context, arg ReportsGetOve
 			&i.SalesCount,
 			&i.UnitsSold,
 			&i.GrossSalesVnd,
+			&i.DiscountVnd,
 			&i.CompVnd,
 			&i.CashNetVnd,
 			&i.ManualQrNetVnd,
@@ -610,10 +684,11 @@ hourly_sales AS (
     FROM sales_in_period
     GROUP BY hour
 ),
-hourly_units AS (
+sold_hourly_units AS (
     SELECT sp.hour,
-           COUNT(*)::bigint AS units_sold,
-           COALESCE(SUM(ci.unit_price_vnd), 0)::bigint AS gross_sales_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
     FROM sales_in_period AS sp
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
@@ -625,7 +700,17 @@ hourly_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
-    GROUP BY sp.hour
+),
+hourly_units AS (
+    SELECT u.hour,
+           COUNT(*)::bigint AS units_sold,
+           COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
+           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+    FROM sold_hourly_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_hourly_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+    GROUP BY u.hour
 ),
 hourly_comps AS (
     SELECT hour, COALESCE(SUM(amount_vnd), 0)::bigint AS comp_vnd
@@ -657,6 +742,7 @@ SELECT
     COALESCE(hs.sales_count, 0)::bigint AS sales_count,
     COALESCE(hu.units_sold, 0)::bigint AS units_sold,
     COALESCE(hu.gross_sales_vnd, 0)::bigint AS gross_sales_vnd,
+    COALESCE(hu.discount_vnd, 0)::bigint AS discount_vnd,
     COALESCE(hc.comp_vnd, 0)::bigint AS comp_vnd
 FROM all_hours AS ah
 LEFT JOIN hourly_sales AS hs ON hs.hour = ah.hour
@@ -676,6 +762,7 @@ type ReportsGetOverviewHourlyRow struct {
 	SalesCount    int64 `json:"sales_count"`
 	UnitsSold     int64 `json:"units_sold"`
 	GrossSalesVnd int64 `json:"gross_sales_vnd"`
+	DiscountVnd   int64 `json:"discount_vnd"`
 	CompVnd       int64 `json:"comp_vnd"`
 }
 
@@ -695,6 +782,7 @@ func (q *Queries) ReportsGetOverviewHourly(ctx context.Context, arg ReportsGetOv
 			&i.SalesCount,
 			&i.UnitsSold,
 			&i.GrossSalesVnd,
+			&i.DiscountVnd,
 			&i.CompVnd,
 		); err != nil {
 			return nil, err
@@ -713,8 +801,10 @@ func (q *Queries) ReportsGetOverviewHourly(ctx context.Context, arg ReportsGetOv
 const reportsGetOverviewTotals = `-- name: ReportsGetOverviewTotals :one
 
 
-WITH billable_units AS (
-    SELECT ci.unit_price_vnd
+WITH sold_units AS (
+    SELECT ci.unit_price_vnd,
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id
     FROM completed_sales AS cs
     JOIN orders AS o ON o.service_session_id = cs.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
@@ -728,6 +818,14 @@ WITH billable_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
+),
+billable_units AS (
+    SELECT u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
 ),
 live_comps AS (
     SELECT COALESCE(SUM(ca.amount_vnd), 0)::bigint AS amount_vnd
@@ -772,9 +870,13 @@ SELECT
        AND cs.completed_at < $2::timestamptz)::bigint AS completed_sales_count,
     (SELECT COUNT(*)::bigint FROM billable_units)::bigint AS units_sold,
     (SELECT COALESCE(SUM(unit_price_vnd), 0)::bigint FROM billable_units)::bigint AS gross_sales_vnd,
+    (SELECT COALESCE(SUM(discount_vnd), 0)::bigint FROM billable_units)::bigint AS discount_vnd,
     ((SELECT amount_vnd FROM live_comps) + (SELECT amount_vnd FROM post_sale_comps))::bigint AS comp_vnd,
-    (SELECT COALESCE(SUM(ca.amount_vnd), 0)::bigint
+    (SELECT COALESCE(SUM(ci.unit_price_vnd), 0)::bigint
      FROM charge_adjustments AS ca
+     JOIN preparation_units AS pu ON pu.id = ca.preparation_unit_id
+     JOIN order_items AS oi ON oi.id = pu.order_item_id
+     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
      WHERE ca.kind = 'CANCELLATION'
        AND ca.created_at >= $1::timestamptz
        AND ca.created_at < $2::timestamptz)::bigint AS cancelled_vnd,
@@ -791,6 +893,7 @@ type ReportsGetOverviewTotalsRow struct {
 	CompletedSalesCount  int64 `json:"completed_sales_count"`
 	UnitsSold            int64 `json:"units_sold"`
 	GrossSalesVnd        int64 `json:"gross_sales_vnd"`
+	DiscountVnd          int64 `json:"discount_vnd"`
 	CompVnd              int64 `json:"comp_vnd"`
 	CancelledVnd         int64 `json:"cancelled_vnd"`
 	RefundedVnd          int64 `json:"refunded_vnd"`
@@ -801,8 +904,16 @@ type ReportsGetOverviewTotalsRow struct {
 // All time filters use half-open intervals [from_at, to_at).
 // Accounting invariants:
 //
-//	net_revenue_vnd = gross_sales_vnd - comp_vnd (never subtract refunded_vnd)
+//	net_revenue_vnd = gross_sales_vnd - discount_vnd - comp_vnd
+//	(never subtract refunded_vnd)
 //	net_collected_vnd = valid_payments - completed_refunds
+//
+// gross_sales_vnd is at menu price. discount_vnd is what
+// preparation_unit_discounts() gives each billable unit, so summed over completed
+// Sales net_revenue_vnd equals their Check charges. A Comp is worth its Charge
+// Adjustment (net of discount once the Check is locked). Cancelled and wasted
+// loss figures stay at menu price: never read them from a Cancellation
+// adjustment's amount, which is net after the first Payment.
 //
 // Summarizes finalized sales revenue and actual cashflow totals for [from_at, to_at).
 // Used for both the active period and its equal-length previous period.
@@ -813,6 +924,7 @@ func (q *Queries) ReportsGetOverviewTotals(ctx context.Context, arg ReportsGetOv
 		&i.CompletedSalesCount,
 		&i.UnitsSold,
 		&i.GrossSalesVnd,
+		&i.DiscountVnd,
 		&i.CompVnd,
 		&i.CancelledVnd,
 		&i.RefundedVnd,
@@ -908,13 +1020,14 @@ func (q *Queries) ReportsGetPaymentMethodTotals(ctx context.Context, arg Reports
 }
 
 const reportsGetProductUnitsBySize = `-- name: ReportsGetProductUnitsBySize :many
-WITH billable_units AS (
+WITH sold_units AS (
     SELECT pu.id AS preparation_unit_id,
            ci.menu_item_id,
            ci.category_name,
            ci.item_name,
            ci.size_name,
-           ci.unit_price_vnd
+           ci.unit_price_vnd,
+           ci.id AS committed_item_id
     FROM completed_sales AS cs
     JOIN orders AS o ON o.service_session_id = cs.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
@@ -929,13 +1042,27 @@ WITH billable_units AS (
           WHERE pc.preparation_unit_id = pu.id
       )
 ),
+billable_units AS (
+    SELECT u.preparation_unit_id,
+           u.menu_item_id,
+           u.category_name,
+           u.item_name,
+           u.size_name,
+           u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+),
 sales_by_size AS (
     SELECT bu.menu_item_id,
            bu.category_name,
            bu.item_name,
            bu.size_name,
            COUNT(*)::bigint AS units_sold,
-           COALESCE(SUM(bu.unit_price_vnd), 0)::bigint AS gross_revenue_vnd
+           COALESCE(SUM(bu.unit_price_vnd), 0)::bigint AS gross_revenue_vnd,
+           COALESCE(SUM(bu.discount_vnd), 0)::bigint AS discount_vnd
     FROM billable_units AS bu
     GROUP BY bu.menu_item_id, bu.category_name, bu.item_name, bu.size_name
 ),
@@ -984,8 +1111,10 @@ SELECT
     k.size_name,
     COALESCE(s.units_sold, 0)::bigint AS units_sold,
     COALESCE(s.gross_revenue_vnd, 0)::bigint AS gross_revenue_vnd,
+    COALESCE(s.discount_vnd, 0)::bigint AS discount_vnd,
     COALESCE(c.comp_vnd, 0)::bigint AS comp_vnd,
-    (COALESCE(s.gross_revenue_vnd, 0) - COALESCE(c.comp_vnd, 0))::bigint AS net_revenue_vnd
+    (COALESCE(s.gross_revenue_vnd, 0) - COALESCE(s.discount_vnd, 0)
+     - COALESCE(c.comp_vnd, 0))::bigint AS net_revenue_vnd
 FROM all_keys AS k
 LEFT JOIN sales_by_size AS s
   ON s.menu_item_id = k.menu_item_id
@@ -1012,6 +1141,7 @@ type ReportsGetProductUnitsBySizeRow struct {
 	SizeName        sql.NullString `json:"size_name"`
 	UnitsSold       int64          `json:"units_sold"`
 	GrossRevenueVnd int64          `json:"gross_revenue_vnd"`
+	DiscountVnd     int64          `json:"discount_vnd"`
 	CompVnd         int64          `json:"comp_vnd"`
 	NetRevenueVnd   int64          `json:"net_revenue_vnd"`
 }
@@ -1035,6 +1165,7 @@ func (q *Queries) ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsG
 			&i.SizeName,
 			&i.UnitsSold,
 			&i.GrossRevenueVnd,
+			&i.DiscountVnd,
 			&i.CompVnd,
 			&i.NetRevenueVnd,
 		); err != nil {
@@ -1049,6 +1180,95 @@ func (q *Queries) ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsG
 		return nil, err
 	}
 	return items, nil
+}
+
+const reportsGetPromotionDiscountTotals = `-- name: ReportsGetPromotionDiscountTotals :many
+SELECT d.campaign_id, d.promotion_id, p.name AS promotion_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN promotions AS p ON p.id = d.promotion_id
+WHERE e.amount_vnd > 0
+  AND cs.completed_at >= $1::timestamptz
+  AND cs.completed_at < $2::timestamptz
+GROUP BY d.campaign_id, d.promotion_id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC
+`
+
+type ReportsGetPromotionDiscountTotalsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type ReportsGetPromotionDiscountTotalsRow struct {
+	CampaignID    uuid.UUID `json:"campaign_id"`
+	PromotionID   uuid.UUID `json:"promotion_id"`
+	PromotionName string    `json:"promotion_name"`
+	BillCount     int64     `json:"bill_count"`
+	DiscountVnd   int64     `json:"discount_vnd"`
+}
+
+// Per Promotion, largest first. The name is the current one.
+func (q *Queries) ReportsGetPromotionDiscountTotals(ctx context.Context, arg ReportsGetPromotionDiscountTotalsParams) ([]ReportsGetPromotionDiscountTotalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, reportsGetPromotionDiscountTotals, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsGetPromotionDiscountTotalsRow{}
+	for rows.Next() {
+		var i ReportsGetPromotionDiscountTotalsRow
+		if err := rows.Scan(
+			&i.CampaignID,
+			&i.PromotionID,
+			&i.PromotionName,
+			&i.BillCount,
+			&i.DiscountVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportsGetPromotionPeriodTotals = `-- name: ReportsGetPromotionPeriodTotals :one
+SELECT COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       COALESCE(SUM(e.amount_vnd), 0)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+WHERE e.amount_vnd > 0
+  AND cs.completed_at >= $1::timestamptz
+  AND cs.completed_at < $2::timestamptz
+`
+
+type ReportsGetPromotionPeriodTotalsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type ReportsGetPromotionPeriodTotalsRow struct {
+	BillCount   int64 `json:"bill_count"`
+	DiscountVnd int64 `json:"discount_vnd"`
+}
+
+// Discounts left on the Sales completed in [from_at, to_at), and how many
+// Checks carry one. The Campaign and Promotion queries below share that filter.
+func (q *Queries) ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error) {
+	row := q.db.QueryRowContext(ctx, reportsGetPromotionPeriodTotals, arg.FromAt, arg.ToAt)
+	var i ReportsGetPromotionPeriodTotalsRow
+	err := row.Scan(&i.BillCount, &i.DiscountVnd)
+	return i, err
 }
 
 const reportsGetServiceModeTotals = `-- name: ReportsGetServiceModeTotals :many
@@ -1067,10 +1287,11 @@ mode_sales AS (
     FROM sales_in_period
     GROUP BY service_mode
 ),
-mode_units AS (
+sold_mode_units AS (
     SELECT sp.service_mode,
-           COUNT(*)::bigint AS units_sold,
-           COALESCE(SUM(ci.unit_price_vnd), 0)::bigint AS gross_sales_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
     FROM sales_in_period AS sp
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
@@ -1082,7 +1303,17 @@ mode_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
-    GROUP BY sp.service_mode
+),
+mode_units AS (
+    SELECT u.service_mode,
+           COUNT(*)::bigint AS units_sold,
+           COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
+           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+    FROM sold_mode_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_mode_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+    GROUP BY u.service_mode
 ),
 mode_comps AS (
     SELECT service_mode, COALESCE(SUM(amount_vnd), 0)::bigint AS comp_vnd
@@ -1110,6 +1341,7 @@ SELECT
     COALESCE(ms.sales_count, 0)::bigint AS sales_count,
     COALESCE(mu.units_sold, 0)::bigint AS units_sold,
     COALESCE(mu.gross_sales_vnd, 0)::bigint AS gross_sales_vnd,
+    COALESCE(mu.discount_vnd, 0)::bigint AS discount_vnd,
     COALESCE(mc.comp_vnd, 0)::bigint AS comp_vnd
 FROM modes AS m
 LEFT JOIN mode_sales AS ms ON ms.service_mode = m.service_mode
@@ -1128,6 +1360,7 @@ type ReportsGetServiceModeTotalsRow struct {
 	SalesCount    int64  `json:"sales_count"`
 	UnitsSold     int64  `json:"units_sold"`
 	GrossSalesVnd int64  `json:"gross_sales_vnd"`
+	DiscountVnd   int64  `json:"discount_vnd"`
 	CompVnd       int64  `json:"comp_vnd"`
 }
 
@@ -1146,6 +1379,7 @@ func (q *Queries) ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGe
 			&i.SalesCount,
 			&i.UnitsSold,
 			&i.GrossSalesVnd,
+			&i.DiscountVnd,
 			&i.CompVnd,
 		); err != nil {
 			return nil, err
@@ -1315,8 +1549,10 @@ func (q *Queries) ReportsGetShiftForHandover(ctx context.Context, shiftID uuid.U
 }
 
 const reportsGetShiftSalesSummary = `-- name: ReportsGetShiftSalesSummary :one
-WITH billable_units AS (
-    SELECT ci.unit_price_vnd
+WITH sold_units AS (
+    SELECT ci.unit_price_vnd,
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id
     FROM completed_sales AS cs
     JOIN service_sessions AS ss ON ss.id = cs.service_session_id
     JOIN orders AS o ON o.service_session_id = ss.id
@@ -1330,6 +1566,14 @@ WITH billable_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
+),
+billable_units AS (
+    SELECT u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
 ),
 shift_units AS (
     SELECT pu.id
@@ -1346,6 +1590,7 @@ SELECT
      WHERE ss.sales_shift_id = $1::uuid)::bigint AS completed_sales_count,
     (SELECT COUNT(*)::bigint FROM billable_units)::bigint AS units_sold,
     (SELECT COALESCE(SUM(unit_price_vnd), 0)::bigint FROM billable_units)::bigint AS gross_sales_vnd,
+    (SELECT COALESCE(SUM(discount_vnd), 0)::bigint FROM billable_units)::bigint AS discount_vnd,
     (SELECT COALESCE(SUM(ca.amount_vnd), 0)::bigint
      FROM charge_adjustments AS ca
      JOIN checks AS c ON c.id = ca.check_id
@@ -1360,8 +1605,11 @@ SELECT
      WHERE ca.kind = 'COMP'
        AND ca.sales_shift_id = $1::uuid
        AND ss.sales_shift_id <> $1::uuid)::bigint AS prior_shift_comp_vnd,
-    (SELECT COALESCE(SUM(ca.amount_vnd), 0)::bigint
+    (SELECT COALESCE(SUM(ci.unit_price_vnd), 0)::bigint
      FROM charge_adjustments AS ca
+     JOIN preparation_units AS pu ON pu.id = ca.preparation_unit_id
+     JOIN order_items AS oi ON oi.id = pu.order_item_id
+     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
      WHERE ca.kind = 'CANCELLATION'
        AND ca.sales_shift_id = $1::uuid)::bigint AS cancelled_vnd,
     (SELECT COALESCE(SUM(r.amount_vnd), 0)::bigint
@@ -1383,6 +1631,7 @@ type ReportsGetShiftSalesSummaryRow struct {
 	CompletedSalesCount int64 `json:"completed_sales_count"`
 	UnitsSold           int64 `json:"units_sold"`
 	GrossSalesVnd       int64 `json:"gross_sales_vnd"`
+	DiscountVnd         int64 `json:"discount_vnd"`
 	CompVnd             int64 `json:"comp_vnd"`
 	PriorShiftCompVnd   int64 `json:"prior_shift_comp_vnd"`
 	CancelledVnd        int64 `json:"cancelled_vnd"`
@@ -1400,6 +1649,7 @@ func (q *Queries) ReportsGetShiftSalesSummary(ctx context.Context, salesShiftID 
 		&i.CompletedSalesCount,
 		&i.UnitsSold,
 		&i.GrossSalesVnd,
+		&i.DiscountVnd,
 		&i.CompVnd,
 		&i.PriorShiftCompVnd,
 		&i.CancelledVnd,
@@ -1792,16 +2042,16 @@ WITH incidents AS (
     SELECT pc.occurred_at AS occurred_at,
            'CANCELLATION'::text AS kind,
            pu.item_name::text AS item_or_label,
-           COALESCE(ca.amount_vnd, 0)::bigint AS amount_vnd,
+           (CASE WHEN pc.charge_adjustment_id IS NULL THEN 0 ELSE ci.unit_price_vnd END)::bigint AS amount_vnd,
            pc.reason::text AS reason,
            pc.note AS note,
            actor.display_name::text AS actor_name,
            NULL::text AS approver_name,
            o.service_session_id AS service_session_id
     FROM preparation_cancellations AS pc
-    LEFT JOIN charge_adjustments AS ca ON ca.id = pc.charge_adjustment_id
     JOIN preparation_units AS pu ON pu.id = pc.preparation_unit_id
     JOIN order_items AS oi ON oi.id = pu.order_item_id
+    JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     JOIN orders AS o ON o.id = oi.order_id
     JOIN staff_identities AS actor ON actor.id = pc.actor_staff_identity_id
     WHERE pc.occurred_at >= $2::timestamptz

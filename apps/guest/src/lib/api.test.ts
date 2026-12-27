@@ -48,6 +48,7 @@ describe("guest API client", () => {
             totals: {
               confirmed_total_vnd: 0,
               pending_total_vnd: 0,
+              discount_vnd: 0,
               paid_vnd: 0,
               unpaid_balance_vnd: 0,
             },

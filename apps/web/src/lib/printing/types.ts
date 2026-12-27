@@ -135,6 +135,8 @@ export interface PrintReceiptItemRow {
   note?: string | null;
   unitPriceText: string;
   lineTotalText: string;
+  /** Item-Promotion discounts on this line; absent when it has none. */
+  discounts?: readonly { label: string; amountText: string }[];
 }
 
 /** Customer receipt item list block with stacked 2-tier layout safe for 80mm and 58mm rolls. */

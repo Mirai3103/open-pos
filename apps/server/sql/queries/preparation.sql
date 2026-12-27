@@ -460,15 +460,20 @@ WHERE o.id = sqlc.arg(replacement_order_id);
 -- Financial evidence for a Cancellation's affected Check, read while the
 -- caller holds the Check lock. base_charge_vnd is the live sum of original
 -- Charge Allocations; live_adjustment_vnd is every committed LIVE_CHECK
--- adjustment; valid_payment_vnd excludes voided Payments; completed_refund_vnd
+-- adjustment; discount_vnd is every discount allocation; valid_payment_vnd excludes voided Payments; completed_refund_vnd
 -- counts completed live Refunds. The handler verifies stored charge = base -
--- live adjustments, then recomputes settlement and pending Refund from these
+-- discounts - live adjustments, then recomputes settlement and pending Refund from these
 -- terms.
 SELECT c.id, c.state, c.charge_vnd, c.service_session_id,
        COALESCE((SELECT SUM(ca.quantity::BIGINT * ci.unit_price_vnd)
                  FROM charge_allocations AS ca
                  JOIN committed_items AS ci ON ci.id = ca.committed_item_id
                  WHERE ca.check_id = c.id), 0)::BIGINT AS base_charge_vnd,
+       COALESCE((SELECT SUM(cda.amount_vnd)
+                 FROM check_discounts AS cd
+                 JOIN check_discount_allocations AS cda
+                   ON cda.check_discount_id = cd.id
+                 WHERE cd.check_id = c.id), 0)::BIGINT AS discount_vnd,
        COALESCE((SELECT SUM(ca.amount_vnd)
                  FROM charge_adjustments AS ca
                  WHERE ca.check_id = c.id
@@ -500,9 +505,9 @@ RETURNING id, kind, scope, preparation_unit_id, preparation_waste_id,
           amount_vnd, created_at;
 
 -- name: UpdateAdjustedCheckCharge :exec
--- Writes the denormalized live charge after one Cancellation batch plans all
--- of its adjustments. The invariant is stored charge = base charge - live
--- adjustments; POST_SALE adjustments are excluded.
+-- Writes the denormalized live charge after a correction. The invariant is
+-- stored charge = base charge - discounts - live adjustments; POST_SALE
+-- adjustments are excluded.
 UPDATE checks
 SET charge_vnd = sqlc.arg(charge_vnd)
 WHERE id = sqlc.arg(id);
@@ -523,6 +528,7 @@ RETURNING id, preparation_unit_id, kind, charge_adjustment_id,
 -- initiator and the current open Shift supply the evidence.
 UPDATE checks
 SET state = 'SETTLED',
+    discounts_locked_at = COALESCE(discounts_locked_at, sqlc.arg(settled_at)),
     settled_at = sqlc.arg(settled_at),
     settled_by_staff_identity_id = sqlc.arg(settled_by_staff_identity_id),
     settled_during_sales_shift_id = sqlc.arg(settled_during_sales_shift_id),

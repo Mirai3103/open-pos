@@ -17,6 +17,7 @@ definitions:
     - inventory
     - tables
     - store
+    - promotions
     - other
     type: string
     x-enum-varnames:
@@ -28,6 +29,7 @@ definitions:
     - AreaInventory
     - AreaTables
     - AreaStore
+    - AreaPromotions
     - AreaOther
   audit.AuditEventPageResponse:
     properties:
@@ -1104,6 +1106,10 @@ definitions:
     properties:
       created_at:
         type: string
+      discounts:
+        items:
+          $ref: '#/definitions/guestorder.GuestDiscountResponse'
+        type: array
       id:
         type: string
       orders:
@@ -1165,6 +1171,13 @@ definitions:
           $ref: '#/definitions/guestorder.GuestConfirmedOrderItemResponse'
         type: array
       submitted_at:
+        type: string
+    type: object
+  guestorder.GuestDiscountResponse:
+    properties:
+      amount_vnd:
+        type: integer
+      promotion_name:
         type: string
     type: object
   guestorder.GuestMenuCategoryResponse:
@@ -1382,6 +1395,8 @@ definitions:
   guestorder.GuestTableTotalsResponse:
     properties:
       confirmed_total_vnd:
+        type: integer
+      discount_vnd:
         type: integer
       paid_vnd:
         type: integer
@@ -2803,6 +2818,165 @@ definitions:
       request_id:
         type: string
     type: object
+  promotions.ArchiveInput:
+    properties:
+      request_id:
+        type: string
+    type: object
+  promotions.CampaignInput:
+    properties:
+      enabled:
+        type: boolean
+      ends_on:
+        type: string
+      name:
+        type: string
+      request_id:
+        type: string
+      starts_on:
+        type: string
+    type: object
+  promotions.CampaignResponse:
+    properties:
+      archived_at:
+        type: string
+      created_at:
+        type: string
+      enabled:
+        type: boolean
+      ends_on:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      promotions:
+        items:
+          $ref: '#/definitions/promotions.PromotionResponse'
+        type: array
+      starts_on:
+        type: string
+      status:
+        enum:
+        - UPCOMING
+        - RUNNING
+        - ENDED
+        - DISABLED
+        - ARCHIVED
+        type: string
+    type: object
+  promotions.PromotionInput:
+    properties:
+      category_ids:
+        items:
+          type: string
+        type: array
+      enabled:
+        type: boolean
+      ends_on:
+        type: string
+      kind:
+        enum:
+        - PERCENT
+        - FIXED
+        type: string
+      max_bill_vnd:
+        type: integer
+      max_discount_vnd:
+        type: integer
+      menu_item_ids:
+        items:
+          type: string
+        type: array
+      min_bill_vnd:
+        type: integer
+      name:
+        type: string
+      request_id:
+        type: string
+      scope:
+        enum:
+        - ITEM
+        - BILL
+        type: string
+      starts_on:
+        type: string
+      value:
+        type: integer
+      whole_menu:
+        type: boolean
+      windows:
+        items:
+          $ref: '#/definitions/promotions.Window'
+        type: array
+    type: object
+  promotions.PromotionResponse:
+    properties:
+      archived_at:
+        type: string
+      category_ids:
+        items:
+          type: string
+        type: array
+      created_at:
+        type: string
+      enabled:
+        type: boolean
+      ends_on:
+        type: string
+      id:
+        type: string
+      kind:
+        enum:
+        - PERCENT
+        - FIXED
+        type: string
+      max_bill_vnd:
+        type: integer
+      max_discount_vnd:
+        type: integer
+      menu_item_ids:
+        items:
+          type: string
+        type: array
+      min_bill_vnd:
+        type: integer
+      name:
+        type: string
+      scope:
+        enum:
+        - ITEM
+        - BILL
+        type: string
+      starts_on:
+        type: string
+      value:
+        type: integer
+      whole_menu:
+        type: boolean
+      windows:
+        items:
+          $ref: '#/definitions/promotions.Window'
+        type: array
+    type: object
+  promotions.SetEnabledInput:
+    properties:
+      enabled:
+        type: boolean
+      request_id:
+        type: string
+    required:
+    - enabled
+    type: object
+  promotions.Window:
+    properties:
+      end_minute:
+        type: integer
+      start_minute:
+        type: integer
+      weekday:
+        type: integer
+    type: object
   reports.ActiveShiftBanner:
     properties:
       id:
@@ -2816,11 +2990,28 @@ definitions:
       state:
         type: string
     type: object
+  reports.CampaignTotalRow:
+    properties:
+      bill_count:
+        type: integer
+      campaign_id:
+        type: string
+      campaign_name:
+        type: string
+      discount_vnd:
+        type: integer
+      promotions:
+        items:
+          $ref: '#/definitions/reports.PromotionTotalRow'
+        type: array
+    type: object
   reports.CategorySalesRow:
     properties:
       category_name:
         type: string
       comp_vnd:
+        type: integer
+      discount_vnd:
         type: integer
       gross_revenue_vnd:
         type: integer
@@ -2892,6 +3083,8 @@ definitions:
         type: integer
       date:
         type: string
+      discount_vnd:
+        type: integer
       manual_qr_net_vnd:
         type: integer
       net_revenue_vnd:
@@ -2983,6 +3176,8 @@ definitions:
       comp_vnd:
         type: integer
       completed_sales_count:
+        type: integer
+      discount_vnd:
         type: integer
       gross_sales_vnd:
         type: integer
@@ -3184,6 +3379,8 @@ definitions:
         type: integer
       deductions_vnd:
         type: integer
+      discount_vnd:
+        type: integer
       gross_sales_vnd:
         type: integer
       net_revenue_vnd:
@@ -3218,6 +3415,8 @@ definitions:
         type: string
       comp_vnd:
         type: integer
+      discount_vnd:
+        type: integer
       gross_revenue_vnd:
         type: integer
       item_name:
@@ -3237,6 +3436,8 @@ definitions:
     type: object
   reports.ProductSizeRow:
     properties:
+      discount_vnd:
+        type: integer
       net_revenue_vnd:
         type: integer
       size_name:
@@ -3267,6 +3468,32 @@ definitions:
       total_units_sold:
         type: integer
       tz_offset_minutes:
+        type: integer
+    type: object
+  reports.PromotionTotalRow:
+    properties:
+      bill_count:
+        type: integer
+      discount_vnd:
+        type: integer
+      promotion_id:
+        type: string
+      promotion_name:
+        type: string
+    type: object
+  reports.PromotionsReportResponse:
+    properties:
+      bill_count:
+        type: integer
+      campaigns:
+        items:
+          $ref: '#/definitions/reports.CampaignTotalRow'
+        type: array
+      from:
+        type: string
+      to:
+        type: string
+      total_discount_vnd:
         type: integer
     type: object
   reports.RecentIncidentRow:
@@ -3506,6 +3733,32 @@ definitions:
           allocation's charge (Phase 08).
         type: boolean
     type: object
+  sales.CheckDiscountResponse:
+    properties:
+      allocations:
+        items:
+          $ref: '#/definitions/sales.CheckDiscountShareResponse'
+        type: array
+      amount_vnd:
+        type: integer
+      campaign_name:
+        type: string
+      id:
+        type: string
+      promotion_id:
+        type: string
+      promotion_name:
+        type: string
+      scope:
+        type: string
+    type: object
+  sales.CheckDiscountShareResponse:
+    properties:
+      amount_vnd:
+        type: integer
+      charge_allocation_id:
+        type: string
+    type: object
   sales.CheckResponse:
     properties:
       allocations:
@@ -3524,6 +3777,12 @@ definitions:
         type: integer
       created_at:
         type: string
+      discount_vnd:
+        type: integer
+      discounts:
+        items:
+          $ref: '#/definitions/sales.CheckDiscountResponse'
+        type: array
       effective_received_vnd:
         type: integer
       id:
@@ -3660,6 +3919,12 @@ definitions:
         type: array
       charge_vnd:
         type: integer
+      discount_vnd:
+        type: integer
+      discounts:
+        items:
+          $ref: '#/definitions/sales.CheckDiscountResponse'
+        type: array
       effective_received_vnd:
         type: integer
       id:
@@ -3785,6 +4050,42 @@ definitions:
       transaction_reference:
         type: string
     type: object
+  sales.DraftEstimateDiscount:
+    properties:
+      amount_vnd:
+        type: integer
+      promotion_name:
+        type: string
+      scope:
+        type: string
+    type: object
+  sales.DraftEstimateItem:
+    properties:
+      discount_vnd:
+        type: integer
+      draft_item_id:
+        type: string
+      net_vnd:
+        type: integer
+    type: object
+  sales.DraftEstimateResponse:
+    properties:
+      added_charge_vnd:
+        type: integer
+      check_charge_vnd:
+        type: integer
+      discounts:
+        items:
+          $ref: '#/definitions/sales.DraftEstimateDiscount'
+        type: array
+      draft_subtotal_vnd:
+        type: integer
+      items:
+        description: Items lists only the draft items that get an ITEM discount.
+        items:
+          $ref: '#/definitions/sales.DraftEstimateItem'
+        type: array
+    type: object
   sales.DraftItemResponse:
     properties:
       available:
@@ -3837,6 +4138,13 @@ definitions:
     properties:
       check_target:
         type: string
+      estimate:
+        allOf:
+        - $ref: '#/definitions/sales.DraftEstimateResponse'
+        description: |-
+          Estimate is set only for a non-empty draft in the single-Session
+          projection, never in the Session list.
+        x-nullable: true
       id:
         type: string
       items:
@@ -4999,6 +5307,7 @@ paths:
           - inventory
           - tables
           - store
+          - promotions
           type: string
         name: area
         type: array
@@ -9868,10 +10177,471 @@ paths:
       summary: Remake a Waste
       tags:
       - preparation
+  /promotions/{promotion_id}:
+    put:
+      consumes:
+      - application/json
+      description: Replaces the Promotion, its targets and its windows. An unchanged
+        Promotion writes no audit event.
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: promotion_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.PromotionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a Promotion
+      tags:
+      - promotions
+  /promotions/{promotion_id}/archive:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: promotion_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.ArchiveInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Archive a Promotion
+      tags:
+      - promotions
+  /promotions/{promotion_id}/set-enabled:
+    post:
+      consumes:
+      - application/json
+      description: Changes only the enabled switch. An unchanged switch writes no
+        audit event.
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: promotion_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.SetEnabledInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Switch a Promotion on or off
+      tags:
+      - promotions
+  /promotions/campaigns:
+    get:
+      description: Campaigns newest first, Promotions in creation order
+      parameters:
+      - description: Include archived Campaigns and Promotions
+        in: query
+        name: include_archived
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/promotions.CampaignResponse'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: List Promotion Campaigns
+      tags:
+      - promotions
+    post:
+      consumes:
+      - application/json
+      description: Dates are YYYY-MM-DD in the cafe's timezone
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.CampaignInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a Promotion Campaign
+      tags:
+      - promotions
+  /promotions/campaigns/{campaign_id}:
+    put:
+      consumes:
+      - application/json
+      description: Replaces the Campaign. An unchanged Campaign writes no audit event.
+      parameters:
+      - description: Campaign ID
+        in: path
+        name: campaign_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.CampaignInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a Promotion Campaign
+      tags:
+      - promotions
+  /promotions/campaigns/{campaign_id}/archive:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Campaign ID
+        in: path
+        name: campaign_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.ArchiveInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Archive a Promotion Campaign
+      tags:
+      - promotions
+  /promotions/campaigns/{campaign_id}/promotions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Campaign ID
+        in: path
+        name: campaign_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.PromotionInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a Promotion to a Campaign
+      tags:
+      - promotions
+  /promotions/campaigns/{campaign_id}/set-enabled:
+    post:
+      consumes:
+      - application/json
+      description: Changes only the enabled switch. An unchanged switch writes no
+        audit event.
+      parameters:
+      - description: Campaign ID
+        in: path
+        name: campaign_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.SetEnabledInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Switch a Promotion Campaign on or off
+      tags:
+      - promotions
   /reports/export.xlsx:
     get:
       description: Generates a formatted Excel workbook (.xlsx) from one repeatable-read
-        snapshot for [from, to). Defaults to all 6 sheets when section is omitted.
+        snapshot for [from, to). Defaults to all 7 sheets when section is omitted.
         Requires reports.view.
       parameters:
       - description: RFC 3339 start (inclusive)
@@ -9895,6 +10665,7 @@ paths:
         - products
         - shifts
         - operations
+        - promotions
         in: query
         name: section
         type: string
@@ -10066,6 +10837,54 @@ paths:
       security:
       - BearerAuth: []
       summary: Products & modifiers report
+      tags:
+      - reports
+  /reports/promotions:
+    get:
+      description: Discounts of Sales completed in [from, to), by Campaign and Promotion,
+        largest first. Discounts on cancelled units are excluded. Requires reports.view.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.PromotionsReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Promotion campaign report
       tags:
       - reports
   /reports/shifts:

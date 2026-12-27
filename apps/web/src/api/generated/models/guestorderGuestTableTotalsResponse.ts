@@ -8,6 +8,7 @@
 
 export interface GuestorderGuestTableTotalsResponse {
   confirmed_total_vnd?: number;
+  discount_vnd?: number;
   paid_vnd?: number;
   pending_total_vnd?: number;
   unpaid_balance_vnd?: number;

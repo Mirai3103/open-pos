@@ -30,6 +30,8 @@ export interface PaymentDialogProps {
   totalVnd: number;
   /** True when the draft is already committed, so confirming only takes money. */
   isCommitted: boolean;
+  /** The draft needs no money: it is still being drafted and estimated at 0 ₫. */
+  isZeroBill?: boolean;
   isSubmitting: boolean;
   errorMessage: string | null;
   /** Server-reported change. Non-null switches the dialog to its result screen. */
@@ -73,6 +75,7 @@ export function PaymentDialog({
   modeLabel = "Đơn mang đi",
   totalVnd,
   isCommitted,
+  isZeroBill = false,
   isSubmitting,
   errorMessage,
   changeDueVnd,
@@ -124,8 +127,20 @@ export function PaymentDialog({
 
   const isQr = method === "MANUAL_QR";
   const isPaid = changeDueVnd !== null;
+  // If Commit returns a different balance than the estimate (or dine-in balance
+  // drifts while open), clear entered cash so the cashier must confirm the new
+  // total and updated quick-cash buttons.
+  const prevTotalVndRef = React.useRef(totalVnd);
+  React.useEffect(() => {
+    if (isOpen && !isPaid && prevTotalVndRef.current !== totalVnd) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setRawTendered("");
+    }
+    prevTotalVndRef.current = totalVnd;
+  }, [isOpen, isPaid, totalVnd]);
+
   const tendered = parseTendered(rawTendered);
-  const canConfirm = isTenderSufficient(tendered, totalVnd) && !isSubmitting;
+  const canConfirm = (isZeroBill || isTenderSufficient(tendered, totalVnd)) && !isSubmitting;
 
   const handleConfirm = (repeat = false) => {
     if (isPaid) {
@@ -134,6 +149,12 @@ export function PaymentDialog({
       return;
     }
     if (isSubmitting) return;
+    if (isZeroBill) {
+      if (repeat) return;
+      playTapChirp();
+      onConfirm(0);
+      return;
+    }
     if (isQr) {
       const action = decideQrAction({ status: qr.status, isCommitted, guarded: qrGuarded, repeat });
       if (action === "prepare") {
@@ -161,13 +182,13 @@ export function PaymentDialog({
   // field types naturally while the dialog still behaves like a keypad.
   useKeypadHotkeys({
     onDigit: (digit) => {
-      if (!isQr) setRawTendered((prev) => prev + digit);
+      if (!isQr && !isZeroBill) setRawTendered((prev) => prev + digit);
     },
     onBackspace: () => {
-      if (!isQr) setRawTendered((prev) => prev.slice(0, -1));
+      if (!isQr && !isZeroBill) setRawTendered((prev) => prev.slice(0, -1));
     },
     onClear: () => {
-      if (!isQr) setRawTendered("");
+      if (!isQr && !isZeroBill) setRawTendered("");
     },
     onSubmit: (event) => handleConfirm(event.repeat),
     onClose: handleClose,
@@ -219,7 +240,12 @@ export function PaymentDialog({
             <div className="mx-auto h-12 w-12 rounded-2xl bg-success-soft text-success flex items-center justify-center">
               <CheckCircle2 className="h-6 w-6" />
             </div>
-            {paidMethod === "MANUAL_QR" ? (
+            {paidAmountVnd === 0 ? (
+              <>
+                <p className="text-sm font-bold text-foreground">Không cần thu tiền</p>
+                <p className="font-mono text-4xl font-bold text-success tabular-nums">{formatVND(0)}</p>
+              </>
+            ) : paidMethod === "MANUAL_QR" ? (
               <>
                 <p className="text-sm font-bold text-foreground">Đã nhận chuyển khoản</p>
                 <p className="font-mono text-4xl font-bold text-success tabular-nums">
@@ -235,9 +261,23 @@ export function PaymentDialog({
                 </div>
               </>
             )}
-            <SubmitOutcome status={submitStatus} error={submitError} />
+            <SubmitOutcome status={submitStatus} error={submitError} collected={paidAmountVnd !== 0} />
             {postPaymentActions}
             {submitStatus === "submitted" && postSubmitActions}
+          </div>
+        ) : isZeroBill ? (
+          <div className="p-5 space-y-4">
+            <div className="rounded-xl border border-border bg-muted/20 p-4 text-center space-y-1">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">
+                Tổng cộng
+              </p>
+              <p className="font-mono text-3xl font-bold text-success tabular-nums">
+                {formatVND(0)}
+              </p>
+            </div>
+            <p className="rounded-xl bg-muted/30 p-4 text-center text-sm text-muted-foreground">
+              Đơn dự kiến 0 ₫, không cần thu tiền. Bấm xác nhận để chốt đơn và gửi bếp.
+            </p>
           </div>
         ) : (
           <div className="p-5 space-y-5">
@@ -391,12 +431,14 @@ export function PaymentDialog({
             onClick={() => handleConfirm()}
             disabled={
               !isPaid &&
-              (isQr
-                ? qr.status === "unconfigured" ||
-                  isSubmitting ||
-                  (qr.status === "needs-commit" && isCommitted) ||
-                  qrGuarded
-                : !canConfirm)
+              (isZeroBill
+                ? isSubmitting
+                : isQr
+                  ? qr.status === "unconfigured" ||
+                    isSubmitting ||
+                    (qr.status === "needs-commit" && isCommitted) ||
+                    qrGuarded
+                  : !canConfirm)
             }
             className="min-h-[48px] flex-1 rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition"
           >
@@ -404,11 +446,13 @@ export function PaymentDialog({
               ? "Xong (Enter)"
               : isSubmitting
                 ? "Đang xử lý..."
-                : isQr
-                  ? qr.status === "ready"
-                    ? "Đã nhận tiền (Enter)"
-                    : "Chốt đơn & tạo mã QR"
-                  : "Xác nhận (Enter)"}
+                : isZeroBill
+                  ? "Chốt & gửi bếp (Enter)"
+                  : isQr
+                    ? qr.status === "ready"
+                      ? "Đã nhận tiền (Enter)"
+                      : "Chốt đơn & tạo mã QR"
+                    : "Xác nhận (Enter)"}
           </button>
         </div>
     </Modal>
@@ -452,7 +496,16 @@ function QrPanel({ qr, isCommitted, orderLabel }: { qr: PaymentQr; isCommitted: 
   );
 }
 
-function SubmitOutcome({ status, error }: { status: SubmitStatus; error: string | null }) {
+function SubmitOutcome({
+  status,
+  error,
+  collected,
+}: {
+  status: SubmitStatus;
+  error: string | null;
+  /** False for a 0 ₫ bill: the copy must not claim money was taken. */
+  collected: boolean;
+}) {
   if (status === "submitting") {
     return (
       <p className="flex items-center justify-center gap-2 text-xs font-semibold text-muted-foreground">
@@ -477,7 +530,7 @@ function SubmitOutcome({ status, error }: { status: SubmitStatus; error: string 
       >
         <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
         <span>
-          Đã thu tiền nhưng chưa gửi được bếp. {error} Bấm "Gửi bếp" ở hóa đơn để thử lại.
+          {collected ? "Đã thu tiền nhưng chưa gửi được bếp." : "Đơn 0 ₫ đã chốt nhưng chưa gửi được bếp."} {error} Bấm "Gửi bếp" ở hóa đơn để thử lại.
         </span>
       </div>
     );

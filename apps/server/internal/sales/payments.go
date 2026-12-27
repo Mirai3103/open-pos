@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
@@ -127,7 +128,7 @@ func lockCheckForMutation(ctx context.Context, q *sqlc.Queries, checkID uuid.UUI
 }
 
 // assertChargeMatchesAllocations verifies a Check's stored charge against the
-// live invariant: base allocations less LIVE_CHECK adjustments.
+// live invariant: base allocations less discounts and LIVE_CHECK adjustments.
 //
 // The comparison is Commit's invariant, corrected for Charge Adjustments:
 // stored charge_vnd is a denormalization of the original allocations minus every live Charge
@@ -142,6 +143,10 @@ func assertChargeMatchesAllocations(ctx context.Context, q *sqlc.Queries, checkI
 	if err != nil {
 		return fmt.Errorf("sum check allocated charge: %w", err)
 	}
+	discountVND, err := discount.SumForCheck(ctx, q, checkID)
+	if err != nil {
+		return err
+	}
 	adjustmentRows, err := q.ListCheckChargeAdjustments(ctx, checkID)
 	if err != nil {
 		return fmt.Errorf("list check charge adjustments: %w", err)
@@ -155,23 +160,17 @@ func assertChargeMatchesAllocations(ctx context.Context, q *sqlc.Queries, checkI
 		}
 	}
 
-	if adjustmentVND > allocatedVND {
-		slog.Error("check live adjustments exceed its allocations",
+	if discountVND > allocatedVND || adjustmentVND > allocatedVND-discountVND ||
+		allocatedVND-discountVND-adjustmentVND != storedChargeVND {
+		slog.Error("check charge does not match its allocations, discounts and adjustments",
 			"check_id", checkID,
 			"stored_charge_vnd", storedChargeVND,
 			"allocated_vnd", allocatedVND,
+			"discount_vnd", discountVND,
 			"live_adjustment_vnd", adjustmentVND)
-		return fmt.Errorf("%w: check %s stored %d, allocated %d, adjustments %d",
-			ErrChargeInvariantViolated, checkID, storedChargeVND, allocatedVND, adjustmentVND)
-	}
-	if expectedVND := allocatedVND - adjustmentVND; expectedVND != storedChargeVND {
-		slog.Error("check charge does not match its allocations and adjustments",
-			"check_id", checkID,
-			"stored_charge_vnd", storedChargeVND,
-			"allocated_vnd", allocatedVND,
-			"live_adjustment_vnd", adjustmentVND)
-		return fmt.Errorf("%w: check %s stored %d, allocated %d, adjustments %d",
-			ErrChargeInvariantViolated, checkID, storedChargeVND, allocatedVND, adjustmentVND)
+		return fmt.Errorf("%w: check %s stored %d, allocated %d, discounts %d, adjustments %d",
+			ErrChargeInvariantViolated, checkID, storedChargeVND, allocatedVND,
+			discountVND, adjustmentVND)
 	}
 	return nil
 }
@@ -200,8 +199,8 @@ func checkBalance(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
 		return 0, err
 	}
 
-	// The assertion above proved stored charge = base allocations - live
-	// adjustments, so the charge term is the stored value and only the receipt
+	// The assertion above proved stored charge = base allocations - discounts -
+	// live adjustments, so the charge term is the stored value and only the receipt
 	// side still has to be derived.
 	paymentRows, err := q.ListCheckPayments(ctx, checkID)
 	if err != nil {
@@ -285,6 +284,12 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, fmt.Errorf("insert payment: %w", err)
 	}
 
+	// Money was recorded, so the discounts are fixed. A Payment never
+	// recalculates them: the amount shown is the amount collected.
+	if err := discount.Lock(ctx, q, check.ID, receivedAt); err != nil {
+		return zero, AuditRecord{}, err
+	}
+
 	remainingVND, err := SubtractCharge(balanceVND, in.AppliedAmountVND)
 	if err != nil {
 		return zero, AuditRecord{}, err
@@ -323,7 +328,7 @@ func settleCheckByPayment(ctx context.Context, q *sqlc.Queries, actor Actor, che
 	}
 	settledDetails, err := marshalAuditDetails(checkSettledAudit{
 		CheckID:      check.ID,
-		PaymentID:    paymentID,
+		PaymentID:    &paymentID,
 		SalesShiftID: check.SalesShiftID,
 	})
 	if err != nil {
@@ -342,9 +347,9 @@ func settleCheckByPayment(ctx context.Context, q *sqlc.Queries, actor Actor, che
 }
 
 type checkSettledAudit struct {
-	CheckID      uuid.UUID `json:"check_id"`
-	PaymentID    uuid.UUID `json:"payment_id"`
-	SalesShiftID uuid.UUID `json:"sales_shift_id"`
+	CheckID      uuid.UUID  `json:"check_id"`
+	PaymentID    *uuid.UUID `json:"payment_id,omitempty"` // nil when no Payment settled it
+	SalesShiftID uuid.UUID  `json:"sales_shift_id"`
 }
 
 type cashPaymentAudit struct {

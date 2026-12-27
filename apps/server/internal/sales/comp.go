@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
+	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -80,7 +81,9 @@ type compWasteSource struct {
 	CompletedSaleID    uuid.NullUUID
 	ChargeAllocationID uuid.NullUUID
 	CheckID            uuid.NullUUID
-	AmountVND          int64
+	// AmountVND is the unit's menu price as resolved, then what the Comp's
+	// adjustment records once correctCompedUnit has priced it.
+	AmountVND int64
 }
 
 // resolveCompWasteSource resolves and validates a Comp source with a
@@ -362,13 +365,16 @@ func applyLiveCompWaste(ctx context.Context, q *sqlc.Queries, req compRequest,
 ) (CompResult, AuditRecord, error) {
 	checkID := source.CheckID.UUID
 
-	newChargeVND, err := assertLiveCompAdmissible(ctx, q, source, lockedCheck)
-	if err != nil {
+	if err := assertLiveCompAdmissible(ctx, q, source, lockedCheck); err != nil {
 		return CompResult{}, AuditRecord{}, err
 	}
 
-	adjustment, err := insertCompChargeAdjustment(ctx, q, req, source, CompScopeLiveCheck,
+	source, adjustment, err := correctCompedUnit(ctx, q, req, source, CompScopeLiveCheck,
 		uuid.NullUUID{})
+	if err != nil {
+		return CompResult{}, AuditRecord{}, err
+	}
+	newChargeVND, err := compedCheckCharge(ctx, q, source, lockedCheck.ChargeVnd)
 	if err != nil {
 		return CompResult{}, AuditRecord{}, err
 	}
@@ -422,40 +428,38 @@ func applyLiveCompWaste(ctx context.Context, q *sqlc.Queries, req compRequest,
 }
 
 // assertLiveCompAdmissible checks the locked Check can take a live Comp of
-// source and returns the corrected stored charge. One Waste admits one Comp:
-// the Check lock serializes concurrent Comps of the same source, so a
-// COMMITTED adjustment for this unit seen here is a duplicate rather than a
-// race; the unique constraints remain the backstop.
+// source.
 func assertLiveCompAdmissible(ctx context.Context, q *sqlc.Queries, source compWasteSource,
 	lockedCheck sqlc.LockCheckForPaymentRow,
-) (int64, error) {
+) error {
 	checkID := source.CheckID.UUID
 	if lockedCheck.State != CheckStateOpen && lockedCheck.State != CheckStateSettled {
-		return 0, fmt.Errorf(
+		return fmt.Errorf(
 			"%w: check %s is %s", ErrChargeInvariantViolated, checkID, lockedCheck.State)
 	}
-	if err := assertChargeMatchesAllocations(ctx, q, checkID, lockedCheck.ChargeVnd); err != nil {
+	return assertChargeMatchesAllocations(ctx, q, checkID, lockedCheck.ChargeVnd)
+}
+
+// compedCheckCharge is a live Check's charge once the Comp's adjustment is
+// written: a locked Check loses the net price, any other is recalculated whole
+// and stored.
+func compedCheckCharge(ctx context.Context, q *sqlc.Queries, source compWasteSource,
+	chargeVND int64,
+) (int64, error) {
+	checkID := source.CheckID.UUID
+	locked, err := discount.IsLocked(ctx, q, checkID)
+	if err != nil {
 		return 0, err
 	}
-
-	existingAdjustments, err := q.ListCheckChargeAdjustments(ctx, checkID)
-	if err != nil {
-		return 0, fmt.Errorf("list check charge adjustments: %w", err)
+	if !locked {
+		return discount.Recalculate(ctx, q, checkID)
 	}
-	for _, existing := range existingAdjustments {
-		if existing.Kind == ChargeAdjustmentKindComp &&
-			existing.PreparationUnitID.Valid && existing.PreparationUnitID.UUID == source.PreparationUnitID {
-			return 0, fmt.Errorf(
-				"%w: unit %s already carries a comp", ErrWasteAlreadyComped, source.PreparationUnitID)
-		}
-	}
-
-	if source.AmountVND > lockedCheck.ChargeVnd {
+	if source.AmountVND > chargeVND {
 		return 0, fmt.Errorf(
 			"%w: comp %d exceeds stored charge %d of check %s",
-			ErrChargeInvariantViolated, source.AmountVND, lockedCheck.ChargeVnd, checkID)
+			ErrChargeInvariantViolated, source.AmountVND, chargeVND, checkID)
 	}
-	return lockedCheck.ChargeVnd - source.AmountVND, nil
+	return chargeVND - source.AmountVND, nil
 }
 
 // applyLiveCompCharge stores the corrected charge and settles an OPEN Check
@@ -500,7 +504,7 @@ func applyPostSaleCompWaste(ctx context.Context, q *sqlc.Queries, req compReques
 ) (CompResult, AuditRecord, error) {
 	saleID := source.CompletedSaleID.UUID
 
-	adjustment, err := insertCompChargeAdjustment(ctx, q, req, source, CompScopePostSale,
+	source, adjustment, err := correctCompedUnit(ctx, q, req, source, CompScopePostSale,
 		uuid.NullUUID{UUID: saleID, Valid: true})
 	if err != nil {
 		return CompResult{}, AuditRecord{}, err
@@ -545,11 +549,32 @@ func applyPostSaleCompWaste(ctx context.Context, q *sqlc.Queries, req compReques
 	}, newCompRecordedAudit(req, comp.ID, source, adjustment.ID, CompScopePostSale, &saleID), nil
 }
 
-// insertCompChargeAdjustment appends the Comp's charge adjustment in scope,
-// linked to completedSaleID for a post-sale correction.
-func insertCompChargeAdjustment(ctx context.Context, q *sqlc.Queries, req compRequest,
+// correctCompedUnit prices the Comp's unit, menu price before the Check's
+// discounts are locked and net price after, and appends its charge adjustment
+// and releases in scope, linked to completedSaleID for a post-sale correction.
+// The returned source carries the corrected amount.
+//
+// A unit already comped in either scope is refused before it is priced: its
+// allocation may have no unit left to price. The Check lock serializes Comps of
+// one unit, so the unique constraints remain only the backstop.
+func correctCompedUnit(ctx context.Context, q *sqlc.Queries, req compRequest,
 	source compWasteSource, scope string, completedSaleID uuid.NullUUID,
-) (sqlc.ChargeAdjustment, error) {
+) (compWasteSource, sqlc.ChargeAdjustment, error) {
+	var noAdjustment sqlc.ChargeAdjustment
+	comped, err := q.PreparationUnitHasComp(ctx, source.PreparationUnitID)
+	if err != nil {
+		return source, noAdjustment, fmt.Errorf("check existing comp: %w", err)
+	}
+	if comped {
+		return source, noAdjustment, fmt.Errorf(
+			"%w: unit %s already carries a comp", ErrWasteAlreadyComped, source.PreparationUnitID)
+	}
+	correction, err := discount.PlanUnit(ctx, q, source.ChargeAllocationID.UUID)
+	if err != nil {
+		return source, noAdjustment, fmt.Errorf("price comp of unit %s: %w",
+			source.PreparationUnitID, err)
+	}
+	source.AmountVND = correction.NetVND
 	adjustment, err := q.InsertChargeAdjustment(ctx, sqlc.InsertChargeAdjustmentParams{
 		Kind:               ChargeAdjustmentKindComp,
 		Scope:              scope,
@@ -563,10 +588,13 @@ func insertCompChargeAdjustment(ctx context.Context, q *sqlc.Queries, req compRe
 		CreatedAt:          req.occurredAt,
 	})
 	if err != nil {
-		return sqlc.ChargeAdjustment{}, fmt.Errorf("insert comp charge adjustment: %w",
+		return source, noAdjustment, fmt.Errorf("insert comp charge adjustment: %w",
 			mapCompDBError(err))
 	}
-	return adjustment, nil
+	if err := discount.RecordReleases(ctx, q, adjustment.ID, correction.Releases); err != nil {
+		return source, noAdjustment, err
+	}
+	return source, adjustment, nil
 }
 
 // insertSalesComp appends the Comp fact naming its Waste and adjustment.

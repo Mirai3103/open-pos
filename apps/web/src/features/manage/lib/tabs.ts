@@ -6,6 +6,7 @@ import {
   Clock,
   Coffee,
   PackageX,
+  Percent,
   Settings,
   ShieldAlert,
   ShoppingCart,
@@ -30,12 +31,14 @@ export interface ManageTab {
     | "/manage/reports/products"
     | "/manage/reports/shifts"
     | "/manage/reports/operations"
+    | "/manage/reports/promotions"
     | "/manage/reports/stock-movement"
     | "/manage/reports/gross-profit"
     | "/manage/reports/purchasing"
     | "/manage/reports/shrinkage"
     | "/manage/availability"
     | "/manage/catalog"
+    | "/manage/promotions"
     | "/manage/staff"
     | "/manage/store"
     | "/manage/ingredients"
@@ -84,6 +87,13 @@ export const MANAGE_TABS: readonly ManageTab[] = [
     capability: "reports.view",
   },
   {
+    to: "/manage/reports/promotions",
+    label: "Khuyến mãi",
+    group: "Báo cáo",
+    icon: Percent,
+    capability: "reports.view",
+  },
+  {
     to: "/manage/reports/stock-movement",
     label: "Nhập – Xuất – Tồn",
     group: "Báo cáo",
@@ -128,6 +138,13 @@ export const MANAGE_TABS: readonly ManageTab[] = [
     group: "Thực đơn",
     icon: Utensils,
     capability: "catalog.administer_structure",
+  },
+  {
+    to: "/manage/promotions",
+    label: "Khuyến mãi",
+    group: "Thực đơn",
+    icon: Percent,
+    capability: "promotions.administer",
   },
   {
     to: "/manage/ingredients",

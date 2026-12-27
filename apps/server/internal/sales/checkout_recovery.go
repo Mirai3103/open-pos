@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -103,7 +104,7 @@ type awaitingSubmissionTarget struct {
 }
 
 // chargeWithdrawal is the outcome of withdrawing a draft's Charge Allocations:
-// the charge removed from each Check, the appended Charge Adjustments, and
+// the amount adjusted on each Check, the appended Charge Adjustments, and
 // their total.
 type chargeWithdrawal struct {
 	removedByCheck map[uuid.UUID]int64
@@ -221,48 +222,67 @@ func insertWithdrawalAdjustments(ctx context.Context, q *sqlc.Queries,
 		adjustmentIDs:  make([]uuid.UUID, 0, len(allocations)),
 	}
 	for _, allocation := range allocations {
+		// Menu price before the Check's discounts are locked, net price after.
+		correction, err := discount.PlanAllocation(ctx, q, allocation.ID)
+		if err != nil {
+			return chargeWithdrawal{}, fmt.Errorf("price withdrawal of allocation %s: %w",
+				allocation.ID, err)
+		}
 		adjustment, err := q.InsertChargeAdjustment(ctx, sqlc.InsertChargeAdjustmentParams{
 			Kind:               ChargeAdjustmentKindWithdrawal,
 			Scope:              CompScopeLiveCheck,
 			ChargeAllocationID: allocation.ID,
 			CheckID:            allocation.CheckID,
 			SalesShiftID:       target.shiftID,
-			AmountVnd:          allocation.AmountVnd,
+			AmountVnd:          correction.NetVND,
 			CreatedAt:          occurredAt,
 		})
 		if err != nil {
 			return chargeWithdrawal{}, fmt.Errorf("insert withdrawal adjustment: %w", err)
 		}
+		if err := discount.RecordReleases(ctx, q, adjustment.ID, correction.Releases); err != nil {
+			return chargeWithdrawal{}, err
+		}
 		out.adjustmentIDs = append(out.adjustmentIDs, adjustment.ID)
-		checkTotal, err := AddCharge(out.removedByCheck[allocation.CheckID], allocation.AmountVnd)
+		checkTotal, err := AddCharge(out.removedByCheck[allocation.CheckID], correction.NetVND)
 		if err != nil {
 			return chargeWithdrawal{}, err
 		}
 		out.removedByCheck[allocation.CheckID] = checkTotal
-		if out.withdrawnVND, err = AddCharge(out.withdrawnVND, allocation.AmountVnd); err != nil {
+		if out.withdrawnVND, err = AddCharge(out.withdrawnVND, correction.NetVND); err != nil {
 			return chargeWithdrawal{}, err
 		}
 	}
 	return out, nil
 }
 
-// lowerWithdrawnCheckCharge lowers one Check's stored charge by what the
-// withdrawal removed from it, and settles an OPEN Check whose remaining
-// balance the existing payments now cover.
+// lowerWithdrawnCheckCharge stores one Check's charge after the withdrawal and
+// settles an OPEN Check whose remaining balance the existing payments now
+// cover. A locked Check loses what was adjusted; any other is recalculated, and
+// its charge may rise.
 func lowerWithdrawnCheckCharge(ctx context.Context, q *sqlc.Queries, actor Actor,
 	shiftID uuid.UUID, occurredAt time.Time,
 	check sqlc.LockSessionChecksForRecoveryRow, removed int64,
 ) error {
-	if removed > check.ChargeVnd {
-		return fmt.Errorf(
-			"%w: withdrawal %d exceeds stored charge %d of check %s",
-			ErrChargeInvariantViolated, removed, check.ChargeVnd, check.ID)
+	locked, err := discount.IsLocked(ctx, q, check.ID)
+	if err != nil {
+		return err
 	}
-	newChargeVND := check.ChargeVnd - removed
-	if err := q.UpdateAdjustedCheckCharge(ctx, sqlc.UpdateAdjustedCheckChargeParams{
-		ChargeVnd: newChargeVND, ID: check.ID,
-	}); err != nil {
-		return fmt.Errorf("update adjusted check charge: %w", err)
+	var newChargeVND int64
+	if locked {
+		if removed > check.ChargeVnd {
+			return fmt.Errorf(
+				"%w: withdrawal %d exceeds stored charge %d of check %s",
+				ErrChargeInvariantViolated, removed, check.ChargeVnd, check.ID)
+		}
+		newChargeVND = check.ChargeVnd - removed
+		if err := q.UpdateAdjustedCheckCharge(ctx, sqlc.UpdateAdjustedCheckChargeParams{
+			ChargeVnd: newChargeVND, ID: check.ID,
+		}); err != nil {
+			return fmt.Errorf("update adjusted check charge: %w", err)
+		}
+	} else if newChargeVND, err = discount.Recalculate(ctx, q, check.ID); err != nil {
+		return err
 	}
 	if check.State != CheckStateOpen {
 		return nil

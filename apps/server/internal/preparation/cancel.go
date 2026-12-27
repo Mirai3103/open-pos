@@ -102,11 +102,11 @@ func (h *CancelUnitsHandler) Handle(ctx context.Context, actor Actor,
 //  4. re-resolve the unit-to-allocation mapping under those locks and refuse
 //     if a concurrent restructuring changed it;
 //  5. verify every affected Check's stored charge against base allocations
-//     less existing live adjustments, then plan one CANCELLATION adjustment
-//     per charged unit;
-//  6. insert the adjustments, update each Check's charge once, and settle
-//     every Check whose corrected balance reaches zero with all four
-//     settlement-evidence columns;
+//     less discounts and existing live adjustments;
+//  6. per charged unit, price the correction (menu price before the discounts
+//     are locked, net price after), append the adjustment and its releases;
+//     store each Check's corrected charge, and settle every Check whose
+//     balance reaches zero with all four settlement-evidence columns;
 //  7. per unit in request order, append the state, transition, Cancellation
 //     fact, and alert; batch all audits under the batch's one timestamp;
 //  8. return one outcome and one alert per input unit in request order.
@@ -146,15 +146,15 @@ func applyCancelUnits(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, acto
 	if err != nil {
 		return CancelUnitsResponse{}, fmt.Errorf("read cancellation occurrence time: %w", err)
 	}
-	plans, err := planCancelCheckCharges(ctx, q, checkIDs, sessionID, resolved, ids)
+	plans, err := planCancelCheckCharges(ctx, q, checkIDs, sessionID)
 	if err != nil {
 		return CancelUnitsResponse{}, err
 	}
 
-	// 6. One append-only adjustment per charged unit, then one charge update
-	// per Check, then settlement.
-	adjustmentByUnit, err := insertCancellationAdjustments(ctx, q, cmd,
-		resolved, shiftID, occurredAt)
+	// 6. One append-only adjustment per charged unit, then each Check's
+	// corrected charge, then settlement.
+	corrected, err := correctCancelledUnits(ctx, q, cmd,
+		resolved, plans, shiftID, occurredAt)
 	if err != nil {
 		return CancelUnitsResponse{}, err
 	}
@@ -169,14 +169,14 @@ func applyCancelUnits(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, acto
 	audits := make([]AuditRecord, 0, len(ids)*3+len(checkIDs))
 	audits = appendSettledCheckAudits(audits, checkIDs, settledChecks, plans, shiftID)
 	writes := cancelUnitWrites{
-		actor:            actor,
-		cmd:              cmd,
-		note:             nullString(note),
-		occurredAt:       occurredAt,
-		resolved:         resolved,
-		adjustmentByUnit: adjustmentByUnit,
+		actor:      actor,
+		cmd:        cmd,
+		note:       nullString(note),
+		occurredAt: occurredAt,
+		resolved:   resolved,
+		corrected:  corrected,
 	}
-	result, audits, err := writes.apply(ctx, q, plans, audits)
+	result, audits, err := writes.apply(ctx, q, audits)
 	if err != nil {
 		return CancelUnitsResponse{}, err
 	}
@@ -286,30 +286,21 @@ func lockCancellationUnits(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID
 // cancelUnitWrites is what every per-unit write of one Cancellation/Change
 // shares.
 type cancelUnitWrites struct {
-	actor            Actor
-	cmd              CancelUnitsCommand
-	note             sql.NullString
-	occurredAt       time.Time
-	resolved         map[uuid.UUID]cancelResolvedUnit
-	adjustmentByUnit map[uuid.UUID]uuid.UUID
+	actor      Actor
+	cmd        CancelUnitsCommand
+	note       sql.NullString
+	occurredAt time.Time
+	resolved   map[uuid.UUID]cancelResolvedUnit
+	corrected  map[uuid.UUID]cancelledCharge
 }
 
 // apply cancels every selected unit in request order and returns one outcome
 // and one alert per unit, with the unit, alert, and charge audits appended to
 // audits.
 func (w cancelUnitWrites) apply(ctx context.Context, q *sqlc.Queries,
-	plans map[uuid.UUID]cancelCheckPlan, audits []AuditRecord,
+	audits []AuditRecord,
 ) (CancelUnitsResponse, []AuditRecord, error) {
 	ids := w.cmd.PreparationUnitIDs
-
-	// Per-unit CHECK_CHARGE_ADJUSTED audits report each unit's own incremental
-	// step, not the batch's aggregate before/after: a running charge per Check,
-	// seeded from its pre-batch stored charge and stepped down by each charged
-	// unit's immutable price in request order.
-	runningChargeByCheck := make(map[uuid.UUID]int64, len(plans))
-	for checkID, plan := range plans {
-		runningChargeByCheck[checkID] = plan.StoredChargeVND
-	}
 
 	// The bar projection each alert carries (service_number, item_name,
 	// unit_number) is immutable across this cancellation, so one batched read
@@ -333,34 +324,29 @@ func (w cancelUnitWrites) apply(ctx context.Context, q *sqlc.Queries,
 		}
 
 		adjustmentID := w.adjustmentID(id)
+		charge := w.corrected[id]
 		outcomes[index] = CancellationOutcome{
 			CancellationID:     fact.ID,
 			PreparationUnitID:  id,
 			PriorState:         StateQueued,
 			ResultingState:     StateCancelled,
 			ChargeAdjustmentID: adjustmentID,
-			ChargeRemovedVND:   unit.UnitPriceVND,
+			ChargeRemovedVND:   charge.AmountVND,
 			OccurredAt:         fact.OccurredAt,
 		}
 		alerts[index] = buildCancellationAlert(alert, unitView)
 		audits = append(audits, w.unitAudits(id, fact.ID, alert.ID, adjustmentID)...)
 
 		if adjustmentID != nil {
-			chargeBeforeVND := runningChargeByCheck[unit.CheckID]
-			chargeAfterVND, err := cancellationNewCharge(chargeBeforeVND, unit.UnitPriceVND)
-			if err != nil {
-				return CancelUnitsResponse{}, nil, err
-			}
-			runningChargeByCheck[unit.CheckID] = chargeAfterVND
 			audits = append(audits, AuditRecord{
 				EventType: EventCheckChargeAdjusted,
 				Details: map[string]any{
 					"check_id":             unit.CheckID,
 					"charge_adjustment_id": *adjustmentID,
 					"preparation_unit_id":  id,
-					"amount_vnd":           unit.UnitPriceVND,
-					"charge_before_vnd":    chargeBeforeVND,
-					"charge_after_vnd":     chargeAfterVND,
+					"amount_vnd":           charge.AmountVND,
+					"charge_before_vnd":    charge.ChargeBeforeVND,
+					"charge_after_vnd":     charge.ChargeAfterVND,
 				},
 			})
 		}
@@ -395,8 +381,8 @@ func (w cancelUnitWrites) cancelUnit(ctx context.Context, q *sqlc.Queries,
 	}
 
 	var chargeAdjustmentID uuid.NullUUID
-	if adjustmentID, found := w.adjustmentByUnit[id]; found {
-		chargeAdjustmentID = uuid.NullUUID{UUID: adjustmentID, Valid: true}
+	if charge, found := w.corrected[id]; found {
+		chargeAdjustmentID = uuid.NullUUID{UUID: charge.AdjustmentID, Valid: true}
 	}
 	var replacementOrderID uuid.NullUUID
 	if w.cmd.ReplacementOrderID != nil {
@@ -437,11 +423,11 @@ func (w cancelUnitWrites) cancelUnit(ctx context.Context, q *sqlc.Queries,
 // adjustmentID returns the CANCELLATION adjustment written for a charged
 // unit, or nil for an uncharged one.
 func (w cancelUnitWrites) adjustmentID(id uuid.UUID) *uuid.UUID {
-	adjustmentID, found := w.adjustmentByUnit[id]
+	charge, found := w.corrected[id]
 	if !found {
 		return nil
 	}
-	return &adjustmentID
+	return &charge.AdjustmentID
 }
 
 // unitAudits builds one cancelled unit's PREPARATION_UNIT_CANCELLED and
@@ -459,7 +445,7 @@ func (w cancelUnitWrites) unitAudits(id, cancellationID, alertID uuid.UUID,
 				"prior_state":          StateQueued,
 				"resulting_state":      StateCancelled,
 				"charge_adjustment_id": adjustmentID,
-				"charge_removed_vnd":   w.resolved[id].UnitPriceVND,
+				"charge_removed_vnd":   w.corrected[id].AmountVND,
 				"reason":               w.cmd.Reason,
 			},
 		},

@@ -28,6 +28,9 @@ type AcceptGuestRoundInput struct {
 	TargetServiceSessionID *uuid.UUID
 	CreateNewSession       bool
 	Items                  []GuestRoundItemInput
+	// SubmittedAt is when the guest sent the round. Promotions judge it, not the
+	// moment staff accept it.
+	SubmittedAt time.Time
 }
 
 // AcceptGuestRoundResult reports the Sales records produced by accepting one
@@ -86,7 +89,11 @@ func (s *Slices) AcceptGuestOrderRound(ctx context.Context, q *sqlc.Queries, act
 		}
 	}
 
-	commitDetails, err := commitOrderDraftCore(ctx, q, sessionID)
+	var eligibleAt *time.Time
+	if !in.SubmittedAt.IsZero() {
+		eligibleAt = &in.SubmittedAt
+	}
+	commitDetails, err := commitOrderDraftCore(ctx, q, actor, sessionID, eligibleAt)
 	if err != nil {
 		return zero, err
 	}

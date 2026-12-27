@@ -18,4 +18,5 @@ export const GetAuditEventsAreaItem = {
   inventory: 'inventory',
   tables: 'tables',
   store: 'store',
+  promotions: 'promotions',
 } as const;

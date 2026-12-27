@@ -160,11 +160,18 @@ export interface GuestActiveSession {
   service_number: string;
   created_at: string;
   orders: GuestConfirmedOrder[];
+  discounts: GuestDiscount[];
+}
+
+export interface GuestDiscount {
+  promotion_name: string;
+  amount_vnd: number;
 }
 
 export interface GuestTableTotals {
   confirmed_total_vnd: number;
   pending_total_vnd: number;
+  discount_vnd: number;
   paid_vnd: number;
   unpaid_balance_vnd: number;
 }

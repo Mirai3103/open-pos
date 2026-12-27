@@ -15,6 +15,7 @@ import { playSuccessChirp, playErrorBuzz } from "@/lib/sound";
 import {
   selectOpenCheck,
   findCheckById,
+  listLiveChecks,
   hasMultipleOpenChecks,
   hasUnsubmittedWork,
   type PosPhase,
@@ -32,11 +33,184 @@ import {
   submitDone,
   submitId,
 } from "../lib/checkout-ids";
+import { draftExpectedChargeVnd } from "../lib/discounts";
 import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
 import type {
   SalesPayCashCommand,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
+
+/**
+ * Shown when Commit lands a balance different from the estimate the cashier saw
+ * (e.g. a promotion window closed right before confirming).
+ */
+export const COMMITTED_TOTAL_CHANGED_MESSAGE =
+  "Số tiền đã thay đổi sau khi chốt đơn. Vui lòng kiểm tra và xác nhận lại.";
+
+export interface CheckoutSettledOutcome {
+  session: SalesServiceSessionResponse;
+  checkId: string;
+  submittedOrderId: string | null;
+  submitSucceeded: boolean;
+}
+
+export interface SubmitRunResult {
+  ok: boolean;
+  session: SalesServiceSessionResponse | null;
+  orderId: string | null;
+}
+
+type RunSubmit = (options?: { suppressOnSubmitted?: boolean }) => Promise<SubmitRunResult>;
+
+/**
+ * Coordinates the submit + callback that follow a settled Takeaway Check.
+ * When `onCheckoutSettled` is provided, suppresses the separate `onSubmitted`
+ * callback so customer receipt and kitchen/label auto-printing run in one
+ * coordinated decision without double `window.print()`.
+ *
+ * Returns whether this call got the order to the bar.
+ */
+export async function settleAfterCheckout(params: {
+  paid: SalesServiceSessionResponse;
+  checkId: string;
+  runSubmit: RunSubmit;
+  onCheckoutSettled?: (outcome: CheckoutSettledOutcome) => void;
+}): Promise<boolean> {
+  const { paid, checkId, runSubmit, onCheckoutSettled } = params;
+  if (selectOpenCheck(paid)) return false;
+  const sub = hasUnsubmittedWork(paid)
+    ? await runSubmit({ suppressOnSubmitted: Boolean(onCheckoutSettled) })
+    : null;
+  try {
+    onCheckoutSettled?.({
+      session: sub?.session ?? paid,
+      checkId,
+      submittedOrderId: sub?.orderId ?? null,
+      submitSucceeded: sub?.ok ?? false,
+    });
+  } catch {
+    // Printing hooks must never break checkout.
+  }
+  return sub?.ok ?? false;
+}
+
+/** The two ways a bill that needs no money reaches the bar. */
+export interface ZeroBillDeps {
+  /** Shows the "nothing to collect" result, before the submit starts. */
+  onSettledZero: () => void;
+  runSubmit: RunSubmit;
+  onCheckoutSettled?: (outcome: CheckoutSettledOutcome) => void;
+  /** The success chirp. */
+  onSuccess: () => void;
+}
+
+/** The Check a Commit settled at 0 ₫: the one still waiting for the bar. */
+function findSettledZeroCheckId(projection: SalesServiceSessionResponse): string {
+  const check = listLiveChecks(projection).find((candidate) =>
+    hasUnsubmittedWork({ ...projection, checks: [candidate] }),
+  );
+  return check?.id ?? "";
+}
+
+/** A Commit that settled the bill at 0 ₫: chirp only once the bar has it. */
+async function submitSettledZero(
+  projection: SalesServiceSessionResponse,
+  deps: ZeroBillDeps,
+): Promise<void> {
+  deps.onSettledZero();
+  const submitted = await settleAfterCheckout({
+    paid: projection,
+    checkId: findSettledZeroCheckId(projection),
+    runSubmit: deps.runSubmit,
+    onCheckoutSettled: deps.onCheckoutSettled,
+  });
+  if (submitted) deps.onSuccess();
+}
+
+/** Commits for the VietQR tab; a bill settled at 0 ₫ needs no QR and is submitted. */
+export async function runCheckoutPrepareQr(
+  deps: ZeroBillDeps & { commitDraft: () => Promise<SalesServiceSessionResponse> },
+): Promise<void> {
+  const projection = await deps.commitDraft();
+  if (!selectOpenCheck(projection) && hasUnsubmittedWork(projection)) {
+    await submitSettledZero(projection, deps);
+  }
+}
+
+export interface CheckoutCashDeps extends ZeroBillDeps {
+  session: SalesServiceSessionResponse | null;
+  phase: PosPhase;
+  tenderedVnd: number;
+  expectedTotalVnd: number | null;
+  commitDraft: () => Promise<SalesServiceSessionResponse>;
+  payCash: (checkId: string, command: SalesPayCashCommand) => Promise<SalesServiceSessionResponse>;
+  /** Shows the change due. Runs as soon as the money is recorded, before the submit. */
+  onPaid: (paid: { appliedVnd: number; changeDueVnd: number }) => void;
+}
+
+export type CheckoutCashResult =
+  | { outcome: "total-changed"; committedBalanceVnd: number; message: string }
+  | { outcome: "settled-zero" }
+  | { outcome: "paid"; checkId: string; appliedVnd: number; changeDueVnd: number; needsSubmit: boolean };
+
+/**
+ * Commits (when still drafting) and collects cash against the committed
+ * Check's `balance_vnd`. If Commit settles the bill at zero, skips payment and
+ * submits straight to the bar. If Commit's balance differs from the estimate
+ * the cashier saw, stops without posting cash so they confirm the new total.
+ */
+export async function runCheckoutCashPayment(deps: CheckoutCashDeps): Promise<CheckoutCashResult> {
+  let projection = deps.session;
+  const didCommit = deps.phase === "DRAFTING";
+
+  if (didCommit) {
+    projection = await deps.commitDraft();
+  }
+
+  const check = selectOpenCheck(projection);
+  if (!check?.id) {
+    if (didCommit && projection && hasUnsubmittedWork(projection)) {
+      await submitSettledZero(projection, deps);
+      return { outcome: "settled-zero" };
+    }
+    throw new ApiError(0, "CHECK_NOT_FOUND", "Không tìm thấy hóa đơn vừa chốt");
+  }
+
+  const committedBalanceVnd = check.balance_vnd ?? 0;
+  if (didCommit && deps.expectedTotalVnd !== null && committedBalanceVnd !== deps.expectedTotalVnd) {
+    return {
+      outcome: "total-changed",
+      committedBalanceVnd,
+      message: COMMITTED_TOTAL_CHANGED_MESSAGE,
+    };
+  }
+
+  const paid = await deps.payCash(check.id, {
+    applied_amount_vnd: committedBalanceVnd,
+    cash_tendered_vnd: deps.tenderedVnd,
+  });
+
+  const changeDueVnd = latestPaymentChangeDue(findCheckById(paid, check.id));
+  deps.onPaid({ appliedVnd: committedBalanceVnd, changeDueVnd });
+  deps.onSuccess();
+
+  // Takeaway submits once every Check is settled.
+  const needsSubmit = !selectOpenCheck(paid) && hasUnsubmittedWork(paid);
+  await settleAfterCheckout({
+    paid,
+    checkId: check.id,
+    runSubmit: deps.runSubmit,
+    onCheckoutSettled: deps.onCheckoutSettled,
+  });
+
+  return {
+    outcome: "paid",
+    checkId: check.id,
+    appliedVnd: committedBalanceVnd,
+    changeDueVnd,
+    needsSubmit,
+  };
+}
 
 /**
  * Commits the Order Draft: the server revalidates it, freezes prices into
@@ -162,59 +336,6 @@ export const COMMIT_FAILURE_CODES = new Set([
   "COMMIT_MODIFIER_GROUP_RETIRED",
 ]);
 
-export interface CheckoutSettledOutcome {
-  session: SalesServiceSessionResponse;
-  checkId: string;
-  submittedOrderId: string | null;
-  submitSucceeded: boolean;
-}
-
-export interface SubmitRunResult {
-  ok: boolean;
-  session: SalesServiceSessionResponse | null;
-  orderId: string | null;
-}
-
-/**
- * Coordinates post-payment submit + callback for Takeaway checkout.
- * When `onCheckoutSettled` is provided, suppresses the separate `onSubmitted`
- * callback so customer receipt and kitchen/label auto-printing run in one
- * coordinated decision without double `window.print()`.
- */
-export async function settleAfterCheckout(params: {
-  paid: SalesServiceSessionResponse;
-  checkId: string;
-  runSubmit: (options?: { suppressOnSubmitted?: boolean }) => Promise<SubmitRunResult>;
-  onCheckoutSettled?: (outcome: CheckoutSettledOutcome) => void;
-}): Promise<void> {
-  const { paid, checkId, runSubmit, onCheckoutSettled } = params;
-  if (selectOpenCheck(paid)) return;
-  if (hasUnsubmittedWork(paid)) {
-    const sub = await runSubmit({ suppressOnSubmitted: Boolean(onCheckoutSettled) });
-    try {
-      onCheckoutSettled?.({
-        session: sub.session ?? paid,
-        checkId,
-        submittedOrderId: sub.orderId,
-        submitSucceeded: sub.ok,
-      });
-    } catch {
-      // Printing hooks must never break checkout.
-    }
-    return;
-  }
-  try {
-    onCheckoutSettled?.({
-      session: paid,
-      checkId,
-      submittedOrderId: null,
-      submitSucceeded: false,
-    });
-  } catch {
-    // Printing hooks must never break checkout.
-  }
-}
-
 export interface CheckoutFlowOptions {
   activeSessionId: string | null;
   session: SalesServiceSessionResponse | null;
@@ -232,9 +353,10 @@ export interface CheckoutFlowOptions {
   /** Fired (non-blocking) once a fresh submit returns the updated session and new Order ID. */
   onSubmitted?: (session: SalesServiceSessionResponse, submittedOrderId: string) => void;
   /**
-   * Fired (non-blocking) when a Takeaway checkout settles its Check.
+   * Fired (non-blocking) when a Takeaway checkout settles its Check, paid or 0 ₫.
    * When supplied, suppresses the separate `onSubmitted` callback inside
-   * `confirmPayment` / `confirmQrPayment` so auto-print stays single-batch.
+   * `confirmPayment` / `confirmQrPayment` / `prepareQr` so auto-print stays
+   * single-batch.
    */
   onCheckoutSettled?: (outcome: CheckoutSettledOutcome) => void;
 }
@@ -377,6 +499,12 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     if ((await runSubmit(activeSessionId)).ok) playSuccessChirp();
   };
 
+  const showResult = (method: PaymentMethod, appliedVnd: number, changeVnd: number) => {
+    setPaidMethod(method);
+    setPaidAmountVnd(appliedVnd);
+    setChangeDueVnd(changeVnd);
+  };
+
   const openPaymentDialog = () => {
     if (!isShiftOpen && phase === "DRAFTING") return;
     if (phase !== "DRAFTING" && phase !== "AWAITING_PAYMENT") return;
@@ -412,41 +540,28 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setIsPaying(true);
 
     try {
-      let projection = session;
-
-      if (phase === "DRAFTING") {
-        projection = await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
-      }
-
-      const check = selectOpenCheck(projection);
-      if (!check?.id) {
-        throw new ApiError(0, "CHECK_NOT_FOUND", "Không tìm thấy hóa đơn vừa chốt");
-      }
-
-      const cashPay = payId(idsRef.current, "CASH", newRequestId);
-      idsRef.current = cashPay.ids;
-      const paid = await payCash(
-        check.id,
-        {
-          applied_amount_vnd: check.balance_vnd ?? 0,
-          cash_tendered_vnd: tenderedVnd,
+      const expectedTotalVnd = phase === "DRAFTING" ? draftExpectedChargeVnd(session?.draft) : null;
+      const result = await runCheckoutCashPayment({
+        session,
+        phase,
+        tenderedVnd,
+        expectedTotalVnd,
+        commitDraft: () => commitDraft(idsRef.current.commit ?? undefined, activeSessionId),
+        payCash: (checkId, command) => {
+          const cashPay = payId(idsRef.current, "CASH", newRequestId);
+          idsRef.current = cashPay.ids;
+          return payCash(checkId, command, cashPay.id, activeSessionId);
         },
-        cashPay.id,
-        activeSessionId,
-      );
-
-      setChangeDueVnd(latestPaymentChangeDue(findCheckById(paid, check.id)));
-      setPaidMethod("CASH");
-      setPaidAmountVnd(check.balance_vnd ?? 0);
-      playSuccessChirp();
-
-      // Takeaway submits once every Check is settled.
-      await settleAfterCheckout({
-        paid,
-        checkId: check.id,
         runSubmit: (submitOptions) => runSubmit(activeSessionId, submitOptions),
         onCheckoutSettled,
+        onSettledZero: () => showResult("CASH", 0, 0),
+        onPaid: ({ appliedVnd, changeDueVnd }) => showResult("CASH", appliedVnd, changeDueVnd),
+        onSuccess: playSuccessChirp,
       });
+
+      if (result.outcome === "total-changed") {
+        setPaymentError(result.message);
+      }
     } catch (err) {
       // A failed commit leaves the draft editable, so the cashier belongs back
       // on the bill to fix whatever the server rejected.
@@ -461,7 +576,13 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setPaymentError(null);
     setIsPaying(true);
     try {
-      await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
+      await runCheckoutPrepareQr({
+        commitDraft: () => commitDraft(idsRef.current.commit ?? undefined, activeSessionId),
+        runSubmit: (submitOptions) => runSubmit(activeSessionId, submitOptions),
+        onCheckoutSettled,
+        onSettledZero: () => showResult("MANUAL_QR", 0, 0),
+        onSuccess: playSuccessChirp,
+      });
     } catch (err) {
       handlePaymentFailure(err);
     } finally {
@@ -480,9 +601,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
       const qrPay = payId(idsRef.current, "MANUAL_QR", newRequestId);
       idsRef.current = qrPay.ids;
       const paid = await payManualQr(check.id, appliedVnd, qrPay.id, activeSessionId);
-      setPaidMethod("MANUAL_QR");
-      setPaidAmountVnd(appliedVnd);
-      setChangeDueVnd(0);
+      showResult("MANUAL_QR", appliedVnd, 0);
       playSuccessChirp();
       await settleAfterCheckout({
         paid,

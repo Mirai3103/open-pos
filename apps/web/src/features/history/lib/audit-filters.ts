@@ -14,6 +14,7 @@ export const AREA_LABELS: Record<AuditArea, string> = {
   inventory: "Kho",
   tables: "Bàn",
   store: "Cửa hàng",
+  promotions: "Khuyến mãi",
   other: "Khác",
 };
 
@@ -26,6 +27,7 @@ export const REQUESTABLE_AREAS: readonly GetAuditEventsAreaItem[] = [
   "inventory",
   "tables",
   "store",
+  "promotions",
 ];
 
 export const AREA_OPTIONS: readonly { area: GetAuditEventsAreaItem; label: string }[] = REQUESTABLE_AREAS.map(

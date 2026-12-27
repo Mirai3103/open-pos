@@ -100,25 +100,50 @@ type Check struct {
 	SettledDuringSalesShiftID   uuid.NullUUID `json:"settled_during_sales_shift_id"`
 	SettledStaffAccessSessionID uuid.NullUUID `json:"settled_staff_access_session_id"`
 	TransferReference           string        `json:"transfer_reference"`
+	DiscountEvaluatedAt         time.Time     `json:"discount_evaluated_at"`
+	DiscountsLockedAt           sql.NullTime  `json:"discounts_locked_at"`
+}
+
+type CheckDiscount struct {
+	ID             uuid.UUID     `json:"id"`
+	CheckID        uuid.UUID     `json:"check_id"`
+	PromotionID    uuid.UUID     `json:"promotion_id"`
+	CampaignID     uuid.UUID     `json:"campaign_id"`
+	CampaignName   string        `json:"campaign_name"`
+	PromotionName  string        `json:"promotion_name"`
+	Scope          string        `json:"scope"`
+	Kind           string        `json:"kind"`
+	Value          int64         `json:"value"`
+	MaxDiscountVnd sql.NullInt64 `json:"max_discount_vnd"`
+	CreatedAt      time.Time     `json:"created_at"`
+}
+
+type CheckDiscountAllocation struct {
+	ID                 uuid.UUID `json:"id"`
+	CheckDiscountID    uuid.UUID `json:"check_discount_id"`
+	ChargeAllocationID uuid.UUID `json:"charge_allocation_id"`
+	AmountVnd          int64     `json:"amount_vnd"`
 }
 
 // Owned by internal/sales. Immutable after insert: no phase updates a row.
 type CommittedItem struct {
-	ID                uuid.UUID      `json:"id"`
-	OrderDraftID      uuid.UUID      `json:"order_draft_id"`
-	SourceDraftItemID uuid.UUID      `json:"source_draft_item_id"`
-	MenuItemID        uuid.UUID      `json:"menu_item_id"`
-	CategoryName      string         `json:"category_name"`
-	ItemName          string         `json:"item_name"`
-	SizeName          sql.NullString `json:"size_name"`
-	Quantity          int32          `json:"quantity"`
-	UnitPriceVnd      int64          `json:"unit_price_vnd"`
-	TotalVnd          int64          `json:"total_vnd"`
-	PreparationNote   sql.NullString `json:"preparation_note"`
-	CommittedAt       time.Time      `json:"committed_at"`
-	StationName       sql.NullString `json:"station_name"`
-	SkipKitchenTicket bool           `json:"skip_kitchen_ticket"`
-	PrintLabel        bool           `json:"print_label"`
+	ID                  uuid.UUID      `json:"id"`
+	OrderDraftID        uuid.UUID      `json:"order_draft_id"`
+	SourceDraftItemID   uuid.UUID      `json:"source_draft_item_id"`
+	MenuItemID          uuid.UUID      `json:"menu_item_id"`
+	CategoryName        string         `json:"category_name"`
+	ItemName            string         `json:"item_name"`
+	SizeName            sql.NullString `json:"size_name"`
+	Quantity            int32          `json:"quantity"`
+	UnitPriceVnd        int64          `json:"unit_price_vnd"`
+	TotalVnd            int64          `json:"total_vnd"`
+	PreparationNote     sql.NullString `json:"preparation_note"`
+	CommittedAt         time.Time      `json:"committed_at"`
+	StationName         sql.NullString `json:"station_name"`
+	SkipKitchenTicket   bool           `json:"skip_kitchen_ticket"`
+	PrintLabel          bool           `json:"print_label"`
+	MenuCategoryID      uuid.NullUUID  `json:"menu_category_id"`
+	PromotionEligibleAt time.Time      `json:"promotion_eligible_at"`
 }
 
 type CommittedItemModifierOption struct {
@@ -137,6 +162,20 @@ type CompletedSale struct {
 	CompletedByStaffIdentityID    uuid.UUID `json:"completed_by_staff_identity_id"`
 	CompletedStaffAccessSessionID uuid.UUID `json:"completed_staff_access_session_id"`
 	CompletedAt                   time.Time `json:"completed_at"`
+}
+
+type DiscountRelease struct {
+	ChargeAdjustmentID        uuid.UUID `json:"charge_adjustment_id"`
+	CheckDiscountAllocationID uuid.UUID `json:"check_discount_allocation_id"`
+	AmountVnd                 int64     `json:"amount_vnd"`
+}
+
+type EffectiveCheckDiscount struct {
+	CheckDiscountID    uuid.UUID `json:"check_discount_id"`
+	CheckID            uuid.UUID `json:"check_id"`
+	ChargeAllocationID uuid.UUID `json:"charge_allocation_id"`
+	CommittedItemID    uuid.UUID `json:"committed_item_id"`
+	AmountVnd          int64     `json:"amount_vnd"`
 }
 
 type GuestBillRequest struct {
@@ -607,6 +646,53 @@ type PreparationWaste struct {
 	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
 	StaffAccessSessionID uuid.UUID      `json:"staff_access_session_id"`
 	OccurredAt           time.Time      `json:"occurred_at"`
+}
+
+type Promotion struct {
+	ID             uuid.UUID     `json:"id"`
+	CampaignID     uuid.UUID     `json:"campaign_id"`
+	Name           string        `json:"name"`
+	Enabled        bool          `json:"enabled"`
+	Scope          string        `json:"scope"`
+	Kind           string        `json:"kind"`
+	Value          int64         `json:"value"`
+	MaxDiscountVnd sql.NullInt64 `json:"max_discount_vnd"`
+	WholeMenu      bool          `json:"whole_menu"`
+	MinBillVnd     sql.NullInt64 `json:"min_bill_vnd"`
+	MaxBillVnd     sql.NullInt64 `json:"max_bill_vnd"`
+	StartsOn       sql.NullTime  `json:"starts_on"`
+	EndsOn         sql.NullTime  `json:"ends_on"`
+	ArchivedAt     sql.NullTime  `json:"archived_at"`
+	CreatedAt      time.Time     `json:"created_at"`
+	UpdatedAt      time.Time     `json:"updated_at"`
+}
+
+type PromotionCampaign struct {
+	ID         uuid.UUID    `json:"id"`
+	Name       string       `json:"name"`
+	StartsOn   time.Time    `json:"starts_on"`
+	EndsOn     sql.NullTime `json:"ends_on"`
+	Enabled    bool         `json:"enabled"`
+	ArchivedAt sql.NullTime `json:"archived_at"`
+	CreatedAt  time.Time    `json:"created_at"`
+	UpdatedAt  time.Time    `json:"updated_at"`
+}
+
+type PromotionTargetCategory struct {
+	PromotionID uuid.UUID `json:"promotion_id"`
+	CategoryID  uuid.UUID `json:"category_id"`
+}
+
+type PromotionTargetItem struct {
+	PromotionID uuid.UUID `json:"promotion_id"`
+	ItemID      uuid.UUID `json:"item_id"`
+}
+
+type PromotionWindow struct {
+	PromotionID uuid.UUID `json:"promotion_id"`
+	Weekday     int16     `json:"weekday"`
+	StartMinute int16     `json:"start_minute"`
+	EndMinute   int16     `json:"end_minute"`
 }
 
 type Refund struct {

@@ -43,6 +43,7 @@ const (
 	OpShiftHandover = "reports.shift_handover"
 	OpOperations    = "reports.operations"
 	OpExportXLSX    = "reports.export_xlsx"
+	OpPromotions    = "reports.promotions"
 )
 
 var policy = command.Policy{

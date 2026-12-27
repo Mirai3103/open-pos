@@ -81,6 +81,19 @@ interface IdResponse {
 interface AuthResponse {
   data?: { token?: string };
 }
+interface CampaignListResponse {
+  data?: Array<{
+    id?: string;
+    name?: string;
+    promotions?: Array<{ id?: string; name?: string }>;
+  }>;
+}
+
+/** Current YYYY-MM-DD date in fixed UTC+7 (matches server Promotion schedule). */
+function todayUTC7(): string {
+  const utc7Ms = Date.now() + 7 * 60 * 60 * 1000;
+  return new Date(utc7Ms).toISOString().slice(0, 10);
+}
 
 function escapeSqlLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
@@ -258,6 +271,82 @@ async function seedSampleTables(token: string): Promise<void> {
   console.log(`Seeded ${seedTables.length} tables.`);
 }
 
+async function seedPromotionCampaigns(token: string, categoryIds: Map<string, string>): Promise<void> {
+  const campaignName = "Mừng khai trương";
+  const coffeeCategoryId = categoryIds.get("Cà phê Việt");
+  if (!coffeeCategoryId) {
+    throw new Error('category "Cà phê Việt" not found for promotion seed');
+  }
+
+  const existingList = await apiRequest<CampaignListResponse>("/promotions/campaigns?include_archived=false", {
+    token,
+    method: "GET",
+  });
+  let campaign = existingList.data?.find((c) => c.name === campaignName);
+
+  if (!campaign?.id) {
+    const created = await apiRequest<{ data?: { id?: string; name?: string; promotions?: Array<{ id?: string; name?: string }> } }>(
+      "/promotions/campaigns",
+      {
+        token,
+        body: mutationBody({
+          name: campaignName,
+          starts_on: todayUTC7(),
+          enabled: true,
+        }),
+      },
+    );
+    campaign = created.data;
+    if (!campaign?.id) throw new Error(`campaign "${campaignName}": no id in response`);
+    console.log(`Seeded campaign "${campaignName}".`);
+  } else {
+    console.log(`Campaign "${campaignName}" already exists; ensuring promotions.`);
+  }
+
+  const existingPromoNames = new Set((campaign.promotions ?? []).map((p) => p.name));
+  const promotions: Array<Record<string, unknown>> = [
+    {
+      name: "Cà phê -20%",
+      enabled: true,
+      scope: "ITEM",
+      kind: "PERCENT",
+      value: 20,
+      whole_menu: false,
+      category_ids: [coffeeCategoryId],
+      menu_item_ids: [],
+      // ISO weekday 3 = Wednesday, 11:00–15:00 (UTC+7).
+      windows: [{ weekday: 3, start_minute: 11 * 60, end_minute: 15 * 60 }],
+    },
+    {
+      name: "Bill lớn -10%",
+      enabled: true,
+      scope: "BILL",
+      kind: "PERCENT",
+      value: 10,
+      max_discount_vnd: 50000,
+      whole_menu: false,
+      category_ids: [],
+      menu_item_ids: [],
+      min_bill_vnd: 150000,
+      max_bill_vnd: 500000,
+      windows: [],
+    },
+  ];
+
+  for (const promo of promotions) {
+    const name = promo.name as string;
+    if (existingPromoNames.has(name)) {
+      console.log(`  = Promotion "${name}" already exists.`);
+      continue;
+    }
+    await apiRequest(`/promotions/campaigns/${campaign.id}/promotions`, {
+      token,
+      body: mutationBody(promo),
+    });
+    console.log(`  ✓ Promotion "${name}".`);
+  }
+}
+
 async function main(): Promise<void> {
   console.log("=== Development Seed (reset + full demo data) ===");
 
@@ -269,8 +358,9 @@ async function main(): Promise<void> {
   const categoryIds = await seedMenuCategories(token);
   await seedAllModifierGroups(token, categoryIds);
   const failures = await seedMenuItems(token, categoryIds);
+  await seedPromotionCampaigns(token, categoryIds);
 
-  console.log(`=== Done: ${seedStaff.length} staff, ${seedTables.length} tables, ${seedCategories.length} categories, ${seedModifierGroups.length} modifier groups, ${seedItems.length - failures}/${seedItems.length} items with images. ===`);
+  console.log(`=== Done: ${seedStaff.length} staff, ${seedTables.length} tables, ${seedCategories.length} categories, ${seedModifierGroups.length} modifier groups, ${seedItems.length - failures}/${seedItems.length} items with images, 1 campaign (2 promotions). ===`);
   console.log("Ready for POS/UAT testing at http://localhost:5173/");
   if (failures > 0) {
     process.exit(1);

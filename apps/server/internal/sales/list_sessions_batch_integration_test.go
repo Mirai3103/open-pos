@@ -33,7 +33,12 @@ func TestListActiveSessionsMatchesSingleReads(t *testing.T) {
 	ids := activeSessionIDs(t, env.DB)
 	require.Len(t, got, len(ids))
 	for i, id := range ids {
-		assert.Equal(t, env.GetSessionOK(t, id), got[i])
+		single := env.GetSessionOK(t, id)
+		// Only the single read estimates a draft.
+		if single.Draft != nil {
+			single.Draft.Estimate = nil
+		}
+		assert.Equal(t, single, got[i])
 	}
 	requireVariedShapes(t, got)
 }

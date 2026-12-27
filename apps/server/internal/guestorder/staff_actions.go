@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
@@ -30,6 +31,8 @@ type AcceptRoundInput struct {
 	TargetServiceSessionID *uuid.UUID
 	CreateNewSession       bool
 	Items                  []RoundItemInput
+	// SubmittedAt is when the guest sent the request.
+	SubmittedAt time.Time
 }
 
 // AcceptRoundResult reports the Sales records produced by confirming a round.
@@ -187,6 +190,7 @@ func (h *StaffActionsHandler) Confirm(
 				TargetServiceSessionID: cmd.TargetServiceSessionID,
 				CreateNewSession:       cmd.CreateNewSession,
 				Items:                  roundItems,
+				SubmittedAt:            req.CreatedAt,
 			})
 			if err != nil {
 				return 0, zero, AuditRecord{}, err

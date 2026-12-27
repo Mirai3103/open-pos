@@ -19,6 +19,7 @@ const (
 	AreaInventory   Area = "inventory"
 	AreaTables      Area = "tables"
 	AreaStore       Area = "store"
+	AreaPromotions  Area = "promotions"
 	// AreaOther is the catch-all for a stored type this build does not know.
 	// It cannot be requested as a filter: a caller asking for "other" would be
 	// asking for "everything the map misses", which is not a meaningful view.
@@ -140,6 +141,15 @@ var eventAreas = map[string]Area{
 	"STORE_FEATURE_DISABLED":        AreaStore,
 	"store.authorization_denied":    AreaStore,
 	"features.authorization_denied": AreaStore,
+
+	// Promotions: Campaign and Promotion definitions.
+	"PROMOTION_CAMPAIGN_CREATED":      AreaPromotions,
+	"PROMOTION_CAMPAIGN_UPDATED":      AreaPromotions,
+	"PROMOTION_CAMPAIGN_ARCHIVED":     AreaPromotions,
+	"PROMOTION_CREATED":               AreaPromotions,
+	"PROMOTION_UPDATED":               AreaPromotions,
+	"PROMOTION_ARCHIVED":              AreaPromotions,
+	"promotions.authorization_denied": AreaPromotions,
 }
 
 // catalogEventTypes is the known catalog event registry. Catalog types are
@@ -202,13 +212,14 @@ var sliceAreas = map[string]Area{
 	"tables":      AreaTables,
 	"store":       AreaStore,
 	"features":    AreaStore,
+	"promotions":  AreaPromotions,
 }
 
 // ParseArea parses a filter value from the HTTP boundary. It rejects AreaOther:
 // the catch-all is a display fallback, not a filter a caller may request.
 func ParseArea(s string) (Area, bool) {
 	switch Area(s) {
-	case AreaSales, AreaShift, AreaPreparation, AreaCatalog, AreaStaff, AreaInventory, AreaTables, AreaStore:
+	case AreaSales, AreaShift, AreaPreparation, AreaCatalog, AreaStaff, AreaInventory, AreaTables, AreaStore, AreaPromotions:
 		return Area(s), true
 	}
 	return "", false

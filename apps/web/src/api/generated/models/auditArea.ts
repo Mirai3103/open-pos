@@ -18,5 +18,6 @@ export const AuditArea = {
   AreaInventory: 'inventory',
   AreaTables: 'tables',
   AreaStore: 'store',
+  AreaPromotions: 'promotions',
   AreaOther: 'other',
 } as const;

@@ -128,6 +128,11 @@ SELECT c.id, c.state, c.charge_vnd, c.service_session_id,
                  FROM charge_allocations AS ca
                  JOIN committed_items AS ci ON ci.id = ca.committed_item_id
                  WHERE ca.check_id = c.id), 0)::BIGINT AS base_charge_vnd,
+       COALESCE((SELECT SUM(cda.amount_vnd)
+                 FROM check_discounts AS cd
+                 JOIN check_discount_allocations AS cda
+                   ON cda.check_discount_id = cd.id
+                 WHERE cd.check_id = c.id), 0)::BIGINT AS discount_vnd,
        COALESCE((SELECT SUM(ca.amount_vnd)
                  FROM charge_adjustments AS ca
                  WHERE ca.check_id = c.id
@@ -155,6 +160,7 @@ type GetPreparationCheckFinancialsRow struct {
 	ChargeVnd          int64     `json:"charge_vnd"`
 	ServiceSessionID   uuid.UUID `json:"service_session_id"`
 	BaseChargeVnd      int64     `json:"base_charge_vnd"`
+	DiscountVnd        int64     `json:"discount_vnd"`
 	LiveAdjustmentVnd  int64     `json:"live_adjustment_vnd"`
 	ValidPaymentVnd    int64     `json:"valid_payment_vnd"`
 	CompletedRefundVnd int64     `json:"completed_refund_vnd"`
@@ -163,9 +169,9 @@ type GetPreparationCheckFinancialsRow struct {
 // Financial evidence for a Cancellation's affected Check, read while the
 // caller holds the Check lock. base_charge_vnd is the live sum of original
 // Charge Allocations; live_adjustment_vnd is every committed LIVE_CHECK
-// adjustment; valid_payment_vnd excludes voided Payments; completed_refund_vnd
+// adjustment; discount_vnd is every discount allocation; valid_payment_vnd excludes voided Payments; completed_refund_vnd
 // counts completed live Refunds. The handler verifies stored charge = base -
-// live adjustments, then recomputes settlement and pending Refund from these
+// discounts - live adjustments, then recomputes settlement and pending Refund from these
 // terms.
 func (q *Queries) GetPreparationCheckFinancials(ctx context.Context, id uuid.UUID) (GetPreparationCheckFinancialsRow, error) {
 	row := q.db.QueryRowContext(ctx, getPreparationCheckFinancials, id)
@@ -176,6 +182,7 @@ func (q *Queries) GetPreparationCheckFinancials(ctx context.Context, id uuid.UUI
 		&i.ChargeVnd,
 		&i.ServiceSessionID,
 		&i.BaseChargeVnd,
+		&i.DiscountVnd,
 		&i.LiveAdjustmentVnd,
 		&i.ValidPaymentVnd,
 		&i.CompletedRefundVnd,
@@ -1617,6 +1624,7 @@ func (q *Queries) SetPreparationUnitState(ctx context.Context, arg SetPreparatio
 const settleAdjustedCheck = `-- name: SettleAdjustedCheck :exec
 UPDATE checks
 SET state = 'SETTLED',
+    discounts_locked_at = COALESCE(discounts_locked_at, $1),
     settled_at = $1,
     settled_by_staff_identity_id = $2,
     settled_during_sales_shift_id = $3,
@@ -1658,9 +1666,9 @@ type UpdateAdjustedCheckChargeParams struct {
 	ID        uuid.UUID `json:"id"`
 }
 
-// Writes the denormalized live charge after one Cancellation batch plans all
-// of its adjustments. The invariant is stored charge = base charge - live
-// adjustments; POST_SALE adjustments are excluded.
+// Writes the denormalized live charge after a correction. The invariant is
+// stored charge = base charge - discounts - live adjustments; POST_SALE
+// adjustments are excluded.
 func (q *Queries) UpdateAdjustedCheckCharge(ctx context.Context, arg UpdateAdjustedCheckChargeParams) error {
 	_, err := q.db.ExecContext(ctx, updateAdjustedCheckCharge, arg.ChargeVnd, arg.ID)
 	return err

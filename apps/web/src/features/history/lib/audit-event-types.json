@@ -176,6 +176,30 @@
     "area": "preparation"
   },
   {
+    "type": "PROMOTION_ARCHIVED",
+    "area": "promotions"
+  },
+  {
+    "type": "PROMOTION_CAMPAIGN_ARCHIVED",
+    "area": "promotions"
+  },
+  {
+    "type": "PROMOTION_CAMPAIGN_CREATED",
+    "area": "promotions"
+  },
+  {
+    "type": "PROMOTION_CAMPAIGN_UPDATED",
+    "area": "promotions"
+  },
+  {
+    "type": "PROMOTION_CREATED",
+    "area": "promotions"
+  },
+  {
+    "type": "PROMOTION_UPDATED",
+    "area": "promotions"
+  },
+  {
     "type": "REFUND_COMPLETED",
     "area": "sales"
   },
@@ -474,6 +498,10 @@
   {
     "type": "preparation.authorization_denied",
     "area": "preparation"
+  },
+  {
+    "type": "promotions.authorization_denied",
+    "area": "promotions"
   },
   {
     "type": "reports.authorization_denied",

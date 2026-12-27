@@ -14,7 +14,7 @@ What are the canonical rules for menu categories, items, sizes, reusable Modifie
 - Each **Menu Item** belongs to exactly one **Menu Category**. Category names are unique across the menu; item names are unique within their category, comparing without case or surrounding whitespace.
 - An unsized Menu Item carries one direct positive whole-VND price. A sized item has no independent base price and requires exactly one **Size**, each with its own absolute positive whole-VND selling price. Size names are unique within the item.
 - A configured Menu Item has the same price for dine-in and takeaway. A genuinely different product or service-specific offer must be a separately named Menu Item.
-- The MVP has no open-priced item, ad hoc line-price override, checkout surcharge, service charge, coupon, percentage discount, promotional-combo engine, or scheduled price version. The menu price is the final customer-facing amount; later fiscal-invoice rules may decompose tax without changing that committed total.
+- The MVP has no open-priced item, ad hoc line-price override, checkout surcharge, service charge, coupon, promotional-combo engine, or scheduled price version. ~~Percentage discount~~ is **superseded** by [Promotion campaigns — design](../superpowers/specs/2026-12-27-promotion-campaigns-design.md): automatic `ITEM` and `BILL` Promotions now apply as separate Check Discounts without mutating Menu Prices; later fiscal-invoice rules may decompose tax without changing the committed item price.
 
 ### Modifier Groups and choices
 

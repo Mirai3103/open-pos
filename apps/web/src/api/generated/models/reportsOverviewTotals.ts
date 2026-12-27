@@ -12,6 +12,7 @@ export interface ReportsOverviewTotals {
   comp_vnd?: number;
   completed_sales_count?: number;
   deductions_vnd?: number;
+  discount_vnd?: number;
   gross_sales_vnd?: number;
   net_revenue_vnd?: number;
   refunded_vnd?: number;

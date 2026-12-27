@@ -38,6 +38,62 @@ describe("CompletedSaleDialog", () => {
     expect(html).toContain("2 món đã giao");
     expect(html).toContain("Xong (Enter)");
     expect(html).not.toContain("In lại phiếu thanh toán");
+    expect(html).not.toContain("Tạm tính");
+    expect(html).not.toContain("Phải trả");
+  });
+
+  it("renders item and bill discounts for the spec example (20.000, 18.000, 162.000)", () => {
+    const discountedSale: SalesCompletedSaleResponse = {
+      ...sale,
+      checks: [
+        {
+          id: "c1",
+          base_charge_vnd: 200_000,
+          discount_vnd: 38_000,
+          charge_vnd: 162_000,
+          effective_received_vnd: 162_000,
+          allocations: [
+            { id: "alloc-coffee", name: "Cà phê sữa", allocated_quantity: 2, amount_vnd: 100_000 },
+            { id: "alloc-cake", name: "Bánh", allocated_quantity: 1, amount_vnd: 100_000 },
+          ],
+          discounts: [
+            {
+              id: "d-item",
+              scope: "ITEM",
+              promotion_name: "Cà phê -20%",
+              amount_vnd: 20_000,
+              allocations: [{ charge_allocation_id: "alloc-coffee", amount_vnd: 20_000 }],
+            },
+            {
+              id: "d-bill",
+              scope: "BILL",
+              promotion_name: "Bill lớn -10%",
+              amount_vnd: 18_000,
+              allocations: [
+                { charge_allocation_id: "alloc-coffee", amount_vnd: 8_000 },
+                { charge_allocation_id: "alloc-cake", amount_vnd: 10_000 },
+              ],
+            },
+          ],
+          payments: [
+            { id: "p1", method: "CASH", applied_amount_vnd: 162_000, cash_tendered_vnd: 200_000, change_due_vnd: 38_000 },
+          ],
+        },
+      ],
+    };
+
+    const html = renderToString(<CompletedSaleDialog sale={discountedSale} onDone={() => {}} />);
+    expect(html).toContain("Cà phê -20%");
+    expect(html).toContain("-20.000");
+    expect(html).toContain("Tạm tính");
+    expect(html).toContain("200.000");
+    expect(html).toContain("Bill lớn -10%");
+    expect(html).toContain("-18.000");
+    expect(html).toContain("Phải trả");
+    expect(html).toContain("162.000");
+    expect(html.indexOf("Cà phê -20%")).toBeLessThan(html.indexOf("Bánh"));
+    expect(html.indexOf("Tạm tính")).toBeLessThan(html.indexOf("Bill lớn -10%"));
+    expect(html.indexOf("Bill lớn -10%")).toBeLessThan(html.indexOf("Phải trả"));
   });
 
   it("renders In lại phiếu thanh toán above Xong (Enter) when onPrintReceipt is provided", () => {

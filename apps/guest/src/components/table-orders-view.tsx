@@ -57,10 +57,16 @@ export function TableOrdersView({
   onGoToMenu,
 }: TableOrdersViewProps) {
   const confirmedItems: GuestConfirmedOrderItem[] = [];
+  const confirmedDiscounts: { promotion_name: string; amount_vnd: number }[] = [];
   for (const session of status.active_sessions) {
     for (const order of session.orders) {
       for (const item of order.items) {
         confirmedItems.push(item);
+      }
+    }
+    for (const discount of session.discounts ?? []) {
+      if (discount.amount_vnd > 0) {
+        confirmedDiscounts.push(discount);
       }
     }
   }
@@ -72,7 +78,7 @@ export function TableOrdersView({
   const isCompletelyEmpty =
     !hasActiveOrders && !hasRejected && !status.bill_request.open && status.vietqr === null;
 
-  const { confirmed_total_vnd, pending_total_vnd, paid_vnd, unpaid_balance_vnd } = status.totals;
+  const { confirmed_total_vnd, pending_total_vnd, discount_vnd, paid_vnd, unpaid_balance_vnd } = status.totals;
   const grandEstimatedVnd = confirmed_total_vnd + pending_total_vnd;
   const billRequestedTime = status.bill_request.created_at
     ? formatTimeHHMM(status.bill_request.created_at)
@@ -161,9 +167,14 @@ export function TableOrdersView({
                   })}
 
                   <div className="pt-2 border-t border-outline-variant flex items-baseline justify-between gap-4">
-                    <span className="font-body text-body-sm text-on-surface-variant">
-                      {roundTime ? `Tạm tính lượt ${roundTime}` : "Tạm tính lượt này"}
-                    </span>
+                    <div className="min-w-0">
+                      <span className="font-body text-body-sm text-on-surface-variant">
+                        {roundTime ? `Tạm tính lượt ${roundTime}` : "Tạm tính lượt này"}
+                      </span>
+                      <p className="font-body text-body-sm text-on-surface-variant">
+                        Giá trước khuyến mãi
+                      </p>
+                    </div>
                     <span className="font-title text-title-sm text-on-surface tabular-nums">
                       {formatVND(round.estimated_total_vnd)}
                     </span>
@@ -299,6 +310,20 @@ export function TableOrdersView({
               );
             })}
           </ul>
+
+          {confirmedDiscounts.length > 0 && (
+            <div className="pt-3 border-t border-outline-variant flex flex-col gap-1.5">
+              {confirmedDiscounts.map((discount, index) => (
+                <div
+                  key={`${discount.promotion_name}-${index}`}
+                  className="flex items-baseline justify-between gap-4 font-body text-body-sm text-success"
+                >
+                  <span className="min-w-0 truncate">{discount.promotion_name}</span>
+                  <span className="tabular-nums shrink-0">{`-${formatVND(discount.amount_vnd)}`}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -325,9 +350,16 @@ export function TableOrdersView({
                 <span className="tabular-nums">{formatVND(confirmed_total_vnd)}</span>
               </div>
 
+              {discount_vnd > 0 && (
+                <div className="flex items-baseline justify-between gap-4 font-body text-body-sm text-success">
+                  <span>Đã bao gồm giảm giá</span>
+                  <span className="tabular-nums">{formatVND(discount_vnd)}</span>
+                </div>
+              )}
+
               {pending_total_vnd > 0 && (
                 <div className="flex items-baseline justify-between gap-4 font-body text-body-sm text-on-surface-variant">
-                  <span>Chờ xác nhận</span>
+                  <span>Chờ xác nhận (giá trước khuyến mãi)</span>
                   <span className="tabular-nums">{formatVND(pending_total_vnd)}</span>
                 </div>
               )}

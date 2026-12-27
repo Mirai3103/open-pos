@@ -22,6 +22,8 @@ type Querier interface {
 	AcknowledgePreparationAlert(ctx context.Context, arg AcknowledgePreparationAlertParams) (AcknowledgePreparationAlertRow, error)
 	AddStaffRole(ctx context.Context, arg AddStaffRoleParams) error
 	AdvisoryXactLock(ctx context.Context, pgAdvisoryXactLock int64) error
+	ArchivePromotion(ctx context.Context, id uuid.UUID) error
+	ArchivePromotionCampaign(ctx context.Context, id uuid.UUID) (PromotionCampaign, error)
 	// Only a Session with no Order is abandoned, so every COMMITTED draft here is
 	// unsubmitted.
 	CancelSessionDrafts(ctx context.Context, serviceSessionID uuid.UUID) error
@@ -38,6 +40,8 @@ type Querier interface {
 	// caller rejects with CHECK_HAS_CHARGE_ADJUSTMENT when this is non-zero.
 	CountLiveChargeAdjustmentsForChecks(ctx context.Context, checkIds []uuid.UUID) (int64, error)
 	CountManagers(ctx context.Context) (int64, error)
+	CountMenuCategories(ctx context.Context, ids []uuid.UUID) (int64, error)
+	CountMenuItems(ctx context.Context, ids []uuid.UUID) (int64, error)
 	CountPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UUID) (int64, error)
 	CountPendingGuestOrderRequestsForTable(ctx context.Context, tableID uuid.UUID) (int64, error)
 	// The Session Merge's open-Check-paid test. A voided Payment moved no money
@@ -72,6 +76,7 @@ type Querier interface {
 	DeleteCatalogMutationRequestsBefore(ctx context.Context, arg DeleteCatalogMutationRequestsBeforeParams) (int64, error)
 	DeleteCategoryGroupExclusions(ctx context.Context, arg DeleteCategoryGroupExclusionsParams) ([]uuid.UUID, error)
 	DeleteCategoryModifierGroup(ctx context.Context, arg DeleteCategoryModifierGroupParams) error
+	DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error
 	DeleteDraftItem(ctx context.Context, id uuid.UUID) error
 	DeleteDraftItemModifierOptions(ctx context.Context, orderDraftItemID uuid.UUID) error
 	// The absorbed Session's empty editable draft: it has no Committed Items, and
@@ -91,6 +96,9 @@ type Querier interface {
 	// Empties one Order Draft in a single statement. The option rows go with their
 	// items through the foreign key cascade; the ids come back for the audit event.
 	DeleteOrderDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]uuid.UUID, error)
+	DeletePromotionTargetCategories(ctx context.Context, promotionID uuid.UUID) error
+	DeletePromotionTargetItems(ctx context.Context, promotionID uuid.UUID) error
+	DeletePromotionWindows(ctx context.Context, promotionID uuid.UUID) error
 	DisableIdentity(ctx context.Context, arg DisableIdentityParams) error
 	EnsureTableQRToken(ctx context.Context, arg EnsureTableQRTokenParams) (EnsureTableQRTokenRow, error)
 	ExpireSession(ctx context.Context, arg ExpireSessionParams) error
@@ -140,6 +148,7 @@ type Querier interface {
 	GetCancellationReplacementOrder(ctx context.Context, arg GetCancellationReplacementOrderParams) (GetCancellationReplacementOrderRow, error)
 	GetCatalogMutationRequest(ctx context.Context, arg GetCatalogMutationRequestParams) (CatalogMutationRequest, error)
 	GetCategoryModifierGroup(ctx context.Context, arg GetCategoryModifierGroupParams) (CategoryModifierGroup, error)
+	GetCheckDiscountState(ctx context.Context, id uuid.UUID) (GetCheckDiscountStateRow, error)
 	// One closed Shift's immutable detail aggregate, keyed by the Shift id the
 	// history route exposes. An open or closing Shift id finds no row here. The
 	// closure repeats every frozen scalar, so the detail never recalculates the
@@ -147,6 +156,7 @@ type Querier interface {
 	// rows through their own queries.
 	GetClosedShiftDetail(ctx context.Context, salesShiftID uuid.UUID) (GetClosedShiftDetailRow, error)
 	GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error)
+	GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error)
 	// Every closure blocker for the whole cafe in one row (spec 8), so Go chooses
 	// the first public error by precedence without a race between separate reads.
 	// Deliberately distinct from GetShiftReconciliationTotals: no Shift filter.
@@ -213,14 +223,16 @@ type Querier interface {
 	// Financial evidence for a Cancellation's affected Check, read while the
 	// caller holds the Check lock. base_charge_vnd is the live sum of original
 	// Charge Allocations; live_adjustment_vnd is every committed LIVE_CHECK
-	// adjustment; valid_payment_vnd excludes voided Payments; completed_refund_vnd
+	// adjustment; discount_vnd is every discount allocation; valid_payment_vnd excludes voided Payments; completed_refund_vnd
 	// counts completed live Refunds. The handler verifies stored charge = base -
-	// live adjustments, then recomputes settlement and pending Refund from these
+	// discounts - live adjustments, then recomputes settlement and pending Refund from these
 	// terms.
 	GetPreparationCheckFinancials(ctx context.Context, id uuid.UUID) (GetPreparationCheckFinancialsRow, error)
 	GetPreparationCurrentTime(ctx context.Context) (time.Time, error)
 	GetPreparationStationForUpdate(ctx context.Context, id uuid.UUID) (PreparationStation, error)
 	GetPreparationUnit(ctx context.Context, id uuid.UUID) (PreparationUnit, error)
+	GetPromotion(ctx context.Context, id uuid.UUID) (Promotion, error)
+	GetPromotionCampaign(ctx context.Context, id uuid.UUID) (PromotionCampaign, error)
 	// The frozen per-Shift reconciliation, read back for the CLOSING response and
 	// re-verified against fresh totals at Final Close.
 	GetReconciliationSnapshot(ctx context.Context, salesShiftID uuid.UUID) (ShiftReconciliation, error)
@@ -302,7 +314,7 @@ type Querier interface {
 	// -- Cash Movements --
 	InsertCashMovement(ctx context.Context, arg InsertCashMovementParams) (InsertCashMovementRow, error)
 	InsertChargeAdjustment(ctx context.Context, arg InsertChargeAdjustmentParams) (ChargeAdjustment, error)
-	InsertChargeAllocation(ctx context.Context, arg InsertChargeAllocationParams) error
+	InsertChargeAllocation(ctx context.Context, arg InsertChargeAllocationParams) (uuid.UUID, error)
 	// The batched counterpart of InsertChargeAllocation, for a Split's destination
 	// side. charge_allocation_item_check_unique allows at most one allocation per
 	// (Committed Item, Check), so the caller lists only the items that do not have
@@ -311,9 +323,12 @@ type Querier interface {
 	// transfer_reference comes from the column default. A colliding default
 	// returns no row; the caller retries (insertCheckWithReference).
 	InsertCheck(ctx context.Context, arg InsertCheckParams) (InsertCheckRow, error)
+	InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscountParams) (uuid.UUID, error)
+	InsertCheckDiscountAllocations(ctx context.Context, arg InsertCheckDiscountAllocationsParams) error
 	InsertCommittedItem(ctx context.Context, arg InsertCommittedItemParams) (uuid.UUID, error)
 	InsertCommittedItemModifierOption(ctx context.Context, arg InsertCommittedItemModifierOptionParams) error
 	InsertCompletedSale(ctx context.Context, arg InsertCompletedSaleParams) (uuid.UUID, error)
+	InsertDiscountRelease(ctx context.Context, arg InsertDiscountReleaseParams) error
 	InsertDraftItem(ctx context.Context, arg InsertDraftItemParams) (InsertDraftItemRow, error)
 	InsertDraftItemModifierOption(ctx context.Context, arg InsertDraftItemModifierOptionParams) error
 	InsertGuestOrderRequest(ctx context.Context, arg InsertGuestOrderRequestParams) (GuestOrderRequest, error)
@@ -345,6 +360,11 @@ type Querier interface {
 	InsertPreparationUnit(ctx context.Context, arg InsertPreparationUnitParams) (uuid.UUID, error)
 	InsertPreparationUnitTransition(ctx context.Context, arg InsertPreparationUnitTransitionParams) error
 	InsertPreparationWaste(ctx context.Context, arg InsertPreparationWasteParams) (PreparationWaste, error)
+	InsertPromotion(ctx context.Context, arg InsertPromotionParams) (Promotion, error)
+	InsertPromotionCampaign(ctx context.Context, arg InsertPromotionCampaignParams) (PromotionCampaign, error)
+	InsertPromotionTargetCategories(ctx context.Context, arg InsertPromotionTargetCategoriesParams) error
+	InsertPromotionTargetItems(ctx context.Context, arg InsertPromotionTargetItemsParams) error
+	InsertPromotionWindow(ctx context.Context, arg InsertPromotionWindowParams) error
 	InsertRefund(ctx context.Context, arg InsertRefundParams) (Refund, error)
 	// The Charge Adjustment counterpart of InsertRefundPaymentAllocations.
 	InsertRefundAdjustmentAllocations(ctx context.Context, arg InsertRefundAdjustmentAllocationsParams) error
@@ -569,6 +589,7 @@ type Querier interface {
 	// cursor_id) matches the descending ORDER BY exactly, so rows sharing one
 	// occurred_at instant are never duplicated or skipped across a page boundary.
 	ListAuditEventsPage(ctx context.Context, arg ListAuditEventsPageParams) ([]ListAuditEventsPageRow, error)
+	ListCampaignPromotions(ctx context.Context, campaignIds []uuid.UUID) ([]Promotion, error)
 	ListCategoryGroupIDs(ctx context.Context, menuCategoryID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryIDsWithGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
@@ -581,6 +602,8 @@ type Querier interface {
 	// ListCheckChargeAdjustments across several Checks, for the Service Session
 	// projection, with the same POST_SALE exclusion.
 	ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error)
+	// One row per discount allocation: ITEM discounts first, then the BILL one.
+	ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error)
 	// Ordered by (received_at, id), served directly by payment_check_index. The
 	// LEFT JOIN carries Phase 6C Payment Void evidence so the Check projection can
 	// present and subtract a voided Payment without a second read; void_id is null
@@ -629,7 +652,7 @@ type Querier interface {
 	//
 	// Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
 	// charge_vnd is the sum over its Checks of base allocations minus every
-	// LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
+	// discount allocation and LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
 	// derives from its Checks (a POST_SALE correction never rewrites the closed
 	// sale's Check, so it is reported through refunded_vnd and has_corrections
 	// instead); paid_vnd sums non-voided Payments; refunded_vnd sums completed
@@ -658,6 +681,7 @@ type Querier interface {
 	// Declared defaults of the given Groups, filtered to what is currently
 	// selectable. A retired Group's defaults never apply.
 	ListDefaultModifierOptionIDs(ctx context.Context, groupIds []uuid.UUID) ([]uuid.UUID, error)
+	ListDiscountLines(ctx context.Context, checkID uuid.UUID) ([]ListDiscountLinesRow, error)
 	// Ordered by Group then Option name, which is the order the projection emits.
 	ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error)
 	ListDraftItemOptionIDs(ctx context.Context, orderDraftItemID uuid.UUID) ([]uuid.UUID, error)
@@ -699,11 +723,19 @@ type Querier interface {
 	// single-item query is left alone: the draft path does not need min/max and
 	// should not pay for them. See ADR-012.
 	ListEffectiveModifierGroupsForCommit(ctx context.Context, menuItemIds []uuid.UUID) ([]ListEffectiveModifierGroupsForCommitRow, error)
+	// Queries of internal/discount. Definitions are read without locks; every
+	// write runs under the caller's Check lock.
+	// One statement, so a definition edit can never pair old values with new
+	// targets or windows.
+	ListEffectivePromotions(ctx context.Context) ([]ListEffectivePromotionsRow, error)
 	ListEnabledManagers(ctx context.Context) ([]ListEnabledManagersRow, error)
 	ListGuestModifierOptionsByIDs(ctx context.Context, optionIds []uuid.UUID) ([]ListGuestModifierOptionsByIDsRow, error)
 	ListGuestOrderRequestItems(ctx context.Context, guestOrderRequestID uuid.UUID) ([]GuestOrderRequestItem, error)
 	ListGuestOrderRequestItemsByRequestIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GuestOrderRequestItem, error)
 	ListGuestSessionChecksSummary(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionChecksSummaryRow, error)
+	// What each Promotion takes off the live Checks of each Session, item discounts
+	// first. Units cancelled or withdrawn have given their share back.
+	ListGuestSessionDiscounts(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionDiscountsRow, error)
 	ListGuestSessionOrderItems(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionOrderItemsRow, error)
 	ListGuestSessionPreparationUnits(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionPreparationUnitsRow, error)
 	ListHeldTableAssignments(ctx context.Context, serviceSessionID uuid.UUID) ([]ListHeldTableAssignmentsRow, error)
@@ -760,6 +792,13 @@ type Querier interface {
 	// Resolves the selected units and their owning Sessions without locks, so a
 	// correction can reject missing ids before taking any.
 	ListPreparationUnitsForCorrection(ctx context.Context, preparationUnitIds []uuid.UUID) ([]ListPreparationUnitsForCorrectionRow, error)
+	// Queries of internal/promotions. Every write runs under the Campaign row lock,
+	// which keeps Promotion dates inside their Campaign's. Targets and windows are
+	// read with the queries in discount.sql.
+	ListPromotionCampaigns(ctx context.Context, includeArchived bool) ([]PromotionCampaign, error)
+	ListPromotionTargetCategories(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionTargetCategory, error)
+	ListPromotionTargetItems(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionTargetItem, error)
+	ListPromotionWindows(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionWindow, error)
 	// The queue's Waste and Remake history for active Sessions: one set-based
 	// UNION ALL, newest first, capped at 50. entry_kind discriminates the two
 	// row shapes; the nullable columns carry what each shape needs.
@@ -778,6 +817,7 @@ type Querier interface {
 	// Refund projection: one round trip replaces one ListRefundPaymentAllocations
 	// call per Refund.
 	ListRefundPaymentAllocationsByRefundIDs(ctx context.Context, refundIds []uuid.UUID) ([]ListRefundPaymentAllocationsByRefundIDsRow, error)
+	ListRemainingAllocationDiscounts(ctx context.Context, chargeAllocationID uuid.UUID) ([]ListRemainingAllocationDiscountsRow, error)
 	// Current assignments only. Released rows are history, not occupancy.
 	ListServiceSessionTablesBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListServiceSessionTablesBySessionIDsRow, error)
 	// One row per Order Draft of a Session: what Session Merge needs to tell an
@@ -803,12 +843,13 @@ type Querier interface {
 	// fall out of step with the Order that defines it.
 	ListSubmittedCommittedItems(ctx context.Context, committedItemIds []uuid.UUID) ([]uuid.UUID, error)
 	ListTables(ctx context.Context) ([]Table, error)
-	// Phase 08: the committed draft's Charge Allocations with their frozen charge,
-	// computed the way GetGlobalShiftClosureBlockers computes base charge.
+	// Phase 08: the committed draft's Charge Allocations. Their withdrawal amounts
+	// come from internal/discount.
 	ListWithdrawableAllocations(ctx context.Context, orderDraftID uuid.UUID) ([]ListWithdrawableAllocationsRow, error)
 	// Step 4: the selected Charge Adjustments FOR UPDATE, each ascending UUID,
 	// after the Payments so both refundable capacities are held in one order.
 	LockChargeAdjustmentsForRefund(ctx context.Context, chargeAdjustmentIds []uuid.UUID) ([]LockChargeAdjustmentsForRefundRow, error)
+	LockCheckDiscounts(ctx context.Context, arg LockCheckDiscountsParams) error
 	// The 5C lock protocol (ADR-016 as amended by ADR-030), first half: the Check
 	// row FOR UPDATE. SQL does not guarantee that one statement's FOR UPDATE OF c, s
 	// acquires the two relations' tuple locks in OF-list order, so the Session lock
@@ -962,6 +1003,7 @@ type Querier interface {
 	// Locks the Waste and its source Preparation Unit, and resolves the owning
 	// Order Item and Service Session ids the caller has already locked.
 	LockPreparationWaste(ctx context.Context, id uuid.UUID) (LockPreparationWasteRow, error)
+	LockPromotionCampaign(ctx context.Context, id uuid.UUID) (PromotionCampaign, error)
 	// Locks one Refund for Manual QR confirmation, after its Check, Session, and
 	// Shift are locked, and returns the completion evidence that decides replay.
 	LockRefundForConfirmation(ctx context.Context, id uuid.UUID) (LockRefundForConfirmationRow, error)
@@ -1035,12 +1077,14 @@ type Querier interface {
 	MarkOrderDraftCommitted(ctx context.Context, id uuid.UUID) error
 	MarkServiceSessionMerged(ctx context.Context, arg MarkServiceSessionMergedParams) error
 	MoveAllocationsToCheck(ctx context.Context, arg MoveAllocationsToCheckParams) error
+	MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error
 	// -- Structure (BA-1) --
 	MoveMenuItemToCategory(ctx context.Context, arg MoveMenuItemToCategoryParams) (MenuItem, error)
 	// Names are prefixed because sqlc query names are global across the package.
 	// -- Sales Shift --
 	OpenSalesShift(ctx context.Context, arg OpenSalesShiftParams) (SalesShift, error)
-	RaiseCheckCharge(ctx context.Context, arg RaiseCheckChargeParams) error
+	// A unit admits one Comp, live or post-sale. Read under the Check lock.
+	PreparationUnitHasComp(ctx context.Context, preparationUnitID uuid.UUID) (bool, error)
 	// released_at and released_by_staff_identity_id must be set together; the
 	// table_assignment_release_evidence_valid constraint from migration 000006
 	// rejects one without the other.
@@ -1069,6 +1113,9 @@ type Querier interface {
 	RepointLiveChargeAdjustments(ctx context.Context, arg RepointLiveChargeAdjustmentsParams) error
 	// Currently OPEN or CLOSING shift for the banner on the shifts report.
 	ReportsGetActiveShift(ctx context.Context) (ReportsGetActiveShiftRow, error)
+	// Per Campaign, largest first; a Check counts once however many of its
+	// Promotions it used. The name is the current one.
+	ReportsGetCampaignDiscountTotals(ctx context.Context, arg ReportsGetCampaignDiscountTotalsParams) ([]ReportsGetCampaignDiscountTotalsRow, error)
 	// Preparation throughput and stage duration metrics for units queued in [from_at, to_at).
 	ReportsGetKDSSpeed(ctx context.Context, arg ReportsGetKDSSpeedParams) (ReportsGetKDSSpeedRow, error)
 	// Latest cash count and QR observation for a CLOSING shift reconciliation.
@@ -1088,8 +1135,15 @@ type Querier interface {
 	// Core POS Business Reports queries (spec §5). Every name starts with Reports.
 	// All time filters use half-open intervals [from_at, to_at).
 	// Accounting invariants:
-	//   net_revenue_vnd = gross_sales_vnd - comp_vnd (never subtract refunded_vnd)
+	//   net_revenue_vnd = gross_sales_vnd - discount_vnd - comp_vnd
+	//   (never subtract refunded_vnd)
 	//   net_collected_vnd = valid_payments - completed_refunds
+	// gross_sales_vnd is at menu price. discount_vnd is what
+	// preparation_unit_discounts() gives each billable unit, so summed over completed
+	// Sales net_revenue_vnd equals their Check charges. A Comp is worth its Charge
+	// Adjustment (net of discount once the Check is locked). Cancelled and wasted
+	// loss figures stay at menu price: never read them from a Cancellation
+	// adjustment's amount, which is net after the first Payment.
 	//
 	// Summarizes finalized sales revenue and actual cashflow totals for [from_at, to_at).
 	// Used for both the active period and its equal-length previous period.
@@ -1100,6 +1154,11 @@ type Querier interface {
 	// attributing LIVE_CHECK comps to the sale period and POST_SALE comps to their
 	// own created_at period so closed periods stay immutable and match Overview.
 	ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsGetProductUnitsBySizeParams) ([]ReportsGetProductUnitsBySizeRow, error)
+	// Per Promotion, largest first. The name is the current one.
+	ReportsGetPromotionDiscountTotals(ctx context.Context, arg ReportsGetPromotionDiscountTotalsParams) ([]ReportsGetPromotionDiscountTotalsRow, error)
+	// Discounts left on the Sales completed in [from_at, to_at), and how many
+	// Checks carry one. The Campaign and Promotion queries below share that filter.
+	ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error)
 	// Completed sales grouped by service mode (always emits DINE_IN and TAKEAWAY).
 	ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGetServiceModeTotalsParams) ([]ReportsGetServiceModeTotalsRow, error)
 	// Loads one shift with optional reconciliation and closure records for dual-path
@@ -1179,6 +1238,8 @@ type Querier interface {
 	// enter preparation at the earlier recorded instant.
 	SetPreparationUnitCorrectedState(ctx context.Context, arg SetPreparationUnitCorrectedStateParams) error
 	SetPreparationUnitState(ctx context.Context, arg SetPreparationUnitStateParams) error
+	SetPromotionCampaignEnabled(ctx context.Context, arg SetPromotionCampaignEnabledParams) (PromotionCampaign, error)
+	SetPromotionEnabled(ctx context.Context, arg SetPromotionEnabledParams) error
 	SetStaffEnabled(ctx context.Context, arg SetStaffEnabledParams) (SetStaffEnabledRow, error)
 	SetStoreFeatureEnabled(ctx context.Context, arg SetStoreFeatureEnabledParams) error
 	SetTableAvailability(ctx context.Context, arg SetTableAvailabilityParams) (Table, error)
@@ -1188,7 +1249,8 @@ type Querier interface {
 	// initiator and the current open Shift supply the evidence.
 	SettleAdjustedCheck(ctx context.Context, arg SettleAdjustedCheckParams) error
 	// Writes all four evidence columns together, because the composite constraint
-	// check_settlement_evidence_valid rejects any partial set.
+	// check_settlement_evidence_valid rejects any partial set. Settlement also
+	// fixes the Check's discounts, so no settlement path can forget to.
 	SettleCheck(ctx context.Context, arg SettleCheckParams) error
 	StoreCatalogRequestResult(ctx context.Context, arg StoreCatalogRequestResultParams) error
 	StoreIdempotencyResult(ctx context.Context, arg StoreIdempotencyResultParams) error
@@ -1200,14 +1262,18 @@ type Querier interface {
 	// authority. The product cannot overflow BIGINT because charge_allocations
 	// bounds quantity to 1..9999, and PostgreSQL would raise rather than wrap.
 	SumCheckAllocatedCharge(ctx context.Context, checkID uuid.UUID) (int64, error)
+	SumCheckDiscounts(ctx context.Context, checkID uuid.UUID) (int64, error)
+	SumCheckLiveAdjustments(ctx context.Context, checkID uuid.UUID) (int64, error)
 	SumCheckPayments(ctx context.Context, checkID uuid.UUID) (int64, error)
+	// A merge's surviving Check keeps the earliest opening time among its sources.
+	TakeEarliestDiscountEvaluatedAt(ctx context.Context, arg TakeEarliestDiscountEvaluatedAtParams) error
 	TransitionSalesShiftToClosed(ctx context.Context, id uuid.UUID) error
 	// The caller locks the Shift with LockSalesShiftForReconciliation and verifies
 	// the OPEN state first, so no guard is repeated here.
 	TransitionSalesShiftToClosing(ctx context.Context, id uuid.UUID) error
-	// Writes the denormalized live charge after one Cancellation batch plans all
-	// of its adjustments. The invariant is stored charge = base charge - live
-	// adjustments; POST_SALE adjustments are excluded.
+	// Writes the denormalized live charge after a correction. The invariant is
+	// stored charge = base charge - discounts - live adjustments; POST_SALE
+	// adjustments are excluded.
 	UpdateAdjustedCheckCharge(ctx context.Context, arg UpdateAdjustedCheckChargeParams) error
 	// size_key and note_key are generated columns, so they follow the write.
 	UpdateDraftItemComposition(ctx context.Context, arg UpdateDraftItemCompositionParams) error
@@ -1216,6 +1282,8 @@ type Querier interface {
 	UpdateMenuItemDetails(ctx context.Context, arg UpdateMenuItemDetailsParams) (MenuItem, error)
 	UpdateModifierGroupBounds(ctx context.Context, arg UpdateModifierGroupBoundsParams) (ModifierGroup, error)
 	UpdatePreparationStation(ctx context.Context, arg UpdatePreparationStationParams) (PreparationStation, error)
+	UpdatePromotion(ctx context.Context, arg UpdatePromotionParams) error
+	UpdatePromotionCampaign(ctx context.Context, arg UpdatePromotionCampaignParams) (PromotionCampaign, error)
 	UpdateSessionActivity(ctx context.Context, arg UpdateSessionActivityParams) error
 	UpdateSessionState(ctx context.Context, arg UpdateSessionStateParams) error
 	UpdateSessionWorkspace(ctx context.Context, arg UpdateSessionWorkspaceParams) error

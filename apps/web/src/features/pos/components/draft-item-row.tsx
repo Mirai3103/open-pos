@@ -1,11 +1,14 @@
 import { Minus, Plus, Trash2, AlertCircle } from "lucide-react";
-import type { SalesDraftItemResponse } from "@/api/generated/models";
+import type { SalesDraftEstimateItem, SalesDraftItemResponse } from "@/api/generated/models";
 import { calculateItemUnitPrice, calculateLineTotal } from "../lib/pricing";
 import { formatVND } from "@/lib/utils";
+import { LinePrice } from "./line-price";
 import { playTapChirp } from "@/lib/sound";
 
 interface DraftItemRowProps {
   item: SalesDraftItemResponse;
+  /** The server estimate's items; this row picks its own. */
+  estimateItems?: readonly SalesDraftEstimateItem[];
   onEdit: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemove: (itemId: string) => void;
@@ -14,6 +17,7 @@ interface DraftItemRowProps {
 
 export function DraftItemRow({
   item,
+  estimateItems,
   onEdit,
   onQuantityChange,
   onRemove,
@@ -26,6 +30,12 @@ export function DraftItemRow({
   const unitPrice = calculateItemUnitPrice(basePrice, surcharges);
   const quantity = item.quantity ?? 1;
   const lineTotal = calculateLineTotal(unitPrice, quantity);
+  // Ignored unless it was priced for this same line total, as while an edit is in flight.
+  const estimated = estimateItems?.find((entry) => entry.draft_item_id === item.id);
+  const discountVnd =
+    estimated && (estimated.net_vnd ?? 0) + (estimated.discount_vnd ?? 0) === lineTotal
+      ? (estimated.discount_vnd ?? 0)
+      : 0;
   const isAvailable = item.available ?? true;
 
   const optionSummary = [item.size_name, ...(item.selected_modifier_options ?? []).map((opt) => opt.name)]
@@ -84,9 +94,7 @@ export function DraftItemRow({
           )}
         </div>
 
-        <span className="shrink-0 font-mono text-sm font-bold text-foreground tabular-nums">
-          {formatVND(lineTotal)}
-        </span>
+        <LinePrice menuVnd={lineTotal} discountVnd={discountVnd} className="text-sm font-bold text-foreground" />
       </div>
 
       {/* Bottom Row: unit price, delete, stepper. Wraps rather than clips on a narrow panel. */}

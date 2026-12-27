@@ -76,3 +76,29 @@ describe("withSnapshotAmount", () => {
     expect(withSnapshotAmount(undefined, 10_000)).toBeNull();
   });
 });
+
+describe("buildPaymentQr with discounts", () => {
+  it("encodes the discounted balance_vnd rather than base_charge_vnd", () => {
+    const discounted: SalesCheckResponse = {
+      id: "c-disc",
+      base_charge_vnd: 200_000,
+      discount_vnd: 38_000,
+      charge_vnd: 162_000,
+      balance_vnd: 162_000,
+      transfer_reference: "MAY7K3QX9",
+    };
+    const qr = buildPaymentQr({
+      beneficiary: BENEFICIARY,
+      check: discounted,
+      isCommitted: true,
+      canConfigure: false,
+    });
+    expect(qr.status).toBe("ready");
+    if (qr.status === "ready") {
+      expect(qr.amountVnd).toBe(162_000);
+      // EMVCo tag 54 = transaction amount (length 06 + "162000")
+      expect(qr.payload).toContain("5406162000");
+      expect(qr.payload).not.toContain("200000");
+    }
+  });
+});

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useGetShiftsShiftId } from "@/api/generated/endpoints/shifts/shifts";
 import type {
   ReportsHandoverCashMovement,
+  ReportsHandoverSalesSummary,
   ShiftClosedShiftDetailResponse,
   ShiftStaffSummary,
 } from "@/api/generated/models";
@@ -135,6 +136,45 @@ function CashMovementsSection({
   );
 }
 
+/** Compact shift revenue breakdown showing discount beside comp. */
+export function ShiftSalesSummarySection({
+  summary,
+}: {
+  summary: ReportsHandoverSalesSummary;
+}): ReactElement {
+  return (
+    <section className="space-y-2 border-t border-border pt-4">
+      <h3 className={SECTION_LABEL}>Tổng quan bán hàng trong ca</h3>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl border border-border bg-card p-3 text-xs">
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Doanh thu gộp</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.gross_sales_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Doanh thu thuần</dt>
+          <dd className="font-mono font-bold text-foreground">
+            {formatVND(summary.net_revenue_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Giảm giá</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.discount_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Miễn tính tiền</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.comp_vnd ?? 0)}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 function ShiftDetailBody({ shiftId }: { shiftId: string }): ReactElement {
   const detailQuery = useGetShiftsShiftId<ShiftClosedShiftDetailResponse, ApiError>(shiftId, {
     query: {
@@ -229,6 +269,10 @@ function ShiftDetailBody({ shiftId }: { shiftId: string }): ReactElement {
           </div>
         </div>
       </section>
+
+      {handoverQuery.handover?.sales_summary && (
+        <ShiftSalesSummarySection summary={handoverQuery.handover.sales_summary} />
+      )}
 
       <section className="space-y-2 border-t border-border pt-4">
         <h3 className={SECTION_LABEL}>Bảng đối soát</h3>

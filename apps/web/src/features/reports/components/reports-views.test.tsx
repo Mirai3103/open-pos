@@ -7,6 +7,7 @@ import { OperationsPanel } from "./operations-view";
 import { PrintHandoverButton } from "./print-handover-button";
 import { ProductsPanel } from "./products-view";
 import { ReportsToolbar } from "./reports-toolbar";
+import { ShiftSalesSummarySection } from "./shift-detail-drawer";
 import { ShiftsPanel } from "./shifts-view";
 
 function makeRange(preset: "today" | "7d") {
@@ -91,8 +92,9 @@ describe("ProductsPanel", () => {
         category_name: "Cà phê",
         units_sold: 12,
         gross_revenue_vnd: 560_000,
+        discount_vnd: 15_000,
         comp_vnd: 20_000,
-        net_revenue_vnd: 540_000,
+        net_revenue_vnd: 525_000,
         share_pct: 100,
       },
       {
@@ -109,12 +111,13 @@ describe("ProductsPanel", () => {
         category_name: "Cà phê",
         units_sold: 12,
         gross_revenue_vnd: 560_000,
+        discount_vnd: 15_000,
         comp_vnd: 20_000,
-        net_revenue_vnd: 540_000,
+        net_revenue_vnd: 525_000,
         share_pct: 100,
         sizes: [
-          { size_name: "Cỡ M", units_sold: 8, net_revenue_vnd: 320_000 },
-          { size_name: "Cỡ L", units_sold: 4, net_revenue_vnd: 220_000 },
+          { size_name: "Cỡ M", units_sold: 8, discount_vnd: 10_000, net_revenue_vnd: 310_000 },
+          { size_name: "Cỡ L", units_sold: 4, discount_vnd: 5_000, net_revenue_vnd: 215_000 },
         ],
       },
       {
@@ -173,6 +176,10 @@ describe("ProductsPanel", () => {
 
     expect(html).toContain("Xếp hạng món bán");
     expect(html).toContain("Topping &amp; Tùy chọn đã bán");
+    expect(html).toContain("Giảm giá");
+    expect(html).toContain(formatVND(15_000));
+    expect(html).toContain(formatVND(10_000));
+    expect(html).toContain(formatVND(5_000));
     expect(html).toContain("Cà phê");
     expect(html).toContain("100%");
     expect(html).toContain("Cà phê sữa đá");
@@ -824,5 +831,27 @@ describe("ReportsToolbar view toggle", () => {
       />,
     );
     expect(tableHtml).toMatch(/aria-checked="true"[^>]*>.*Bảng/);
+  });
+});
+
+describe("ShiftSalesSummarySection", () => {
+  it("renders Giảm giá beside Miễn tính tiền with API amounts", () => {
+    const html = renderToStaticMarkup(
+      <ShiftSalesSummarySection
+        summary={{
+          gross_sales_vnd: 500_000,
+          discount_vnd: 42_000,
+          comp_vnd: 18_000,
+          net_revenue_vnd: 440_000,
+        }}
+      />,
+    );
+
+    expect(html).toContain("Giảm giá");
+    expect(html).toContain(formatVND(42_000));
+    expect(html).toContain("Miễn tính tiền");
+    expect(html).toContain(formatVND(18_000));
+    expect(html).toContain(formatVND(500_000));
+    expect(html).toContain(formatVND(440_000));
   });
 });

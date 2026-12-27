@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -53,6 +54,7 @@ type CommitCandidate struct {
 	DraftItemID       uuid.UUID
 	MenuItemID        uuid.UUID
 	ItemName          string
+	CategoryID        uuid.UUID
 	CategoryName      string
 	StationName       *string
 	SkipKitchenTicket bool
@@ -70,6 +72,7 @@ type CommitCandidate struct {
 type ItemSnapshot struct {
 	SourceDraftItemID uuid.UUID
 	MenuItemID        uuid.UUID
+	CategoryID        uuid.UUID
 	CategoryName      string
 	StationName       *string
 	SkipKitchenTicket bool
@@ -133,6 +136,7 @@ func BuildSnapshot(c CommitCandidate) (ItemSnapshot, error) {
 	return ItemSnapshot{
 		SourceDraftItemID: c.DraftItemID,
 		MenuItemID:        c.MenuItemID,
+		CategoryID:        c.CategoryID,
 		CategoryName:      c.CategoryName,
 		StationName:       c.StationName,
 		SkipKitchenTicket: c.SkipKitchenTicket,
@@ -230,6 +234,9 @@ type commitAudit struct {
 	CheckID            uuid.UUID `json:"check_id"`
 	CommittedAmountVND int64     `json:"committed_amount_vnd"`
 	CommittedItemCount int       `json:"committed_item_count"`
+	// DiscountVND and CheckChargeVND are the target Check's totals after Commit.
+	DiscountVND    int64 `json:"discount_vnd"`
+	CheckChargeVND int64 `json:"check_charge_vnd"`
 }
 
 // CommitOrderDraftHandler fixes an Order Draft's prices into a Check.
@@ -256,7 +263,7 @@ func (h *CommitOrderDraftHandler) Handle(ctx context.Context, actor Actor,
 
 	return ExecuteMutation(ctx, h.runner, actor, spec,
 		func(mc MutationContext) (int, ServiceSessionResponse, AuditRecord, error) {
-			result, audit, err := applyCommitOrderDraft(ctx, mc.Queries, cmd.ServiceSessionID)
+			result, audit, err := applyCommitOrderDraft(ctx, mc.Queries, actor, cmd.ServiceSessionID)
 			if err != nil {
 				return 0, ServiceSessionResponse{}, AuditRecord{}, err
 			}
@@ -267,11 +274,13 @@ func (h *CommitOrderDraftHandler) Handle(ctx context.Context, actor Actor,
 // applyCommitOrderDraft is the Commit mutation body. It locks the editable
 // draft, freezes every item into a priced snapshot, and charges the total to
 // the draft's target Check.
-func applyCommitOrderDraft(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
+func applyCommitOrderDraft(ctx context.Context, q *sqlc.Queries, actor Actor,
+	sessionID uuid.UUID,
+) (
 	ServiceSessionResponse, AuditRecord, error,
 ) {
 	var zero ServiceSessionResponse
-	details, err := commitOrderDraftCore(ctx, q, sessionID)
+	details, err := commitOrderDraftCore(ctx, q, actor, sessionID, nil)
 	if err != nil {
 		return zero, AuditRecord{}, err
 	}
@@ -287,10 +296,14 @@ func applyCommitOrderDraft(ctx context.Context, q *sqlc.Queries, sessionID uuid.
 }
 
 // commitOrderDraftCore locks the editable draft, freezes every item into a
-// priced snapshot, charges the total to the target Check, and marks the draft
-// COMMITTED. Both CommitOrderDraftHandler and AcceptGuestOrderRound use it so
+// priced snapshot, charges the target Check after Promotions, and marks the draft
+// COMMITTED. eligibleAt is the moment ITEM Promotions judge the items at, and the
+// opening time of a Check created here; nil means commit time. A Check left with
+// nothing to pay settles here. Both CommitOrderDraftHandler and AcceptGuestOrderRound use it so
 // catalog validation and pricing never drift apart.
-func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID) (
+func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
+	sessionID uuid.UUID, eligibleAt *time.Time,
+) (
 	commitAudit, error,
 ) {
 	var zero commitAudit
@@ -305,6 +318,10 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, sessionID uuid.U
 	}
 
 	committedAt := time.Now()
+	eligible := committedAt
+	if eligibleAt != nil {
+		eligible = *eligibleAt
+	}
 	snapshots, committedAmountVND, err := buildCommitSnapshots(candidates)
 	if err != nil {
 		return zero, err
@@ -314,23 +331,36 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, sessionID uuid.U
 	if err != nil {
 		return zero, fmt.Errorf("load draft check target: %w", err)
 	}
-	checkID, chargeVND, err := resolveTargetCheck(ctx, q, sessionID, target, committedAt)
+	checkID, chargeVND, err := resolveTargetCheck(ctx, q, sessionID, target,
+		committedAt, eligible)
 	if err != nil {
 		return zero, err
 	}
-	chargeVND, err = AddCharge(chargeVND, committedAmountVND)
-	if err != nil {
+	// The discount step recomputes the stored charge from its facts, which would
+	// silently repair a drifted one, so the drift is refused first.
+	if err := assertChargeMatchesAllocations(ctx, q, checkID, chargeVND); err != nil {
+		return zero, err
+	}
+	// Refuses a total that would overflow before anything is written.
+	if _, err := AddCharge(chargeVND, committedAmountVND); err != nil {
 		return zero, err
 	}
 
-	if err := persistSnapshots(ctx, q, draft.OrderDraftID, checkID,
-		snapshots, committedAt); err != nil {
+	allocationIDs, err := persistSnapshots(ctx, q, draft.OrderDraftID, checkID,
+		snapshots, committedAt, eligible)
+	if err != nil {
 		return zero, err
 	}
-	if err := q.RaiseCheckCharge(ctx, sqlc.RaiseCheckChargeParams{
-		ID: checkID, ChargeVnd: chargeVND,
-	}); err != nil {
-		return zero, fmt.Errorf("raise check charge: %w", err)
+	chargeVND, err = discountCommittedLines(ctx, q, checkID, allocationIDs)
+	if err != nil {
+		return zero, err
+	}
+	discountVND, err := discount.SumForCheck(ctx, q, checkID)
+	if err != nil {
+		return zero, err
+	}
+	if _, err := settleIfCovered(ctx, q, actor, checkID, chargeVND, committedAt); err != nil {
+		return zero, err
 	}
 	if err := q.MarkOrderDraftCommitted(ctx, draft.OrderDraftID); err != nil {
 		return zero, fmt.Errorf("mark draft committed: %w", err)
@@ -342,6 +372,8 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, sessionID uuid.U
 		CheckID:            checkID,
 		CommittedAmountVND: committedAmountVND,
 		CommittedItemCount: len(snapshots),
+		DiscountVND:        discountVND,
+		CheckChargeVND:     chargeVND,
 	}, nil
 }
 
@@ -416,6 +448,7 @@ func loadCommitCandidates(ctx context.Context, q *sqlc.Queries, draftID uuid.UUI
 			DraftItemID:       row.ID,
 			MenuItemID:        row.MenuItemID,
 			ItemName:          row.ItemName,
+			CategoryID:        row.CategoryID,
 			CategoryName:      row.CategoryName,
 			StationName:       nullStringPtr(row.StationName),
 			SkipKitchenTicket: row.SkipKitchenTicket,
@@ -557,10 +590,11 @@ func loadSelectedOptions(ctx context.Context, q *sqlc.Queries, draftItemIDs []uu
 }
 
 // persistSnapshots writes the Committed Items, their frozen modifiers, and one
-// full-quantity Charge Allocation each.
+// full-quantity Charge Allocation each. It returns the new allocations' ids.
 func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uuid.UUID,
-	snapshots []ItemSnapshot, committedAt time.Time,
-) error {
+	snapshots []ItemSnapshot, committedAt, eligibleAt time.Time,
+) ([]uuid.UUID, error) {
+	allocationIDs := make([]uuid.UUID, 0, len(snapshots))
 	for _, snapshot := range snapshots {
 		itemID, err := q.InsertCommittedItem(ctx, sqlc.InsertCommittedItemParams{
 			OrderDraftID:      draftID,
@@ -577,9 +611,13 @@ func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uui
 			StationName:       nullString(snapshot.StationName),
 			SkipKitchenTicket: snapshot.SkipKitchenTicket,
 			PrintLabel:        snapshot.PrintLabel,
+			MenuCategoryID: uuid.NullUUID{
+				UUID: snapshot.CategoryID, Valid: true,
+			},
+			PromotionEligibleAt: eligibleAt,
 		})
 		if err != nil {
-			return fmt.Errorf("insert committed item: %w", err)
+			return nil, fmt.Errorf("insert committed item: %w", err)
 		}
 
 		for _, modifier := range snapshot.Modifiers {
@@ -592,22 +630,24 @@ func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uui
 					ModifierOptionName: modifier.OptionName,
 					SurchargeVnd:       modifier.SurchargeVND,
 				}); err != nil {
-				return fmt.Errorf("insert committed item modifier option: %w", err)
+				return nil, fmt.Errorf("insert committed item modifier option: %w", err)
 			}
 		}
 
 		// Commit always allocates the full committed quantity to one Check.
 		// Split is what makes a partial allocation possible.
-		if err := q.InsertChargeAllocation(ctx, sqlc.InsertChargeAllocationParams{
+		allocationID, err := q.InsertChargeAllocation(ctx, sqlc.InsertChargeAllocationParams{
 			CommittedItemID: itemID,
 			CheckID:         checkID,
 			Quantity:        snapshot.Quantity,
 			CreatedAt:       committedAt,
-		}); err != nil {
-			return fmt.Errorf("insert charge allocation: %w", err)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("insert charge allocation: %w", err)
 		}
+		allocationIDs = append(allocationIDs, allocationID)
 	}
-	return nil
+	return allocationIDs, nil
 }
 
 // sqlBool converts one of sqlc's `(retired_at IS NOT NULL)` expression fields
@@ -641,7 +681,7 @@ func nullString(v *string) sql.NullString {
 // "unpaid" its meaning, skipping settled Checks and reusing only one still
 // awaiting money.
 func resolveTargetCheck(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID,
-	target string, at time.Time,
+	target string, at, evaluatedAt time.Time,
 ) (uuid.UUID, int64, error) {
 	switch target {
 	case CheckTargetCurrentUnpaid:
@@ -658,7 +698,7 @@ func resolveTargetCheck(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUI
 		return uuid.Nil, 0, fmt.Errorf("%w: %s", ErrInvalidCheckTarget, target)
 	}
 
-	created, err := insertCheckWithReference(ctx, q, sessionID, at)
+	created, err := insertCheckWithReference(ctx, q, sessionID, at, evaluatedAt)
 	if err != nil {
 		return uuid.Nil, 0, fmt.Errorf("insert check: %w", err)
 	}
