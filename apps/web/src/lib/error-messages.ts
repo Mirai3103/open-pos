@@ -96,6 +96,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   STORE_NAME_INVALID: "Tên quán phải từ 1 đến 80 ký tự.",
   STORE_ADDRESS_INVALID: "Địa chỉ tối đa 200 ký tự.",
   STORE_HOTLINE_INVALID: "Hotline chỉ gồm số, khoảng trắng, dấu chấm, + hoặc -, tối đa 20 ký tự.",
+  STORE_WIFI_INFO_INVALID: "Thông tin Wi-Fi chỉ gồm 1 dòng, tối đa 120 ký tự.",
+  STORE_RECEIPT_FOOTER_INVALID: "Lời chào cuối phiếu tối đa 3 dòng và 200 ký tự.",
   TRANSFER_PREFIX_INVALID: "Tiền tố gồm 2 đến 5 chữ cái A–Z, không dấu.",
   VIETQR_BANK_UNKNOWN: "Ngân hàng không có trong danh sách VietQR.",
   VIETQR_ACCOUNT_NUMBER_INVALID: "Số tài khoản gồm 6 đến 19 chữ số hoặc chữ cái.",

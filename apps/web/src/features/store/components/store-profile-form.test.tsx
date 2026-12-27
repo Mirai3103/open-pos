@@ -11,6 +11,8 @@ const base: StoreProfileFormProps = {
     address: "",
     hotline: "",
     transferPrefix: "MAY",
+    wifiInfo: "The MAY Guest · MK: 12345678",
+    receiptFooter: "Cảm ơn quý khách!",
     vietqrEnabled: true,
     bankBin: "970422",
     accountNumber: "0987654321",
@@ -50,5 +52,28 @@ describe("StoreProfileForm", () => {
   it("puts a server error under its input", () => {
     const html = renderToString(<StoreProfileForm {...base} fieldErrors={{ transferPrefix: "Tiền tố gồm 2 đến 5 chữ cái A–Z, không dấu." }} />);
     expect(html).toContain("Tiền tố gồm 2 đến 5 chữ cái A–Z, không dấu.");
+  });
+
+  it("renders the receipt printing info section with wifi and footer fields, counters, and errors", () => {
+    const html = renderToString(<StoreProfileForm {...base} />);
+    expect(html).toContain("Thông tin in trên hóa đơn");
+    expect(html).toContain("Thông tin Wi-Fi");
+    expect(html).toContain("Lời chào cuối phiếu");
+    expect(html).toContain(`${base.draft.wifiInfo.length}/120 ký tự · In ở cuối phiếu tạm tính và phiếu thanh toán`);
+    expect(html).toContain(`${base.draft.receiptFooter.length}/200 ký tự · Tối đa 3 dòng. Để trống sẽ dùng lời chào mặc định.`);
+    expect(html).toContain("VD: The MAY Guest · MK: 12345678");
+    expect(html).toContain("Cảm ơn quý khách &amp; hẹn gặp lại!");
+
+    const errHtml = renderToString(
+      <StoreProfileForm
+        {...base}
+        fieldErrors={{
+          wifiInfo: "Thông tin Wi-Fi chỉ gồm 1 dòng, tối đa 120 ký tự.",
+          receiptFooter: "Lời chào cuối phiếu tối đa 3 dòng và 200 ký tự.",
+        }}
+      />,
+    );
+    expect(errHtml).toContain("Thông tin Wi-Fi chỉ gồm 1 dòng, tối đa 120 ký tự.");
+    expect(errHtml).toContain("Lời chào cuối phiếu tối đa 3 dòng và 200 ký tự.");
   });
 });

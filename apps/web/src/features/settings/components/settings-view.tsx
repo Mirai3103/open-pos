@@ -1,12 +1,14 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { AlertTriangle, Info, Monitor, Moon, Palette, Printer, QrCode, Store, Sun, Volume2 } from "lucide-react";
+import { AlertTriangle, Info, Monitor, Moon, Palette, Printer, QrCode, Receipt, Store, Sun, Volume2 } from "lucide-react";
 import { toast } from "sonner";
+import type { StoreProfileResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { LocalAccessQrSection } from "./local-access-qr-section";
+import { useStoreProfile } from "@/features/store/api/use-store-profile";
 import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
 import { StoreFeaturesSection } from "@/features/store-features/components/store-features-section";
 import {
@@ -16,6 +18,10 @@ import {
   canAdministerFeatures,
 } from "@/features/store-features/lib/store-features";
 import { buildSampleCupLabelDocuments } from "@/lib/printing/builders/cup-label";
+import {
+  buildSamplePaymentReceiptDocument,
+  buildSamplePreCheckDocument,
+} from "@/lib/printing/builders/customer-bill";
 import { buildSampleKitchenTicketDocuments } from "@/lib/printing/builders/kitchen-ticket";
 import { printService } from "@/lib/printing/service";
 import { playNewOrderChime, playTapChirp } from "@/lib/sound";
@@ -23,11 +29,13 @@ import { cn } from "@/lib/utils";
 import { useConnectionStore } from "@/stores/use-connection-store";
 import { useDesktopStore } from "@/stores/use-desktop-store";
 import {
+  RECEIPT_PAPER_SIZES,
   usePreferencesStore,
   ZOOM_LEVELS,
   type KitchenAutoPrintMode,
   type KitchenPaperSize,
   type LabelPaperSize,
+  type ReceiptPaperSize,
 } from "@/stores/use-preferences-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { resolveThemePreset, THEME_PRESETS } from "@/themes/presets";
@@ -47,6 +55,10 @@ const LABEL_PAPER_OPTIONS: readonly { value: LabelPaperSize; label: string }[] =
   { value: "label_50x30", label: "50×30mm" },
   { value: "label_40x30", label: "40×30mm" },
 ];
+
+const RECEIPT_PAPER_OPTIONS: readonly { value: ReceiptPaperSize; label: string }[] = RECEIPT_PAPER_SIZES.map(
+  (value) => ({ value, label: value }),
+);
 
 function resolveDisplayedAutoPrintMode(
   saved: KitchenAutoPrintMode,
@@ -92,6 +104,173 @@ async function triggerSampleCupLabelPrint(options: {
     );
     return false;
   }
+}
+
+async function triggerSamplePreCheckPrint(options: {
+  profile: StoreProfileResponse | null;
+  receiptPaper: ReceiptPaperSize;
+  receiptShowQr: boolean;
+}): Promise<boolean> {
+  try {
+    const doc = buildSamplePreCheckDocument(options.profile, options.receiptPaper, options.receiptShowQr);
+    await printService.print(doc, options.receiptPaper);
+    return true;
+  } catch (error) {
+    toast.error(
+      error instanceof Error && error.message
+        ? error.message
+        : "Không thể in thử phiếu tạm tính. Vui lòng thử lại.",
+    );
+    return false;
+  }
+}
+
+async function triggerSamplePaymentReceiptPrint(options: {
+  profile: StoreProfileResponse | null;
+  receiptPaper: ReceiptPaperSize;
+}): Promise<boolean> {
+  try {
+    const doc = buildSamplePaymentReceiptDocument(options.profile, options.receiptPaper);
+    await printService.print(doc, options.receiptPaper);
+    return true;
+  } catch (error) {
+    toast.error(
+      error instanceof Error && error.message
+        ? error.message
+        : "Không thể in thử phiếu thanh toán. Vui lòng thử lại.",
+    );
+    return false;
+  }
+}
+
+export interface ReceiptPrintSettingsSectionProps {
+  profile: StoreProfileResponse | null;
+  kitchenTicketEnabled: boolean;
+  cupLabelEnabled: boolean;
+  kitchenAutoPrint: KitchenAutoPrintMode;
+  kitchenPaper: KitchenPaperSize;
+  receiptAutoPrint: boolean;
+  receiptPaper: ReceiptPaperSize;
+  receiptShowQr: boolean;
+  printingTest: "pre_check" | "payment_receipt" | null;
+  onReceiptAutoPrintChange: (enabled: boolean) => void;
+  onReceiptPaperChange: (paper: ReceiptPaperSize) => void;
+  onReceiptShowQrChange: (show: boolean) => void;
+  onTestPrintPreCheck?: () => Promise<void> | void;
+  onTestPrintPaymentReceipt?: () => Promise<void> | void;
+}
+
+export function ReceiptPrintSettingsSection({
+  profile,
+  kitchenTicketEnabled,
+  cupLabelEnabled,
+  kitchenAutoPrint,
+  kitchenPaper,
+  receiptAutoPrint,
+  receiptPaper,
+  receiptShowQr,
+  printingTest,
+  onReceiptAutoPrintChange,
+  onReceiptPaperChange,
+  onReceiptShowQrChange,
+  onTestPrintPreCheck,
+  onTestPrintPaymentReceipt,
+}: ReceiptPrintSettingsSectionProps): ReactElement {
+  const activeKitchenAutoPrint = resolveDisplayedAutoPrintMode(
+    kitchenAutoPrint,
+    kitchenTicketEnabled,
+    cupLabelEnabled,
+  );
+  let autoPrintNote: string | null = null;
+  if (receiptAutoPrint && activeKitchenAutoPrint !== "off") {
+    autoPrintNote =
+      activeKitchenAutoPrint === "kitchen" && receiptPaper === kitchenPaper
+        ? "Đơn Mang đi sẽ tự động gộp Phiếu thanh toán và Phiếu bếp trong 1 lần in duy nhất (có vạch cắt)."
+        : "Đơn Mang đi sẽ ưu tiên tự động in Phiếu thanh toán; Phiếu bếp / Tem ly vẫn có nút in 1 chạm trên màn hình kết quả.";
+  }
+
+  const bankBin = profile?.vietqr?.bank_bin?.trim() ?? "";
+  const accountNumber = profile?.vietqr?.account_number?.trim() ?? "";
+  const bankShortName = profile?.vietqr?.bank_short_name?.trim() ?? "";
+  const hasVietQr = Boolean(bankBin && accountNumber);
+  const qrHint = hasVietQr
+    ? `Đã cấu hình VietQR (${bankShortName ? `${bankShortName} · ` : ""}${accountNumber}). In mã QR thanh toán ở cuối phiếu tạm tính.`
+    : "Cửa hàng chưa cấu hình VietQR. Vào Quản lý → Thông tin quán (/manage/store) để thiết lập tài khoản nhận chuyển khoản.";
+
+  const handleTestPrintPreCheck =
+    onTestPrintPreCheck ??
+    (() => triggerSamplePreCheckPrint({ profile, receiptPaper, receiptShowQr }).then(() => undefined));
+  const handleTestPrintPaymentReceipt =
+    onTestPrintPaymentReceipt ??
+    (() => triggerSamplePaymentReceiptPrint({ profile, receiptPaper }).then(() => undefined));
+
+  return (
+    <Section icon={<Receipt className="h-4 w-4" />} title="In hóa đơn khách hàng" scope="device">
+      <Row
+        label="Tự động in phiếu thanh toán"
+        hint="Mặc định tắt để tránh bật hộp thoại in trên điện thoại nhân viên. Chỉ tự động in khi hoàn tất thanh toán."
+      >
+        <Switch
+          checked={receiptAutoPrint}
+          onCheckedChange={onReceiptAutoPrintChange}
+          aria-label="Tự động in phiếu thanh toán"
+        />
+      </Row>
+
+      {autoPrintNote && (
+        <div className="py-3">
+          <div
+            role="note"
+            className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 text-xs text-muted-foreground"
+          >
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <span>{autoPrintNote}</span>
+          </div>
+        </div>
+      )}
+
+      <Row label="Khổ giấy hóa đơn" hint="Chọn khổ cuộn giấy nhiệt của máy in thu ngân.">
+        <Segmented
+          options={[...RECEIPT_PAPER_OPTIONS]}
+          value={receiptPaper}
+          onChange={(v) => onReceiptPaperChange(v as ReceiptPaperSize)}
+        />
+      </Row>
+
+      <Row label="In mã VietQR trên phiếu tạm tính" hint={qrHint}>
+        <Switch
+          checked={receiptShowQr}
+          onCheckedChange={onReceiptShowQrChange}
+          aria-label="In mã VietQR trên phiếu tạm tính"
+        />
+      </Row>
+
+      <Row label="In thử kiểm tra máy in" hint="In mẫu phiếu tạm tính hoặc phiếu thanh toán trên máy này.">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={printingTest !== null}
+            onClick={handleTestPrintPreCheck}
+          >
+            <Printer aria-hidden className="h-4 w-4" />
+            {printingTest === "pre_check" ? "Đang in…" : "In thử tạm tính"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={printingTest !== null}
+            onClick={handleTestPrintPaymentReceipt}
+          >
+            <Printer aria-hidden className="h-4 w-4" />
+            {printingTest === "payment_receipt" ? "Đang in…" : "In thử thanh toán"}
+          </Button>
+        </div>
+      </Row>
+    </Section>
+  );
 }
 
 export interface PrintSettingsSectionProps {
@@ -249,6 +428,9 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
     kitchenPaper,
     labelPaper,
     labelShowPrice,
+    receiptAutoPrint,
+    receiptPaper,
+    receiptShowQr,
     setSoundEnabled,
     setNewOrderChime,
     setZoom,
@@ -257,11 +439,15 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
     setKitchenPaper,
     setLabelPaper,
     setLabelShowPrice,
+    setReceiptAutoPrint,
+    setReceiptPaper,
+    setReceiptShowQr,
   } = usePreferencesStore();
+  const { profile } = useStoreProfile();
   const stationsEnabled = useFeatureEnabled(PREPARATION_STATIONS_FEATURE);
   const kitchenTicketEnabled = useFeatureEnabled(KITCHEN_TICKET_PRINTING_FEATURE);
   const cupLabelEnabled = useFeatureEnabled(CUP_LABEL_PRINTING_FEATURE);
-  const [printingTest, setPrintingTest] = useState<"kitchen" | "label" | null>(null);
+  const [printingTest, setPrintingTest] = useState<"kitchen" | "label" | "pre_check" | "payment_receipt" | null>(null);
   const canAdministerStore = useSessionStore((s) => s.state === "authenticated" && canAdministerFeatures(s.capabilities));
   const showStoreWide = storeWide && canAdministerStore;
   const serverVersion = useConnectionStore((s) => s.serverVersion);
@@ -290,6 +476,26 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
     setPrintingTest("label");
     try {
       await triggerSampleCupLabelPrint({ labelPaper, labelShowPrice });
+    } finally {
+      setPrintingTest(null);
+    }
+  };
+
+  const handleTestPrintPreCheck = async () => {
+    if (printingTest !== null) return;
+    setPrintingTest("pre_check");
+    try {
+      await triggerSamplePreCheckPrint({ profile, receiptPaper, receiptShowQr });
+    } finally {
+      setPrintingTest(null);
+    }
+  };
+
+  const handleTestPrintPaymentReceipt = async () => {
+    if (printingTest !== null) return;
+    setPrintingTest("payment_receipt");
+    try {
+      await triggerSamplePaymentReceiptPrint({ profile, receiptPaper });
     } finally {
       setPrintingTest(null);
     }
@@ -354,6 +560,23 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
         </Row>
       </Section>
 
+      <ReceiptPrintSettingsSection
+        profile={profile}
+        kitchenTicketEnabled={kitchenTicketEnabled}
+        cupLabelEnabled={cupLabelEnabled}
+        kitchenAutoPrint={kitchenAutoPrint}
+        kitchenPaper={kitchenPaper}
+        receiptAutoPrint={receiptAutoPrint}
+        receiptPaper={receiptPaper}
+        receiptShowQr={receiptShowQr}
+        printingTest={printingTest === "pre_check" || printingTest === "payment_receipt" ? printingTest : null}
+        onReceiptAutoPrintChange={setReceiptAutoPrint}
+        onReceiptPaperChange={setReceiptPaper}
+        onReceiptShowQrChange={setReceiptShowQr}
+        onTestPrintPreCheck={() => void handleTestPrintPreCheck()}
+        onTestPrintPaymentReceipt={() => void handleTestPrintPaymentReceipt()}
+      />
+
       <PrintSettingsSection
         stationsEnabled={stationsEnabled}
         kitchenTicketEnabled={kitchenTicketEnabled}
@@ -362,7 +585,7 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
         kitchenPaper={kitchenPaper}
         labelPaper={labelPaper}
         labelShowPrice={labelShowPrice}
-        printingTest={printingTest}
+        printingTest={printingTest === "kitchen" || printingTest === "label" ? printingTest : null}
         onKitchenAutoPrintChange={setKitchenAutoPrint}
         onKitchenPaperChange={setKitchenPaper}
         onLabelPaperChange={setLabelPaper}

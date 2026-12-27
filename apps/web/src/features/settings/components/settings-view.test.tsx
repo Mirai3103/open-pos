@@ -4,6 +4,8 @@ import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
+import { getGetStoreProfileQueryKey } from "@/api/generated/endpoints/store/store";
+import type { StoreProfileResponse } from "@/api/generated/models";
 import {
   CUP_LABEL_PRINTING_FEATURE,
   FEATURES_ADMIN_CAPABILITY,
@@ -15,7 +17,7 @@ import { printService } from "@/lib/printing/service";
 import { usePreferencesStore, type PreferencesState } from "@/stores/use-preferences-store";
 import { useSessionStore, type SessionSnapshot } from "@/stores/use-session-store";
 import { THEME_PRESETS } from "@/themes/presets";
-import { PrintSettingsSection, SettingsView } from "./settings-view";
+import { PrintSettingsSection, ReceiptPrintSettingsSection, SettingsView } from "./settings-view";
 
 const hadWindow = "window" in globalThis;
 beforeAll(() => {
@@ -39,10 +41,13 @@ afterEach(() => {
   Object.assign(initialPrefs, originalPrefs);
 });
 
-const render = (storeWide: boolean, features?: FeatureMap) => {
+const render = (storeWide: boolean, features?: FeatureMap, profile?: StoreProfileResponse) => {
   const client = new QueryClient();
   if (features !== undefined) {
     client.setQueryData(getGetFeaturesQueryKey(), { success: true, data: features });
+  }
+  if (profile !== undefined) {
+    client.setQueryData(getGetStoreProfileQueryKey(), { success: true, data: profile });
   }
   return renderToString(
     <QueryClientProvider client={client}>
@@ -368,6 +373,177 @@ describe("settings", () => {
       expect(toastErrorSpy).toHaveBeenCalledWith("Máy in chưa sẵn sàng");
     } finally {
       printBatchSpy.mockRestore();
+      toastErrorSpy.mockRestore();
+    }
+  });
+
+  it("always renders ReceiptPrintSettingsSection unconditionally even when all Store Features are OFF", () => {
+    withSession({ state: "authenticated", capabilities: ["sales.operate"] });
+    const html = render(false, {
+      [PREPARATION_STATIONS_FEATURE]: false,
+      [KITCHEN_TICKET_PRINTING_FEATURE]: false,
+      [CUP_LABEL_PRINTING_FEATURE]: false,
+    });
+    expect(html).toContain("In hóa đơn khách hàng");
+    expect(html).toContain("Tự động in phiếu thanh toán");
+    expect(html).toContain("Khổ giấy hóa đơn");
+    expect(html).toContain("In mã VietQR trên phiếu tạm tính");
+    expect(html).toContain("In thử tạm tính");
+    expect(html).toContain("In thử thanh toán");
+  });
+
+  it("shows contextual auto-print notes only when receiptAutoPrint is ON and Spec 1 kitchenAutoPrint is active", () => {
+    const mergeNote = "Đơn Mang đi sẽ tự động gộp Phiếu thanh toán và Phiếu bếp trong 1 lần in duy nhất (có vạch cắt).";
+    const priorityNote =
+      "Đơn Mang đi sẽ ưu tiên tự động in Phiếu thanh toán; Phiếu bếp / Tem ly vẫn có nút in 1 chạm trên màn hình kết quả.";
+
+    const mergedTree = ReceiptPrintSettingsSection({
+      profile: null,
+      kitchenTicketEnabled: true,
+      cupLabelEnabled: false,
+      kitchenAutoPrint: "kitchen",
+      kitchenPaper: "80mm",
+      receiptAutoPrint: true,
+      receiptPaper: "80mm",
+      receiptShowQr: true,
+      printingTest: null,
+      onReceiptAutoPrintChange: () => {},
+      onReceiptPaperChange: () => {},
+      onReceiptShowQrChange: () => {},
+    });
+    expect(renderToString(mergedTree)).toContain(mergeNote);
+
+    const mismatchPaperTree = ReceiptPrintSettingsSection({
+      profile: null,
+      kitchenTicketEnabled: true,
+      cupLabelEnabled: false,
+      kitchenAutoPrint: "kitchen",
+      kitchenPaper: "58mm",
+      receiptAutoPrint: true,
+      receiptPaper: "80mm",
+      receiptShowQr: true,
+      printingTest: null,
+      onReceiptAutoPrintChange: () => {},
+      onReceiptPaperChange: () => {},
+      onReceiptShowQrChange: () => {},
+    });
+    expect(renderToString(mismatchPaperTree)).toContain(priorityNote);
+
+    const labelTree = ReceiptPrintSettingsSection({
+      profile: null,
+      kitchenTicketEnabled: false,
+      cupLabelEnabled: true,
+      kitchenAutoPrint: "label",
+      kitchenPaper: "80mm",
+      receiptAutoPrint: true,
+      receiptPaper: "80mm",
+      receiptShowQr: true,
+      printingTest: null,
+      onReceiptAutoPrintChange: () => {},
+      onReceiptPaperChange: () => {},
+      onReceiptShowQrChange: () => {},
+    });
+    expect(renderToString(labelTree)).toContain(priorityNote);
+
+    // When Spec 1 feature is disabled store-wide, kitchenAutoPrint is inactive so no note appears.
+    const disabledSpec1Tree = ReceiptPrintSettingsSection({
+      profile: null,
+      kitchenTicketEnabled: false,
+      cupLabelEnabled: false,
+      kitchenAutoPrint: "kitchen",
+      kitchenPaper: "80mm",
+      receiptAutoPrint: true,
+      receiptPaper: "80mm",
+      receiptShowQr: true,
+      printingTest: null,
+      onReceiptAutoPrintChange: () => {},
+      onReceiptPaperChange: () => {},
+      onReceiptShowQrChange: () => {},
+    });
+    const disabledHtml = renderToString(disabledSpec1Tree);
+    expect(disabledHtml).not.toContain(mergeNote);
+    expect(disabledHtml).not.toContain(priorityNote);
+  });
+
+  it("shows VietQR configuration status in the QR hint", () => {
+    const unconfiguredHtml = render(false, undefined, {
+      store_name: "The MAY",
+      vietqr: null,
+    });
+    expect(unconfiguredHtml).toContain("/manage/store");
+
+    const configuredHtml = render(false, undefined, {
+      store_name: "The MAY",
+      vietqr: {
+        bank_bin: "970422",
+        bank_short_name: "MBBank",
+        account_number: "0987654321",
+        account_name: "NGUYEN THU NGAN",
+      },
+    });
+    expect(configuredHtml).toContain("MBBank");
+    expect(configuredHtml).toContain("0987654321");
+  });
+
+  it("invokes printService.print for sample pre-check and payment receipt, and shows toast.error on failure", async () => {
+    const printSpy = spyOn(printService, "print").mockResolvedValue(undefined);
+    const toastErrorSpy = spyOn(toast, "error").mockReturnValue("toast-receipt");
+    const profile: StoreProfileResponse = {
+      store_name: "The MAY Coffee",
+      wifi_info: "MAY Guest",
+      receipt_footer: "Hẹn gặp lại!",
+      vietqr: {
+        bank_bin: "970422",
+        bank_short_name: "MBBank",
+        account_number: "0987654321",
+        account_name: "NGUYEN THU NGAN",
+      },
+    };
+    try {
+      const tree = ReceiptPrintSettingsSection({
+        profile,
+        kitchenTicketEnabled: false,
+        cupLabelEnabled: false,
+        kitchenAutoPrint: "off",
+        kitchenPaper: "80mm",
+        receiptAutoPrint: false,
+        receiptPaper: "58mm",
+        receiptShowQr: true,
+        printingTest: null,
+        onReceiptAutoPrintChange: () => {},
+        onReceiptPaperChange: () => {},
+        onReceiptShowQrChange: () => {},
+      });
+
+      const preCheckBtn = findElement(
+        tree,
+        (el) => typeof el.props.onClick === "function" && collectText(el.props.children as ReactNode).includes("In thử tạm tính"),
+      );
+      expect(preCheckBtn).not.toBeNull();
+      await (preCheckBtn!.props.onClick as () => Promise<void> | void)();
+
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      const [preDoc, prePaper] = printSpy.mock.calls[0]!;
+      expect(preDoc.kind).toBe("pre_check");
+      expect(prePaper).toBe("58mm");
+
+      const paymentBtn = findElement(
+        tree,
+        (el) => typeof el.props.onClick === "function" && collectText(el.props.children as ReactNode).includes("In thử thanh toán"),
+      );
+      expect(paymentBtn).not.toBeNull();
+      await (paymentBtn!.props.onClick as () => Promise<void> | void)();
+
+      expect(printSpy).toHaveBeenCalledTimes(2);
+      const [payDoc, payPaper] = printSpy.mock.calls[1]!;
+      expect(payDoc.kind).toBe("payment_receipt");
+      expect(payPaper).toBe("58mm");
+
+      printSpy.mockRejectedValueOnce(new Error("Lỗi máy in hóa đơn"));
+      await (preCheckBtn!.props.onClick as () => Promise<void> | void)();
+      expect(toastErrorSpy).toHaveBeenCalledWith("Lỗi máy in hóa đơn");
+    } finally {
+      printSpy.mockRestore();
       toastErrorSpy.mockRestore();
     }
   });

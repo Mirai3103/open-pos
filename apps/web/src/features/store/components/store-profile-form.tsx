@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { QrCode, Store } from "lucide-react";
+import { QrCode, Receipt, Store } from "lucide-react";
 import type { StoreBank } from "@/api/generated/models";
 import { VietQrCode } from "@/components/vietqr/vietqr-code";
 import { formatVND } from "@/lib/utils";
@@ -68,6 +68,43 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
               />
             </Field>
           </div>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <Receipt className="h-4 w-4 text-primary" /> Thông tin in trên hóa đơn
+          </h2>
+          <Field
+            id="store-wifi"
+            label="Thông tin Wi-Fi"
+            hint={`${draft.wifiInfo.length}/120 ký tự · In ở cuối phiếu tạm tính và phiếu thanh toán`}
+            error={fieldErrors.wifiInfo}
+          >
+            <input
+              id="store-wifi"
+              maxLength={120}
+              placeholder="VD: The MAY Guest · MK: 12345678"
+              value={draft.wifiInfo}
+              onChange={(e) => onChange({ wifiInfo: e.target.value })}
+              className={`${INPUT} ${border("wifiInfo")}`}
+            />
+          </Field>
+          <Field
+            id="store-receipt-footer"
+            label="Lời chào cuối phiếu"
+            hint={`${draft.receiptFooter.length}/200 ký tự · Tối đa 3 dòng. Để trống sẽ dùng lời chào mặc định.`}
+            error={fieldErrors.receiptFooter}
+          >
+            <textarea
+              id="store-receipt-footer"
+              rows={3}
+              maxLength={200}
+              placeholder="Cảm ơn quý khách & hẹn gặp lại!"
+              value={draft.receiptFooter}
+              onChange={(e) => onChange({ receiptFooter: e.target.value })}
+              className={`${INPUT} py-3 ${border("receiptFooter")}`}
+            />
+          </Field>
         </section>
 
         <section className="space-y-4 rounded-2xl border border-border bg-card p-5">

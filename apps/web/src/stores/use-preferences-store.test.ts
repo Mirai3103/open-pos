@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { createPreferencesStore, mergePreferences, usePreferencesStore, ZOOM_LEVELS } from "./use-preferences-store";
+import {
+  createPreferencesStore,
+  mergePreferences,
+  RECEIPT_PAPER_SIZES,
+  usePreferencesStore,
+  ZOOM_LEVELS,
+} from "./use-preferences-store";
 
 describe("usePreferencesStore", () => {
   it("starts with sound and the new-order chime on at normal size", () => {
@@ -116,6 +122,65 @@ describe("usePreferencesStore", () => {
       labelShowPrice: false,
     });
   });
+
+  it("exposes receipt paper sizes and safe per-device receipt defaults", () => {
+    expect(RECEIPT_PAPER_SIZES).toEqual(["80mm", "58mm"]);
+    const initial = usePreferencesStore.getInitialState();
+    expect(initial.receiptAutoPrint).toBe(false);
+    expect(initial.receiptPaper).toBe("80mm");
+    expect(initial.receiptShowQr).toBe(true);
+  });
+
+  it("updates receipt preferences via setters and restores them from storage", async () => {
+    const backing = new Map<string, string>();
+    const memoryStorage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      },
+    };
+
+    const storeA = createPreferencesStore(memoryStorage);
+    storeA.getState().setReceiptAutoPrint(true);
+    storeA.getState().setReceiptPaper("58mm");
+    storeA.getState().setReceiptShowQr(false);
+
+    expect(storeA.getState()).toMatchObject({
+      receiptAutoPrint: true,
+      receiptPaper: "58mm",
+      receiptShowQr: false,
+    });
+
+    const storeB = createPreferencesStore(memoryStorage);
+    await storeB.persist.rehydrate();
+    expect(storeB.getState()).toMatchObject({
+      receiptAutoPrint: true,
+      receiptPaper: "58mm",
+      receiptShowQr: false,
+    });
+
+    backing.set(
+      "pos_preferences",
+      JSON.stringify({
+        state: {
+          receiptAutoPrint: "yes",
+          receiptPaper: "a4",
+          receiptShowQr: 123,
+        },
+        version: 0,
+      }),
+    );
+    const storeC = createPreferencesStore(memoryStorage);
+    await storeC.persist.rehydrate();
+    expect(storeC.getState()).toMatchObject({
+      receiptAutoPrint: false,
+      receiptPaper: "80mm",
+      receiptShowQr: true,
+    });
+  });
 });
 
 describe("mergePreferences", () => {
@@ -196,5 +261,37 @@ describe("mergePreferences", () => {
 
   it("starts from the defaults when nothing is saved", () => {
     expect(mergePreferences(undefined, current).themePreset).toBe("the-may");
+  });
+
+  it("restores valid receipt preferences and falls back on corrupt receipt values", () => {
+    expect(
+      mergePreferences(
+        {
+          receiptAutoPrint: true,
+          receiptPaper: "58mm",
+          receiptShowQr: false,
+        },
+        current,
+      ),
+    ).toMatchObject({
+      receiptAutoPrint: true,
+      receiptPaper: "58mm",
+      receiptShowQr: false,
+    });
+
+    expect(
+      mergePreferences(
+        {
+          receiptAutoPrint: "true",
+          receiptPaper: "letter",
+          receiptShowQr: null,
+        },
+        current,
+      ),
+    ).toMatchObject({
+      receiptAutoPrint: false,
+      receiptPaper: "80mm",
+      receiptShowQr: true,
+    });
   });
 });

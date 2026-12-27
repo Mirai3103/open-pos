@@ -14,6 +14,8 @@ export interface StoreDraft {
   address: string;
   hotline: string;
   transferPrefix: string;
+  wifiInfo: string;
+  receiptFooter: string;
   vietqrEnabled: boolean;
   bankBin: string;
   accountNumber: string;
@@ -25,6 +27,8 @@ export type StoreField =
   | "address"
   | "hotline"
   | "transferPrefix"
+  | "wifiInfo"
+  | "receiptFooter"
   | "bankBin"
   | "accountNumber"
   | "accountName";
@@ -36,6 +40,8 @@ export function draftFromProfile(profile: StoreProfileResponse | null): StoreDra
     address: profile?.address ?? "",
     hotline: profile?.hotline ?? "",
     transferPrefix: profile?.transfer_prefix ?? "",
+    wifiInfo: profile?.wifi_info ?? "",
+    receiptFooter: profile?.receipt_footer ?? "",
     vietqrEnabled: qr !== null,
     bankBin: qr?.bank_bin ?? "",
     accountNumber: qr?.account_number ?? "",
@@ -51,6 +57,8 @@ export function toUpdateCommand(draft: StoreDraft, requestId: string): StoreUpda
     address: draft.address,
     hotline: draft.hotline,
     transfer_prefix: draft.transferPrefix,
+    wifi_info: draft.wifiInfo,
+    receipt_footer: draft.receiptFooter,
     vietqr: draft.vietqrEnabled
       ? { bank_bin: draft.bankBin, account_number: draft.accountNumber, account_name: draft.accountName }
       : null,
@@ -70,6 +78,8 @@ const FIELD_BY_CODE: Record<string, StoreField> = {
   STORE_NAME_INVALID: "storeName",
   STORE_ADDRESS_INVALID: "address",
   STORE_HOTLINE_INVALID: "hotline",
+  STORE_WIFI_INFO_INVALID: "wifiInfo",
+  STORE_RECEIPT_FOOTER_INVALID: "receiptFooter",
   TRANSFER_PREFIX_INVALID: "transferPrefix",
   VIETQR_BANK_UNKNOWN: "bankBin",
   VIETQR_ACCOUNT_NUMBER_INVALID: "accountNumber",
