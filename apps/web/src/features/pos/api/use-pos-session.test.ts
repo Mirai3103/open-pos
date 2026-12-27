@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import {
   decideSwitchMode,
   executeSwitchMode,
@@ -13,8 +15,9 @@ import {
   usePosSession,
 } from "./use-pos-session";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import { axiosInstance } from "@/lib/api-client";
 import { ApiError } from "@/lib/unwrap";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
 import { createChangeInvalidator } from "@/features/realtime/lib/change-topics";
 
@@ -340,5 +343,52 @@ describe("decideSwitchMode & executeSwitchMode", () => {
     ).rejects.toBe(conflict);
 
     expect(client.getQueryData<{ data?: SalesServiceSessionResponse }>(key)?.data).toEqual(committed);
+  });
+});
+
+describe("usePosSession switchMode", () => {
+  it("applies the last mode tapped when an earlier switch lands before the next render", async () => {
+    const takeaway: SalesServiceSessionResponse = { id: "s1", state: "ACTIVE", service_mode: "TAKEAWAY" };
+    const client = new QueryClient();
+    client.setQueryData(getGetSalesServiceSessionsIdQueryKey("s1"), { success: true, data: takeaway });
+
+    const originalAdapter = axiosInstance.defaults.adapter;
+    const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    const sentModes: string[] = [];
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      value: { getItem: () => "s1", setItem: () => {}, removeItem: () => {} },
+    });
+    axiosInstance.defaults.adapter = async (config) => {
+      const mode = (JSON.parse(String(config.data)) as { service_mode: string }).service_mode;
+      sentModes.push(mode);
+      return {
+        data: { success: true, data: { ...takeaway, service_mode: mode } },
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      // One render only: the hook never sees the answer to the first switch.
+      const captured: { handle?: ReturnType<typeof usePosSession> } = {};
+      const Probe = () => {
+        captured.handle = usePosSession();
+        return null;
+      };
+      renderToString(createElement(QueryClientProvider, { client }, createElement(Probe)));
+
+      await Promise.all([
+        captured.handle!.switchMode("DINE_IN"),
+        captured.handle!.switchMode("TAKEAWAY"),
+      ]);
+      expect(sentModes).toEqual(["DINE_IN", "TAKEAWAY"]);
+    } finally {
+      axiosInstance.defaults.adapter = originalAdapter;
+      if (originalStorage) Object.defineProperty(globalThis, "sessionStorage", originalStorage);
+      else Reflect.deleteProperty(globalThis, "sessionStorage");
+    }
   });
 });

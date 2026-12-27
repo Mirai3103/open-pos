@@ -445,12 +445,12 @@ export function usePosSession(): PosSessionHandle {
           awaitPendingCreation: () => creatingSessionPromiseRef.current ?? Promise.resolve(),
           awaitPendingSwitch: () => priorSwitch,
           getSessionId: () => activeSessionIdRef.current,
+          // The cache, not sessionRef: a queued tap runs before the render
+          // that would show the previous switch's answer.
           getSession: (id) =>
-            sessionRef.current?.id === id
-              ? sessionRef.current
-              : queryClient.getQueryData<{ data?: SalesServiceSessionResponse }>(
-                  getGetSalesServiceSessionsIdQueryKey(id),
-                )?.data,
+            queryClient.getQueryData<{ data?: SalesServiceSessionResponse }>(
+              getGetSalesServiceSessionsIdQueryKey(id),
+            )?.data,
           setLocalMode: (m) => {
             draftModeRef.current = m;
             setDraftMode(m);
