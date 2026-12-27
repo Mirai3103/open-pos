@@ -53,7 +53,7 @@ These tests pass on unchanged code. They protect every later task.
 - `apps/server/internal/reports/http_contract_integration_test.go`
 - `apps/server/internal/inventory/http_period_contract_integration_test.go`
 
-- [ ] **Step 1: Write the Reports contract test**
+- [x] **Step 1: Write the Reports contract test**
 
 ```go
 //go:build integration
@@ -143,7 +143,7 @@ func TestReportsMalformedInputContract(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Write the Inventory contract test**
+- [x] **Step 2: Write the Inventory contract test**
 
 ```go
 //go:build integration
@@ -284,13 +284,13 @@ func TestInventoryMalformedPeriodContract(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Run both; expect PASS without touching production code**
+- [x] **Step 3: Run both; expect PASS without touching production code**
 
 ```bash
 go test -count=1 -p 2 -tags=integration -run Contract ./internal/reports/ ./internal/inventory/
 ```
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add apps/server/internal/reports apps/server/internal/inventory
