@@ -374,6 +374,16 @@ type InventoryStockReceiptLine struct {
 	Position         int32          `json:"position"`
 }
 
+type InventoryStockSnapshot struct {
+	AsOf         time.Time       `json:"as_of"`
+	IngredientID uuid.UUID       `json:"ingredient_id"`
+	BaseAt       sql.NullTime    `json:"base_at"`
+	BaseIsSet    bool            `json:"base_is_set"`
+	BaseQuantity sql.NullFloat64 `json:"base_quantity"`
+	Moved        float64         `json:"moved"`
+	LastMovedAt  time.Time       `json:"last_moved_at"`
+}
+
 type InventoryUnit struct {
 	Code         string  `json:"code"`
 	Dimension    string  `json:"dimension"`

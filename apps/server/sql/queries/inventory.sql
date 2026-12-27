@@ -298,51 +298,19 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: InventoryStockAsOf :many
--- Current Stock at `until` for each Ingredient: base (latest SET before `until`,
--- else the earliest manual entry before it) plus the signed moves after it.
--- base_at is NULL when the Ingredient has no stock history before `until`.
--- Sales (manual = false) never start a baseline; they only count once one exists.
--- Reads the inventory_stock_movements view: voided movements never count, and
--- a SET is a baseline (target quantity), not a move.
-WITH ids AS (SELECT unnest(sqlc.arg(ingredient_ids)::uuid[]) AS ingredient_id),
-moves AS (
-  SELECT m.ingredient_id, m.at, m.quantity AS qty, m.manual
-    FROM inventory_stock_movements m
-   WHERE NOT m.voided
-     AND m.kind <> 'ADJUSTMENT_SET'
-     AND m.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
-     AND m.at < sqlc.arg(until)::timestamptz
-),
-sets AS (
-  SELECT DISTINCT ON (m.ingredient_id) m.ingredient_id, m.at, m.quantity AS target_stock_quantity
-    FROM inventory_stock_movements m
-   WHERE m.kind = 'ADJUSTMENT_SET' AND m.at < sqlc.arg(until)::timestamptz
-   ORDER BY m.ingredient_id, m.at DESC, m.ref_id DESC
-),
-firsts AS (
-  SELECT ingredient_id, min(at)::timestamptz AS at FROM moves
-   WHERE manual AND at < sqlc.arg(until)::timestamptz GROUP BY ingredient_id
-),
--- The baseline instant. Its own CTE so sqlc types base_at as nullable.
-bases AS (
-  SELECT ids.ingredient_id, coalesce(s.at, f.at)::timestamptz AS at
-    FROM ids
-    LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-    LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-)
-SELECT ids.ingredient_id::uuid AS ingredient_id,
-       b.at AS base_at,  -- NULL: no stock
-       (s.at IS NOT NULL)::boolean AS base_is_set,
-       s.target_stock_quantity AS base_quantity,
-       coalesce(sum(m.qty) FILTER (WHERE
-           m.at < sqlc.arg(until)::timestamptz AND
-           ((s.at IS NOT NULL AND m.at > s.at) OR (s.at IS NULL AND f.at IS NOT NULL AND m.at >= f.at))), 0)::numeric AS moved
-FROM ids
-LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-LEFT JOIN bases b ON b.ingredient_id = ids.ingredient_id
-LEFT JOIN moves m ON m.ingredient_id = ids.ingredient_id
-GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at;
+-- Current Stock at `until` (exclusive), one row per Ingredient that has a
+-- non-voided movement before it: see inventory_stock_as_of (migration 000035).
+-- An Ingredient with only sales has a row but no baseline: sales never start one.
+-- has_base is false then, and base_at and base_quantity carry placeholders,
+-- because sqlc cannot see that a function column is nullable.
+SELECT s.ingredient_id::uuid AS ingredient_id,
+       (s.base_at IS NOT NULL)::boolean AS has_base,
+       coalesce(s.base_at, 'epoch')::timestamptz AS base_at,
+       s.base_is_set::boolean AS base_is_set,
+       coalesce(s.base_quantity, 0)::numeric AS base_quantity,
+       s.moved::numeric AS moved,
+       s.last_moved_at::timestamptz AS last_moved_at
+FROM inventory_stock_as_of(sqlc.arg(ingredient_ids)::uuid[], sqlc.arg(until)::timestamptz) s;
 
 -- name: InventoryListStockEntries :many
 -- Stock card entries for one Ingredient with at in [from_at, to_at), oldest first.
@@ -393,13 +361,3 @@ SELECT day, segment, coalesce(sum(quantity), 0)::numeric AS quantity
 FROM sales
 GROUP BY day, segment
 ORDER BY day, segment;
-
--- name: InventoryLastMovementAt :many
--- Latest ledger movement per Ingredient, over every non-voided movement of the
--- inventory_stock_movements view (SET adjustments included). Ingredients with
--- none are omitted.
-SELECT m.ingredient_id, max(m.at)::timestamptz AS at
-FROM inventory_stock_movements m
-WHERE NOT m.voided
-  AND m.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
-GROUP BY m.ingredient_id;

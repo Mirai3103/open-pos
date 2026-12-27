@@ -56,6 +56,14 @@ LEFT JOIN bases b ON b.ingredient_id = ids.ingredient_id
 LEFT JOIN moves m ON m.ingredient_id = ids.ingredient_id
 GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at`
 
+// fullHistoryLastMovedSQL is the former InventoryLastMovementAt, bounded by the
+// same exclusive instant as the stock.
+const fullHistoryLastMovedSQL = `
+SELECT m.ingredient_id, max(m.at)
+FROM inventory_stock_movements m
+WHERE NOT m.voided AND m.ingredient_id = ANY($1::uuid[]) AND m.at < $2::timestamptz
+GROUP BY m.ingredient_id`
+
 // fullHistoryStock computes stock levels from the whole ledger, rounding
 // exactly as LoadStock does.
 func fullHistoryStock(t testing.TB, ids []uuid.UUID, until time.Time) map[uuid.UUID]inventory.StockLevel {
@@ -82,6 +90,19 @@ func fullHistoryStock(t testing.TB, ids []uuid.UUID, until time.Time) map[uuid.U
 		out[level.IngredientID] = level
 	}
 	require.NoError(t, rows.Err())
+
+	last, err := invTestDB.QueryContext(ctx, fullHistoryLastMovedSQL, ids, until)
+	require.NoError(t, err)
+	defer last.Close()
+	for last.Next() {
+		var id uuid.UUID
+		var at time.Time
+		require.NoError(t, last.Scan(&id, &at))
+		level := out[id]
+		level.LastMovedAt = &at
+		out[id] = level
+	}
+	require.NoError(t, last.Err())
 	return out
 }
 
@@ -97,6 +118,7 @@ func requireStockMatchesFullHistory(t testing.TB, ids []uuid.UUID, until time.Ti
 		require.Equal(t, w.BaseIsSet, g.BaseIsSet, "base_is_set of %s at %s", id, until)
 		require.Equal(t, w.Quantity, g.Quantity, "quantity of %s at %s", id, until)
 		requireSameInstant(t, w.BaseAt, g.BaseAt, "base_at", id, until)
+		requireSameInstant(t, w.LastMovedAt, g.LastMovedAt, "last_moved_at", id, until)
 	}
 }
 

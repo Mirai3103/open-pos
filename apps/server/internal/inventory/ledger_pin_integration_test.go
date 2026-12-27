@@ -198,11 +198,13 @@ func TestLastMovementIgnoresVoided(t *testing.T) {
 
 	lastMovement := func(ids ...uuid.UUID) map[uuid.UUID]time.Time {
 		t.Helper()
-		rows, err := queries().InventoryLastMovementAt(ctx, ids)
+		levels, err := inventory.LoadStock(ctx, queries(), ids, time.Now().Add(time.Second))
 		require.NoError(t, err)
 		out := map[uuid.UUID]time.Time{}
-		for _, r := range rows {
-			out[r.IngredientID] = r.At
+		for id, level := range levels {
+			if level.LastMovedAt != nil {
+				out[id] = *level.LastMovedAt
+			}
 		}
 		return out
 	}

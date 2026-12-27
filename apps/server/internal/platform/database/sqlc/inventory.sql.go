@@ -625,45 +625,6 @@ func (q *Queries) InventoryInsertRecipeLine(ctx context.Context, arg InventoryIn
 	return err
 }
 
-const inventoryLastMovementAt = `-- name: InventoryLastMovementAt :many
-SELECT m.ingredient_id, max(m.at)::timestamptz AS at
-FROM inventory_stock_movements m
-WHERE NOT m.voided
-  AND m.ingredient_id = ANY($1::uuid[])
-GROUP BY m.ingredient_id
-`
-
-type InventoryLastMovementAtRow struct {
-	IngredientID uuid.UUID `json:"ingredient_id"`
-	At           time.Time `json:"at"`
-}
-
-// Latest ledger movement per Ingredient, over every non-voided movement of the
-// inventory_stock_movements view (SET adjustments included). Ingredients with
-// none are omitted.
-func (q *Queries) InventoryLastMovementAt(ctx context.Context, ingredientIds []uuid.UUID) ([]InventoryLastMovementAtRow, error) {
-	rows, err := q.db.QueryContext(ctx, inventoryLastMovementAt, pq.Array(ingredientIds))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []InventoryLastMovementAtRow{}
-	for rows.Next() {
-		var i InventoryLastMovementAtRow
-		if err := rows.Scan(&i.IngredientID, &i.At); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const inventoryListBookLines = `-- name: InventoryListBookLines :many
 SELECT r.owner_kind, r.menu_item_id, r.size_id, r.modifier_option_id,
        r.ingredient_id AS owner_ingredient_id, r.yield_quantity,
@@ -1645,68 +1606,38 @@ func (q *Queries) InventoryRetireIngredient(ctx context.Context, id uuid.UUID) (
 }
 
 const inventoryStockAsOf = `-- name: InventoryStockAsOf :many
-WITH ids AS (SELECT unnest($2::uuid[]) AS ingredient_id),
-moves AS (
-  SELECT m.ingredient_id, m.at, m.quantity AS qty, m.manual
-    FROM inventory_stock_movements m
-   WHERE NOT m.voided
-     AND m.kind <> 'ADJUSTMENT_SET'
-     AND m.ingredient_id = ANY($2::uuid[])
-     AND m.at < $1::timestamptz
-),
-sets AS (
-  SELECT DISTINCT ON (m.ingredient_id) m.ingredient_id, m.at, m.quantity AS target_stock_quantity
-    FROM inventory_stock_movements m
-   WHERE m.kind = 'ADJUSTMENT_SET' AND m.at < $1::timestamptz
-   ORDER BY m.ingredient_id, m.at DESC, m.ref_id DESC
-),
-firsts AS (
-  SELECT ingredient_id, min(at)::timestamptz AS at FROM moves
-   WHERE manual AND at < $1::timestamptz GROUP BY ingredient_id
-),
-bases AS (
-  SELECT ids.ingredient_id, coalesce(s.at, f.at)::timestamptz AS at
-    FROM ids
-    LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-    LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-)
-SELECT ids.ingredient_id::uuid AS ingredient_id,
-       b.at AS base_at,  -- NULL: no stock
-       (s.at IS NOT NULL)::boolean AS base_is_set,
-       s.target_stock_quantity AS base_quantity,
-       coalesce(sum(m.qty) FILTER (WHERE
-           m.at < $1::timestamptz AND
-           ((s.at IS NOT NULL AND m.at > s.at) OR (s.at IS NULL AND f.at IS NOT NULL AND m.at >= f.at))), 0)::numeric AS moved
-FROM ids
-LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-LEFT JOIN bases b ON b.ingredient_id = ids.ingredient_id
-LEFT JOIN moves m ON m.ingredient_id = ids.ingredient_id
-GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at
+SELECT s.ingredient_id::uuid AS ingredient_id,
+       (s.base_at IS NOT NULL)::boolean AS has_base,
+       coalesce(s.base_at, 'epoch')::timestamptz AS base_at,
+       s.base_is_set::boolean AS base_is_set,
+       coalesce(s.base_quantity, 0)::numeric AS base_quantity,
+       s.moved::numeric AS moved,
+       s.last_moved_at::timestamptz AS last_moved_at
+FROM inventory_stock_as_of($1::uuid[], $2::timestamptz) s
 `
 
 type InventoryStockAsOfParams struct {
-	Until         time.Time   `json:"until"`
 	IngredientIds []uuid.UUID `json:"ingredient_ids"`
+	Until         time.Time   `json:"until"`
 }
 
 type InventoryStockAsOfRow struct {
-	IngredientID uuid.UUID       `json:"ingredient_id"`
-	BaseAt       sql.NullTime    `json:"base_at"`
-	BaseIsSet    bool            `json:"base_is_set"`
-	BaseQuantity sql.NullFloat64 `json:"base_quantity"`
-	Moved        float64         `json:"moved"`
+	IngredientID uuid.UUID `json:"ingredient_id"`
+	HasBase      bool      `json:"has_base"`
+	BaseAt       time.Time `json:"base_at"`
+	BaseIsSet    bool      `json:"base_is_set"`
+	BaseQuantity float64   `json:"base_quantity"`
+	Moved        float64   `json:"moved"`
+	LastMovedAt  time.Time `json:"last_moved_at"`
 }
 
-// Current Stock at `until` for each Ingredient: base (latest SET before `until`,
-// else the earliest manual entry before it) plus the signed moves after it.
-// base_at is NULL when the Ingredient has no stock history before `until`.
-// Sales (manual = false) never start a baseline; they only count once one exists.
-// Reads the inventory_stock_movements view: voided movements never count, and
-// a SET is a baseline (target quantity), not a move.
-// The baseline instant. Its own CTE so sqlc types base_at as nullable.
+// Current Stock at `until` (exclusive), one row per Ingredient that has a
+// non-voided movement before it: see inventory_stock_as_of (migration 000035).
+// An Ingredient with only sales has a row but no baseline: sales never start one.
+// has_base is false then, and base_at and base_quantity carry placeholders,
+// because sqlc cannot see that a function column is nullable.
 func (q *Queries) InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOfParams) ([]InventoryStockAsOfRow, error) {
-	rows, err := q.db.QueryContext(ctx, inventoryStockAsOf, arg.Until, pq.Array(arg.IngredientIds))
+	rows, err := q.db.QueryContext(ctx, inventoryStockAsOf, pq.Array(arg.IngredientIds), arg.Until)
 	if err != nil {
 		return nil, err
 	}
@@ -1716,10 +1647,12 @@ func (q *Queries) InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOf
 		var i InventoryStockAsOfRow
 		if err := rows.Scan(
 			&i.IngredientID,
+			&i.HasBase,
 			&i.BaseAt,
 			&i.BaseIsSet,
 			&i.BaseQuantity,
 			&i.Moved,
+			&i.LastMovedAt,
 		); err != nil {
 			return nil, err
 		}
