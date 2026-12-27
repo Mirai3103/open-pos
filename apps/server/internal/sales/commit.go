@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -329,18 +329,17 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
 	if err != nil {
 		return zero, fmt.Errorf("load draft check target: %w", err)
 	}
-	checkID, chargeVND, err := resolveTargetCheck(ctx, q, sessionID, target,
+	checkID, err := resolveTargetCheck(ctx, q, sessionID, target,
 		committedAt, eligible)
 	if err != nil {
 		return zero, err
 	}
-	// The discount step recomputes the stored charge from its facts, which would
-	// silently repair a drifted one, so the drift is refused first.
-	if err := assertChargeMatchesAllocations(ctx, q, checkID, chargeVND); err != nil {
+	check, err := checkledger.Open(ctx, q, checkID)
+	if err != nil {
 		return zero, err
 	}
 	// Refuses a total that would overflow before anything is written.
-	if _, err := AddCharge(chargeVND, committedAmountVND); err != nil {
+	if _, err := AddCharge(check.Financials().ChargeVND, committedAmountVND); err != nil {
 		return zero, err
 	}
 
@@ -349,29 +348,25 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
 	if err != nil {
 		return zero, err
 	}
-	chargeVND, err = discountCommittedLines(ctx, q, checkID, allocationIDs)
-	if err != nil {
+	if err := check.AddLines(ctx, allocationIDs); err != nil {
 		return zero, err
 	}
-	discountVND, err := discount.SumForCheck(ctx, q, checkID)
-	if err != nil {
-		return zero, err
-	}
-	if _, err := settleIfCovered(ctx, q, actor, checkID, committedAt); err != nil {
+	if err := settleCommittedCheck(ctx, q, actor, check, committedAt); err != nil {
 		return zero, err
 	}
 	if err := q.MarkOrderDraftCommitted(ctx, draft.OrderDraftID); err != nil {
 		return zero, fmt.Errorf("mark draft committed: %w", err)
 	}
 
+	financials := check.Financials()
 	return commitAudit{
 		ServiceSessionID:   sessionID,
 		OrderDraftID:       draft.OrderDraftID,
 		CheckID:            checkID,
 		CommittedAmountVND: committedAmountVND,
 		CommittedItemCount: len(snapshots),
-		DiscountVND:        discountVND,
-		CheckChargeVND:     chargeVND,
+		DiscountVND:        financials.DiscountVND,
+		CheckChargeVND:     financials.ChargeVND,
 	}, nil
 }
 
@@ -672,7 +667,7 @@ func nullString(v *string) sql.NullString {
 }
 
 // resolveTargetCheck returns the Check the Commit's charges join, creating one
-// when needed, and its current charge.
+// when needed.
 //
 // CURRENT_UNPAID reuses the Session's most recent OPEN Check; NEW_CHECK always
 // opens one. The name is canonical; the state = 'OPEN' filter is what gives
@@ -680,25 +675,25 @@ func nullString(v *string) sql.NullString {
 // awaiting money.
 func resolveTargetCheck(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID,
 	target string, at, evaluatedAt time.Time,
-) (uuid.UUID, int64, error) {
+) (uuid.UUID, error) {
 	switch target {
 	case CheckTargetCurrentUnpaid:
 		existing, err := q.LockCurrentOpenCheck(ctx, sessionID)
 		if err == nil {
-			return existing.ID, existing.ChargeVnd, nil
+			return existing.ID, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
-			return uuid.Nil, 0, fmt.Errorf("lock current open check: %w", err)
+			return uuid.Nil, fmt.Errorf("lock current open check: %w", err)
 		}
 	case CheckTargetNewCheck:
 		// Falls through to the insert below.
 	default:
-		return uuid.Nil, 0, fmt.Errorf("%w: %s", ErrInvalidCheckTarget, target)
+		return uuid.Nil, fmt.Errorf("%w: %s", ErrInvalidCheckTarget, target)
 	}
 
 	created, err := insertCheckWithReference(ctx, q, sessionID, at, evaluatedAt)
 	if err != nil {
-		return uuid.Nil, 0, fmt.Errorf("insert check: %w", err)
+		return uuid.Nil, fmt.Errorf("insert check: %w", err)
 	}
-	return created.ID, created.ChargeVnd, nil
+	return created.ID, nil
 }

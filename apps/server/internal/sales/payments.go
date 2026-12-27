@@ -6,11 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
-	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
@@ -128,78 +126,6 @@ func lockCheckForMutation(ctx context.Context, q *sqlc.Queries, checkID uuid.UUI
 	return check, nil
 }
 
-// assertChargeMatchesAllocations verifies a Check's stored charge against the
-// live invariant: base allocations less discounts and LIVE_CHECK adjustments.
-//
-// The comparison is Commit's invariant, corrected for Charge Adjustments:
-// stored charge_vnd is a denormalization of the original allocations minus every live Charge
-// Adjustment, and a disagreement is a defect rather than a business state, so
-// it fails the request with a logged 500. Every command that rewrites a charge
-// runs this first — a value that has drifted must not be built on, or the drift
-// is propagated into a second Check before the read path ever sees it.
-func assertChargeMatchesAllocations(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	storedChargeVND int64,
-) error {
-	allocatedVND, err := q.SumCheckAllocatedCharge(ctx, checkID)
-	if err != nil {
-		return fmt.Errorf("sum check allocated charge: %w", err)
-	}
-	discountVND, err := discount.SumForCheck(ctx, q, checkID)
-	if err != nil {
-		return err
-	}
-	adjustmentRows, err := q.ListCheckChargeAdjustments(ctx, checkID)
-	if err != nil {
-		return fmt.Errorf("list check charge adjustments: %w", err)
-	}
-	var adjustmentVND int64
-	for _, row := range adjustmentRows {
-		adjustmentVND, err = AddCharge(adjustmentVND, row.AmountVnd)
-		if err != nil {
-			return fmt.Errorf("%w: check %s adjustments: %v",
-				ErrChargeInvariantViolated, checkID, err)
-		}
-	}
-
-	if discountVND > allocatedVND || adjustmentVND > allocatedVND-discountVND ||
-		allocatedVND-discountVND-adjustmentVND != storedChargeVND {
-		slog.Error("check charge does not match its allocations, discounts and adjustments",
-			"check_id", checkID,
-			"stored_charge_vnd", storedChargeVND,
-			"allocated_vnd", allocatedVND,
-			"discount_vnd", discountVND,
-			"live_adjustment_vnd", adjustmentVND)
-		return fmt.Errorf("%w: check %s stored %d, allocated %d, discounts %d, adjustments %d",
-			ErrChargeInvariantViolated, checkID, storedChargeVND, allocatedVND,
-			discountVND, adjustmentVND)
-	}
-	return nil
-}
-
-// assertChargesMatchAllocations runs the charge invariant over a set of locked
-// Checks, in the order the caller listed them so the reported failure is
-// reproducible.
-func assertChargesMatchAllocations(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID,
-	locked map[uuid.UUID]lockedCheck,
-) error {
-	for _, id := range ids {
-		if err := assertChargeMatchesAllocations(ctx, q, id, locked[id].ChargeVND); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// checkBalance is what a locked Check still owes, with its stored charge
-// verified first.
-func checkBalance(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (int64, error) {
-	check, err := checkledger.Open(ctx, q, checkID)
-	if err != nil {
-		return 0, err
-	}
-	return check.Financials().BalanceVND, nil
-}
-
 // paymentInput is the method-specific part of one Payment.
 type paymentInput struct {
 	Method               string
@@ -269,11 +195,6 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		EventType: in.AuditEvent,
 		Details:   in.AuditDetails(paymentID, check),
 	}, nil
-}
-
-type checkSettledAudit struct {
-	CheckID      uuid.UUID `json:"check_id"`
-	SalesShiftID uuid.UUID `json:"sales_shift_id"`
 }
 
 type cashPaymentAudit struct {

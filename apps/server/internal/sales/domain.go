@@ -365,14 +365,6 @@ func ChangeDue(tenderedVND, appliedVND int64) (int64, error) {
 	return tenderedVND - appliedVND, nil
 }
 
-// SettlesCheck reports whether a resulting balance closes the Check.
-//
-// A Check settles when nothing is owed, including a zero-charge Check and one
-// that carries a pending Refund: state records whether customer debt is
-// covered, while money owed back is a separate obligation that closure, not
-// state, enforces. See ADR-017.
-func SettlesCheck(balanceVND int64) bool { return balanceVND == 0 }
-
 // ValidateTransactionReference trims a Manual QR bank reference and bounds it.
 // A reference that is empty after trimming is treated as absent, matching the
 // canonical `command.transactionReference?.trim() || null`.
