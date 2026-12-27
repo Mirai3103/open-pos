@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/modal";
 import { useRecordQRObservation } from "@/features/shift/api/use-shift";
 import { qrObservationCommand } from "@/features/shift/lib/commands";
 import { useRetryableRequestId } from "@/lib/command";
+import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 
 interface QRObservationDialogProps {
@@ -14,6 +15,9 @@ interface QRObservationDialogProps {
   onClose: () => void;
   initialReceived?: number;
   initialRefunded?: number;
+  expectedReceivedVnd?: number | null;
+  expectedRefundedVnd?: number | null;
+  guidedMode?: boolean;
 }
 
 export function QRObservationDialog({
@@ -22,6 +26,9 @@ export function QRObservationDialog({
   onClose,
   initialReceived = 0,
   initialRefunded = 0,
+  expectedReceivedVnd,
+  expectedRefundedVnd,
+  guidedMode = false,
 }: QRObservationDialogProps) {
   const { recordQRObservation, isPending } = useRecordQRObservation(shiftId);
   // Read once: the parent mounts this dialog on each open, and another
@@ -35,6 +42,14 @@ export function QRObservationDialog({
 
   const numReceived = parseInt(received.replace(/\D/g, ""), 10) || 0;
   const numRefunded = parseInt(refunded.replace(/\D/g, ""), 10) || 0;
+
+  const handleQuickFill = () => {
+    if (!guidedMode) return;
+    playClick();
+    setReceived(String(Math.trunc(expectedReceivedVnd ?? 0)));
+    setRefunded(String(Math.trunc(expectedRefundedVnd ?? 0)));
+    setError(null);
+  };
 
   const handleSubmit = async () => {
     playClick();
@@ -79,10 +94,33 @@ export function QRObservationDialog({
           </button>
         </div>
 
+        {guidedMode && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary-soft/60 px-3.5 py-2.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Gợi ý theo số hệ thống
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleQuickFill}
+              className="min-h-[40px] h-10 rounded-xl border-primary/40 bg-card px-3 text-xs font-bold text-primary hover:bg-primary-soft"
+            >
+              Điền theo dự kiến
+            </Button>
+          </div>
+        )}
+
         <div className="space-y-1.5">
-          <label htmlFor="qr-observation-received" className="text-xs font-semibold text-muted-foreground">
-            Tổng tiền VietQR đã nhận (VND)
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="qr-observation-received" className="text-xs font-semibold text-muted-foreground">
+              Tổng tiền VietQR đã nhận (VND)
+            </label>
+            {guidedMode && (
+              <span className="font-mono text-2xs font-semibold tabular-nums text-primary">
+                {`Dự kiến: ${formatVND(expectedReceivedVnd ?? 0)}`}
+              </span>
+            )}
+          </div>
           <Input
             id="qr-observation-received"
             type="text"
@@ -94,9 +132,16 @@ export function QRObservationDialog({
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="qr-observation-refunded" className="text-xs font-semibold text-muted-foreground">
-            Tổng tiền VietQR đã hoàn trả (VND)
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="qr-observation-refunded" className="text-xs font-semibold text-muted-foreground">
+              Tổng tiền VietQR đã hoàn trả (VND)
+            </label>
+            {guidedMode && (
+              <span className="font-mono text-2xs font-semibold tabular-nums text-primary">
+                {`Dự kiến: ${formatVND(expectedRefundedVnd ?? 0)}`}
+              </span>
+            )}
+          </div>
           <Input
             id="qr-observation-refunded"
             type="text"

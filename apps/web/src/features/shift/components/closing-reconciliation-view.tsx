@@ -15,6 +15,7 @@ import { CashCountDialog } from "./cash-count-dialog";
 import { QRObservationDialog } from "./qr-observation-dialog";
 import { CloseShiftDialog } from "./close-shift-dialog";
 import { PrintHandoverButton } from "@/features/reports/components/print-handover-button";
+import { useBlindShiftCountEnabled } from "@/features/store-features/api/use-store-features";
 import {
   DIMENSION_LABELS,
   type ShiftCloseDiscrepancyInputDimension,
@@ -39,6 +40,7 @@ export function ClosingReconciliationView({
   const recon = shift.reconciliation;
   const staffId = useSessionStore((s) => s.staffId);
   const capabilities = useSessionStore((s) => s.capabilities);
+  const guidedMode = !useBlindShiftCountEnabled();
   const [recountOpen, setRecountOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
@@ -201,6 +203,8 @@ export function ClosingReconciliationView({
           shiftId={shiftId}
           isOpen={recountOpen}
           onClose={() => setRecountOpen(false)}
+          expectedCashVnd={recon.expected_cash_vnd}
+          guidedMode={guidedMode}
         />
       )}
       {qrOpen && (
@@ -210,6 +214,9 @@ export function ClosingReconciliationView({
           onClose={() => setQrOpen(false)}
           initialReceived={qrReceivedObserved}
           initialRefunded={qrRefundedObserved}
+          expectedReceivedVnd={recon.expected_manual_qr_received_vnd}
+          expectedRefundedVnd={recon.manual_qr_refund_vnd}
+          guidedMode={guidedMode}
         />
       )}
       {closeDialogOpen && (

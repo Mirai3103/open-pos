@@ -1,11 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { createRetryableRequestId } from "@/lib/command";
 import {
+  cashCountAmountCommand,
   cashCountCommand,
   cashMovementCommand,
   closeShiftCommand,
   openShiftCommand,
   qrObservationCommand,
+  startReconciliationAmountCommand,
   startReconciliationCommand,
 } from "./commands";
 
@@ -24,6 +26,14 @@ describe("shift retry reuses the request id", () => {
 
   it("cash count: the payload is the denomination total", () => {
     expect(cashCountCommand({ 500_000: 2, 100_000: 1 })).toEqual({ counted_cash_vnd: 1_100_000 });
+  });
+
+  it("cash count amount: preserves exact integer VND including non-1,000 multiples", () => {
+    expect(cashCountAmountCommand(1_330_500)).toEqual({ counted_cash_vnd: 1_330_500 });
+    const ids = counterIds();
+    const first = ids.idFor(cashCountAmountCommand(1_330_500));
+    expect(ids.idFor(cashCountAmountCommand(1_330_500))).toBe(first);
+    expect(ids.idFor(cashCountAmountCommand(1_330_000))).not.toBe(first);
   });
 
   it("cash count: a new id after reset, even for an identical count", () => {
@@ -83,6 +93,14 @@ describe("shift retry reuses the request id", () => {
     const first = ids.idFor(startReconciliationCommand({ 200_000: 3 }));
     expect(ids.idFor(startReconciliationCommand({ 200_000: 3 }))).toBe(first);
     expect(ids.idFor(startReconciliationCommand({ 200_000: 4 }))).not.toBe(first);
+  });
+
+  it("start reconciliation amount: preserves exact integer VND including non-1,000 multiples", () => {
+    expect(startReconciliationAmountCommand(1_330_500)).toEqual({ counted_cash_vnd: 1_330_500 });
+    const ids = counterIds();
+    const first = ids.idFor(startReconciliationAmountCommand(1_330_500));
+    expect(ids.idFor(startReconciliationAmountCommand(1_330_500))).toBe(first);
+    expect(ids.idFor(startReconciliationAmountCommand(1_331_000))).not.toBe(first);
   });
 
   it("close shift: same evidence and discrepancies keep the id; evidence or a reason change it", () => {
