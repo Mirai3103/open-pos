@@ -9,6 +9,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
 )
@@ -19,11 +20,8 @@ var ErrShiftNotReadyForHandover = errors.New("shift is not reconciling or closed
 
 // Shifts returns immutable closed-shift summaries, period aggregates, and the
 // currently active shift banner (if any) for the requested period.
-func (r *Reads) Shifts(ctx context.Context, actor Actor, q PeriodQuery) (ShiftsReportResponse, error) {
-	return ExecuteRead(ctx, r.runner, actor, OpShifts, CapReportsView, func(queries *sqlc.Queries) (ShiftsReportResponse, error) {
-		if err := ValidatePeriod(q); err != nil {
-			return ShiftsReportResponse{}, err
-		}
+func (r *Reads) Shifts(ctx context.Context, actor Actor, raw period.Raw) (ShiftsReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, OpShifts, raw, func(queries *sqlc.Queries, q PeriodQuery) (ShiftsReportResponse, error) {
 		return loadShifts(ctx, queries, q)
 	})
 }
@@ -138,13 +136,19 @@ func aggregateShiftsSummary(rows []sqlc.ReportsListClosedShiftsRow) ShiftsPeriod
 // Managers (reports.view) may view any CLOSING or CLOSED shift. Cashiers
 // (sales_shift.operate) may view only a CLOSING or CLOSED shift they opened,
 // started reconciling, or closed; non-existent shift IDs return ErrForbidden
-// for non-Managers so shift existence is never disclosed.
-func (r *Reads) ShiftHandover(ctx context.Context, actor Actor, shiftID uuid.UUID) (ShiftHandoverResponse, error) {
-	return ExecuteReadContext(ctx, r.runner, actor, OpShiftHandover, func(rc command.ReadContext) (ShiftHandoverResponse, error) {
+// for non-Managers so shift existence is never disclosed. The shift ID arrives
+// unparsed so a malformed one is reported only to a caller holding either
+// capability (ADR-097).
+func (r *Reads) ShiftHandover(ctx context.Context, actor Actor, rawShiftID string) (ShiftHandoverResponse, error) {
+	return command.ExecuteRead(ctx, r.runner, actor, command.ReadSpec{Operation: OpShiftHandover}, func(rc command.ReadContext) (ShiftHandoverResponse, error) {
 		isManager := hasCapability(rc.Capabilities, CapReportsView)
 		canOperateShift := hasCapability(rc.Capabilities, CapSalesShiftOperate)
 		if !isManager && !canOperateShift {
 			return ShiftHandoverResponse{}, ErrForbidden
+		}
+		shiftID, err := uuid.Parse(rawShiftID)
+		if err != nil {
+			return ShiftHandoverResponse{}, fmt.Errorf("%w: invalid shiftId UUID: %s", response.ErrInvalid, rawShiftID)
 		}
 
 		row, err := rc.Queries.ReportsGetShiftForHandover(ctx, shiftID)

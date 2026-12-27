@@ -3,10 +3,9 @@ package reports
 import (
 	"fmt"
 	"net/http"
-	"strconv"
-	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/labstack/echo/v4"
 )
@@ -23,27 +22,6 @@ var httpErrors = response.ErrorMapper{
 func MapHTTPError(err error) error { return httpErrors.Map(err) }
 
 func sendError(c echo.Context, err error) error { return httpx.SendError(c, err, MapHTTPError) }
-
-func parsePeriodQuery(c echo.Context) (PeriodQuery, error) {
-	from, errFrom := time.Parse(time.RFC3339, c.QueryParam("from"))
-	to, errTo := time.Parse(time.RFC3339, c.QueryParam("to"))
-	if errFrom != nil || errTo != nil {
-		return PeriodQuery{}, fmt.Errorf("%w: from and to must be RFC 3339", ErrInvalidPeriod)
-	}
-	offset := 0
-	if raw := c.QueryParam("tz_offset_minutes"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil {
-			return PeriodQuery{}, fmt.Errorf("%w: tz_offset_minutes must be an integer", ErrInvalidPeriod)
-		}
-		offset = parsed
-	}
-	return PeriodQuery{
-		From:            from,
-		To:              to,
-		TZOffsetMinutes: offset,
-	}, nil
-}
 
 // handleOverview returns the Core POS overview and revenue report.
 //
@@ -65,14 +43,7 @@ func (s *Slices) handleOverview(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := parsePeriodQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpOverview, CapReportsView); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Overview(c.Request().Context(), actor, q)
+	out, err := s.Reads.Overview(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -99,14 +70,7 @@ func (s *Slices) handleProducts(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := parsePeriodQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpProducts, CapReportsView); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Products(c.Request().Context(), actor, q)
+	out, err := s.Reads.Products(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -133,14 +97,7 @@ func (s *Slices) handleShifts(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := parsePeriodQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpShifts, CapReportsView); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Shifts(c.Request().Context(), actor, q)
+	out, err := s.Reads.Shifts(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -167,14 +124,7 @@ func (s *Slices) handleShiftHandover(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	shiftID, err := httpx.UUIDParam(c, "shiftId")
-	if err != nil {
-		if authErr := s.Reads.CheckHandoverAccess(c.Request().Context(), actor); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.ShiftHandover(c.Request().Context(), actor, shiftID)
+	out, err := s.Reads.ShiftHandover(c.Request().Context(), actor, c.Param("shiftId"))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -201,14 +151,7 @@ func (s *Slices) handleOperations(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := parsePeriodQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpOperations, CapReportsView); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Operations(c.Request().Context(), actor, q)
+	out, err := s.Reads.Operations(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -235,14 +178,7 @@ func (s *Slices) handlePromotions(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := parsePeriodQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpPromotions, CapReportsView); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Promotions(c.Request().Context(), actor, q)
+	out, err := s.Reads.Promotions(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -270,21 +206,8 @@ func (s *Slices) handleExportXLSX(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := parsePeriodQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpExportXLSX, CapReportsView); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	section, err := ParseExportSection(c.QueryParam("section"))
-	if err != nil {
-		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpExportXLSX, CapReportsView); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	filename, data, err := s.Reads.ExportXLSX(c.Request().Context(), actor, q, section, "")
+	filename, data, err := s.Reads.ExportXLSX(c.Request().Context(), actor,
+		period.FromValues(c.QueryParams()), c.QueryParam("section"), "")
 	if err != nil {
 		return sendError(c, err)
 	}

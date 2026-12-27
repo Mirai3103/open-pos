@@ -859,7 +859,7 @@ git commit -m "feat(period): add the shared report period and its authorized rea
 
 **Files (modify, under `apps/server/internal/reports/`):** `executor.go`, `period.go`, `overview.go`, `products.go`, `shifts.go`, `operations.go`, `promotions.go`, `export.go`, `http.go`, `period_test.go`, `export_test.go`
 
-- [ ] **Step 1: Reduce `period.go`** to the following header, followed by the existing `Round1` and `SafePct` unchanged
+- [x] **Step 1: Reduce `period.go`** to the following header, followed by the existing `Round1` and `SafePct` unchanged
 
 ```go
 package reports
@@ -877,7 +877,7 @@ type PeriodQuery = period.Period
 var ErrInvalidPeriod = period.ErrInvalid
 ```
 
-- [ ] **Step 2: Replace the wrappers in `executor.go`.** `CheckAccess`, `CheckHandoverAccess`, `ExecuteRead` and `ExecuteReadContext` are deleted.
+- [x] **Step 2: Replace the wrappers in `executor.go`.** `CheckAccess`, `CheckHandoverAccess`, `ExecuteRead` and `ExecuteReadContext` are deleted.
 
 ```diff
 --- a/apps/server/internal/reports/executor.go
@@ -947,7 +947,7 @@ var ErrInvalidPeriod = period.ErrInvalid
 -}
 ```
 
-- [ ] **Step 3: Change the reads**
+- [x] **Step 3: Change the reads**
 
 ```diff
 --- a/apps/server/internal/reports/export.go
@@ -1116,7 +1116,7 @@ var ErrInvalidPeriod = period.ErrInvalid
  		row, err := rc.Queries.ReportsGetShiftForHandover(ctx, shiftID)
 ```
 
-- [ ] **Step 4: Change the handlers.** `parsePeriodQuery` and all eight pre-checks are deleted.
+- [x] **Step 4: Change the handlers.** `parsePeriodQuery` and all eight pre-checks are deleted.
 
 ```diff
 --- a/apps/server/internal/reports/http.go
@@ -1247,7 +1247,7 @@ var ErrInvalidPeriod = period.ErrInvalid
  	if err != nil {
 ```
 
-- [ ] **Step 5: Trim the unit tests.** In `period_test.go` keep only `TestRound1` and `TestSafePct` (imports: `math`, `testing`, `assert`, `require`); the rest moved in Task 3. In `export_test.go`:
+- [x] **Step 5: Trim the unit tests.** In `period_test.go` keep only `TestRound1` and `TestSafePct` (imports: `math`, `testing`, `assert`, `require`); the rest moved in Task 3. In `export_test.go`:
 
 ```diff
 --- a/apps/server/internal/reports/export_test.go
@@ -1265,14 +1265,14 @@ var ErrInvalidPeriod = period.ErrInvalid
  	assert.True(t, errors.Is(err, response.ErrInvalid))
 ```
 
-- [ ] **Step 6: Run; expect PASS,** the Task 1 contract unchanged
+- [x] **Step 6: Run; expect PASS,** the Task 1 contract unchanged
 
 ```bash
 go vet -tags=integration ./internal/reports ./cmd/...
 go test -count=1 -tags=integration ./internal/reports/
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/server/internal/reports

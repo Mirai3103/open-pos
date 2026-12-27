@@ -9,16 +9,14 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 )
 
 // Overview returns finalized sales revenue, actual cashflow, previous-period
 // comparison, optional live active session summary, and contiguous daily and
 // hourly series for the requested period.
-func (r *Reads) Overview(ctx context.Context, actor Actor, q PeriodQuery) (OverviewReportResponse, error) {
-	return ExecuteRead(ctx, r.runner, actor, OpOverview, CapReportsView, func(queries *sqlc.Queries) (OverviewReportResponse, error) {
-		if err := ValidatePeriod(q); err != nil {
-			return OverviewReportResponse{}, err
-		}
+func (r *Reads) Overview(ctx context.Context, actor Actor, raw period.Raw) (OverviewReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, OpOverview, raw, func(queries *sqlc.Queries, q PeriodQuery) (OverviewReportResponse, error) {
 		return loadOverview(ctx, queries, q, time.Now().UTC())
 	})
 }
@@ -70,7 +68,7 @@ func loadOverview(ctx context.Context, q *sqlc.Queries, period PeriodQuery, now 
 		return OverviewReportResponse{}, fmt.Errorf("overview service modes: %w", err)
 	}
 
-	// ValidatePeriod bounds TZOffsetMinutes to [-720, 840], so int32 conversion is lossless.
+	// period.Raw.Parse bounds TZOffsetMinutes to [-720, 840], so int32 conversion is lossless.
 	tzOffset := int32(period.TZOffsetMinutes) //nolint:gosec
 	dailyRows, err := q.ReportsGetOverviewDaily(ctx, sqlc.ReportsGetOverviewDailyParams{
 		TzOffsetMinutes: tzOffset,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 )
 
 // Actor identifies the authenticated staff member executing a report read.
@@ -64,47 +65,16 @@ func NewReads(r *Runner) *Reads {
 	return &Reads{runner: r}
 }
 
-// CheckAccess verifies requiredCapability inside a read snapshot so malformed
-// query parameters from unauthorized callers are still audited as 403 denials.
-func (r *Reads) CheckAccess(ctx context.Context, actor Actor, operation, requiredCapability string) error {
-	_, err := ExecuteRead(ctx, r.runner, actor, operation, requiredCapability, func(*sqlc.Queries) (struct{}, error) {
-		return struct{}{}, nil
-	})
-	return err
-}
-
-// CheckHandoverAccess verifies that actor holds either reports.view or
-// sales_shift.operate before returning a 400 error on malformed shiftId paths.
-func (r *Reads) CheckHandoverAccess(ctx context.Context, actor Actor) error {
-	_, err := ExecuteReadContext(ctx, r.runner, actor, OpShiftHandover, func(rc command.ReadContext) (struct{}, error) {
-		if !hasCapability(rc.Capabilities, CapReportsView) && !hasCapability(rc.Capabilities, CapSalesShiftOperate) {
-			return struct{}{}, ErrForbidden
-		}
-		return struct{}{}, nil
-	})
-	return err
-}
-
-// ExecuteRead runs a Reports read in a read-only repeatable-read transaction
-// after verifying requiredCapability, so the capability check and every query
-// observe one snapshot (ADR-048). A denial is audited under operation.
-func ExecuteRead[T any](ctx context.Context, r *Runner, actor Actor,
-	operation string, requiredCapability string,
-	fn func(*sqlc.Queries) (T, error),
+// executePeriodRead runs a report requiring reports.view over the requested
+// period. The capability check, the period parse, and every query happen in
+// that order inside one snapshot (ADR-048, ADR-097).
+func executePeriodRead[T any](ctx context.Context, r *Runner, actor Actor,
+	operation string, raw period.Raw,
+	fn func(*sqlc.Queries, PeriodQuery) (T, error),
 ) (T, error) {
-	return command.ExecuteRead(ctx, r, actor,
-		command.ReadSpec{Operation: operation, Required: []string{requiredCapability}},
-		func(rc command.ReadContext) (T, error) {
-			return fn(rc.Queries)
+	return period.ExecuteRead(ctx, r, actor,
+		command.ReadSpec{Operation: operation, Required: []string{CapReportsView}}, raw,
+		func(rc command.ReadContext, q PeriodQuery) (T, error) {
+			return fn(rc.Queries, q)
 		})
-}
-
-// ExecuteReadContext runs a Reports read with no Required capability, so the
-// body can authorize against the reloaded capabilities and row ownership. The
-// pipeline audits a denial the body returns.
-func ExecuteReadContext[T any](ctx context.Context, r *Runner, actor Actor,
-	operation string,
-	fn func(command.ReadContext) (T, error),
-) (T, error) {
-	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{Operation: operation}, fn)
 }

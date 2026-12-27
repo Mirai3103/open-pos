@@ -7,17 +7,15 @@ import (
 	"slices"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 )
 
 const recentIncidentsLimit int32 = 50
 
 // Operations returns losses and adjustments by kind/reason, the newest 50
 // incidents, KDS preparation speed metrics, and active staff activity.
-func (r *Reads) Operations(ctx context.Context, actor Actor, q PeriodQuery) (OperationsReportResponse, error) {
-	return ExecuteRead(ctx, r.runner, actor, OpOperations, CapReportsView, func(queries *sqlc.Queries) (OperationsReportResponse, error) {
-		if err := ValidatePeriod(q); err != nil {
-			return OperationsReportResponse{}, err
-		}
+func (r *Reads) Operations(ctx context.Context, actor Actor, raw period.Raw) (OperationsReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, OpOperations, raw, func(queries *sqlc.Queries, q PeriodQuery) (OperationsReportResponse, error) {
 		return loadOperations(ctx, queries, q)
 	})
 }

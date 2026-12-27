@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/xlsx"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 )
@@ -59,16 +60,14 @@ type exportPayload struct {
 func (r *Reads) ExportXLSX(
 	ctx context.Context,
 	actor Actor,
-	q PeriodQuery,
-	section ExportSection,
+	raw period.Raw,
+	rawSection string,
 	exportedBy string,
 ) (filename string, data []byte, err error) {
 	now := time.Now().UTC()
-	data, err = ExecuteRead(ctx, r.runner, actor, OpExportXLSX, CapReportsView, func(queries *sqlc.Queries) ([]byte, error) {
-		if err := ValidatePeriod(q); err != nil {
-			return nil, err
-		}
-		parsedSection, err := ParseExportSection(string(section))
+	data, err = executePeriodRead(ctx, r.runner, actor, OpExportXLSX, raw, func(queries *sqlc.Queries, q PeriodQuery) ([]byte, error) {
+		filename = exportFilename(q)
+		parsedSection, err := ParseExportSection(rawSection)
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +139,7 @@ func (r *Reads) ExportXLSX(
 	if err != nil {
 		return "", nil, err
 	}
-	return exportFilename(q), data, nil
+	return filename, data, nil
 }
 
 func exportFilename(q PeriodQuery) string {
