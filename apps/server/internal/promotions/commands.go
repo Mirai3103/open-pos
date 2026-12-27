@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
 )
 
@@ -199,6 +200,83 @@ func (s *Slices) ArchivePromotion(ctx context.Context, actor command.Actor, id u
 			return respond(ctx, q, http.StatusOK, campaign, command.AuditRecord{
 				EventType: EventPromotionArchived,
 				Details:   map[string]any{"campaign_id": campaign.ID, "promotion_id": id, "name": row.Name},
+			})
+		})
+}
+
+// SetCampaignEnabled switches a Campaign on or off, leaving the rest of it as
+// the row lock finds it. An unchanged switch writes nothing.
+func (s *Slices) SetCampaignEnabled(ctx context.Context, actor command.Actor, id uuid.UUID, in SetEnabledInput,
+) (int, CampaignResponse, error) {
+	if in.Enabled == nil {
+		return 0, CampaignResponse{}, fmt.Errorf("%w: enabled is required", response.ErrInvalid)
+	}
+	enabled := *in.Enabled
+	fingerprint := map[string]any{"campaign_id": id, "enabled": enabled}
+	return s.mutate(ctx, actor, in.RequestID, OpSetCampaignEnabled, fingerprint,
+		func(q *sqlc.Queries) (int, CampaignResponse, command.AuditRecord, error) {
+			row, err := lockCampaign(ctx, q, id)
+			if err != nil {
+				return fail(err)
+			}
+			before := campaignFields(row)
+			if before.Enabled == enabled {
+				return respond(ctx, q, http.StatusOK, row, command.AuditRecord{})
+			}
+			if row, err = q.SetPromotionCampaignEnabled(ctx, sqlc.SetPromotionCampaignEnabledParams{
+				ID: id, Enabled: enabled,
+			}); err != nil {
+				return fail(fmt.Errorf("set promotion campaign enabled: %w", err))
+			}
+			return respond(ctx, q, http.StatusOK, row, command.AuditRecord{
+				EventType: EventCampaignUpdated,
+				Details:   map[string]any{"campaign_id": id, "before": before, "after": campaignFields(row)},
+			})
+		})
+}
+
+// SetPromotionEnabled switches a Promotion on or off without touching its
+// value, targets or windows. Switching it on passes the same checks as an
+// update. An unchanged switch writes nothing.
+func (s *Slices) SetPromotionEnabled(ctx context.Context, actor command.Actor, id uuid.UUID, in SetEnabledInput,
+) (int, CampaignResponse, error) {
+	if in.Enabled == nil {
+		return 0, CampaignResponse{}, fmt.Errorf("%w: enabled is required", response.ErrInvalid)
+	}
+	enabled := *in.Enabled
+	fingerprint := map[string]any{"promotion_id": id, "enabled": enabled}
+	return s.mutate(ctx, actor, in.RequestID, OpSetPromotionEnabled, fingerprint,
+		func(q *sqlc.Queries) (int, CampaignResponse, command.AuditRecord, error) {
+			campaign, row, err := lockPromotion(ctx, q, id)
+			if err != nil {
+				return fail(err)
+			}
+			current, err := promotionResponses(ctx, q, []sqlc.Promotion{row})
+			if err != nil {
+				return fail(err)
+			}
+			before := current[0].PromotionFields
+			if before.Enabled == enabled {
+				return respond(ctx, q, http.StatusOK, campaign, command.AuditRecord{})
+			}
+			after := before
+			after.Enabled = enabled
+			if enabled {
+				if _, err := NormalizePromotion(after); err != nil {
+					return fail(err)
+				}
+				if err := checkAgainstCatalog(ctx, q, after, campaign); err != nil {
+					return fail(err)
+				}
+			}
+			if err := q.SetPromotionEnabled(ctx, sqlc.SetPromotionEnabledParams{ID: id, Enabled: enabled}); err != nil {
+				return fail(fmt.Errorf("set promotion enabled: %w", err))
+			}
+			return respond(ctx, q, http.StatusOK, campaign, command.AuditRecord{
+				EventType: EventPromotionUpdated,
+				Details: map[string]any{
+					"campaign_id": campaign.ID, "promotion_id": id, "before": before, "after": after,
+				},
 			})
 		})
 }

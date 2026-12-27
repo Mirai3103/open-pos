@@ -2959,6 +2959,15 @@ definitions:
           $ref: '#/definitions/promotions.Window'
         type: array
     type: object
+  promotions.SetEnabledInput:
+    properties:
+      enabled:
+        type: boolean
+      request_id:
+        type: string
+    required:
+    - enabled
+    type: object
   promotions.Window:
     properties:
       end_minute:
@@ -10254,6 +10263,61 @@ paths:
       summary: Archive a Promotion
       tags:
       - promotions
+  /promotions/{promotion_id}/set-enabled:
+    post:
+      consumes:
+      - application/json
+      description: Changes only the enabled switch. An unchanged switch writes no
+        audit event.
+      parameters:
+      - description: Promotion ID
+        in: path
+        name: promotion_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.SetEnabledInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Switch a Promotion on or off
+      tags:
+      - promotions
   /promotions/campaigns:
     get:
       description: Campaigns newest first, Promotions in creation order
@@ -10495,6 +10559,61 @@ paths:
       security:
       - BearerAuth: []
       summary: Add a Promotion to a Campaign
+      tags:
+      - promotions
+  /promotions/campaigns/{campaign_id}/set-enabled:
+    post:
+      consumes:
+      - application/json
+      description: Changes only the enabled switch. An unchanged switch writes no
+        audit event.
+      parameters:
+      - description: Campaign ID
+        in: path
+        name: campaign_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/promotions.SetEnabledInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/promotions.CampaignResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Switch a Promotion Campaign on or off
       tags:
       - promotions
   /reports/export.xlsx:

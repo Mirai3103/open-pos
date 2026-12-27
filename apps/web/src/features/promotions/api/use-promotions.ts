@@ -5,7 +5,9 @@ import {
   postPromotionsCampaigns,
   postPromotionsCampaignsCampaignIdArchive,
   postPromotionsCampaignsCampaignIdPromotions,
+  postPromotionsCampaignsCampaignIdSetEnabled,
   postPromotionsPromotionIdArchive,
+  postPromotionsPromotionIdSetEnabled,
   putPromotionsCampaignsCampaignId,
   putPromotionsPromotionId,
   useGetPromotionsCampaigns,
@@ -35,6 +37,18 @@ function selectActive(res: GetPromotionsCampaigns200): PromotionsCampaignRespons
 
 function selectAll(res: GetPromotionsCampaigns200): PromotionsCampaignResponse[] {
   return unwrapNullable(res) ?? [];
+}
+
+/**
+ * The on/off switches send only `enabled`, so a stale list cannot write back an
+ * older definition over someone else's edit.
+ */
+export async function sendCampaignEnabled(campaignId: string, enabled: boolean, requestId: string) {
+  return unwrap(await postPromotionsCampaignsCampaignIdSetEnabled(campaignId, { request_id: requestId, enabled }));
+}
+
+export async function sendPromotionEnabled(promotionId: string, enabled: boolean, requestId: string) {
+  return unwrap(await postPromotionsPromotionIdSetEnabled(promotionId, { request_id: requestId, enabled }));
 }
 
 export function useCampaigns(includeArchived: boolean) {
@@ -74,6 +88,12 @@ export function usePromotionCommands() {
 
       archiveCampaign: (campaignId: string, requestId: string) =>
         exec(async () => unwrap(await postPromotionsCampaignsCampaignIdArchive(campaignId, { request_id: requestId }))),
+
+      setCampaignEnabled: (campaignId: string, enabled: boolean, requestId: string) =>
+        exec(() => sendCampaignEnabled(campaignId, enabled, requestId)),
+
+      setPromotionEnabled: (promotionId: string, enabled: boolean, requestId: string) =>
+        exec(() => sendPromotionEnabled(promotionId, enabled, requestId)),
 
       createPromotion: (campaignId: string, body: PromotionBody, requestId: string) =>
         exec(async () =>

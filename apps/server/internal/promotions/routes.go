@@ -12,7 +12,9 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.POST("/promotions/campaigns", s.handleCreateCampaign, admin...)
 	v1.PUT("/promotions/campaigns/:campaign_id", s.handleUpdateCampaign, admin...)
 	v1.POST("/promotions/campaigns/:campaign_id/archive", s.handleArchiveCampaign, admin...)
+	v1.POST("/promotions/campaigns/:campaign_id/set-enabled", s.handleSetCampaignEnabled, admin...)
 	v1.POST("/promotions/campaigns/:campaign_id/promotions", s.handleCreatePromotion, admin...)
 	v1.PUT("/promotions/:promotion_id", s.handleUpdatePromotion, admin...)
 	v1.POST("/promotions/:promotion_id/archive", s.handleArchivePromotion, admin...)
+	v1.POST("/promotions/:promotion_id/set-enabled", s.handleSetPromotionEnabled, admin...)
 }

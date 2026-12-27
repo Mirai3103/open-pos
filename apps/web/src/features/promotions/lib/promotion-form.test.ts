@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { PromotionsPromotionResponse } from "@/api/generated/models";
 import {
-  buildToggleCampaignBody,
-  buildTogglePromotionBody,
   fromCampaign,
   fromPromotion,
   switchPromotionKind,
@@ -175,51 +173,6 @@ describe("toPromotionInput", () => {
     expect(encoded.ok).toBe(true);
     if (!encoded.ok) return;
     expect(fromPromotion(encoded.input)).toEqual(original);
-  });
-
-  it("builds full toggle bodies preserving existing definitions", () => {
-    const promo: PromotionsPromotionResponse = {
-      id: "p1",
-      name: "Bill lớn",
-      enabled: true,
-      scope: "BILL",
-      kind: "PERCENT",
-      value: 10,
-      max_discount_vnd: 50_000,
-      whole_menu: false,
-      category_ids: [],
-      menu_item_ids: [],
-      min_bill_vnd: 150_000,
-      max_bill_vnd: 500_000,
-      starts_on: "2027-01-02",
-      ends_on: "2027-01-20",
-      windows: [{ weekday: 3, start_minute: 660, end_minute: 900 }],
-    };
-    expect(buildTogglePromotionBody(promo)).toEqual({
-      name: "Bill lớn",
-      enabled: false,
-      scope: "BILL",
-      kind: "PERCENT",
-      value: 10,
-      max_discount_vnd: 50_000,
-      whole_menu: false,
-      category_ids: [],
-      menu_item_ids: [],
-      min_bill_vnd: 150_000,
-      max_bill_vnd: 500_000,
-      starts_on: "2027-01-02",
-      ends_on: "2027-01-20",
-      windows: [{ weekday: 3, start_minute: 660, end_minute: 900 }],
-    });
-
-    expect(
-      buildToggleCampaignBody({ id: "c1", name: "Mừng khai trương", starts_on: "2027-01-01", ends_on: "2027-01-31", enabled: true }),
-    ).toEqual({
-      name: "Mừng khai trương",
-      starts_on: "2027-01-01",
-      ends_on: "2027-01-31",
-      enabled: false,
-    });
   });
 
   it("validates campaign dates", () => {

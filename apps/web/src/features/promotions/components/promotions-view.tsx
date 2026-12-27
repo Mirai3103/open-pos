@@ -9,7 +9,6 @@ import { useRetryableRequestId } from "@/lib/command";
 import type { ApiError } from "@/lib/unwrap";
 import { useCampaigns, usePromotionCommands } from "../api/use-promotions";
 import { promotionErrorMessage } from "../lib/errors";
-import { buildToggleCampaignBody, buildTogglePromotionBody } from "../lib/promotion-form";
 import { ArchiveDialog } from "./archive-dialog";
 import { CampaignCard } from "./campaign-card";
 import { CampaignFormModal } from "./campaign-form-modal";
@@ -158,29 +157,12 @@ export function PromotionsView(): ReactElement {
 
   const handleToggleCampaign = async (campaign: PromotionsCampaignResponse) => {
     if (!campaign.id || busyId) return;
-    const body = buildToggleCampaignBody(campaign);
+    const enabled = !campaign.enabled;
     setBusyId(campaign.id);
-    const result = await commands.updateCampaign(campaign.id, body, toggleIds.idFor({ campaignId: campaign.id, body }));
-    setBusyId(null);
-    if (!result.ok) {
-      setToast({ text: result.message, tone: "error" });
-      return;
-    }
-    toggleIds.reset();
-    setToast({
-      text: body.enabled ? `Đã bật chương trình ${campaign.name ?? ""}` : `Đã tắt chương trình ${campaign.name ?? ""}`,
-      tone: "success",
-    });
-  };
-
-  const handleTogglePromotion = async (promotion: PromotionsPromotionResponse) => {
-    if (!promotion.id || busyId) return;
-    const body = buildTogglePromotionBody(promotion);
-    setBusyId(promotion.id);
-    const result = await commands.updatePromotion(
-      promotion.id,
-      body,
-      toggleIds.idFor({ promotionId: promotion.id, body }),
+    const result = await commands.setCampaignEnabled(
+      campaign.id,
+      enabled,
+      toggleIds.idFor({ campaignId: campaign.id, enabled }),
     );
     setBusyId(null);
     if (!result.ok) {
@@ -189,7 +171,28 @@ export function PromotionsView(): ReactElement {
     }
     toggleIds.reset();
     setToast({
-      text: body.enabled ? `Đã bật khuyến mãi ${promotion.name ?? ""}` : `Đã tắt khuyến mãi ${promotion.name ?? ""}`,
+      text: enabled ? `Đã bật chương trình ${campaign.name ?? ""}` : `Đã tắt chương trình ${campaign.name ?? ""}`,
+      tone: "success",
+    });
+  };
+
+  const handleTogglePromotion = async (promotion: PromotionsPromotionResponse) => {
+    if (!promotion.id || busyId) return;
+    const enabled = !promotion.enabled;
+    setBusyId(promotion.id);
+    const result = await commands.setPromotionEnabled(
+      promotion.id,
+      enabled,
+      toggleIds.idFor({ promotionId: promotion.id, enabled }),
+    );
+    setBusyId(null);
+    if (!result.ok) {
+      setToast({ text: result.message, tone: "error" });
+      return;
+    }
+    toggleIds.reset();
+    setToast({
+      text: enabled ? `Đã bật khuyến mãi ${promotion.name ?? ""}` : `Đã tắt khuyến mãi ${promotion.name ?? ""}`,
       tone: "success",
     });
   };

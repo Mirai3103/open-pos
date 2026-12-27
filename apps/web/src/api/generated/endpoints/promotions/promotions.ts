@@ -30,10 +30,13 @@ import type {
   PostPromotionsCampaigns201,
   PostPromotionsCampaignsCampaignIdArchive200,
   PostPromotionsCampaignsCampaignIdPromotions201,
+  PostPromotionsCampaignsCampaignIdSetEnabled200,
   PostPromotionsPromotionIdArchive200,
+  PostPromotionsPromotionIdSetEnabled200,
   PromotionsArchiveInput,
   PromotionsCampaignInput,
   PromotionsPromotionInput,
+  PromotionsSetEnabledInput,
   PutPromotionsCampaignsCampaignId200,
   PutPromotionsPromotionId200,
   ResponseAPIResponse
@@ -197,6 +200,75 @@ export const usePostPromotionsPromotionIdArchive = <TError = ResponseAPIResponse
         TContext
       > => {
       return useMutation(getPostPromotionsPromotionIdArchiveMutationOptions(options), queryClient);
+    }
+    /**
+ * Changes only the enabled switch. An unchanged switch writes no audit event.
+ * @summary Switch a Promotion on or off
+ */
+export const postPromotionsPromotionIdSetEnabled = (
+    promotionId: string,
+    promotionsSetEnabledInput: PromotionsSetEnabledInput,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostPromotionsPromotionIdSetEnabled200>(
+      {url: `/promotions/${promotionId}/set-enabled`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: promotionsSetEnabledInput, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostPromotionsPromotionIdSetEnabledMutationKey = () => ['postPromotionsPromotionIdSetEnabled'] as const;
+
+export const getPostPromotionsPromotionIdSetEnabledMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPromotionsPromotionIdSetEnabled>>, TError,PostPromotionsPromotionIdSetEnabledMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPromotionsPromotionIdSetEnabled>>, TError,PostPromotionsPromotionIdSetEnabledMutationVariables, TContext> => {
+
+const mutationKey = getPostPromotionsPromotionIdSetEnabledMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPromotionsPromotionIdSetEnabled>>, PostPromotionsPromotionIdSetEnabledMutationVariables> = (props) => {
+          const {promotionId,data} = props ?? {};
+
+          return  postPromotionsPromotionIdSetEnabled(promotionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPromotionsPromotionIdSetEnabledMutationResult = NonNullable<Awaited<ReturnType<typeof postPromotionsPromotionIdSetEnabled>>>
+    export type PostPromotionsPromotionIdSetEnabledMutationBody = PromotionsSetEnabledInput
+    export type PostPromotionsPromotionIdSetEnabledMutationError = ResponseAPIResponse
+    export type PostPromotionsPromotionIdSetEnabledMutationVariables = {promotionId: string;data: PromotionsSetEnabledInput}
+
+    /**
+ * @summary Switch a Promotion on or off
+ */
+export const usePostPromotionsPromotionIdSetEnabled = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPromotionsPromotionIdSetEnabled>>, TError,PostPromotionsPromotionIdSetEnabledMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPromotionsPromotionIdSetEnabled>>,
+        TError,
+        PostPromotionsPromotionIdSetEnabledMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPromotionsPromotionIdSetEnabledMutationOptions(options), queryClient);
     }
     /**
  * Campaigns newest first, Promotions in creation order
@@ -564,4 +636,73 @@ export const usePostPromotionsCampaignsCampaignIdPromotions = <TError = Response
         TContext
       > => {
       return useMutation(getPostPromotionsCampaignsCampaignIdPromotionsMutationOptions(options), queryClient);
+    }
+    /**
+ * Changes only the enabled switch. An unchanged switch writes no audit event.
+ * @summary Switch a Promotion Campaign on or off
+ */
+export const postPromotionsCampaignsCampaignIdSetEnabled = (
+    campaignId: string,
+    promotionsSetEnabledInput: PromotionsSetEnabledInput,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostPromotionsCampaignsCampaignIdSetEnabled200>(
+      {url: `/promotions/campaigns/${campaignId}/set-enabled`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: promotionsSetEnabledInput, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostPromotionsCampaignsCampaignIdSetEnabledMutationKey = () => ['postPromotionsCampaignsCampaignIdSetEnabled'] as const;
+
+export const getPostPromotionsCampaignsCampaignIdSetEnabledMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPromotionsCampaignsCampaignIdSetEnabled>>, TError,PostPromotionsCampaignsCampaignIdSetEnabledMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPromotionsCampaignsCampaignIdSetEnabled>>, TError,PostPromotionsCampaignsCampaignIdSetEnabledMutationVariables, TContext> => {
+
+const mutationKey = getPostPromotionsCampaignsCampaignIdSetEnabledMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPromotionsCampaignsCampaignIdSetEnabled>>, PostPromotionsCampaignsCampaignIdSetEnabledMutationVariables> = (props) => {
+          const {campaignId,data} = props ?? {};
+
+          return  postPromotionsCampaignsCampaignIdSetEnabled(campaignId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPromotionsCampaignsCampaignIdSetEnabledMutationResult = NonNullable<Awaited<ReturnType<typeof postPromotionsCampaignsCampaignIdSetEnabled>>>
+    export type PostPromotionsCampaignsCampaignIdSetEnabledMutationBody = PromotionsSetEnabledInput
+    export type PostPromotionsCampaignsCampaignIdSetEnabledMutationError = ResponseAPIResponse
+    export type PostPromotionsCampaignsCampaignIdSetEnabledMutationVariables = {campaignId: string;data: PromotionsSetEnabledInput}
+
+    /**
+ * @summary Switch a Promotion Campaign on or off
+ */
+export const usePostPromotionsCampaignsCampaignIdSetEnabled = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPromotionsCampaignsCampaignIdSetEnabled>>, TError,PostPromotionsCampaignsCampaignIdSetEnabledMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPromotionsCampaignsCampaignIdSetEnabled>>,
+        TError,
+        PostPromotionsCampaignsCampaignIdSetEnabledMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPromotionsCampaignsCampaignIdSetEnabledMutationOptions(options), queryClient);
     }

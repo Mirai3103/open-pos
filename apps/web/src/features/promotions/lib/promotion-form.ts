@@ -330,35 +330,3 @@ export function fromCampaign(c: PromotionsCampaignResponse): CampaignFormState {
     enabled: c.enabled ?? true,
   };
 }
-
-/** Sends the full existing Campaign definition with `enabled` toggled. */
-export function buildToggleCampaignBody(c: PromotionsCampaignResponse): CampaignBody {
-  const body: CampaignBody = {
-    name: c.name ?? "",
-    starts_on: c.starts_on ?? "",
-    enabled: !c.enabled,
-  };
-  if (c.ends_on) body.ends_on = c.ends_on;
-  return body;
-}
-
-/** Sends the full existing Promotion definition with `enabled` toggled. */
-export function buildTogglePromotionBody(p: PromotionsPromotionResponse): PromotionBody {
-  const body: PromotionBody = {
-    name: p.name ?? "",
-    enabled: !p.enabled,
-    scope: p.scope === "BILL" ? "BILL" : "ITEM",
-    kind: p.kind === "FIXED" ? "FIXED" : "PERCENT",
-    value: p.value ?? 0,
-    whole_menu: Boolean(p.whole_menu),
-    category_ids: [...(p.category_ids ?? [])],
-    menu_item_ids: [...(p.menu_item_ids ?? [])],
-    windows: [...(p.windows ?? [])],
-  };
-  if (p.max_discount_vnd !== undefined) body.max_discount_vnd = p.max_discount_vnd;
-  if (p.min_bill_vnd !== undefined) body.min_bill_vnd = p.min_bill_vnd;
-  if (p.max_bill_vnd !== undefined) body.max_bill_vnd = p.max_bill_vnd;
-  if (p.starts_on) body.starts_on = p.starts_on;
-  if (p.ends_on) body.ends_on = p.ends_on;
-  return body;
-}

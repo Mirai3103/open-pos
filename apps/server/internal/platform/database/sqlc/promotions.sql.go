@@ -396,6 +396,47 @@ func (q *Queries) LockPromotionCampaign(ctx context.Context, id uuid.UUID) (Prom
 	return i, err
 }
 
+const setPromotionCampaignEnabled = `-- name: SetPromotionCampaignEnabled :one
+UPDATE promotion_campaigns SET enabled = $2, updated_at = now()
+WHERE id = $1
+RETURNING id, name, starts_on, ends_on, enabled, archived_at, created_at, updated_at
+`
+
+type SetPromotionCampaignEnabledParams struct {
+	ID      uuid.UUID `json:"id"`
+	Enabled bool      `json:"enabled"`
+}
+
+func (q *Queries) SetPromotionCampaignEnabled(ctx context.Context, arg SetPromotionCampaignEnabledParams) (PromotionCampaign, error) {
+	row := q.db.QueryRowContext(ctx, setPromotionCampaignEnabled, arg.ID, arg.Enabled)
+	var i PromotionCampaign
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.Enabled,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setPromotionEnabled = `-- name: SetPromotionEnabled :exec
+UPDATE promotions SET enabled = $2, updated_at = now() WHERE id = $1
+`
+
+type SetPromotionEnabledParams struct {
+	ID      uuid.UUID `json:"id"`
+	Enabled bool      `json:"enabled"`
+}
+
+func (q *Queries) SetPromotionEnabled(ctx context.Context, arg SetPromotionEnabledParams) error {
+	_, err := q.db.ExecContext(ctx, setPromotionEnabled, arg.ID, arg.Enabled)
+	return err
+}
+
 const updatePromotion = `-- name: UpdatePromotion :exec
 UPDATE promotions
 SET name = $2, enabled = $3, scope = $4, kind = $5, value = $6,

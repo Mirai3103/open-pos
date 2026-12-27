@@ -24,6 +24,11 @@ SET name = $2, starts_on = $3, ends_on = $4, enabled = $5, updated_at = now()
 WHERE id = $1
 RETURNING *;
 
+-- name: SetPromotionCampaignEnabled :one
+UPDATE promotion_campaigns SET enabled = $2, updated_at = now()
+WHERE id = $1
+RETURNING *;
+
 -- name: ArchivePromotionCampaign :one
 UPDATE promotion_campaigns SET archived_at = now(), updated_at = now()
 WHERE id = $1
@@ -50,6 +55,9 @@ SET name = $2, enabled = $3, scope = $4, kind = $5, value = $6,
     max_discount_vnd = $7, whole_menu = $8, min_bill_vnd = $9,
     max_bill_vnd = $10, starts_on = $11, ends_on = $12, updated_at = now()
 WHERE id = $1;
+
+-- name: SetPromotionEnabled :exec
+UPDATE promotions SET enabled = $2, updated_at = now() WHERE id = $1;
 
 -- name: ArchivePromotion :exec
 UPDATE promotions SET archived_at = now(), updated_at = now() WHERE id = $1;

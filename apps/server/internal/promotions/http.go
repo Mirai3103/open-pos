@@ -201,3 +201,45 @@ func (s *Slices) handleUpdatePromotion(c echo.Context) error {
 func (s *Slices) handleArchivePromotion(c echo.Context) error {
 	return sendCommand(c, "promotion_id", s.ArchivePromotion)
 }
+
+// handleSetCampaignEnabled switch a Promotion Campaign on or off.
+//
+//	@Summary		Switch a Promotion Campaign on or off
+//	@Description	Changes only the enabled switch. An unchanged switch writes no audit event.
+//	@Tags			promotions
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			campaign_id	path	string	true	"Campaign ID"
+//	@Param			request	body	SetEnabledInput	true	"Request"
+//	@Success		200	{object}	response.APIResponse{data=CampaignResponse}
+//	@Failure		400	{object}	response.APIResponse
+//	@Failure		401	{object}	response.APIResponse
+//	@Failure		403	{object}	response.APIResponse
+//	@Failure		404	{object}	response.APIResponse
+//	@Failure		409	{object}	response.APIResponse
+//	@Router			/promotions/campaigns/{campaign_id}/set-enabled [post]
+func (s *Slices) handleSetCampaignEnabled(c echo.Context) error {
+	return sendCommand(c, "campaign_id", s.SetCampaignEnabled)
+}
+
+// handleSetPromotionEnabled switch a Promotion on or off.
+//
+//	@Summary		Switch a Promotion on or off
+//	@Description	Changes only the enabled switch. An unchanged switch writes no audit event.
+//	@Tags			promotions
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			promotion_id	path	string	true	"Promotion ID"
+//	@Param			request	body	SetEnabledInput	true	"Request"
+//	@Success		200	{object}	response.APIResponse{data=CampaignResponse}
+//	@Failure		400	{object}	response.APIResponse
+//	@Failure		401	{object}	response.APIResponse
+//	@Failure		403	{object}	response.APIResponse
+//	@Failure		404	{object}	response.APIResponse
+//	@Failure		409	{object}	response.APIResponse
+//	@Router			/promotions/{promotion_id}/set-enabled [post]
+func (s *Slices) handleSetPromotionEnabled(c echo.Context) error {
+	return sendCommand(c, "promotion_id", s.SetPromotionEnabled)
+}

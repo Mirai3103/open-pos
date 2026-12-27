@@ -1238,6 +1238,8 @@ type Querier interface {
 	// enter preparation at the earlier recorded instant.
 	SetPreparationUnitCorrectedState(ctx context.Context, arg SetPreparationUnitCorrectedStateParams) error
 	SetPreparationUnitState(ctx context.Context, arg SetPreparationUnitStateParams) error
+	SetPromotionCampaignEnabled(ctx context.Context, arg SetPromotionCampaignEnabledParams) (PromotionCampaign, error)
+	SetPromotionEnabled(ctx context.Context, arg SetPromotionEnabledParams) error
 	SetStaffEnabled(ctx context.Context, arg SetStaffEnabledParams) (SetStaffEnabledRow, error)
 	SetStoreFeatureEnabled(ctx context.Context, arg SetStoreFeatureEnabledParams) error
 	SetTableAvailability(ctx context.Context, arg SetTableAvailabilityParams) (Table, error)

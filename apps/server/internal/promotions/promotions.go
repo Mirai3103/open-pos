@@ -14,13 +14,15 @@ import (
 const (
 	CapAdminister = "promotions.administer"
 
-	OpCreateCampaign   = "promotions.create_campaign"
-	OpUpdateCampaign   = "promotions.update_campaign"
-	OpArchiveCampaign  = "promotions.archive_campaign"
-	OpCreatePromotion  = "promotions.create_promotion"
-	OpUpdatePromotion  = "promotions.update_promotion"
-	OpArchivePromotion = "promotions.archive_promotion"
-	OpList             = "promotions.list"
+	OpCreateCampaign      = "promotions.create_campaign"
+	OpUpdateCampaign      = "promotions.update_campaign"
+	OpArchiveCampaign     = "promotions.archive_campaign"
+	OpCreatePromotion     = "promotions.create_promotion"
+	OpUpdatePromotion     = "promotions.update_promotion"
+	OpArchivePromotion    = "promotions.archive_promotion"
+	OpSetCampaignEnabled  = "promotions.set_campaign_enabled"
+	OpSetPromotionEnabled = "promotions.set_promotion_enabled"
+	OpList                = "promotions.list"
 
 	EventCampaignCreated     = "PROMOTION_CAMPAIGN_CREATED"
 	EventCampaignUpdated     = "PROMOTION_CAMPAIGN_UPDATED"

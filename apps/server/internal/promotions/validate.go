@@ -70,6 +70,17 @@ type ArchiveInput struct {
 	RequestID uuid.UUID `json:"request_id"`
 }
 
+// SetEnabledInput switches a Campaign or a Promotion on or off and changes
+// nothing else. Enabled is a pointer so an omitted value is refused, not read
+// as "off".
+type SetEnabledInput struct {
+	RequestID uuid.UUID `json:"request_id"`
+	Enabled   *bool     `json:"enabled" validate:"required"`
+}
+
+// IdempotencyKey implements httpx.CommandBody.
+func (i SetEnabledInput) IdempotencyKey() uuid.UUID { return i.RequestID }
+
 // IdempotencyKey implements httpx.CommandBody.
 func (i CampaignInput) IdempotencyKey() uuid.UUID { return i.RequestID }
 
