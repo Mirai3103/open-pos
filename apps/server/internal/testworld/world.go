@@ -379,10 +379,11 @@ func (w *World) AdvanceUnit(t *testing.T, unitID uuid.UUID, states ...string) {
 	}
 }
 
-// CancelUnit cancels one queued unit of menuItemID in sessionID.
-func (w *World) CancelUnit(t *testing.T, sessionID, menuItemID uuid.UUID) {
+// CancelUnit cancels one queued unit of menuItemID in sessionID and returns
+// the cancellation outcomes.
+func (w *World) CancelUnit(t *testing.T, sessionID, menuItemID uuid.UUID) preparation.CancelUnitsResponse {
 	t.Helper()
-	_, _, err := preparation.NewCancelUnitsHandler(w.Prep).Handle(
+	_, res, err := preparation.NewCancelUnitsHandler(w.Prep).Handle(
 		context.Background(), w.Actor,
 		preparation.CancelUnitsCommand{
 			RequestID:          uuid.New(),
@@ -391,6 +392,7 @@ func (w *World) CancelUnit(t *testing.T, sessionID, menuItemID uuid.UUID) {
 			Reason:             preparation.ReasonCustomerRequest,
 		})
 	require.NoError(t, err)
+	return res
 }
 
 // WasteUnit advances one queued unit of menuItemID into preparation, wastes

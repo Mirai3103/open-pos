@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
@@ -334,35 +333,47 @@ func TestStartReconciliationRejectsBlockersInPrecedenceOrder(t *testing.T) {
 
 // TestStartReconciliationLiveCheckCorrectionBlocksUntilRefunded drives the
 // LIVE_CHECK term of the unresolved-correction amount (spec 8) through the
-// handler: a settled Check whose applied Payment exceeds what its completed
-// live Refunds and LIVE_CHECK adjustments cover blocks start, and a completed
-// live Refund that closes the gap frees it.
-//
-// This test keeps raw SQL because Sales.CloseServiceSession refuses to close
-// a Session while Check.PendingRefundVND > 0; a closed Session carrying an
-// unresolved LIVE_CHECK overpayment cannot be reached through real commands.
+// handler using real Sales and Preparation commands: cancelling a queued unit
+// on a paid takeaway Check keeps the Check SETTLED and the Session ACTIVE,
+// and StartReconciliation reports SHIFT_UNRESOLVED_CORRECTION ahead of
+// SHIFT_ACTIVE_SERVICE_SESSION until a completed live Refund closes the gap.
 func TestStartReconciliationLiveCheckCorrectionBlocksUntilRefunded(t *testing.T) {
 	f := newShiftFixture(t)
 	ctx := context.Background()
 	start := shift.NewStartReconciliationHandler(f.Runner)
+	w := newShiftWorld(t, f)
+
+	itemKept := seedShiftItem(t, w, 50_000)
+	itemCancelled := seedShiftItem(t, w, 40_000)
+	sessID, checkID := w.OpenTakeaway(t,
+		testworld.Line{Item: itemKept, Quantity: 1},
+		testworld.Line{Item: itemCancelled, Quantity: 1},
+	)
+	payment := w.PayCash(t, sessID, checkID, 90_000, 90_000)
+	w.Submit(t, sessID)
+
+	cancelled := w.CancelUnit(t, sessID, itemCancelled)
+	require.Len(t, cancelled.Outcomes, 1)
+	require.NotNil(t, cancelled.Outcomes[0].ChargeAdjustmentID)
+	adjustmentID := *cancelled.Outcomes[0].ChargeAdjustmentID
+
+	sess := w.Session(t, sessID)
+	assert.Equal(t, sales.StateActive, sess.State)
+	assert.Equal(t, sales.CheckStateSettled, w.Check(t, sessID, checkID).State)
 
 	// The chain's live obligation is
-	// 90000 payment - 0 refunds - (90000 base - 40000 adjustment) = 40000 > 0.
-	// The chain's Session closes with the Check settled, so only the
-	// correction obligation blocks.
-	correction := seedCorrectionCheck(t, f.DB, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID, 90_000)
-	settleCheck(t, f.DB, correction.CheckID, f.Cashier.StaffID, f.Shift.ID, f.Cashier.SessionID)
-	closeCheckSession(t, f.DB, correction.CheckID)
-	seedPayment(t, f.DB, correction.CheckID, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID,
-		"CASH", 90_000, 90_000)
-	seedLiveAdjustment(t, f.DB, correction, f.Shift.ID, 40_000)
+	// 90000 payment - 0 refunds - (90000 base - 40000 adjustment) = 40000 > 0,
+	// which precedes the ACTIVE Service Session blocker.
 	requireStartBlocked(t, f, start, shift.ErrUnresolvedCorrection, "SHIFT_UNRESOLVED_CORRECTION")
 
 	// A completed live Refund covering the remaining obligation resolves the
-	// term: 90000 - 40000 - (90000 - 40000) = 0.
-	completedAt := time.Now().Add(-time.Minute)
-	seedRefund(t, f.DB, correction.CheckID, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID,
-		"CASH", 40_000, nil, time.Now().Add(-2*time.Minute), &completedAt)
+	// term (90000 - 40000 - (90000 - 40000) = 0), leaving only the ACTIVE
+	// Service Session blocker.
+	w.RecordCashRefund(t, checkID, payment.ID, adjustmentID, 40_000)
+	requireStartBlocked(t, f, start, shift.ErrActiveServiceSession, "SHIFT_ACTIVE_SERVICE_SESSION")
+
+	w.FulfillAll(t, sessID)
+	w.CloseSession(t, sessID)
 
 	status, res, err := start.Handle(ctx, f.Cashier.actor(),
 		f.startCommand(550_000, uuid.New()))

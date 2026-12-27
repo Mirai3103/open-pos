@@ -951,8 +951,8 @@ func TestReportsEndpointsAndAccountingInvariants(t *testing.T) {
 }
 
 // newReportsAuthFixture builds the minimal valid world the authorization matrix
-// needs (one closed shift owned by cashierA with one completed sale, and one
-// open shift owned by cashierB) using real commands via testworld.
+// needs (one closed shift owned by cashierA with no sales, and one open shift
+// owned by cashierB) using real commands via testworld.
 func newReportsAuthFixture(t *testing.T) *reportsFixture {
 	t.Helper()
 	require.NotNil(t, reportsTestDB, "TestMain binds the package pool")
