@@ -1,0 +1,61 @@
+package orderability
+
+import "github.com/google/uuid"
+
+// DraftLine is one Order Draft line with the live catalog facts behind it.
+// Size is nil when no Size has been chosen yet. Selected holds the line's
+// chosen options in display order; Option.Retired is true when either the
+// option itself or its group is retired. Groups are the item's effective
+// groups (retired ones included). GroupOptions is keyed by group ID and may
+// hold other items' groups, so one map serves a whole session list.
+type DraftLine struct {
+	Item         Item
+	Size         *Size
+	Selected     []Option
+	Groups       []Group
+	GroupOptions map[uuid.UUID][]Option
+}
+
+// CheckDraftLine reports why a draft line cannot be ordered as it currently
+// stands, or OK. Completeness is intentionally not checked: an unchosen Size
+// or an unfinished option selection is valid on a draft.
+func CheckDraftLine(d DraftLine) Reason {
+	if d.Item.CategoryRetired {
+		return ReasonCategoryRetired
+	}
+	if d.Item.Retired {
+		return ReasonItemRetired
+	}
+	if !d.Item.Available {
+		return ReasonItemUnavailable
+	}
+	if d.Size != nil {
+		if d.Size.Retired {
+			return ReasonSizeRetired
+		}
+		if !d.Size.Available {
+			return ReasonSizeUnavailable
+		}
+	}
+	if reason := CheckGroups(d.Groups, d.GroupOptions); reason != OK {
+		return reason
+	}
+
+	effective := make(map[uuid.UUID]Group, len(d.Groups))
+	for _, g := range d.Groups {
+		effective[g.ID] = g
+	}
+	for _, opt := range d.Selected {
+		grp, offered := effective[opt.GroupID]
+		if !offered {
+			return ReasonOptionNotOffered
+		}
+		if opt.Retired || grp.Retired {
+			return ReasonOptionRetired
+		}
+		if !opt.Available {
+			return ReasonOptionUnavailable
+		}
+	}
+	return OK
+}

@@ -145,6 +145,35 @@ type Menu struct {
 	Options map[uuid.UUID][]Option
 }
 
+// CheckGroups reports whether any effective Modifier Group prevents an item
+// from being ordered: a retired required group (ReasonGroupRetired) or an
+// active required group with fewer orderable options than MinSelections
+// (ReasonGroupUnsatisfiable). Optional groups never block. Groups are checked
+// in the caller's order.
+func CheckGroups(groups []Group, options map[uuid.UUID][]Option) Reason {
+	for _, g := range groups {
+		if g.Retired {
+			if g.MinSelections > 0 {
+				return ReasonGroupRetired
+			}
+			continue
+		}
+		if g.MinSelections > 0 {
+			var orderableCount int
+			for _, opt := range options[g.ID] {
+				if opt.Orderable() {
+					orderableCount++
+				}
+			}
+			if orderableCount < int(g.MinSelections) {
+				return ReasonGroupUnsatisfiable
+			}
+		}
+	}
+
+	return OK
+}
+
 // Check reports why nothing about the item can be ordered, or OK.
 func Check(m Menu) Reason {
 	if m.Item.CategoryRetired {
@@ -177,25 +206,5 @@ func Check(m Menu) Reason {
 		return ReasonNoSizeAvailable
 	}
 
-	for _, g := range m.Groups {
-		if g.Retired {
-			if g.MinSelections > 0 {
-				return ReasonGroupRetired
-			}
-			continue
-		}
-		if g.MinSelections > 0 {
-			var orderableCount int
-			for _, opt := range m.Options[g.ID] {
-				if opt.Orderable() {
-					orderableCount++
-				}
-			}
-			if orderableCount < int(g.MinSelections) {
-				return ReasonGroupUnsatisfiable
-			}
-		}
-	}
-
-	return OK
+	return CheckGroups(m.Groups, m.Options)
 }
