@@ -18,6 +18,9 @@ includes:
   launcher:
     taskfile: apps/launcher
     dir: apps/launcher
+  android:
+    taskfile: apps/android
+    dir: apps/android
 
 vars:
   COMPOSE_DEV: docker compose -f deploy/docker-compose.yml
