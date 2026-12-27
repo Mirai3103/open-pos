@@ -444,6 +444,21 @@ describe("retired modifier group preservation & detach", () => {
     ]);
   });
 
+  it("never sends an id twice when a group is retired while the editor is open", () => {
+    // The form still lists g-old-1; the refetched snapshot now reports it as retired.
+    const itemForm = { ...itemFormFrom(itemWithRetired, "c-tea"), directGroupIds: ["g-top", "g-old-1", "g-new"] };
+    expect(planItemSave(itemWithRetired, itemForm)[0]?.cmd).toMatchObject({
+      type: "item.groups",
+      directGroupIds: ["g-top", "g-old-1", "g-new", "g-old-3"],
+    });
+
+    const catForm = { ...categoryFormFrom(catWithRetired, []), groupIds: ["g-ice", "g-old-1", "g-new"] };
+    expect(planCategorySave(catWithRetired, catForm)[0]?.cmd).toMatchObject({
+      type: "category.groups",
+      groupIds: ["g-ice", "g-old-1", "g-new", "g-old-2"],
+    });
+  });
+
   it("drops retired exclusions no longer inherited when moving category in the same save", () => {
     const otherCat: CatCategory = { ...catWithRetired, id: "c-coffee", name: "Cà phê", retiredGroupIds: [] };
     const steps = planItemSave(

@@ -109,7 +109,7 @@ export function GroupsView({ model, onToast, initialGroupId, onClearGroup }: Gro
 
       {activeEditing && (
         <GroupFormModal
-          key={`${activeEditing.session}:${activeEditing.id ?? "new"}`}
+          key={activeEditing.session}
           snapshot={model.groups.find((g) => g.id === activeEditing.id) ?? null}
           model={model}
           onClose={closeEditor}

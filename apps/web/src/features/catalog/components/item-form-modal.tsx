@@ -118,7 +118,9 @@ export function ItemFormModal({
   };
 
   const handleOpenAvailability = (target: AvailabilityDeepLinkTarget) => {
-    void navigate({ to: "/manage/availability", search: target });
+    // Without a scope the panel searches by item name: use the saved one, not the unsaved form value.
+    const search = target.scope ? target : { q: snapshot?.name };
+    void navigate({ to: "/manage/availability", search });
   };
 
   const handleOpenGroup = (groupId: string) => {

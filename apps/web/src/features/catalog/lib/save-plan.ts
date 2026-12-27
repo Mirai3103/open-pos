@@ -114,6 +114,15 @@ function detailsStep(itemId: string, d: Details): Step {
   return { label: "Cập nhật mã, huy hiệu & mô tả", cmd: { type: "item.details", itemId, ...d } };
 }
 
+/**
+ * Appends the retired attachments the form cannot show. Deduplicated because a
+ * group retired while the editor is open is in both lists, and the replace-set
+ * commands reject a repeated id.
+ */
+function withRetired(active: readonly string[], retired: readonly string[]): string[] {
+  return [...new Set([...active, ...retired])];
+}
+
 function groupsStep(
   itemId: string,
   form: ItemForm,
@@ -125,8 +134,8 @@ function groupsStep(
     cmd: {
       type: "item.groups",
       itemId,
-      directGroupIds: [...form.directGroupIds, ...preservedDirect],
-      excludedGroupIds: [...form.excludedGroupIds, ...preservedExcluded],
+      directGroupIds: withRetired(form.directGroupIds, preservedDirect),
+      excludedGroupIds: withRetired(form.excludedGroupIds, preservedExcluded),
     },
   };
 }
@@ -243,7 +252,7 @@ export function planCategorySave(
       cmd: {
         type: "category.groups",
         categoryId,
-        groupIds: [...form.groupIds, ...(snap?.retiredGroupIds ?? [])],
+        groupIds: withRetired(form.groupIds, snap?.retiredGroupIds ?? []),
       },
     });
   }

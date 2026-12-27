@@ -128,7 +128,8 @@ export function CatalogView({
       {view === "linker" && <LinkerView model={model} onToast={setToast} />}
       {activeItemEditor && (
         <ItemFormModal
-          key={`${activeItemEditor.session}:${activeItemEditor.id ?? "new"}`}
+          // Not keyed by id: after a partly failed create the same modal continues in edit mode.
+          key={activeItemEditor.session}
           snapshot={model.items.find((i) => i.id === activeItemEditor.id) ?? null}
           model={model}
           defaultCategoryId={model.categories[0]?.id ?? ""}
