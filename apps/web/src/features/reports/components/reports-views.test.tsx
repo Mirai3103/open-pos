@@ -643,9 +643,9 @@ describe("OperationsPanel", () => {
     );
 
     expect(html).toContain("Hủy món");
-    expect(html).toContain("Làm hỏng (Waste)");
-    expect(html).toContain("Làm lại (Remake — tham khảo)");
-    expect(html).toContain("Miễn tính tiền (Comp)");
+    expect(html).toContain("Làm hỏng");
+    expect(html).toContain("Làm lại (tham khảo)");
+    expect(html).toContain("Miễn tính tiền");
     expect(html).toContain("Hoàn tiền");
     expect(html).toContain("Hủy thanh toán");
     expect(html).toContain("Cơ cấu giá trị thất thoát theo loại");
@@ -677,7 +677,7 @@ describe("OperationsPanel", () => {
       <OperationsPanel view="table" canInspectAudit report={sampleOperationsReport} />,
     );
 
-    expect(html).toContain("Làm lại (Remake — tham khảo)");
+    expect(html).toContain("Làm lại (tham khảo)");
     expect(html).toContain("Thất thoát theo lý do");
     expect(html).toContain("Tốc độ pha chế (KDS)");
     expect(html).toContain("Hoạt động nhân viên");

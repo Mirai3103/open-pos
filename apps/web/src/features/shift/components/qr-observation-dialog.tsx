@@ -66,7 +66,7 @@ export function QRObservationDialog({
     >
         <div className="flex items-start justify-between">
           <div>
-            <h2 id="qr-observation-title" className="text-base font-bold text-foreground">Đối soát VietQR qua App Ngân Hàng</h2>
+            <h2 id="qr-observation-title" className="text-base font-bold text-foreground">Đối soát VietQR qua ứng dụng ngân hàng</h2>
             <p className="text-xs text-muted-foreground">Nhập số tiền thực tế ghi nhận từ biến động số dư tài khoản</p>
           </div>
           <button

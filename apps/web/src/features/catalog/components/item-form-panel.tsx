@@ -81,7 +81,7 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
             />
           </Field>
           <div className="grid grid-cols-1 gap-3 @min-[40rem]/manage:grid-cols-2">
-            <Field label="Mã viết tắt (Acronym)" htmlFor="item-code" error={errors.code} hint="Để trống sẽ dùng mã tự tạo">
+            <Field label="Mã viết tắt" htmlFor="item-code" error={errors.code} hint="Để trống sẽ dùng mã tự tạo">
               <input
                 id="item-code"
                 className={cn(INPUT_CLASS, "font-mono text-primary uppercase")}
@@ -220,7 +220,7 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
           </Field>
 
           <div className="space-y-1.5">
-            <p className="text-xs font-bold text-foreground">Huy hiệu Tiếp thị (Marketing Badge)</p>
+            <p className="text-xs font-bold text-foreground">Huy hiệu Tiếp thị</p>
             <div className="flex flex-wrap gap-2">
               <Chip active={form.badge === null} onClick={() => onChange({ ...form, badge: null })}>
                 Không có

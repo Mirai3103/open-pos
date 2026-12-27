@@ -74,7 +74,7 @@ export function ShellControls({ showShift, showPendingOrders }: { showShift: boo
             ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus-visible:ring-ring"
             : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus-visible:ring-muted-foreground"
         }`}
-        title={soundEnabled ? "Âm thanh phản hồi: Đang bật (Click để tắt)" : "Âm thanh phản hồi: Đang tắt (Click để bật)"}
+        title={soundEnabled ? "Âm thanh phản hồi: Đang bật (Nhấn để tắt)" : "Âm thanh phản hồi: Đang tắt (Nhấn để bật)"}
         aria-label="Bật/tắt âm thanh"
         aria-pressed={soundEnabled}
       >

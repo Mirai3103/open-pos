@@ -114,8 +114,8 @@ export function buildShiftHandoverDocument(
     });
   }
   cashRows.push(
-    { label: "Thu thêm (Pay In)", value: formatVND(rec?.pay_in_vnd ?? 0) },
-    { label: "Chi ra (Pay Out)", value: formatVND(rec?.pay_out_vnd ?? 0) },
+    { label: "Thu thêm", value: formatVND(rec?.pay_in_vnd ?? 0) },
+    { label: "Chi ra", value: formatVND(rec?.pay_out_vnd ?? 0) },
     { label: "Hoàn tiền mặt", value: formatVND(rec?.cash_refund_vnd ?? 0) },
     {
       label: "Tiền mặt dự kiến",
@@ -146,7 +146,7 @@ export function buildShiftHandoverDocument(
         { label: "Số đơn hoàn thành", value: `${sales?.completed_sales_count ?? 0}` },
         { label: "Số ly/món bán", value: `${sales?.units_sold ?? 0}` },
         { label: "Doanh thu gộp", value: formatVND(sales?.gross_sales_vnd ?? 0) },
-        { label: "Miễn tính tiền (Comp)", value: formatVND(sales?.comp_vnd ?? 0) },
+        { label: "Miễn tính tiền", value: formatVND(sales?.comp_vnd ?? 0) },
         {
           label: "Doanh thu thuần",
           value: formatVND(sales?.net_revenue_vnd ?? 0),
@@ -155,7 +155,7 @@ export function buildShiftHandoverDocument(
         ...((sales?.prior_shift_comp_vnd ?? 0) > 0
           ? [
               {
-                label: "Comp ca trước (sau bán)",
+                label: "Miễn phí ca trước (sau bán)",
                 value: formatVND(sales?.prior_shift_comp_vnd ?? 0),
                 emphasis: "muted" as PrintEmphasis,
               },

@@ -7,7 +7,7 @@ import { formatVND } from "@/lib/utils";
 const DETAIL_LABELS: Record<string, string> = {
   applied_amount_vnd: "Số tiền áp dụng",
   amount_vnd: "Số tiền",
-  charge_vnd: "Tiền check",
+  charge_vnd: "Tiền hóa đơn",
   paid_vnd: "Đã thu",
   refunded_vnd: "Đã hoàn",
   outstanding_refund_vnd: "Còn phải hoàn",
@@ -33,7 +33,7 @@ const DETAIL_LABELS: Record<string, string> = {
   size_name: "Size",
   modifiers: "Tuỳ chọn",
   payment_id: "Mã thanh toán",
-  check_id: "Mã check",
+  check_id: "Mã hóa đơn",
   order_id: "Mã đơn",
   session_id: "Mã phiên",
   staff_session_id: "Mã phiên nhân viên",

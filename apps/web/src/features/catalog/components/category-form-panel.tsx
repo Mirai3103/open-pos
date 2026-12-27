@@ -94,7 +94,7 @@ export function CategoryFormPanel(p: CategoryFormPanelProps): ReactElement {
           </Field>
         </div>
         <div className="space-y-1.5">
-          <p className="text-xs font-bold text-foreground">Biểu tượng danh mục (Icon)</p>
+          <p className="text-xs font-bold text-foreground">Biểu tượng danh mục</p>
           <p className="text-2xs text-muted-foreground">Chọn một biểu tượng phù hợp với nhóm đồ uống hoặc món ăn.</p>
           <div className="flex flex-wrap gap-2">
             <Chip active={form.icon === null} onClick={() => onChange({ ...form, icon: null })}>

@@ -390,7 +390,7 @@ describe("buildBusinessReportDocument", () => {
         "Số món",
         "Tiền mặt ròng",
         "VietQR ròng",
-        "Comp",
+        "Miễn phí",
         "Hoàn tiền",
         "Doanh thu thuần",
       ]);

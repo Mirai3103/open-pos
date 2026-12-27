@@ -44,7 +44,7 @@ export function AuthHeader({ stationSubtitle = "Đăng nhập PIN" }: AuthHeader
               ? "border-primary/30 bg-primary-soft text-primary hover:bg-primary-soft/80 focus-visible:ring-ring"
               : "border-border bg-muted text-muted-foreground hover:bg-muted/80 focus-visible:ring-muted-foreground"
           }`}
-          title={soundEnabled ? "Âm thanh: Đang bật (Click để tắt)" : "Âm thanh: Đang tắt (Click để bật)"}
+          title={soundEnabled ? "Âm thanh: Đang bật (Nhấn để tắt)" : "Âm thanh: Đang tắt (Nhấn để bật)"}
           aria-label="Bật/tắt âm thanh"
           aria-pressed={soundEnabled}
         >

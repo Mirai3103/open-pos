@@ -157,7 +157,7 @@ function BatchQrPrintDialogBody({
                   className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground"
                 >
                   <Globe className="size-3.5" />
-                  <span>Địa chỉ gốc (Base URL)</span>
+                  <span>Địa chỉ gốc</span>
                 </label>
                 <Input
                   id="batch-qr-base-url"

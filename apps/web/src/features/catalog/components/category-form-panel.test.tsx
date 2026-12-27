@@ -38,7 +38,7 @@ describe("CategoryFormPanel", () => {
       />,
     );
     expect(html).toContain("Tên danh mục");
-    expect(html).toContain("Biểu tượng danh mục (Icon)");
+    expect(html).toContain("Biểu tượng danh mục");
     expect(html).toContain("Mức đá");
     expect(html).toContain("Thứ tự hiển thị từ 0 đến 9999");
     expect(html).toContain("Xóa danh mục");

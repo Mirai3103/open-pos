@@ -82,7 +82,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
         <div className="space-y-3">
           <div className="flex items-center gap-2.5">
             <Badge variant="default" className="bg-success text-success-foreground font-bold px-3 py-1 text-xs">
-              Ca đang hoạt động (OPEN)
+              Ca đang hoạt động
             </Badge>
             <span className="text-xs font-mono text-muted-foreground">ID: {shift.id ? shift.id.slice(0, 8) : "—"}</span>
           </div>
@@ -108,7 +108,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
             className="min-h-12 h-12 rounded-xl text-xs font-bold border-success/30 bg-success-soft/60 hover:bg-success-soft text-success"
           >
             <ArrowDownRight className="w-4 h-4 mr-1 text-success" />
-            Nộp quỹ (Pay In)
+            Nộp quỹ
           </Button>
 
           <Button
@@ -118,7 +118,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
             className="min-h-12 h-12 rounded-xl text-xs font-bold border-destructive/30 bg-destructive-soft/60 hover:bg-destructive-soft text-destructive"
           >
             <ArrowUpRight className="w-4 h-4 mr-1 text-destructive" />
-            Rút quỹ (Pay Out)
+            Rút quỹ
           </Button>
 
           <Button
@@ -138,7 +138,7 @@ export function OpenShiftDashboard({ shift: rawShift }: OpenShiftDashboardProps)
           <EyeOff className="w-5 h-5" />
         </div>
         <div className="space-y-1 text-xs sm:text-sm">
-          <h4 className="font-bold text-foreground">Nguyên tắc kiểm đếm mù (Blind Count Boundary)</h4>
+          <h4 className="font-bold text-foreground">Nguyên tắc kiểm đếm mù</h4>
           <p className="text-muted-foreground leading-relaxed">
             Trong suốt ca bán hàng, hệ thống không hiển thị số tiền mặt kỳ vọng hay doanh thu để đảm bảo tính minh bạch và trung thực. Khi bấm <strong>"Kiểm tiền & Kết ca"</strong>, bạn sẽ nhập số tiền mặt thực tế đang có trong két trước khi hệ thống đối soát.
           </p>

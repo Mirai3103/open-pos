@@ -29,8 +29,8 @@ function props(patch: Partial<GroupFormPanelProps>): GroupFormPanelProps {
 describe("GroupFormPanel", () => {
   it("renders the rule choice, rows, and footer", () => {
     const html = renderToString(<GroupFormPanel {...props({ onRetire: () => {} })} />);
-    expect(html).toContain("Chọn 1 duy nhất (Radio)");
-    expect(html).toContain("Chọn nhiều (Checkbox)");
+    expect(html).toContain("Chọn 1 duy nhất");
+    expect(html).toContain("Chọn nhiều");
     expect(html).toContain("100% đá");
     expect(html).toContain("Thêm dòng Topping");
     expect(html).toContain("Xóa nhóm topping");

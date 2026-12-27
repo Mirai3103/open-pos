@@ -13,7 +13,7 @@ const PILLS: { view: CatalogViewKey; label: string; icon: LucideIcon; count?: (c
   { view: "items", label: "Món & Định giá", icon: Coffee, count: (c) => `${c.items} món` },
   { view: "categories", label: "Danh mục món", icon: LayoutGrid, count: (c) => `${c.categories} danh mục` },
   { view: "groups", label: "Nhóm Topping", icon: Layers, count: (c) => `${c.groups} nhóm` },
-  { view: "linker", label: "Ma trận Gán Topping (Batch Linker)", icon: Zap },
+  { view: "linker", label: "Ma trận Gán Topping", icon: Zap },
 ];
 
 export function CatalogHeader({

@@ -293,7 +293,7 @@ export function StockMovementPanel({
         )}
         {(totals.reconciliation_delta_count ?? 0) > 0 && (
           <Notice tone="warning">
-            {`Có ${totals.reconciliation_delta_count} nguyên liệu phát sinh chênh lệch đối chiếu (= Tồn cuối − [Tồn đầu + Nhập + SX vào − Xuất SX − Xuất bán + Điều chỉnh]) do chốt tồn kiểm kê (SET), bán trước lần nhập kho đầu tiên, hoặc thay đổi chứng từ trước mốc chốt tồn.`}
+            {`Có ${totals.reconciliation_delta_count} nguyên liệu phát sinh chênh lệch đối chiếu (= Tồn cuối − [Tồn đầu + Nhập + SX vào − Xuất SX − Xuất bán + Điều chỉnh]) do chốt tồn kiểm kê, bán trước lần nhập kho đầu tiên, hoặc thay đổi chứng từ trước mốc chốt tồn.`}
           </Notice>
         )}
         {intervalNotices.map((notice) => (

@@ -308,7 +308,7 @@ function DailyBreakdownTable({ days }: { days: readonly ReportsDailyOverviewRow[
               <th className="px-4 py-3 text-right">Số món</th>
               <th className="px-4 py-3 text-right">Tiền mặt ròng</th>
               <th className="px-4 py-3 text-right">VietQR ròng</th>
-              <th className="px-4 py-3 text-right">Comp</th>
+              <th className="px-4 py-3 text-right">Miễn phí</th>
               <th className="px-4 py-3 text-right">Hoàn tiền</th>
               <th className="px-4 py-3 text-right">Doanh thu thuần</th>
             </tr>
@@ -560,9 +560,9 @@ export function OverviewPanel({
           }}
         />
         <KpiCard
-          label="Giảm trừ (Comp & Hủy)"
+          label="Giảm trừ (Miễn phí & Hủy)"
           value={formatVND(deductions)}
-          hint={`Comp ${formatVND(totals.comp_vnd ?? 0)} · Hủy ${formatVND(totals.cancelled_vnd ?? 0)}`}
+          hint={`Miễn phí ${formatVND(totals.comp_vnd ?? 0)} · Hủy ${formatVND(totals.cancelled_vnd ?? 0)}`}
           delta={{
             current: deductions,
             previous: previousDeductions,
@@ -602,7 +602,7 @@ export function OverviewPanel({
             <div className="space-y-4">
               <TimeSeriesChart
                 title="Doanh thu theo ngày"
-                subtitle="Doanh thu thuần (doanh thu gộp sau comp)."
+                subtitle="Doanh thu thuần (doanh thu gộp sau miễn phí)."
                 data={dailySeriesData}
                 series={[
                   {

@@ -32,10 +32,10 @@ describe("OverviewPanel", () => {
       />,
     );
 
-    expect(html).toContain("Giảm trừ (Comp &amp; Hủy)");
+    expect(html).toContain("Giảm trừ (Miễn phí &amp; Hủy)");
     expect(html).toContain(formatVND(50_000));
     expect(html).not.toContain(formatVND(60_000));
-    expect(html).toContain("Doanh thu thuần (doanh thu gộp sau comp).");
+    expect(html).toContain("Doanh thu thuần (doanh thu gộp sau miễn phí).");
     expect(html).not.toContain("Doanh thu thuần sau comp và hoàn tiền.");
     expect(html).not.toContain("Chi tiết theo ngày");
     expect(html).not.toContain("Chi tiết theo giờ");
@@ -94,7 +94,7 @@ describe("OverviewPanel", () => {
     expect(tableStart).toBeGreaterThan(-1);
     const tableHtml = html.slice(tableStart);
 
-    expect(tableHtml).toContain("Comp");
+    expect(tableHtml).toContain("Miễn phí");
     expect(tableHtml).toContain("Hoàn tiền");
     expect(tableHtml).not.toContain("Hoàn / Comp");
     expect(tableHtml).toContain(formatVND(100_000));

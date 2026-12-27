@@ -37,7 +37,7 @@ describe("StoreProfileForm", () => {
   it("previews the folded holder name and the sample QR", () => {
     const html = renderToString(<StoreProfileForm {...base} />);
     expect(html).toContain("NGUYEN THU NGAN");
-    expect(html).toContain("Quét thử bằng app ngân hàng để kiểm tra tên người nhận trước khi dùng.");
+    expect(html).toContain("Quét thử bằng ứng dụng ngân hàng để kiểm tra tên người nhận trước khi dùng.");
     expect(html).toContain("<svg");
     expect(html).toContain("<title>VietQR</title>");
   });

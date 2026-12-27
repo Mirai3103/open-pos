@@ -156,7 +156,7 @@ export function StoreProfileForm({ draft, banks, fieldErrors, isSaving, isDirty,
             <p className="font-mono text-xs text-foreground">{draft.accountNumber.replace(/\s+/g, "")}</p>
             <p className="text-xs font-semibold text-foreground">{foldAccountName(draft.accountName)}</p>
             <p className="font-mono text-sm font-bold text-success">{formatVND(SAMPLE_AMOUNT_VND)}</p>
-            <p className="text-2xs italic text-muted-foreground">Quét thử bằng app ngân hàng để kiểm tra tên người nhận trước khi dùng.</p>
+            <p className="text-2xs italic text-muted-foreground">Quét thử bằng ứng dụng ngân hàng để kiểm tra tên người nhận trước khi dùng.</p>
           </>
         ) : (
           <p className="py-10 text-xs text-muted-foreground">

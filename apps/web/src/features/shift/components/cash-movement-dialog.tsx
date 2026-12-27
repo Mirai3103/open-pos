@@ -24,9 +24,9 @@ interface CashMovementDialogProps {
 }
 
 const REASONS: { value: ShiftRecordCashMovementCommandReason; label: string }[] = [
-  { value: "ADD_CHANGE_FUND", label: "Bổ sung tiền thối lẻ (Change Fund)" },
+  { value: "ADD_CHANGE_FUND", label: "Bổ sung tiền thối lẻ" },
   { value: "REMOVE_EXCESS_FLOAT", label: "Rút bớt tiền mặt dư thừa" },
-  { value: "SAFE_DROP", label: "Chuyển tiền vào két an toàn (Safe Drop)" },
+  { value: "SAFE_DROP", label: "Chuyển tiền vào két an toàn" },
   { value: "OTHER", label: "Lý do khác (Bắt buộc ghi chú)" },
 ];
 
@@ -142,7 +142,7 @@ export function CashMovementDialog({
             }`}
           >
             <ArrowDownRight className="w-4 h-4" />
-            Nộp tiền (Pay In)
+            Nộp tiền
           </button>
           <button
             type="button"
@@ -153,7 +153,7 @@ export function CashMovementDialog({
             }`}
           >
             <ArrowUpRight className="w-4 h-4" />
-            Rút tiền (Pay Out)
+            Rút tiền
           </button>
         </div>
 
