@@ -41,7 +41,7 @@ func (q *Queries) GetCheckDiscountState(ctx context.Context, id uuid.UUID) (GetC
 }
 
 const getCorrectionAllocation = `-- name: GetCorrectionAllocation :one
-SELECT ca.quantity, ci.unit_price_vnd,
+SELECT ca.check_id, ca.quantity, ci.unit_price_vnd,
        (c.discounts_locked_at IS NOT NULL)::BOOLEAN AS locked,
        (SELECT count(*) FROM charge_adjustments AS adj
         WHERE adj.charge_allocation_id = ca.id
@@ -56,17 +56,19 @@ WHERE ca.id = $1
 `
 
 type GetCorrectionAllocationRow struct {
-	Quantity       int32 `json:"quantity"`
-	UnitPriceVnd   int64 `json:"unit_price_vnd"`
-	Locked         bool  `json:"locked"`
-	CorrectedUnits int32 `json:"corrected_units"`
-	Withdrawn      bool  `json:"withdrawn"`
+	CheckID        uuid.UUID `json:"check_id"`
+	Quantity       int32     `json:"quantity"`
+	UnitPriceVnd   int64     `json:"unit_price_vnd"`
+	Locked         bool      `json:"locked"`
+	CorrectedUnits int32     `json:"corrected_units"`
+	Withdrawn      bool      `json:"withdrawn"`
 }
 
 func (q *Queries) GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error) {
 	row := q.db.QueryRowContext(ctx, getCorrectionAllocation, id)
 	var i GetCorrectionAllocationRow
 	err := row.Scan(
+		&i.CheckID,
 		&i.Quantity,
 		&i.UnitPriceVnd,
 		&i.Locked,

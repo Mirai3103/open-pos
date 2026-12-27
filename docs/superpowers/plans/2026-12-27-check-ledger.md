@@ -68,7 +68,7 @@ Nothing calls it yet, and the old code in `discount` stays until Task 9.
 
 **Interfaces (produces):** everything in spec section 4.
 
-- [ ] **Step 1: Queries.** Create `sql/queries/checkledger.sql`:
+- [x] **Step 1: Queries.** Create `sql/queries/checkledger.sql`:
 
 ```sql
 -- name: GetCheckLedger :one
@@ -113,9 +113,9 @@ WHERE c.id = $1;
 
 In `sql/queries/discount.sql`, `GetCorrectionAllocation` must also return the Check. Change `SELECT ca.quantity, ci.unit_price_vnd,` to `SELECT ca.check_id, ca.quantity, ci.unit_price_vnd,`. Run `sqlc generate`.
 
-- [ ] **Step 2: Two small enablers.** In `internal/discount`, rename `subtotalOf` to `Subtotal` in `engine.go` and `recalculate.go`, including its comment. In `internal/testdb/config.go`, add `"checkledger": {},` after `"catalog": {},` in `allowedPackages`; without it the test database helper refuses the package.
+- [x] **Step 2: Two small enablers.** In `internal/discount`, rename `subtotalOf` to `Subtotal` in `engine.go` and `recalculate.go`, including its comment. In `internal/testdb/config.go`, add `"checkledger": {},` after `"catalog": {},` in `allowedPackages`; without it the test database helper refuses the package.
 
-- [ ] **Step 3: Tests.** `testmain_integration_test.go` is a copy of `internal/discount/testmain_integration_test.go` with package `checkledger_test`, variable `ledgerTestDB` and name `"checkledger"`. Then create `world_integration_test.go`:
+- [x] **Step 3: Tests.** `testmain_integration_test.go` is a copy of `internal/discount/testmain_integration_test.go` with package `checkledger_test`, variable `ledgerTestDB` and name `"checkledger"`. Then create `world_integration_test.go`:
 
 ```go
 //go:build integration
@@ -670,9 +670,9 @@ func TestRearrange(t *testing.T) {
 }
 ```
 
-- [ ] **Step 4: See them fail.** `go vet -tags=integration ./internal/checkledger` reports undefined names.
+- [x] **Step 4: See them fail.** `go vet -tags=integration ./internal/checkledger` reports undefined names.
 
-- [ ] **Step 5: Implement.** `equation.go`:
+- [x] **Step 5: Implement.** `equation.go`:
 
 ```go
 package checkledger
@@ -1391,8 +1391,8 @@ func (c *Check) SettleIfCovered(ctx context.Context, by Evidence) error {
 }
 ```
 
-- [ ] **Step 6: Verify** `checkledger` and `discount`. One logged "check charge does not match" error is expected, from the drift test.
-- [ ] **Step 7: Commit** `feat(checkledger): add the Check ledger module (#64)`
+- [x] **Step 6: Verify** `checkledger` and `discount`. One logged "check charge does not match" error is expected, from the drift test.
+- [x] **Step 7: Commit** `feat(checkledger): add the Check ledger module (#64)`
 
 ---
 

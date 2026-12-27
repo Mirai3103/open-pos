@@ -97,7 +97,7 @@ func AddToLocked(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID, alloca
 	if err != nil {
 		return 0, err
 	}
-	subtotal, err := subtotalOf(lines)
+	subtotal, err := Subtotal(lines)
 	if err != nil {
 		return 0, fmt.Errorf("subtotal of check %s: %w", checkID, err)
 	}

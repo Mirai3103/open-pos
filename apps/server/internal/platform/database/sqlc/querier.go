@@ -149,6 +149,12 @@ type Querier interface {
 	GetCatalogMutationRequest(ctx context.Context, arg GetCatalogMutationRequestParams) (CatalogMutationRequest, error)
 	GetCategoryModifierGroup(ctx context.Context, arg GetCategoryModifierGroupParams) (CategoryModifierGroup, error)
 	GetCheckDiscountState(ctx context.Context, id uuid.UUID) (GetCheckDiscountStateRow, error)
+	// Every term of one Check's money, read in one statement while the caller holds
+	// the Check lock. It is evidence, never authority: internal/checkledger derives
+	// the charge and the balance from it and compares the charge with charge_vnd.
+	// mismatched_voids counts Voids that do not reverse their whole Payment, which
+	// no command writes. Post-sale adjustments and Refunds are excluded.
+	GetCheckLedger(ctx context.Context, id uuid.UUID) (GetCheckLedgerRow, error)
 	// One closed Shift's immutable detail aggregate, keyed by the Shift id the
 	// history route exposes. An open or closing Shift id finds no row here. The
 	// closure repeats every frozen scalar, so the detail never recalculates the

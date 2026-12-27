@@ -55,7 +55,7 @@ WHERE ca.check_id = $1
 ORDER BY ca.created_at, ca.id;
 
 -- name: GetCorrectionAllocation :one
-SELECT ca.quantity, ci.unit_price_vnd,
+SELECT ca.check_id, ca.quantity, ci.unit_price_vnd,
        (c.discounts_locked_at IS NOT NULL)::BOOLEAN AS locked,
        (SELECT count(*) FROM charge_adjustments AS adj
         WHERE adj.charge_allocation_id = ca.id
