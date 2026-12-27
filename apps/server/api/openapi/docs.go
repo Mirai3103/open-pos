@@ -18095,6 +18095,9 @@ const docTemplate = `{
                 "remake_of_preparation_unit_id": {
                     "type": "string"
                 },
+                "service_mode": {
+                    "type": "string"
+                },
                 "service_number": {
                     "type": "string"
                 },

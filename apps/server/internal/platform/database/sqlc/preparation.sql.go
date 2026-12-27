@@ -631,12 +631,14 @@ SELECT pu.id,
        pu.skip_kitchen_ticket,
        pu.print_label,
        o.service_session_id,
+       ss.service_mode,
        (SELECT count(*)::integer
         FROM preparation_units AS pu2
         WHERE pu2.order_item_id = pu.order_item_id) AS order_item_unit_count
 FROM preparation_units AS pu
 JOIN order_items AS oi ON oi.id = pu.order_item_id
 JOIN orders AS o ON o.id = oi.order_id
+JOIN service_sessions AS ss ON ss.id = o.service_session_id
 WHERE pu.state IN ('QUEUED', 'IN_PREPARATION', 'READY')
    OR (
        pu.state IN ('CANCELLED', 'WASTED')
@@ -676,6 +678,7 @@ type ListActivePreparationUnitsRow struct {
 	SkipKitchenTicket         bool            `json:"skip_kitchen_ticket"`
 	PrintLabel                bool            `json:"print_label"`
 	ServiceSessionID          uuid.UUID       `json:"service_session_id"`
+	ServiceMode               string          `json:"service_mode"`
 	OrderItemUnitCount        int32           `json:"order_item_unit_count"`
 }
 
@@ -716,6 +719,7 @@ func (q *Queries) ListActivePreparationUnits(ctx context.Context) ([]ListActiveP
 			&i.SkipKitchenTicket,
 			&i.PrintLabel,
 			&i.ServiceSessionID,
+			&i.ServiceMode,
 			&i.OrderItemUnitCount,
 		); err != nil {
 			return nil, err
