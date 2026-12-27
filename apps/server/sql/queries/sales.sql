@@ -350,6 +350,7 @@ SELECT di.id, di.menu_item_id, di.size_id, di.quantity, di.preparation_note,
        mi.name AS item_name, mi.price_vnd AS item_price_vnd,
        mi.available AS item_available,
        (mi.retired_at IS NOT NULL) AS item_retired,
+       mc.id AS category_id,
        mc.name AS category_name,
        ps.name AS station_name,
        mc.skip_kitchen_ticket,
@@ -444,21 +445,19 @@ FOR UPDATE;
 -- name: InsertCheck :one
 -- transfer_reference comes from the column default. A colliding default
 -- returns no row; the caller retries (insertCheckWithReference).
-INSERT INTO checks (service_session_id, created_at)
-VALUES ($1, $2)
+INSERT INTO checks (service_session_id, created_at, discount_evaluated_at)
+VALUES ($1, $2, $3)
 ON CONFLICT (transfer_reference) DO NOTHING
 RETURNING id, charge_vnd, transfer_reference;
-
--- name: RaiseCheckCharge :exec
-UPDATE checks SET charge_vnd = $2 WHERE id = $1;
 
 -- name: InsertCommittedItem :one
 INSERT INTO committed_items (
     order_draft_id, source_draft_item_id, menu_item_id, category_name,
     item_name, size_name, quantity, unit_price_vnd, total_vnd,
     preparation_note, committed_at,
-    station_name, skip_kitchen_ticket, print_label
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    station_name, skip_kitchen_ticket, print_label,
+    menu_category_id, promotion_eligible_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 RETURNING id;
 
 -- name: InsertCommittedItemModifierOption :exec
@@ -467,9 +466,10 @@ INSERT INTO committed_item_modifier_options (
     modifier_option_id, modifier_option_name, surcharge_vnd
 ) VALUES ($1, $2, $3, $4, $5, $6);
 
--- name: InsertChargeAllocation :exec
+-- name: InsertChargeAllocation :one
 INSERT INTO charge_allocations (committed_item_id, check_id, quantity, created_at)
-VALUES ($1, $2, $3, $4);
+VALUES ($1, $2, $3, $4)
+RETURNING id;
 
 -- name: MarkOrderDraftCommitted :exec
 UPDATE order_drafts SET state = 'COMMITTED' WHERE id = $1;
@@ -577,6 +577,15 @@ JOIN committed_items ci ON ci.id = ca.committed_item_id
 WHERE ca.check_id = ANY(sqlc.arg(check_ids)::uuid[])
 ORDER BY ca.check_id ASC, ci.committed_at ASC, ci.id ASC;
 
+-- name: ListCheckDiscountsByCheckIDs :many
+-- One row per discount allocation: ITEM discounts first, then the BILL one.
+SELECT d.check_id, d.id, d.promotion_id, d.campaign_name, d.promotion_name,
+       d.scope, a.charge_allocation_id, a.amount_vnd
+FROM check_discounts AS d
+JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
+WHERE d.check_id = ANY(sqlc.arg(check_ids)::uuid[])
+ORDER BY d.check_id, d.scope DESC, d.id, a.id;
+
 -- name: ListCommittedItemModifiers :many
 SELECT committed_item_id, modifier_group_id, modifier_group_name,
        modifier_option_id, modifier_option_name, surcharge_vnd
@@ -659,9 +668,11 @@ RETURNING id;
 
 -- name: SettleCheck :exec
 -- Writes all four evidence columns together, because the composite constraint
--- check_settlement_evidence_valid rejects any partial set.
+-- check_settlement_evidence_valid rejects any partial set. Settlement also
+-- fixes the Check's discounts, so no settlement path can forget to.
 UPDATE checks
 SET state = 'SETTLED',
+    discounts_locked_at = COALESCE(discounts_locked_at, $2),
     settled_at = $2,
     settled_by_staff_identity_id = $3,
     settled_during_sales_shift_id = $4,
@@ -961,7 +972,7 @@ LIMIT 1;
 --
 -- Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
 -- charge_vnd is the sum over its Checks of base allocations minus every
--- LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
+-- discount allocation and LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
 -- derives from its Checks (a POST_SALE correction never rewrites the closed
 -- sale's Check, so it is reported through refunded_vnd and has_corrections
 -- instead); paid_vnd sums non-voided Payments; refunded_vnd sums completed
@@ -1044,6 +1055,12 @@ SELECT p.id,
                   JOIN charge_allocations AS ca ON ca.check_id = c.id
                   JOIN committed_items AS ci ON ci.id = ca.committed_item_id
                   WHERE c.service_session_id = p.service_session_id), 0)
+        - COALESCE((SELECT SUM(cda.amount_vnd)
+                    FROM checks AS c
+                    JOIN check_discounts AS cd ON cd.check_id = c.id
+                    JOIN check_discount_allocations AS cda
+                      ON cda.check_discount_id = cd.id
+                    WHERE c.service_session_id = p.service_session_id), 0)
         - COALESCE((SELECT SUM(ca.amount_vnd)
                     FROM checks AS c
                     JOIN charge_adjustments AS ca ON ca.check_id = c.id

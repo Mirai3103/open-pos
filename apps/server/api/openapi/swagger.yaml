@@ -3658,6 +3658,32 @@ definitions:
           allocation's charge (Phase 08).
         type: boolean
     type: object
+  sales.CheckDiscountResponse:
+    properties:
+      allocations:
+        items:
+          $ref: '#/definitions/sales.CheckDiscountShareResponse'
+        type: array
+      amount_vnd:
+        type: integer
+      campaign_name:
+        type: string
+      id:
+        type: string
+      promotion_id:
+        type: string
+      promotion_name:
+        type: string
+      scope:
+        type: string
+    type: object
+  sales.CheckDiscountShareResponse:
+    properties:
+      amount_vnd:
+        type: integer
+      charge_allocation_id:
+        type: string
+    type: object
   sales.CheckResponse:
     properties:
       allocations:
@@ -3676,6 +3702,12 @@ definitions:
         type: integer
       created_at:
         type: string
+      discount_vnd:
+        type: integer
+      discounts:
+        items:
+          $ref: '#/definitions/sales.CheckDiscountResponse'
+        type: array
       effective_received_vnd:
         type: integer
       id:
@@ -3812,6 +3844,12 @@ definitions:
         type: array
       charge_vnd:
         type: integer
+      discount_vnd:
+        type: integer
+      discounts:
+        items:
+          $ref: '#/definitions/sales.CheckDiscountResponse'
+        type: array
       effective_received_vnd:
         type: integer
       id:

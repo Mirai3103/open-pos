@@ -110,6 +110,8 @@ func completedSaleChecks(checks []CheckResponse) []CompletedSaleCheckResponse {
 			ID:                   check.ID,
 			State:                check.State,
 			BaseChargeVND:        check.BaseChargeVND,
+			DiscountVND:          check.DiscountVND,
+			Discounts:            check.Discounts,
 			ChargeVND:            check.ChargeVND,
 			TotalAppliedVND:      check.TotalAppliedVND,
 			TotalVoidedVND:       check.TotalVoidedVND,

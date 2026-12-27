@@ -361,14 +361,20 @@ func TestCancelChargeArithmetic(t *testing.T) {
 		require.EqualValues(t, 6000, effective)
 	})
 
-	t.Run("the stored charge must equal base allocations less live adjustments", func(t *testing.T) {
-		require.NoError(t, cancelCheckEquation(50000, 20000, 30000))
+	t.Run("the stored charge must equal base allocations less discounts and live adjustments", func(t *testing.T) {
+		require.NoError(t, cancelCheckEquation(50000, 0, 20000, 30000))
 
-		require.ErrorIs(t, cancelCheckEquation(50000, 20000, 40000),
+		require.ErrorIs(t, cancelCheckEquation(50000, 0, 20000, 40000),
 			ErrChargeInvariantViolated)
-		require.ErrorIs(t, cancelCheckEquation(50000, 60000, 0),
+		require.ErrorIs(t, cancelCheckEquation(50000, 0, 60000, 0),
 			ErrChargeInvariantViolated)
-		require.ErrorIs(t, cancelCheckEquation(-1, 0, 0),
+		require.ErrorIs(t, cancelCheckEquation(-1, 0, 0, 0),
+			ErrChargeInvariantViolated)
+
+		require.NoError(t, cancelCheckEquation(50000, 5000, 20000, 25000))
+		require.ErrorIs(t, cancelCheckEquation(50000, 5000, 20000, 30000),
+			ErrChargeInvariantViolated)
+		require.ErrorIs(t, cancelCheckEquation(50000, 40000, 20000, 0),
 			ErrChargeInvariantViolated)
 	})
 }

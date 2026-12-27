@@ -103,6 +103,12 @@ live_check_financials AS (
                      JOIN committed_items AS ci ON ci.id = ca.committed_item_id
                      WHERE ca.check_id = lc.check_id), 0)::BIGINT
                AS base_charge_vnd,
+           COALESCE((SELECT SUM(cda.amount_vnd)
+                     FROM check_discounts AS cd
+                     JOIN check_discount_allocations AS cda
+                       ON cda.check_discount_id = cd.id
+                     WHERE cd.check_id = lc.check_id), 0)::BIGINT
+               AS discount_vnd,
            COALESCE((SELECT SUM(ca.amount_vnd)
                      FROM charge_adjustments AS ca
                      WHERE ca.check_id = lc.check_id
@@ -175,7 +181,8 @@ SELECT
        AND rc.id IS NULL) AS pending_manual_qr_refund_vnd,
     (((SELECT COALESCE(SUM(GREATEST(cf.valid_payment_vnd
                                     - cf.completed_live_refund_vnd
-                                    - (cf.base_charge_vnd - cf.live_adjustment_vnd),
+                                    - (cf.base_charge_vnd - cf.discount_vnd
+                                       - cf.live_adjustment_vnd),
                                     0)), 0)::BIGINT
        FROM live_check_financials AS cf)
       + (SELECT unresolved_post_sale_adjustment_vnd FROM post_sale)))::BIGINT
@@ -267,6 +274,12 @@ live_check_financials AS (
                      JOIN committed_items AS ci ON ci.id = ca.committed_item_id
                      WHERE ca.check_id = lc.check_id), 0)::BIGINT
                AS base_charge_vnd,
+           COALESCE((SELECT SUM(cda.amount_vnd)
+                     FROM check_discounts AS cd
+                     JOIN check_discount_allocations AS cda
+                       ON cda.check_discount_id = cd.id
+                     WHERE cd.check_id = lc.check_id), 0)::BIGINT
+               AS discount_vnd,
            COALESCE((SELECT SUM(ca.amount_vnd)
                      FROM charge_adjustments AS ca
                      WHERE ca.check_id = lc.check_id
@@ -311,7 +324,8 @@ SELECT
         AS pending_refund_count,
     (((SELECT COALESCE(SUM(GREATEST(cf.valid_payment_vnd
                                     - cf.completed_live_refund_vnd
-                                    - (cf.base_charge_vnd - cf.live_adjustment_vnd),
+                                    - (cf.base_charge_vnd - cf.discount_vnd
+                                       - cf.live_adjustment_vnd),
                                     0)), 0)::BIGINT
        FROM live_check_financials AS cf)
       + (SELECT unresolved_post_sale_adjustment_vnd FROM post_sale)))::BIGINT

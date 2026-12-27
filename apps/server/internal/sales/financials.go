@@ -30,6 +30,7 @@ const (
 // 6.1.
 type CheckFinancialInputs struct {
 	BaseChargeVND      int64
+	DiscountVND        int64
 	LiveAdjustmentVND  int64
 	OriginalPaymentVND int64
 	VoidedPaymentVND   int64
@@ -38,7 +39,7 @@ type CheckFinancialInputs struct {
 
 // CheckFinancials is the live financial truth of one Check.
 type CheckFinancials struct {
-	// ChargeVND is the base charge less live adjustments.
+	// ChargeVND is the base charge less discounts and live adjustments.
 	ChargeVND int64
 	// ValidPaymentVND is the original Payment sum less voided Payments.
 	ValidPaymentVND int64
@@ -54,7 +55,7 @@ type CheckFinancials struct {
 
 // ComputeCheckFinancials derives the live Check equation:
 //
-//	charge             = base charge - live adjustments
+//	charge             = base charge - discounts - live adjustments
 //	valid payment      = original payments - voided payments
 //	effective received = valid payment - completed live refunds
 //	balance            = max(charge - effective received, 0)
@@ -70,12 +71,18 @@ func ComputeCheckFinancials(in CheckFinancialInputs) (CheckFinancials, error) {
 	case in.BaseChargeVND < 0:
 		return zero, fmt.Errorf("%w: base charge %d is negative",
 			ErrFinancialInvariantViolated, in.BaseChargeVND)
+	case in.DiscountVND < 0:
+		return zero, fmt.Errorf("%w: discounts %d are negative",
+			ErrFinancialInvariantViolated, in.DiscountVND)
 	case in.LiveAdjustmentVND < 0:
 		return zero, fmt.Errorf("%w: live adjustments %d are negative",
 			ErrFinancialInvariantViolated, in.LiveAdjustmentVND)
 	case in.LiveAdjustmentVND > in.BaseChargeVND:
 		return zero, fmt.Errorf("%w: live adjustments %d exceed base charge %d",
 			ErrFinancialInvariantViolated, in.LiveAdjustmentVND, in.BaseChargeVND)
+	case in.DiscountVND > in.BaseChargeVND-in.LiveAdjustmentVND:
+		return zero, fmt.Errorf("%w: discounts %d and live adjustments %d exceed base charge %d",
+			ErrFinancialInvariantViolated, in.DiscountVND, in.LiveAdjustmentVND, in.BaseChargeVND)
 	case in.OriginalPaymentVND < 0:
 		return zero, fmt.Errorf("%w: original payments %d are negative",
 			ErrFinancialInvariantViolated, in.OriginalPaymentVND)
@@ -90,7 +97,7 @@ func ComputeCheckFinancials(in CheckFinancialInputs) (CheckFinancials, error) {
 			ErrFinancialInvariantViolated, in.CompletedRefundVND)
 	}
 
-	chargeVND := in.BaseChargeVND - in.LiveAdjustmentVND
+	chargeVND := in.BaseChargeVND - in.DiscountVND - in.LiveAdjustmentVND
 	validPaymentVND := in.OriginalPaymentVND - in.VoidedPaymentVND
 	if in.CompletedRefundVND > validPaymentVND {
 		return zero, fmt.Errorf("%w: completed refunds %d exceed valid receipt %d",

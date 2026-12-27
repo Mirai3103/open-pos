@@ -223,9 +223,9 @@ type Querier interface {
 	// Financial evidence for a Cancellation's affected Check, read while the
 	// caller holds the Check lock. base_charge_vnd is the live sum of original
 	// Charge Allocations; live_adjustment_vnd is every committed LIVE_CHECK
-	// adjustment; valid_payment_vnd excludes voided Payments; completed_refund_vnd
+	// adjustment; discount_vnd is every discount allocation; valid_payment_vnd excludes voided Payments; completed_refund_vnd
 	// counts completed live Refunds. The handler verifies stored charge = base -
-	// live adjustments, then recomputes settlement and pending Refund from these
+	// discounts - live adjustments, then recomputes settlement and pending Refund from these
 	// terms.
 	GetPreparationCheckFinancials(ctx context.Context, id uuid.UUID) (GetPreparationCheckFinancialsRow, error)
 	GetPreparationCurrentTime(ctx context.Context) (time.Time, error)
@@ -314,7 +314,7 @@ type Querier interface {
 	// -- Cash Movements --
 	InsertCashMovement(ctx context.Context, arg InsertCashMovementParams) (InsertCashMovementRow, error)
 	InsertChargeAdjustment(ctx context.Context, arg InsertChargeAdjustmentParams) (ChargeAdjustment, error)
-	InsertChargeAllocation(ctx context.Context, arg InsertChargeAllocationParams) error
+	InsertChargeAllocation(ctx context.Context, arg InsertChargeAllocationParams) (uuid.UUID, error)
 	// The batched counterpart of InsertChargeAllocation, for a Split's destination
 	// side. charge_allocation_item_check_unique allows at most one allocation per
 	// (Committed Item, Check), so the caller lists only the items that do not have
@@ -602,6 +602,8 @@ type Querier interface {
 	// ListCheckChargeAdjustments across several Checks, for the Service Session
 	// projection, with the same POST_SALE exclusion.
 	ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error)
+	// One row per discount allocation: ITEM discounts first, then the BILL one.
+	ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error)
 	// Ordered by (received_at, id), served directly by payment_check_index. The
 	// LEFT JOIN carries Phase 6C Payment Void evidence so the Check projection can
 	// present and subtract a voided Payment without a second read; void_id is null
@@ -650,7 +652,7 @@ type Querier interface {
 	//
 	// Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
 	// charge_vnd is the sum over its Checks of base allocations minus every
-	// LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
+	// discount allocation and LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
 	// derives from its Checks (a POST_SALE correction never rewrites the closed
 	// sale's Check, so it is reported through refunded_vnd and has_corrections
 	// instead); paid_vnd sums non-voided Payments; refunded_vnd sums completed
@@ -1075,7 +1077,6 @@ type Querier interface {
 	// Names are prefixed because sqlc query names are global across the package.
 	// -- Sales Shift --
 	OpenSalesShift(ctx context.Context, arg OpenSalesShiftParams) (SalesShift, error)
-	RaiseCheckCharge(ctx context.Context, arg RaiseCheckChargeParams) error
 	// released_at and released_by_staff_identity_id must be set together; the
 	// table_assignment_release_evidence_valid constraint from migration 000006
 	// rejects one without the other.
@@ -1223,7 +1224,8 @@ type Querier interface {
 	// initiator and the current open Shift supply the evidence.
 	SettleAdjustedCheck(ctx context.Context, arg SettleAdjustedCheckParams) error
 	// Writes all four evidence columns together, because the composite constraint
-	// check_settlement_evidence_valid rejects any partial set.
+	// check_settlement_evidence_valid rejects any partial set. Settlement also
+	// fixes the Check's discounts, so no settlement path can forget to.
 	SettleCheck(ctx context.Context, arg SettleCheckParams) error
 	StoreCatalogRequestResult(ctx context.Context, arg StoreCatalogRequestResultParams) error
 	StoreIdempotencyResult(ctx context.Context, arg StoreIdempotencyResultParams) error

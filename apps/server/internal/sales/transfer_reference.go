@@ -22,10 +22,12 @@ var ErrTransferReferenceExhausted = errors.New("could not draw a unique transfer
 // Reference; a collision returns no row and is retried. ON CONFLICT DO
 // NOTHING leaves the transaction usable, so no savepoint is needed.
 func insertCheckWithReference(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUID,
-	at time.Time,
+	at, evaluatedAt time.Time,
 ) (sqlc.InsertCheckRow, error) {
 	return retryTransferReference(func() (sqlc.InsertCheckRow, error) {
-		return q.InsertCheck(ctx, sqlc.InsertCheckParams{ServiceSessionID: sessionID, CreatedAt: at})
+		return q.InsertCheck(ctx, sqlc.InsertCheckParams{
+			ServiceSessionID: sessionID, CreatedAt: at, DiscountEvaluatedAt: evaluatedAt,
+		})
 	})
 }
 

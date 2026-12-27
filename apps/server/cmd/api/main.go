@@ -381,6 +381,7 @@ func (a salesRoundAdapter) AcceptGuestOrderRound(
 		TargetServiceSessionID: in.TargetServiceSessionID,
 		CreateNewSession:       in.CreateNewSession,
 		Items:                  items,
+		SubmittedAt:            in.SubmittedAt,
 	})
 	if err != nil {
 		switch {

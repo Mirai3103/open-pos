@@ -19216,6 +19216,46 @@ const docTemplate = `{
                 }
             }
         },
+        "sales.CheckDiscountResponse": {
+            "type": "object",
+            "properties": {
+                "allocations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sales.CheckDiscountShareResponse"
+                    }
+                },
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "campaign_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "promotion_id": {
+                    "type": "string"
+                },
+                "promotion_name": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                }
+            }
+        },
+        "sales.CheckDiscountShareResponse": {
+            "type": "object",
+            "properties": {
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "charge_allocation_id": {
+                    "type": "string"
+                }
+            }
+        },
         "sales.CheckResponse": {
             "type": "object",
             "properties": {
@@ -19242,6 +19282,15 @@ const docTemplate = `{
                 },
                 "created_at": {
                     "type": "string"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sales.CheckDiscountResponse"
+                    }
                 },
                 "effective_received_vnd": {
                     "type": "integer"
@@ -19447,6 +19496,15 @@ const docTemplate = `{
                 },
                 "charge_vnd": {
                     "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sales.CheckDiscountResponse"
+                    }
                 },
                 "effective_received_vnd": {
                     "type": "integer"

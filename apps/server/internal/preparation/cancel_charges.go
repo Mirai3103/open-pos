@@ -102,20 +102,20 @@ func cancellationEffectiveReceived(validPaymentVND, completedRefundVND int64) (i
 }
 
 // cancelCheckEquation verifies the live invariant the read path shares:
-// stored charge = base allocations - live adjustments. A disagreement is a
-// defect, not a business state.
-func cancelCheckEquation(baseChargeVND, liveAdjustmentVND, storedChargeVND int64) error {
-	if baseChargeVND < 0 || liveAdjustmentVND < 0 || storedChargeVND < 0 {
-		return fmt.Errorf("%w: base %d, live adjustments %d, stored %d",
-			ErrChargeInvariantViolated, baseChargeVND, liveAdjustmentVND, storedChargeVND)
+// stored charge = base allocations - discounts - live adjustments. A
+// disagreement is a defect, not a business state.
+func cancelCheckEquation(baseChargeVND, discountVND, liveAdjustmentVND, storedChargeVND int64) error {
+	if baseChargeVND < 0 || discountVND < 0 || liveAdjustmentVND < 0 || storedChargeVND < 0 {
+		return fmt.Errorf("%w: base %d, discounts %d, live adjustments %d, stored %d",
+			ErrChargeInvariantViolated, baseChargeVND, discountVND, liveAdjustmentVND, storedChargeVND)
 	}
-	if liveAdjustmentVND > baseChargeVND {
-		return fmt.Errorf("%w: live adjustments %d exceed base charge %d",
-			ErrChargeInvariantViolated, liveAdjustmentVND, baseChargeVND)
+	if discountVND > baseChargeVND || liveAdjustmentVND > baseChargeVND-discountVND {
+		return fmt.Errorf("%w: discounts %d and live adjustments %d exceed base charge %d",
+			ErrChargeInvariantViolated, discountVND, liveAdjustmentVND, baseChargeVND)
 	}
-	if expected := baseChargeVND - liveAdjustmentVND; expected != storedChargeVND {
-		return fmt.Errorf("%w: stored %d, base %d, live adjustments %d",
-			ErrChargeInvariantViolated, storedChargeVND, baseChargeVND, liveAdjustmentVND)
+	if expected := baseChargeVND - discountVND - liveAdjustmentVND; expected != storedChargeVND {
+		return fmt.Errorf("%w: stored %d, base %d, discounts %d, live adjustments %d",
+			ErrChargeInvariantViolated, storedChargeVND, baseChargeVND, discountVND, liveAdjustmentVND)
 	}
 	return nil
 }
@@ -163,7 +163,7 @@ func planCancelCheckCharges(ctx context.Context, q *sqlc.Queries,
 				ErrChargeInvariantViolated, checkID, financials.ServiceSessionID, sessionID)
 		}
 		if err := cancelCheckEquation(financials.BaseChargeVnd,
-			financials.LiveAdjustmentVnd, financials.ChargeVnd); err != nil {
+			financials.DiscountVnd, financials.LiveAdjustmentVnd, financials.ChargeVnd); err != nil {
 			return nil, err
 		}
 		effectiveReceived, err := cancellationEffectiveReceived(

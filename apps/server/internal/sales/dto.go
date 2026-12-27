@@ -390,6 +390,25 @@ type RefundResponse struct {
 	Completion                *RefundCompletionResponse  `json:"completion,omitempty"`
 }
 
+// CheckDiscountShareResponse is the part of one discount that falls on one
+// Charge Allocation.
+type CheckDiscountShareResponse struct {
+	ChargeAllocationID uuid.UUID `json:"charge_allocation_id"`
+	AmountVND          int64     `json:"amount_vnd"`
+}
+
+// CheckDiscountResponse is one Promotion applied to a Check, with the names it
+// had when it was applied. Corrections after lock do not change it.
+type CheckDiscountResponse struct {
+	ID            uuid.UUID                    `json:"id"`
+	PromotionID   uuid.UUID                    `json:"promotion_id"`
+	CampaignName  string                       `json:"campaign_name"`
+	PromotionName string                       `json:"promotion_name"`
+	Scope         string                       `json:"scope"`
+	AmountVND     int64                        `json:"amount_vnd"`
+	Allocations   []CheckDiscountShareResponse `json:"allocations"`
+}
+
 // CheckResponse is a grouping of charges awaiting settlement.
 //
 // ChargeVND is the live adjusted charge and BaseChargeVND is the original
@@ -403,18 +422,20 @@ type CheckResponse struct {
 	ID uuid.UUID `json:"id"`
 	// TransferReference is the code a bank transfer paying this Check carries
 	// in its content. Fixed at creation; never reused (BA-2, ADR-068).
-	TransferReference    string     `json:"transfer_reference"`
-	State                string     `json:"state"`
-	BaseChargeVND        int64      `json:"base_charge_vnd"`
-	ChargeVND            int64      `json:"charge_vnd"`
-	TotalAppliedVND      int64      `json:"total_applied_vnd"`
-	TotalVoidedVND       int64      `json:"total_voided_vnd"`
-	TotalRefundedVND     int64      `json:"total_refunded_vnd"`
-	EffectiveReceivedVND int64      `json:"effective_received_vnd"`
-	BalanceVND           int64      `json:"balance_vnd"`
-	PendingRefundVND     int64      `json:"pending_refund_vnd"`
-	MergedIntoCheckID    *uuid.UUID `json:"merged_into_check_id,omitempty"`
-	CreatedAt            time.Time  `json:"created_at"`
+	TransferReference    string                  `json:"transfer_reference"`
+	State                string                  `json:"state"`
+	BaseChargeVND        int64                   `json:"base_charge_vnd"`
+	DiscountVND          int64                   `json:"discount_vnd"`
+	Discounts            []CheckDiscountResponse `json:"discounts"`
+	ChargeVND            int64                   `json:"charge_vnd"`
+	TotalAppliedVND      int64                   `json:"total_applied_vnd"`
+	TotalVoidedVND       int64                   `json:"total_voided_vnd"`
+	TotalRefundedVND     int64                   `json:"total_refunded_vnd"`
+	EffectiveReceivedVND int64                   `json:"effective_received_vnd"`
+	BalanceVND           int64                   `json:"balance_vnd"`
+	PendingRefundVND     int64                   `json:"pending_refund_vnd"`
+	MergedIntoCheckID    *uuid.UUID              `json:"merged_into_check_id,omitempty"`
+	CreatedAt            time.Time               `json:"created_at"`
 
 	Payments          []PaymentResponse          `json:"payments"`
 	Allocations       []ChargeAllocationResponse `json:"allocations"`
@@ -501,6 +522,8 @@ type CompletedSaleCheckResponse struct {
 	ID                   uuid.UUID                  `json:"id"`
 	State                string                     `json:"state"`
 	BaseChargeVND        int64                      `json:"base_charge_vnd"`
+	DiscountVND          int64                      `json:"discount_vnd"`
+	Discounts            []CheckDiscountResponse    `json:"discounts"`
 	ChargeVND            int64                      `json:"charge_vnd"`
 	TotalAppliedVND      int64                      `json:"total_applied_vnd"`
 	TotalVoidedVND       int64                      `json:"total_voided_vnd"`

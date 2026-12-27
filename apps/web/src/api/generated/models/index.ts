@@ -451,6 +451,8 @@ export * from './salesAbandonedCheckoutResponse';
 export * from './salesAddDraftItemCommand';
 export * from './salesChargeAdjustmentResponse';
 export * from './salesChargeAllocationResponse';
+export * from './salesCheckDiscountResponse';
+export * from './salesCheckDiscountShareResponse';
 export * from './salesCheckoutRecoveryCommand';
 export * from './salesCheckResponse';
 export * from './salesClearOrderDraftCommand';

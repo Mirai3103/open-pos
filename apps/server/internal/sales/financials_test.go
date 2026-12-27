@@ -229,3 +229,30 @@ func TestRemainingRefundableVND(t *testing.T) {
 		require.ErrorIs(t, err, ErrFinancialInvariantViolated)
 	})
 }
+
+func TestComputeCheckFinancialsSubtractsDiscounts(t *testing.T) {
+	got, err := ComputeCheckFinancials(CheckFinancialInputs{
+		BaseChargeVND:      200_000,
+		DiscountVND:        38_000,
+		LiveAdjustmentVND:  90_000,
+		OriginalPaymentVND: 162_000,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(72_000), got.ChargeVND)
+	assert.Equal(t, int64(90_000), got.PendingRefundVND)
+}
+
+func TestComputeCheckFinancialsRejectsImpossibleDiscounts(t *testing.T) {
+	for name, in := range map[string]CheckFinancialInputs{
+		"negative":                  {BaseChargeVND: 10, DiscountVND: -1},
+		"above base":                {BaseChargeVND: 10, DiscountVND: 11},
+		"above base with adjusting": {BaseChargeVND: 10, DiscountVND: 6, LiveAdjustmentVND: 5},
+		"overflowing": {BaseChargeVND: 10, DiscountVND: math.MaxInt64,
+			LiveAdjustmentVND: 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ComputeCheckFinancials(in)
+			require.ErrorIs(t, err, ErrFinancialInvariantViolated)
+		})
+	}
+}

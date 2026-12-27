@@ -306,6 +306,7 @@ func loadChecksForSnapshot(ctx context.Context, q *sqlc.Queries, sessionID uuid.
 type checkFacts struct {
 	checks                map[uuid.UUID][]sqlc.ListChecksBySessionIDsRow                     // Service Session
 	allocations           map[uuid.UUID][]sqlc.ListCheckAllocationsByCheckIDsRow             // Check
+	discounts             map[uuid.UUID][]sqlc.ListCheckDiscountsByCheckIDsRow               // Check
 	modifiers             map[uuid.UUID][]CommittedModifierResponse                          // Committed Item
 	submitted             map[uuid.UUID]struct{}                                             // Committed Item
 	adjustments           map[uuid.UUID][]sqlc.ListCheckChargeAdjustmentsByCheckIDsRow       // Check
@@ -340,6 +341,9 @@ func loadCheckFacts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID
 	if err := facts.loadAllocations(ctx, q, checkIDs); err != nil {
 		return checkFacts{}, err
 	}
+	if err := facts.loadDiscounts(ctx, q, checkIDs); err != nil {
+		return checkFacts{}, err
+	}
 	if err := facts.loadAdjustments(ctx, q, checkIDs); err != nil {
 		return checkFacts{}, err
 	}
@@ -370,6 +374,18 @@ func (f *checkFacts) loadAllocations(ctx context.Context, q *sqlc.Queries, check
 	}
 	f.submitted, err = loadSubmittedItems(ctx, q, itemIDs)
 	return err
+}
+
+func (f *checkFacts) loadDiscounts(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) error {
+	rows, err := q.ListCheckDiscountsByCheckIDs(ctx, checkIDs)
+	if err != nil {
+		return fmt.Errorf("load check discounts: %w", err)
+	}
+	f.discounts = make(map[uuid.UUID][]sqlc.ListCheckDiscountsByCheckIDsRow, len(checkIDs))
+	for _, row := range rows {
+		f.discounts[row.CheckID] = append(f.discounts[row.CheckID], row)
+	}
+	return nil
 }
 
 // loadAdjustments reads the live Charge Adjustments and the Refund allocations
@@ -446,13 +462,13 @@ func (f checkFacts) sessionChecks(sessionID uuid.UUID, mode SnapshotMode) (
 
 // check derives one Check's projection from its append-only facts and verifies
 // the invariants the database cannot express: the stored charge equals base
-// allocations less live adjustments, and the Check's state matches its balance.
+// allocations less discounts and live adjustments, and the Check's state matches its balance.
 // A MERGED Check is exempt from the settlement half only: its charge and
 // allocations moved to the survivor, and check_settlement_evidence_valid already
 // requires it to point at one.
 //
 // The Check's stored charge_vnd is a denormalization of base allocations less
-// live adjustments, in the same spirit as a draft item's modifier_key:
+// discounts and live adjustments, in the same spirit as a draft item's modifier_key:
 // derived, never authoritative. Every read recomputes the full live financial
 // equation and compares the resulting charge, and a mismatch fails the read
 // rather than serving a wrong total.
@@ -463,6 +479,11 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 		f.allocations[row.ID], f.modifiers, f.submitted)
 	if err != nil {
 		return CheckResponse{}, err
+	}
+
+	discounts, discountVND, err := checkDiscountResponses(f.discounts[row.ID])
+	if err != nil {
+		return CheckResponse{}, fmt.Errorf("check %s: %w", row.ID, err)
 	}
 
 	adjustments, liveAdjustmentVND, err := adjustmentResponses(
@@ -495,6 +516,7 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 
 	financials, err := ComputeCheckFinancials(CheckFinancialInputs{
 		BaseChargeVND:      baseChargeVND,
+		DiscountVND:        discountVND,
 		LiveAdjustmentVND:  liveAdjustmentVND,
 		OriginalPaymentVND: originalPaymentVND,
 		VoidedPaymentVND:   voidedPaymentVND,
@@ -510,6 +532,7 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 			"stored_charge_vnd", row.ChargeVnd,
 			"computed_charge_vnd", financials.ChargeVND,
 			"base_charge_vnd", baseChargeVND,
+			"discount_vnd", discountVND,
 			"live_adjustment_vnd", liveAdjustmentVND)
 		return CheckResponse{}, fmt.Errorf("%w: check %s stored %d, computed %d",
 			ErrChargeInvariantViolated, row.ID, row.ChargeVnd, financials.ChargeVND)
@@ -531,6 +554,8 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 		TransferReference:    row.TransferReference,
 		State:                row.State,
 		BaseChargeVND:        baseChargeVND,
+		DiscountVND:          discountVND,
+		Discounts:            discounts,
 		ChargeVND:            financials.ChargeVND,
 		TotalAppliedVND:      originalPaymentVND,
 		TotalVoidedVND:       voidedPaymentVND,
