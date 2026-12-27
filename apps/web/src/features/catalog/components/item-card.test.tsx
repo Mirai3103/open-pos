@@ -14,9 +14,13 @@ const item: CatItem = {
   description: null,
   imageUrl: "/media/catalog/a.webp",
   priceVnd: 29000,
+  available: true,
+  unorderable: null,
   sizes: [],
   directGroupIds: [],
   excludedGroupIds: [],
+  retiredDirectGroupIds: [],
+  retiredExcludedGroupIds: [],
 };
 
 describe("ItemCard", () => {

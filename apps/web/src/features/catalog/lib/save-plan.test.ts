@@ -7,6 +7,8 @@ import {
   NEW_OPTION_PREFIX,
   planAssignments,
   planCategorySave,
+  planDetachRetiredGroupFromCategory,
+  planDetachRetiredGroupFromItem,
   planGroupSave,
   planItemSave,
   planNeedsPin,
@@ -27,9 +29,13 @@ const tea: CatItem = {
   description: null,
   imageUrl: null,
   priceVnd: 45000,
+  available: true,
+  unorderable: null,
   sizes: [],
   directGroupIds: [],
   excludedGroupIds: ["g-ice"],
+  retiredDirectGroupIds: [],
+  retiredExcludedGroupIds: [],
 };
 
 const latte: CatItem = {
@@ -41,12 +47,16 @@ const latte: CatItem = {
   description: "Sữa tươi",
   imageUrl: "/media/catalog/a.webp",
   priceVnd: null,
+  available: true,
+  unorderable: null,
   sizes: [
     { id: "s-m", name: "M", priceVnd: 39000, available: true },
     { id: "s-l", name: "L", priceVnd: 45000, available: true },
   ],
   directGroupIds: ["g-top"],
   excludedGroupIds: [],
+  retiredDirectGroupIds: [],
+  retiredExcludedGroupIds: [],
 };
 
 describe("planItemSave", () => {
@@ -157,6 +167,7 @@ describe("planCategorySave", () => {
     icon: "leaf",
     displayOrder: 2,
     groupIds: ["g-ice"],
+    retiredGroupIds: [],
     preparationStationId: "st-bar",
     stationName: "Quầy Bar",
     skipKitchenTicket: false,
@@ -387,6 +398,113 @@ describe("single-command plans", () => {
     expect(planAssignments("g", "Đá", current, { itemIds: ["a"], categoryIds: ["c"] })).toEqual([]);
     expect(planAssignments("g", "Đá", current, { itemIds: ["a", "b"], categoryIds: [] }).map((s) => s.cmd)).toEqual([
       { type: "group.assignments", groupId: "g", itemIds: ["a", "b"], categoryIds: [] },
+    ]);
+  });
+});
+
+describe("retired modifier group preservation & detach", () => {
+  const catWithRetired: CatCategory = {
+    id: "c-tea",
+    name: "Trà",
+    icon: null,
+    displayOrder: 1,
+    groupIds: ["g-ice"],
+    retiredGroupIds: ["g-old-1", "g-old-2"],
+    preparationStationId: null,
+    stationName: null,
+    skipKitchenTicket: false,
+    printLabel: true,
+  };
+  const itemWithRetired: CatItem = {
+    ...tea,
+    directGroupIds: ["g-top"],
+    excludedGroupIds: [],
+    retiredDirectGroupIds: ["g-old-1", "g-old-3"],
+    retiredExcludedGroupIds: ["g-old-2"],
+  };
+
+  it("preserves untouched retired attachments during normal item and category edits", () => {
+    const itemSteps = planItemSave(itemWithRetired, { ...itemFormFrom(itemWithRetired, ""), directGroupIds: ["g-new"] });
+    expect(itemSteps.map((s) => s.cmd)).toEqual([
+      {
+        type: "item.groups",
+        itemId: itemWithRetired.id,
+        directGroupIds: ["g-new", "g-old-1", "g-old-3"],
+        excludedGroupIds: ["g-old-2"],
+      },
+    ]);
+
+    const catSteps = planCategorySave(catWithRetired, { ...categoryFormFrom(catWithRetired, []), groupIds: ["g-ice", "g-sugar"] });
+    expect(catSteps.map((s) => s.cmd)).toEqual([
+      {
+        type: "category.groups",
+        categoryId: "c-tea",
+        groupIds: ["g-ice", "g-sugar", "g-old-1", "g-old-2"],
+      },
+    ]);
+  });
+
+  it("drops retired exclusions no longer inherited when moving category in the same save", () => {
+    const otherCat: CatCategory = { ...catWithRetired, id: "c-coffee", name: "Cà phê", retiredGroupIds: [] };
+    const steps = planItemSave(
+      itemWithRetired,
+      { ...itemFormFrom(itemWithRetired, ""), categoryId: "c-coffee", directGroupIds: ["g-new"] },
+      [catWithRetired, otherCat],
+    );
+    expect(steps.map((s) => s.cmd)).toEqual([
+      { type: "item.move", itemId: itemWithRetired.id, categoryId: "c-coffee" },
+      {
+        type: "item.groups",
+        itemId: itemWithRetired.id,
+        directGroupIds: ["g-new", "g-old-1", "g-old-3"],
+        excludedGroupIds: [],
+      },
+    ]);
+  });
+
+  it("detaches a retired group from direct, inherited, or both without dropping other groups", () => {
+    // Direct only (g-old-3)
+    expect(planDetachRetiredGroupFromItem(itemWithRetired, catWithRetired, "g-old-3", "Cũ 3").map((s) => s.cmd)).toEqual([
+      {
+        type: "item.groups",
+        itemId: itemWithRetired.id,
+        directGroupIds: ["g-top", "g-old-1"],
+        excludedGroupIds: ["g-old-2"],
+      },
+    ]);
+
+    // Both direct and inherited (g-old-1)
+    expect(planDetachRetiredGroupFromItem(itemWithRetired, catWithRetired, "g-old-1", "Cũ 1").map((s) => s.cmd)).toEqual([
+      {
+        type: "item.groups",
+        itemId: itemWithRetired.id,
+        directGroupIds: ["g-top", "g-old-3"],
+        excludedGroupIds: ["g-old-2"],
+      },
+      {
+        type: "category.groups",
+        categoryId: "c-tea",
+        groupIds: ["g-ice", "g-old-2"],
+      },
+    ]);
+
+    // Inherited only (item has no direct g-old-4)
+    const inhOnlyItem: CatItem = { ...itemWithRetired, retiredDirectGroupIds: [], retiredExcludedGroupIds: [] };
+    expect(planDetachRetiredGroupFromItem(inhOnlyItem, catWithRetired, "g-old-2", "Cũ 2").map((s) => s.cmd)).toEqual([
+      {
+        type: "category.groups",
+        categoryId: "c-tea",
+        groupIds: ["g-ice", "g-old-1"],
+      },
+    ]);
+
+    // Category helper directly
+    expect(planDetachRetiredGroupFromCategory(catWithRetired, "g-old-2", "Cũ 2").map((s) => s.cmd)).toEqual([
+      {
+        type: "category.groups",
+        categoryId: "c-tea",
+        groupIds: ["g-ice", "g-old-1"],
+      },
     ]);
   });
 });

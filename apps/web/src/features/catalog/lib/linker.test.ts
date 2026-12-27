@@ -13,9 +13,13 @@ function item(id: string, categoryId: string, excluded: string[] = []): CatItem 
     description: null,
     imageUrl: null,
     priceVnd: 1000,
+    available: true,
+    unorderable: null,
     sizes: [],
     directGroupIds: [],
     excludedGroupIds: excluded,
+    retiredDirectGroupIds: [],
+    retiredExcludedGroupIds: [],
   };
 }
 
@@ -27,6 +31,7 @@ const model: CatalogModel = {
       icon: null,
       displayOrder: 1,
       groupIds: ["g-ice"],
+      retiredGroupIds: [],
       preparationStationId: null,
       stationName: null,
       skipKitchenTicket: false,
@@ -38,6 +43,7 @@ const model: CatalogModel = {
       icon: null,
       displayOrder: 2,
       groupIds: [],
+      retiredGroupIds: [],
       preparationStationId: null,
       stationName: null,
       skipKitchenTicket: false,
@@ -46,6 +52,7 @@ const model: CatalogModel = {
   ],
   items: [item("t1", "c-tea"), item("t2", "c-tea", ["g-ice"]), item("k1", "c-cake")],
   groups: [],
+  retiredGroups: [],
 };
 
 describe("linker", () => {

@@ -114,14 +114,19 @@ function detailsStep(itemId: string, d: Details): Step {
   return { label: "Cập nhật mã, huy hiệu & mô tả", cmd: { type: "item.details", itemId, ...d } };
 }
 
-function groupsStep(itemId: string, form: ItemForm): Step {
+function groupsStep(
+  itemId: string,
+  form: ItemForm,
+  preservedDirect: readonly string[] = [],
+  preservedExcluded: readonly string[] = [],
+): Step {
   return {
     label: "Cập nhật nhóm topping",
     cmd: {
       type: "item.groups",
       itemId,
-      directGroupIds: [...form.directGroupIds],
-      excludedGroupIds: [...form.excludedGroupIds],
+      directGroupIds: [...form.directGroupIds, ...preservedDirect],
+      excludedGroupIds: [...form.excludedGroupIds, ...preservedExcluded],
     },
   };
 }
@@ -163,7 +168,7 @@ function planSizes(snap: CatItem, form: ItemForm): Step[] {
 // concurrent edit of the same entity on another terminal can be overwritten.
 // One Manager edits the menu; add a version check to the commands if that changes.
 /** Order: rename, move, prices and sizes, details, image, groups (spec §4.2). */
-export function planItemSave(snap: CatItem | null, form: ItemForm): Step[] {
+export function planItemSave(snap: CatItem | null, form: ItemForm, categories?: readonly CatCategory[]): Step[] {
   const name = form.name.trim();
   const details = detailsOf(form);
   if (!snap) {
@@ -201,7 +206,12 @@ export function planItemSave(snap: CatItem | null, form: ItemForm): Step[] {
   }
   steps.push(...imageStep(itemId, form, snap.imageUrl));
   if (!sameSet(form.directGroupIds, snap.directGroupIds) || !sameSet(form.excludedGroupIds, snap.excludedGroupIds)) {
-    steps.push(groupsStep(itemId, form));
+    let preservedExcluded: readonly string[] = snap.retiredExcludedGroupIds;
+    if (form.categoryId !== snap.categoryId && categories) {
+      const targetRetired = categories.find((c) => c.id === form.categoryId)?.retiredGroupIds ?? [];
+      preservedExcluded = snap.retiredExcludedGroupIds.filter((id) => targetRetired.includes(id));
+    }
+    steps.push(groupsStep(itemId, form, snap.retiredDirectGroupIds, preservedExcluded));
   }
   return steps;
 }
@@ -228,7 +238,14 @@ export function planCategorySave(
     });
   }
   if (!sameSet(form.groupIds, snap?.groupIds ?? [])) {
-    steps.push({ label: "Cập nhật nhóm mặc định", cmd: { type: "category.groups", categoryId, groupIds: [...form.groupIds] } });
+    steps.push({
+      label: "Cập nhật nhóm mặc định",
+      cmd: {
+        type: "category.groups",
+        categoryId,
+        groupIds: [...form.groupIds, ...(snap?.retiredGroupIds ?? [])],
+      },
+    });
   }
 
   const baseStationId = snap?.preparationStationId ?? null;
@@ -326,4 +343,42 @@ export function planAssignments(groupId: string, groupName: string, current: Ass
       cmd: { type: "group.assignments", groupId, itemIds: [...next.itemIds], categoryIds: [...next.categoryIds] },
     },
   ];
+}
+
+export function planDetachRetiredGroupFromCategory(category: CatCategory, groupId: string, groupName: string): Step[] {
+  if (!category.retiredGroupIds.includes(groupId)) return [];
+  return [
+    {
+      label: `Gỡ nhóm “${groupName}” khỏi danh mục “${category.name}”`,
+      cmd: {
+        type: "category.groups",
+        categoryId: category.id,
+        groupIds: [...category.groupIds, ...category.retiredGroupIds.filter((id) => id !== groupId)],
+      },
+    },
+  ];
+}
+
+export function planDetachRetiredGroupFromItem(
+  item: CatItem,
+  category: CatCategory | null,
+  groupId: string,
+  groupName: string,
+): Step[] {
+  const steps: Step[] = [];
+  if (item.retiredDirectGroupIds.includes(groupId)) {
+    steps.push({
+      label: `Gỡ nhóm “${groupName}” khỏi món`,
+      cmd: {
+        type: "item.groups",
+        itemId: item.id,
+        directGroupIds: [...item.directGroupIds, ...item.retiredDirectGroupIds.filter((id) => id !== groupId)],
+        excludedGroupIds: [...item.excludedGroupIds, ...item.retiredExcludedGroupIds],
+      },
+    });
+  }
+  if (category && category.retiredGroupIds.includes(groupId) && !item.retiredExcludedGroupIds.includes(groupId)) {
+    steps.push(...planDetachRetiredGroupFromCategory(category, groupId, groupName));
+  }
+  return steps;
 }

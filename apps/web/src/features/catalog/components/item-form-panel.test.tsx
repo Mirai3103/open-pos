@@ -12,6 +12,7 @@ const categories: CatCategory[] = [
     icon: null,
     displayOrder: 1,
     groupIds: ["g-ice"],
+    retiredGroupIds: [],
     preparationStationId: null,
     stationName: null,
     skipKitchenTicket: false,

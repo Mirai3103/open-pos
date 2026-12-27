@@ -21,12 +21,16 @@ const latte: CatItem = {
   description: null,
   imageUrl: null,
   priceVnd: null,
+  available: true,
+  unorderable: null,
   sizes: [
     { id: "s-m", name: "M", priceVnd: 39000, available: true },
     { id: "s-l", name: "L", priceVnd: 45000, available: true },
   ],
   directGroupIds: ["g-top"],
   excludedGroupIds: [],
+  retiredDirectGroupIds: [],
+  retiredExcludedGroupIds: [],
 };
 
 const topping: CatGroup = {
@@ -83,6 +87,7 @@ describe("category form", () => {
         icon: null,
         displayOrder: 3,
         groupIds: [],
+        retiredGroupIds: [],
         preparationStationId: "st-bar",
         stationName: "Quầy Bar",
         skipKitchenTicket: true,
@@ -94,6 +99,7 @@ describe("category form", () => {
         icon: null,
         displayOrder: 7,
         groupIds: [],
+        retiredGroupIds: [],
         preparationStationId: null,
         stationName: null,
         skipKitchenTicket: false,

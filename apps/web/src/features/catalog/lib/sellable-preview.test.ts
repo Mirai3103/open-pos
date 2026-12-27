@@ -12,9 +12,13 @@ const tea: CatItem = {
   description: null,
   imageUrl: null,
   priceVnd: 45000,
+  available: true,
+  unorderable: null,
   sizes: [],
   directGroupIds: ["g-top"],
   excludedGroupIds: [],
+  retiredDirectGroupIds: [],
+  retiredExcludedGroupIds: [],
 };
 
 const latte: CatItem = {
@@ -38,6 +42,7 @@ const model: CatalogModel = {
       icon: null,
       displayOrder: 1,
       groupIds: ["g-ice"],
+      retiredGroupIds: [],
       preparationStationId: null,
       stationName: null,
       skipKitchenTicket: false,
@@ -66,6 +71,7 @@ const model: CatalogModel = {
       defaultOptionIds: [],
     },
   ],
+  retiredGroups: [],
 };
 
 describe("toSellablePreview", () => {
