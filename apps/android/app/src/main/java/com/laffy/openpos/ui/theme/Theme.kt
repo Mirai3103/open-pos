@@ -1,4 +1,4 @@
-package com.openpos.android.ui.theme
+package com.laffy.openpos.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 /**
  * Material 3 Expressive defaults: [MaterialExpressiveTheme] without a color scheme
  * uses `expressiveLightColorScheme()`; dark mode uses the default `darkColorScheme()`.
- * Project design tokens are not applied yet.
+ * Project design tokens are not applied yet. Typography uses the bundled UI font.
  */
 @Composable
 fun OpenPosTheme(
@@ -19,6 +19,7 @@ fun OpenPosTheme(
     MaterialExpressiveTheme(
         colorScheme = if (darkTheme) darkColorScheme() else null,
         motionScheme = MotionScheme.expressive(),
+        typography = OpenPosTypography,
         content = content,
     )
 }

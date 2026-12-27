@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, extname, relative, resolve } from "node:path";
+import { renderAndroidBrandXml, renderAndroidLauncherIcons } from "./android-brand";
 import { getBrandValue, resolveBrandConfig } from "./brand-config";
 
 export interface ApplyBrandOptions {
@@ -86,8 +87,8 @@ function replaceNsisDefines(content: string, defines: Record<string, string>): s
 }
 
 /**
- * Synchronizes resolved brand metadata and icons into desktop (Wails) and
- * launcher (MyGo) manifests, icons, and embedded brand_config.json files.
+ * Synchronizes resolved brand metadata and icons into desktop (Wails), launcher
+ * (MyGo), and Android (values/brand.xml + launcher vector icons) files.
  */
 export function applyBrand(options: ApplyBrandOptions = {}): { changed: string[] } {
   const repoRoot = options.repoRoot ?? resolve(import.meta.dirname, "..");
@@ -196,6 +197,44 @@ export function applyBrand(options: ApplyBrandOptions = {}): { changed: string[]
       null,
       2,
     ) + "\n",
+    check,
+    changed,
+    repoRoot,
+  );
+
+  // 7. apps/android: app_name/launcher background (values/brand.xml) and launcher vectors.
+  // The applicationId (com.laffy.openpos) is intentionally fixed, not brand-driven.
+  const androidRes = resolve(repoRoot, "apps/android/app/src/main/res");
+  syncTextFile(
+    resolve(androidRes, "values/brand.xml"),
+    renderAndroidBrandXml(brand.app.android.name),
+    check,
+    changed,
+    repoRoot,
+  );
+  if (extname(brand.assets.logoMark).toLowerCase() !== ".svg") {
+    throw new Error(
+      `apps/android launcher icons require assets.logoMark to be an SVG (got ${brand.assets.logoMark})`,
+    );
+  }
+  const androidIcons = renderAndroidLauncherIcons(readFileSync(brand.assets.logoMark, "utf8"));
+  syncTextFile(
+    resolve(androidRes, "drawable/ic_launcher_foreground.xml"),
+    androidIcons.foreground,
+    check,
+    changed,
+    repoRoot,
+  );
+  syncTextFile(
+    resolve(androidRes, "mipmap-anydpi/ic_launcher.xml"),
+    androidIcons.legacy,
+    check,
+    changed,
+    repoRoot,
+  );
+  syncTextFile(
+    resolve(androidRes, "mipmap-anydpi-v26/ic_launcher.xml"),
+    androidIcons.adaptive,
     check,
     changed,
     repoRoot,

@@ -35,6 +35,13 @@
             "windowTitle": { "type": "string", "minLength": 1, "maxLength": 80 }
           },
           "additionalProperties": false
+        },
+        "android": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 80 }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

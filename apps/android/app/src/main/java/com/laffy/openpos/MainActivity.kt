@@ -1,4 +1,4 @@
-package com.openpos.android
+package com.laffy.openpos
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.openpos.android.ui.theme.OpenPosTheme
+import com.laffy.openpos.ui.theme.OpenPosTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

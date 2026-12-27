@@ -3,10 +3,13 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
-    namespace = "com.openpos.android"
+    // Fixed application id: Android ids cannot contain '-', so com.laffy.open-pos
+    // becomes com.laffy.openpos. Brand sync does not change it.
+    namespace = "com.laffy.openpos"
 
     // Compose 1.13 / Material3 1.5 require compileSdk 37.1 (AAR metadata).
     // This only changes compilation; targetSdk stays 37.
@@ -17,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.openpos.android"
+        applicationId = "com.laffy.openpos"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -73,6 +76,9 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
