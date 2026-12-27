@@ -232,11 +232,11 @@ Deferred. Row 13 computes `available` in SQL. Extending that would add a fourth 
 
 Deferred. Drafts may be incomplete by rule (`docs/domain-rationale/02`; `TestAddAcceptsIncompleteConfiguration`). Refusing only the impossible case needs a new 409 on that route, so it belongs with 8.1. The staff menu already hides such an item, so this needs a stale screen.
 
-### 8.3 Retired Category on an existing draft line (new finding)
+### 8.3 Retired Category on an existing draft line (decided)
 
-Commit and staff acceptance of a guest round accept an active item whose Category was retired after it was added. The domain notes list item, Size, group and option as reasons to refuse at Commit, not Category, so the documents do not settle it.
+Commit and staff acceptance of a guest round accept an active item whose Category was retired after it was added.
 
-**Owner question (not blocking):** when a Category is retired, should items already on open drafts and pending guest rounds still go through? This refactor keeps today's behaviour. If the answer is "refuse", Commit loads one more column and maps `ReasonCategoryRetired`.
+**Owner decision (2026-12-27):** keep today's behaviour. When a Category is retired, items already on open drafts and pending guest rounds may still go through; menus and new guest submits keep refusing them. No code change is needed; `TestCommitAcceptsItemInRetiredCategory` pins Commit's behaviour.
 
 ## 9. Draft ADR-096
 
@@ -250,6 +250,7 @@ Commit and staff acceptance of a guest round accept an active item whose Categor
 > * The staff menu, guest menu, guest submission and Commit use it. Each caller loads and locks its own facts and translates the module's reasons into its own error codes; reasons never appear in a response.
 > * ADR-012 stands for loading: Sales resolves effective groups in its own SQL, under ADR-015's locks, and a test pins that SQL to `orderability.EffectiveGroupIDs`. What changes is that Commit's validation and unit price come from the leaf.
 > * Draft edits keep their own shallower checks, because a draft may be incomplete.
+> * **Retired Category rule (owner decision, 2026-12-27):** When a Category is retired, items already on open drafts and pending guest rounds may still go through (Commit and draft acceptance continue to accept them). Staff and guest menus and new guest submits keep refusing them.
 > * **Rejected:**
 >   * *Sales or guest ordering importing `internal/catalog`:* breaks slice isolation.
 >   * *Moving Sales' group resolution to Go:* more queries on the Commit path for no gain.
