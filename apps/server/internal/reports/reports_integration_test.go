@@ -24,6 +24,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/reports"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testdb"
+	"github.com/Mirai3103/open-pos/apps/server/internal/testworld"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
@@ -217,6 +218,9 @@ func truncateReports(t *testing.T, db *sql.DB) {
 		CASCADE`)
 }
 
+// newReportsFixture keeps direct SQL seeding because TestReportsEndpointsAndAccountingInvariants
+// asserts exact KDS wait/prep/total/P90/handoff durations and closed-shift history
+// timestamps that real commands (stamping now()) cannot produce without backdating.
 func newReportsFixture(t *testing.T) *reportsFixture {
 	t.Helper()
 	require.NotNil(t, reportsTestDB, "TestMain binds the package pool")
@@ -946,8 +950,52 @@ func TestReportsEndpointsAndAccountingInvariants(t *testing.T) {
 	})
 }
 
+// newReportsAuthFixture builds the minimal valid world the authorization matrix
+// needs (one closed shift owned by cashierA with one completed sale, and one
+// open shift owned by cashierB) using real commands via testworld.
+func newReportsAuthFixture(t *testing.T) *reportsFixture {
+	t.Helper()
+	require.NotNil(t, reportsTestDB, "TestMain binds the package pool")
+
+	db := reportsTestDB
+	q := sqlc.New(db)
+	truncateReports(t, db)
+	mustExec(t, db, `
+		INSERT INTO store_profile (id, store_name, address, hotline, transfer_prefix)
+		VALUES (1, 'The MAY Coffee', '123 Lê Lợi', '0909000111', 'MAY')
+		ON CONFLICT (id) DO NOTHING`)
+
+	app := echo.New()
+	reports.NewSlices(db, q).RegisterRoutes(app.Group("/api/v1"), auth.NewMiddleware(q).RequireAuth())
+
+	now := time.Now().UTC().Truncate(time.Second)
+	f := &reportsFixture{
+		db:       db,
+		app:      app,
+		from:     now.Add(-24 * time.Hour),
+		to:       now.Add(24 * time.Hour),
+		tzOffset: 420,
+		manager:  newStaffSeed(t, q, "Quản lý Minh", "MGR01", auth.RoleManager, auth.WorkspaceManager),
+		cashierA: newStaffSeed(t, q, "Thu ngân An", "CSHA1", auth.RoleCashier, ""),
+		cashierB: newStaffSeed(t, q, "Thu ngân Bình", "CSHB2", auth.RoleCashier, ""),
+		barista:  newStaffSeed(t, q, "Pha chế Chi", "BAR01", auth.RoleBarista, ""),
+	}
+
+	worldA := testworld.New(db, q, f.cashierA.actor, testworld.Approver{})
+	closed := worldA.OpenShift(t, 500_000)
+	f.closedShiftID = closed.ID
+	closing := worldA.StartReconciliation(t, closed.ID, 500_000)
+	qrObs := worldA.RecordQRObservation(t, closed.ID, 0, 0)
+	worldA.CloseShift(t, closed.ID, closing.Reconciliation.CashCounts[0].ID, qrObs.ID, nil)
+
+	worldB := testworld.New(db, q, f.cashierB.actor, testworld.Approver{})
+	f.activeShiftID = worldB.OpenShift(t, 200_000).ID
+
+	return f
+}
+
 func TestReportsAuthorizationMatrix(t *testing.T) {
-	f := newReportsFixture(t)
+	f := newReportsAuthFixture(t)
 	qs := f.periodQuery()
 	unknownShiftID := uuid.New().String()
 
@@ -1027,6 +1075,9 @@ func TestReportsAuthorizationMatrix(t *testing.T) {
 	})
 }
 
+// TestReportsPostSaleCompCrossDayConsistency keeps direct SQL seeding because it
+// requires a Completed Sale stamped on Day 1 and a POST_SALE Comp stamped on Day 2;
+// real commands stamp now() and cannot place those events on separate past days.
 func TestReportsPostSaleCompCrossDayConsistency(t *testing.T) {
 	f := newReportsFixture(t)
 	db := f.db
