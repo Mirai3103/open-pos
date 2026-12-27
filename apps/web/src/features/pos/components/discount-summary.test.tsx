@@ -112,7 +112,10 @@ const SCREENS: Record<string, (c: SalesCheckResponse) => ReactElement> = {
       onLeave={noop}
       onChangeTables={noop}
       onMerge={noop}
-      onTakeaway={noop}
+      mode="DINE_IN"
+      onModeChange={noop}
+      modeLocked={false}
+      onNewOrder={noop}
     />
   ),
   CompletedSaleDialog: (c) => <CompletedSaleDialog sale={{ id: "x", checks: [c] }} onDone={noop} />,

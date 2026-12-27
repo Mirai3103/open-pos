@@ -9,6 +9,8 @@ import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { NoShiftNotice } from "./no-shift-notice";
 import { ServiceModeSwitch } from "./service-mode-switch";
+import { TableButton } from "./table-button";
+import type { ServiceMode } from "../lib/dine-in";
 import { estimateDiscounts } from "../lib/discounts";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";
@@ -32,6 +34,11 @@ interface DraftPanelProps {
   onCancelAction?: () => void;
   /** Lưu chờ: set this takeaway aside; the draft stays on the server. */
   onHold?: () => void;
+  mode?: ServiceMode;
+  onModeChange?: (mode: ServiceMode) => void;
+  modeLocked?: boolean;
+  modeDisabled?: boolean;
+  onSelectTables?: () => void;
   disabled?: boolean;
   className?: string;
 }
@@ -49,6 +56,11 @@ export function DraftPanel({
   cancelAction = null,
   onCancelAction,
   onHold,
+  mode = "TAKEAWAY",
+  onModeChange = () => {},
+  modeLocked = false,
+  modeDisabled = false,
+  onSelectTables,
   disabled = false,
   className,
 }: DraftPanelProps) {
@@ -81,7 +93,7 @@ export function DraftPanel({
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${asideLayout}`}>
       {/* Bill Header */}
       <div className="border-b border-border px-3 py-3 space-y-2 bg-muted/20 shrink-0">
-        <ServiceModeSwitch mode="TAKEAWAY">
+        <ServiceModeSwitch mode={mode} onChange={onModeChange} locked={modeLocked} disabled={modeDisabled}>
           {/* Hủy đơn: ends the takeaway. A takeaway holding money cannot be abandoned, so it says to refund first. */}
           <button
             type="button"
@@ -94,12 +106,19 @@ export function DraftPanel({
             <Trash2 className="h-4 w-4" />
           </button>
         </ServiceModeSwitch>
-        <div className="flex items-center justify-between gap-2 px-1">
-          <span className="truncate text-sm font-bold text-foreground">
-            {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
-          </span>
-          <span className="shrink-0 text-xs text-muted-foreground">{`${totalQuantity} món trong đơn`}</span>
-        </div>
+        {mode === "DINE_IN" ? (
+          <div className="flex items-center justify-between gap-2">
+            <TableButton session={session} onClick={onSelectTables ?? (() => {})} />
+            <span className="truncate text-sm font-bold text-foreground">Đơn tại chỗ</span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="truncate text-sm font-bold text-foreground">
+              {serviceNumber ? `Đơn mang về #${serviceNumber}` : "Đơn mang về"}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">{`${totalQuantity} món trong đơn`}</span>
+          </div>
+        )}
       </div>
 
       {cancelAction === null && holdsMoney && (

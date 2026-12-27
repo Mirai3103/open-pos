@@ -179,6 +179,13 @@ describe("SaleDetailContent", () => {
     expect(html).not.toContain("Bàn 02");
   });
 
+  it("says Tại chỗ for a dine-in sale that never had a table", () => {
+    const html = renderToString(
+      <SaleDetailContent sale={{ ...SALE, table_names: [] }} canInspectAudit={false} />,
+    );
+    expect(html).toContain("Tại chỗ");
+  });
+
   it("renders every item with size, quantity, modifiers, note and line amount", () => {
     const html = render();
     expect(html).toContain("Cà phê sữa đá");

@@ -54,6 +54,8 @@ const DETAIL_LABELS: Record<string, string> = {
   resulting_state: "Trạng thái sau",
   from_state: "Từ trạng thái",
   to_state: "Đến trạng thái",
+  from_mode: "Từ hình thức",
+  to_mode: "Sang hình thức",
   state: "Trạng thái",
   occurred_at: "Thời điểm",
   created_at: "Tạo lúc",

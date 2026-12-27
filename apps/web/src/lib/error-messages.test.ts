@@ -140,11 +140,11 @@ describe("slice 7 error codes", () => {
     for (const code of [
       "TABLE_NOT_FOUND",
       "TABLE_NAME_CONFLICT",
-      "DINE_IN_TABLE_SELECTION_REQUIRED",
       "DINE_IN_TABLE_SELECTION_DUPLICATE",
       "DINE_IN_TABLE_NOT_FOUND",
       "DINE_IN_TABLE_UNAVAILABLE",
       "TAKEAWAY_TABLE_ASSIGNMENT_NOT_AVAILABLE",
+      "SERVICE_MODE_LOCKED",
       "NEW_ORDER_DRAFT_NOT_AVAILABLE",
     ]) {
       expect(ERROR_MESSAGES[code]).toBeTruthy();

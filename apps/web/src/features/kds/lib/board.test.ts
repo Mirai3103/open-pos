@@ -310,4 +310,16 @@ describe("resolveKdsStationFilter", () => {
       ),
     ).toBeNull();
   });
+
+  it("carries serviceMode from queue units even when table_names is empty", () => {
+    const board = buildBoard(
+      [
+        u({ id: "u-dine", service_number: "S00001", service_mode: "DINE_IN", table_names: [] }),
+        u({ id: "u-take", service_number: "S00002", service_mode: "TAKEAWAY", table_names: [] }),
+      ],
+      null,
+    );
+    expect(board.QUEUED[0]?.serviceMode).toBe("DINE_IN");
+    expect(board.QUEUED[1]?.serviceMode).toBe("TAKEAWAY");
+  });
 });

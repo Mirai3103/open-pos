@@ -9,7 +9,7 @@ export function DraftEmptyState() {
       <div className="space-y-1">
         <p className="text-sm font-bold text-foreground">Chưa có món nào trong đơn</p>
         <p className="text-xs text-muted-foreground">
-          Chạm vào món từ thực đơn bên trái để thêm vào đơn mang đi
+          Chạm vào món từ thực đơn bên trái để thêm vào đơn
         </p>
       </div>
     </div>

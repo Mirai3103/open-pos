@@ -23,7 +23,7 @@ type StartTakeawaySessionCommand struct {
 	RequestID uuid.UUID `json:"request_id"`
 }
 
-// StartDineInSessionCommand opens a Dine-in Session against one or more Tables.
+// StartDineInSessionCommand opens a Dine-in Session assigned to zero or more Tables.
 type StartDineInSessionCommand struct {
 	RequestID uuid.UUID   `json:"request_id"`
 	TableIDs  []uuid.UUID `json:"table_ids"`
@@ -35,6 +35,14 @@ type SetSessionTablesCommand struct {
 	RequestID        uuid.UUID   `json:"request_id"`
 	ServiceSessionID uuid.UUID   `json:"-"`
 	TableIDs         []uuid.UUID `json:"table_ids"`
+}
+
+// SetServiceModeCommand switches an active, uncommitted Service Session between
+// dine-in and takeaway.
+type SetServiceModeCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	ServiceMode      string    `json:"service_mode"`
 }
 
 // AddDraftItemCommand adds one unit of a configured Menu Item to the draft.
@@ -800,6 +808,7 @@ type MergeServiceSessionsCommand struct {
 // JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
 func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
 func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b SetServiceModeCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
 func (b CommitOrderDraftCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
 func (b StartNewOrderDraftCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
 func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }

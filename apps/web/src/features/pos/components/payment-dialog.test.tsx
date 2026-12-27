@@ -46,13 +46,13 @@ describe("PaymentDialog", () => {
 
   it("defaults to the takeaway wording", () => {
     const html = renderToString(<PaymentDialog {...base} />);
-    expect(html).toContain("Đơn mang đi #007");
+    expect(html).toContain("Đơn mang về #007");
   });
 
   it("shows the dine-in wording when collecting a seated party's bill", () => {
-    const html = renderToString(<PaymentDialog {...base} modeLabel="Tại bàn" />);
-    expect(html).toContain("Tại bàn #007");
-    expect(html).not.toContain("Đơn mang đi");
+    const html = renderToString(<PaymentDialog {...base} modeLabel="Tại chỗ" />);
+    expect(html).toContain("Tại chỗ #007");
+    expect(html).not.toContain("Đơn mang về");
   });
 
   it("labels the confirm action for an uncommitted draft", () => {
@@ -155,7 +155,7 @@ describe("PaymentDialog VietQR tab", () => {
 
   it("shows the table name beside the reference for a seated party", () => {
     const html = renderToString(
-      <PaymentDialog {...base} modeLabel="Tại bàn" tableLabel="Bàn 5" isCommitted initialMethod="MANUAL_QR" qr={ready} />,
+      <PaymentDialog {...base} modeLabel="Tại chỗ" tableLabel="Bàn 5" isCommitted initialMethod="MANUAL_QR" qr={ready} />,
     );
     expect(html).toContain("Bàn 5");
     expect(html).not.toContain("Đơn #007");
@@ -273,7 +273,7 @@ describe("PaymentDialog customer bill printing", () => {
     const html = renderToString(
       <PaymentDialog
         {...base}
-        modeLabel="Tại bàn"
+        modeLabel="Tại chỗ"
         changeDueVnd={3_000}
         submitStatus="idle"
         postPaymentActions={<button type="button">In phiếu thanh toán</button>}

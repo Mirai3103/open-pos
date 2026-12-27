@@ -185,8 +185,8 @@ export function ReceiptPrintSettingsSection({
   if (receiptAutoPrint && activeKitchenAutoPrint !== "off") {
     autoPrintNote =
       activeKitchenAutoPrint === "kitchen" && receiptPaper === kitchenPaper
-        ? "Đơn Mang đi sẽ tự động gộp Phiếu thanh toán và Phiếu bếp trong 1 lần in duy nhất (có vạch cắt)."
-        : "Đơn Mang đi sẽ ưu tiên tự động in Phiếu thanh toán; Phiếu bếp / Tem ly vẫn có nút in 1 chạm trên màn hình kết quả.";
+        ? "Đơn Mang về sẽ tự động gộp Phiếu thanh toán và Phiếu bếp trong 1 lần in duy nhất (có vạch cắt)."
+        : "Đơn Mang về sẽ ưu tiên tự động in Phiếu thanh toán; Phiếu bếp / Tem ly vẫn có nút in 1 chạm trên màn hình kết quả.";
   }
 
   const bankBin = profile?.vietqr?.bank_bin?.trim() ?? "";

@@ -58,6 +58,7 @@ import type {
   PostSalesServiceSessionsTakeaway201,
   PostSalesWastesWasteIdComp201,
   PutSalesServiceSessionsIdDraftCheckTarget200,
+  PutSalesServiceSessionsIdServiceMode200,
   PutSalesServiceSessionsIdTables200,
   ResponseAPIResponse,
   SalesAddDraftItemCommand,
@@ -78,6 +79,7 @@ import type {
   SalesSetDraftItemNoteCommand,
   SalesSetDraftItemQuantityCommand,
   SalesSetDraftItemSizeCommand,
+  SalesSetServiceModeCommand,
   SalesSetSessionTablesCommand,
   SalesSplitCheckCommand,
   SalesStartDineInSessionCommand,
@@ -2030,6 +2032,75 @@ export const usePostSalesServiceSessionsIdMerge = <TError = ResponseAPIResponse,
       return useMutation(getPostSalesServiceSessionsIdMergeMutationOptions(options), queryClient);
     }
     /**
+ * Changes an active Service Session between DINE_IN and TAKEAWAY before any Check or Order exists. Switching to TAKEAWAY releases any current Table assignments.
+ * @summary Set a Service Session's service mode
+ */
+export const putSalesServiceSessionsIdServiceMode = (
+    id: string,
+    salesSetServiceModeCommand: SalesSetServiceModeCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PutSalesServiceSessionsIdServiceMode200>(
+      {url: `/sales/service-sessions/${id}/service-mode`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: salesSetServiceModeCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPutSalesServiceSessionsIdServiceModeMutationKey = () => ['putSalesServiceSessionsIdServiceMode'] as const;
+
+export const getPutSalesServiceSessionsIdServiceModeMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdServiceMode>>, TError,PutSalesServiceSessionsIdServiceModeMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdServiceMode>>, TError,PutSalesServiceSessionsIdServiceModeMutationVariables, TContext> => {
+
+const mutationKey = getPutSalesServiceSessionsIdServiceModeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putSalesServiceSessionsIdServiceMode>>, PutSalesServiceSessionsIdServiceModeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  putSalesServiceSessionsIdServiceMode(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutSalesServiceSessionsIdServiceModeMutationResult = NonNullable<Awaited<ReturnType<typeof putSalesServiceSessionsIdServiceMode>>>
+    export type PutSalesServiceSessionsIdServiceModeMutationBody = SalesSetServiceModeCommand
+    export type PutSalesServiceSessionsIdServiceModeMutationError = ResponseAPIResponse
+    export type PutSalesServiceSessionsIdServiceModeMutationVariables = {id: string;data: SalesSetServiceModeCommand}
+
+    /**
+ * @summary Set a Service Session's service mode
+ */
+export const usePutSalesServiceSessionsIdServiceMode = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdServiceMode>>, TError,PutSalesServiceSessionsIdServiceModeMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putSalesServiceSessionsIdServiceMode>>,
+        TError,
+        PutSalesServiceSessionsIdServiceModeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutSalesServiceSessionsIdServiceModeMutationOptions(options), queryClient);
+    }
+    /**
  * Turns the Service Session's committed Order Draft into an Order, its Order Items, and one Preparation Unit per unit of ordered quantity, repricing nothing. A takeaway Session requires every Check settled first; a dine-in Session does not, because both Commit -> Submit -> Payment and Commit -> Payment -> Submit are valid service.
  * @summary Submit the committed round to the bar
  */
@@ -2237,7 +2308,7 @@ export const usePostSalesServiceSessionsIdWithdrawRound = <TError = ResponseAPIR
       return useMutation(getPostSalesServiceSessionsIdWithdrawRoundMutationOptions(options), queryClient);
     }
     /**
- * Opens a Dine-in Service Session assigned to one or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
+ * Opens a Dine-in Service Session assigned to zero or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
  * @summary Open a Dine-in Service Session
  */
 export const postSalesServiceSessionsDineIn = (

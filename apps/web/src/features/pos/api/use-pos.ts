@@ -3,9 +3,11 @@ import { useGetCatalogMenuSellable } from "@/api/generated/endpoints/catalog/cat
 import {
   useGetSalesServiceSessionsId,
   useGetSalesServiceSessions,
+  getGetSalesServiceSessionsQueryKey,
   useGetSalesServiceSessionsIdCompletedSale,
   getGetSalesServiceSessionsIdQueryKey,
   usePostSalesServiceSessionsTakeaway,
+  usePutSalesServiceSessionsIdServiceMode,
   usePostSalesServiceSessionsIdDraft,
   usePostSalesServiceSessionsIdDraftItems,
   usePatchSalesServiceSessionsIdDraftItemsItemIdQuantity,
@@ -14,8 +16,9 @@ import {
   usePatchSalesServiceSessionsIdDraftItemsItemIdPreparationNote,
   useDeleteSalesServiceSessionsIdDraftItemsItemId,
 } from "@/api/generated/endpoints/sales/sales";
+import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import { unwrap, unwrapNullable } from "@/lib/unwrap";
-import { shouldPollSession } from "../lib/dine-in";
+import { shouldPollSession, type ServiceMode } from "../lib/dine-in";
 import { newRequestId } from "@/lib/command";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import type {
@@ -327,6 +330,36 @@ export function useStartNextDraft() {
       });
       const data = unwrap(res);
       queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sessionId), res);
+      return data;
+    },
+  };
+}
+
+/**
+ * Switches an active, uncommitted Service Session between DINE_IN and TAKEAWAY.
+ */
+export function useSetServiceMode() {
+  const queryClient = useQueryClient();
+  const mutation = usePutSalesServiceSessionsIdServiceMode();
+
+  return {
+    isPending: mutation.isPending,
+    setServiceMode: async (
+      sessionId: string,
+      serviceMode: ServiceMode,
+      requestId?: string,
+    ): Promise<SalesServiceSessionResponse> => {
+      const res = await mutation.mutateAsync({
+        id: sessionId,
+        data: {
+          request_id: requestId ?? newRequestId(),
+          service_mode: serviceMode,
+        },
+      });
+      const data = unwrap(res);
+      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sessionId), res);
+      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
+      void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
       return data;
     },
   };

@@ -100,6 +100,10 @@ mock.module("../api/use-pos", () => ({
   useStartNextDraft: () => ({
     startNextDraft: async () => ({}),
   }),
+  useSetServiceMode: () => ({
+    setServiceMode: async () => ({}),
+    isPending: false,
+  }),
 }));
 
 // Stub only the hook PosView drives checkout through. Bun's mock.module
@@ -467,13 +471,13 @@ describe("pos-view coordinator", () => {
       // DraftPanel ever renders these strings.
       expect(html).toContain("Đổi bàn");
       expect(html).toContain("Về sơ đồ bàn");
-      expect(html).toContain("Khách dùng tại bàn");
+      expect(html).toContain("Khách dùng tại chỗ");
       // The open Check has no draft in progress, so DineInActions offers
       // collecting, with F9 bound to it (no unsubmitted round to send first).
       expect(html).toContain("Thu tiền (F9)");
 
       // The takeaway-only chrome from CheckPanel/DraftPanel must not appear.
-      expect(html).not.toContain("Đơn mang đi");
+      expect(html).not.toContain("Đơn mang về");
       expect(html).not.toContain("Thanh toán (F9)");
 
       // MenuGrid: canOrder is true and the shift is open, so the item card

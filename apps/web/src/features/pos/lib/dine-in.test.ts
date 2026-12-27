@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import {
   canCollect,
+  canSwitchMode,
   deriveDineInStatus,
   dineInPhase,
   isDineIn,
@@ -266,5 +267,27 @@ describe("labels", () => {
     expect(isDineIn(session())).toBe(true);
     expect(isDineIn(session({ service_mode: "TAKEAWAY" }))).toBe(false);
     expect(isDineIn(null)).toBe(false);
+  });
+});
+
+describe("canSwitchMode", () => {
+  it("allows switching when there is no session", () => {
+    expect(canSwitchMode(null)).toBe(true);
+    expect(canSwitchMode(undefined)).toBe(true);
+  });
+
+  it("allows switching on an active session with only a draft", () => {
+    expect(canSwitchMode(session({ draft: editableDraft(2), checks: [], orders: [] } as Partial<Session>))).toBe(true);
+  });
+
+  it("locks switching when any check exists, including voided or merged checks", () => {
+    expect(canSwitchMode(session({ checks: [check("OPEN", false)] }))).toBe(false);
+    expect(canSwitchMode(session({ checks: [{ id: "c-merged", state: "MERGED" }] } as Partial<Session>))).toBe(false);
+    expect(canSwitchMode(session({ checks: [{ id: "c-voided", state: "ABANDONED" }] } as Partial<Session>))).toBe(false);
+  });
+
+  it("locks switching when an order exists or the session is closed", () => {
+    expect(canSwitchMode(session({ orders: [order] } as Partial<Session>))).toBe(false);
+    expect(canSwitchMode(session({ state: "CLOSED" }))).toBe(false);
   });
 });

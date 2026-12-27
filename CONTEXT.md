@@ -219,7 +219,7 @@ An immutable commercial snapshot created when a valid draft item's charge joins 
 _Avoid_: Order Draft item, repriced Order Item
 
 **Service Session**:
-The continuous period in which one customer party is served, containing its Orders and current Table assignments until staff explicitly close it, or until a Session Merge absorbs it into another.
+The continuous period in which one customer party is served, containing its Orders and optional current Table assignments (zero or more for dine-in; none for takeaway) until staff explicitly close it, or until a Session Merge absorbs it into another. Its service mode ("Tại chỗ" or "Mang về") may change while drafting and is fixed once anything is committed to a Check or submitted.
 _Avoid_: Order, bill, table booking
 
 **Session Merge**:

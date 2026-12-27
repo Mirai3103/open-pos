@@ -885,9 +885,9 @@ func paymentMethodLabel(method string) string {
 func serviceModeLabel(mode string) string {
 	switch mode {
 	case "DINE_IN":
-		return "Tại quán"
+		return "Tại chỗ"
 	case "TAKEAWAY":
-		return "Mang đi"
+		return "Mang về"
 	default:
 		return mode
 	}

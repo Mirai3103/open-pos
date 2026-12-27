@@ -193,6 +193,7 @@ func TestQueueUnitFromRowMapsStationAndPrintFlags(t *testing.T) {
 		Modifiers:          json.RawMessage("[]"),
 		QueuedAt:           time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC),
 		Priority:           PriorityStandard,
+		ServiceMode:        "DINE_IN",
 		StationName:        sql.NullString{String: "Quầy Cà phê", Valid: true},
 		SkipKitchenTicket:  true,
 		PrintLabel:         false,
@@ -200,6 +201,7 @@ func TestQueueUnitFromRowMapsStationAndPrintFlags(t *testing.T) {
 
 	got, err := queueUnitFromRow(row, []string{"Bàn 1"})
 	require.NoError(t, err)
+	require.Equal(t, "DINE_IN", got.ServiceMode)
 	require.NotNil(t, got.StationName)
 	require.Equal(t, "Quầy Cà phê", *got.StationName)
 	require.True(t, got.SkipKitchenTicket)

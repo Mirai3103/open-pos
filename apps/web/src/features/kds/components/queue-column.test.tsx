@@ -15,6 +15,7 @@ const base = {
 
 const ticket: BoardTicket = {
   serviceNumber: "014",
+  serviceMode: "TAKEAWAY",
   tableNames: [],
   units: [
     {

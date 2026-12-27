@@ -30,6 +30,7 @@ func TestRouteRegistration(t *testing.T) {
 		"POST /api/v1/sales/service-sessions/takeaway":                                   true,
 		"POST /api/v1/sales/service-sessions/dine-in":                                    true,
 		"PUT /api/v1/sales/service-sessions/:id/tables":                                  true,
+		"PUT /api/v1/sales/service-sessions/:id/service-mode":                            true,
 		"POST /api/v1/sales/service-sessions/:id/draft/items":                            true,
 		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/quantity":         true,
 		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/size":             true,
@@ -108,8 +109,8 @@ func TestCommitRoutesRequireSalesOperate(t *testing.T) {
 	}
 }
 
-func TestSalesExposesThirtyTwoOperations(t *testing.T) {
-	require.Len(t, registeredSalesRoutes(t), 32)
+func TestSalesExposesThirtyThreeOperations(t *testing.T) {
+	require.Len(t, registeredSalesRoutes(t), 33)
 }
 
 func TestPhase5CRoutesAreRegistered(t *testing.T) {
@@ -118,7 +119,7 @@ func TestPhase5CRoutesAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/checks/:check_id/payments/manual-qr")
 	require.Contains(t, routes, "POST /api/v1/sales/checks/:check_id/split")
 	require.Contains(t, routes, "POST /api/v1/sales/checks/merge")
-	require.Len(t, routes, 32, "Phase 09a adds the Completed Sales list to the thirty-one BA-5 operations")
+	require.Len(t, routes, 33)
 }
 
 func TestPhase5DRoutesAreRegistered(t *testing.T) {
@@ -127,7 +128,7 @@ func TestPhase5DRoutesAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/service-sessions/:id/close")
 	require.Contains(t, routes, "GET /api/v1/sales/completed-sales/:id")
 	require.Contains(t, routes, "GET /api/v1/sales/service-sessions/:id/completed-sale")
-	require.Len(t, routes, 32, "Phase 09a adds the Completed Sales list to the thirty-one BA-5 operations")
+	require.Len(t, routes, 33)
 }
 
 // TestRoutesPhase6CFinancialCorrectionsAreRegistered pins the four Phase 6C
@@ -141,7 +142,7 @@ func TestRoutesPhase6CFinancialCorrectionsAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/refunds")
 	require.Contains(t, routes, "POST /api/v1/sales/refunds/:refund_id/confirm")
 	require.Contains(t, routes, "POST /api/v1/sales/payments/:payment_id/void")
-	require.Len(t, routes, 32, "Phase 09a adds the Completed Sales list to the thirty-one BA-5 operations")
+	require.Len(t, routes, 33)
 }
 
 func TestPhase08RoutesAreRegistered(t *testing.T) {

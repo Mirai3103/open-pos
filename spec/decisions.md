@@ -1396,3 +1396,18 @@ CREATE TABLE idempotency_keys (
   | `InventoryListGrossProfitUnits` | 133.14 / 766.15 ms | 133.78 / 127.52 ms | 105.25 / 764.68 ms | 120.79 / 92.18 ms |
 
   On 90d, `ReportsGetShiftSalesSummary` call 10 rises slightly from `3.53 ms` to `5.01 ms` (`3.00 ms` to `5.16 ms` on 365d) from custom-planning the small single-shift array. `TestPreparationUnitDiscountsForcesCustomPlan` in `internal/platform/database/preparation_unit_discounts_integration_test.go` pins both `pg_proc.proconfig` and buffer-count equality across calls 2 and 8 on one connection without relying on wall-clock time.
+
+---
+
+## ADR-101: A dine-in Session may have no Table, and a draft may change mode
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted.
+* **Context:** Counter-service dine-in guests often order and pay later before choosing a seat, or sit at temporary tables that do not exist on the floor plan. Previously `StartDineInSessionHandler` required at least one Table (`ErrTableSelectionRequired`), takeaway required full payment before bar submission, and tapping the dine-in switch on a drafted takeaway navigated away to `/tables` and abandoned the in-progress items to "Đơn chờ". Meanwhile, the bar queue omitted `service_mode`, forcing KDS and printing to guess dine-in vs. takeaway from whether `table_names` was non-empty.
+* **Decision:**
+* Dine-in Service Sessions may start, submit unpaid rounds, collect payment, and close with zero Table assignments (`table_ids: []`). `ErrTableSelectionRequired` / `DINE_IN_TABLE_SELECTION_REQUIRED` is removed; empty lists remain `[]` in responses, fingerprints, and audit details. Tables can be assigned or changed at any time while the Session is active.
+* `PUT /sales/service-sessions/{id}/service-mode` (`SetServiceModeHandler`, capability `sales.operate`) switches an active Session between `DINE_IN` and `TAKEAWAY` while it has no Check (in any state) and no Order, preserving Service Number, draft items, quantities, notes, and discounts. Switching to `TAKEAWAY` releases any held Table assignments. Once any Check or Order exists, mode changes are refused with `409 SERVICE_MODE_LOCKED` (`ErrServiceModeLocked`), because Check settlement rules, bar submission preconditions (takeaway must settle before submit; dine-in may submit unpaid), and Order/Preparation state depend on a fixed mode.
+* Setting the same mode is an idempotent no-op returning `200` with no audit event.
+* `QueueUnitResponse` carries `service_mode` from `service_sessions.service_mode`, and KDS/printing read `service_mode` directly instead of inferring it from `table_names`. On the POS, the mode switch acts on the current order in place, Table selection is an optional picker on dine-in orders with a warning reminder, and the floor view surfaces active tableless dine-in Sessions oldest first. Mode names in Vietnamese copy are unified to "Tại chỗ" and "Mang về".
+* **Rejected:** Adding a separate "Khách chưa có bàn" floor button plus a takeaway-conversion dialog (adds two entry points for one concept); requiring a Table before payment or introducing a "temporary table" entity (too late or forces a false choice for overflow seating); allowing mode changes after a Check or Order exists (would let committed Checks bypass takeaway pre-payment or leave bar tickets contradicting the Session's mode).
+* **Consequences:** Staff never pick a false Table or retype an order when guests sit after ordering or use temporary seating. Because a tableless dine-in Session leaves physical Tables free on the floor plan, guest QR orders at a later-chosen Table remain separate Sessions until staff assign the Table or merge them, so the floor view keeps a reminder strip for tableless dine-in orders.

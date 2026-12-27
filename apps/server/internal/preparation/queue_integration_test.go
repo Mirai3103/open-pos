@@ -116,6 +116,64 @@ func TestActiveQueueProjectsCurrentTables(t *testing.T) {
 	require.Equal(t, []string{"Bàn 2"}, after.Units[0].TableNames)
 }
 
+func TestActiveQueueCarriesServiceMode(t *testing.T) {
+	env := newPrepEnv(t)
+	ctx := context.Background()
+
+	dineInWithTable := env.SubmittedUnits(t, 1)[0]
+
+	actor := env.salesActor(env.manager)
+	_, noTableSession, err := sales.NewStartDineInSessionHandler(env.SalesRunner).
+		Handle(ctx, actor, sales.StartDineInSessionCommand{
+			RequestID: uuid.New(),
+			TableIDs:  []uuid.UUID{},
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewAddDraftItemHandler(env.SalesRunner).
+		Handle(ctx, actor, sales.AddDraftItemCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: noTableSession.ID,
+			MenuItemID:       env.CoffeeID,
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewCommitOrderDraftHandler(env.SalesRunner).
+		Handle(ctx, actor, sales.CommitOrderDraftCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: noTableSession.ID,
+		})
+	require.NoError(t, err)
+	_, submittedNoTable, err := sales.NewSubmitOrderHandler(env.SalesRunner).
+		Handle(ctx, actor, sales.SubmitOrderCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: noTableSession.ID,
+		})
+	require.NoError(t, err)
+	dineInWithoutTable := submittedNoTable.PreparationUnits[0]
+
+	takeaway := env.SubmittedTakeawayUnits(t, 1)[0]
+
+	got, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
+		Handle(ctx, env.BaristaActor(), "")
+	require.NoError(t, err)
+	require.Len(t, got.Units, 3)
+
+	byID := make(map[uuid.UUID]preparation.QueueUnitResponse, len(got.Units))
+	for _, u := range got.Units {
+		byID[u.ID] = u
+	}
+
+	require.Equal(t, sales.ModeDineIn, byID[dineInWithTable.ID].ServiceMode)
+	require.Equal(t, []string{"Bàn 1"}, byID[dineInWithTable.ID].TableNames)
+
+	require.Equal(t, sales.ModeDineIn, byID[dineInWithoutTable.ID].ServiceMode)
+	require.NotNil(t, byID[dineInWithoutTable.ID].TableNames)
+	require.Empty(t, byID[dineInWithoutTable.ID].TableNames)
+
+	require.Equal(t, sales.ModeTakeaway, byID[takeaway.ID].ServiceMode)
+	require.NotNil(t, byID[takeaway.ID].TableNames)
+	require.Empty(t, byID[takeaway.ID].TableNames)
+}
+
 func TestActiveQueueDeniesCashier(t *testing.T) {
 	env := newPrepEnv(t)
 	_, err := preparation.NewActiveQueueHandler(env.PreparationRunner).

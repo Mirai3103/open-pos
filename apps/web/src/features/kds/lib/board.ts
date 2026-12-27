@@ -62,6 +62,7 @@ export interface BoardUnit {
 
 export interface BoardTicket {
   serviceNumber: string;
+  serviceMode: "DINE_IN" | "TAKEAWAY";
   tableNames: string[];
   units: BoardUnit[];
 }
@@ -226,7 +227,8 @@ export function buildBoard(
     const column = ticketsByColumn[unit.state];
     let ticket = column.get(serviceNumber);
     if (!ticket) {
-      ticket = { serviceNumber, tableNames: raw.table_names ?? [], units: [] };
+      const serviceMode = raw.service_mode === "DINE_IN" ? "DINE_IN" : "TAKEAWAY";
+      ticket = { serviceNumber, serviceMode, tableNames: raw.table_names ?? [], units: [] };
       column.set(serviceNumber, ticket);
       board[unit.state].push(ticket);
     }

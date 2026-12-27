@@ -37,7 +37,7 @@ import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
 import { usePendingDrawerStore, usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
-import { deriveDineInStatus, isDineIn as isDineInSession } from "../lib/dine-in";
+import { canSwitchMode, deriveDineInStatus, isDineIn as isDineInSession, type ServiceMode } from "../lib/dine-in";
 import { confirmCopyFor } from "../lib/confirm-copy";
 import { quantityByMenuItem } from "../lib/draft-quantities";
 import { derivePosPhase } from "../lib/phase";
@@ -103,6 +103,9 @@ export function PosView() {
   const {
     activeSessionId,
     session,
+    mode,
+    switchMode,
+    isSwitchingMode,
     ensureSessionId,
     clearSession,
     switchSession,
@@ -379,10 +382,16 @@ export function PosView() {
         case "clear-draft":
           await sessionActions.clearDraft();
           break;
-        case "abandon-table":
+        case "abandon-table": {
+          const hadTables = (session?.tables?.length ?? 0) > 0;
           await sessionActions.abandon("CUSTOMER_REQUEST");
-          leaveToFloor();
+          if (hadTables) {
+            leaveToFloor();
+          } else {
+            clearSession();
+          }
           break;
+        }
       }
     } catch (err) {
       setErrorMessage(messageForError(err));
@@ -629,12 +638,23 @@ export function PosView() {
       });
   };
 
+  const modeLocked = !canSwitchMode(session);
+  const modeDisabled = isSwitchingMode || editor.isEditing || !isShiftOpen;
+  const handleModeChange = (nextMode: ServiceMode) => {
+    setErrorMessage(null);
+    void switchMode(nextMode).catch((err) => setErrorMessage(messageForError(err)));
+  };
+
   const orderPanel = (
     <PosOrderPanel
       session={session}
       phase={phase}
       isShiftOpen={isShiftOpen}
       isDineIn={isDineIn}
+      mode={mode}
+      onModeChange={handleModeChange}
+      modeLocked={modeLocked}
+      modeDisabled={modeDisabled}
       dineInStatus={dineInStatus}
       dineIn={dineIn}
       checkout={checkout}
@@ -642,6 +662,7 @@ export function PosView() {
       editor={editor}
       onLeave={leaveToFloor}
       onChangeTables={changeTables.open}
+      onSelectTables={changeTables.open}
       onMerge={mergeSessions.open}
       onRequestCancel={requestCancel}
       onRequestWithdraw={requestWithdraw}
@@ -846,15 +867,22 @@ export function PosView() {
             : undefined
         }
         onDone={() => {
-          const wasDineIn = isDineIn;
+          const hadTables =
+            (closeFlow.completedSale?.table_names?.length ?? 0) > 0 ||
+            (session?.tables?.length ?? 0) > 0;
           closeFlow.dismissCompletedSale();
-          if (wasDineIn) void navigate({ to: "/tables" });
+          if (hadTables) void navigate({ to: "/tables" });
         }}
       />
 
       <ChangeTablesDialog
-        session={changeTables.isOpen && isDineIn ? session : null}
+        isOpen={changeTables.isOpen && (isDineIn || !session)}
+        session={session}
         onClose={changeTables.close}
+        onOpened={(sessionId) => {
+          switchSession(sessionId);
+          changeTables.close();
+        }}
       />
 
       <MergeSessionDialog

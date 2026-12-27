@@ -90,4 +90,11 @@ describe("detailEntries", () => {
       { key: "check_charge_vnd", label: "Tiền hóa đơn", value: formatVND(162_000) },
     ]);
   });
+
+  it("labels from_mode and to_mode audit keys in Vietnamese", () => {
+    expect(detailEntries({ from_mode: "TAKEAWAY", to_mode: "DINE_IN" })).toEqual([
+      { key: "from_mode", label: "Từ hình thức", value: "TAKEAWAY" },
+      { key: "to_mode", label: "Sang hình thức", value: "DINE_IN" },
+    ]);
+  });
 });

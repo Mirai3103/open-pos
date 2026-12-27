@@ -130,7 +130,7 @@ export function CheckPanel({
       <div className="border-b border-border px-4 py-3 bg-muted/20 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-sm font-bold text-foreground">
-            {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
+            {serviceNumber ? `Đơn mang về #${serviceNumber}` : "Đơn mang về"}
           </span>
           {heading && (
             <span className={`shrink-0 rounded-md px-2 py-0.5 text-2xs font-bold ${PHASE_CHIP_TONES[phase]}`}>

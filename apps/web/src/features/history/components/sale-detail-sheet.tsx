@@ -39,7 +39,7 @@ function preparationStateLabel(state: string | undefined): string {
 function placeLabel(sale: SalesCompletedSaleResponse): string {
   if (sale.service_mode === "TAKEAWAY") return "Mang về";
   const names = (sale.table_names ?? []).filter(Boolean);
-  return names.length > 0 ? names.join(", ") : "—";
+  return names.length > 0 ? names.join(", ") : "Tại chỗ";
 }
 
 function SaleSection({ title, children }: { title: string; children: ReactNode }): ReactElement {

@@ -12,6 +12,7 @@ import {
   toFloorTables,
   toggleSelection,
   useSetSessionTables,
+  useStartDineInSession,
   useTablesOverview,
   type FloorTable,
 } from "@/features/tables";
@@ -55,31 +56,53 @@ export function ChangeTablesChoices({ tables, sessionId, currentIds, selected, o
 }
 
 export interface ChangeTablesDialogProps {
+  isOpen: boolean;
   session: SalesServiceSessionResponse | null;
   onClose: () => void;
+  onOpened: (sessionId: string) => void;
 }
 
-export function ChangeTablesDialog({ session, onClose }: ChangeTablesDialogProps): ReactElement | null {
-  if (!session?.id) return null;
-  return <ChangeTablesForm key={session.id} session={session} onClose={onClose} />;
+export function ChangeTablesDialog({ isOpen, session, onClose, onOpened }: ChangeTablesDialogProps): ReactElement | null {
+  if (!isOpen) return null;
+  return <ChangeTablesForm key={session?.id ?? "new"} session={session} onClose={onClose} onOpened={onOpened} />;
 }
 
-function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionResponse; onClose: () => void }) {
+function ChangeTablesForm({
+  session,
+  onClose,
+  onOpened,
+}: {
+  session: SalesServiceSessionResponse | null;
+  onClose: () => void;
+  onOpened: (sessionId: string) => void;
+}) {
   const queryClient = useQueryClient();
   const overview = useTablesOverview();
-  const { setTables, isPending } = useSetSessionTables();
-  const currentIds = (session.tables ?? []).map((t) => t.id ?? "").filter(Boolean);
+  const { setTables, isPending: isSettingTables } = useSetSessionTables();
+  const { startDineIn, isPending: isStartingDineIn } = useStartDineInSession();
+  const isPending = isSettingTables || isStartingDineIn;
+  const currentIds = (session?.tables ?? []).map((t) => t.id ?? "").filter(Boolean);
   const [selected, setSelected] = useState<string[]>(currentIds);
   const [error, setError] = useState<string | null>(null);
-  // The form is keyed by the session, so the session holds one id for the form's lifetime.
+  // The form is keyed by the session (or "new"), so each opening holds its retryable id.
   const requestId = useRetryableRequestId();
+  const hasTables = currentIds.length > 0;
 
   async function handleSave() {
-    if (isPending || selected.length === 0 || !session.id) return;
+    if (isPending || selected.length === 0) return;
     setError(null);
     try {
-      await setTables(session.id, selected, requestId.idFor(session.id));
-      onClose();
+      if (session?.id) {
+        await setTables(session.id, selected, requestId.idFor(session.id));
+        onClose();
+      } else {
+        const sortedKey = [...selected].sort().join(",");
+        const opened = await startDineIn(selected, requestId.idFor(sortedKey));
+        if (opened.id) {
+          onOpened(opened.id);
+        }
+        onClose();
+      }
     } catch (err) {
       setError(messageForError(err));
       if (isConflictError(err)) {
@@ -99,7 +122,9 @@ function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionRe
     >
         <div className="flex items-start justify-between">
           <div>
-            <h2 id="change-tables-title" className="text-base font-bold">Đổi bàn</h2>
+            <h2 id="change-tables-title" className="text-base font-bold">
+              {hasTables ? "Đổi bàn" : "Chọn bàn"}
+            </h2>
             <p className="text-xs text-muted-foreground">Chọn các bàn khách đang ngồi. Cần ít nhất một bàn.</p>
           </div>
           <button type="button" aria-label="Đóng" onClick={onClose} disabled={isPending} className="flex h-12 w-12 min-h-[48px] min-w-[48px] items-center justify-center rounded-xl hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -108,7 +133,7 @@ function ChangeTablesForm({ session, onClose }: { session: SalesServiceSessionRe
         </div>
         <ChangeTablesChoices
           tables={toFloorTables(overview.data)}
-          sessionId={session.id ?? ""}
+          sessionId={session?.id ?? ""}
           currentIds={currentIds}
           selected={selected}
           onToggle={(id) => setSelected((ids) => toggleSelection(ids, id))}

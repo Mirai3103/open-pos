@@ -220,6 +220,10 @@
     "area": "shift"
   },
   {
+    "type": "SERVICE_MODE_CHANGED",
+    "area": "sales"
+  },
+  {
     "type": "SERVICE_SESSION_CLOSED",
     "area": "sales"
   },

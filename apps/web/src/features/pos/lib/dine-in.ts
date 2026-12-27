@@ -15,6 +15,8 @@ import {
 
 type MaybeSession = SalesServiceSessionResponse | null | undefined;
 
+export type ServiceMode = "DINE_IN" | "TAKEAWAY";
+
 /**
  * Where a dine-in Session stands.
  *
@@ -38,6 +40,15 @@ export interface DineInStatus {
 
 export function isDineIn(session: MaybeSession): boolean {
   return session?.service_mode === "DINE_IN";
+}
+
+export function canSwitchMode(session: MaybeSession): boolean {
+  if (!session) return true;
+  return (
+    session.state === "ACTIVE" &&
+    (session.checks?.length ?? 0) === 0 &&
+    (session.orders?.length ?? 0) === 0
+  );
 }
 
 export function deriveDineInStatus(session: MaybeSession): DineInStatus {
@@ -121,6 +132,12 @@ export function shouldPollSession(session: MaybeSession): boolean {
 export function sessionTableLabel(session: MaybeSession): string {
   const names = (session?.tables ?? []).map((table) => table.name ?? "").filter(Boolean);
   return names.length > 0 ? names.join(", ") : "Chưa có bàn";
+}
+
+export function sessionName(session: MaybeSession): string {
+  const tables = session?.tables ?? [];
+  if (tables.length > 0) return sessionTableLabel(session);
+  return `Chưa có bàn #${session?.service_number ?? ""}`;
 }
 
 /**

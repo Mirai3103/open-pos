@@ -10,6 +10,7 @@ import {
   useUpdateDraftItemPreparationNote,
   useRemoveDraftItem,
   useStartNextDraft,
+  useSetServiceMode,
   sessionPollInterval,
   sellableMenuPollInterval,
 } from "./use-pos";
@@ -32,6 +33,12 @@ describe("use-pos API Seam exports", () => {
 describe("useStartNextDraft", () => {
   it("is exported", () => {
     expect(typeof useStartNextDraft).toBe("function");
+  });
+});
+
+describe("useSetServiceMode", () => {
+  it("is exported", () => {
+    expect(typeof useSetServiceMode).toBe("function");
   });
 });
 

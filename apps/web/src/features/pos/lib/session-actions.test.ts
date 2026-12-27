@@ -335,12 +335,23 @@ describe("mergeCandidates", () => {
 });
 
 describe("mergeConfirmLine", () => {
-  it("words the guard sentence through formatVND", () => {
+  it("words the guard sentence through formatVND, including tableless dine-in sessions by number", () => {
     const from = { sessionId: "a", tableLabel: "Bàn 4", rounds: 1, openTotalVnd: 60_000 };
     const into = { sessionId: "b", tableLabel: "Bàn 3", rounds: 2, openTotalVnd: 185_000 };
     expect(mergeConfirmLine(from, into)).toBe(
       `Gộp Bàn 4 (1 đợt · ${formatVND(60_000)}) vào Bàn 3 (2 đợt · ${formatVND(185_000)})?`,
     );
+
+    const noTableA = toMergeCandidate(
+      dineIn("A", { id: "sa", service_number: "S00008", tables: [] }),
+    );
+    const noTableB = toMergeCandidate(
+      dineIn("B", { id: "sb", service_number: "S00011", tables: [] }),
+    );
+    expect(noTableA.tableLabel).toBe("Chưa có bàn #S00008");
+    expect(noTableB.tableLabel).toBe("Chưa có bàn #S00011");
+    expect(mergeConfirmLine(noTableA, noTableB)).toContain("Chưa có bàn #S00008");
+    expect(mergeConfirmLine(noTableA, noTableB)).toContain("Chưa có bàn #S00011");
   });
 });
 
@@ -437,6 +448,12 @@ describe("followNotice", () => {
   it("falls back to the full label when nothing is left", () => {
     expect(followNotice("Bàn 4", survivor("Bàn 4"), ["t-Bàn 4"])).toBe("Bàn 4 đã gộp vào Bàn 4");
   });
+
+  it("names a tableless dine-in session by service number", () => {
+    expect(followNotice("Chưa có bàn #S00008", dineIn("Bàn 3"))).toBe(
+      "Chưa có bàn #S00008 đã gộp vào Bàn 3",
+    );
+  });
 });
 
 describe("tableSnapshot", () => {
@@ -444,7 +461,13 @@ describe("tableSnapshot", () => {
     expect(tableSnapshot(dineIn("Bàn 4"))).toEqual({ label: "Bàn 4", tableIds: ["t-Bàn 4"] });
   });
 
-  it("is null for a Session with no Tables", () => {
+  it("returns Chưa có bàn #number with empty tableIds for a dine-in session with no table", () => {
+    expect(
+      tableSnapshot(dineIn("none", { service_number: "S00008", tables: [] })),
+    ).toEqual({ label: "Chưa có bàn #S00008", tableIds: [] });
+  });
+
+  it("is null for a takeaway Session with no Tables or null", () => {
     expect(tableSnapshot(session({ tables: [] }))).toBeNull();
     expect(tableSnapshot(null)).toBeNull();
   });

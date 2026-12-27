@@ -89,7 +89,7 @@ func (s *Slices) handleStartTakeaway(c echo.Context) error {
 // handleStartDineIn opens a Dine-in Service Session.
 //
 //	@Summary		Open a Dine-in Service Session
-//	@Description	Opens a Dine-in Service Session assigned to one or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
+//	@Description	Opens a Dine-in Service Session assigned to zero or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
 //	@Tags			sales
 //	@Accept			json
 //	@Produce		json
@@ -146,6 +146,44 @@ func (s *Slices) handleSetSessionTables(c echo.Context) error {
 	}
 	cmd.ServiceSessionID = sessionID
 	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetSessionTables.Handle, cmd)
+}
+
+// handleSetServiceMode switches an active, uncommitted Service Session between dine-in and takeaway.
+//
+//	@Summary		Set a Service Session's service mode
+//	@Description	Changes an active Service Session between DINE_IN and TAKEAWAY before any Check or Order exists. Switching to TAKEAWAY releases any current Table assignments.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string					true	"Service Session ID"
+//	@Param			request	body		SetServiceModeCommand	true	"Request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/service-mode [put]
+func (s *Slices) handleSetServiceMode(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[SetServiceModeCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	// ServiceSessionID is json:"-": it comes from the path, never the body.
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetServiceMode.Handle, cmd)
 }
 
 // handleAddDraftItem adds one unit of a configured Menu Item to the draft.

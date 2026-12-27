@@ -12,7 +12,7 @@ export interface SalesHistoryRowProps {
 function placeLabel(sale: SalesCompletedSaleSummaryResponse): string {
   if (sale.service_mode === "TAKEAWAY") return "Mang về";
   const tables = (sale.table_names ?? []).filter(Boolean);
-  return tables.length > 0 ? tables.join(", ") : "—";
+  return tables.length > 0 ? tables.join(", ") : "Tại chỗ";
 }
 
 /** One completed sale: time, number, table, item count, total, methods, cashier, corrections. */

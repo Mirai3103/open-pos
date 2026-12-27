@@ -20,7 +20,8 @@ export interface DineInActionsProps {
   onCollect: () => void;
   onClose: () => void;
   onLeave: () => void;
-  /** Hủy bàn, for a party with no Order and no money (cancelActionFor "dine-in-panel"). */
+  /** Hủy bàn / Hủy cả đơn, for a party with no Order and no money (cancelActionFor "dine-in-panel"). */
+  hasTables?: boolean;
   cancelAction?: CancelAction;
   onCancelAction?: () => void;
   onPrintPreCheck?: () => void;
@@ -47,6 +48,7 @@ export function DineInActions({
   onCollect,
   onClose,
   onLeave,
+  hasTables = true,
   cancelAction = null,
   onCancelAction,
   onPrintPreCheck,
@@ -103,7 +105,7 @@ export function DineInActions({
       {cancelAction === "abandon-table" && (
         <button type="button" onClick={onCancelAction} disabled={!isShiftOpen} className={`${SECONDARY} text-destructive`}>
           <Trash2 className="h-4 w-4" />
-          Hủy bàn
+          {hasTables ? "Hủy bàn" : "Hủy cả đơn"}
         </button>
       )}
       <button type="button" onClick={onLeave} className={SECONDARY}>

@@ -24,6 +24,7 @@ export interface PreparationQueueUnitResponse {
   priority?: string;
   queued_at?: string;
   remake_of_preparation_unit_id?: string;
+  service_mode?: string;
   service_number?: string;
   size_name?: string;
   skip_kitchen_ticket?: boolean;

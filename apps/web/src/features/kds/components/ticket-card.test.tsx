@@ -6,6 +6,7 @@ import type { BoardTicket } from "../lib/board";
 function ticket(overrides: Partial<BoardTicket> = {}): BoardTicket {
   return {
     serviceNumber: "014",
+    serviceMode: "TAKEAWAY",
     tableNames: [],
     units: [
       {
@@ -46,13 +47,28 @@ describe("TicketCard", () => {
   });
 
   it("shows table names for a dine-in ticket", () => {
-    const html = renderToString(<TicketCard {...base} ticket={ticket({ tableNames: ["T1-01"] })} />);
+    const html = renderToString(<TicketCard {...base} ticket={ticket({ serviceMode: "DINE_IN", tableNames: ["T1-01"] })} />);
     expect(html).toContain("T1-01");
   });
 
   it("shows merged Tables compactly", () => {
-    const html = renderToString(<TicketCard {...base} ticket={ticket({ tableNames: ["Bàn 3", "Bàn 4"] })} />);
+    const html = renderToString(<TicketCard {...base} ticket={ticket({ serviceMode: "DINE_IN", tableNames: ["Bàn 3", "Bàn 4"] })} />);
     expect(html).toContain("Bàn 3, 4");
+  });
+
+  it("shows Tại chỗ and Chưa có bàn for tableless dine-in and Mang về for takeaway", () => {
+    const dineInHtml = renderToString(
+      <TicketCard {...base} ticket={ticket({ serviceMode: "DINE_IN", tableNames: [] })} />,
+    );
+    expect(dineInHtml).toContain("Tại chỗ");
+    expect(dineInHtml).toContain("Chưa có bàn");
+    expect(dineInHtml).not.toContain("Mang về");
+    expect(dineInHtml).not.toContain("Mang đi");
+
+    const takeawayHtml = renderToString(
+      <TicketCard {...base} ticket={ticket({ serviceMode: "TAKEAWAY", tableNames: [] })} />,
+    );
+    expect(takeawayHtml).toContain("Mang về");
   });
 
   it("labels the primary action for its column", () => {

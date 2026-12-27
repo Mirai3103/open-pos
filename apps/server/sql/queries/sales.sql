@@ -1639,3 +1639,9 @@ INSERT INTO session_merges (
     sqlc.arg(moved_check_ids)::uuid[], sqlc.arg(folded_check_ids)::uuid[]
 )
 RETURNING id;
+
+-- name: SessionHasCheck :one
+SELECT EXISTS (SELECT 1 FROM checks WHERE service_session_id = $1) AS has_check;
+
+-- name: UpdateServiceSessionMode :exec
+UPDATE service_sessions SET service_mode = $2 WHERE id = $1;

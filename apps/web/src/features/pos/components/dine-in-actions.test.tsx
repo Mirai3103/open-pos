@@ -49,8 +49,25 @@ describe("DineInActions", () => {
     expect(render({ ...idle, canClose: true })).toContain("Hoàn tất (F9)");
   });
 
-  it("offers Hủy bàn when the table can be abandoned", () => {
+  it("offers Hủy bàn when the table can be abandoned, and Hủy cả đơn when there is no table", () => {
     expect(render(idle, "abandon-table")).toContain("Hủy bàn");
+    const noTableHtml = renderToString(
+      <DineInActions
+        status={idle}
+        isShiftOpen
+        isSending={false}
+        isClosing={false}
+        hasTables={false}
+        cancelAction="abandon-table"
+        onCancelAction={noop}
+        onSend={noop}
+        onCollect={noop}
+        onClose={noop}
+        onLeave={noop}
+      />,
+    );
+    expect(noTableHtml).toContain("Hủy cả đơn");
+    expect(noTableHtml).not.toContain("Hủy bàn");
   });
 
   it("does not offer Hủy bàn otherwise", () => {
