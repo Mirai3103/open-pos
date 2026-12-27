@@ -89,7 +89,7 @@ func (s *Slices) handleStartTakeaway(c echo.Context) error {
 // handleStartDineIn opens a Dine-in Service Session.
 //
 //	@Summary		Open a Dine-in Service Session
-//	@Description	Opens a Dine-in Service Session assigned to one or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
+//	@Description	Opens a Dine-in Service Session assigned to zero or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
 //	@Tags			sales
 //	@Accept			json
 //	@Produce		json

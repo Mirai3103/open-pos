@@ -12628,7 +12628,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: Opens a Dine-in Service Session assigned to one or more Tables.
+      description: Opens a Dine-in Service Session assigned to zero or more Tables.
         A Table may carry more than one active Service Session. Requires an open Sales
         Shift.
       parameters:

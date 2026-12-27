@@ -10048,7 +10048,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Opens a Dine-in Service Session assigned to one or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.",
+                "description": "Opens a Dine-in Service Session assigned to zero or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.",
                 "consumes": [
                     "application/json"
                 ],

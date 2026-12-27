@@ -2237,7 +2237,7 @@ export const usePostSalesServiceSessionsIdWithdrawRound = <TError = ResponseAPIR
       return useMutation(getPostSalesServiceSessionsIdWithdrawRoundMutationOptions(options), queryClient);
     }
     /**
- * Opens a Dine-in Service Session assigned to one or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
+ * Opens a Dine-in Service Session assigned to zero or more Tables. A Table may carry more than one active Service Session. Requires an open Sales Shift.
  * @summary Open a Dine-in Service Session
  */
 export const postSalesServiceSessionsDineIn = (

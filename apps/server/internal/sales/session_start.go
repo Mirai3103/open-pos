@@ -96,15 +96,15 @@ func NewStartDineInSessionHandler(runner *Runner) *StartDineInSessionHandler {
 	return &StartDineInSessionHandler{runner: runner}
 }
 
-// Handle opens a Dine-in Service Session and assigns its Tables.
+// Handle opens a Dine-in Service Session and assigns its Tables, if any.
 //
 // Selection validation happens before the transaction because it needs no
 // database state and a bad selection should not consume a request_id.
 func (h *StartDineInSessionHandler) Handle(ctx context.Context, actor Actor,
 	cmd StartDineInSessionCommand,
 ) (int, ServiceSessionResponse, error) {
-	if len(cmd.TableIDs) == 0 {
-		return 0, ServiceSessionResponse{}, ErrTableSelectionRequired
+	if cmd.TableIDs == nil {
+		cmd.TableIDs = []uuid.UUID{}
 	}
 	if HasDuplicateUUIDs(cmd.TableIDs) {
 		return 0, ServiceSessionResponse{}, ErrTableSelectionDuplicate
@@ -143,13 +143,15 @@ func (h *StartDineInSessionHandler) Handle(ctx context.Context, actor Actor,
 				return 0, zero, AuditRecord{}, err
 			}
 
-			assignments, err := assignTables(ctx, mc.Queries, actor, sessionID, cmd.TableIDs, 0)
-			if err != nil {
-				return 0, zero, AuditRecord{}, err
-			}
-			if err := writeAssignmentAudits(ctx, mc.Queries, actor,
-				EventTableAssignmentCreated, assignments); err != nil {
-				return 0, zero, AuditRecord{}, err
+			if len(cmd.TableIDs) > 0 {
+				assignments, err := assignTables(ctx, mc.Queries, actor, sessionID, cmd.TableIDs, 0)
+				if err != nil {
+					return 0, zero, AuditRecord{}, err
+				}
+				if err := writeAssignmentAudits(ctx, mc.Queries, actor,
+					EventTableAssignmentCreated, assignments); err != nil {
+					return 0, zero, AuditRecord{}, err
+				}
 			}
 
 			result, err := LoadServiceSession(ctx, mc.Queries, sessionID)

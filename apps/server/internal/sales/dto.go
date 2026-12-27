@@ -23,7 +23,7 @@ type StartTakeawaySessionCommand struct {
 	RequestID uuid.UUID `json:"request_id"`
 }
 
-// StartDineInSessionCommand opens a Dine-in Session against one or more Tables.
+// StartDineInSessionCommand opens a Dine-in Session assigned to zero or more Tables.
 type StartDineInSessionCommand struct {
 	RequestID uuid.UUID   `json:"request_id"`
 	TableIDs  []uuid.UUID `json:"table_ids"`

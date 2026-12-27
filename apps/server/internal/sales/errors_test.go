@@ -43,7 +43,6 @@ func TestMapHTTPErrorCodes(t *testing.T) {
 		{"option retired", ErrModifierOptionRetired, http.StatusConflict, "MODIFIER_OPTION_RETIRED"},
 		{"bad note", ErrInvalidPreparationNote, http.StatusBadRequest, "INVALID_PREPARATION_NOTE"},
 		{"bad quantity", ErrInvalidQuantity, http.StatusBadRequest, "INVALID_INPUT"},
-		{"table selection required", ErrTableSelectionRequired, http.StatusBadRequest, "DINE_IN_TABLE_SELECTION_REQUIRED"},
 		{"table selection duplicate", ErrTableSelectionDuplicate, http.StatusBadRequest, "DINE_IN_TABLE_SELECTION_DUPLICATE"},
 		{"table not found", ErrTableNotFound, http.StatusNotFound, "DINE_IN_TABLE_NOT_FOUND"},
 		{"table unavailable", ErrTableUnavailable, http.StatusConflict, "DINE_IN_TABLE_UNAVAILABLE"},

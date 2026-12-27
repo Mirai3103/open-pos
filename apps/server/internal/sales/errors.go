@@ -39,7 +39,6 @@ var (
 	ErrInsufficientCashTendered = errors.New("cash tendered is below the applied amount")
 	ErrInvalidCheckTarget       = errors.New("invalid check target")
 
-	ErrTableSelectionRequired     = errors.New("at least one table is required for a dine-in session")
 	ErrTableSelectionDuplicate    = errors.New("the same table was selected twice")
 	ErrTableNotFound              = errors.New("table not found")
 	ErrTableUnavailable           = errors.New("table is unavailable")
@@ -236,7 +235,6 @@ var httpErrors = response.ErrorMapper{
 
 	errorMessage(ErrInvalidPreparationNote, http.StatusBadRequest, "INVALID_PREPARATION_NOTE"),
 
-	sentinelMessage(ErrTableSelectionRequired, http.StatusBadRequest, "DINE_IN_TABLE_SELECTION_REQUIRED"),
 	sentinelMessage(ErrTableSelectionDuplicate, http.StatusBadRequest, "DINE_IN_TABLE_SELECTION_DUPLICATE"),
 	sentinelMessage(ErrTableNotFound, http.StatusNotFound, "DINE_IN_TABLE_NOT_FOUND"),
 	// The wrapped message names the Table so staff know which one to free;
