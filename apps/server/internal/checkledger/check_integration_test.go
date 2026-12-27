@@ -5,6 +5,7 @@ package checkledger_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/google/uuid"
@@ -215,6 +216,52 @@ func TestSettleIfCovered(t *testing.T) {
 		require.Error(t, check.SettleIfCovered(ctx, by))
 		require.NoError(t, check.SettleIfCovered(ctx, w.by()))
 		require.True(t, check.DiscountsLocked())
+	})
+}
+
+func TestDiscountsLockedAt_KeepsFirstTime(t *testing.T) {
+	ctx := context.Background()
+	insertPayment := func(w *world, checkID uuid.UUID, amount int64) uuid.UUID {
+		return w.id(`INSERT INTO payments (check_id, sales_shift_id, actor_staff_identity_id,
+			staff_access_session_id, applied_amount_vnd, method, cash_tendered_vnd, change_due_vnd)
+			VALUES ($1, $2, $3, $4, $5, 'CASH', $5, 0) RETURNING id`,
+			checkID, w.shiftID, w.actor.StaffID, w.actor.SessionID, amount)
+	}
+	lockedAt := func(w *world, checkID uuid.UUID) time.Time {
+		var at time.Time
+		require.NoError(t, w.db.QueryRow(`SELECT discounts_locked_at FROM checks WHERE id = $1`, checkID).Scan(&at))
+		return at
+	}
+
+	t.Run("LockCheckDiscounts", func(t *testing.T) {
+		w := newWorld(t)
+		check, _, _ := w.specCheck()
+		first := w.by().At
+		later := first.Add(time.Hour)
+
+		require.NoError(t, check.PaymentRecorded(ctx, insertPayment(w, check.ID(), 1_000), first))
+		require.NoError(t, check.PaymentRecorded(ctx, insertPayment(w, check.ID(), 1_000), later))
+
+		assert.True(t, check.DiscountsLocked())
+		assert.True(t, first.Equal(lockedAt(w, check.ID())), "locking again keeps the first moment")
+	})
+
+	t.Run("SettleCheck", func(t *testing.T) {
+		w := newWorld(t)
+		check, _, _ := w.specCheck()
+		first := w.by().At
+		later := first.Add(time.Hour)
+
+		require.NoError(t, check.PaymentRecorded(ctx, insertPayment(w, check.ID(), 162_000), first))
+		by := w.by()
+		by.At = later
+		require.NoError(t, check.SettleIfCovered(ctx, by))
+
+		assert.True(t, check.DiscountsLocked())
+		assert.True(t, first.Equal(lockedAt(w, check.ID())), "settling keeps the first lock moment")
+		var settledAt time.Time
+		require.NoError(t, w.db.QueryRow(`SELECT settled_at FROM checks WHERE id = $1`, check.ID()).Scan(&settledAt))
+		assert.True(t, later.Equal(settledAt))
 	})
 }
 
