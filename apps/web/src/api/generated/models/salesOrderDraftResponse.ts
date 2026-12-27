@@ -5,10 +5,16 @@
  * Backend API for Cafe Point of Sale System built with Vertical Slice Architecture and Idiomatic Go.
  * OpenAPI spec version: 1.0
  */
+import type { SalesDraftEstimateResponse } from './salesDraftEstimateResponse';
 import type { SalesDraftItemResponse } from './salesDraftItemResponse';
 
 export interface SalesOrderDraftResponse {
   check_target?: string;
+  /**
+     * Estimate is set only for a non-empty draft in the single-Session
+     * projection, never in the Session list.
+     */
+  estimate?: SalesDraftEstimateResponse | null;
   id?: string;
   items?: SalesDraftItemResponse[];
   state?: string;

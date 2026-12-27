@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -54,7 +55,17 @@ func LoadServiceSession(ctx context.Context, q *sqlc.Queries, sessionID uuid.UUI
 	if err != nil {
 		return newServiceSessionResponse(), err
 	}
-	return facts.response(session)
+	out, err := facts.response(session)
+	if err != nil {
+		return out, err
+	}
+	if out.Draft != nil && len(out.Draft.Items) > 0 {
+		out.Draft.Estimate, err = estimateDraft(ctx, q, *out.Draft, out.Checks, time.Now())
+		if err != nil {
+			return out, fmt.Errorf("estimate draft %s: %w", out.Draft.ID, err)
+		}
+	}
+	return out, nil
 }
 
 // sessionFacts holds the persisted rows the projections of a set of Service
@@ -259,6 +270,7 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 			ID:         row.ID,
 			MenuItemID: row.MenuItemID,
 			Name:       row.MenuItemName,
+			categoryID: row.CategoryID,
 			Quantity:   row.Quantity,
 			// The availability expression is never SQL NULL: mi.available is
 			// NOT NULL, IS NULL predicates never yield NULL, and s.available is

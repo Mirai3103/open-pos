@@ -3047,6 +3047,7 @@ func (q *Queries) ListDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([
 
 const listDraftItemsByDraftIDs = `-- name: ListDraftItemsByDraftIDs :many
 SELECT di.order_draft_id, di.id, di.menu_item_id, mi.name AS menu_item_name,
+       mi.category_id,
        di.size_id, s.name AS size_name,
        COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
        di.quantity, di.preparation_note,
@@ -3064,6 +3065,7 @@ type ListDraftItemsByDraftIDsRow struct {
 	ID              uuid.UUID      `json:"id"`
 	MenuItemID      uuid.UUID      `json:"menu_item_id"`
 	MenuItemName    string         `json:"menu_item_name"`
+	CategoryID      uuid.UUID      `json:"category_id"`
 	SizeID          uuid.NullUUID  `json:"size_id"`
 	SizeName        sql.NullString `json:"size_name"`
 	PriceVnd        sql.NullInt64  `json:"price_vnd"`
@@ -3087,6 +3089,7 @@ func (q *Queries) ListDraftItemsByDraftIDs(ctx context.Context, orderDraftIds []
 			&i.ID,
 			&i.MenuItemID,
 			&i.MenuItemName,
+			&i.CategoryID,
 			&i.SizeID,
 			&i.SizeName,
 			&i.PriceVnd,

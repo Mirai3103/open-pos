@@ -207,6 +207,29 @@ type DraftItemResponse struct {
 	Available               bool                             `json:"available"`
 	PreparationNote         *string                          `json:"preparation_note"`
 	SelectedModifierOptions []SelectedModifierOptionResponse `json:"selected_modifier_options"`
+
+	// categoryID is what Category-targeted Promotions judge the estimate by.
+	categoryID uuid.UUID
+}
+
+// DraftEstimateDiscount is one discount the resulting Check would carry.
+type DraftEstimateDiscount struct {
+	PromotionName string `json:"promotion_name"`
+	Scope         string `json:"scope"`
+	AmountVND     int64  `json:"amount_vnd"`
+}
+
+// DraftEstimateResponse is what Commit would charge if it ran now. Commit
+// decides: Promotion windows may open or close in between.
+//
+// Discounts covers the whole resulting Check, CheckChargeVND is that Check after
+// Commit, and AddedChargeVND is its change, which a newly reached bill discount
+// can make negative.
+type DraftEstimateResponse struct {
+	DraftSubtotalVND int64                   `json:"draft_subtotal_vnd"`
+	Discounts        []DraftEstimateDiscount `json:"discounts"`
+	CheckChargeVND   int64                   `json:"check_charge_vnd"`
+	AddedChargeVND   int64                   `json:"added_charge_vnd"`
 }
 
 // OrderDraftResponse is the editable Order Draft.
@@ -219,6 +242,9 @@ type OrderDraftResponse struct {
 	State       string              `json:"state"`
 	CheckTarget string              `json:"check_target"`
 	Items       []DraftItemResponse `json:"items"`
+	// Estimate is set only for a non-empty draft in the single-Session
+	// projection, never in the Session list.
+	Estimate *DraftEstimateResponse `json:"estimate" extensions:"x-nullable"`
 }
 
 // ServiceSessionResponse is the one projection every Sales operation returns.

@@ -1106,6 +1106,10 @@ definitions:
     properties:
       created_at:
         type: string
+      discounts:
+        items:
+          $ref: '#/definitions/guestorder.GuestDiscountResponse'
+        type: array
       id:
         type: string
       orders:
@@ -1167,6 +1171,13 @@ definitions:
           $ref: '#/definitions/guestorder.GuestConfirmedOrderItemResponse'
         type: array
       submitted_at:
+        type: string
+    type: object
+  guestorder.GuestDiscountResponse:
+    properties:
+      amount_vnd:
+        type: integer
+      promotion_name:
         type: string
     type: object
   guestorder.GuestMenuCategoryResponse:
@@ -1384,6 +1395,8 @@ definitions:
   guestorder.GuestTableTotalsResponse:
     properties:
       confirmed_total_vnd:
+        type: integer
+      discount_vnd:
         type: integer
       paid_vnd:
         type: integer
@@ -3975,6 +3988,28 @@ definitions:
       transaction_reference:
         type: string
     type: object
+  sales.DraftEstimateDiscount:
+    properties:
+      amount_vnd:
+        type: integer
+      promotion_name:
+        type: string
+      scope:
+        type: string
+    type: object
+  sales.DraftEstimateResponse:
+    properties:
+      added_charge_vnd:
+        type: integer
+      check_charge_vnd:
+        type: integer
+      discounts:
+        items:
+          $ref: '#/definitions/sales.DraftEstimateDiscount'
+        type: array
+      draft_subtotal_vnd:
+        type: integer
+    type: object
   sales.DraftItemResponse:
     properties:
       available:
@@ -4027,6 +4062,13 @@ definitions:
     properties:
       check_target:
         type: string
+      estimate:
+        allOf:
+        - $ref: '#/definitions/sales.DraftEstimateResponse'
+        description: |-
+          Estimate is set only for a non-empty draft in the single-Session
+          projection, never in the Session list.
+        x-nullable: true
       id:
         type: string
       items:

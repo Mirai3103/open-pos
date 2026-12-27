@@ -143,6 +143,13 @@ type GuestActiveSessionResponse struct {
 	ServiceNumber string                        `json:"service_number"`
 	CreatedAt     time.Time                     `json:"created_at"`
 	Orders        []GuestConfirmedOrderResponse `json:"orders"`
+	Discounts     []GuestDiscountResponse       `json:"discounts"`
+}
+
+// GuestDiscountResponse is what one Promotion takes off a Service Session's bill.
+type GuestDiscountResponse struct {
+	PromotionName string `json:"promotion_name"`
+	AmountVND     int64  `json:"amount_vnd"`
 }
 
 // GuestConfirmedOrderResponse is one submitted Order inside an active session.
@@ -177,6 +184,7 @@ type GuestPreparationUnitResponse struct {
 type GuestTableTotalsResponse struct {
 	ConfirmedTotalVND int64 `json:"confirmed_total_vnd"`
 	PendingTotalVND   int64 `json:"pending_total_vnd"`
+	DiscountVND       int64 `json:"discount_vnd"`
 	PaidVND           int64 `json:"paid_vnd"`
 	UnpaidBalanceVND  int64 `json:"unpaid_balance_vnd"`
 }

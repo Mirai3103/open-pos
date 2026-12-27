@@ -64,6 +64,7 @@ ORDER BY di.created_at ASC, di.id ASC;
 -- name: ListDraftItemsByDraftIDs :many
 -- ListDraftItems across several drafts, for the Service Session projection.
 SELECT di.order_draft_id, di.id, di.menu_item_id, mi.name AS menu_item_name,
+       mi.category_id,
        di.size_id, s.name AS size_name,
        COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
        di.quantity, di.preparation_note,

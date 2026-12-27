@@ -6,9 +6,11 @@
  * OpenAPI spec version: 1.0
  */
 import type { GuestorderGuestConfirmedOrderResponse } from './guestorderGuestConfirmedOrderResponse';
+import type { GuestorderGuestDiscountResponse } from './guestorderGuestDiscountResponse';
 
 export interface GuestorderGuestActiveSessionResponse {
   created_at?: string;
+  discounts?: GuestorderGuestDiscountResponse[];
   id?: string;
   orders?: GuestorderGuestConfirmedOrderResponse[];
   service_number?: string;

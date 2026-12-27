@@ -243,3 +243,18 @@ WHERE c.service_session_id = ANY(sqlc.arg(session_ids)::uuid[])
   AND s.state = 'ACTIVE'
   AND c.state NOT IN ('MERGED', 'ABANDONED')
 ORDER BY c.created_at ASC, c.id ASC;
+
+-- What each Promotion takes off the live Checks of each Session, item discounts
+-- first. Units cancelled or withdrawn have given their share back.
+-- name: ListGuestSessionDiscounts :many
+SELECT c.service_session_id, d.promotion_name, SUM(e.amount_vnd)::bigint AS amount_vnd
+FROM effective_check_discounts e
+JOIN check_discounts d ON d.id = e.check_discount_id
+JOIN checks c ON c.id = e.check_id
+JOIN service_sessions s ON s.id = c.service_session_id
+WHERE c.service_session_id = ANY(sqlc.arg(session_ids)::uuid[])
+  AND s.state = 'ACTIVE'
+  AND c.state NOT IN ('MERGED', 'ABANDONED')
+GROUP BY c.service_session_id, d.scope, d.promotion_id, d.promotion_name
+HAVING SUM(e.amount_vnd) > 0
+ORDER BY c.service_session_id, d.scope DESC, d.promotion_name, d.promotion_id;

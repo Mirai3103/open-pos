@@ -15343,6 +15343,12 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/guestorder.GuestDiscountResponse"
+                    }
+                },
                 "id": {
                     "type": "string"
                 },
@@ -15435,6 +15441,17 @@ const docTemplate = `{
                     }
                 },
                 "submitted_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "guestorder.GuestDiscountResponse": {
+            "type": "object",
+            "properties": {
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "promotion_name": {
                     "type": "string"
                 }
             }
@@ -15762,6 +15779,9 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "confirmed_total_vnd": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
                     "type": "integer"
                 },
                 "paid_vnd": {
@@ -19696,6 +19716,40 @@ const docTemplate = `{
                 }
             }
         },
+        "sales.DraftEstimateDiscount": {
+            "type": "object",
+            "properties": {
+                "amount_vnd": {
+                    "type": "integer"
+                },
+                "promotion_name": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                }
+            }
+        },
+        "sales.DraftEstimateResponse": {
+            "type": "object",
+            "properties": {
+                "added_charge_vnd": {
+                    "type": "integer"
+                },
+                "check_charge_vnd": {
+                    "type": "integer"
+                },
+                "discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sales.DraftEstimateDiscount"
+                    }
+                },
+                "draft_subtotal_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
         "sales.DraftItemResponse": {
             "type": "object",
             "properties": {
@@ -19775,6 +19829,15 @@ const docTemplate = `{
             "properties": {
                 "check_target": {
                     "type": "string"
+                },
+                "estimate": {
+                    "description": "Estimate is set only for a non-empty draft in the single-Session\nprojection, never in the Session list.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sales.DraftEstimateResponse"
+                        }
+                    ],
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "string"

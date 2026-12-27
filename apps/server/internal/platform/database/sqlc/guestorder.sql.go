@@ -759,6 +759,51 @@ func (q *Queries) ListGuestSessionChecksSummary(ctx context.Context, sessionIds 
 	return items, nil
 }
 
+const listGuestSessionDiscounts = `-- name: ListGuestSessionDiscounts :many
+SELECT c.service_session_id, d.promotion_name, SUM(e.amount_vnd)::bigint AS amount_vnd
+FROM effective_check_discounts e
+JOIN check_discounts d ON d.id = e.check_discount_id
+JOIN checks c ON c.id = e.check_id
+JOIN service_sessions s ON s.id = c.service_session_id
+WHERE c.service_session_id = ANY($1::uuid[])
+  AND s.state = 'ACTIVE'
+  AND c.state NOT IN ('MERGED', 'ABANDONED')
+GROUP BY c.service_session_id, d.scope, d.promotion_id, d.promotion_name
+HAVING SUM(e.amount_vnd) > 0
+ORDER BY c.service_session_id, d.scope DESC, d.promotion_name, d.promotion_id
+`
+
+type ListGuestSessionDiscountsRow struct {
+	ServiceSessionID uuid.UUID `json:"service_session_id"`
+	PromotionName    string    `json:"promotion_name"`
+	AmountVnd        int64     `json:"amount_vnd"`
+}
+
+// What each Promotion takes off the live Checks of each Session, item discounts
+// first. Units cancelled or withdrawn have given their share back.
+func (q *Queries) ListGuestSessionDiscounts(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionDiscountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGuestSessionDiscounts, pq.Array(sessionIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGuestSessionDiscountsRow{}
+	for rows.Next() {
+		var i ListGuestSessionDiscountsRow
+		if err := rows.Scan(&i.ServiceSessionID, &i.PromotionName, &i.AmountVnd); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGuestSessionOrderItems = `-- name: ListGuestSessionOrderItems :many
 SELECT o.id AS order_id, o.service_session_id, o.submitted_at,
        oi.id AS order_item_id, ci.id AS committed_item_id,

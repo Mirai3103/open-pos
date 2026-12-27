@@ -308,6 +308,18 @@ func (s *GuestService) loadActiveSessionsAndFinancials(
 		})
 	}
 
+	discountRows, err := q.ListGuestSessionDiscounts(ctx, sessionIDs)
+	if err != nil {
+		return nil, GuestTableTotalsResponse{}, nil, fmt.Errorf("list guest session discounts: %w", err)
+	}
+	var totals GuestTableTotalsResponse
+	discountsBySession := make(map[uuid.UUID][]GuestDiscountResponse, len(openSessions))
+	for _, row := range discountRows {
+		totals.DiscountVND += row.AmountVnd
+		discountsBySession[row.ServiceSessionID] = append(discountsBySession[row.ServiceSessionID],
+			GuestDiscountResponse{PromotionName: row.PromotionName, AmountVND: row.AmountVnd})
+	}
+
 	activeSessions := make([]GuestActiveSessionResponse, 0, len(openSessions))
 	for _, sess := range openSessions {
 		accums := ordersBySession[sess.ID]
@@ -315,11 +327,16 @@ func (s *GuestService) loadActiveSessionsAndFinancials(
 		for _, a := range accums {
 			orders = append(orders, a.resp)
 		}
+		discounts := discountsBySession[sess.ID]
+		if discounts == nil {
+			discounts = []GuestDiscountResponse{}
+		}
 		activeSessions = append(activeSessions, GuestActiveSessionResponse{
 			ID:            sess.ID,
 			ServiceNumber: sess.ServiceNumber,
 			CreatedAt:     sess.CreatedAt,
 			Orders:        orders,
+			Discounts:     discounts,
 		})
 	}
 
@@ -328,7 +345,6 @@ func (s *GuestService) loadActiveSessionsAndFinancials(
 		return nil, GuestTableTotalsResponse{}, nil, fmt.Errorf("list guest session checks summary: %w", err)
 	}
 
-	var totals GuestTableTotalsResponse
 	type unsettledCheck struct {
 		transferReference string
 		unpaidBalanceVND  int64

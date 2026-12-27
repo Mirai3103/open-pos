@@ -731,6 +731,9 @@ type Querier interface {
 	ListGuestOrderRequestItems(ctx context.Context, guestOrderRequestID uuid.UUID) ([]GuestOrderRequestItem, error)
 	ListGuestOrderRequestItemsByRequestIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]GuestOrderRequestItem, error)
 	ListGuestSessionChecksSummary(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionChecksSummaryRow, error)
+	// What each Promotion takes off the live Checks of each Session, item discounts
+	// first. Units cancelled or withdrawn have given their share back.
+	ListGuestSessionDiscounts(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionDiscountsRow, error)
 	ListGuestSessionOrderItems(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionOrderItemsRow, error)
 	ListGuestSessionPreparationUnits(ctx context.Context, sessionIds []uuid.UUID) ([]ListGuestSessionPreparationUnitsRow, error)
 	ListHeldTableAssignments(ctx context.Context, serviceSessionID uuid.UUID) ([]ListHeldTableAssignmentsRow, error)

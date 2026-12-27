@@ -160,6 +160,7 @@ describe("countTableOrderUnits", () => {
         {
           id: "s1",
           service_number: "SV-01",
+          discounts: [],
           created_at: "2026-12-13T06:45:00Z",
           orders: [
             {
@@ -185,6 +186,7 @@ describe("countTableOrderUnits", () => {
       totals: {
         confirmed_total_vnd: 39_000,
         pending_total_vnd: 90_000,
+        discount_vnd: 0,
         paid_vnd: 0,
         unpaid_balance_vnd: 39_000,
       },
