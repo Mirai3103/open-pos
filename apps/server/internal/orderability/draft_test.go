@@ -144,6 +144,40 @@ func TestCheckDraftLine(t *testing.T) {
 			want: orderability.ReasonGroupRetired,
 		},
 		{
+			name: "retired required group outranks a retired size",
+			line: orderability.DraftLine{
+				Item:   baseItem(),
+				Size:   &orderability.Size{ID: sizeID, ItemID: itemID, Retired: true},
+				Groups: []orderability.Group{{ID: gReq, MinSelections: 1, MaxSelections: 1, Retired: true}},
+			},
+			want: orderability.ReasonGroupRetired,
+		},
+		{
+			name: "retired required group outranks an unavailable size",
+			line: orderability.DraftLine{
+				Item:   baseItem(),
+				Size:   &orderability.Size{ID: sizeID, ItemID: itemID},
+				Groups: []orderability.Group{{ID: gReq, MinSelections: 1, MaxSelections: 1, Retired: true}},
+			},
+			want: orderability.ReasonGroupRetired,
+		},
+		{
+			name: "retired required group outranks an unavailable item",
+			line: orderability.DraftLine{
+				Item:   orderability.Item{ID: itemID, Available: false},
+				Groups: []orderability.Group{{ID: gReq, MinSelections: 1, MaxSelections: 1, Retired: true}},
+			},
+			want: orderability.ReasonGroupRetired,
+		},
+		{
+			name: "retired item outranks a retired required group",
+			line: orderability.DraftLine{
+				Item:   orderability.Item{ID: itemID, Retired: true, Available: true},
+				Groups: []orderability.Group{{ID: gReq, MinSelections: 1, MaxSelections: 1, Retired: true}},
+			},
+			want: orderability.ReasonItemRetired,
+		},
+		{
 			name: "active required group with all options unavailable and option selected",
 			line: orderability.DraftLine{
 				Item:   baseItem(),

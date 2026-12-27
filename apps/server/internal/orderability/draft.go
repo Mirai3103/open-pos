@@ -21,27 +21,39 @@ type DraftLine struct {
 // Waiting for a restock cannot make such a line orderable, so staff must be
 // told to remove it.
 func CheckDraftGroups(groups []Group, options map[uuid.UUID][]Option) Reason {
+	if reason := checkRetiredGroups(groups); reason != OK {
+		return reason
+	}
+	return CheckGroups(groups, options)
+}
+
+// checkRetiredGroups is CheckGroups over the retired groups alone.
+func checkRetiredGroups(groups []Group) Reason {
 	var retired []Group
 	for _, g := range groups {
 		if g.Retired {
 			retired = append(retired, g)
 		}
 	}
-	if reason := CheckGroups(retired, nil); reason != OK {
-		return reason
-	}
-	return CheckGroups(groups, options)
+	return CheckGroups(retired, nil)
 }
 
 // CheckDraftLine reports why a draft line cannot be ordered as it currently
 // stands, or OK. Completeness is intentionally not checked: an unchosen Size
 // or an unfinished option selection is valid on a draft.
+//
+// The causes that only removing the line can fix come first: a retired item,
+// then a retired required group. Anything reported ahead of them would send
+// staff to edit or wait for a line that can never be committed.
 func CheckDraftLine(d DraftLine) Reason {
 	if d.Item.CategoryRetired {
 		return ReasonCategoryRetired
 	}
 	if d.Item.Retired {
 		return ReasonItemRetired
+	}
+	if reason := checkRetiredGroups(d.Groups); reason != OK {
+		return reason
 	}
 	if !d.Item.Available {
 		return ReasonItemUnavailable
@@ -54,7 +66,7 @@ func CheckDraftLine(d DraftLine) Reason {
 			return ReasonSizeUnavailable
 		}
 	}
-	if reason := CheckDraftGroups(d.Groups, d.GroupOptions); reason != OK {
+	if reason := CheckGroups(d.Groups, d.GroupOptions); reason != OK {
 		return reason
 	}
 

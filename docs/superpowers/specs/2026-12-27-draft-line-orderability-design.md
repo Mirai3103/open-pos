@@ -88,6 +88,9 @@ func CheckDraftLine(d DraftLine) Reason {
 	if d.Item.Retired {
 		return ReasonItemRetired
 	}
+	if reason := checkRetiredGroups(d.Groups); reason != OK {
+		return reason
+	}
 	if !d.Item.Available {
 		return ReasonItemUnavailable
 	}
@@ -99,7 +102,7 @@ func CheckDraftLine(d DraftLine) Reason {
 			return ReasonSizeUnavailable
 		}
 	}
-	if reason := CheckDraftGroups(d.Groups, d.GroupOptions); reason != OK {
+	if reason := CheckGroups(d.Groups, d.GroupOptions); reason != OK {
 		return reason
 	}
 
@@ -123,7 +126,7 @@ func CheckDraftLine(d DraftLine) Reason {
 }
 ```
 
-`CheckDraftGroups(groups, options)`, also in `draft.go`, runs `CheckGroups` over the retired groups first and then over all of them. A line with one retired required group and another that is short of options therefore always reports `ReasonGroupRetired`, not whichever group sorts first: a restock cannot fix that line. `AddDraftItem` and `AcceptGuestOrderRound` use the same function.
+**Causes that only removal can fix come first:** a retired Menu Item, then a retired required group. A retired required group therefore outranks an unavailable item, a retired or unavailable Size, and every other group or option cause, so a line that can never be committed never tells staff to edit it or to wait. `checkRetiredGroups` is `CheckGroups` over the retired groups alone. `CheckDraftGroups(groups, options)`, also in `draft.go`, runs it before `CheckGroups` over all groups, so group order never decides the reason; `AddDraftItem` and `AcceptGuestOrderRound` use it.
 
 **Design notes on `CheckDraftLine`:**
 
@@ -241,6 +244,13 @@ type DraftItemResponse struct {
 }
 ```
 
+Two more facts let the POS word a choice it has to drop from a reopened line, because the sellable menu omits retired and switched-off choices alike:
+
+- `SelectedModifierOptionResponse.temporarily_unavailable`: the option is switched off, and neither it nor its group is retired.
+- `DraftItemResponse.size_temporarily_unavailable`: the same for the chosen Size.
+
+Both come from flags the two draft queries already load.
+
 ### 4.1 Explicit meaning of `available`
 
 - **Invariant:** `available` is `true` **if and only if** `unavailable_reason` is `null`.
@@ -308,7 +318,7 @@ In `AddDraftItemHandler.Handle`:
 6. Resolve defaults (if `cmd.ModifierOptionIDs == nil`) and run `validateModifierOptionsForGroups(ctx, q, effGroupIDs, optionIDs)` using the already-loaded `effGroupIDs` -> `MODIFIER_OPTION_NOT_FOUND`, `MODIFIER_OPTION_RETIRED`, `MODIFIER_OPTION_UNAVAILABLE`.
 7. Normalize note and `upsertDraftItem` (so a stale screen cannot increment an existing line's quantity via `AddDraftItem` either).
 
-Notice the precedence matches `CheckDraftLine` 1-to-1: Item → Size → Required Groups → Selected Options.
+The add path keeps the order Item → Size → Required Groups → Selected Options. It differs from `CheckDraftLine`, where a retired required group outranks an unavailable item and the Size: an add that is refused leaves no line behind for staff to remove.
 
 ## 6. Adjacent flows verified
 
@@ -380,8 +390,14 @@ Returns `null` when `available !== false` and `!unavailable_reason`. Otherwise:
      - The row cannot be edited because the sellable menu hides the item (`useDraftEditor.editDraftItem` finds no catalog item). Render the top info block as non-interactive (no `role="button"`, no `cursor-pointer`, no `onClick`), and disable the `+`/`-` stepper buttons so staff are not led into useless edits.
      - Style the delete button prominently in destructive soft fill with a visible `"Xóa món"` label alongside the `Trash2` icon (`min-h-[44px] px-3 bg-destructive-soft text-destructive border border-destructive/30 hover:bg-destructive/20`), keeping `aria-label="Xóa món"` and always enabled (unless `disabled` is true).
    - For all other warnings (temporary stockout or editable size/option problems), keep the existing edit tap, stepper, and icon delete button unchanged.
-4. **Checkout / Send-to-bar buttons:** Stay server-gated (unchanged). Commit remains the sole authority (so a temporary stockout that was just re-enabled on another terminal is never falsely blocked by a stale tab), and a Commit refusal returns to the draft with the Vietnamese toast and triggers both session and menu refetches.
-5. **Open `ItemPickerDialog`:** Already renders `"Món này vừa hết hoặc ngừng bán."` and disables confirm when the item drops out of `/catalog/menu/sellable` via realtime invalidation; no change needed.
+4. **Reopening a line in the picker** (`lib/draft-edit.ts`, used by the one draft editor behind both panels):
+   - A stored Size or option the live sellable menu does not offer for the item is left out of the picker's selection, and a dropped Size is not replaced by the default one. Sending a retired or switched-off option back is refused, and the picker cannot show it to be unticked.
+   - The picker names what it dropped, from the line's stored names: `“100% đường” không còn bán. Vui lòng chọn lại.` for a choice no longer sold, `“Kem phô mai” tạm hết. Vui lòng chọn lại.` for one only switched off.
+   - Edits are diffed against what the line stores, so confirming sends the cleaned selection even when staff change nothing else. Required-group minimums still apply. A stored Size on an item no longer sold by Size is cleared.
+   - A choice that disappears while the picker is open is still handled by `findLostSelection`.
+   - A line whose item the sellable menu hides cannot be reopened.
+5. **Checkout / Send-to-bar buttons:** Stay server-gated (unchanged). Commit remains the sole authority (so a temporary stockout that was just re-enabled on another terminal is never falsely blocked by a stale tab), and a Commit refusal returns to the draft with the Vietnamese toast and triggers both session and menu refetches.
+6. **Open `ItemPickerDialog`:** Already renders `"Món này vừa hết hoặc ngừng bán."` and disables confirm when the item drops out of `/catalog/menu/sellable` via realtime invalidation; no change needed.
 
 ### 7.4 `ERROR_MESSAGES` (`apps/web/src/lib/error-messages.ts`)
 
