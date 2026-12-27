@@ -72,6 +72,7 @@ type Querier interface {
 	DeleteCatalogMutationRequestsBefore(ctx context.Context, arg DeleteCatalogMutationRequestsBeforeParams) (int64, error)
 	DeleteCategoryGroupExclusions(ctx context.Context, arg DeleteCategoryGroupExclusionsParams) ([]uuid.UUID, error)
 	DeleteCategoryModifierGroup(ctx context.Context, arg DeleteCategoryModifierGroupParams) error
+	DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error
 	DeleteDraftItem(ctx context.Context, id uuid.UUID) error
 	DeleteDraftItemModifierOptions(ctx context.Context, orderDraftItemID uuid.UUID) error
 	// The absorbed Session's empty editable draft: it has no Committed Items, and
@@ -140,6 +141,7 @@ type Querier interface {
 	GetCancellationReplacementOrder(ctx context.Context, arg GetCancellationReplacementOrderParams) (GetCancellationReplacementOrderRow, error)
 	GetCatalogMutationRequest(ctx context.Context, arg GetCatalogMutationRequestParams) (CatalogMutationRequest, error)
 	GetCategoryModifierGroup(ctx context.Context, arg GetCategoryModifierGroupParams) (CategoryModifierGroup, error)
+	GetCheckDiscountState(ctx context.Context, id uuid.UUID) (GetCheckDiscountStateRow, error)
 	// One closed Shift's immutable detail aggregate, keyed by the Shift id the
 	// history route exposes. An open or closing Shift id finds no row here. The
 	// closure repeats every frozen scalar, so the detail never recalculates the
@@ -147,6 +149,7 @@ type Querier interface {
 	// rows through their own queries.
 	GetClosedShiftDetail(ctx context.Context, salesShiftID uuid.UUID) (GetClosedShiftDetailRow, error)
 	GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error)
+	GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error)
 	// Every closure blocker for the whole cafe in one row (spec 8), so Go chooses
 	// the first public error by precedence without a race between separate reads.
 	// Deliberately distinct from GetShiftReconciliationTotals: no Shift filter.
@@ -311,9 +314,12 @@ type Querier interface {
 	// transfer_reference comes from the column default. A colliding default
 	// returns no row; the caller retries (insertCheckWithReference).
 	InsertCheck(ctx context.Context, arg InsertCheckParams) (InsertCheckRow, error)
+	InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscountParams) (uuid.UUID, error)
+	InsertCheckDiscountAllocations(ctx context.Context, arg InsertCheckDiscountAllocationsParams) error
 	InsertCommittedItem(ctx context.Context, arg InsertCommittedItemParams) (uuid.UUID, error)
 	InsertCommittedItemModifierOption(ctx context.Context, arg InsertCommittedItemModifierOptionParams) error
 	InsertCompletedSale(ctx context.Context, arg InsertCompletedSaleParams) (uuid.UUID, error)
+	InsertDiscountRelease(ctx context.Context, arg InsertDiscountReleaseParams) error
 	InsertDraftItem(ctx context.Context, arg InsertDraftItemParams) (InsertDraftItemRow, error)
 	InsertDraftItemModifierOption(ctx context.Context, arg InsertDraftItemModifierOptionParams) error
 	InsertGuestOrderRequest(ctx context.Context, arg InsertGuestOrderRequestParams) (GuestOrderRequest, error)
@@ -658,6 +664,7 @@ type Querier interface {
 	// Declared defaults of the given Groups, filtered to what is currently
 	// selectable. A retired Group's defaults never apply.
 	ListDefaultModifierOptionIDs(ctx context.Context, groupIds []uuid.UUID) ([]uuid.UUID, error)
+	ListDiscountLines(ctx context.Context, checkID uuid.UUID) ([]ListDiscountLinesRow, error)
 	// Ordered by Group then Option name, which is the order the projection emits.
 	ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error)
 	ListDraftItemOptionIDs(ctx context.Context, orderDraftItemID uuid.UUID) ([]uuid.UUID, error)
@@ -699,6 +706,9 @@ type Querier interface {
 	// single-item query is left alone: the draft path does not need min/max and
 	// should not pay for them. See ADR-012.
 	ListEffectiveModifierGroupsForCommit(ctx context.Context, menuItemIds []uuid.UUID) ([]ListEffectiveModifierGroupsForCommitRow, error)
+	// Queries of internal/discount. Definitions are read without locks; every
+	// write runs under the caller's Check lock.
+	ListEffectivePromotions(ctx context.Context) ([]ListEffectivePromotionsRow, error)
 	ListEnabledManagers(ctx context.Context) ([]ListEnabledManagersRow, error)
 	ListGuestModifierOptionsByIDs(ctx context.Context, optionIds []uuid.UUID) ([]ListGuestModifierOptionsByIDsRow, error)
 	ListGuestOrderRequestItems(ctx context.Context, guestOrderRequestID uuid.UUID) ([]GuestOrderRequestItem, error)
@@ -760,6 +770,9 @@ type Querier interface {
 	// Resolves the selected units and their owning Sessions without locks, so a
 	// correction can reject missing ids before taking any.
 	ListPreparationUnitsForCorrection(ctx context.Context, preparationUnitIds []uuid.UUID) ([]ListPreparationUnitsForCorrectionRow, error)
+	ListPromotionTargetCategories(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionTargetCategory, error)
+	ListPromotionTargetItems(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionTargetItem, error)
+	ListPromotionWindows(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionWindow, error)
 	// The queue's Waste and Remake history for active Sessions: one set-based
 	// UNION ALL, newest first, capped at 50. entry_kind discriminates the two
 	// row shapes; the nullable columns carry what each shape needs.
@@ -778,6 +791,7 @@ type Querier interface {
 	// Refund projection: one round trip replaces one ListRefundPaymentAllocations
 	// call per Refund.
 	ListRefundPaymentAllocationsByRefundIDs(ctx context.Context, refundIds []uuid.UUID) ([]ListRefundPaymentAllocationsByRefundIDsRow, error)
+	ListRemainingAllocationDiscounts(ctx context.Context, chargeAllocationID uuid.UUID) ([]ListRemainingAllocationDiscountsRow, error)
 	// Current assignments only. Released rows are history, not occupancy.
 	ListServiceSessionTablesBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListServiceSessionTablesBySessionIDsRow, error)
 	// One row per Order Draft of a Session: what Session Merge needs to tell an
@@ -809,6 +823,7 @@ type Querier interface {
 	// Step 4: the selected Charge Adjustments FOR UPDATE, each ascending UUID,
 	// after the Payments so both refundable capacities are held in one order.
 	LockChargeAdjustmentsForRefund(ctx context.Context, chargeAdjustmentIds []uuid.UUID) ([]LockChargeAdjustmentsForRefundRow, error)
+	LockCheckDiscounts(ctx context.Context, arg LockCheckDiscountsParams) error
 	// The 5C lock protocol (ADR-016 as amended by ADR-030), first half: the Check
 	// row FOR UPDATE. SQL does not guarantee that one statement's FOR UPDATE OF c, s
 	// acquires the two relations' tuple locks in OF-list order, so the Session lock
@@ -1200,6 +1215,8 @@ type Querier interface {
 	// authority. The product cannot overflow BIGINT because charge_allocations
 	// bounds quantity to 1..9999, and PostgreSQL would raise rather than wrap.
 	SumCheckAllocatedCharge(ctx context.Context, checkID uuid.UUID) (int64, error)
+	SumCheckDiscounts(ctx context.Context, checkID uuid.UUID) (int64, error)
+	SumCheckLiveAdjustments(ctx context.Context, checkID uuid.UUID) (int64, error)
 	SumCheckPayments(ctx context.Context, checkID uuid.UUID) (int64, error)
 	TransitionSalesShiftToClosed(ctx context.Context, id uuid.UUID) error
 	// The caller locks the Shift with LockSalesShiftForReconciliation and verifies

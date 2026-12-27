@@ -292,25 +292,31 @@ func TestPreparationCorrectionsSchemaBackfillsStandardPriority(t *testing.T) {
 	// The emulation drops 6B objects with CASCADE, which also removes any
 	// later migration's object that references them, and rerunning 000013
 	// rebuilds the transition constraint without 000014's pair. Cleanup
-	// therefore replays both migrations in order, leaving the package clone in
+	// therefore replays them in order, then 000034 for what it hangs on them, leaving the package clone in
 	// its fully migrated state for the tests that follow.
 	laterMigration, err := os.ReadFile(filepath.Join(
 		"..", "platform", "database", "migrations", "000014_add_preparation_financial_corrections.sql",
 	))
 	require.NoError(t, err)
 
+	discountMigration, err := os.ReadFile(filepath.Join(
+		"..", "platform", "database", "migrations", "000034_add_promotion_campaigns.sql",
+	))
+	require.NoError(t, err)
+
 	t.Cleanup(func() {
-		_, err := env.DB.Exec(string(migration))
-		require.NoError(t, err)
-		_, err = env.DB.Exec(string(laterMigration))
-		require.NoError(t, err)
+		for _, sql := range [][]byte{migration, laterMigration, discountMigration} {
+			_, err := env.DB.Exec(string(sql))
+			require.NoError(t, err)
+		}
 	})
 
 	// All later-migration tables are dropped too. A CASCADE of only the 6B
 	// tables would leave charge_adjustments alive with its Waste foreign key
 	// amputated, and CREATE TABLE IF NOT EXISTS cannot repair that.
 	_, err = env.DB.Exec(`
-		DROP TABLE IF EXISTS refund_adjustment_allocations, sales_comps,
+		DROP TABLE IF EXISTS discount_releases,
+		                      refund_adjustment_allocations, sales_comps,
 		                      preparation_cancellations, charge_adjustments,
 		                      preparation_state_corrections,
 		                      preparation_remakes, preparation_wastes,
@@ -742,8 +748,8 @@ func TestPreparationFinancialCorrectionsSchema(t *testing.T) {
 			"preparation_waste_id")
 		require.Contains(t, constraintDef(t, db, "charge_adjustment_scope_valid"),
 			"completed_sale_id")
-		require.Contains(t, constraintDef(t, db, "charge_adjustment_amount_positive"),
-			"amount_vnd > 0")
+		require.Contains(t, constraintDef(t, db, "charge_adjustment_amount_nonnegative"),
+			"amount_vnd >= 0")
 		require.Contains(t, constraintDef(t, db, "charge_adjustment_kind_unit_unique"),
 			"UNIQUE (kind, preparation_unit_id)")
 		require.Contains(t, constraintDef(t, db, "preparation_cancellation_unit_unique"),
@@ -829,8 +835,8 @@ func TestPreparationFinancialCorrectionsSchema(t *testing.T) {
 				fixture.CompletedSaleID, 1000, "charge_adjustment_scope_valid"},
 			{"post-sale scope without a Completed Sale", "CANCELLATION", "POST_SALE", nil, nil,
 				1000, "charge_adjustment_scope_valid"},
-			{"zero amount", "CANCELLATION", "LIVE_CHECK", nil, nil, 0,
-				"charge_adjustment_amount_positive"},
+			{"negative amount", "CANCELLATION", "LIVE_CHECK", nil, nil, -1,
+				"charge_adjustment_amount_nonnegative"},
 		} {
 			_, err := insertChargeAdjustment(t, env, fixture, tc.kind, tc.scope,
 				tc.waste, tc.sale, tc.amount)
