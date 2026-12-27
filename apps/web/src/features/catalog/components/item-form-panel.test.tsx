@@ -5,7 +5,19 @@ import type { CatCategory, CatGroup } from "../lib/catalog-model";
 import { itemFormFrom } from "../lib/forms";
 import { ItemFormPanel, type ItemFormPanelProps } from "./item-form-panel";
 
-const categories: CatCategory[] = [{ id: "c-tea", name: "Trà", icon: null, displayOrder: 1, groupIds: ["g-ice"] }];
+const categories: CatCategory[] = [
+  {
+    id: "c-tea",
+    name: "Trà",
+    icon: null,
+    displayOrder: 1,
+    groupIds: ["g-ice"],
+    preparationStationId: null,
+    stationName: null,
+    skipKitchenTicket: false,
+    printLabel: true,
+  },
+];
 const groups: CatGroup[] = [
   { id: "g-ice", name: "Mức đá", min: 1, max: 1, options: [], defaultOptionIds: [] },
   { id: "g-top", name: "Topping trà", min: 0, max: 3, options: [], defaultOptionIds: [] },

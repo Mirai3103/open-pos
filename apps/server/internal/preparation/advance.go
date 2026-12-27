@@ -170,6 +170,11 @@ func unitResponseFromRow(row sqlc.PreparationUnit) (UnitResponse, error) {
 		value := row.RemakeOfPreparationUnitID.UUID
 		remakeOf = &value
 	}
+	var stationName *string
+	if row.StationName.Valid {
+		value := row.StationName.String
+		stationName = &value
+	}
 	return UnitResponse{
 		ID:              row.ID,
 		OrderItemID:     row.OrderItemID,
@@ -187,5 +192,8 @@ func unitResponseFromRow(row sqlc.PreparationUnit) (UnitResponse, error) {
 		// A Remake links to the wasted source unit it replaces; originals
 		// carry a nil link.
 		RemakeOfPreparationUnitID: remakeOf,
+		StationName:               stationName,
+		SkipKitchenTicket:         row.SkipKitchenTicket,
+		PrintLabel:                row.PrintLabel,
 	}, nil
 }

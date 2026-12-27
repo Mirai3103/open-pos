@@ -14,8 +14,12 @@ export interface CatalogManagementCategoryResponse {
   items?: CatalogManagementItemResponse[];
   modifier_group_ids?: string[];
   name?: string;
+  preparation_station_id?: string;
+  print_label?: boolean;
   retired?: boolean;
   retired_at?: string;
   retirement_note?: string;
   retirement_reason?: string;
+  skip_kitchen_ticket?: boolean;
+  station_name?: string;
 }

@@ -78,9 +78,9 @@ func truncateSalesTables(t *testing.T, db *sql.DB) {
 		         sales_shifts, tables, modifier_group_default_options,
 		         item_modifier_group_exclusions, item_modifier_groups,
 		         category_modifier_groups, modifier_options, modifier_groups,
-		         menu_item_sizes, menu_items, menu_categories, idempotency_keys,
-		         audit_events, staff_access_sessions, staff_operational_roles,
-		         staff_identities
+		         menu_item_sizes, menu_items, menu_categories, preparation_stations,
+		         idempotency_keys, audit_events, staff_access_sessions,
+		         staff_operational_roles, staff_identities
 		RESTART IDENTITY CASCADE`)
 	require.NoError(t, err)
 	// store_profile.updated_by_staff_identity_id references staff_identities, so

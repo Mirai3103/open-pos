@@ -23,6 +23,11 @@ type Slices struct {
 	RetireItem                        *RetireItemHandler
 	SetItemDetails                    *SetItemDetailsHandler
 	SetCategoryDetails                *SetCategoryDetailsHandler
+	SetCategoryRouting                *SetCategoryRoutingHandler
+	ListStations                      *ListStationsHandler
+	CreateStation                     *CreateStationHandler
+	UpdateStation                     *UpdateStationHandler
+	RetireStation                     *RetireStationHandler
 	MoveItemCategory                  *MoveItemCategoryHandler
 	AddSize                           *AddSizeHandler
 	AddModifierOption                 *AddModifierOptionHandler
@@ -70,6 +75,11 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries, media *MediaStore) *Slices {
 		RetireItem:                        NewRetireItemHandler(runner),
 		SetItemDetails:                    NewSetItemDetailsHandler(runner),
 		SetCategoryDetails:                NewSetCategoryDetailsHandler(runner),
+		SetCategoryRouting:                NewSetCategoryRoutingHandler(runner),
+		ListStations:                      NewListStationsHandler(runner),
+		CreateStation:                     NewCreateStationHandler(runner),
+		UpdateStation:                     NewUpdateStationHandler(runner),
+		RetireStation:                     NewRetireStationHandler(runner),
 		MoveItemCategory:                  NewMoveItemCategoryHandler(runner),
 		AddSize:                           NewAddSizeHandler(runner),
 		AddModifierOption:                 NewAddModifierOptionHandler(runner),
@@ -116,7 +126,14 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	// Categories
 	catalog.POST("/categories", s.handleCreateCategory, authn.RequireCapability(CapAdministerStructure))
 	catalog.PATCH("/categories/:category_id/name", s.handleRenameCategory, authn.RequireCapability(CapAdministerStructure))
+	catalog.PATCH("/categories/:category_id/routing", s.handleSetCategoryRouting, authn.RequireCapability(CapAdministerStructure))
 	catalog.POST("/categories/:category_id/retirement", s.handleRetireCategory, authn.RequireCapability(CapAdministerStructure))
+
+	// Preparation Stations (BA-3)
+	catalog.GET("/stations", s.handleListStations)
+	catalog.POST("/stations", s.handleCreateStation, authn.RequireCapability(CapAdministerStructure))
+	catalog.PATCH("/stations/:station_id", s.handleUpdateStation, authn.RequireCapability(CapAdministerStructure))
+	catalog.POST("/stations/:station_id/retirement", s.handleRetireStation, authn.RequireCapability(CapAdministerStructure))
 
 	// Items
 	catalog.POST("/items", s.handleCreateItem, authn.RequireCapability(CapAdministerStructure), authn.RequireCapability(CapChangePrice))

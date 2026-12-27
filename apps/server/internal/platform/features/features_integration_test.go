@@ -46,6 +46,16 @@ func TestInventoryFeatureIsSeededOff(t *testing.T) {
 	assert.False(t, unknown)
 }
 
+func TestPreparationAndPrintingFeaturesSeededOff(t *testing.T) {
+	q := sqlc.New(featuresTestDB)
+	ctx := context.Background()
+	for _, key := range []string{"preparation_stations", "kitchen_ticket_printing", "cup_label_printing"} {
+		on, err := features.Enabled(ctx, q, key)
+		require.NoError(t, err)
+		assert.False(t, on, "feature %s should be seeded off", key)
+	}
+}
+
 func TestSetFeatureRecordsChangeAndAudit(t *testing.T) {
 	q := sqlc.New(featuresTestDB)
 	s := features.NewSlices(featuresTestDB, q)

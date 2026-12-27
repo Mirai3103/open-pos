@@ -1,6 +1,10 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  getGetPreparationQueueQueryKey,
+  usePostPreparationUnitsCancel,
+} from "@/api/generated/endpoints/preparation/preparation";
+import {
   getGetSalesServiceSessionsIdQueryKey,
   getGetSalesServiceSessionsQueryKey,
   usePostSalesServiceSessionsIdAbandon,
@@ -11,9 +15,26 @@ import {
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import { newRequestId } from "@/lib/command";
 import { isConflictError, unwrap } from "@/lib/unwrap";
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import type {
+  PreparationCancelUnitsResponse,
+  SalesServiceSessionResponse,
+} from "@/api/generated/models";
 
 export type AbandonReason = "CUSTOMER_REQUEST" | "CUSTOMER_LEFT";
+
+export const CANCEL_UNIT_REASONS = [
+  { value: "CUSTOMER_REQUEST", label: "Khách yêu cầu" },
+  { value: "ORDER_ENTRY_ERROR", label: "Lỗi nhập đơn" },
+  { value: "ITEM_UNAVAILABLE", label: "Món không có sẵn" },
+  { value: "OTHER", label: "Lý do khác" },
+] as const;
+
+export const CANCEL_UNIT_REASON_LABELS: Record<string, string> = {
+  CUSTOMER_REQUEST: "Khách yêu cầu",
+  ORDER_ENTRY_ERROR: "Lỗi nhập đơn",
+  ITEM_UNAVAILABLE: "Món không có sẵn",
+  OTHER: "Lý do khác",
+};
 
 /**
  * A request id that survives a failed attempt, so a retry of the same command
@@ -49,12 +70,14 @@ export function useSessionActions(sessionId: string) {
   const clearMutation = usePostSalesServiceSessionsIdDraftClear();
   const withdrawMutation = usePostSalesServiceSessionsIdWithdrawRound();
   const mergeMutation = usePostSalesServiceSessionsIdMerge();
+  const cancelUnitsMutation = usePostPreparationUnitsCancel();
 
   const idsRef = React.useRef({
     abandon: createRequestIds(),
     clear: createRequestIds(),
     withdraw: createRequestIds(),
     merge: createRequestIds(),
+    cancelUnits: createRequestIds(),
   });
 
   const settle = (res: Envelope, writeTo: string): SalesServiceSessionResponse => {
@@ -88,7 +111,8 @@ export function useSessionActions(sessionId: string) {
       abandonMutation.isPending ||
       clearMutation.isPending ||
       withdrawMutation.isPending ||
-      mergeMutation.isPending,
+      mergeMutation.isPending ||
+      cancelUnitsMutation.isPending,
 
     abandon: (reason: AbandonReason) =>
       refetchOnConflict(async () => {
@@ -146,6 +170,33 @@ export function useSessionActions(sessionId: string) {
           queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
         });
         return survivor;
+      }),
+
+    cancelUnit: (
+      unitId: string,
+      reason: string,
+      note?: string,
+    ): Promise<PreparationCancelUnitsResponse> =>
+      refetchOnConflict(async () => {
+        const ids = idsRef.current.cancelUnits;
+        const trimmedNote = note?.trim() || undefined;
+        const res = await cancelUnitsMutation.mutateAsync({
+          data: {
+            request_id: ids.forCommand(`${sessionId}|${unitId}|${reason}|${trimmedNote ?? ""}`),
+            kind: "CANCELLATION",
+            preparation_unit_ids: [unitId],
+            reason,
+            note: trimmedNote,
+          },
+        });
+        const data = unwrap(res);
+        ids.clear();
+        void queryClient.invalidateQueries({
+          queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
+        });
+        void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetPreparationQueueQueryKey() });
+        return data;
       }),
   };
 }

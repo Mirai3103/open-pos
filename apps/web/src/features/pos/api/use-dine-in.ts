@@ -1,6 +1,8 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
+import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
 import { ApiError, isConflictError } from "@/lib/unwrap";
 import { newRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
@@ -86,9 +88,12 @@ export const PAYMENT_DIALOG_RESET_STATE: {
 
 export interface DineInFlowOptions {
   activeSessionId: string | null;
+  session?: SalesServiceSessionResponse | null;
   status: DineInStatus;
   /** Commit revalidation failures belong on the draft, via the page toast. */
   onDraftError: (message: string) => void;
+  /** Fired (non-blocking) once a fresh submit returns the updated session and new Order ID. */
+  onSubmitted?: (session: SalesServiceSessionResponse, submittedOrderId: string) => void;
 }
 
 export interface DineInFlow {
@@ -117,7 +122,13 @@ export interface DineInFlow {
  * hands, and the bill is collected at the end. Takeaway's useCheckoutFlow is
  * untouched; the two share only the commit, submit, and payment seams.
  */
-export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInFlowOptions): DineInFlow {
+export function useDineInFlow({
+  activeSessionId,
+  session,
+  status,
+  onDraftError,
+  onSubmitted,
+}: DineInFlowOptions): DineInFlow {
   const sid = activeSessionId ?? "";
   const queryClient = useQueryClient();
   const { commitDraft } = useCommitDraft(sid);
@@ -176,6 +187,9 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
     const plan = planSendToBar(status);
     if (!plan.submit) return;
 
+    const previousOrderIds = new Set(
+      (session?.orders ?? []).flatMap((order) => (order.id ? [order.id] : [])),
+    );
     setIsSending(true);
     setSendError(null);
     try {
@@ -187,14 +201,25 @@ export function useDineInFlow({ activeSessionId, status, onDraftError }: DineInF
       }
       const submit = submitId(idsRef.current, newRequestId);
       idsRef.current = submit.ids;
+      let submittedSession: SalesServiceSessionResponse | null = null;
       try {
-        await submitOrder(submit.id, activeSessionId);
+        submittedSession = await submitOrder(submit.id, activeSessionId);
       } catch (err) {
         if (classifySendFailure(err) !== "done") throw err;
         await refetchSession();
       }
       idsRef.current = submitDone(idsRef.current);
       playSuccessChirp();
+      if (submittedSession) {
+        const submittedOrderId = findNewlySubmittedOrderId(previousOrderIds, submittedSession);
+        if (submittedOrderId) {
+          try {
+            onSubmitted?.(submittedSession, submittedOrderId);
+          } catch {
+            // Printing hooks must never break Gửi bếp.
+          }
+        }
+      }
     } catch (err) {
       playErrorBuzz();
       const message = messageForError(err);

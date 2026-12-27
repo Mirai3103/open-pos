@@ -1,13 +1,25 @@
-import { AlertCircle, AlertTriangle, Trash2 } from "lucide-react";
-import type { SalesDraftItemResponse, SalesServiceSessionResponse } from "@/api/generated/models";
+import { AlertCircle, AlertTriangle, Tag, Trash2 } from "lucide-react";
+import type {
+  SalesDraftItemResponse,
+  SalesPreparationUnitResponse,
+  SalesServiceSessionResponse,
+} from "@/api/generated/models";
+import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
+import { listOrderStations } from "@/features/printing/use-operational-print";
+import { formatTimeHHMM } from "@/lib/printing/builders/kitchen-ticket";
 import { formatVND } from "@/lib/utils";
+import { CancellableUnitsList } from "./cancellable-units-list";
 import { DraftItemRow } from "./draft-item-row";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import type { DineInStatus } from "../lib/dine-in";
-import { cancelActionFor, type CancelSurface } from "../lib/session-actions";
+import {
+  cancelActionFor,
+  selectCancellableQueuedUnits,
+  type CancelSurface,
+} from "../lib/session-actions";
 
 export interface DineInPanelProps {
   session: SalesServiceSessionResponse;
@@ -33,6 +45,13 @@ export interface DineInPanelProps {
   canWithdraw?: boolean;
   /** Asks to withdraw the stuck round; the caller asks why and runs the command. */
   onWithdrawRound?: () => void;
+  canPrintKitchen?: boolean;
+  canPrintLabels?: boolean;
+  splitByStation?: boolean;
+  stationOrder?: readonly string[];
+  onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
+  onReprintLabels?: (orderId: string) => void;
+  onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
   className?: string;
 }
 
@@ -51,6 +70,12 @@ export function DineInPanel(props: DineInPanelProps) {
   const owed = checks.reduce((sum, c) => sum + (c.balance_vnd ?? 0), 0);
   const { done, total } = status.progress;
   const clearDraftAction = cancelActionFor(session, "draft");
+  const submittedOrders = (session.orders ?? []).filter((o) => Boolean(o.id));
+  const cancellableUnits = selectCancellableQueuedUnits(session);
+  const showReprintControls =
+    submittedOrders.length > 0 &&
+    ((props.canPrintKitchen && Boolean(props.onReprintKitchen)) ||
+      (props.canPrintLabels && Boolean(props.onReprintLabels)));
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${className ?? ""}`}>
@@ -101,6 +126,57 @@ export function DineInPanel(props: DineInPanelProps) {
                 <span className="font-mono text-sm tabular-nums">{formatVND(a.amount_vnd ?? 0)}</span>
               </div>
             ))}
+
+            {showReprintControls && (
+              <div className="space-y-1.5 pt-1">
+                {submittedOrders.map((order, index) => {
+                  const orderId = order.id!;
+                  const stations = props.splitByStation
+                    ? listOrderStations(session, orderId, props.stationOrder)
+                    : [];
+                  return (
+                    <div
+                      key={orderId}
+                      className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-border/70 bg-card/70 px-3 py-2"
+                    >
+                      <span className="text-2xs font-semibold text-muted-foreground">
+                        {`Lượt ${index + 1}${order.submitted_at ? ` · ${formatTimeHHMM(order.submitted_at)}` : ""}`}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {props.canPrintKitchen && props.onReprintKitchen && (
+                          <PrintActionMenu
+                            label="In lại phiếu bếp"
+                            size="xs"
+                            stations={stations}
+                            splitByStation={props.splitByStation === true}
+                            onPrint={(stationFilter) =>
+                              props.onReprintKitchen?.(orderId, stationFilter)
+                            }
+                          />
+                        )}
+                        {props.canPrintLabels && props.onReprintLabels && (
+                          <button
+                            type="button"
+                            onClick={() => props.onReprintLabels?.(orderId)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground hover:bg-muted transition cursor-pointer"
+                          >
+                            <Tag aria-hidden className="h-3.5 w-3.5" />
+                            <span>In lại tem</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {props.isShiftOpen && props.onRequestCancelUnit && cancellableUnits.length > 0 && (
+              <CancellableUnitsList
+                units={cancellableUnits}
+                onRequestCancelUnit={props.onRequestCancelUnit}
+              />
+            )}
           </section>
         )}
       </div>

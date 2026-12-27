@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
+
+// StationFilterUnassigned matches active queue units whose snapshotted
+// station_name is nil (unassigned to any preparation station).
+const StationFilterUnassigned = "__unassigned__"
 
 // decodeModifiers decodes a Preparation Unit's frozen Modifier Option
 // snapshots. An empty raw value is an empty list, not an error, and the
@@ -55,15 +60,33 @@ const (
 // internally consistent — every collection describes the same database
 // snapshot even when a Waste, Remake, or acknowledgment commits while the
 // read runs — and reading mutates nothing.
-func (h *ActiveQueueHandler) Handle(ctx context.Context, actor Actor) (QueueResponse, error) {
+func (h *ActiveQueueHandler) Handle(ctx context.Context, actor Actor, stationFilter string) (QueueResponse, error) {
 	return ExecuteRead(ctx, h.runner, actor, OpReadActiveQueue, CapPreparationOperate,
 		func(q *sqlc.Queries) (QueueResponse, error) {
-			return readActiveQueue(ctx, q)
+			return readActiveQueue(ctx, q, stationFilter)
 		})
 }
 
+// matchesStationFilter reports whether a unit's snapshotted station name
+// satisfies the optional station filter. An empty filter matches every unit;
+// StationFilterUnassigned matches only nil station names; any other non-empty
+// value matches the trimmed station name exactly.
+func matchesStationFilter(stationName *string, stationFilter string) bool {
+	filter := strings.TrimSpace(stationFilter)
+	if filter == "" {
+		return true
+	}
+	if filter == StationFilterUnassigned {
+		return stationName == nil
+	}
+	if stationName == nil {
+		return false
+	}
+	return strings.TrimSpace(*stationName) == filter
+}
+
 // readActiveQueue is the read body of the queue projection.
-func readActiveQueue(ctx context.Context, q *sqlc.Queries) (QueueResponse, error) {
+func readActiveQueue(ctx context.Context, q *sqlc.Queries, stationFilter string) (QueueResponse, error) {
 	observedAt, err := q.GetPreparationCurrentTime(ctx)
 	if err != nil {
 		return QueueResponse{}, fmt.Errorf("read preparation observed time: %w", err)
@@ -86,6 +109,9 @@ func readActiveQueue(ctx context.Context, q *sqlc.Queries) (QueueResponse, error
 		unit, err := queueUnitFromRow(row, tablesBySession[row.ServiceSessionID])
 		if err != nil {
 			return QueueResponse{}, err
+		}
+		if !matchesStationFilter(unit.StationName, stationFilter) {
+			continue
 		}
 		units = append(units, unit)
 	}
@@ -220,6 +246,11 @@ func queueUnitFromRow(row sqlc.ListActivePreparationUnitsRow,
 		value := row.RemakeOfPreparationUnitID.UUID
 		remakeOf = &value
 	}
+	var stationName *string
+	if row.StationName.Valid {
+		value := row.StationName.String
+		stationName = &value
+	}
 	return QueueUnitResponse{
 		ID:                 row.ID,
 		OrderItemID:        row.OrderItemID,
@@ -239,6 +270,9 @@ func queueUnitFromRow(row sqlc.ListActivePreparationUnitsRow,
 		// A Remake links to the wasted source unit it replaces; originals
 		// carry a nil link.
 		RemakeOfPreparationUnitID: remakeOf,
+		StationName:               stationName,
+		SkipKitchenTicket:         row.SkipKitchenTicket,
+		PrintLabel:                row.PrintLabel,
 	}, nil
 }
 

@@ -15,6 +15,7 @@ export interface PreparationUnitResponse {
   modifiers?: PreparationUnitModifierResponse[];
   order_item_id?: string;
   preparation_note?: string;
+  print_label?: boolean;
   /**
      * Priority is STANDARD for every original unit and REMAKE for linked
      * replacements (spec §5.1).
@@ -28,6 +29,8 @@ export interface PreparationUnitResponse {
   remake_of_preparation_unit_id?: string;
   service_number?: string;
   size_name?: string;
+  skip_kitchen_ticket?: boolean;
   state?: string;
+  station_name?: string;
   unit_number?: number;
 }

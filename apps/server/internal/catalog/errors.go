@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -80,6 +81,7 @@ var httpErrors = response.ErrorMapper{
 	}},
 	{Target: ErrInvalidImage, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_IMAGE"}},
 	{Target: ErrImageTooLarge, Spec: response.ErrorSpec{Status: http.StatusRequestEntityTooLarge, Code: "IMAGE_TOO_LARGE"}},
+	{Target: features.ErrFeatureDisabled, Spec: response.ErrorSpec{Status: http.StatusConflict, Code: "FEATURE_DISABLED"}},
 	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
 }
 

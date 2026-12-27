@@ -16,6 +16,7 @@ export interface PreparationQueueUnitResponse {
   order_item_id?: string;
   order_item_unit_count?: number;
   preparation_note?: string;
+  print_label?: boolean;
   /**
      * Priority and the Remake link mirror UnitResponse (spec §6.1): only
      * active Remakes take the queue's priority lane.
@@ -25,7 +26,9 @@ export interface PreparationQueueUnitResponse {
   remake_of_preparation_unit_id?: string;
   service_number?: string;
   size_name?: string;
+  skip_kitchen_ticket?: boolean;
   state?: string;
+  station_name?: string;
   table_names?: string[];
   unit_number?: number;
 }

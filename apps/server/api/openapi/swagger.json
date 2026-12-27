@@ -1348,6 +1348,100 @@
                 }
             }
         },
+        "/catalog/categories/{category_id}/routing": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Đặt quầy pha chế (preparation_station_id), bỏ qua phiếu bếp (skip_kitchen_ticket) và in tem ly (print_label) cho danh mục. Yêu cầu quyền catalog.administer_structure.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Cập nhật phân bổ quầy và cấu hình in cho danh mục",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Category ID (UUID)",
+                        "name": "category_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Thông tin định tuyến in",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/catalog.SetCategoryRoutingRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/catalog.CategoryRoutingResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/catalog/items": {
             "post": {
                 "security": [
@@ -4282,6 +4376,342 @@
                 }
             }
         },
+        "/catalog/stations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Trả về danh sách các quầy pha chế đang hoạt động (hoặc cả quầy đã ngừng sử dụng khi include_retired=true). Yêu cầu đăng nhập nhân viên.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Danh sách quầy pha chế / bếp",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Bao gồm cả quầy đã ngừng sử dụng",
+                        "name": "include_retired",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/catalog.StationsListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tạo một quầy pha chế mới khi tính năng preparation_stations đang bật. Yêu cầu quyền catalog.administer_structure.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Tạo quầy pha chế / bếp",
+                "parameters": [
+                    {
+                        "description": "Thông tin tạo quầy pha chế",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/catalog.CreateStationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/catalog.StationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/catalog/stations/{station_id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Cập nhật tên và thứ tự hiển thị của quầy pha chế khi tính năng preparation_stations đang bật. Yêu cầu quyền catalog.administer_structure.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Cập nhật quầy pha chế / bếp",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Station ID (UUID)",
+                        "name": "station_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Thông tin cập nhật quầy pha chế",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/catalog.UpdateStationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/catalog.StationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/catalog/stations/{station_id}/retirement": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Đánh dấu ngừng sử dụng vĩnh viễn quầy pha chế và gỡ phân bổ quầy khỏi các danh mục liên quan khi tính năng preparation_stations đang bật. Yêu cầu quyền catalog.administer_structure.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Ngừng sử dụng quầy pha chế / bếp",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Station ID (UUID)",
+                        "name": "station_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Lý do và ghi chú ngừng sử dụng",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/catalog.RetireRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/catalog.StationResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/changes": {
             "get": {
                 "security": [
@@ -6876,6 +7306,14 @@
                     "preparation"
                 ],
                 "summary": "Read the active Preparation Queue",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Lọc theo tên quầy (hoặc __unassigned__)",
+                        "name": "station",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -13160,6 +13598,26 @@
                 }
             }
         },
+        "catalog.CategoryRoutingResponse": {
+            "type": "object",
+            "properties": {
+                "category_id": {
+                    "type": "string"
+                },
+                "preparation_station_id": {
+                    "type": "string"
+                },
+                "print_label": {
+                    "type": "boolean"
+                },
+                "skip_kitchen_ticket": {
+                    "type": "boolean"
+                },
+                "station_name": {
+                    "type": "string"
+                }
+            }
+        },
         "catalog.CreateCategoryCommand": {
             "type": "object",
             "properties": {
@@ -13248,6 +13706,20 @@
                 },
                 "price_vnd": {
                     "type": "integer"
+                }
+            }
+        },
+        "catalog.CreateStationRequest": {
+            "type": "object",
+            "properties": {
+                "display_order": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
                 }
             }
         },
@@ -13402,6 +13874,12 @@
                 "name": {
                     "type": "string"
                 },
+                "preparation_station_id": {
+                    "type": "string"
+                },
+                "print_label": {
+                    "type": "boolean"
+                },
                 "retired": {
                     "type": "boolean"
                 },
@@ -13412,6 +13890,12 @@
                     "type": "string"
                 },
                 "retirement_reason": {
+                    "type": "string"
+                },
+                "skip_kitchen_ticket": {
+                    "type": "boolean"
+                },
+                "station_name": {
                     "type": "string"
                 }
             }
@@ -14000,6 +14484,23 @@
                 }
             }
         },
+        "catalog.SetCategoryRoutingRequest": {
+            "type": "object",
+            "properties": {
+                "preparation_station_id": {
+                    "type": "string"
+                },
+                "print_label": {
+                    "type": "boolean"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "skip_kitchen_ticket": {
+                    "type": "boolean"
+                }
+            }
+        },
         "catalog.SetItemDetailsRequest": {
             "type": "object",
             "properties": {
@@ -14075,6 +14576,57 @@
                 },
                 "price_vnd": {
                     "type": "integer"
+                }
+            }
+        },
+        "catalog.StationResponse": {
+            "type": "object",
+            "properties": {
+                "display_order": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "retired": {
+                    "type": "boolean"
+                },
+                "retired_at": {
+                    "type": "string"
+                },
+                "retirement_note": {
+                    "type": "string"
+                },
+                "retirement_reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "catalog.StationsListResponse": {
+            "type": "object",
+            "properties": {
+                "stations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/catalog.StationResponse"
+                    }
+                }
+            }
+        },
+        "catalog.UpdateStationRequest": {
+            "type": "object",
+            "properties": {
+                "display_order": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
                 }
             }
         },
@@ -16583,6 +17135,9 @@
                 "preparation_note": {
                     "type": "string"
                 },
+                "print_label": {
+                    "type": "boolean"
+                },
                 "priority": {
                     "description": "Priority and the Remake link mirror UnitResponse (spec §6.1): only\nactive Remakes take the queue's priority lane.",
                     "type": "string"
@@ -16599,7 +17154,13 @@
                 "size_name": {
                     "type": "string"
                 },
+                "skip_kitchen_ticket": {
+                    "type": "boolean"
+                },
                 "state": {
+                    "type": "string"
+                },
+                "station_name": {
                     "type": "string"
                 },
                 "table_names": {
@@ -16628,8 +17189,17 @@
                 "reason": {
                     "type": "string"
                 },
+                "service_mode": {
+                    "type": "string"
+                },
                 "source_preparation_unit_id": {
                     "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "unit": {
                     "$ref": "#/definitions/preparation.UnitResponse"
@@ -16691,6 +17261,9 @@
                 "preparation_note": {
                     "type": "string"
                 },
+                "print_label": {
+                    "type": "boolean"
+                },
                 "priority": {
                     "description": "Priority is STANDARD for every original unit and REMAKE for linked\nreplacements (spec §5.1).",
                     "type": "string"
@@ -16708,7 +17281,13 @@
                 "size_name": {
                     "type": "string"
                 },
+                "skip_kitchen_ticket": {
+                    "type": "boolean"
+                },
                 "state": {
+                    "type": "string"
+                },
+                "station_name": {
                     "type": "string"
                 },
                 "unit_number": {
@@ -18543,6 +19122,9 @@
                 "preparation_note": {
                     "type": "string"
                 },
+                "print_label": {
+                    "type": "boolean"
+                },
                 "priority": {
                     "type": "string"
                 },
@@ -18559,7 +19141,13 @@
                 "size_name": {
                     "type": "string"
                 },
+                "skip_kitchen_ticket": {
+                    "type": "boolean"
+                },
                 "state": {
+                    "type": "string"
+                },
+                "station_name": {
                     "type": "string"
                 },
                 "unit_number": {

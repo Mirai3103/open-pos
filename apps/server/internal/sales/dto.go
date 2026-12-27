@@ -475,6 +475,9 @@ type PreparationUnitResponse struct {
 	// RemakeOfPreparationUnitID links a Remake to the wasted source unit it
 	// replaces; nil for every original unit.
 	RemakeOfPreparationUnitID *uuid.UUID `json:"remake_of_preparation_unit_id"`
+	StationName               *string    `json:"station_name"`
+	SkipKitchenTicket         bool       `json:"skip_kitchen_ticket"`
+	PrintLabel                bool       `json:"print_label"`
 }
 
 // SubmitOrderCommand sends a Service Session's committed round to the bar.

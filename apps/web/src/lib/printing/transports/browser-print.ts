@@ -3,15 +3,22 @@ import type {
   PrintDocument,
   PrintOptions,
   PrintPaperSize,
+  PrintTicketItemRow,
   PrintTransport,
 } from "../types";
 
 const PRINT_ROOT_ID = "open-pos-print-root";
 const PRINT_PAGE_STYLE_ID = "open-pos-print-page-style";
 const CLEANUP_FALLBACK_MS = 120_000;
-const DEFAULT_80MM_HEIGHT_MM = 297;
-const MIN_80MM_HEIGHT_MM = 120;
-const RECEIPT_VERTICAL_PADDING_MM = 16;
+const DEFAULT_THERMAL_HEIGHT_MM = 297;
+const MIN_THERMAL_HEIGHT_MM = 45;
+const RECEIPT_VERTICAL_PADDING_MM = 12;
+const CUT_DIVIDER_HTML = '<div class="open-pos-print-cut-divider">✂ - - - - - - - - - -</div>';
+
+const TICKET_BADGE_LABELS: Record<NonNullable<PrintTicketItemRow["badge"]>, string> = {
+  REMAKE: "LÀM LẠI",
+  CANCELLED: "HỦY",
+};
 
 const HTML_ESCAPE_MAP: Record<string, string> = {
   "&": "&amp;",
@@ -116,23 +123,151 @@ function renderBlockHTML(block: PrintBlock): string {
     }
     case "footer":
       return `<footer class="open-pos-print-footer">${escapeHTML(block.text)}</footer>`;
+    case "banner": {
+      const tone = block.tone ?? "station";
+      const counterHtml = block.counter
+        ? `<span class="open-pos-print-banner-counter">${escapeHTML(block.counter)}</span>`
+        : "";
+      return `<div class="open-pos-print-banner" data-tone="${escapeHTML(tone)}"><span class="open-pos-print-banner-text">${escapeHTML(block.text)}</span>${counterHtml}</div>`;
+    }
+    case "ticket-items": {
+      const itemsHtml = block.items
+        .map((item) => {
+          const sizeHtml = item.sizeName
+            ? ` <span class="open-pos-print-ticket-size">(${escapeHTML(item.sizeName)})</span>`
+            : "";
+          const badgeHtml = item.badge
+            ? `<span class="open-pos-print-ticket-badge" data-badge="${escapeHTML(item.badge)}">${escapeHTML(TICKET_BADGE_LABELS[item.badge] ?? item.badge)}</span>`
+            : "";
+          const modifiersHtml =
+            item.modifiers.length > 0
+              ? `<ul class="open-pos-print-ticket-modifiers">${item.modifiers
+                  .map((mod) => `<li>+ ${escapeHTML(mod)}</li>`)
+                  .join("")}</ul>`
+              : "";
+          const noteHtml = item.note
+            ? `<div class="open-pos-print-ticket-note">${escapeHTML(item.note)}</div>`
+            : "";
+          const badgeAttr = item.badge ? ` data-badge="${escapeHTML(item.badge)}"` : "";
+          return [
+            `<div class="open-pos-print-ticket-item"${badgeAttr}>`,
+            '<div class="open-pos-print-ticket-item-head">',
+            `<span class="open-pos-print-ticket-qty">${escapeHTML(String(item.quantity))}x</span>`,
+            `<span class="open-pos-print-ticket-name">${escapeHTML(item.itemName)}${sizeHtml}</span>`,
+            badgeHtml,
+            "</div>",
+            modifiersHtml,
+            noteHtml,
+            "</div>",
+          ].join("");
+        })
+        .join("");
+      return `<div class="open-pos-print-ticket-items">${itemsHtml}</div>`;
+    }
+    case "cup-label": {
+      const remakeHtml = block.isRemake
+        ? '<span class="open-pos-print-cup-label-remake">LÀM LẠI</span>'
+        : "";
+      const headerHtml = [
+        '<div class="open-pos-print-cup-label-header">',
+        `<span class="open-pos-print-cup-label-service">${escapeHTML(block.serviceBadge)}</span>`,
+        remakeHtml,
+        `<span class="open-pos-print-cup-label-index">${escapeHTML(block.indexText)}</span>`,
+        "</div>",
+      ].join("");
+      const sizeHtml = block.sizeName
+        ? ` <span class="open-pos-print-cup-label-size">(${escapeHTML(block.sizeName)})</span>`
+        : "";
+      const itemHtml = `<div class="open-pos-print-cup-label-item">${escapeHTML(block.itemName)}${sizeHtml}</div>`;
+      const detailParts: string[] = [];
+      if (block.modifiersText) {
+        detailParts.push(
+          `<span class="open-pos-print-cup-label-modifiers">${escapeHTML(block.modifiersText)}</span>`,
+        );
+      }
+      if (block.note) {
+        detailParts.push(
+          `<span class="open-pos-print-cup-label-note">${escapeHTML(block.note)}</span>`,
+        );
+      }
+      const detailsHtml =
+        detailParts.length > 0
+          ? `<div class="open-pos-print-cup-label-details">${detailParts.join(" · ")}</div>`
+          : "";
+      const priceHtml = block.priceText
+        ? `<span class="open-pos-print-cup-label-price">${escapeHTML(block.priceText)}</span>`
+        : "";
+      const footerHtml = [
+        '<div class="open-pos-print-cup-label-footer">',
+        `<span class="open-pos-print-cup-label-time">${escapeHTML(block.timeText)}</span>`,
+        priceHtml,
+        "</div>",
+      ].join("");
+      const remakeAttr = block.isRemake ? ' data-remake="true"' : "";
+      return [
+        `<div class="open-pos-print-cup-label"${remakeAttr}>`,
+        headerHtml,
+        `<div class="open-pos-print-cup-label-body">${itemHtml}${detailsHtml}</div>`,
+        footerHtml,
+        "</div>",
+      ].join("");
+    }
   }
+}
+
+function isThermalPaper(paper: PrintPaperSize): paper is "80mm" | "58mm" {
+  return paper === "80mm" || paper === "58mm";
+}
+
+function renderSingleDocumentHTML(
+  doc: PrintDocument,
+  paper: PrintPaperSize,
+  isBatchLast: boolean,
+): string {
+  const blocksHtml = doc.blocks.map(renderBlockHTML).join("");
+  const kindAttr = doc.kind ? ` data-kind="${escapeHTML(doc.kind)}"` : "";
+  const batchLastAttr = isBatchLast ? ' data-batch-last="true"' : "";
+  return `<article class="open-pos-print-doc" data-paper="${escapeHTML(paper)}" data-doc-id="${escapeHTML(doc.id)}"${kindAttr}${batchLastAttr} aria-label="${escapeHTML(doc.title)}">${blocksHtml}</article>`;
 }
 
 /** Pure HTML serializer for {@link PrintDocument}, safe for untrusted store/item text. */
 export function renderPrintDocumentHTML(doc: PrintDocument, paper: PrintPaperSize): string {
-  const blocksHtml = doc.blocks.map(renderBlockHTML).join("");
-  return `<article class="open-pos-print-doc" data-paper="${escapeHTML(paper)}" data-doc-id="${escapeHTML(doc.id)}" aria-label="${escapeHTML(doc.title)}">${blocksHtml}</article>`;
+  return renderSingleDocumentHTML(doc, paper, true);
 }
 
-function measure80mmHeightMm(rootEl: HTMLElement): number {
+/**
+ * Pure HTML serializer for a batch of {@link PrintDocument}s.
+ * Emits cut dividers between consecutive thermal receipts (80mm/58mm),
+ * omits divider elements for label stickers, and marks the final doc with `data-batch-last="true"`.
+ */
+export function renderPrintBatchHTML(
+  docs: readonly PrintDocument[],
+  paper: PrintPaperSize,
+): string {
+  if (docs.length === 0) {
+    return "";
+  }
+  const thermal = isThermalPaper(paper);
+  const parts: string[] = [];
+  for (let i = 0; i < docs.length; i += 1) {
+    const doc = docs[i]!;
+    const isLast = i === docs.length - 1;
+    parts.push(renderSingleDocumentHTML(doc, paper, isLast));
+    if (!isLast && thermal && doc.cutAfter !== false) {
+      parts.push(CUT_DIVIDER_HTML);
+    }
+  }
+  return parts.join("");
+}
+
+function measureThermalHeightMm(rootEl: HTMLElement, paper: "80mm" | "58mm"): number {
   const prevStyle = rootEl.getAttribute("style");
   rootEl.style.position = "fixed";
   rootEl.style.left = "-9999px";
   rootEl.style.top = "0";
   rootEl.style.display = "block";
   rootEl.style.visibility = "hidden";
-  rootEl.style.width = "72mm";
+  rootEl.style.width = paper === "58mm" ? "50mm" : "72mm";
   const px = rootEl.scrollHeight;
   if (prevStyle === null) {
     rootEl.removeAttribute("style");
@@ -140,18 +275,31 @@ function measure80mmHeightMm(rootEl: HTMLElement): number {
     rootEl.setAttribute("style", prevStyle);
   }
   if (!Number.isFinite(px) || px <= 0) {
-    return DEFAULT_80MM_HEIGHT_MM;
+    return DEFAULT_THERMAL_HEIGHT_MM;
   }
   const mm = Math.ceil((px * 25.4) / 96) + RECEIPT_VERTICAL_PADDING_MM;
-  return Math.max(MIN_80MM_HEIGHT_MM, mm);
+  return Math.max(MIN_THERMAL_HEIGHT_MM, mm);
 }
 
-function pageRuleForPaper(paper: PrintPaperSize, height80mm?: number): string {
-  if (paper === "80mm") {
-    const h = height80mm && height80mm > 0 ? height80mm : DEFAULT_80MM_HEIGHT_MM;
-    return `@page { size: 80mm ${h}mm; margin: 4mm; }`;
+function pageRuleForPaper(paper: PrintPaperSize, thermalHeightMm?: number): string {
+  switch (paper) {
+    case "80mm": {
+      const h =
+        thermalHeightMm && thermalHeightMm > 0 ? thermalHeightMm : DEFAULT_THERMAL_HEIGHT_MM;
+      return `@page { size: 80mm ${h}mm; margin: 4mm; }`;
+    }
+    case "58mm": {
+      const h =
+        thermalHeightMm && thermalHeightMm > 0 ? thermalHeightMm : DEFAULT_THERMAL_HEIGHT_MM;
+      return `@page { size: 58mm ${h}mm; margin: 3mm; }`;
+    }
+    case "label_50x30":
+      return "@page { size: 50mm 30mm; margin: 0; }";
+    case "label_40x30":
+      return "@page { size: 40mm 30mm; margin: 0; }";
+    case "a4":
+      return "@page { size: A4 portrait; margin: 12mm; }";
   }
-  return "@page { size: A4 portrait; margin: 12mm; }";
 }
 
 /**
@@ -160,10 +308,23 @@ function pageRuleForPaper(paper: PrintPaperSize, height80mm?: number): string {
  */
 export class BrowserPrintTransport implements PrintTransport {
   readonly id = "browser";
-  readonly supportedPapers: readonly PrintPaperSize[] = ["80mm", "a4"];
+  readonly supportedPapers: readonly PrintPaperSize[] = [
+    "80mm",
+    "58mm",
+    "a4",
+    "label_50x30",
+    "label_40x30",
+  ];
   private activeCleanup: (() => void) | null = null;
 
   async print(doc: PrintDocument, options: PrintOptions): Promise<void> {
+    await this.printBatch([doc], options);
+  }
+
+  async printBatch(docs: readonly PrintDocument[], options: PrintOptions): Promise<void> {
+    if (docs.length === 0) {
+      return;
+    }
     if (!this.supportedPapers.includes(options.paper)) {
       throw new Error(`BrowserPrintTransport does not support paper "${options.paper}".`);
     }
@@ -176,16 +337,19 @@ export class BrowserPrintTransport implements PrintTransport {
     const rootEl = document.createElement("div");
     rootEl.id = PRINT_ROOT_ID;
     rootEl.setAttribute("data-paper", options.paper);
-    rootEl.innerHTML = renderPrintDocumentHTML(doc, options.paper);
+    rootEl.innerHTML = renderPrintBatchHTML(docs, options.paper);
 
     document.body.appendChild(rootEl);
 
     const styleEl = document.createElement("style");
     styleEl.id = PRINT_PAGE_STYLE_ID;
-    const height80mm = options.paper === "80mm" ? measure80mmHeightMm(rootEl) : undefined;
-    styleEl.textContent = pageRuleForPaper(options.paper, height80mm);
+    const thermalHeightMm = isThermalPaper(options.paper)
+      ? measureThermalHeightMm(rootEl, options.paper)
+      : undefined;
+    styleEl.textContent = pageRuleForPaper(options.paper, thermalHeightMm);
 
     const previousTitle = document.title;
+    const batchTitle = docs[0]?.title ?? "";
     let cleaned = false;
     let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -199,7 +363,7 @@ export class BrowserPrintTransport implements PrintTransport {
       window.removeEventListener("afterprint", cleanup);
       rootEl.remove();
       styleEl.remove();
-      if (doc.title && document.title === doc.title) {
+      if (batchTitle && document.title === batchTitle) {
         document.title = previousTitle;
       }
       if (this.activeCleanup === cleanup) {
@@ -209,8 +373,8 @@ export class BrowserPrintTransport implements PrintTransport {
 
     this.activeCleanup = cleanup;
     document.head.appendChild(styleEl);
-    if (doc.title) {
-      document.title = doc.title;
+    if (batchTitle) {
+      document.title = batchTitle;
     }
 
     window.addEventListener("afterprint", cleanup, { once: true });

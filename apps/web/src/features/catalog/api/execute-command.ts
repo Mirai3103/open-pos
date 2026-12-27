@@ -3,6 +3,7 @@ import {
   deleteCatalogItemsItemIdImage,
   patchCatalogCategoriesCategoryIdDetails,
   patchCatalogCategoriesCategoryIdName,
+  patchCatalogCategoriesCategoryIdRouting,
   patchCatalogItemsItemIdCategory,
   patchCatalogItemsItemIdDetails,
   patchCatalogItemsItemIdName,
@@ -125,6 +126,16 @@ export const executeCommand: Executor = async (cmd, pin) => {
     }
     case "category.groups":
       unwrapNullable(await putCatalogCategoriesCategoryIdModifierGroups(cmd.categoryId, { request_id, group_ids: cmd.groupIds }));
+      return;
+    case "category.routing":
+      unwrapNullable(
+        await patchCatalogCategoriesCategoryIdRouting(cmd.categoryId, {
+          request_id,
+          preparation_station_id: cmd.preparationStationId ?? undefined,
+          skip_kitchen_ticket: cmd.skipKitchenTicket,
+          print_label: cmd.printLabel,
+        }),
+      );
       return;
     case "category.retire":
       unwrapNullable(await postCatalogCategoriesCategoryIdRetirement(cmd.categoryId, retireBody(request_id, cmd.retirement)));

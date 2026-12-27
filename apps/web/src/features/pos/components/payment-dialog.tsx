@@ -37,6 +37,8 @@ export interface PaymentDialogProps {
   /** The automatic submit that follows payment; shown on the result screen only. */
   submitStatus: SubmitStatus;
   submitError: string | null;
+  /** Optional quick print buttons shown on the takeaway result screen once submitted. */
+  postSubmitActions?: React.ReactNode;
   onClose: () => void;
   onConfirm: (tenderedVnd: number) => void;
   onPrepareQr: () => void;
@@ -68,6 +70,7 @@ export function PaymentDialog({
   tableLabel,
   submitStatus,
   submitError,
+  postSubmitActions,
   onClose,
   onConfirm,
   onPrepareQr,
@@ -218,6 +221,7 @@ export function PaymentDialog({
               </>
             )}
             <SubmitOutcome status={submitStatus} error={submitError} />
+            {submitStatus === "submitted" && postSubmitActions}
           </div>
         ) : (
           <div className="p-5 space-y-5">

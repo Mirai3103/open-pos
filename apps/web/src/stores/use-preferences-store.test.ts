@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mergePreferences, usePreferencesStore, ZOOM_LEVELS } from "./use-preferences-store";
+import { createPreferencesStore, mergePreferences, usePreferencesStore, ZOOM_LEVELS } from "./use-preferences-store";
 
 describe("usePreferencesStore", () => {
   it("starts with sound and the new-order chime on at normal size", () => {
@@ -25,6 +25,97 @@ describe("usePreferencesStore", () => {
     usePreferencesStore.getState().setThemePreset("indigo");
     expect(usePreferencesStore.getState().themePreset).toBe("indigo");
   });
+
+  it("defaults per-device print preferences safely to off so staff phones never auto-print", () => {
+    const initial = usePreferencesStore.getInitialState();
+    expect(initial.kitchenAutoPrint).toBe("off");
+    expect(initial.kitchenPaper).toBe("80mm");
+    expect(initial.labelPaper).toBe("label_50x30");
+    expect(initial.labelShowPrice).toBe(false);
+  });
+
+  it("updates kitchen and cup label print preferences via setters", () => {
+    const s = usePreferencesStore.getState();
+    s.setKitchenAutoPrint("kitchen");
+    s.setKitchenPaper("58mm");
+    s.setLabelPaper("label_40x30");
+    s.setLabelShowPrice(true);
+    expect(usePreferencesStore.getState()).toMatchObject({
+      kitchenAutoPrint: "kitchen",
+      kitchenPaper: "58mm",
+      labelPaper: "label_40x30",
+      labelShowPrice: true,
+    });
+
+    s.setKitchenAutoPrint("label");
+    expect(usePreferencesStore.getState().kitchenAutoPrint).toBe("label");
+
+    s.setKitchenAutoPrint("off");
+    s.setKitchenPaper("80mm");
+    s.setLabelPaper("label_50x30");
+    s.setLabelShowPrice(false);
+  });
+
+  it("persists and rehydrates print preference updates via Zustand persist storage", async () => {
+    const backing = new Map<string, string>();
+    const memoryStorage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      },
+    };
+
+    const storeA = createPreferencesStore(memoryStorage);
+    storeA.getState().setKitchenAutoPrint("label");
+    storeA.getState().setKitchenPaper("58mm");
+    storeA.getState().setLabelPaper("label_40x30");
+    storeA.getState().setLabelShowPrice(true);
+
+    const raw = backing.get("pos_preferences");
+    expect(raw).toBeDefined();
+    const parsed = JSON.parse(raw!) as { state: Record<string, unknown> };
+    expect(parsed.state).toMatchObject({
+      kitchenAutoPrint: "label",
+      kitchenPaper: "58mm",
+      labelPaper: "label_40x30",
+      labelShowPrice: true,
+    });
+
+    // Fresh store instance reading from the same storage rehydrates persisted print settings.
+    const storeB = createPreferencesStore(memoryStorage);
+    await storeB.persist.rehydrate();
+    expect(storeB.getState()).toMatchObject({
+      kitchenAutoPrint: "label",
+      kitchenPaper: "58mm",
+      labelPaper: "label_40x30",
+      labelShowPrice: true,
+    });
+
+    // Corrupt localStorage values safely fall back on rehydration.
+    backing.set(
+      "pos_preferences",
+      JSON.stringify({
+        state: {
+          kitchenAutoPrint: "bogus",
+          kitchenPaper: "a4",
+          labelPaper: "99x99",
+          labelShowPrice: "yes",
+        },
+        version: 0,
+      }),
+    );
+    const storeC = createPreferencesStore(memoryStorage);
+    await storeC.persist.rehydrate();
+    expect(storeC.getState()).toMatchObject({
+      kitchenAutoPrint: "off",
+      kitchenPaper: "80mm",
+      labelPaper: "label_50x30",
+      labelShowPrice: false,
+    });
+  });
 });
 
 describe("mergePreferences", () => {
@@ -35,11 +126,65 @@ describe("mergePreferences", () => {
       zoom: 125,
       soundEnabled: false,
       themePreset: "the-may",
+      kitchenAutoPrint: "off",
+      kitchenPaper: "80mm",
+      labelPaper: "label_50x30",
+      labelShowPrice: false,
     });
   });
 
   it("restores a saved preset", () => {
     expect(mergePreferences({ themePreset: "indigo" }, current).themePreset).toBe("indigo");
+  });
+
+  it("restores valid saved kitchen and cup label print preferences", () => {
+    expect(
+      mergePreferences(
+        {
+          kitchenAutoPrint: "label",
+          kitchenPaper: "58mm",
+          labelPaper: "label_40x30",
+          labelShowPrice: true,
+        },
+        current,
+      ),
+    ).toMatchObject({
+      kitchenAutoPrint: "label",
+      kitchenPaper: "58mm",
+      labelPaper: "label_40x30",
+      labelShowPrice: true,
+    });
+  });
+
+  it("falls back to safe defaults on corrupt print values in localStorage", () => {
+    expect(
+      mergePreferences(
+        {
+          zoom: 125,
+          kitchenAutoPrint: "both",
+          kitchenPaper: "a4",
+          labelPaper: "99x99",
+          labelShowPrice: "yes",
+        },
+        current,
+      ),
+    ).toMatchObject({
+      zoom: 125,
+      kitchenAutoPrint: "off",
+      kitchenPaper: "80mm",
+      labelPaper: "label_50x30",
+      labelShowPrice: false,
+    });
+  });
+
+  it("handles non-object corrupt persisted data safely", () => {
+    expect(mergePreferences("corrupt-string", current)).toMatchObject({
+      themePreset: "the-may",
+      kitchenAutoPrint: "off",
+      kitchenPaper: "80mm",
+      labelPaper: "label_50x30",
+      labelShowPrice: false,
+    });
   });
 
   it("falls back to The MAY when the saved preset is gone, keeping the rest", () => {

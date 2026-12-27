@@ -350,10 +350,14 @@ SELECT di.id, di.menu_item_id, di.size_id, di.quantity, di.preparation_note,
        mi.name AS item_name, mi.price_vnd AS item_price_vnd,
        mi.available AS item_available,
        (mi.retired_at IS NOT NULL) AS item_retired,
-       mc.name AS category_name
+       mc.name AS category_name,
+       ps.name AS station_name,
+       mc.skip_kitchen_ticket,
+       mc.print_label
 FROM order_draft_items di
 JOIN menu_items mi ON mi.id = di.menu_item_id
 JOIN menu_categories mc ON mc.id = mi.category_id
+LEFT JOIN preparation_stations ps ON ps.id = mc.preparation_station_id AND ps.retired_at IS NULL
 WHERE di.order_draft_id = $1
 ORDER BY di.created_at ASC, di.id ASC
 FOR UPDATE OF di FOR SHARE OF mi;
@@ -452,8 +456,9 @@ UPDATE checks SET charge_vnd = $2 WHERE id = $1;
 INSERT INTO committed_items (
     order_draft_id, source_draft_item_id, menu_item_id, category_name,
     item_name, size_name, quantity, unit_price_vnd, total_vnd,
-    preparation_note, committed_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    preparation_note, committed_at,
+    station_name, skip_kitchen_ticket, print_label
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 RETURNING id;
 
 -- name: InsertCommittedItemModifierOption :exec
@@ -565,7 +570,8 @@ SELECT ca.check_id, ca.id, ca.quantity AS allocated_quantity, ca.created_at,
        ci.id AS committed_item_id, ci.menu_item_id, ci.category_name,
        ci.item_name, ci.size_name, ci.quantity AS committed_quantity,
        ci.unit_price_vnd, ci.total_vnd AS committed_total_vnd,
-       ci.preparation_note
+       ci.preparation_note,
+       ci.station_name, ci.skip_kitchen_ticket, ci.print_label
 FROM charge_allocations ca
 JOIN committed_items ci ON ci.id = ca.committed_item_id
 WHERE ca.check_id = ANY(sqlc.arg(check_ids)::uuid[])
@@ -783,7 +789,8 @@ ORDER BY order_id ASC, id ASC;
 SELECT o.service_session_id, pu.id, pu.order_item_id, pu.unit_number, pu.state,
        pu.service_number, pu.category_name, pu.item_name, pu.size_name,
        pu.modifiers, pu.preparation_note, pu.queued_at, pu.priority,
-       pu.remake_of_preparation_unit_id
+       pu.remake_of_preparation_unit_id,
+       pu.station_name, pu.skip_kitchen_ticket, pu.print_label
 FROM preparation_units pu
 JOIN order_items oi ON oi.id = pu.order_item_id
 JOIN orders o ON o.id = oi.order_id
@@ -862,7 +869,8 @@ ON CONFLICT (order_draft_id) DO NOTHING
 RETURNING id;
 
 -- name: ListCommittedItemsForSubmission :many
-SELECT id, category_name, item_name, size_name, quantity, preparation_note
+SELECT id, category_name, item_name, size_name, quantity, preparation_note,
+       station_name, skip_kitchen_ticket, print_label
 FROM committed_items
 WHERE order_draft_id = $1
 ORDER BY committed_at ASC, id ASC;
@@ -875,8 +883,9 @@ RETURNING id;
 -- name: InsertPreparationUnit :one
 INSERT INTO preparation_units (order_item_id, unit_number, service_number,
                                category_name, item_name, size_name,
-                               modifiers, preparation_note, queued_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                               modifiers, preparation_note, queued_at,
+                               station_name, skip_kitchen_ticket, print_label)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING id;
 
 -- name: ListPreparationUnitSources :many

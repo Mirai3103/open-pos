@@ -80,12 +80,17 @@ func ExecuteRead[T any](ctx context.Context, r *Runner, actor Actor,
 }
 
 // ExecuteReadWithCapabilities is ExecuteRead for projections whose fields
-// depend on the caller's capabilities (ADR-061).
+// depend on the caller's capabilities (ADR-061). An empty requiredCapability
+// checks only that the actor holds a valid, active staff session.
 func ExecuteReadWithCapabilities[T any](ctx context.Context, r *Runner, actor Actor,
 	requiredCapability string,
 	fn func(q *sqlc.Queries, caps []string) (T, error),
 ) (T, error) {
-	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{Required: []string{requiredCapability}},
+	var required []string
+	if requiredCapability != "" {
+		required = []string{requiredCapability}
+	}
+	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{Required: required},
 		func(rc command.ReadContext) (T, error) {
 			return fn(rc.Queries, rc.Capabilities)
 		})

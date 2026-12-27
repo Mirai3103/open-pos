@@ -1,4 +1,5 @@
 import { ClipboardList, RefreshCw, AlertCircle } from "lucide-react";
+import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { PendingOrder } from "../lib/pending-orders";
 import { PendingOrderRow } from "./pending-order-row";
@@ -41,6 +42,16 @@ export interface PendingOrdersListProps {
   nowMs: number;
   onSelect: (sessionId: string) => void;
   onRetry: () => void;
+  canPrintKitchen?: boolean;
+  canPrintLabels?: boolean;
+  splitByStation?: boolean;
+  stationOrder?: readonly string[];
+  onReprintKitchen?: (
+    session: SalesServiceSessionResponse,
+    orderId: string,
+    stationFilter: string | null,
+  ) => void;
+  onReprintLabels?: (session: SalesServiceSessionResponse, orderId: string) => void;
 }
 
 /** The drawer body: loading, error, empty, or one row per order. */
@@ -52,6 +63,12 @@ export function PendingOrdersList({
   nowMs,
   onSelect,
   onRetry,
+  canPrintKitchen = false,
+  canPrintLabels = false,
+  splitByStation = false,
+  stationOrder,
+  onReprintKitchen,
+  onReprintLabels,
 }: PendingOrdersListProps) {
   if (isLoading) {
     return (
@@ -100,6 +117,12 @@ export function PendingOrdersList({
           isActive={order.sessionId === activeSessionId}
           nowMs={nowMs}
           onSelect={onSelect}
+          canPrintKitchen={canPrintKitchen}
+          canPrintLabels={canPrintLabels}
+          splitByStation={splitByStation}
+          stationOrder={stationOrder}
+          onReprintKitchen={onReprintKitchen}
+          onReprintLabels={onReprintLabels}
         />
       ))}
     </div>

@@ -1064,6 +1064,9 @@ func preparationUnitResponses(rows []sqlc.ListPreparationUnitsBySessionIDsRow) (
 			QueuedAt:                  row.QueuedAt,
 			Priority:                  row.Priority,
 			RemakeOfPreparationUnitID: nullUUIDPtr(row.RemakeOfPreparationUnitID),
+			StationName:               nullStringPtr(row.StationName),
+			SkipKitchenTicket:         row.SkipKitchenTicket,
+			PrintLabel:                row.PrintLabel,
 		})
 	}
 	return out, nil

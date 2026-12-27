@@ -17,6 +17,12 @@ const (
 	CapManageAvailability  = "catalog.manage_availability"
 )
 
+// FeaturePreparationStations is the store feature key guarding preparation station management.
+const FeaturePreparationStations = "preparation_stations"
+
+// MaxStationNameRunes is the maximum trimmed length of a preparation station name.
+const MaxStationNameRunes = 60
+
 // Operations for catalog mutations.
 const (
 	OpCategoryCreate                    = "catalog.category.create"
@@ -54,6 +60,10 @@ const (
 	OpItemReplaceModifierGroups         = "catalog.item.replace_modifier_groups"
 	OpCategoryReplaceModifierGroups     = "catalog.category.replace_modifier_groups"
 	OpModifierGroupReplaceAssignments   = "catalog.modifier_group.replace_assignments"
+	OpStationCreate                     = "catalog.station.create"
+	OpStationUpdate                     = "catalog.station.update"
+	OpStationRetire                     = "catalog.station.retire"
+	OpCategorySetRouting                = "catalog.category.set_routing"
 )
 
 // Audit event types emitted by catalog operations.
@@ -93,6 +103,10 @@ const (
 	EventItemModifierGroupsReplaced         = "catalog.item.modifier_groups_replaced"
 	EventCategoryModifierGroupsReplaced     = "catalog.category.modifier_groups_replaced"
 	EventModifierGroupAssignmentsReplaced   = "catalog.modifier_group.assignments_replaced" //nolint:gosec // G101: audit event type name, not a credential
+	EventStationCreated                     = "catalog.station.created"
+	EventStationUpdated                     = "catalog.station.updated"
+	EventStationRetired                     = "catalog.station.retired"
+	EventCategoryRoutingChanged             = "catalog.category.routing_changed"
 	EventAuthorizationDenied                = "catalog.authorization_denied"
 )
 
@@ -129,6 +143,28 @@ func NormalizeName(s string) (display, key string) {
 	display = strings.TrimSpace(s)
 	key = strings.ToLower(display)
 	return display, key
+}
+
+// reservedStationNameKeys are normalized keys reserved for the unassigned
+// preparation station sentinel and its default display label.
+var reservedStationNameKeys = map[string]bool{
+	"__unassigned__": true,
+	"quầy chung":     true,
+}
+
+// ValidateStationName trims surrounding whitespace, enforces a length of
+// 1 to 60 Unicode runes, and rejects names reserved for unassigned units.
+func ValidateStationName(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	n := utf8.RuneCountInString(trimmed)
+	if n < 1 || n > MaxStationNameRunes {
+		return "", fmt.Errorf("station name must be between 1 and %d characters", MaxStationNameRunes)
+	}
+	normalizedKey := strings.Join(strings.Fields(strings.ToLower(trimmed)), " ")
+	if reservedStationNameKeys[normalizedKey] {
+		return "", fmt.Errorf("station name %q is reserved", trimmed)
+	}
+	return trimmed, nil
 }
 
 // ValidatePrice checks that price is in range [1, 2_147_483_647].

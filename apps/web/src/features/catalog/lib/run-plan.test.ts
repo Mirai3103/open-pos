@@ -69,6 +69,14 @@ describe("resolveCommand", () => {
   it("resolves a new category id and leaves real ids alone", () => {
     const cmd: Command = { type: "category.groups", categoryId: NEW_ID, groupIds: [] };
     expect(resolveCommand(cmd, { categoryId: "c-9", optionIds: {} })).toEqual({ ...cmd, categoryId: "c-9" });
+    const routing: Command = {
+      type: "category.routing",
+      categoryId: NEW_ID,
+      preparationStationId: "st-bar",
+      skipKitchenTicket: true,
+      printLabel: false,
+    };
+    expect(resolveCommand(routing, { categoryId: "c-9", optionIds: {} })).toEqual({ ...routing, categoryId: "c-9" });
     const move: Command = { type: "item.move", itemId: "i", categoryId: "c-1" };
     expect(resolveCommand(move, { optionIds: {} })).toEqual(move);
   });

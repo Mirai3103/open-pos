@@ -72,6 +72,39 @@ func TestNormalizeNamePreservesInternalWhitespace(t *testing.T) {
 	}
 }
 
+func TestValidateStationName(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{name: "valid trimmed station name", input: "  Quầy Cà phê  ", want: "Quầy Cà phê"},
+		{name: "empty rejected", input: "   ", wantErr: true},
+		{name: "over 60 runes rejected", input: strings.Repeat("a", 61), wantErr: true},
+		{name: "reserved unassigned sentinel rejected", input: "__unassigned__", wantErr: true},
+		{name: "reserved unassigned sentinel uppercase rejected", input: "  __UNASSIGNED__  ", wantErr: true},
+		{name: "reserved default label rejected", input: "Quầy chung", wantErr: true},
+		{name: "reserved default label uppercase rejected", input: "QUẦY CHUNG", wantErr: true},
+		{name: "reserved default label extra spaces rejected", input: "  quầy   chung  ", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := catalog.ValidateStationName(tt.input)
+			if tt.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+			}
+		})
+	}
+}
+
 func TestValidatePrice(t *testing.T) {
 	t.Parallel()
 

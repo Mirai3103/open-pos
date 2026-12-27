@@ -320,6 +320,10 @@
     "area": "catalog"
   },
   {
+    "type": "catalog.category.routing_changed",
+    "area": "catalog"
+  },
+  {
     "type": "catalog.item.availability_changed",
     "area": "catalog"
   },
@@ -429,6 +433,18 @@
   },
   {
     "type": "catalog.size.retired",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.station.created",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.station.retired",
+    "area": "catalog"
+  },
+  {
+    "type": "catalog.station.updated",
     "area": "catalog"
   },
   {

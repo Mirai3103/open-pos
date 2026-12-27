@@ -1,7 +1,9 @@
 package preparation
 
 import (
+	"context"
 	"fmt"
+	"strings"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
@@ -71,13 +73,17 @@ func validateCorrectStateInput(cmd *CorrectStateCommand) (*string, error) {
 //	@Tags			preparation
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Success		200	{object}	response.APIResponse{data=QueueResponse}
-//	@Failure		401	{object}	response.APIResponse
-//	@Failure		403	{object}	response.APIResponse
-//	@Failure		500	{object}	response.APIResponse
+//	@Param			station	query		string	false	"Lọc theo tên quầy (hoặc __unassigned__)"
+//	@Success		200		{object}	response.APIResponse{data=QueueResponse}
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		500		{object}	response.APIResponse
 //	@Router			/preparation/queue [get]
 func (s *Slices) handleActiveQueue(c echo.Context) error {
-	return httpx.SendRead(c, httpErrors.Map, s.ActiveQueue.Handle)
+	stationFilter := strings.TrimSpace(c.QueryParam("station"))
+	return httpx.SendRead(c, httpErrors.Map, func(ctx context.Context, actor Actor) (QueueResponse, error) {
+		return s.ActiveQueue.Handle(ctx, actor, stationFilter)
+	})
 }
 
 // handleBulkAdvance godoc

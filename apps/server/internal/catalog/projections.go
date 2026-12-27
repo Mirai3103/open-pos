@@ -14,6 +14,7 @@ import (
 // inside one repeatable-read transaction so the projection is consistent.
 type catalogSnapshot struct {
 	categories []sqlc.MenuCategory
+	stations   []sqlc.PreparationStation
 	items      []sqlc.MenuItem
 	sizes      []sqlc.MenuItemSize
 	groups     []sqlc.ModifierGroup
@@ -26,6 +27,11 @@ type catalogSnapshot struct {
 
 func loadCatalogSnapshot(ctx context.Context, q *sqlc.Queries) (*catalogSnapshot, error) {
 	categories, err := q.ListMenuCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	stations, err := q.ListPreparationStations(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +78,7 @@ func loadCatalogSnapshot(ctx context.Context, q *sqlc.Queries) (*catalogSnapshot
 
 	return &catalogSnapshot{
 		categories: categories,
+		stations:   stations,
 		items:      items,
 		sizes:      sizes,
 		groups:     groups,
@@ -225,6 +232,14 @@ func nullInt64Ptr(n sql.NullInt64) *int64 {
 		return nil
 	}
 	v := n.Int64
+	return &v
+}
+
+func nullUUIDPtr(id uuid.NullUUID) *uuid.UUID {
+	if !id.Valid {
+		return nil
+	}
+	v := id.UUID
 	return &v
 }
 

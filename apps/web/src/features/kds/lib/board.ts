@@ -2,6 +2,12 @@ import type {
   PreparationQueueUnitResponse,
   PreparationBulkAdvanceOutcome,
 } from "@/api/generated/models";
+import {
+  UNASSIGNED_STATION_FILTER,
+  UNASSIGNED_STATION_LABEL,
+} from "@/lib/printing/builders/kitchen-ticket";
+
+export { UNASSIGNED_STATION_FILTER, UNASSIGNED_STATION_LABEL };
 
 export type ColumnKey = "QUEUED" | "IN_PREPARATION" | "READY";
 
@@ -41,6 +47,7 @@ export interface BoardUnit {
   itemName: string;
   sizeName: string | null;
   modifierSummary: string | null;
+  modifiers?: string[];
   preparationNote: string | null;
   unitNumber: number;
   state: ColumnKey;
@@ -48,6 +55,9 @@ export interface BoardUnit {
   inPreparationAt: string | null;
   categoryName: string;
   isRemake: boolean;
+  stationName?: string | null;
+  skipKitchenTicket?: boolean;
+  printLabel?: boolean;
 }
 
 export interface BoardTicket {
@@ -64,15 +74,16 @@ function isColumnKey(state: string | undefined): state is ColumnKey {
 
 function toBoardUnit(unit: PreparationQueueUnitResponse): BoardUnit | null {
   if (!unit.id || !isColumnKey(unit.state)) return null;
-  const modifierSummary = (unit.modifiers ?? [])
-    .map((modifier) => modifier.option_name)
-    .filter((name): name is string => Boolean(name))
-    .join(", ");
+  const modifiers = (unit.modifiers ?? [])
+    .map((modifier) => modifier.option_name?.trim())
+    .filter((name): name is string => Boolean(name));
+  const modifierSummary = modifiers.join(", ");
   return {
     id: unit.id,
     itemName: unit.item_name ?? "",
     sizeName: unit.size_name ?? null,
     modifierSummary: modifierSummary || null,
+    modifiers,
     preparationNote: unit.preparation_note ?? null,
     unitNumber: unit.unit_number ?? 0,
     state: unit.state,
@@ -80,6 +91,9 @@ function toBoardUnit(unit: PreparationQueueUnitResponse): BoardUnit | null {
     inPreparationAt: unit.in_preparation_at ?? null,
     categoryName: unit.category_name ?? "",
     isRemake: unit.priority === "REMAKE",
+    stationName: unit.station_name?.trim() || null,
+    skipKitchenTicket: unit.skip_kitchen_ticket ?? false,
+    printLabel: unit.print_label ?? false,
   };
 }
 
@@ -105,6 +119,84 @@ export function distinctCategories(units: PreparationQueueUnitResponse[] | undef
   return Array.from(seen).sort((a, b) => a.localeCompare(b, "vi"));
 }
 
+/** Every station in the active board, sorted Vietnamese-alphabetically with unassigned last. */
+export function distinctStations(units: PreparationQueueUnitResponse[] | undefined): string[] {
+  const seen = new Set<string>();
+  let hasUnassigned = false;
+  for (const unit of units ?? []) {
+    if (!isColumnKey(unit.state)) continue;
+    const station = unit.station_name?.trim() ?? "";
+    if (station) seen.add(station);
+    else hasUnassigned = true;
+  }
+  const sorted = Array.from(seen).sort((a, b) => a.localeCompare(b, "vi"));
+  if (hasUnassigned) sorted.push(UNASSIGNED_STATION_FILTER);
+  return sorted;
+}
+
+/** Counts active board units overall and per station key (`__unassigned__` for blank station). */
+export function countActiveUnitsByStation(units: PreparationQueueUnitResponse[] | undefined): {
+  total: number;
+  byStation: Record<string, number>;
+} {
+  let total = 0;
+  const byStation: Record<string, number> = {};
+  for (const unit of units ?? []) {
+    if (!isColumnKey(unit.state)) continue;
+    total += 1;
+    const key = unit.station_name?.trim() || UNASSIGNED_STATION_FILTER;
+    byStation[key] = (byStation[key] ?? 0) + 1;
+  }
+  return { total, byStation };
+}
+
+export interface KdsStationSelection {
+  /** Station name snapshot key (or `__unassigned__`). */
+  key: string;
+  /** Active catalog station ID when selected from the configured station list. */
+  stationId: string | null;
+}
+
+/**
+ * Resolves the effective KDS station filter key from the operator's selection.
+ *
+ * - If the selected active catalog station was renamed, follows its new name
+ *   via `stationId` so new orders are not hidden.
+ * - If the selected station was retired or disappeared from both active
+ *   stations and the current queue (once stations have loaded), resets to
+ *   `null` ("Tất cả quầy") instead of stranding the board on an empty filter.
+ */
+export function resolveKdsStationFilter(
+  selection: KdsStationSelection | null,
+  activeStations: ReadonlyArray<{ id: string; name: string }>,
+  queueStations: readonly string[],
+  stationsLoaded: boolean,
+): string | null {
+  if (!selection) return null;
+
+  if (selection.stationId) {
+    const activeMatch = activeStations.find((s) => s.id === selection.stationId);
+    const activeName = activeMatch?.name.trim();
+    if (activeName) return activeName;
+    if (!stationsLoaded) return selection.key;
+    return queueStations.includes(selection.key) ? selection.key : null;
+  }
+
+  if (queueStations.includes(selection.key)) return selection.key;
+  if (activeStations.some((s) => s.name.trim() === selection.key)) return selection.key;
+  return stationsLoaded ? null : selection.key;
+}
+
+function matchesStationFilter(
+  raw: PreparationQueueUnitResponse,
+  stationFilter: string | null,
+): boolean {
+  if (!stationFilter) return true;
+  const station = raw.station_name?.trim() ?? "";
+  if (stationFilter === UNASSIGNED_STATION_FILTER) return station.length === 0;
+  return station === stationFilter;
+}
+
 /**
  * Groups the queue's active units into three columns, then into ticket cards
  * by service_number within each column — the same service_number can appear
@@ -115,6 +207,7 @@ export function distinctCategories(units: PreparationQueueUnitResponse[] | undef
 export function buildBoard(
   units: PreparationQueueUnitResponse[] | undefined,
   categoryFilter: string | null,
+  stationFilter: string | null = null,
 ): Board {
   const board: Board = { QUEUED: [], IN_PREPARATION: [], READY: [] };
   const ticketsByColumn: Record<ColumnKey, Map<string, BoardTicket>> = {
@@ -125,6 +218,7 @@ export function buildBoard(
 
   for (const raw of units ?? []) {
     if (categoryFilter && raw.category_name !== categoryFilter) continue;
+    if (!matchesStationFilter(raw, stationFilter)) continue;
     const unit = toBoardUnit(raw);
     if (!unit) continue;
 

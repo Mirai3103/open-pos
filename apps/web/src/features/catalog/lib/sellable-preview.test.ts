@@ -31,7 +31,19 @@ const latte: CatItem = {
 };
 
 const model: CatalogModel = {
-  categories: [{ id: "c-tea", name: "Trà", icon: null, displayOrder: 1, groupIds: ["g-ice"] }],
+  categories: [
+    {
+      id: "c-tea",
+      name: "Trà",
+      icon: null,
+      displayOrder: 1,
+      groupIds: ["g-ice"],
+      preparationStationId: null,
+      stationName: null,
+      skipKitchenTicket: false,
+      printLabel: true,
+    },
+  ],
   items: [tea, latte],
   groups: [
     {

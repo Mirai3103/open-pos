@@ -32,6 +32,7 @@ import {
   submitDone,
   submitId,
 } from "../lib/checkout-ids";
+import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
 import type {
   SalesPayCashCommand,
   SalesServiceSessionResponse,
@@ -175,6 +176,8 @@ export interface CheckoutFlowOptions {
   clearSession: () => void;
   /** Routes commit-revalidation failures back to the page-level toast. */
   onDraftError: (message: string) => void;
+  /** Fired (non-blocking) once a fresh submit returns the updated session and new Order ID. */
+  onSubmitted?: (session: SalesServiceSessionResponse, submittedOrderId: string) => void;
 }
 
 export interface CheckoutFlow {
@@ -214,6 +217,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     draftItemCount,
     clearSession,
     onDraftError,
+    onSubmitted,
   } = options;
 
   const { commitDraft } = useCommitDraft(activeSessionId ?? "");
@@ -268,11 +272,15 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
   const runSubmit = async (sid: string): Promise<boolean> => {
     const submit = submitId(idsRef.current, newRequestId);
     idsRef.current = submit.ids;
+    const previousOrderIds = new Set(
+      (session?.orders ?? []).flatMap((order) => (order.id ? [order.id] : [])),
+    );
     setSubmitStatus("submitting");
     setSubmitError(null);
 
+    let submittedSession: SalesServiceSessionResponse | null = null;
     try {
-      await postSubmit(submit.id, sid);
+      submittedSession = await postSubmit(submit.id, sid);
     } catch (err) {
       if (err instanceof ApiError && SUBMIT_ALREADY_DONE_CODES.has(err.code)) {
         await refetchSession(sid);
@@ -287,6 +295,16 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
 
     idsRef.current = submitDone(idsRef.current);
     setSubmitStatus("submitted");
+    if (submittedSession) {
+      const submittedOrderId = findNewlySubmittedOrderId(previousOrderIds, submittedSession);
+      if (submittedOrderId) {
+        try {
+          onSubmitted?.(submittedSession, submittedOrderId);
+        } catch {
+          // Printing hooks must never break checkout.
+        }
+      }
+    }
     return true;
   };
 

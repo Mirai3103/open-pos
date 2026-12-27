@@ -12,6 +12,7 @@ import {
   mergeCandidates,
   mergeConfirmLine,
   nextSessionPointer,
+  selectCancellableQueuedUnits,
   tableSnapshot,
   toMergeCandidate,
   withdrawRoundIsPaid,
@@ -519,5 +520,72 @@ describe("hasUnsubmittedWork with withdrawn allocations", () => {
       ],
     });
     expect(hasUnsubmittedWork(stuck)).toBe(true);
+  });
+});
+
+describe("selectCancellableQueuedUnits", () => {
+  it("blocks cancelling queued units on a paid takeaway check", () => {
+    const paidTakeaway = session({
+      orders: [{ id: "o1", items: [{ id: "oi1", committed_item_id: "ci1" }] }],
+      checks: [
+        check({
+          state: "SETTLED",
+          balance_vnd: 0,
+          total_applied_vnd: 60_000,
+          effective_received_vnd: 60_000,
+          allocations: [{ id: "a1", committed_item_id: "ci1", name: "Bạc xỉu", submitted: true }],
+        }),
+      ],
+      preparation_units: [
+        { id: "u1", order_item_id: "oi1", item_name: "Bạc xỉu", state: "QUEUED" },
+      ],
+    });
+
+    expect(selectCancellableQueuedUnits(paidTakeaway)).toEqual([]);
+  });
+
+  it("allows cancelling queued units on an unpaid dine-in check and blocks units on a paid check", () => {
+    const mixedDineIn = dineIn("Bàn 4", {
+      orders: [
+        { id: "o1", items: [{ id: "oi1", committed_item_id: "ci1" }] },
+        { id: "o2", items: [{ id: "oi2", committed_item_id: "ci2" }] },
+      ],
+      checks: [
+        check({
+          id: "chk-paid",
+          state: "SETTLED",
+          balance_vnd: 0,
+          effective_received_vnd: 45_000,
+          allocations: [{ id: "a1", committed_item_id: "ci1", name: "Cà phê", submitted: true }],
+        }),
+        check({
+          id: "chk-unpaid",
+          state: "OPEN",
+          balance_vnd: 35_000,
+          effective_received_vnd: 0,
+          allocations: [{ id: "a2", committed_item_id: "ci2", name: "Trà đào", submitted: true }],
+        }),
+      ],
+      preparation_units: [
+        { id: "u-paid", order_item_id: "oi1", item_name: "Cà phê", state: "QUEUED" },
+        { id: "u-unpaid", order_item_id: "oi2", item_name: "Trà đào", state: "QUEUED" },
+        { id: "u-prep", order_item_id: "oi2", item_name: "Trà đào", state: "IN_PREPARATION" },
+      ],
+    });
+
+    const result = selectCancellableQueuedUnits(mixedDineIn);
+    expect(result.map((unit) => unit.id)).toEqual(["u-unpaid"]);
+  });
+
+  it("returns empty for closed or missing sessions", () => {
+    expect(selectCancellableQueuedUnits(null)).toEqual([]);
+    expect(
+      selectCancellableQueuedUnits(
+        session({
+          state: "CLOSED",
+          preparation_units: [{ id: "u1", state: "QUEUED" }],
+        }),
+      ),
+    ).toEqual([]);
   });
 });

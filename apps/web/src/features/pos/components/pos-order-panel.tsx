@@ -1,4 +1,7 @@
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import type {
+  SalesPreparationUnitResponse,
+  SalesServiceSessionResponse,
+} from "@/api/generated/models";
 import type { CheckoutFlow } from "../api/use-checkout";
 import type { CloseFlow } from "../api/use-close-session";
 import type { DineInFlow } from "../api/use-dine-in";
@@ -28,6 +31,13 @@ export interface PosOrderPanelProps {
   onRequestCancel: (surface: CancelSurface) => void;
   /** Asks to withdraw the stuck round; pos-view asks why and runs the command. */
   onRequestWithdraw: () => void;
+  canPrintKitchen?: boolean;
+  canPrintLabels?: boolean;
+  splitByStation?: boolean;
+  stationOrder?: readonly string[];
+  onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
+  onReprintLabels?: (orderId: string) => void;
+  onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
 }
 
 /**
@@ -49,6 +59,13 @@ export function PosOrderPanel({
   onMerge,
   onRequestCancel,
   onRequestWithdraw,
+  canPrintKitchen = false,
+  canPrintLabels = false,
+  splitByStation = false,
+  stationOrder,
+  onReprintKitchen,
+  onReprintLabels,
+  onRequestCancelUnit,
 }: PosOrderPanelProps) {
   if (isDineIn && session) {
     return (
@@ -72,6 +89,13 @@ export function PosOrderPanel({
         onRequestCancel={onRequestCancel}
         canWithdraw={canWithdrawRound(session, dineIn.sendError)}
         onWithdrawRound={onRequestWithdraw}
+        canPrintKitchen={canPrintKitchen}
+        canPrintLabels={canPrintLabels}
+        splitByStation={splitByStation}
+        stationOrder={stationOrder}
+        onReprintKitchen={onReprintKitchen}
+        onReprintLabels={onReprintLabels}
+        onRequestCancelUnit={onRequestCancelUnit}
         className="w-full h-full flex-1"
       />
     );
@@ -92,6 +116,13 @@ export function PosOrderPanel({
         cancelAction={cancelActionFor(session, "check")}
         onCancelAction={() => onRequestCancel("check")}
         isShiftOpen={isShiftOpen}
+        canPrintKitchen={canPrintKitchen}
+        canPrintLabels={canPrintLabels}
+        splitByStation={splitByStation}
+        stationOrder={stationOrder}
+        onReprintKitchen={onReprintKitchen}
+        onReprintLabels={onReprintLabels}
+        onRequestCancelUnit={onRequestCancelUnit}
         className="w-full h-full flex-1"
       />
     );

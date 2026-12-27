@@ -161,3 +161,47 @@ func TestQueueCorrectionMapperRejectsMalformedNullableCombinations(t *testing.T)
 		require.Error(t, err)
 	})
 }
+
+func TestMatchesStationFilter(t *testing.T) {
+	coffee := "Quầy Cà phê"
+	padded := "  Quầy Cà phê  "
+
+	require.True(t, matchesStationFilter(nil, ""))
+	require.True(t, matchesStationFilter(&coffee, ""))
+	require.True(t, matchesStationFilter(&coffee, "   "))
+
+	require.True(t, matchesStationFilter(nil, StationFilterUnassigned))
+	require.False(t, matchesStationFilter(&coffee, StationFilterUnassigned))
+
+	require.True(t, matchesStationFilter(&coffee, "Quầy Cà phê"))
+	require.True(t, matchesStationFilter(&coffee, "  Quầy Cà phê  "))
+	require.True(t, matchesStationFilter(&padded, "Quầy Cà phê"))
+	require.False(t, matchesStationFilter(&coffee, "Bếp đồ ăn"))
+	require.False(t, matchesStationFilter(nil, "Quầy Cà phê"))
+}
+
+func TestQueueUnitFromRowMapsStationAndPrintFlags(t *testing.T) {
+	row := sqlc.ListActivePreparationUnitsRow{
+		ID:                 uuid.New(),
+		OrderItemID:        uuid.New(),
+		OrderItemUnitCount: 2,
+		UnitNumber:         1,
+		State:              StateQueued,
+		ServiceNumber:      "S00001",
+		CategoryName:       "Cà phê",
+		ItemName:           "Latte",
+		Modifiers:          json.RawMessage("[]"),
+		QueuedAt:           time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC),
+		Priority:           PriorityStandard,
+		StationName:        sql.NullString{String: "Quầy Cà phê", Valid: true},
+		SkipKitchenTicket:  true,
+		PrintLabel:         false,
+	}
+
+	got, err := queueUnitFromRow(row, []string{"Bàn 1"})
+	require.NoError(t, err)
+	require.NotNil(t, got.StationName)
+	require.Equal(t, "Quầy Cà phê", *got.StationName)
+	require.True(t, got.SkipKitchenTicket)
+	require.False(t, got.PrintLabel)
+}

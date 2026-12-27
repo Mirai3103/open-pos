@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
@@ -202,6 +203,12 @@ func TestMapHTTPError(t *testing.T) {
 			err:        catalog.ErrImageTooLarge,
 			wantStatus: http.StatusRequestEntityTooLarge,
 			wantCode:   "IMAGE_TOO_LARGE",
+		},
+		{
+			name:       "features.ErrFeatureDisabled",
+			err:        features.ErrFeatureDisabled,
+			wantStatus: http.StatusConflict,
+			wantCode:   "FEATURE_DISABLED",
 		},
 		{
 			name:       "response.ErrInvalid",

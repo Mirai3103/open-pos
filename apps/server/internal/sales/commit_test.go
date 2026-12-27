@@ -188,3 +188,18 @@ func TestBuildSnapshotRejectsARetiredOptionBeforeAnUnavailableOne(t *testing.T) 
 	_, err := sales.BuildSnapshot(c)
 	require.ErrorIs(t, err, sales.ErrCommitModifierOptionRetired)
 }
+
+func TestBuildSnapshotCarriesStationAndPrintRoutingFlags(t *testing.T) {
+	station := "Quầy Cà phê"
+	c := candidate()
+	c.StationName = &station
+	c.SkipKitchenTicket = true
+	c.PrintLabel = false
+
+	got, err := sales.BuildSnapshot(c)
+	require.NoError(t, err)
+	require.NotNil(t, got.StationName)
+	require.Equal(t, "Quầy Cà phê", *got.StationName)
+	require.True(t, got.SkipKitchenTicket)
+	require.False(t, got.PrintLabel)
+}

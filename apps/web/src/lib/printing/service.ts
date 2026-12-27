@@ -7,6 +7,7 @@ export type PrintStorage = Pick<Storage, "getItem" | "setItem">;
 
 export interface PrintService {
   print(doc: PrintDocument, paper?: PrintPaperSize): Promise<void>;
+  printBatch(docs: readonly PrintDocument[], paper?: PrintPaperSize): Promise<void>;
   registerTransport(transport: PrintTransport): void;
   setActiveTransport(id: string): void;
   getActiveTransport(): PrintTransport;
@@ -26,7 +27,7 @@ function getSafeBrowserStorage(): PrintStorage | undefined {
   return undefined;
 }
 
-function isPrintPaperSize(value: string | null): value is PrintPaperSize {
+function isHandoverPaperSize(value: string | null): value is PrintPaperSize {
   return value === "80mm" || value === "a4";
 }
 
@@ -60,6 +61,20 @@ export function createPrintService(
       await transport.print(doc, { paper });
     },
 
+    async printBatch(docs: readonly PrintDocument[], paper?: PrintPaperSize): Promise<void> {
+      if (docs.length === 0) {
+        return;
+      }
+      const targetPaper = paper ?? docs[0]!.defaultPaper;
+      const transport = getActiveTransport();
+      if (!transport.supportedPapers.includes(targetPaper)) {
+        throw new Error(
+          `Khổ giấy "${targetPaper}" không được hỗ trợ bởi phương thức in "${transport.id}".`,
+        );
+      }
+      await transport.printBatch(docs, { paper: targetPaper });
+    },
+
     registerTransport(transport: PrintTransport): void {
       transports.set(transport.id, transport);
     },
@@ -80,14 +95,14 @@ export function createPrintService(
     getHandoverPaper(): PrintPaperSize {
       try {
         const stored = storage?.getItem(HANDOVER_PAPER_STORAGE_KEY) ?? null;
-        return isPrintPaperSize(stored) ? stored : "80mm";
+        return isHandoverPaperSize(stored) ? stored : "80mm";
       } catch {
         return "80mm";
       }
     },
 
     setHandoverPaper(paper: PrintPaperSize): void {
-      if (!isPrintPaperSize(paper)) return;
+      if (!isHandoverPaperSize(paper)) return;
       try {
         storage?.setItem(HANDOVER_PAPER_STORAGE_KEY, paper);
       } catch {

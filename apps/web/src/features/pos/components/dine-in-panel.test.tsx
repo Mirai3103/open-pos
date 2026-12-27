@@ -188,4 +188,100 @@ describe("DineInPanel", () => {
       expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Bỏ đợt chưa gửi bếp/s);
     });
   });
+
+  describe("operational reprint and unit cancel controls", () => {
+    it("renders reprint buttons and per-station picker when features are enabled, and hides them when disabled", () => {
+      const multiStationSession = {
+        ...session,
+        orders: [{ id: "o1", items: [{ id: "oi1", committed_item_id: "ci1" }, { id: "oi2", committed_item_id: "ci2" }] }],
+        preparation_units: [
+          {
+            id: "u1",
+            unit_number: 1,
+            order_item_id: "oi1",
+            item_name: "Bạc xỉu",
+            size_name: "L",
+            modifiers: [{ option_name: "Ít đường" }],
+            preparation_note: "Ít đá",
+            station_name: "Quầy Cà phê",
+            skip_kitchen_ticket: false,
+            print_label: true,
+            state: "QUEUED",
+          },
+          {
+            id: "u2",
+            unit_number: 2,
+            order_item_id: "oi2",
+            item_name: "Bánh mì",
+            station_name: "Bếp nóng",
+            skip_kitchen_ticket: false,
+            print_label: false,
+            state: "QUEUED",
+          },
+        ],
+      } as SalesServiceSessionResponse;
+
+      const offHtml = renderToString(
+        <DineInPanel
+          session={multiStationSession}
+          status={deriveDineInStatus(multiStationSession)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onMerge={noop}
+          onTakeaway={noop}
+          canPrintKitchen={false}
+          canPrintLabels={false}
+          onReprintKitchen={noop}
+          onReprintLabels={noop}
+        />,
+      );
+      expect(offHtml).not.toContain("In lại phiếu bếp");
+      expect(offHtml).not.toContain("In lại tem");
+
+      const onHtml = renderToString(
+        <DineInPanel
+          session={multiStationSession}
+          status={deriveDineInStatus(multiStationSession)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onMerge={noop}
+          onTakeaway={noop}
+          canPrintKitchen
+          canPrintLabels
+          splitByStation
+          onReprintKitchen={noop}
+          onReprintLabels={noop}
+          onRequestCancelUnit={noop}
+        />,
+      );
+      expect(onHtml).toContain("In lại phiếu bếp");
+      expect(onHtml).toContain("Chọn quầy — In lại phiếu bếp");
+      expect(onHtml).toContain("In lại tem");
+      expect(onHtml).toContain("Hủy món");
+      expect(onHtml).toContain("#1");
+      expect(onHtml).toContain("#2");
+      expect(onHtml).toContain("Ít đường");
+      expect(onHtml).toContain("Ít đá");
+    });
+  });
 });

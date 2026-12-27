@@ -29,6 +29,7 @@ type Querier interface {
 	// Idempotency, audit, and entity CRUD primitives.
 	ClaimCatalogRequest(ctx context.Context, arg ClaimCatalogRequestParams) (CatalogMutationRequest, error)
 	ClaimIdempotencyRecord(ctx context.Context, arg ClaimIdempotencyRecordParams) (IdempotencyKey, error)
+	ClearCategoryStationByStationID(ctx context.Context, preparationStationID uuid.NullUUID) ([]uuid.UUID, error)
 	ClearStaffRoles(ctx context.Context, staffIdentityID uuid.UUID) error
 	CloseServiceSession(ctx context.Context, id uuid.UUID) error
 	CountActiveManagers(ctx context.Context) (int64, error)
@@ -62,6 +63,7 @@ type Querier interface {
 	// -- Modifier Options --
 	CreateModifierOption(ctx context.Context, arg CreateModifierOptionParams) (ModifierOption, error)
 	CreateModifierOptions(ctx context.Context, arg CreateModifierOptionsParams) ([]ModifierOption, error)
+	CreatePreparationStation(ctx context.Context, arg CreatePreparationStationParams) (PreparationStation, error)
 	CreateStaffIdentity(ctx context.Context, arg CreateStaffIdentityParams) (CreateStaffIdentityRow, error)
 	CreateStaffSession(ctx context.Context, arg CreateStaffSessionParams) (CreateStaffSessionRow, error)
 	// -- Tables --
@@ -217,6 +219,7 @@ type Querier interface {
 	// terms.
 	GetPreparationCheckFinancials(ctx context.Context, id uuid.UUID) (GetPreparationCheckFinancialsRow, error)
 	GetPreparationCurrentTime(ctx context.Context) (time.Time, error)
+	GetPreparationStationForUpdate(ctx context.Context, id uuid.UUID) (PreparationStation, error)
 	GetPreparationUnit(ctx context.Context, id uuid.UUID) (PreparationUnit, error)
 	// The frozen per-Shift reconciliation, read back for the CLOSING response and
 	// re-verified against fresh totals at Final Close.
@@ -507,6 +510,7 @@ type Querier interface {
 	// stays null for the reserved Cancellation kinds even if their unit carries
 	// a Waste.
 	ListActivePreparationAlerts(ctx context.Context) ([]ListActivePreparationAlertsRow, error)
+	ListActivePreparationStations(ctx context.Context) ([]PreparationStation, error)
 	// The bar's work list: every active unit, plus a CANCELLED or WASTED unit
 	// while it still has an unacknowledged alert (EXISTS, so several alerts on
 	// one unit cannot duplicate the row). Active Remakes come first, active
@@ -739,6 +743,8 @@ type Querier interface {
 	// capacity) through refund_completed_sale_id.
 	ListPaymentRefundAllocations(ctx context.Context, paymentIds []uuid.UUID) ([]ListPaymentRefundAllocationsRow, error)
 	ListPendingGuestOrderRequestsForTable(ctx context.Context, tableID uuid.UUID) ([]GuestOrderRequest, error)
+	// -- Preparation Stations & Print Routing (BA-3) --
+	ListPreparationStations(ctx context.Context) ([]PreparationStation, error)
 	// The catalog identities each Order Item was sold as, one row per selected
 	// Modifier Option (one row with a NULL option when none), for Core hook
 	// payloads. committed_items deliberately has no size_id; the source draft
@@ -1151,6 +1157,7 @@ type Querier interface {
 	RetireMenuItemSize(ctx context.Context, arg RetireMenuItemSizeParams) (MenuItemSize, error)
 	RetireModifierGroup(ctx context.Context, arg RetireModifierGroupParams) (ModifierGroup, error)
 	RetireModifierOption(ctx context.Context, arg RetireModifierOptionParams) (ModifierOption, error)
+	RetirePreparationStation(ctx context.Context, arg RetirePreparationStationParams) (PreparationStation, error)
 	RevokeAllStaffSessions(ctx context.Context, staffIdentityID uuid.UUID) error
 	RevokeSession(ctx context.Context, id uuid.UUID) error
 	// Phase 08: recovery applies only to a Session with no Order (ADR-066).
@@ -1205,8 +1212,10 @@ type Querier interface {
 	// size_key and note_key are generated columns, so they follow the write.
 	UpdateDraftItemComposition(ctx context.Context, arg UpdateDraftItemCompositionParams) error
 	UpdateMenuCategoryDetails(ctx context.Context, arg UpdateMenuCategoryDetailsParams) (MenuCategory, error)
+	UpdateMenuCategoryRouting(ctx context.Context, arg UpdateMenuCategoryRoutingParams) (MenuCategory, error)
 	UpdateMenuItemDetails(ctx context.Context, arg UpdateMenuItemDetailsParams) (MenuItem, error)
 	UpdateModifierGroupBounds(ctx context.Context, arg UpdateModifierGroupBoundsParams) (ModifierGroup, error)
+	UpdatePreparationStation(ctx context.Context, arg UpdatePreparationStationParams) (PreparationStation, error)
 	UpdateSessionActivity(ctx context.Context, arg UpdateSessionActivityParams) error
 	UpdateSessionState(ctx context.Context, arg UpdateSessionStateParams) error
 	UpdateSessionWorkspace(ctx context.Context, arg UpdateSessionWorkspaceParams) error

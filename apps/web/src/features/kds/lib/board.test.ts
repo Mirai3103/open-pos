@@ -2,6 +2,9 @@ import { describe, expect, it } from "bun:test";
 import {
   buildBoard,
   distinctCategories,
+  distinctStations,
+  resolveKdsStationFilter,
+  UNASSIGNED_STATION_FILTER,
   minutesSince,
   formatElapsed,
   summarizeBulkOutcomes,
@@ -102,6 +105,74 @@ describe("buildBoard", () => {
   it("tolerates a missing list", () => {
     expect(buildBoard(undefined, null)).toEqual({ QUEUED: [], IN_PREPARATION: [], READY: [] });
   });
+
+  it("filters by station, unassigned sentinel, and combined station + category", () => {
+    const units = [
+      u({ id: "a", category_name: "Cà phê", station_name: "Quầy Cà phê" }),
+      u({ id: "b", category_name: "Trà", station_name: "Quầy Cà phê" }),
+      u({ id: "c", category_name: "Đồ ăn", station_name: "Bếp nóng" }),
+      u({ id: "d", category_name: "Khác", station_name: "" }),
+      u({ id: "e", category_name: "Khác", station_name: undefined }),
+    ];
+
+    expect(
+      buildBoard(units, null, "Quầy Cà phê").QUEUED.flatMap((t) => t.units.map((x) => x.id)),
+    ).toEqual(["a", "b"]);
+
+    expect(
+      buildBoard(units, null, UNASSIGNED_STATION_FILTER).QUEUED.flatMap((t) =>
+        t.units.map((x) => x.id),
+      ),
+    ).toEqual(["d", "e"]);
+
+    expect(
+      buildBoard(units, "Trà", "Quầy Cà phê").QUEUED.flatMap((t) => t.units.map((x) => x.id)),
+    ).toEqual(["b"]);
+  });
+
+  it("carries stationName, skipKitchenTicket, and printLabel on BoardUnit", () => {
+    const board = buildBoard(
+      [
+        u({
+          id: "a",
+          station_name: "Quầy Cà phê",
+          skip_kitchen_ticket: true,
+          print_label: true,
+        }),
+      ],
+      null,
+    );
+    const unit = board.QUEUED[0]!.units[0]!;
+    expect(unit.stationName).toBe("Quầy Cà phê");
+    expect(unit.skipKitchenTicket).toBe(true);
+    expect(unit.printLabel).toBe(true);
+  });
+});
+
+describe("distinctStations", () => {
+  it("returns sorted unique stations plus the unassigned sentinel when unassigned units exist", () => {
+    expect(
+      distinctStations([
+        u({ id: "a", station_name: "Quầy Trà" }),
+        u({ id: "b", station_name: "Bếp nóng" }),
+        u({ id: "c", station_name: "Quầy Trà" }),
+        u({ id: "d", station_name: "" }),
+      ]),
+    ).toEqual(["Bếp nóng", "Quầy Trà", UNASSIGNED_STATION_FILTER]);
+  });
+
+  it("omits the unassigned sentinel when every active unit has a station", () => {
+    expect(
+      distinctStations([
+        u({ id: "a", station_name: "Quầy Cà phê" }),
+        u({ id: "b", station_name: "", state: "WASTED" }),
+      ]),
+    ).toEqual(["Quầy Cà phê"]);
+  });
+
+  it("tolerates a missing list", () => {
+    expect(distinctStations(undefined)).toEqual([]);
+  });
 });
 
 describe("distinctCategories", () => {
@@ -185,5 +256,58 @@ describe("hasNewUnits", () => {
 
   it("ignores units that arrive outside the queued column", () => {
     expect(hasNewUnits(new Set(), [u({ id: "a", state: "READY" })])).toBe(false);
+  });
+});
+
+describe("resolveKdsStationFilter", () => {
+  it("follows a renamed active station by stationId so new orders stay visible", () => {
+    expect(
+      resolveKdsStationFilter(
+        { key: "Quầy Cà phê", stationId: "st-1" },
+        [{ id: "st-1", name: "Bar Espresso" }],
+        ["Bar Espresso"],
+        true,
+      ),
+    ).toBe("Bar Espresso");
+  });
+
+  it("keeps a retired station filter while historical units remain on the queue, then resets to all", () => {
+    expect(
+      resolveKdsStationFilter(
+        { key: "Quầy cũ", stationId: "st-old" },
+        [{ id: "st-1", name: "Quầy mới" }],
+        ["Quầy cũ", "Quầy mới"],
+        true,
+      ),
+    ).toBe("Quầy cũ");
+
+    expect(
+      resolveKdsStationFilter(
+        { key: "Quầy cũ", stationId: "st-old" },
+        [{ id: "st-1", name: "Quầy mới" }],
+        ["Quầy mới"],
+        true,
+      ),
+    ).toBeNull();
+  });
+
+  it("resets unassigned or queue-only selection once it disappears after stations load", () => {
+    expect(
+      resolveKdsStationFilter(
+        { key: UNASSIGNED_STATION_FILTER, stationId: null },
+        [{ id: "st-1", name: "Quầy Cà phê" }],
+        [UNASSIGNED_STATION_FILTER],
+        true,
+      ),
+    ).toBe(UNASSIGNED_STATION_FILTER);
+
+    expect(
+      resolveKdsStationFilter(
+        { key: UNASSIGNED_STATION_FILTER, stationId: null },
+        [{ id: "st-1", name: "Quầy Cà phê" }],
+        ["Quầy Cà phê"],
+        true,
+      ),
+    ).toBeNull();
   });
 });

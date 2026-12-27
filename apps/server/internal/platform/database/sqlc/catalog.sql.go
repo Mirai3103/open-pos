@@ -60,6 +60,37 @@ func (q *Queries) ClaimCatalogRequest(ctx context.Context, arg ClaimCatalogReque
 	return i, err
 }
 
+const clearCategoryStationByStationID = `-- name: ClearCategoryStationByStationID :many
+UPDATE menu_categories
+SET preparation_station_id = NULL,
+    updated_at = now()
+WHERE preparation_station_id = $1
+RETURNING id
+`
+
+func (q *Queries) ClearCategoryStationByStationID(ctx context.Context, preparationStationID uuid.NullUUID) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, clearCategoryStationByStationID, preparationStationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createCategoryModifierGroup = `-- name: CreateCategoryModifierGroup :exec
 INSERT INTO category_modifier_groups (menu_category_id, modifier_group_id)
 VALUES ($1, $2)
@@ -113,7 +144,8 @@ INSERT INTO menu_categories (name, normalized_name)
 VALUES ($1, $2)
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label
 `
 
 type CreateMenuCategoryParams struct {
@@ -136,6 +168,9 @@ func (q *Queries) CreateMenuCategory(ctx context.Context, arg CreateMenuCategory
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DisplayOrder,
+		&i.PreparationStationID,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -464,6 +499,33 @@ func (q *Queries) CreateModifierOptions(ctx context.Context, arg CreateModifierO
 	return items, nil
 }
 
+const createPreparationStation = `-- name: CreatePreparationStation :one
+INSERT INTO preparation_stations (name, display_order)
+VALUES ($1, $2)
+RETURNING id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+`
+
+type CreatePreparationStationParams struct {
+	Name         string `json:"name"`
+	DisplayOrder int32  `json:"display_order"`
+}
+
+func (q *Queries) CreatePreparationStation(ctx context.Context, arg CreatePreparationStationParams) (PreparationStation, error) {
+	row := q.db.QueryRowContext(ctx, createPreparationStation, arg.Name, arg.DisplayOrder)
+	var i PreparationStation
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DisplayOrder,
+		&i.RetiredAt,
+		&i.RetirementReason,
+		&i.RetirementNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const deleteCategoryGroupExclusions = `-- name: DeleteCategoryGroupExclusions :many
 DELETE FROM item_modifier_group_exclusions e
 USING menu_items i
@@ -663,7 +725,8 @@ func (q *Queries) GetCategoryModifierGroup(ctx context.Context, arg GetCategoryM
 const getMenuCategoryByID = `-- name: GetMenuCategoryByID :one
 SELECT id, name, normalized_name, created_at,
        retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+       icon, display_order,
+       preparation_station_id, skip_kitchen_ticket, print_label
 FROM menu_categories
 WHERE id = $1
 `
@@ -682,6 +745,9 @@ func (q *Queries) GetMenuCategoryByID(ctx context.Context, id uuid.UUID) (MenuCa
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DisplayOrder,
+		&i.PreparationStationID,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -689,7 +755,8 @@ func (q *Queries) GetMenuCategoryByID(ctx context.Context, id uuid.UUID) (MenuCa
 const getMenuCategoryForUpdate = `-- name: GetMenuCategoryForUpdate :one
 SELECT id, name, normalized_name, created_at,
        retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+       icon, display_order,
+       preparation_station_id, skip_kitchen_ticket, print_label
 FROM menu_categories
 WHERE id = $1
 FOR UPDATE
@@ -709,6 +776,9 @@ func (q *Queries) GetMenuCategoryForUpdate(ctx context.Context, id uuid.UUID) (M
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DisplayOrder,
+		&i.PreparationStationID,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -943,6 +1013,29 @@ func (q *Queries) GetModifierOptionForUpdate(ctx context.Context, id uuid.UUID) 
 	return i, err
 }
 
+const getPreparationStationForUpdate = `-- name: GetPreparationStationForUpdate :one
+SELECT id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+FROM preparation_stations
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetPreparationStationForUpdate(ctx context.Context, id uuid.UUID) (PreparationStation, error) {
+	row := q.db.QueryRowContext(ctx, getPreparationStationForUpdate, id)
+	var i PreparationStation
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DisplayOrder,
+		&i.RetiredAt,
+		&i.RetirementReason,
+		&i.RetirementNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertAuditEvent = `-- name: InsertAuditEvent :one
 INSERT INTO audit_events (event_type, actor_id, session_id, details, occurred_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -1020,6 +1113,45 @@ func (q *Queries) InsertAuditEventsBatch(ctx context.Context, arg InsertAuditEve
 		pq.Array(arg.DetailsBatch),
 	)
 	return err
+}
+
+const listActivePreparationStations = `-- name: ListActivePreparationStations :many
+SELECT id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+FROM preparation_stations
+WHERE retired_at IS NULL
+ORDER BY display_order ASC, lower(name) ASC, id ASC
+`
+
+func (q *Queries) ListActivePreparationStations(ctx context.Context) ([]PreparationStation, error) {
+	rows, err := q.db.QueryContext(ctx, listActivePreparationStations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PreparationStation{}
+	for rows.Next() {
+		var i PreparationStation
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DisplayOrder,
+			&i.RetiredAt,
+			&i.RetirementReason,
+			&i.RetirementNote,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAllCategoryModifierGroups = `-- name: ListAllCategoryModifierGroups :many
@@ -1812,7 +1944,8 @@ func (q *Queries) ListItemModifierGroupsByItem(ctx context.Context, menuItemID u
 const listMenuCategories = `-- name: ListMenuCategories :many
 SELECT id, name, normalized_name, created_at,
        retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+       icon, display_order,
+       preparation_station_id, skip_kitchen_ticket, print_label
 FROM menu_categories
 ORDER BY display_order ASC, normalized_name ASC, id ASC
 `
@@ -1837,6 +1970,9 @@ func (q *Queries) ListMenuCategories(ctx context.Context) ([]MenuCategory, error
 			&i.UpdatedAt,
 			&i.Icon,
 			&i.DisplayOrder,
+			&i.PreparationStationID,
+			&i.SkipKitchenTicket,
+			&i.PrintLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -2143,6 +2279,46 @@ func (q *Queries) ListModifierOptionsByGroup(ctx context.Context, modifierGroupI
 	return items, nil
 }
 
+const listPreparationStations = `-- name: ListPreparationStations :many
+
+SELECT id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+FROM preparation_stations
+ORDER BY display_order ASC, lower(name) ASC, id ASC
+`
+
+// -- Preparation Stations & Print Routing (BA-3) --
+func (q *Queries) ListPreparationStations(ctx context.Context) ([]PreparationStation, error) {
+	rows, err := q.db.QueryContext(ctx, listPreparationStations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PreparationStation{}
+	for rows.Next() {
+		var i PreparationStation
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DisplayOrder,
+			&i.RetiredAt,
+			&i.RetirementReason,
+			&i.RetirementNote,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockMenuCategoriesByIDs = `-- name: LockMenuCategoriesByIDs :many
 SELECT id, retired_at FROM menu_categories
 WHERE id = ANY($1::uuid[])
@@ -2295,7 +2471,8 @@ SET name = $2, normalized_name = $3, updated_at = now()
 WHERE id = $1
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label
 `
 
 type RenameMenuCategoryParams struct {
@@ -2318,6 +2495,9 @@ func (q *Queries) RenameMenuCategory(ctx context.Context, arg RenameMenuCategory
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DisplayOrder,
+		&i.PreparationStationID,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -2574,7 +2754,8 @@ SET retired_at = $2, retirement_reason = $3, retirement_note = $4, updated_at = 
 WHERE id = $1
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-       icon, display_order
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label
 `
 
 type RetireMenuCategoryParams struct {
@@ -2603,6 +2784,9 @@ func (q *Queries) RetireMenuCategory(ctx context.Context, arg RetireMenuCategory
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DisplayOrder,
+		&i.PreparationStationID,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -2763,6 +2947,38 @@ func (q *Queries) RetireModifierOption(ctx context.Context, arg RetireModifierOp
 		&i.NormalizedName,
 		&i.SurchargeVnd,
 		&i.Available,
+		&i.RetiredAt,
+		&i.RetirementReason,
+		&i.RetirementNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const retirePreparationStation = `-- name: RetirePreparationStation :one
+UPDATE preparation_stations
+SET retired_at = now(),
+    retirement_reason = $2,
+    retirement_note = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+`
+
+type RetirePreparationStationParams struct {
+	ID               uuid.UUID      `json:"id"`
+	RetirementReason sql.NullString `json:"retirement_reason"`
+	RetirementNote   sql.NullString `json:"retirement_note"`
+}
+
+func (q *Queries) RetirePreparationStation(ctx context.Context, arg RetirePreparationStationParams) (PreparationStation, error) {
+	row := q.db.QueryRowContext(ctx, retirePreparationStation, arg.ID, arg.RetirementReason, arg.RetirementNote)
+	var i PreparationStation
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DisplayOrder,
 		&i.RetiredAt,
 		&i.RetirementReason,
 		&i.RetirementNote,
@@ -2945,7 +3161,8 @@ SET icon = $2, display_order = $3, updated_at = now()
 WHERE id = $1
 RETURNING id, name, normalized_name, created_at,
           retired_at, retirement_reason, retirement_note, updated_at,
-          icon, display_order
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label
 `
 
 type UpdateMenuCategoryDetailsParams struct {
@@ -2968,6 +3185,55 @@ func (q *Queries) UpdateMenuCategoryDetails(ctx context.Context, arg UpdateMenuC
 		&i.UpdatedAt,
 		&i.Icon,
 		&i.DisplayOrder,
+		&i.PreparationStationID,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
+	)
+	return i, err
+}
+
+const updateMenuCategoryRouting = `-- name: UpdateMenuCategoryRouting :one
+UPDATE menu_categories
+SET preparation_station_id = $2,
+    skip_kitchen_ticket = $3,
+    print_label = $4,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, name, normalized_name, created_at,
+          retired_at, retirement_reason, retirement_note, updated_at,
+          icon, display_order,
+          preparation_station_id, skip_kitchen_ticket, print_label
+`
+
+type UpdateMenuCategoryRoutingParams struct {
+	ID                   uuid.UUID     `json:"id"`
+	PreparationStationID uuid.NullUUID `json:"preparation_station_id"`
+	SkipKitchenTicket    bool          `json:"skip_kitchen_ticket"`
+	PrintLabel           bool          `json:"print_label"`
+}
+
+func (q *Queries) UpdateMenuCategoryRouting(ctx context.Context, arg UpdateMenuCategoryRoutingParams) (MenuCategory, error) {
+	row := q.db.QueryRowContext(ctx, updateMenuCategoryRouting,
+		arg.ID,
+		arg.PreparationStationID,
+		arg.SkipKitchenTicket,
+		arg.PrintLabel,
+	)
+	var i MenuCategory
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.NormalizedName,
+		&i.CreatedAt,
+		&i.RetiredAt,
+		&i.RetirementReason,
+		&i.RetirementNote,
+		&i.UpdatedAt,
+		&i.Icon,
+		&i.DisplayOrder,
+		&i.PreparationStationID,
+		&i.SkipKitchenTicket,
+		&i.PrintLabel,
 	)
 	return i, err
 }
@@ -3044,6 +3310,37 @@ func (q *Queries) UpdateModifierGroupBounds(ctx context.Context, arg UpdateModif
 		&i.NormalizedName,
 		&i.MinSelections,
 		&i.MaxSelections,
+		&i.RetiredAt,
+		&i.RetirementReason,
+		&i.RetirementNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updatePreparationStation = `-- name: UpdatePreparationStation :one
+UPDATE preparation_stations
+SET name = $2,
+    display_order = $3,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, name, display_order, retired_at, retirement_reason, retirement_note, created_at, updated_at
+`
+
+type UpdatePreparationStationParams struct {
+	ID           uuid.UUID `json:"id"`
+	Name         string    `json:"name"`
+	DisplayOrder int32     `json:"display_order"`
+}
+
+func (q *Queries) UpdatePreparationStation(ctx context.Context, arg UpdatePreparationStationParams) (PreparationStation, error) {
+	row := q.db.QueryRowContext(ctx, updatePreparationStation, arg.ID, arg.Name, arg.DisplayOrder)
+	var i PreparationStation
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DisplayOrder,
 		&i.RetiredAt,
 		&i.RetirementReason,
 		&i.RetirementNote,

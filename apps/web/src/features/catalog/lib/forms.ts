@@ -50,6 +50,9 @@ export interface CategoryForm {
   icon: string | null;
   displayOrder: number;
   groupIds: string[];
+  preparationStationId: string | null;
+  skipKitchenTicket: boolean;
+  printLabel: boolean;
 }
 
 export interface GroupForm {
@@ -105,10 +108,26 @@ export function itemFormFrom(item: CatItem | null, defaultCategoryId: string): I
 
 export function categoryFormFrom(category: CatCategory | null, categories: readonly CatCategory[]): CategoryForm {
   if (category) {
-    return { name: category.name, icon: category.icon, displayOrder: category.displayOrder, groupIds: [...category.groupIds] };
+    return {
+      name: category.name,
+      icon: category.icon,
+      displayOrder: category.displayOrder,
+      groupIds: [...category.groupIds],
+      preparationStationId: category.preparationStationId,
+      skipKitchenTicket: category.skipKitchenTicket,
+      printLabel: category.printLabel,
+    };
   }
   const next = categories.reduce((max, c) => Math.max(max, c.displayOrder), 0) + 1;
-  return { name: "", icon: null, displayOrder: Math.min(next, 9999), groupIds: [] };
+  return {
+    name: "",
+    icon: null,
+    displayOrder: Math.min(next, 9999),
+    groupIds: [],
+    preparationStationId: null,
+    skipKitchenTicket: false,
+    printLabel: true,
+  };
 }
 
 export function groupFormFrom(group: CatGroup | null): GroupForm {

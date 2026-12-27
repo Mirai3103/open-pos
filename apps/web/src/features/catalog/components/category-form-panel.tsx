@@ -1,6 +1,8 @@
 // apps/web/src/features/catalog/components/category-form-panel.tsx
 import type { ReactElement } from "react";
 import { LayoutGrid } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import type { PreparationStation } from "../api/use-stations";
 import type { CatGroup } from "../lib/catalog-model";
 import { CATEGORY_ICON_NAMES, CATEGORY_ICONS } from "../lib/category-icons";
 import type { CategoryForm } from "../lib/forms";
@@ -9,6 +11,18 @@ import type { FieldErrors } from "../lib/validation";
 import { Chip, Field, FormFooter, INPUT_CLASS, ModalFrame, readNumber } from "./form-bits";
 import { SaveProgress } from "./save-progress";
 
+export interface CategoryRoutingFeatures {
+  preparationStations: boolean;
+  kitchenTicketPrinting: boolean;
+  cupLabelPrinting: boolean;
+}
+
+const DEFAULT_FEATURES: CategoryRoutingFeatures = {
+  preparationStations: false,
+  kitchenTicketPrinting: false,
+  cupLabelPrinting: false,
+};
+
 export interface CategoryFormPanelProps {
   form: CategoryForm;
   errors: FieldErrors;
@@ -16,6 +30,9 @@ export interface CategoryFormPanelProps {
   busy: boolean;
   results: StepResult[] | null;
   groups: CatGroup[];
+  stations?: readonly PreparationStation[];
+  currentStationName?: string | null;
+  features?: CategoryRoutingFeatures;
   onChange: (next: CategoryForm) => void;
   onSave: () => void;
   onClose: () => void;
@@ -24,6 +41,10 @@ export interface CategoryFormPanelProps {
 
 export function CategoryFormPanel(p: CategoryFormPanelProps): ReactElement {
   const { form, errors, onChange } = p;
+  const stations = p.stations ?? [];
+  const features = p.features ?? DEFAULT_FEATURES;
+  const showRoutingSection =
+    features.preparationStations || features.kitchenTicketPrinting || features.cupLabelPrinting;
   const toggleGroup = (id: string) =>
     onChange({
       ...form,
@@ -100,6 +121,78 @@ export function CategoryFormPanel(p: CategoryFormPanelProps): ReactElement {
             ))}
           </div>
         </div>
+        {showRoutingSection && (
+          <div className="space-y-3.5 rounded-xl border border-border bg-muted/25 p-3.5">
+            <div>
+              <p className="text-xs font-bold text-foreground">Chế biến & In ấn</p>
+              <p className="text-2xs text-muted-foreground">
+                Cấu hình điều phối quầy pha chế và quy tắc in phiếu bếp, tem dán ly cho danh mục này.
+              </p>
+            </div>
+            {features.preparationStations && (
+              <Field
+                label="Quầy pha chế / bếp"
+                htmlFor="category-station"
+                hint="Món thuộc danh mục này sẽ gửi về quầy được chọn trên Bếp KDS và phiếu bếp."
+              >
+                <select
+                  id="category-station"
+                  className={INPUT_CLASS}
+                  value={form.preparationStationId ?? ""}
+                  disabled={p.busy}
+                  onChange={(e) =>
+                    onChange({
+                      ...form,
+                      preparationStationId: e.target.value ? e.target.value : null,
+                    })
+                  }
+                >
+                  <option value="">Quầy chung (mặc định)</option>
+                  {form.preparationStationId && !stations.some((s) => s.id === form.preparationStationId) && (
+                    <option value={form.preparationStationId}>{p.currentStationName ?? "Đang tải quầy…"}</option>
+                  )}
+                  {stations.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {features.kitchenTicketPrinting && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
+                <div>
+                  <p className="text-xs font-bold text-foreground">Bỏ qua in phiếu bếp</p>
+                  <p className="text-2xs text-muted-foreground">
+                    Không in phiếu bếp cho món thuộc danh mục này (ví dụ: bánh đóng gói sẵn, nước đóng chai).
+                  </p>
+                </div>
+                <Switch
+                  checked={form.skipKitchenTicket}
+                  disabled={p.busy}
+                  aria-label="Bỏ qua in phiếu bếp"
+                  onCheckedChange={(checked) => onChange({ ...form, skipKitchenTicket: checked })}
+                />
+              </div>
+            )}
+            {features.cupLabelPrinting && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
+                <div>
+                  <p className="text-xs font-bold text-foreground">In tem dán ly</p>
+                  <p className="text-2xs text-muted-foreground">
+                    Tự động in tem dán từng ly khi xác nhận đơn cho món thuộc danh mục này.
+                  </p>
+                </div>
+                <Switch
+                  checked={form.printLabel}
+                  disabled={p.busy}
+                  aria-label="In tem dán ly"
+                  onCheckedChange={(checked) => onChange({ ...form, printLabel: checked })}
+                />
+              </div>
+            )}
+          </div>
+        )}
         <SaveProgress results={p.results} />
       </div>
     </ModalFrame>

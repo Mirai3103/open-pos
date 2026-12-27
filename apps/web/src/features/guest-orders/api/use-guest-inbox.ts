@@ -11,20 +11,61 @@ import {
 import {
   getGetSalesServiceSessionsIdQueryKey,
   getGetSalesServiceSessionsQueryKey,
+  getSalesServiceSessionsId,
 } from "@/api/generated/endpoints/sales/sales";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import type {
   GuestorderConfirmGuestOrderCommand,
+  GuestorderConfirmGuestOrderResponse,
   GuestorderRejectGuestOrderCommand,
   GuestorderStaffInboxResponse,
+  SalesServiceSessionResponse,
 } from "@/api/generated/models";
+import {
+  useOperationalPrint,
+  type OperationalPrintController,
+} from "@/features/printing/use-operational-print";
 import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
 import { GUEST_QR_ORDER_FEATURE } from "@/features/store-features/lib/store-features";
 import { playNewOrderChime } from "@/lib/sound";
 import { isConflictError, unwrap, type ApiError } from "@/lib/unwrap";
+import {
+  usePreferencesStore,
+  type KitchenAutoPrintMode,
+} from "@/stores/use-preferences-store";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { countInboxItems } from "../lib/inbox-helpers";
+
+/**
+ * Fetches the updated Service Session after a guest QR order is confirmed and
+ * triggers the same operational auto-print flow used for staff-submitted orders.
+ * Never throws: a failed fetch/print must never revert a confirmed order.
+ */
+export async function autoPrintConfirmedGuestOrder(
+  payload: Pick<GuestorderConfirmGuestOrderResponse, "service_session_id" | "order_id">,
+  deps: {
+    kitchenAutoPrint: KitchenAutoPrintMode;
+    operationalPrint: Pick<
+      OperationalPrintController,
+      "canPrintKitchen" | "canPrintLabels" | "autoPrintAfterSubmit"
+    >;
+    fetchSession: (sessionId: string) => Promise<SalesServiceSessionResponse>;
+  },
+): Promise<void> {
+  const shouldAutoPrint =
+    (deps.kitchenAutoPrint === "kitchen" && deps.operationalPrint.canPrintKitchen) ||
+    (deps.kitchenAutoPrint === "label" && deps.operationalPrint.canPrintLabels);
+  if (!shouldAutoPrint || !payload.service_session_id || !payload.order_id) {
+    return;
+  }
+  try {
+    const session = await deps.fetchSession(payload.service_session_id);
+    await deps.operationalPrint.autoPrintAfterSubmit(session, payload.order_id);
+  } catch {
+    // Order is already committed and sent to preparation; print errors stay non-blocking.
+  }
+}
 
 /**
  * The staff inbox's fallback poll while change signals are not arriving, active
@@ -108,6 +149,8 @@ export function useGuestInboxActions() {
   const confirmMutation = usePostGuestOrdersIdConfirm();
   const rejectMutation = usePostGuestOrdersIdReject();
   const acknowledgeMutation = usePostGuestOrdersBillRequestsIdAcknowledge();
+  const operationalPrint = useOperationalPrint();
+  const kitchenAutoPrint = usePreferencesStore((s) => s.kitchenAutoPrint);
 
   const invalidateAfterMutation = (sessionId?: string | null) => {
     void queryClient.invalidateQueries({ queryKey: getGetGuestOrdersInboxQueryKey() });
@@ -130,6 +173,18 @@ export function useGuestInboxActions() {
         const res = await confirmMutation.mutateAsync({ id: orderId, data });
         const payload = unwrap(res);
         invalidateAfterMutation(payload.service_session_id);
+        void autoPrintConfirmedGuestOrder(payload, {
+          kitchenAutoPrint,
+          operationalPrint,
+          fetchSession: async (sessionId) => {
+            const sessionRes = await getSalesServiceSessionsId(sessionId);
+            queryClient.setQueryData(
+              getGetSalesServiceSessionsIdQueryKey(sessionId),
+              sessionRes,
+            );
+            return unwrap(sessionRes);
+          },
+        });
         return payload;
       } catch (err) {
         if (isConflictError(err)) {

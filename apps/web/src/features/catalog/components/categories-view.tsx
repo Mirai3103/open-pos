@@ -1,7 +1,14 @@
 // apps/web/src/features/catalog/components/categories-view.tsx
 import { useRef, useState, type ReactElement } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Flame, Pencil, Plus, Trash2 } from "lucide-react";
 import type { StockToastMessage } from "@/components/feedback/stock-toast";
+import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
+import {
+  CUP_LABEL_PRINTING_FEATURE,
+  isFeatureOn,
+  KITCHEN_TICKET_PRINTING_FEATURE,
+  PREPARATION_STATIONS_FEATURE,
+} from "@/features/store-features/lib/store-features";
 import { useRetireEntity } from "../api/use-catalog-admin";
 import type { CatalogModel, CatCategory } from "../lib/catalog-model";
 import { categoryIcon } from "../lib/category-icons";
@@ -18,6 +25,10 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
   const [retiring, setRetiring] = useState<CatCategory | null>(null);
   const sessions = useRef(0);
   const retireEntity = useRetireEntity();
+  const { map: featureMap } = useStoreFeatures();
+  const showStations = isFeatureOn(featureMap, PREPARATION_STATIONS_FEATURE);
+  const showKitchenTicket = isFeatureOn(featureMap, KITCHEN_TICKET_PRINTING_FEATURE);
+  const showCupLabel = isFeatureOn(featureMap, CUP_LABEL_PRINTING_FEATURE);
   const groupName = new Map(model.groups.map((g) => [g.id, g.name]));
   const open = (id: string | null) => setEditing({ id, session: ++sessions.current });
 
@@ -81,6 +92,22 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
+                {showStations && c.stationName && (
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary-soft px-2 py-1 text-2xs font-semibold text-primary">
+                    <Flame className="h-3 w-3" />
+                    {c.stationName}
+                  </span>
+                )}
+                {showKitchenTicket && c.skipKitchenTicket && (
+                  <span className="rounded-lg border border-border bg-muted/60 px-2 py-1 text-2xs font-semibold text-muted-foreground">
+                    Bỏ qua phiếu bếp
+                  </span>
+                )}
+                {showCupLabel && !c.printLabel && (
+                  <span className="rounded-lg border border-border bg-muted/60 px-2 py-1 text-2xs font-semibold text-muted-foreground">
+                    Không in tem ly
+                  </span>
+                )}
                 {c.groupIds.length === 0 ? (
                   <span className="text-2xs text-muted-foreground">Chưa có nhóm mặc định</span>
                 ) : (

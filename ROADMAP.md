@@ -65,6 +65,8 @@ Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-
 
 Backend alignment BA-2, Store Profile and VietQR (delivered in `d26821c`, UAT passed 2026-12-11): [spec](docs/superpowers/specs/2026-12-08-ba-2-store-profile-vietqr-design.md).
 
+Backend alignment BA-3, Preparation Stations, and Operational Printing Spec 1 (Kitchen Ticket Printing & Cup Label Printing, ADR-090): `preparation_stations` and category print routing inside `internal/catalog`, immutable operational snapshots across `Commit` → `Submit` → `Remake` (preserving ADR-024), `GET /preparation/queue?station=` and KDS station filtering, three independent Store Features (`preparation_stations`, `kitchen_ticket_printing`, `cup_label_printing`), per-device print preferences under `/settings`, and `ADR-088` batch printing extension (`PrintTransport.printBatch`, `58mm`, `label_50x30`, `label_40x30`, pure kitchen ticket & cup label builders): [spec](docs/superpowers/specs/2026-12-27-preparation-stations-and-kitchen-label-printing-design.md). Customer Bills / Receipts (pre-check & payment receipt) follow as Operational Printing Spec 2.
+
 Backend alignment BA-5, Service Session operations (delivered in `aa2355f`, UAT passed 2026-12-12): [spec](docs/superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md).
 
 Core POS Reports (Wave 1, Phase R1): read-only `reports` vertical slice with `reports.view` capability and dual-path Cashier/Manager shift handover authorization (ADR-086), zero-dependency pure-Go `internal/platform/xlsx` multi-sheet `.xlsx` export (ADR-087), `/manage/reports*` UI (Overview & Cashflow, Products & Menu, Shifts & Reconciliation, Operations & Losses), and loose-coupled `PrintDocument` + `PrintTransport` 80mm/A4 printing (ADR-088, including handover slip printing from `/shift`): [spec](docs/superpowers/specs/2026-12-26-reports-core-pos-design.md).
@@ -94,12 +96,13 @@ Staff Identity's name, login code, and roles atomically (ADR-063). It records th
 missing staff Audit Events as backlog BA-6.
 The admin area those three slices built is now "Quản lý" at `/manage`; `/settings`
 ("Cài đặt") holds per-device preferences (theme, zoom, sound, the KDS new-order
-chime, build and server status) kept in localStorage. Print settings join it once
-the receipt boundary is decided.
+chime, operational kitchen-ticket and cup-label print settings, build and server
+status) kept in localStorage. Customer bill and receipt print settings will join
+it in Operational Printing Spec 2 once the receipt boundary is finalized.
 
 Ten vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
 `preparation`, `staff`, `store`, `audit` and `reports`, plus the `inventory` extension.
-Eighty-nine architecture decisions are recorded.
+Ninety architecture decisions are recorded.
 
 ---
 
@@ -116,7 +119,7 @@ ticket, not here.
 | **10** | Recover numbered-paper outage Sales | 09b | [ticket](docs/backlog/phase-10-recover-numbered-paper-outage-sales.md) |
 | **11** | Serve clients over LAN, single-binary packaging, frontend (packaging/LAN/desktop/CI done; UI slices 1–7, 9a–9c shipped, slice 8 remaining) | none | [ticket](docs/backlog/phase-11-clients-over-lan-and-single-binary.md) · [spec](docs/superpowers/specs/2026-12-14-phase-11-lan-packaging-and-cicd-design.md) |
 | **12** | Back up, restore, update, verify readiness | 10, 11 | [ticket](docs/backlog/phase-12-backup-restore-update-readiness.md) |
-| **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1, BA-2, BA-5 and BA-6 done, BA-3 deferred (one preparation area), BA-4 ready-for-design** | none | [ticket](docs/backlog/backend-alignment.md) |
+| **BA** | Backend alignment: close the gaps the web slices recorded (BA-1 catalog, BA-2 store profile and VietQR, BA-3 preparation station, BA-4 tables and floor, BA-5 Service Session operations, BA-6 staff audit) — **BA-1, BA-2, BA-3, BA-5 and BA-6 done, BA-4 ready-for-design** | none | [ticket](docs/backlog/backend-alignment.md) |
 
 The Inventory Extension continues in the table below.
 

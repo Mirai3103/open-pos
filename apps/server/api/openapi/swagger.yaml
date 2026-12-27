@@ -345,6 +345,19 @@ definitions:
       retirement_reason:
         type: string
     type: object
+  catalog.CategoryRoutingResponse:
+    properties:
+      category_id:
+        type: string
+      preparation_station_id:
+        type: string
+      print_label:
+        type: boolean
+      skip_kitchen_ticket:
+        type: boolean
+      station_name:
+        type: string
+    type: object
   catalog.CreateCategoryCommand:
     properties:
       name:
@@ -403,6 +416,15 @@ definitions:
         type: string
       price_vnd:
         type: integer
+    type: object
+  catalog.CreateStationRequest:
+    properties:
+      display_order:
+        type: integer
+      name:
+        type: string
+      request_id:
+        type: string
     type: object
   catalog.ExclusionRef:
     properties:
@@ -502,6 +524,10 @@ definitions:
         type: array
       name:
         type: string
+      preparation_station_id:
+        type: string
+      print_label:
+        type: boolean
       retired:
         type: boolean
       retired_at:
@@ -509,6 +535,10 @@ definitions:
       retirement_note:
         type: string
       retirement_reason:
+        type: string
+      skip_kitchen_ticket:
+        type: boolean
+      station_name:
         type: string
     type: object
   catalog.ManagementItemResponse:
@@ -891,6 +921,17 @@ definitions:
       request_id:
         type: string
     type: object
+  catalog.SetCategoryRoutingRequest:
+    properties:
+      preparation_station_id:
+        type: string
+      print_label:
+        type: boolean
+      request_id:
+        type: string
+      skip_kitchen_ticket:
+        type: boolean
+    type: object
   catalog.SetItemDetailsRequest:
     properties:
       badge:
@@ -943,6 +984,39 @@ definitions:
         type: string
       price_vnd:
         type: integer
+    type: object
+  catalog.StationResponse:
+    properties:
+      display_order:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      retired:
+        type: boolean
+      retired_at:
+        type: string
+      retirement_note:
+        type: string
+      retirement_reason:
+        type: string
+    type: object
+  catalog.StationsListResponse:
+    properties:
+      stations:
+        items:
+          $ref: '#/definitions/catalog.StationResponse'
+        type: array
+    type: object
+  catalog.UpdateStationRequest:
+    properties:
+      display_order:
+        type: integer
+      name:
+        type: string
+      request_id:
+        type: string
     type: object
   changes.SignalResponse:
     properties:
@@ -2589,6 +2663,8 @@ definitions:
         type: integer
       preparation_note:
         type: string
+      print_label:
+        type: boolean
       priority:
         description: |-
           Priority and the Remake link mirror UnitResponse (spec §6.1): only
@@ -2602,7 +2678,11 @@ definitions:
         type: string
       size_name:
         type: string
+      skip_kitchen_ticket:
+        type: boolean
       state:
+        type: string
+      station_name:
         type: string
       table_names:
         items:
@@ -2621,8 +2701,14 @@ definitions:
         type: string
       reason:
         type: string
+      service_mode:
+        type: string
       source_preparation_unit_id:
         type: string
+      table_names:
+        items:
+          type: string
+        type: array
       unit:
         $ref: '#/definitions/preparation.UnitResponse'
       waste_id:
@@ -2662,6 +2748,8 @@ definitions:
         type: string
       preparation_note:
         type: string
+      print_label:
+        type: boolean
       priority:
         description: |-
           Priority is STANDARD for every original unit and REMAKE for linked
@@ -2678,7 +2766,11 @@ definitions:
         type: string
       size_name:
         type: string
+      skip_kitchen_ticket:
+        type: boolean
       state:
+        type: string
+      station_name:
         type: string
       unit_number:
         type: integer
@@ -3884,6 +3976,8 @@ definitions:
         type: string
       preparation_note:
         type: string
+      print_label:
+        type: boolean
       priority:
         type: string
       queued_at:
@@ -3897,7 +3991,11 @@ definitions:
         type: string
       size_name:
         type: string
+      skip_kitchen_ticket:
+        type: boolean
       state:
+        type: string
+      station_name:
         type: string
       unit_number:
         type: integer
@@ -5693,6 +5791,65 @@ paths:
       security:
       - BearerAuth: []
       summary: Ngừng kinh doanh danh mục thực đơn
+      tags:
+      - Catalog
+  /catalog/categories/{category_id}/routing:
+    patch:
+      consumes:
+      - application/json
+      description: Đặt quầy pha chế (preparation_station_id), bỏ qua phiếu bếp (skip_kitchen_ticket)
+        và in tem ly (print_label) cho danh mục. Yêu cầu quyền catalog.administer_structure.
+      parameters:
+      - description: Category ID (UUID)
+        in: path
+        name: category_id
+        required: true
+        type: string
+      - description: Thông tin định tuyến in
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.SetCategoryRoutingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/catalog.CategoryRoutingResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Cập nhật phân bổ quầy và cấu hình in cho danh mục
       tags:
       - Catalog
   /catalog/items:
@@ -7532,6 +7689,216 @@ paths:
       summary: Ngừng kinh doanh kích thước món
       tags:
       - Catalog
+  /catalog/stations:
+    get:
+      description: Trả về danh sách các quầy pha chế đang hoạt động (hoặc cả quầy
+        đã ngừng sử dụng khi include_retired=true). Yêu cầu đăng nhập nhân viên.
+      parameters:
+      - description: Bao gồm cả quầy đã ngừng sử dụng
+        in: query
+        name: include_retired
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/catalog.StationsListResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Danh sách quầy pha chế / bếp
+      tags:
+      - Catalog
+    post:
+      consumes:
+      - application/json
+      description: Tạo một quầy pha chế mới khi tính năng preparation_stations đang
+        bật. Yêu cầu quyền catalog.administer_structure.
+      parameters:
+      - description: Thông tin tạo quầy pha chế
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.CreateStationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/catalog.StationResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Tạo quầy pha chế / bếp
+      tags:
+      - Catalog
+  /catalog/stations/{station_id}:
+    patch:
+      consumes:
+      - application/json
+      description: Cập nhật tên và thứ tự hiển thị của quầy pha chế khi tính năng
+        preparation_stations đang bật. Yêu cầu quyền catalog.administer_structure.
+      parameters:
+      - description: Station ID (UUID)
+        in: path
+        name: station_id
+        required: true
+        type: string
+      - description: Thông tin cập nhật quầy pha chế
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.UpdateStationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/catalog.StationResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Cập nhật quầy pha chế / bếp
+      tags:
+      - Catalog
+  /catalog/stations/{station_id}/retirement:
+    post:
+      consumes:
+      - application/json
+      description: Đánh dấu ngừng sử dụng vĩnh viễn quầy pha chế và gỡ phân bổ quầy
+        khỏi các danh mục liên quan khi tính năng preparation_stations đang bật. Yêu
+        cầu quyền catalog.administer_structure.
+      parameters:
+      - description: Station ID (UUID)
+        in: path
+        name: station_id
+        required: true
+        type: string
+      - description: Lý do và ghi chú ngừng sử dụng
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/catalog.RetireRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/catalog.StationResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Ngừng sử dụng quầy pha chế / bếp
+      tags:
+      - Catalog
   /changes:
     get:
       description: 'Long poll: answers as soon as something commits after the cursor,
@@ -9104,6 +9471,11 @@ paths:
     get:
       description: Returns active units in FIFO order with PostgreSQL observed time
         and current Table names. The projection contains no financial data.
+      parameters:
+      - description: Lọc theo tên quầy (hoặc __unassigned__)
+        in: query
+        name: station
+        type: string
       produces:
       - application/json
       responses:

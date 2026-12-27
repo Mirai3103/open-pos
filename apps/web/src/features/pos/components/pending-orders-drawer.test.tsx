@@ -66,6 +66,42 @@ describe("PendingOrdersList", () => {
     expect(html).toContain("Không kết nối được máy chủ.");
     expect(html).toContain("Thử lại");
   });
+
+  it("renders reprint buttons for submitted orders when print features are ON", () => {
+    const submittedOrder = order({
+      session: {
+        id: "s1",
+        service_number: "012",
+        service_mode: "TAKEAWAY",
+        orders: [{ id: "o1", items: [{ id: "oi1", committed_item_id: "ci1" }] }],
+        preparation_units: [
+          {
+            id: "u1",
+            order_item_id: "oi1",
+            item_name: "Cà phê sữa đá",
+            station_name: "Quầy Cà phê",
+            skip_kitchen_ticket: false,
+            print_label: true,
+            state: "QUEUED",
+          },
+        ],
+      },
+    });
+
+    const html = renderToString(
+      <PendingOrdersList
+        {...base}
+        orders={[submittedOrder]}
+        canPrintKitchen
+        canPrintLabels
+        splitByStation={false}
+        onReprintKitchen={() => {}}
+        onReprintLabels={() => {}}
+      />,
+    );
+    expect(html).toContain("In lại phiếu bếp");
+    expect(html).toContain("In lại tem");
+  });
 });
 
 describe("PendingOrdersButton", () => {

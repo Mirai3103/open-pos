@@ -30,6 +30,7 @@ import type {
   CatalogCreateCategoryCommand,
   CatalogCreateItemCommand,
   CatalogCreateModifierGroupCommand,
+  CatalogCreateStationRequest,
   CatalogMoveItemCategoryRequest,
   CatalogMutationRequest,
   CatalogRenameRequest,
@@ -42,16 +43,21 @@ import type {
   CatalogSetAvailabilityBatchRequest,
   CatalogSetAvailabilityRequest,
   CatalogSetCategoryDetailsRequest,
+  CatalogSetCategoryRoutingRequest,
   CatalogSetItemDetailsRequest,
   CatalogSetModifierGroupDefaultsRequest,
   CatalogSetSelectionRuleRequest,
+  CatalogUpdateStationRequest,
   DeleteCatalogItemsItemIdImage200,
   GetCatalogMenuAvailability200,
   GetCatalogMenuManage200,
   GetCatalogMenuSellable200,
   GetCatalogModifierGroups200,
+  GetCatalogStations200,
+  GetCatalogStationsParams,
   PatchCatalogCategoriesCategoryIdDetails200,
   PatchCatalogCategoriesCategoryIdName200,
+  PatchCatalogCategoriesCategoryIdRouting200,
   PatchCatalogItemsItemIdAvailability200,
   PatchCatalogItemsItemIdCategory200,
   PatchCatalogItemsItemIdDetails200,
@@ -64,6 +70,7 @@ import type {
   PatchCatalogSizesSizeIdAvailability200,
   PatchCatalogSizesSizeIdName200,
   PatchCatalogSizesSizeIdPrice200,
+  PatchCatalogStationsStationId200,
   PostCatalogAvailabilityBatch200,
   PostCatalogCategories201,
   PostCatalogCategoriesCategoryIdModifierGroupsGroupId200,
@@ -78,6 +85,8 @@ import type {
   PostCatalogModifierGroupsGroupIdRetirement200,
   PostCatalogModifierOptionsOptionIdRetirement200,
   PostCatalogSizesSizeIdRetirement200,
+  PostCatalogStations201,
+  PostCatalogStationsStationIdRetirement200,
   PutCatalogCategoriesCategoryIdModifierGroups200,
   PutCatalogItemsItemIdImage200,
   PutCatalogItemsItemIdImageBody,
@@ -591,6 +600,75 @@ export const usePostCatalogCategoriesCategoryIdRetirement = <TError = ResponseAP
         TContext
       > => {
       return useMutation(getPostCatalogCategoriesCategoryIdRetirementMutationOptions(options), queryClient);
+    }
+    /**
+ * Đặt quầy pha chế (preparation_station_id), bỏ qua phiếu bếp (skip_kitchen_ticket) và in tem ly (print_label) cho danh mục. Yêu cầu quyền catalog.administer_structure.
+ * @summary Cập nhật phân bổ quầy và cấu hình in cho danh mục
+ */
+export const patchCatalogCategoriesCategoryIdRouting = (
+    categoryId: string,
+    catalogSetCategoryRoutingRequest: CatalogSetCategoryRoutingRequest,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PatchCatalogCategoriesCategoryIdRouting200>(
+      {url: `/catalog/categories/${categoryId}/routing`, method: 'PATCH',
+      headers: {'Content-Type': 'application/json', },
+      data: catalogSetCategoryRoutingRequest, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPatchCatalogCategoriesCategoryIdRoutingMutationKey = () => ['patchCatalogCategoriesCategoryIdRouting'] as const;
+
+export const getPatchCatalogCategoriesCategoryIdRoutingMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchCatalogCategoriesCategoryIdRouting>>, TError,PatchCatalogCategoriesCategoryIdRoutingMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof patchCatalogCategoriesCategoryIdRouting>>, TError,PatchCatalogCategoriesCategoryIdRoutingMutationVariables, TContext> => {
+
+const mutationKey = getPatchCatalogCategoriesCategoryIdRoutingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchCatalogCategoriesCategoryIdRouting>>, PatchCatalogCategoriesCategoryIdRoutingMutationVariables> = (props) => {
+          const {categoryId,data} = props ?? {};
+
+          return  patchCatalogCategoriesCategoryIdRouting(categoryId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PatchCatalogCategoriesCategoryIdRoutingMutationResult = NonNullable<Awaited<ReturnType<typeof patchCatalogCategoriesCategoryIdRouting>>>
+    export type PatchCatalogCategoriesCategoryIdRoutingMutationBody = CatalogSetCategoryRoutingRequest
+    export type PatchCatalogCategoriesCategoryIdRoutingMutationError = ResponseAPIResponse
+    export type PatchCatalogCategoriesCategoryIdRoutingMutationVariables = {categoryId: string;data: CatalogSetCategoryRoutingRequest}
+
+    /**
+ * @summary Cập nhật phân bổ quầy và cấu hình in cho danh mục
+ */
+export const usePatchCatalogCategoriesCategoryIdRouting = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchCatalogCategoriesCategoryIdRouting>>, TError,PatchCatalogCategoriesCategoryIdRoutingMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof patchCatalogCategoriesCategoryIdRouting>>,
+        TError,
+        PatchCatalogCategoriesCategoryIdRoutingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPatchCatalogCategoriesCategoryIdRoutingMutationOptions(options), queryClient);
     }
     /**
  * Tạo món có giá trực tiếp hoặc món có các kích thước (size). Yêu cầu quyền catalog.administer_structure và catalog.change_price.
@@ -2902,4 +2980,304 @@ export const usePostCatalogSizesSizeIdRetirement = <TError = ResponseAPIResponse
         TContext
       > => {
       return useMutation(getPostCatalogSizesSizeIdRetirementMutationOptions(options), queryClient);
+    }
+    /**
+ * Trả về danh sách các quầy pha chế đang hoạt động (hoặc cả quầy đã ngừng sử dụng khi include_retired=true). Yêu cầu đăng nhập nhân viên.
+ * @summary Danh sách quầy pha chế / bếp
+ */
+export const getCatalogStations = (
+    params?: GetCatalogStationsParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetCatalogStations200>(
+      {url: `/catalog/stations`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetCatalogStationsQueryKey = (params?: GetCatalogStationsParams,) => {
+    return [
+    `/catalog/stations`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetCatalogStationsQueryOptions = <TData = Awaited<ReturnType<typeof getCatalogStations>>, TError = ResponseAPIResponse>(params?: GetCatalogStationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogStations>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCatalogStationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCatalogStations>>> = ({ signal }) => getCatalogStations(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCatalogStations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCatalogStationsQueryResult = NonNullable<Awaited<ReturnType<typeof getCatalogStations>>>
+export type GetCatalogStationsQueryError = ResponseAPIResponse
+
+
+export function useGetCatalogStations<TData = Awaited<ReturnType<typeof getCatalogStations>>, TError = ResponseAPIResponse>(
+ params: undefined |  GetCatalogStationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogStations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCatalogStations>>,
+          TError,
+          Awaited<ReturnType<typeof getCatalogStations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCatalogStations<TData = Awaited<ReturnType<typeof getCatalogStations>>, TError = ResponseAPIResponse>(
+ params?: GetCatalogStationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogStations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCatalogStations>>,
+          TError,
+          Awaited<ReturnType<typeof getCatalogStations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCatalogStations<TData = Awaited<ReturnType<typeof getCatalogStations>>, TError = ResponseAPIResponse>(
+ params?: GetCatalogStationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogStations>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Danh sách quầy pha chế / bếp
+ */
+
+export function useGetCatalogStations<TData = Awaited<ReturnType<typeof getCatalogStations>>, TError = ResponseAPIResponse>(
+ params?: GetCatalogStationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogStations>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCatalogStationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Tạo một quầy pha chế mới khi tính năng preparation_stations đang bật. Yêu cầu quyền catalog.administer_structure.
+ * @summary Tạo quầy pha chế / bếp
+ */
+export const postCatalogStations = (
+    catalogCreateStationRequest: CatalogCreateStationRequest,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostCatalogStations201>(
+      {url: `/catalog/stations`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: catalogCreateStationRequest, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostCatalogStationsMutationKey = () => ['postCatalogStations'] as const;
+
+export const getPostCatalogStationsMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCatalogStations>>, TError,PostCatalogStationsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postCatalogStations>>, TError,PostCatalogStationsMutationVariables, TContext> => {
+
+const mutationKey = getPostCatalogStationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCatalogStations>>, PostCatalogStationsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postCatalogStations(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostCatalogStationsMutationResult = NonNullable<Awaited<ReturnType<typeof postCatalogStations>>>
+    export type PostCatalogStationsMutationBody = CatalogCreateStationRequest
+    export type PostCatalogStationsMutationError = ResponseAPIResponse
+    export type PostCatalogStationsMutationVariables = {data: CatalogCreateStationRequest}
+
+    /**
+ * @summary Tạo quầy pha chế / bếp
+ */
+export const usePostCatalogStations = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCatalogStations>>, TError,PostCatalogStationsMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postCatalogStations>>,
+        TError,
+        PostCatalogStationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostCatalogStationsMutationOptions(options), queryClient);
+    }
+    /**
+ * Cập nhật tên và thứ tự hiển thị của quầy pha chế khi tính năng preparation_stations đang bật. Yêu cầu quyền catalog.administer_structure.
+ * @summary Cập nhật quầy pha chế / bếp
+ */
+export const patchCatalogStationsStationId = (
+    stationId: string,
+    catalogUpdateStationRequest: CatalogUpdateStationRequest,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PatchCatalogStationsStationId200>(
+      {url: `/catalog/stations/${stationId}`, method: 'PATCH',
+      headers: {'Content-Type': 'application/json', },
+      data: catalogUpdateStationRequest, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPatchCatalogStationsStationIdMutationKey = () => ['patchCatalogStationsStationId'] as const;
+
+export const getPatchCatalogStationsStationIdMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchCatalogStationsStationId>>, TError,PatchCatalogStationsStationIdMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof patchCatalogStationsStationId>>, TError,PatchCatalogStationsStationIdMutationVariables, TContext> => {
+
+const mutationKey = getPatchCatalogStationsStationIdMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchCatalogStationsStationId>>, PatchCatalogStationsStationIdMutationVariables> = (props) => {
+          const {stationId,data} = props ?? {};
+
+          return  patchCatalogStationsStationId(stationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PatchCatalogStationsStationIdMutationResult = NonNullable<Awaited<ReturnType<typeof patchCatalogStationsStationId>>>
+    export type PatchCatalogStationsStationIdMutationBody = CatalogUpdateStationRequest
+    export type PatchCatalogStationsStationIdMutationError = ResponseAPIResponse
+    export type PatchCatalogStationsStationIdMutationVariables = {stationId: string;data: CatalogUpdateStationRequest}
+
+    /**
+ * @summary Cập nhật quầy pha chế / bếp
+ */
+export const usePatchCatalogStationsStationId = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchCatalogStationsStationId>>, TError,PatchCatalogStationsStationIdMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof patchCatalogStationsStationId>>,
+        TError,
+        PatchCatalogStationsStationIdMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPatchCatalogStationsStationIdMutationOptions(options), queryClient);
+    }
+    /**
+ * Đánh dấu ngừng sử dụng vĩnh viễn quầy pha chế và gỡ phân bổ quầy khỏi các danh mục liên quan khi tính năng preparation_stations đang bật. Yêu cầu quyền catalog.administer_structure.
+ * @summary Ngừng sử dụng quầy pha chế / bếp
+ */
+export const postCatalogStationsStationIdRetirement = (
+    stationId: string,
+    catalogRetireRequest: CatalogRetireRequest,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostCatalogStationsStationIdRetirement200>(
+      {url: `/catalog/stations/${stationId}/retirement`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: catalogRetireRequest, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostCatalogStationsStationIdRetirementMutationKey = () => ['postCatalogStationsStationIdRetirement'] as const;
+
+export const getPostCatalogStationsStationIdRetirementMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCatalogStationsStationIdRetirement>>, TError,PostCatalogStationsStationIdRetirementMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postCatalogStationsStationIdRetirement>>, TError,PostCatalogStationsStationIdRetirementMutationVariables, TContext> => {
+
+const mutationKey = getPostCatalogStationsStationIdRetirementMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCatalogStationsStationIdRetirement>>, PostCatalogStationsStationIdRetirementMutationVariables> = (props) => {
+          const {stationId,data} = props ?? {};
+
+          return  postCatalogStationsStationIdRetirement(stationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostCatalogStationsStationIdRetirementMutationResult = NonNullable<Awaited<ReturnType<typeof postCatalogStationsStationIdRetirement>>>
+    export type PostCatalogStationsStationIdRetirementMutationBody = CatalogRetireRequest
+    export type PostCatalogStationsStationIdRetirementMutationError = ResponseAPIResponse
+    export type PostCatalogStationsStationIdRetirementMutationVariables = {stationId: string;data: CatalogRetireRequest}
+
+    /**
+ * @summary Ngừng sử dụng quầy pha chế / bếp
+ */
+export const usePostCatalogStationsStationIdRetirement = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postCatalogStationsStationIdRetirement>>, TError,PostCatalogStationsStationIdRetirementMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postCatalogStationsStationIdRetirement>>,
+        TError,
+        PostCatalogStationsStationIdRetirementMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostCatalogStationsStationIdRetirementMutationOptions(options), queryClient);
     }

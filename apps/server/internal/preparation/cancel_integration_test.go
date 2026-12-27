@@ -1106,7 +1106,7 @@ func TestCancelUnitsQueuePrivacy(t *testing.T) {
 	assert.EqualValues(t, 25000, check.ChargeVND)
 
 	queue, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 
 	// Both cancelled units are retained on the queue by their unacknowledged
@@ -1151,7 +1151,7 @@ func TestCancelUnitsQueuePrivacy(t *testing.T) {
 	}
 
 	afterAck, err := preparation.NewActiveQueueHandler(env.PreparationRunner).
-		Handle(context.Background(), env.BaristaActor())
+		Handle(context.Background(), env.BaristaActor(), "")
 	require.NoError(t, err)
 	for _, unit := range afterAck.Units {
 		assert.NotEqual(t, units[0].ID, unit.ID,

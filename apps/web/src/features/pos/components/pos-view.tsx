@@ -1,5 +1,22 @@
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { Printer, Tag } from "lucide-react";
+import type {
+  SalesPreparationUnitResponse,
+  SalesServiceSessionResponse,
+} from "@/api/generated/models";
+import { Button } from "@/components/ui/button";
+import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
+import {
+  ALL_STATIONS_PRINTED_KEY,
+  countOrderCupLabels,
+  isKitchenPrintReprint,
+  listOrderStations,
+  recordKitchenPrintKey,
+  resolveOrderTicketContext,
+  useOperationalPrint,
+  type CancellationPrintInput,
+} from "@/features/printing/use-operational-print";
 import { useCurrentShift } from "@/features/shift";
 import { ErrorToast } from "@/components/feedback/error-toast";
 import {
@@ -13,7 +30,7 @@ import { usePosSession } from "../api/use-pos-session";
 import { useCheckoutFlow } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
 import { useDineInFlow } from "../api/use-dine-in";
-import { useSessionActions } from "../api/use-session-actions";
+import { CANCEL_UNIT_REASON_LABELS, useSessionActions } from "../api/use-session-actions";
 import { useChangeTables } from "../hooks/use-change-tables";
 import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
@@ -33,6 +50,7 @@ import {
 } from "../lib/session-actions";
 import { MenuGrid } from "./menu-grid";
 import { MergeSessionDialog } from "./merge-session-dialog";
+import { CancelUnitDialog } from "./cancel-unit-dialog";
 import { ChangeTablesDialog } from "./change-tables-dialog";
 import { ConfirmActionDialog } from "./confirm-action-dialog";
 import { CompletedSaleDialog } from "./completed-sale-dialog";
@@ -42,6 +60,15 @@ import { PosMenuLoading, PosMenuError } from "./pos-menu-status";
 import { PosOrderPanel } from "./pos-order-panel";
 import { PosPaymentDialog } from "./pos-payment-dialog";
 import { WithdrawRoundDialog } from "./withdraw-round-dialog";
+
+/** True only when a post-submit banner belongs to the currently active Session. */
+// oxlint-disable-next-line react/only-export-components
+export function isBannerForSession(
+  banner: { session: SalesServiceSessionResponse; orderId: string } | null,
+  activeSessionId: string | null,
+): boolean {
+  return Boolean(banner && activeSessionId && banner.session.id === activeSessionId);
+}
 
 /** Keeps the POS split view above a real tablet width; narrower screens stack. */
 function useMinWidth(query: string): boolean {
@@ -85,6 +112,65 @@ export function PosView() {
   } = usePosSession();
 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [printNotice, setPrintNotice] = React.useState<{
+    tone: "info" | "error";
+    message: string;
+  } | null>(null);
+  const [postSubmitBanner, setPostSubmitBanner] = React.useState<{
+    session: SalesServiceSessionResponse;
+    orderId: string;
+    printedKitchenKeys: ReadonlySet<string>;
+  } | null>(null);
+  const [postCancelBanner, setPostCancelBanner] = React.useState<{
+    itemName: string;
+    input: CancellationPrintInput;
+  } | null>(null);
+
+  const handlePrintNotify = React.useCallback(
+    (notice: { tone: "info" | "error"; message: string }) => {
+      setPrintNotice(notice);
+    },
+    [],
+  );
+  const operationalPrint = useOperationalPrint({ onNotify: handlePrintNotify });
+
+  const handleOrderSubmitted = React.useCallback(
+    (submittedSession: SalesServiceSessionResponse, submittedOrderId: string) => {
+      if (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) {
+        setPostSubmitBanner({
+          session: submittedSession,
+          orderId: submittedOrderId,
+          printedKitchenKeys: new Set<string>(),
+        });
+        setPostCancelBanner(null);
+      }
+      void operationalPrint
+        .autoPrintAfterSubmit(submittedSession, submittedOrderId)
+        .then((res) => {
+          if (res.printed && res.kind === "kitchen") {
+            setPostSubmitBanner((prev) =>
+              prev && prev.orderId === submittedOrderId
+                ? {
+                    ...prev,
+                    printedKitchenKeys: recordKitchenPrintKey(
+                      prev.printedKitchenKeys,
+                      ALL_STATIONS_PRINTED_KEY,
+                    ),
+                  }
+                : prev,
+            );
+          }
+        });
+    },
+    [operationalPrint],
+  );
+
+  React.useEffect(() => {
+    if (!postCancelBanner) return;
+    const timer = setTimeout(() => setPostCancelBanner(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [postCancelBanner]);
+
   const pendingOrders = usePendingOrders();
   // The open flag is global; leaving the sales screen must not leave it set.
   React.useEffect(() => () => usePendingDrawerStore.getState().setOpen(false), []);
@@ -96,7 +182,13 @@ export function PosView() {
   const navigate = useNavigate();
   const isDineIn = isDineInSession(session);
   const dineInStatus = deriveDineInStatus(session);
-  const dineIn = useDineInFlow({ activeSessionId, status: dineInStatus, onDraftError: setErrorMessage });
+  const dineIn = useDineInFlow({
+    activeSessionId,
+    session,
+    status: dineInStatus,
+    onDraftError: setErrorMessage,
+    onSubmitted: handleOrderSubmitted,
+  });
 
   const editor = useDraftEditor({
     activeSessionId,
@@ -117,7 +209,17 @@ export function PosView() {
     draftItemCount: session?.draft?.items?.length ?? 0,
     clearSession,
     onDraftError: setErrorMessage,
+    onSubmitted: handleOrderSubmitted,
   });
+
+  // Keep post-submit print buttons visible while the payment result dialog is
+  // open; only start the 12s auto-dismiss countdown for the floating banner.
+  const isPaymentDialogOpen = checkout.isPaymentOpen || dineIn.isPaymentOpen;
+  React.useEffect(() => {
+    if (!postSubmitBanner || isPaymentDialogOpen) return;
+    const timer = setTimeout(() => setPostSubmitBanner(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [postSubmitBanner, isPaymentDialogOpen]);
 
   const closeFlow = useCloseFlow({
     activeSessionId,
@@ -177,6 +279,66 @@ export function PosView() {
   // bound to the Session it was opened on.
   const [withdrawRequest, setWithdrawRequest] = React.useState<{ sessionId: string } | null>(null);
   if (withdrawRequest && withdrawRequest.sessionId !== activeSessionId) setWithdrawRequest(null);
+
+  const [cancelUnitRequest, setCancelUnitRequest] = React.useState<{
+    sessionId: string;
+    unit: SalesPreparationUnitResponse;
+  } | null>(null);
+  if (cancelUnitRequest && cancelUnitRequest.sessionId !== activeSessionId) {
+    setCancelUnitRequest(null);
+  }
+
+  const requestCancelUnit = (unit: SalesPreparationUnitResponse) => {
+    if (activeSessionId && unit.id) {
+      setCancelUnitRequest({ sessionId: activeSessionId, unit });
+    }
+  };
+
+  const confirmCancelUnit = async (reason: string, note?: string) => {
+    if (!cancelUnitRequest || cancelUnitRequest.sessionId !== activeSessionId) return;
+    const { unit } = cancelUnitRequest;
+    if (!unit.id) return;
+    try {
+      await sessionActions.cancelUnit(unit.id, reason, note);
+    } catch (err) {
+      setErrorMessage(messageForError(err));
+      return;
+    }
+
+    const cancelInput: CancellationPrintInput = {
+      serviceNumber: session?.service_number ?? unit.service_number ?? "",
+      serviceMode: isDineIn ? "DINE_IN" : "TAKEAWAY",
+      tableNames: (session?.tables ?? [])
+        .map((t) => t.name?.trim() ?? "")
+        .filter((name) => name.length > 0),
+      reasonLabel: note?.trim() || CANCEL_UNIT_REASON_LABELS[reason] || reason,
+      occurredAt: new Date(),
+      units: [
+        {
+          id: unit.id,
+          itemName: unit.item_name ?? "",
+          sizeName: unit.size_name ?? null,
+          modifiers: (unit.modifiers ?? [])
+            .map((m) => m.option_name?.trim() ?? "")
+            .filter(Boolean),
+          preparationNote: unit.preparation_note ?? null,
+          stationName: unit.station_name?.trim() || null,
+          skipKitchenTicket: unit.skip_kitchen_ticket ?? false,
+          printLabel: unit.print_label ?? false,
+          priority: unit.priority,
+          state: "CANCELLED",
+          unitPriceVnd: null,
+        },
+      ],
+    };
+
+    void operationalPrint.autoPrintCancellationTicket(cancelInput);
+    if (operationalPrint.canPrintKitchen) {
+      setPostCancelBanner({ itemName: unit.item_name ?? "món", input: cancelInput });
+      setPostSubmitBanner(null);
+    }
+    setCancelUnitRequest(null);
+  };
 
   const requestWithdraw = () => {
     if (activeSessionId && canWithdrawRound(session, dineIn.sendError)) {
@@ -246,6 +408,7 @@ export function PosView() {
       editor.isPickerOpen ||
       cancelRequest !== null ||
       withdrawRequest !== null ||
+      cancelUnitRequest !== null ||
       closeFlow.completedSale !== null,
     isDrawerOpen: pendingOrders.isOpen,
     onCheckout: checkout.openPaymentDialog,
@@ -271,6 +434,19 @@ export function PosView() {
       onSelect={handleSelectPendingOrder}
       onClose={pendingOrders.close}
       onRetry={pendingOrders.retry}
+      canPrintKitchen={operationalPrint.canPrintKitchen}
+      canPrintLabels={operationalPrint.canPrintLabels}
+      splitByStation={operationalPrint.splitByStation}
+      stationOrder={operationalPrint.stationOrder}
+      onReprintKitchen={(targetSession, orderId, stationFilter) =>
+        void operationalPrint.printOrderKitchenTickets(targetSession, orderId, {
+          isReprint: true,
+          stationFilter,
+        })
+      }
+      onReprintLabels={(targetSession, orderId) =>
+        void operationalPrint.printOrderCupLabels(targetSession, orderId)
+      }
     />
   );
 
@@ -328,8 +504,106 @@ export function PosView() {
       onMerge={mergeSessions.open}
       onRequestCancel={requestCancel}
       onRequestWithdraw={requestWithdraw}
+      canPrintKitchen={operationalPrint.canPrintKitchen}
+      canPrintLabels={operationalPrint.canPrintLabels}
+      splitByStation={operationalPrint.splitByStation}
+      stationOrder={operationalPrint.stationOrder}
+      onReprintKitchen={
+        session
+          ? (orderId, stationFilter) =>
+              void operationalPrint.printOrderKitchenTickets(session, orderId, {
+                isReprint: true,
+                stationFilter,
+              })
+          : undefined
+      }
+      onReprintLabels={
+        session
+          ? (orderId) => void operationalPrint.printOrderCupLabels(session, orderId)
+          : undefined
+      }
+      onRequestCancelUnit={requestCancelUnit}
     />
   );
+
+  const postSubmitLabelCount = postSubmitBanner
+    ? countOrderCupLabels(postSubmitBanner.session, postSubmitBanner.orderId)
+    : 0;
+  const postSubmitStations =
+    postSubmitBanner && operationalPrint.splitByStation
+      ? listOrderStations(
+          postSubmitBanner.session,
+          postSubmitBanner.orderId,
+          operationalPrint.stationOrder,
+        )
+      : [];
+
+  const postSubmitKitchenAlreadyPrinted = postSubmitBanner
+    ? isKitchenPrintReprint(postSubmitBanner.printedKitchenKeys, null)
+    : false;
+
+  const postSubmitQuickActions =
+    postSubmitBanner && (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) ? (
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+        {operationalPrint.canPrintKitchen && (
+          <PrintActionMenu
+            label={postSubmitKitchenAlreadyPrinted ? "In lại phiếu bếp" : "In phiếu bếp"}
+            size="sm"
+            stations={postSubmitStations}
+            splitByStation={operationalPrint.splitByStation}
+            onPrint={(stationFilter) => {
+              const targetOrderId = postSubmitBanner.orderId;
+              const isReprint = isKitchenPrintReprint(
+                postSubmitBanner.printedKitchenKeys,
+                stationFilter,
+              );
+              void operationalPrint
+                .printOrderKitchenTickets(postSubmitBanner.session, targetOrderId, {
+                  isReprint,
+                  stationFilter,
+                })
+                .then((res) => {
+                  if (res.printed) {
+                    setPostSubmitBanner((prev) =>
+                      prev && prev.orderId === targetOrderId
+                        ? {
+                            ...prev,
+                            printedKitchenKeys: recordKitchenPrintKey(
+                              prev.printedKitchenKeys,
+                              stationFilter,
+                            ),
+                          }
+                        : prev,
+                    );
+                  }
+                });
+            }}
+          />
+        )}
+        {operationalPrint.canPrintLabels && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void operationalPrint.printOrderCupLabels(
+                postSubmitBanner.session,
+                postSubmitBanner.orderId,
+              )
+            }
+            className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer"
+          >
+            <Tag aria-hidden className="h-3.5 w-3.5" />
+            <span>
+              {postSubmitLabelCount > 0 ? `In tem (${postSubmitLabelCount})` : "In tem"}
+            </span>
+          </Button>
+        )}
+      </div>
+    ) : null;
+
+  const bannerBottomClass =
+    errorMessage || followNotice || printNotice?.message ? "bottom-24" : "bottom-4";
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
@@ -384,6 +658,9 @@ export function PosView() {
         isDineIn={isDineIn}
         checkout={checkout}
         dineIn={dineIn}
+        postSubmitActions={
+          isBannerForSession(postSubmitBanner, activeSessionId) ? postSubmitQuickActions : null
+        }
       />
 
       <CompletedSaleDialog
@@ -426,8 +703,77 @@ export function PosView() {
         onClose={() => setWithdrawRequest(null)}
       />
 
+      <CancelUnitDialog
+        unit={cancelUnitRequest?.unit ?? null}
+        isPending={sessionActions.isPending}
+        onConfirm={(reason, note) => void confirmCancelUnit(reason, note)}
+        onClose={() => setCancelUnitRequest(null)}
+      />
+
+      {postSubmitBanner &&
+        !checkout.isPaymentOpen &&
+        !dineIn.isPaymentOpen &&
+        (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) && (
+          <div
+            role="status"
+            className={`fixed ${bannerBottomClass} left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl transition-[bottom] duration-150`}
+          >
+            <span className="font-bold text-foreground">
+              {resolveOrderTicketContext(postSubmitBanner.session, postSubmitBanner.orderId) ===
+              "ADD_ON"
+                ? `Đã gửi thêm món đơn #${postSubmitBanner.session.service_number ?? ""}`
+                : `Đã gửi bếp đơn #${postSubmitBanner.session.service_number ?? ""}`}
+            </span>
+            {postSubmitQuickActions}
+            <button
+              type="button"
+              onClick={() => setPostSubmitBanner(null)}
+              className="ml-1 px-2 py-1 text-muted-foreground hover:text-foreground underline cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
+        )}
+
+      {postCancelBanner && operationalPrint.canPrintKitchen && (
+        <div
+          role="status"
+          className={`fixed ${bannerBottomClass} left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl transition-[bottom] duration-150`}
+        >
+          <span className="font-bold text-foreground">
+            {`Đã hủy ${postCancelBanner.itemName}`}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void operationalPrint.printCancellationTicket(postCancelBanner.input)}
+            className="h-9 rounded-xl gap-1.5 font-semibold cursor-pointer"
+          >
+            <Printer aria-hidden className="h-3.5 w-3.5" />
+            <span>In phiếu hủy bếp</span>
+          </Button>
+          <button
+            type="button"
+            onClick={() => setPostCancelBanner(null)}
+            className="ml-1 px-2 py-1 text-muted-foreground hover:text-foreground underline cursor-pointer"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
       <ErrorToast message={errorMessage} onDismiss={() => setErrorMessage(null)} />
-      {!errorMessage && <ErrorToast tone="info" message={followNotice} onDismiss={dismissFollowNotice} />}
+      {!errorMessage && (
+        <ErrorToast
+          tone={followNotice ? "info" : (printNotice?.tone ?? "info")}
+          message={followNotice ?? printNotice?.message ?? null}
+          onDismiss={() => {
+            if (followNotice) dismissFollowNotice();
+            else setPrintNotice(null);
+          }}
+        />
+      )}
     </div>
   );
 }

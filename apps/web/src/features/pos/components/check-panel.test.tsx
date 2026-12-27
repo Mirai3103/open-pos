@@ -131,4 +131,41 @@ describe("CheckPanel", () => {
     expect(html).toContain("Đã xong 2/2 món");
     expect(html).toContain("Hoàn tất (F9)");
   });
+
+  it("distinguishes duplicate cancellable QUEUED units by #unit_number, modifiers, and preparation_note", () => {
+    const html = render({
+      session: session(
+        [settledCheck(true)],
+        [
+          {
+            id: "u-1",
+            unit_number: 1,
+            item_name: "Cà phê sữa đá",
+            size_name: "L",
+            modifiers: [{ option_name: "Ít đường" }, { option_name: "Ít đá" }],
+            preparation_note: "Không ống hút",
+            state: "QUEUED",
+          },
+          {
+            id: "u-2",
+            unit_number: 2,
+            item_name: "Cà phê sữa đá",
+            size_name: "L",
+            modifiers: [{ option_name: "Nhiều sữa" }],
+            preparation_note: "Đá riêng",
+            state: "QUEUED",
+          },
+        ],
+      ),
+      phase: "IN_PREPARATION",
+      isShiftOpen: true,
+      onRequestCancelUnit: () => {},
+    });
+    expect(html).toContain("#1");
+    expect(html).toContain("#2");
+    expect(html).toContain("Ít đường, Ít đá");
+    expect(html).toContain("Không ống hút");
+    expect(html).toContain("Nhiều sữa");
+    expect(html).toContain("Đá riêng");
+  });
 });

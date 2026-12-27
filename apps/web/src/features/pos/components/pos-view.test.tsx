@@ -133,7 +133,7 @@ mock.module("../api/use-close-session", () => ({
   }),
 }));
 
-import { PosView } from "./pos-view";
+import { isBannerForSession, PosView } from "./pos-view";
 import { matchesDraftItemConfig } from "../lib/selection";
 
 function renderPosView() {
@@ -167,6 +167,20 @@ describe("pos-view coordinator", () => {
   describe("exports", () => {
     it("exports PosView component function", () => {
       expect(typeof PosView).toBe("function");
+    });
+  });
+
+  describe("isBannerForSession", () => {
+    const banner = {
+      session: { id: "session-1", service_number: "001" } as SalesServiceSessionResponse,
+      orderId: "order-1",
+    };
+
+    it("matches only when the banner belongs to the active session", () => {
+      expect(isBannerForSession(banner, "session-1")).toBe(true);
+      expect(isBannerForSession(banner, "session-2")).toBe(false);
+      expect(isBannerForSession(banner, null)).toBe(false);
+      expect(isBannerForSession(null, "session-1")).toBe(false);
     });
   });
 

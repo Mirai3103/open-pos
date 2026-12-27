@@ -1,5 +1,10 @@
-import { AlertTriangle, AlertCircle, ChefHat } from "lucide-react";
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import { AlertTriangle, AlertCircle, ChefHat, Tag } from "lucide-react";
+import type {
+  SalesPreparationUnitResponse,
+  SalesServiceSessionResponse,
+} from "@/api/generated/models";
+import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
+import { listOrderStations } from "@/features/printing/use-operational-print";
 import {
   listLiveChecks,
   selectOpenCheck,
@@ -11,7 +16,12 @@ import {
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
-import { holdsMoneyWithoutOrder, type CancelAction } from "../lib/session-actions";
+import {
+  holdsMoneyWithoutOrder,
+  selectCancellableQueuedUnits,
+  type CancelAction,
+} from "../lib/session-actions";
+import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
 
 export interface CheckPanelProps {
@@ -27,6 +37,13 @@ export interface CheckPanelProps {
   cancelAction?: CancelAction;
   onCancelAction?: () => void;
   isShiftOpen?: boolean;
+  canPrintKitchen?: boolean;
+  canPrintLabels?: boolean;
+  splitByStation?: boolean;
+  stationOrder?: readonly string[];
+  onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
+  onReprintLabels?: (orderId: string) => void;
+  onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
   className?: string;
 }
 
@@ -58,6 +75,13 @@ export function CheckPanel({
   cancelAction,
   onCancelAction,
   isShiftOpen,
+  canPrintKitchen = false,
+  canPrintLabels = false,
+  splitByStation = false,
+  stationOrder,
+  onReprintKitchen,
+  onReprintLabels,
+  onRequestCancelUnit,
   className,
 }: CheckPanelProps) {
   const asideLayout =
@@ -78,6 +102,13 @@ export function CheckPanel({
   const showProgress = phase === "IN_PREPARATION" || phase === "READY_TO_CLOSE";
   const progress = preparationProgress(session);
   const percent = progress.total > 0 ? Math.round((progress.done * 100) / progress.total) : 0;
+  const submittedOrders = (session?.orders ?? []).filter((o) => Boolean(o.id));
+  const cancellableUnits = selectCancellableQueuedUnits(session);
+  const showReprintControls =
+    showProgress &&
+    Boolean(session) &&
+    submittedOrders.length > 0 &&
+    ((canPrintKitchen && Boolean(onReprintKitchen)) || (canPrintLabels && Boolean(onReprintLabels)));
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${asideLayout}`}>
@@ -125,6 +156,50 @@ export function CheckPanel({
             )}
           </div>
         ))}
+
+        {showReprintControls && session && (
+          <div className="space-y-1.5 pt-1">
+            {submittedOrders.map((order) => {
+              const orderId = order.id!;
+              const stations = splitByStation
+                ? listOrderStations(session, orderId, stationOrder)
+                : [];
+              return (
+                <div
+                  key={orderId}
+                  className="flex flex-wrap items-center justify-end gap-1.5 rounded-xl border border-border/70 bg-card/70 px-3 py-2"
+                >
+                  {canPrintKitchen && onReprintKitchen && (
+                    <PrintActionMenu
+                      label="In lại phiếu bếp"
+                      size="xs"
+                      stations={stations}
+                      splitByStation={splitByStation}
+                      onPrint={(stationFilter) => onReprintKitchen(orderId, stationFilter)}
+                    />
+                  )}
+                  {canPrintLabels && onReprintLabels && (
+                    <button
+                      type="button"
+                      onClick={() => onReprintLabels(orderId)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground hover:bg-muted transition cursor-pointer"
+                    >
+                      <Tag aria-hidden className="h-3.5 w-3.5" />
+                      <span>In lại tem</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {showProgress && isShiftOpen && onRequestCancelUnit && cancellableUnits.length > 0 && (
+          <CancellableUnitsList
+            units={cancellableUnits}
+            onRequestCancelUnit={onRequestCancelUnit}
+          />
+        )}
       </div>
 
       {ambiguous && (
