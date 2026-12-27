@@ -4,6 +4,7 @@ package sales_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
@@ -132,4 +133,22 @@ func TestWithdrawRoundReplayAndSecondRequest(t *testing.T) {
 	_, _, err = env.withdrawRound(t, session.ID, uuid.New())
 	require.ErrorIs(t, err, sales.ErrNothingToWithdraw)
 	require.Equal(t, 1, env.countAuditEvents(t, sales.EventRoundWithdrawn))
+}
+
+// A stored charge that disagrees with its facts is a defect: Withdraw Round
+// must report it, not recalculate over it.
+func TestWithdrawRound_RefusesDriftedCharge(t *testing.T) {
+	env := newRecoveryEnv(t)
+	session, checkID := env.stuckRound(t)
+	_, err := env.DB.Exec(`UPDATE checks SET charge_vnd = charge_vnd + 1000 WHERE id = $1`, checkID)
+	require.NoError(t, err)
+
+	_, status, err := env.withdrawRound(t, session.ID, uuid.New())
+
+	require.Equal(t, http.StatusInternalServerError, status)
+	require.ErrorIs(t, err, sales.ErrChargeInvariantViolated)
+	var chargeVND int64
+	require.NoError(t, env.DB.QueryRow(
+		`SELECT charge_vnd FROM checks WHERE id = $1`, checkID).Scan(&chargeVND))
+	require.Equal(t, int64(71_000), chargeVND, "the drift is left for someone to look at")
 }

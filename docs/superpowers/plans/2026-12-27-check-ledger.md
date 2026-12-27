@@ -1640,7 +1640,7 @@ then load the Session. The post-sale path passes a nil Check.
 
 **Interfaces (consumes):** `Open`, `Withdraw`, `SettleIfCovered`, `ledgerEvidence`.
 
-- [ ] **Step 1: Failing test.**
+- [x] **Step 1: Failing test.**
 
 ```go
 // A stored charge that disagrees with its facts is a defect: Withdraw Round
@@ -1664,7 +1664,7 @@ func TestWithdrawRound_RefusesDriftedCharge(t *testing.T) {
 
 It fails today: the command succeeds and stores 50.000.
 
-- [ ] **Step 2: Implement.** Replace `withdrawDraftCharges`:
+- [x] **Step 2: Implement.** Replace `withdrawDraftCharges`:
 
 ```go
 func withdrawDraftCharges(ctx context.Context, q *sqlc.Queries, actor Actor,
@@ -1722,8 +1722,8 @@ func withdrawDraftCharges(ctx context.Context, q *sqlc.Queries, actor Actor,
 
 Remove `insertWithdrawalAdjustments`, `lowerWithdrawnCheckCharge`, `settleWithdrawnCheck` and `chargeWithdrawal.removedByCheck`. Keep the function's existing doc comment, and fix the `chargeWithdrawal` one.
 
-- [ ] **Step 3: Verify** `sales`.
-- [ ] **Step 4: Commit** `fix(sales): refuse to withdraw a round from a drifted Check (#64)`
+- [x] **Step 3: Verify** `sales`.
+- [x] **Step 4: Commit** `fix(sales): refuse to withdraw a round from a drifted Check (#64)`
 
 ---
 
