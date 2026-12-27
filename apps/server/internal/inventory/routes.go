@@ -29,7 +29,7 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	admin := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapAdminister)}
 	batches := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapRecordBatches)}
 	costs := []echo.MiddlewareFunc{authn.RequireAuth(), gate, authn.RequireCapability(CapViewCosts)}
-	// Report routes verify CapViewCosts inside executeReadOp so every 403 denial
+	// Report routes verify CapViewCosts inside the read so every 403 denial
 	// is audited as inventory.authorization_denied (spec §3.2).
 	reportAuth := []echo.MiddlewareFunc{authn.RequireAuth(), gate}
 

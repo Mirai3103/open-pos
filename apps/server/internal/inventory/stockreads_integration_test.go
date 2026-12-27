@@ -13,6 +13,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -165,7 +166,7 @@ func TestStockCard(t *testing.T) {
 	env.Submit(t, env.Menu.CoffeeID, nil, nil, 2)
 	delta := adjust(t, env.Commands, env.Manager, milk.ID, inventory.ModeDelta, -10, "g", inventory.ReasonDamaged)
 
-	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: tz})
+	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, rawPeriod(from, to, tz))
 	require.NoError(t, err)
 	assert.Equal(t, milk.ID, card.IngredientID)
 	assert.Equal(t, milk.Name, card.Name)
@@ -203,7 +204,7 @@ func TestStockCard(t *testing.T) {
 
 	// A window starting after the receipt opens with the stock then.
 	later, err := newReads().StockCard(ctx, env.Manager, milk.ID,
-		inventory.StockCardQuery{From: receipt.OccurredAt.Add(time.Microsecond), To: to, TZOffsetMinutes: tz})
+		rawPeriod(receipt.OccurredAt.Add(time.Microsecond), to, tz))
 	require.NoError(t, err)
 	require.NotNil(t, later.Opening)
 	assert.Equal(t, 380.0, *later.Opening)
@@ -211,11 +212,11 @@ func TestStockCard(t *testing.T) {
 	requireClosingMatches(t, later, milk.ID, to, 310)
 
 	// Period rules and unknown Ingredient.
-	_, err = newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: to, To: from})
+	_, err = newReads().StockCard(ctx, env.Manager, milk.ID, rawPeriod(to, from, 0))
 	require.ErrorIs(t, err, inventory.ErrInvalidPeriod)
-	_, err = newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: from.Add(400 * 24 * time.Hour)})
+	_, err = newReads().StockCard(ctx, env.Manager, milk.ID, rawPeriod(from, from.Add(400*24*time.Hour), 0))
 	require.ErrorIs(t, err, inventory.ErrInvalidPeriod)
-	_, err = newReads().StockCard(ctx, env.Manager, uuid.New(), inventory.StockCardQuery{From: from, To: to})
+	_, err = newReads().StockCard(ctx, env.Manager, uuid.New(), rawPeriod(from, to, 0))
 	require.ErrorIs(t, err, inventory.ErrIngredientNotFound)
 }
 
@@ -233,7 +234,7 @@ func TestStockCardStocktakeDaySplitsSales(t *testing.T) {
 	stocktake := adjust(t, env.Commands, env.Manager, milk.ID, inventory.ModeSet, 200, "g", inventory.ReasonOpening)
 	env.Submit(t, env.Menu.CoffeeID, nil, nil, 2)
 
-	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: tz})
+	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, rawPeriod(from, to, tz))
 	require.NoError(t, err)
 	kinds := make([]string, len(card.Entries))
 	for i, e := range card.Entries {
@@ -263,7 +264,7 @@ func TestStockCardSaleBeforeFirstEntryIsListedNotCounted(t *testing.T) {
 		receiptLine(milk.ID, 1, inventory.UnitRef{IngredientUnitID: &env.Ing.Can}, 25000))
 	env.Submit(t, env.Menu.CoffeeID, nil, nil, 1)
 
-	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: tz})
+	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, rawPeriod(from, to, tz))
 	require.NoError(t, err)
 	require.Len(t, card.Entries, 3)
 	assert.Equal(t, "SALES_DAY", card.Entries[0].Kind)
@@ -292,7 +293,7 @@ func TestStockCardFromMidDay(t *testing.T) {
 		receiptLine(milk.ID, 1, inventory.UnitRef{IngredientUnitID: &env.Ing.Can}, 25000))
 	env.Submit(t, env.Menu.CoffeeID, nil, nil, 2)
 
-	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: tz})
+	card, err := newReads().StockCard(ctx, env.Manager, milk.ID, rawPeriod(from, to, tz))
 	require.NoError(t, err)
 	for _, e := range card.Entries {
 		assert.False(t, e.At.Before(from), "no entry before from: %s %s", e.Kind, e.At)
@@ -319,7 +320,7 @@ func TestStockCardVoidedAndProduction(t *testing.T) {
 	_, _, err := f.C.VoidReceipt(ctx, f.Manager, inventory.VoidCommand{RequestID: uuid.New(), ID: voidedReceipt.ID, Reason: "Nhập nhầm"})
 	require.NoError(t, err)
 
-	card, err := newReads().StockCard(ctx, f.Manager, f.Powder.ID, inventory.StockCardQuery{From: from, To: to})
+	card, err := newReads().StockCard(ctx, f.Manager, f.Powder.ID, rawPeriod(from, to, 0))
 	require.NoError(t, err)
 	byKind := map[string]inventory.StockCardEntry{}
 	for _, e := range card.Entries {
@@ -341,7 +342,7 @@ func TestStockCardVoidedAndProduction(t *testing.T) {
 	require.NotNil(t, card.Closing)
 	assert.Equal(t, 750.0, *card.Closing)
 
-	baseCard, err := newReads().StockCard(ctx, f.Manager, f.Base.ID, inventory.StockCardQuery{From: from, To: to})
+	baseCard, err := newReads().StockCard(ctx, f.Manager, f.Base.ID, rawPeriod(from, to, 0))
 	require.NoError(t, err)
 	require.Len(t, baseCard.Entries, 1)
 	assert.Equal(t, "PRODUCTION_IN", baseCard.Entries[0].Kind)
@@ -352,7 +353,7 @@ func TestListReceiptsAndProductions(t *testing.T) {
 	ctx := context.Background()
 	f := newProductionFixture(t)
 	now := time.Now()
-	q := inventory.ListQuery{From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	q := rawPeriod(now.Add(-time.Hour), now.Add(time.Hour), 0)
 
 	voided := recordReceipt(t, f.C, f.Manager, receiptLine(f.Powder.ID, 1, code("kg"), 60000))
 	_, _, err := f.C.VoidReceipt(ctx, f.Manager, inventory.VoidCommand{RequestID: uuid.New(), ID: voided.ID, Reason: "Nhập nhầm"})
@@ -401,7 +402,9 @@ func TestListReceiptsAndProductions(t *testing.T) {
 	require.ErrorIs(t, err, command.ErrForbidden)
 	_, err = newReads().ListProductions(ctx, f.Barista, q)
 	require.ErrorIs(t, err, command.ErrForbidden)
-	_, err = newReads().ListReceipts(ctx, f.Manager, inventory.ListQuery{From: q.To, To: q.From})
+	_, err = newReads().ListReceipts(ctx, f.Barista, period.Raw{From: "nope"})
+	require.ErrorIs(t, err, command.ErrForbidden, "denied before the period is parsed")
+	_, err = newReads().ListReceipts(ctx, f.Manager, period.Raw{From: q.To, To: q.From})
 	require.ErrorIs(t, err, inventory.ErrInvalidPeriod)
 }
 
@@ -469,7 +472,7 @@ func TestStockCardSetAtTheSameInstantAsReceipt(t *testing.T) {
 	require.NoError(t, err)
 
 	card, err := newReads().StockCard(ctx, manager, ing.ID,
-		inventory.StockCardQuery{From: at.Add(-time.Hour), To: at.Add(time.Hour), TZOffsetMinutes: 420})
+		rawPeriod(at.Add(-time.Hour), at.Add(time.Hour), 420))
 	require.NoError(t, err)
 	require.Len(t, card.Entries, 2)
 	assert.Equal(t, "RECEIPT", card.Entries[0].Kind)

@@ -284,14 +284,6 @@ type StockResponse struct {
 	TotalValueVND *float64   `json:"total_value_vnd"`
 }
 
-// StockCardQuery is the stock card period [From, To) and the client's UTC
-// offset, used only to bucket sales days.
-type StockCardQuery struct {
-	From            time.Time
-	To              time.Time
-	TZOffsetMinutes int
-}
-
 // StockCardEntry is one line of a stock card. Quantity is signed; for an
 // ADJUSTMENT_SET it is the counted target. Balance is the running stock after
 // the entry, nil while the Ingredient has no stock. ActorName is nil for
@@ -317,12 +309,6 @@ type StockCardResponse struct {
 	Opening      *float64                 `json:"opening"`
 	Closing      *float64                 `json:"closing"`
 	Entries      []StockCardEntry         `json:"entries"`
-}
-
-// ListQuery is a period [From, To) for the receipt and production lists.
-type ListQuery struct {
-	From time.Time
-	To   time.Time
 }
 
 // BatchOption is one prepared Ingredient a Barista can produce. It carries no

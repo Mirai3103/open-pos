@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/xlsx"
 	"github.com/google/uuid"
 )
@@ -55,20 +56,16 @@ type inventoryExportPayload struct {
 func (r *Reads) ExportXLSX(
 	ctx context.Context,
 	actor Actor,
-	query ReportPeriodQuery,
-	section ExportSection,
+	raw period.Raw,
+	rawSection string,
 ) (filename string, data []byte, err error) {
 	now := time.Now().UTC()
-	var parsedSection ExportSection
-	data, err = executeReadOp(ctx, r.runner, actor, opReportExportXLSX, CapViewCosts, func(rc ReadContext) ([]byte, error) {
-		if err := ValidateReportPeriodQuery(query); err != nil {
-			return nil, err
-		}
-		var err error
-		parsedSection, err = ParseExportSection(string(section))
+	data, err = executePeriodRead(ctx, r.runner, actor, opReportExportXLSX, CapViewCosts, raw, func(rc ReadContext, query ReportPeriodQuery) ([]byte, error) {
+		parsedSection, err := ParseExportSection(rawSection)
 		if err != nil {
 			return nil, err
 		}
+		filename = inventoryExportFilename(query, parsedSection)
 
 		q := rc.Queries
 		storeName, err := q.InventoryReportGetStoreName(ctx)
@@ -96,7 +93,7 @@ func (r *Reads) ExportXLSX(
 			payload.stockMovement = &sm
 		}
 		if parsedSection == ExportSectionAll || parsedSection == ExportSectionGrossProfit {
-			gp, err := loadGrossProfit(ctx, q, GrossProfitQuery(query))
+			gp, err := loadGrossProfit(ctx, q, query)
 			if err != nil {
 				return nil, err
 			}
@@ -127,7 +124,7 @@ func (r *Reads) ExportXLSX(
 	if err != nil {
 		return "", nil, err
 	}
-	return inventoryExportFilename(query, parsedSection), data, nil
+	return filename, data, nil
 }
 
 func inventoryExportFilename(q ReportPeriodQuery, section ExportSection) string {
@@ -138,7 +135,7 @@ func inventoryExportFilename(q ReportPeriodQuery, section ExportSection) string 
 	if !q.From.Before(q.To) {
 		return prefix + ".xlsx"
 	}
-	loc := periodLocation(q.TZOffsetMinutes)
+	loc := q.Location()
 	startDate := q.From.In(loc).Format("2006-01-02")
 	endDate := q.To.Add(-time.Nanosecond).In(loc).Format("2006-01-02")
 	return fmt.Sprintf("%s-%s_%s.xlsx", prefix, startDate, endDate)
@@ -187,10 +184,6 @@ func (cs *countedSheet) freezeHere() {
 	cs.sheet.SetFreezeRow(cs.rows)
 }
 
-func periodLocation(tzOffsetMinutes int) *time.Location {
-	return time.FixedZone("client", tzOffsetMinutes*60)
-}
-
 func formatTZOffset(minutes int) string {
 	sign := "+"
 	if minutes < 0 {
@@ -221,7 +214,7 @@ func addInventorySheetBanner(
 	notes []string,
 	disabled []features.Interval,
 ) {
-	loc := periodLocation(q.TZOffsetMinutes)
+	loc := q.Location()
 	startDate := q.From.In(loc).Format("2006-01-02")
 	endDate := q.To.Add(-time.Nanosecond).In(loc).Format("2006-01-02")
 	if strings.TrimSpace(storeName) == "" {
@@ -587,7 +580,7 @@ func writeShrinkageSheet(
 	sh *ShrinkageReportResponse,
 ) {
 	cs := newCountedSheet(wb, "Hao_Hut_Kiem_Ke")
-	loc := periodLocation(q.TZOffsetMinutes)
+	loc := q.Location()
 	notes := []string{
 		"Lưu ý: Hao hụt pha chế dùng giá vốn thực ghi nhận; hư hỏng/hết hạn/kiểm kê ước tính theo đơn giá hiện tại.",
 	}

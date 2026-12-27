@@ -2,10 +2,9 @@ package inventory
 
 import (
 	"fmt"
-	"strconv"
-	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/labstack/echo/v4"
 )
@@ -295,24 +294,7 @@ func (s *Slices) handleGrossProfit(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	from, errFrom := time.Parse(time.RFC3339, c.QueryParam("from"))
-	to, errTo := time.Parse(time.RFC3339, c.QueryParam("to"))
-	if errFrom != nil || errTo != nil {
-		if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportGrossProfit); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, fmt.Errorf("%w: from and to must be RFC 3339", ErrInvalidPeriod))
-	}
-	offset := 0
-	if raw := c.QueryParam("tz_offset_minutes"); raw != "" {
-		if offset, err = strconv.Atoi(raw); err != nil {
-			if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportGrossProfit); authErr != nil {
-				return sendError(c, authErr)
-			}
-			return sendError(c, fmt.Errorf("%w: tz_offset_minutes must be an integer", ErrInvalidPeriod))
-		}
-	}
-	out, err := s.Reads.GrossProfit(c.Request().Context(), actor, GrossProfitQuery{From: from, To: to, TZOffsetMinutes: offset})
+	out, err := s.Reads.GrossProfit(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}

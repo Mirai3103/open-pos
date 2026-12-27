@@ -9,6 +9,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
@@ -359,11 +360,8 @@ func loadShrinkage(ctx context.Context, q *sqlc.Queries, query ReportPeriodQuery
 
 // Shrinkage returns unified brew waste and non-opening stock adjustment loss
 // analytics over [From, To).
-func (r *Reads) Shrinkage(ctx context.Context, actor Actor, query ReportPeriodQuery) (ShrinkageReportResponse, error) {
-	return executeReadOp(ctx, r.runner, actor, opReportShrinkage, CapViewCosts, func(rc ReadContext) (ShrinkageReportResponse, error) {
-		if err := ValidateReportPeriodQuery(query); err != nil {
-			return ShrinkageReportResponse{}, err
-		}
+func (r *Reads) Shrinkage(ctx context.Context, actor Actor, raw period.Raw) (ShrinkageReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, opReportShrinkage, CapViewCosts, raw, func(rc ReadContext, query ReportPeriodQuery) (ShrinkageReportResponse, error) {
 		return loadShrinkage(ctx, rc.Queries, query)
 	})
 }

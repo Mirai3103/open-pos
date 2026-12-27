@@ -24,7 +24,7 @@ func TestGrossProfitReport(t *testing.T) {
 	env.Cancel(t, sold[2].ID)         // voided: excluded
 
 	got, err := inventory.NewReads(inventory.NewRunner(invTestDB, queries())).GrossProfit(context.Background(), env.Manager,
-		inventory.GrossProfitQuery{From: from, To: time.Now().Add(time.Minute), TZOffsetMinutes: 420})
+		rawPeriod(from, time.Now().Add(time.Minute), 420))
 	require.NoError(t, err)
 
 	var coffee *inventory.GrossProfitItem
@@ -45,7 +45,7 @@ func TestGrossProfitRejectsBadPeriod(t *testing.T) {
 	env := newInvEnv(t)
 	now := time.Now()
 	_, err := inventory.NewReads(inventory.NewRunner(invTestDB, queries())).GrossProfit(context.Background(), env.Manager,
-		inventory.GrossProfitQuery{From: now, To: now.Add(-time.Hour)})
+		rawPeriod(now, now.Add(-time.Hour), 0))
 	require.ErrorIs(t, err, inventory.ErrInvalidPeriod)
 }
 
@@ -72,7 +72,7 @@ func TestGrossProfit_UsesDiscountedRevenue(t *testing.T) {
 	env.Submit(t, env.Menu.CoffeeID, nil, nil, 3)
 
 	got, err := inventory.NewReads(inventory.NewRunner(invTestDB, queries())).GrossProfit(context.Background(), env.Manager,
-		inventory.GrossProfitQuery{From: from, To: time.Now().Add(time.Minute), TZOffsetMinutes: 420})
+		rawPeriod(from, time.Now().Add(time.Minute), 420))
 	require.NoError(t, err)
 
 	for _, item := range got.Items {

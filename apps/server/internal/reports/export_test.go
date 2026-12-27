@@ -359,11 +359,7 @@ func TestExportFilename(t *testing.T) {
 }
 
 func TestExportInputValidation(t *testing.T) {
-	err := ValidatePeriod(PeriodQuery{TZOffsetMinutes: 420})
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrInvalidPeriod))
-
-	_, err = ParseExportSection("invalid")
+	_, err := ParseExportSection("invalid")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, response.ErrInvalid))
 }

@@ -7,16 +7,14 @@ import (
 	"slices"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
 // Products returns category breakdowns, item and size sales (including active
 // zero-movers), and modifier option selections for the requested period.
-func (r *Reads) Products(ctx context.Context, actor Actor, q PeriodQuery) (ProductsReportResponse, error) {
-	return ExecuteRead(ctx, r.runner, actor, OpProducts, CapReportsView, func(queries *sqlc.Queries) (ProductsReportResponse, error) {
-		if err := ValidatePeriod(q); err != nil {
-			return ProductsReportResponse{}, err
-		}
+func (r *Reads) Products(ctx context.Context, actor Actor, raw period.Raw) (ProductsReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, OpProducts, raw, func(queries *sqlc.Queries, q PeriodQuery) (ProductsReportResponse, error) {
 		return loadProducts(ctx, queries, q)
 	})
 }

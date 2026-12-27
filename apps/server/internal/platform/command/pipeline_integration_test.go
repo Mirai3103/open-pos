@@ -17,6 +17,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -264,6 +265,117 @@ func TestReadDenialAuditFollowsPolicy(t *testing.T) {
 			})
 		require.NoError(t, err)
 		assert.Equal(t, auth.DeriveCapabilities([]string{auth.RoleCashier}), caps)
+	})
+}
+
+func TestReadBodyDenialIsAuditedOnce(t *testing.T) {
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		name     string
+		policy   command.Policy
+		denial   error
+		wantRows int
+	}{
+		{"bare forbidden", lenientPolicy, command.ErrForbidden, 1},
+		{"wrapped unauthorized", lenientPolicy, fmt.Errorf("%w: not the owner", command.ErrUnauthorized), 1},
+		{"slice security denial", lenientPolicy, errProbeWrongPIN, 1},
+		{"policy does not audit reads", strictPolicy, command.ErrForbidden, 0},
+		{"ordinary error", lenientPolicy, errors.New("boom"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner, q := newRunner(t, tc.policy)
+			cashier := newIdentity(t, q, auth.RoleCashier)
+			op := newOperation()
+
+			got, err := command.ExecuteRead(ctx, runner, cashier.Actor, command.ReadSpec{Operation: op},
+				func(command.ReadContext) (string, error) { return "partial", tc.denial })
+			require.Equal(t, tc.denial, err, "the body's own error is returned unchanged")
+			assert.Empty(t, got, "a denied read returns no data")
+
+			rows := auditRows(t, op)
+			require.Len(t, rows, tc.wantRows)
+			if tc.wantRows > 0 {
+				assert.Equal(t, auditRow{
+					EventType: probeDenialEvent,
+					ActorID:   uuid.NullUUID{UUID: cashier.StaffID, Valid: true},
+					SessionID: uuid.NullUUID{UUID: cashier.SessionID, Valid: true},
+					Reason:    tc.denial.Error(),
+				}, rows[0])
+			}
+		})
+	}
+
+	t.Run("a reload denial never reaches the body", func(t *testing.T) {
+		runner, q := newRunner(t, lenientPolicy)
+		cashier := newIdentity(t, q, auth.RoleCashier)
+		op := newOperation()
+		_, err := command.ExecuteRead(ctx, runner,
+			command.Actor{StaffID: cashier.StaffID, SessionID: uuid.New()}, command.ReadSpec{Operation: op},
+			func(command.ReadContext) (int, error) {
+				t.Error("read body must not run")
+				return 0, command.ErrForbidden
+			})
+		require.ErrorIs(t, err, command.ErrUnauthorized)
+		assert.Len(t, auditRows(t, op), 1)
+	})
+}
+
+// TestPeriodReadAuthorizesBeforeParsing is the one place the ordering of
+// ADR-097 is decided: authority, capability, then the period, then the body.
+func TestPeriodReadAuthorizesBeforeParsing(t *testing.T) {
+	ctx := context.Background()
+	runner, q := newRunner(t, lenientPolicy)
+	valid := period.Raw{From: "2026-12-01T00:00:00Z", To: "2026-12-02T00:00:00Z", TZOffsetMinutes: "420"}
+	malformed := period.Raw{From: "nope", To: "nope"}
+	reversed := period.Raw{From: valid.To, To: valid.From}
+
+	read := func(actor command.Actor, op string, raw period.Raw) (ran bool, err error) {
+		_, err = period.ExecuteRead(ctx, runner, actor,
+			command.ReadSpec{Operation: op, Required: []string{capAdminister}}, raw,
+			func(rc command.ReadContext, p period.Period) (int, error) {
+				ran = true
+				assert.NotNil(t, rc.Queries)
+				assert.Equal(t, 24*time.Hour, p.To.Sub(p.From))
+				assert.Equal(t, 420, p.TZOffsetMinutes)
+				return 1, nil
+			})
+		return ran, err
+	}
+
+	manager := newIdentity(t, q, auth.RoleManager)
+	barista := newIdentity(t, q, auth.RoleBarista)
+	unknownSession := command.Actor{StaffID: manager.StaffID, SessionID: uuid.New()}
+
+	for _, tc := range []struct {
+		name     string
+		actor    command.Actor
+		raw      period.Raw
+		wantErr  error
+		wantRows int
+	}{
+		{"no session, malformed", unknownSession, malformed, command.ErrUnauthorized, 1},
+		{"no capability, malformed", barista.Actor, malformed, command.ErrForbidden, 1},
+		{"no capability, out of bounds", barista.Actor, reversed, command.ErrForbidden, 1},
+		{"no capability, valid", barista.Actor, valid, command.ErrForbidden, 1},
+		{"authorized, malformed", manager.Actor, malformed, period.ErrInvalid, 0},
+		{"authorized, out of bounds", manager.Actor, reversed, period.ErrInvalid, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			op := newOperation()
+			ran, err := read(tc.actor, op, tc.raw)
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.False(t, ran, "the body must not run")
+			assert.Len(t, auditRows(t, op), tc.wantRows)
+		})
+	}
+
+	t.Run("authorized, valid", func(t *testing.T) {
+		op := newOperation()
+		ran, err := read(manager.Actor, op, valid)
+		require.NoError(t, err)
+		assert.True(t, ran)
+		assert.Empty(t, auditRows(t, op))
 	})
 }
 

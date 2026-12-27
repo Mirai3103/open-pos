@@ -6,8 +6,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
@@ -15,6 +17,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testdb/fixtures"
@@ -277,4 +280,13 @@ func Consumption(t *testing.T, unitID uuid.UUID) (consumptionRow, bool) {
 	}
 	require.NoError(t, err)
 	return r, true
+}
+
+// rawPeriod is [from, to) as a client sends it.
+func rawPeriod(from, to time.Time, tzOffsetMinutes int) period.Raw {
+	return period.Raw{
+		From:            from.Format(time.RFC3339Nano),
+		To:              to.Format(time.RFC3339Nano),
+		TZOffsetMinutes: strconv.Itoa(tzOffsetMinutes),
+	}
 }

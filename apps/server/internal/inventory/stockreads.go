@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
@@ -314,11 +315,8 @@ func buildStockCard(opening StockLevel, ledger []sqlc.InventoryListStockEntriesR
 // the entries with a running balance, and closing stock. Closing is Current
 // Stock at To from LoadStock, so it stays right when a sales day straddles a
 // baseline and the running balance cannot say so exactly.
-func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, query StockCardQuery) (StockCardResponse, error) {
-	if err := validatePeriod(query.From, query.To, query.TZOffsetMinutes); err != nil {
-		return StockCardResponse{}, err
-	}
-	return executeRead(ctx, r.runner, actor, CapAdminister, func(rc ReadContext) (StockCardResponse, error) {
+func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, raw period.Raw) (StockCardResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, "", CapAdminister, raw, func(rc ReadContext, query ReportPeriodQuery) (StockCardResponse, error) {
 		q := rc.Queries
 		row, err := q.InventoryGetIngredient(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -347,7 +345,7 @@ func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, query 
 		}
 		_, sets, first, _ := cardCuts(opening[id], ledger)
 		params := sqlc.InventoryListDailyConsumptionParams{
-			//nolint:gosec // G115: validatePeriod bounds the offset to -720..840 minutes
+			//nolint:gosec // G115: Raw.Parse bounds the offset to -720..840 minutes
 			IngredientID: id, FromAt: query.From, ToAt: query.To, TzOffsetMinutes: int32(query.TZOffsetMinutes),
 			SetBoundaries: sets,
 		}
@@ -366,17 +364,10 @@ func (r *Reads) StockCard(ctx context.Context, actor Actor, id uuid.UUID, query 
 	})
 }
 
-func validateListQuery(query ListQuery) error {
-	return validatePeriod(query.From, query.To, 0)
-}
-
 // ListReceipts returns Stock Receipts by occurred_at, newest first, with
 // amounts only for a reader holding view_costs.
-func (r *Reads) ListReceipts(ctx context.Context, actor Actor, query ListQuery) ([]ReceiptResponse, error) {
-	if err := validateListQuery(query); err != nil {
-		return nil, err
-	}
-	return executeRead(ctx, r.runner, actor, CapAdminister, func(rc ReadContext) ([]ReceiptResponse, error) {
+func (r *Reads) ListReceipts(ctx context.Context, actor Actor, raw period.Raw) ([]ReceiptResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, "", CapAdminister, raw, func(rc ReadContext, query ReportPeriodQuery) ([]ReceiptResponse, error) {
 		q := rc.Queries
 		rows, err := q.InventoryListReceipts(ctx, sqlc.InventoryListReceiptsParams{FromAt: query.From, ToAt: query.To})
 		if err != nil {
@@ -387,11 +378,8 @@ func (r *Reads) ListReceipts(ctx context.Context, actor Actor, query ListQuery) 
 }
 
 // ListProductions returns Batch Productions by recorded_at, newest first.
-func (r *Reads) ListProductions(ctx context.Context, actor Actor, query ListQuery) ([]ProductionResponse, error) {
-	if err := validateListQuery(query); err != nil {
-		return nil, err
-	}
-	return executeRead(ctx, r.runner, actor, CapAdminister, func(rc ReadContext) ([]ProductionResponse, error) {
+func (r *Reads) ListProductions(ctx context.Context, actor Actor, raw period.Raw) ([]ProductionResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, "", CapAdminister, raw, func(rc ReadContext, query ReportPeriodQuery) ([]ProductionResponse, error) {
 		q := rc.Queries
 		rows, err := q.InventoryListProductions(ctx, sqlc.InventoryListProductionsParams{FromAt: query.From, ToAt: query.To})
 		if err != nil {

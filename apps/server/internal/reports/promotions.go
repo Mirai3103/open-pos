@@ -5,16 +5,14 @@ import (
 	"fmt"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
 // Promotions returns what each Campaign and Promotion discounted on the Sales
 // completed in the requested period.
-func (r *Reads) Promotions(ctx context.Context, actor Actor, q PeriodQuery) (PromotionsReportResponse, error) {
-	return ExecuteRead(ctx, r.runner, actor, OpPromotions, CapReportsView, func(queries *sqlc.Queries) (PromotionsReportResponse, error) {
-		if err := ValidatePeriod(q); err != nil {
-			return PromotionsReportResponse{}, err
-		}
+func (r *Reads) Promotions(ctx context.Context, actor Actor, raw period.Raw) (PromotionsReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, OpPromotions, raw, func(queries *sqlc.Queries, q PeriodQuery) (PromotionsReportResponse, error) {
 		return loadPromotions(ctx, queries, q)
 	})
 }
