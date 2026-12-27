@@ -1328,3 +1328,34 @@ CREATE TABLE idempotency_keys (
 * `command.ExecuteRead` treats a security denial returned by the body like one from the authority reload or the required capability: under `AuditReadDenials` it writes exactly one denial event. A body returns the denial, never audits it, and never starts another pipeline read.
 * **Rejected:** Keeping a pre-check per handler (each new endpoint must remember it); authorizing reports in HTTP middleware (ADR-048, and those denials are not audited); a validation hook on `ReadSpec` (report concepts in every slice's pipeline); folding in the 31-day audit, shift and sales history windows (different names, limits and error codes).
 * **Consequences:** A malformed request costs one transaction instead of two. A period fault is reported before an unknown export section. Inventory's two differently worded period messages take the shared wording; codes and statuses are unchanged. A new read that decides ownership inside its body is audited without extra code. Routes behind `RequireCapability` still refuse with an unaudited 403 before any read begins.
+
+---
+
+## ADR-100: `preparation_unit_discounts(UUID[])` forces custom planning on PostgreSQL 18
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted
+* **Context:** PostgreSQL 18 caches query plans inside `LANGUAGE sql` functions as well as caller prepared statements (`pgx`'s default statement cache). Reproducing issue #82 on a single connection with `EXPLAIN (ANALYZE, BUFFERS)` showed that both the caller and `preparation_unit_discounts(UUID[])` (`000034`) switch from custom to generic plans after five executions:
+  * In the caller (`ReportsGetOverviewTotals`, 90d), `sold_units` switched from a Hash Join (`1,092` buffers, `9.7 ms`) to a Nested Loop (`39,986` buffers, `15.3 ms`) — only `+5.6 ms`.
+  * Inside `preparation_unit_discounts(UUID[])`, the generic plan estimated `committed_item_id = ANY($1)` as `10` rows instead of `4,720`, causing a nested loop between `check_discount_allocations` and the `ranges` CTE (`23,096` -> `73,121` buffers on 90d, `19,690` -> `73,111` buffers on 365d; `~92 ms` -> `~718 ms` on 90d). That accounted for over 90% of the regression on every 30-day report query.
+* **Decision:**
+  * Migration `000037_force_custom_plan_preparation_unit_discounts.sql` runs `ALTER FUNCTION preparation_unit_discounts(UUID[]) SET plan_cache_mode = force_custom_plan;`, keeping `LANGUAGE sql STABLE` and leaving the function body from `000034` unchanged.
+  * The setting is scoped to the function, so callers continue to use `plan_cache_mode = auto` (including `ReportsGetShiftSalesSummary`, which reads a single shift).
+  * Because `CREATE OR REPLACE FUNCTION` replaces `proconfig`, `TestPreparationCorrectionsSchemaBackfillsStandardPriority` replays `000037` after `000034` and `000036`, and any future migration replacing `preparation_unit_discounts` must preserve `SET plan_cache_mode = force_custom_plan`.
+* **Rejected:**
+  * *Rewriting `preparation_unit_discounts` to `LANGUAGE plpgsql` (as ADR-094 did for `inventory_stock_as_of`):* produces identical timings on 365d (`ReportsGetOverviewTotals` call 10: `56.68 ms` vs `57.33 ms`, `InventoryListGrossProfitUnits` call 10: `88.53 ms` vs `92.18 ms`), while duplicating the entire 40-line function body and needing `#variable_conflict use_column`. Because PostgreSQL 18 (required by `000028` for `uuidv7()`) caches and honors `plan_cache_mode` directly on `LANGUAGE sql` functions, `ALTER FUNCTION` is smaller and easier to verify.
+  * *Setting `plan_cache_mode = force_custom_plan` on the pooled session:* forces custom planning on every query in the server (including single-row OLTP reads and `ReportsGetShiftSalesSummary`), adding unnecessary planning overhead.
+  * *Rewriting `remaining_discounts` (`SubPlan 6` seq-scan of `discount_releases` on small 90d datasets):* unrelated to the generic-plan cliff; on 365d PostgreSQL already switches to `discount_release_allocation_index`, so custom 365d runs are already faster than 90d (`~57 ms` vs `~101 ms`).
+* **Consequences:** All 7 callers return byte-for-byte identical result sets (verified by SHA-256 hashes of every row/column on both datasets). 1st vs 10th call medians on one `pgx` connection (warm cache, 30-day window except single-shift `ReportsGetShiftSalesSummary`; 90d: 9,000 sales, 4,500 check discounts, 335 discount releases, 5 repeats; 365d: 36,500 sales, 18,252 check discounts, 1,355 discount releases, 3 repeats before / 5 repeats after):
+
+  | Query | 90d Before (c1 / c10) | 90d After (c1 / c10) | 365d Before (c1 / c10) | 365d After (c1 / c10) |
+  |---|---:|---:|---:|---:|
+  | `ReportsGetOverviewTotals` | 109.45 / 742.53 ms | 115.51 / 103.39 ms | 77.99 / 734.83 ms | 83.08 / 57.33 ms |
+  | `ReportsGetServiceModeTotals` | 107.90 / 733.47 ms | 111.34 / 100.00 ms | 75.54 / 726.14 ms | 74.85 / 56.94 ms |
+  | `ReportsGetOverviewDaily` | 113.21 / 860.69 ms | 112.93 / 100.04 ms | 77.23 / 717.65 ms | 80.83 / 58.54 ms |
+  | `ReportsGetOverviewHourly` | 107.42 / 742.39 ms | 110.24 / 97.79 ms | 71.32 / 725.31 ms | 71.82 / 57.52 ms |
+  | `ReportsGetProductUnitsBySize` | 109.95 / 744.79 ms | 111.71 / 101.96 ms | 73.31 / 716.78 ms | 75.05 / 59.81 ms |
+  | `ReportsGetShiftSalesSummary` | 25.56 / 3.53 ms | 25.05 / 5.01 ms | 24.09 / 3.00 ms | 28.05 / 5.16 ms |
+  | `InventoryListGrossProfitUnits` | 133.14 / 766.15 ms | 133.78 / 127.52 ms | 105.25 / 764.68 ms | 120.79 / 92.18 ms |
+
+  On 90d, `ReportsGetShiftSalesSummary` call 10 rises slightly from `3.53 ms` to `5.01 ms` (`3.00 ms` to `5.16 ms` on 365d) from custom-planning the small single-shift array. `TestPreparationUnitDiscountsForcesCustomPlan` in `internal/platform/database/preparation_unit_discounts_integration_test.go` pins both `pg_proc.proconfig` and buffer-count equality across calls 2 and 8 on one connection without relying on wall-clock time.
