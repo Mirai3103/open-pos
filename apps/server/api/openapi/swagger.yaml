@@ -4536,6 +4536,13 @@ definitions:
       size_id:
         type: string
     type: object
+  sales.SetServiceModeCommand:
+    properties:
+      request_id:
+        type: string
+      service_mode:
+        type: string
+    type: object
   sales.SetSessionTablesCommand:
     properties:
       request_id:
@@ -12454,6 +12461,62 @@ paths:
       security:
       - BearerAuth: []
       summary: Merge two dine-in Service Sessions into one bill
+      tags:
+      - sales
+  /sales/service-sessions/{id}/service-mode:
+    put:
+      consumes:
+      - application/json
+      description: Changes an active Service Session between DINE_IN and TAKEAWAY
+        before any Check or Order exists. Switching to TAKEAWAY releases any current
+        Table assignments.
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/sales.SetServiceModeCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Set a Service Session's service mode
       tags:
       - sales
   /sales/service-sessions/{id}/submit:

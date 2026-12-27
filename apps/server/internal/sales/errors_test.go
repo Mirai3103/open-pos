@@ -47,6 +47,7 @@ func TestMapHTTPErrorCodes(t *testing.T) {
 		{"table not found", ErrTableNotFound, http.StatusNotFound, "DINE_IN_TABLE_NOT_FOUND"},
 		{"table unavailable", ErrTableUnavailable, http.StatusConflict, "DINE_IN_TABLE_UNAVAILABLE"},
 		{"takeaway has no tables", ErrTakeawayTablesNotAvailable, http.StatusConflict, "TAKEAWAY_TABLE_ASSIGNMENT_NOT_AVAILABLE"},
+		{"service mode locked", ErrServiceModeLocked, http.StatusConflict, "SERVICE_MODE_LOCKED"},
 		{"request conflict", ErrRequestConflict, http.StatusConflict, "REQUEST_CONFLICT"},
 		{"stored result", ErrInvalidStoredResult, http.StatusInternalServerError, "INVALID_STORED_RESULT"},
 		{"forbidden", ErrForbidden, http.StatusForbidden, "NOT_AUTHORIZED"},

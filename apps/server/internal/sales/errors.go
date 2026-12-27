@@ -43,6 +43,7 @@ var (
 	ErrTableNotFound              = errors.New("table not found")
 	ErrTableUnavailable           = errors.New("table is unavailable")
 	ErrTakeawayTablesNotAvailable = errors.New("a takeaway session cannot be assigned tables")
+	ErrServiceModeLocked          = errors.New("service mode cannot change after an order is committed or submitted")
 
 	ErrRequestConflict     = command.ErrRequestConflict
 	ErrInvalidStoredResult = command.ErrInvalidStoredResult
@@ -241,6 +242,7 @@ var httpErrors = response.ErrorMapper{
 	// it contains no data the caller could not already see.
 	errorMessage(ErrTableUnavailable, http.StatusConflict, "DINE_IN_TABLE_UNAVAILABLE"),
 	sentinelMessage(ErrTakeawayTablesNotAvailable, http.StatusConflict, "TAKEAWAY_TABLE_ASSIGNMENT_NOT_AVAILABLE"),
+	sentinelMessage(ErrServiceModeLocked, http.StatusConflict, "SERVICE_MODE_LOCKED"),
 
 	{Target: ErrServiceSequenceExhausted, Spec: response.ErrorSpec{Status: http.StatusInternalServerError, Code: "SERVICE_SEQUENCE_EXHAUSTED", Message: "an unexpected error occurred"}},
 

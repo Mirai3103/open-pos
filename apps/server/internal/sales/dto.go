@@ -37,6 +37,14 @@ type SetSessionTablesCommand struct {
 	TableIDs         []uuid.UUID `json:"table_ids"`
 }
 
+// SetServiceModeCommand switches an active, uncommitted Service Session between
+// dine-in and takeaway.
+type SetServiceModeCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	ServiceMode      string    `json:"service_mode"`
+}
+
 // AddDraftItemCommand adds one unit of a configured Menu Item to the draft.
 //
 // ModifierOptionIDs is a pointer because absent and empty mean different
@@ -771,6 +779,7 @@ type MergeServiceSessionsCommand struct {
 // JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
 func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
 func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b SetServiceModeCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
 func (b CommitOrderDraftCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
 func (b StartNewOrderDraftCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
 func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }

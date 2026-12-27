@@ -36,6 +36,7 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   SERVICE_SESSION_CLOSED: "Kết thúc phiên phục vụ",
   SERVICE_SESSION_MERGED: "Gộp bàn",
   SERVICE_SESSION_STARTED: "Bắt đầu phiên phục vụ",
+  SERVICE_MODE_CHANGED: "Đổi hình thức phục vụ",
   TABLE_ASSIGNMENT_CREATED: "Gán bàn",
   TABLE_ASSIGNMENT_RELEASED: "Trả bàn",
   "sales.authorization_denied": "Bị từ chối quyền",

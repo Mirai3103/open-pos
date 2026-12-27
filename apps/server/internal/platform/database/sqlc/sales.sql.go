@@ -5246,6 +5246,17 @@ func (q *Queries) ResolveCompSource(ctx context.Context, id uuid.UUID) (ResolveC
 	return i, err
 }
 
+const sessionHasCheck = `-- name: SessionHasCheck :one
+SELECT EXISTS (SELECT 1 FROM checks WHERE service_session_id = $1) AS has_check
+`
+
+func (q *Queries) SessionHasCheck(ctx context.Context, serviceSessionID uuid.UUID) (bool, error) {
+	row := q.db.QueryRowContext(ctx, sessionHasCheck, serviceSessionID)
+	var has_check bool
+	err := row.Scan(&has_check)
+	return has_check, err
+}
+
 const sessionHasOrder = `-- name: SessionHasOrder :one
 SELECT EXISTS (SELECT 1 FROM orders WHERE service_session_id = $1) AS has_order
 `
@@ -5371,5 +5382,19 @@ func (q *Queries) UpdateDraftItemComposition(ctx context.Context, arg UpdateDraf
 		arg.PreparationNote,
 		arg.ModifierKey,
 	)
+	return err
+}
+
+const updateServiceSessionMode = `-- name: UpdateServiceSessionMode :exec
+UPDATE service_sessions SET service_mode = $2 WHERE id = $1
+`
+
+type UpdateServiceSessionModeParams struct {
+	ID          uuid.UUID `json:"id"`
+	ServiceMode string    `json:"service_mode"`
+}
+
+func (q *Queries) UpdateServiceSessionMode(ctx context.Context, arg UpdateServiceSessionModeParams) error {
+	_, err := q.db.ExecContext(ctx, updateServiceSessionMode, arg.ID, arg.ServiceMode)
 	return err
 }

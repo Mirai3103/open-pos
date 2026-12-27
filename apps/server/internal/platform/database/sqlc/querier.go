@@ -1210,6 +1210,7 @@ type Querier interface {
 	RetirePreparationStation(ctx context.Context, arg RetirePreparationStationParams) (PreparationStation, error)
 	RevokeAllStaffSessions(ctx context.Context, staffIdentityID uuid.UUID) error
 	RevokeSession(ctx context.Context, id uuid.UUID) error
+	SessionHasCheck(ctx context.Context, serviceSessionID uuid.UUID) (bool, error)
 	// Phase 08: recovery applies only to a Session with no Order (ADR-066).
 	SessionHasOrder(ctx context.Context, serviceSessionID uuid.UUID) (bool, error)
 	// A whole set of quantity rewrites in one statement. Split and Merge compute
@@ -1257,6 +1258,7 @@ type Querier interface {
 	UpdatePreparationStation(ctx context.Context, arg UpdatePreparationStationParams) (PreparationStation, error)
 	UpdatePromotion(ctx context.Context, arg UpdatePromotionParams) error
 	UpdatePromotionCampaign(ctx context.Context, arg UpdatePromotionCampaignParams) (PromotionCampaign, error)
+	UpdateServiceSessionMode(ctx context.Context, arg UpdateServiceSessionModeParams) error
 	UpdateSessionActivity(ctx context.Context, arg UpdateSessionActivityParams) error
 	UpdateSessionState(ctx context.Context, arg UpdateSessionStateParams) error
 	UpdateSessionWorkspace(ctx context.Context, arg UpdateSessionWorkspaceParams) error
