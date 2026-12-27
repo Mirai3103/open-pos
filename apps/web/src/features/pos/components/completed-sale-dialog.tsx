@@ -10,7 +10,7 @@ import {
   summarizePreparation,
   formatCompletedAt,
 } from "../lib/completed-sale";
-import { billDiscounts, checkHasDiscounts, itemDiscounts } from "../lib/discounts";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "../lib/discounts";
 import { DiscountLines } from "./discount-lines";
 
 export interface CompletedSaleDialogProps {
@@ -40,7 +40,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
   const items = checks.flatMap((check) =>
     (check.allocations ?? []).map((item) => ({ check, item })),
   );
-  const allBillDiscounts = checks.flatMap((check) => billDiscounts(check));
+  const deductions = summaryDeductions(checks);
   const showDiscounts = checks.some((check) => checkHasDiscounts(check));
   const baseChargeVnd = checks.reduce(
     (sum, check) => sum + (check.base_charge_vnd ?? check.charge_vnd ?? 0),
@@ -99,7 +99,7 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
                   {formatVND(baseChargeVnd)}
                 </span>
               </div>
-              <DiscountLines lines={allBillDiscounts} />
+              <DiscountLines lines={deductions} />
               <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
                 <span className="text-sm font-bold text-foreground">Phải trả</span>
                 <span className="font-mono text-xl font-bold text-success tabular-nums">

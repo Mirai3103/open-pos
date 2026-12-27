@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { SalesCheckResponse, SalesOrderDraftResponse } from "@/api/generated/models";
 import {
-  billDiscounts,
   checkHasDiscounts,
   draftExpectedChargeVnd,
   itemDiscounts,
+  summaryDeductions,
 } from "./discounts";
 
 // Spec §5.2 & §6 example:
@@ -68,14 +68,17 @@ describe("itemDiscounts", () => {
   });
 });
 
-describe("billDiscounts", () => {
-  it("returns only BILL-scope discounts", () => {
-    expect(billDiscounts(SPEC_CHECK)).toEqual([{ name: "Bill lớn -10%", amountVnd: 18_000 }]);
+describe("summaryDeductions", () => {
+  it("lists the item total then each bill discount", () => {
+    expect(summaryDeductions([SPEC_CHECK])).toEqual([
+      { name: "Giảm giá món", amountVnd: 20_000 },
+      { name: "Bill lớn -10%", amountVnd: 18_000 },
+    ]);
   });
 
-  it("returns empty array for null or undiscounted checks", () => {
-    expect(billDiscounts(null)).toEqual([]);
-    expect(billDiscounts({ id: "c1", discounts: [] })).toEqual([]);
+  it("returns no rows for null or plain checks", () => {
+    expect(summaryDeductions([null])).toEqual([]);
+    expect(summaryDeductions([{ id: "c1", discounts: [], charge_adjustments: [] }])).toEqual([]);
   });
 });
 

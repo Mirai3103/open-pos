@@ -13,7 +13,7 @@ import {
   preparationProgress,
   type PosPhase,
 } from "../lib/phase";
-import { billDiscounts, checkHasDiscounts, itemDiscounts } from "../lib/discounts";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "../lib/discounts";
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
@@ -96,7 +96,7 @@ export function CheckPanel({
   const ambiguous = hasMultipleOpenChecks(session);
 
   const allocations = check?.allocations ?? [];
-  const checkBillDiscounts = billDiscounts(check);
+  const deductions = summaryDeductions([check]);
   const showCheckDiscounts = checkHasDiscounts(check);
   const totalApplied = checks.reduce((sum, c) => sum + (c.total_applied_vnd ?? 0), 0);
   const changeGiven = latestPaymentChangeDue(check);
@@ -258,7 +258,7 @@ export function CheckPanel({
                 {formatVND(check?.base_charge_vnd ?? check?.charge_vnd ?? 0)}
               </span>
             </div>
-            <DiscountLines lines={checkBillDiscounts} />
+            <DiscountLines lines={deductions} />
           </>
         )}
         {isSettled ? (

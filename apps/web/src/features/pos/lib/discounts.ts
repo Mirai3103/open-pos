@@ -43,22 +43,40 @@ export function itemDiscounts(check: CheckWithDiscounts, allocationId: string): 
   return out;
 }
 
+/** The Charge Adjustment kinds, worded as the rest of the app words them. */
+const ADJUSTMENT_LABELS = [
+  ["CANCELLATION", "Hủy món"],
+  ["COMP", "Miễn tính tiền (Comp)"],
+  ["WITHDRAWAL", "Bỏ đợt chưa gửi bếp"],
+] as const;
+
 /**
- * Bill-scope discounts applied to the Check.
+ * Every row between "Tạm tính" and "Phải trả": item discounts as one total,
+ * each bill discount, then Charge Adjustments by kind. The server keeps
+ * `charge = base - discounts - adjustments` both before the lock (menu-price
+ * adjustments, discounts recalculated on what stays) and after it (net-price
+ * adjustments, discounts unchanged), so summing the stored amounts reconciles
+ * either way. Nothing here computes a discount.
  */
-export function billDiscounts(check: SalesCheckResponse | null): DiscountLineItem[];
-export function billDiscounts(check: SalesCompletedSaleCheckResponse | null): DiscountLineItem[];
-export function billDiscounts(check: CheckWithDiscounts): DiscountLineItem[] {
-  if (!check) return [];
-  const out: DiscountLineItem[] = [];
-  for (const discount of check.discounts ?? []) {
-    if (discount.scope !== "BILL") continue;
-    const amountVnd = discount.amount_vnd ?? 0;
-    if (amountVnd > 0) {
-      out.push({ name: discount.promotion_name ?? "", amountVnd });
-    }
-  }
-  return out;
+export function summaryDeductions(
+  checks: readonly (SalesCheckResponse | SalesCompletedSaleCheckResponse | null)[],
+): DiscountLineItem[] {
+  const discounts = checks.flatMap((check) => check?.discounts ?? []);
+  const adjustments = checks.flatMap((check) => check?.charge_adjustments ?? []);
+  const sum = (entries: readonly { amount_vnd?: number }[]) =>
+    entries.reduce((total, entry) => total + (entry.amount_vnd ?? 0), 0);
+
+  const rows = [
+    { name: "Giảm giá món", amountVnd: sum(discounts.filter((d) => d.scope === "ITEM")) },
+    ...discounts
+      .filter((d) => d.scope === "BILL")
+      .map((d) => ({ name: d.promotion_name ?? "", amountVnd: d.amount_vnd ?? 0 })),
+    ...ADJUSTMENT_LABELS.map(([kind, name]) => ({
+      name,
+      amountVnd: sum(adjustments.filter((a) => a.kind === kind)),
+    })),
+  ];
+  return rows.filter((row) => row.amountVnd > 0);
 }
 
 /**

@@ -14,7 +14,7 @@ import { DraftItemRow } from "./draft-item-row";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
 import {
-  billDiscounts,
+  summaryDeductions,
   checkHasDiscounts,
   estimateDiscounts,
   itemDiscounts,
@@ -82,7 +82,7 @@ export function DineInPanel(props: DineInPanelProps) {
   const totalBaseCharge = checks.reduce((sum, c) => sum + (c.base_charge_vnd ?? c.charge_vnd ?? 0), 0);
   const totalCharge = checks.reduce((sum, c) => sum + (c.charge_vnd ?? 0), 0);
   const totalApplied = checks.reduce((sum, c) => sum + (c.total_applied_vnd ?? 0), 0);
-  const allBillDiscounts = checks.flatMap((c) => billDiscounts(c));
+  const deductions = summaryDeductions(checks);
   const hasAnyCheckDiscounts = checks.some((c) => checkHasDiscounts(c));
 
   const draftEstimate = draftItems.length > 0 ? session.draft?.estimate : null;
@@ -271,7 +271,7 @@ export function DineInPanel(props: DineInPanelProps) {
                 {formatVND(totalBaseCharge)}
               </span>
             </div>
-            <DiscountLines lines={allBillDiscounts} />
+            <DiscountLines lines={deductions} />
             <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
               <span className="text-sm font-bold">Phải trả</span>
               <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>

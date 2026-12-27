@@ -8,7 +8,7 @@ import type {
 } from "@/api/generated/models";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DiscountLines } from "@/features/pos/components/discount-lines";
-import { billDiscounts, checkHasDiscounts, itemDiscounts } from "@/features/pos/lib/discounts";
+import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/features/pos/lib/discounts";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap } from "@/lib/unwrap";
 import { cn, formatVND } from "@/lib/utils";
@@ -129,7 +129,7 @@ function CheckBlock({
   const refunds = check.refunds ?? [];
   const comps = (check.charge_adjustments ?? []).filter((adjustment) => adjustment.kind === "COMP");
   const showDiscounts = checkHasDiscounts(check);
-  const checkBillDiscounts = billDiscounts(check);
+  const deductions = summaryDeductions([check]);
   return (
     <div className="space-y-2 rounded-2xl border border-border bg-muted/20 p-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -147,7 +147,7 @@ function CheckBlock({
               {formatVND(check.base_charge_vnd ?? check.charge_vnd ?? 0)}
             </span>
           </div>
-          <DiscountLines lines={checkBillDiscounts} />
+          <DiscountLines lines={deductions} />
           <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-xs font-bold text-foreground">
             <span>Phải trả</span>
             <span className="font-mono tabular-nums">{formatVND(check.charge_vnd ?? 0)}</span>
