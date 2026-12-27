@@ -360,7 +360,7 @@ Returns `null` when `available !== false` and `!unavailable_reason`. Otherwise:
 | `unavailable_reason` | `badge` | `tone` | `mustRemove` | `hint` |
 |---|---|---|---|---|
 | `MODIFIER_GROUP_RETIRED` | `Nhóm tùy chọn ngừng bán` | `destructive` | `true` | `Nhóm tùy chọn bắt buộc đã ngừng bán. Xóa món khỏi đơn.` |
-| `MODIFIER_GROUP_UNAVAILABLE` | `Hết tùy chọn bắt buộc` | `warning` | `false` | `Tất cả tùy chọn bắt buộc đang tạm hết. Xóa món hoặc chờ mở bán lại.` |
+| `MODIFIER_GROUP_UNAVAILABLE` | `Hết tùy chọn bắt buộc` | `warning` | `false` | `Không đủ tùy chọn bắt buộc còn hàng. Xóa món hoặc chờ mở bán lại.` |
 | `MENU_ITEM_RETIRED` | `Món đã ngừng bán` | `destructive` | `true` | `Món này đã ngừng bán. Xóa món khỏi đơn.` |
 | `MENU_ITEM_UNAVAILABLE` | `Tạm hết hàng` | `warning` | `false` | `null` |
 | `SIZE_RETIRED` | `Kích cỡ ngừng bán` | `destructive` | `false` | `Kích cỡ đã chọn đã ngừng bán. Chọn kích cỡ khác hoặc xóa món.` |
