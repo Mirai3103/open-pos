@@ -19,6 +19,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
 	"github.com/Mirai3103/open-pos/apps/server/internal/guestorder"
+	"github.com/Mirai3103/open-pos/apps/server/internal/guestsales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/guestui"
 	"github.com/Mirai3103/open-pos/apps/server/internal/httpvalidator"
 	"github.com/Mirai3103/open-pos/apps/server/internal/inventory"
@@ -235,7 +236,7 @@ func run(ctx context.Context) error {
 	inventory.Subscribe(bus)
 
 	// Guest QR Table Ordering Extension (ADR-074 / ADR-075; gated by guest_qr_order).
-	guestOrderSlices := guestorder.NewSlices(db, queries, salesRoundAdapter{s: salesSlices},
+	guestOrderSlices := guestorder.NewSlices(db, queries, guestsales.RoundAcceptor{Sales: salesSlices},
 		func(bin string) string {
 			if b, ok := storeSlices.Banks.Lookup(bin); ok {
 				return b.ShortName
@@ -352,55 +353,4 @@ func healthHandler(ping func(context.Context) error) echo.HandlerFunc {
 			"time":     time.Now().UTC().Format(time.RFC3339),
 		})
 	}
-}
-
-// salesRoundAdapter bridges internal/guestorder's RoundAcceptor port to
-// internal/sales without creating a cross-slice package dependency (ADR-074).
-type salesRoundAdapter struct {
-	s *sales.Slices
-}
-
-func (a salesRoundAdapter) AcceptGuestOrderRound(
-	ctx context.Context,
-	q *sqlc.Queries,
-	actor guestorder.Actor,
-	in guestorder.AcceptRoundInput,
-) (guestorder.AcceptRoundResult, error) {
-	items := make([]sales.GuestRoundItemInput, len(in.Items))
-	for i, it := range in.Items {
-		items[i] = sales.GuestRoundItemInput{
-			MenuItemID:        it.MenuItemID,
-			SizeID:            it.SizeID,
-			ModifierOptionIDs: it.ModifierOptionIDs,
-			Quantity:          it.Quantity,
-			PreparationNote:   it.PreparationNote,
-		}
-	}
-	res, err := a.s.AcceptGuestOrderRound(ctx, q, actor, sales.AcceptGuestRoundInput{
-		TableID:                in.TableID,
-		TargetServiceSessionID: in.TargetServiceSessionID,
-		CreateNewSession:       in.CreateNewSession,
-		Items:                  items,
-		SubmittedAt:            in.SubmittedAt,
-	})
-	if err != nil {
-		switch {
-		case errors.Is(err, sales.ErrAmbiguousTableSession):
-			return guestorder.AcceptRoundResult{}, guestorder.ErrAmbiguousTableSession
-		case errors.Is(err, sales.ErrOpenShiftRequired):
-			return guestorder.AcceptRoundResult{}, guestorder.ErrShiftClosed
-		case errors.Is(err, sales.ErrTableUnavailable):
-			return guestorder.AcceptRoundResult{}, guestorder.ErrTableUnavailable
-		case errors.Is(err, sales.ErrTableNotFound):
-			return guestorder.AcceptRoundResult{}, guestorder.ErrTableNotFound
-		default:
-			return guestorder.AcceptRoundResult{}, sales.MapHTTPError(err)
-		}
-	}
-	return guestorder.AcceptRoundResult{
-		ServiceSessionID: res.ServiceSessionID,
-		OrderID:          res.OrderID,
-		CheckID:          res.CheckID,
-		CreatedSession:   res.CreatedSession,
-	}, nil
 }
