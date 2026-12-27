@@ -24,15 +24,9 @@ WITH sold_units AS (
     JOIN orders AS o ON o.service_session_id = cs.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
     WHERE cs.completed_at >= sqlc.arg(from_at)::timestamptz
       AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-      AND pu.priority <> 'REMAKE'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM preparation_cancellations AS pc
-          WHERE pc.preparation_unit_id = pu.id
-      )
 ),
 billable_units AS (
     SELECT u.unit_price_vnd,
@@ -60,23 +54,17 @@ post_sale_comps AS (
       AND ca.created_at >= sqlc.arg(from_at)::timestamptz
       AND ca.created_at < sqlc.arg(to_at)::timestamptz
 ),
-valid_payments AS (
+period_payments AS (
     SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::bigint AS amount_vnd
-    FROM payments AS p
+    FROM valid_payments AS p
     WHERE p.received_at >= sqlc.arg(from_at)::timestamptz
       AND p.received_at < sqlc.arg(to_at)::timestamptz
-      AND NOT EXISTS (
-          SELECT 1
-          FROM payment_voids AS pv
-          WHERE pv.payment_id = p.id
-      )
 ),
-completed_refunds AS (
+period_refunds AS (
     SELECT COALESCE(SUM(r.amount_vnd), 0)::bigint AS amount_vnd
-    FROM refunds AS r
-    JOIN refund_completions AS rc ON rc.refund_id = r.id
-    WHERE rc.completed_at >= sqlc.arg(from_at)::timestamptz
-      AND rc.completed_at < sqlc.arg(to_at)::timestamptz
+    FROM completed_refunds AS r
+    WHERE r.completed_at >= sqlc.arg(from_at)::timestamptz
+      AND r.completed_at < sqlc.arg(to_at)::timestamptz
 )
 SELECT
     (SELECT COUNT(*)::bigint
@@ -95,8 +83,8 @@ SELECT
      WHERE ca.kind = 'CANCELLATION'
        AND ca.created_at >= sqlc.arg(from_at)::timestamptz
        AND ca.created_at < sqlc.arg(to_at)::timestamptz)::bigint AS cancelled_vnd,
-    (SELECT amount_vnd FROM completed_refunds)::bigint AS refunded_vnd,
-    ((SELECT amount_vnd FROM valid_payments) - (SELECT amount_vnd FROM completed_refunds))::bigint AS total_net_collected_vnd;
+    (SELECT amount_vnd FROM period_refunds)::bigint AS refunded_vnd,
+    ((SELECT amount_vnd FROM period_payments) - (SELECT amount_vnd FROM period_refunds))::bigint AS total_net_collected_vnd;
 
 -- name: ReportsGetLiveActiveSummary :one
 -- Informational live indicator for ACTIVE service sessions. Never added to revenue.
@@ -110,19 +98,13 @@ SELECT
      WHERE ss.state = 'ACTIVE'
        AND c.state IN ('OPEN', 'SETTLED'))::bigint AS open_checks_charge_vnd,
     ((SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::bigint
-      FROM payments AS p
+      FROM valid_payments AS p
       JOIN checks AS c ON c.id = p.check_id
       JOIN service_sessions AS ss ON ss.id = c.service_session_id
-      WHERE ss.state = 'ACTIVE'
-        AND NOT EXISTS (
-            SELECT 1
-            FROM payment_voids AS pv
-            WHERE pv.payment_id = p.id
-        ))
+      WHERE ss.state = 'ACTIVE')
      -
      (SELECT COALESCE(SUM(r.amount_vnd), 0)::bigint
-      FROM refunds AS r
-      JOIN refund_completions AS rc ON rc.refund_id = r.id
+      FROM completed_refunds AS r
       JOIN checks AS c ON c.id = r.check_id
       JOIN service_sessions AS ss ON ss.id = c.service_session_id
       WHERE ss.state = 'ACTIVE'))::bigint AS payments_received_vnd;
@@ -132,28 +114,22 @@ SELECT
 WITH methods(method) AS (
     VALUES ('CASH'::text), ('MANUAL_QR'::text)
 ),
-valid_payments AS (
+period_payments AS (
     SELECT p.method,
            COUNT(*)::bigint AS received_count,
            COALESCE(SUM(p.applied_amount_vnd), 0)::bigint AS received_vnd
-    FROM payments AS p
+    FROM valid_payments AS p
     WHERE p.received_at >= sqlc.arg(from_at)::timestamptz
       AND p.received_at < sqlc.arg(to_at)::timestamptz
-      AND NOT EXISTS (
-          SELECT 1
-          FROM payment_voids AS pv
-          WHERE pv.payment_id = p.id
-      )
     GROUP BY p.method
 ),
-completed_refunds AS (
+period_refunds AS (
     SELECT r.method,
            COUNT(*)::bigint AS refunded_count,
            COALESCE(SUM(r.amount_vnd), 0)::bigint AS refunded_vnd
-    FROM refunds AS r
-    JOIN refund_completions AS rc ON rc.refund_id = r.id
-    WHERE rc.completed_at >= sqlc.arg(from_at)::timestamptz
-      AND rc.completed_at < sqlc.arg(to_at)::timestamptz
+    FROM completed_refunds AS r
+    WHERE r.completed_at >= sqlc.arg(from_at)::timestamptz
+      AND r.completed_at < sqlc.arg(to_at)::timestamptz
     GROUP BY r.method
 )
 SELECT
@@ -164,8 +140,8 @@ SELECT
     COALESCE(cr.refunded_count, 0)::bigint AS refunded_count,
     (COALESCE(vp.received_vnd, 0) - COALESCE(cr.refunded_vnd, 0))::bigint AS net_collected_vnd
 FROM methods AS m
-LEFT JOIN valid_payments AS vp ON vp.method = m.method
-LEFT JOIN completed_refunds AS cr ON cr.method = m.method
+LEFT JOIN period_payments AS vp ON vp.method = m.method
+LEFT JOIN period_refunds AS cr ON cr.method = m.method
 ORDER BY m.method ASC;
 
 -- name: ReportsGetServiceModeTotals :many
@@ -194,13 +170,7 @@ sold_mode_units AS (
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    WHERE pu.priority <> 'REMAKE'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM preparation_cancellations AS pc
-          WHERE pc.preparation_unit_id = pu.id
-      )
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
 ),
 mode_units AS (
     SELECT u.service_mode,
@@ -271,13 +241,7 @@ sold_daily_units AS (
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    WHERE pu.priority <> 'REMAKE'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM preparation_cancellations AS pc
-          WHERE pc.preparation_unit_id = pu.id
-      )
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
 ),
 daily_units AS (
     SELECT u.day,
@@ -314,25 +278,19 @@ daily_payments AS (
     SELECT ((p.received_at AT TIME ZONE 'UTC') + make_interval(mins => sqlc.arg(tz_offset_minutes)::int))::date AS day,
            COALESCE(SUM(p.applied_amount_vnd) FILTER (WHERE p.method = 'CASH'), 0)::bigint AS cash_received_vnd,
            COALESCE(SUM(p.applied_amount_vnd) FILTER (WHERE p.method = 'MANUAL_QR'), 0)::bigint AS manual_qr_received_vnd
-    FROM payments AS p
+    FROM valid_payments AS p
     WHERE p.received_at >= sqlc.arg(from_at)::timestamptz
       AND p.received_at < sqlc.arg(to_at)::timestamptz
-      AND NOT EXISTS (
-          SELECT 1
-          FROM payment_voids AS pv
-          WHERE pv.payment_id = p.id
-      )
     GROUP BY day
 ),
 daily_refunds AS (
-    SELECT ((rc.completed_at AT TIME ZONE 'UTC') + make_interval(mins => sqlc.arg(tz_offset_minutes)::int))::date AS day,
+    SELECT ((r.completed_at AT TIME ZONE 'UTC') + make_interval(mins => sqlc.arg(tz_offset_minutes)::int))::date AS day,
            COALESCE(SUM(r.amount_vnd) FILTER (WHERE r.method = 'CASH'), 0)::bigint AS cash_refunded_vnd,
            COALESCE(SUM(r.amount_vnd) FILTER (WHERE r.method = 'MANUAL_QR'), 0)::bigint AS manual_qr_refunded_vnd,
            COALESCE(SUM(r.amount_vnd), 0)::bigint AS refunded_vnd
-    FROM refunds AS r
-    JOIN refund_completions AS rc ON rc.refund_id = r.id
-    WHERE rc.completed_at >= sqlc.arg(from_at)::timestamptz
-      AND rc.completed_at < sqlc.arg(to_at)::timestamptz
+    FROM completed_refunds AS r
+    WHERE r.completed_at >= sqlc.arg(from_at)::timestamptz
+      AND r.completed_at < sqlc.arg(to_at)::timestamptz
     GROUP BY day
 ),
 all_days AS (
@@ -386,13 +344,7 @@ sold_hourly_units AS (
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    WHERE pu.priority <> 'REMAKE'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM preparation_cancellations AS pc
-          WHERE pc.preparation_unit_id = pu.id
-      )
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
 ),
 hourly_units AS (
     SELECT u.hour,
@@ -459,15 +411,9 @@ WITH sold_units AS (
     JOIN orders AS o ON o.service_session_id = cs.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
     WHERE cs.completed_at >= sqlc.arg(from_at)::timestamptz
       AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-      AND pu.priority <> 'REMAKE'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM preparation_cancellations AS pc
-          WHERE pc.preparation_unit_id = pu.id
-      )
 ),
 billable_units AS (
     SELECT u.preparation_unit_id,
@@ -575,15 +521,9 @@ WITH billable_units AS (
     JOIN orders AS o ON o.service_session_id = cs.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
     WHERE cs.completed_at >= sqlc.arg(from_at)::timestamptz
       AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-      AND pu.priority <> 'REMAKE'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM preparation_cancellations AS pc
-          WHERE pc.preparation_unit_id = pu.id
-      )
 )
 SELECT
     cimo.modifier_group_name AS group_name,
@@ -762,14 +702,8 @@ WITH sold_units AS (
     JOIN orders AS o ON o.service_session_id = ss.id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
     WHERE ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
-      AND pu.priority <> 'REMAKE'
-      AND NOT EXISTS (
-          SELECT 1
-          FROM preparation_cancellations AS pc
-          WHERE pc.preparation_unit_id = pu.id
-      )
 ),
 billable_units AS (
     SELECT u.unit_price_vnd,
@@ -817,8 +751,7 @@ SELECT
      WHERE ca.kind = 'CANCELLATION'
        AND ca.sales_shift_id = sqlc.arg(sales_shift_id)::uuid)::bigint AS cancelled_vnd,
     (SELECT COALESCE(SUM(r.amount_vnd), 0)::bigint
-     FROM refunds AS r
-     JOIN refund_completions AS rc ON rc.refund_id = r.id
+     FROM completed_refunds AS r
      WHERE r.sales_shift_id = sqlc.arg(sales_shift_id)::uuid)::bigint AS refunded_vnd,
     (SELECT COUNT(*)::bigint
      FROM preparation_cancellations AS pc
@@ -908,10 +841,9 @@ WITH events AS (
     SELECT 'REFUND'::text AS kind,
            r.reason::text AS reason,
            r.amount_vnd::bigint AS amount_vnd
-    FROM refunds AS r
-    JOIN refund_completions AS rc ON rc.refund_id = r.id
-    WHERE rc.completed_at >= sqlc.arg(from_at)::timestamptz
-      AND rc.completed_at < sqlc.arg(to_at)::timestamptz
+    FROM completed_refunds AS r
+    WHERE r.completed_at >= sqlc.arg(from_at)::timestamptz
+      AND r.completed_at < sqlc.arg(to_at)::timestamptz
     UNION ALL
     SELECT 'PAYMENT_VOID'::text AS kind,
            pv.reason::text AS reason,
@@ -1006,7 +938,7 @@ WITH incidents AS (
     WHERE sc.occurred_at >= sqlc.arg(from_at)::timestamptz
       AND sc.occurred_at < sqlc.arg(to_at)::timestamptz
     UNION ALL
-    SELECT rc.completed_at AS occurred_at,
+    SELECT r.completed_at AS occurred_at,
            'REFUND'::text AS kind,
            (ss.service_number || ' - ' || r.method)::text AS item_or_label,
            r.amount_vnd::bigint AS amount_vnd,
@@ -1015,14 +947,13 @@ WITH incidents AS (
            actor.display_name::text AS actor_name,
            approver.display_name::text AS approver_name,
            c.service_session_id AS service_session_id
-    FROM refunds AS r
-    JOIN refund_completions AS rc ON rc.refund_id = r.id
+    FROM completed_refunds AS r
     JOIN checks AS c ON c.id = r.check_id
     JOIN service_sessions AS ss ON ss.id = c.service_session_id
     JOIN staff_identities AS actor ON actor.id = r.actor_staff_identity_id
     JOIN staff_identities AS approver ON approver.id = r.approved_by_staff_identity_id
-    WHERE rc.completed_at >= sqlc.arg(from_at)::timestamptz
-      AND rc.completed_at < sqlc.arg(to_at)::timestamptz
+    WHERE r.completed_at >= sqlc.arg(from_at)::timestamptz
+      AND r.completed_at < sqlc.arg(to_at)::timestamptz
     UNION ALL
     SELECT pv.occurred_at AS occurred_at,
            'PAYMENT_VOID'::text AS kind,
@@ -1166,14 +1097,9 @@ payments_by_staff AS (
     SELECT p.actor_staff_identity_id AS staff_id,
            COALESCE(SUM(p.applied_amount_vnd), 0)::bigint AS payments_collected_vnd,
            COUNT(*)::bigint AS payments_count
-    FROM payments AS p
+    FROM valid_payments AS p
     WHERE p.received_at >= sqlc.arg(from_at)::timestamptz
       AND p.received_at < sqlc.arg(to_at)::timestamptz
-      AND NOT EXISTS (
-          SELECT 1
-          FROM payment_voids AS pv
-          WHERE pv.payment_id = p.id
-      )
     GROUP BY p.actor_staff_identity_id
 ),
 prepared_by_staff AS (
@@ -1205,10 +1131,9 @@ wastes_by_staff AS (
 refunds_by_staff AS (
     SELECT r.actor_staff_identity_id AS staff_id,
            COUNT(*)::bigint AS refunds_count
-    FROM refunds AS r
-    JOIN refund_completions AS rc ON rc.refund_id = r.id
-    WHERE rc.completed_at >= sqlc.arg(from_at)::timestamptz
-      AND rc.completed_at < sqlc.arg(to_at)::timestamptz
+    FROM completed_refunds AS r
+    WHERE r.completed_at >= sqlc.arg(from_at)::timestamptz
+      AND r.completed_at < sqlc.arg(to_at)::timestamptz
     GROUP BY r.actor_staff_identity_id
 ),
 voids_by_staff AS (
