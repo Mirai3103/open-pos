@@ -176,59 +176,54 @@ FROM check_discount_allocations AS a
 JOIN check_discounts AS d ON d.id = a.check_discount_id
 JOIN charge_allocations AS ca ON ca.id = a.charge_allocation_id;
 
--- The discount on each charged Preparation Unit. A corrected unit holds what its
--- adjustment released. The others share what remains on their allocation: the
--- division's remainder goes one VND each to the last of them by unit_number,
--- which is what correcting them one at a time releases.
-CREATE OR REPLACE VIEW preparation_unit_discounts AS
+-- The discount on each charged Preparation Unit of the given Committed Items. A
+-- corrected unit holds what its adjustment released. The others share what
+-- remains on their allocation: the division's remainder goes one VND each to the
+-- last of them by unit_number, which is what correcting them one at a time
+-- releases.
+--
+-- A function rather than a view: a view's windows would be computed over all
+-- history whatever the caller joins it to, so the items are filtered first.
+-- Pass the Committed Items the caller is reading.
+CREATE OR REPLACE FUNCTION preparation_unit_discounts(committed_item_ids UUID[])
+RETURNS TABLE (preparation_unit_id UUID, amount_vnd BIGINT)
+LANGUAGE sql STABLE AS $$
 WITH ranges AS (
     SELECT id AS charge_allocation_id, committed_item_id,
-           sum(quantity) OVER w - quantity AS range_start,
-           sum(quantity) OVER w AS range_end
+           sum(quantity) OVER w - quantity AS range_start, sum(quantity) OVER w AS range_end
     FROM charge_allocations
+    WHERE committed_item_id = ANY(committed_item_ids)
     WINDOW w AS (PARTITION BY committed_item_id ORDER BY created_at, id)
 ),
 units AS (
     SELECT pu.id, pu.unit_number, r.charge_allocation_id,
-           EXISTS (SELECT 1 FROM charge_adjustments AS adj
-                   WHERE adj.preparation_unit_id = pu.id) AS corrected
-    FROM preparation_units AS pu
-    JOIN order_items AS oi ON oi.id = pu.order_item_id
-    JOIN ranges AS r
-      ON r.committed_item_id = oi.committed_item_id
-     AND pu.unit_number > r.range_start
-     AND pu.unit_number <= r.range_end
+           EXISTS (SELECT 1 FROM charge_adjustments AS adj WHERE adj.preparation_unit_id = pu.id) AS corrected
+    FROM ranges AS r
+    JOIN order_items AS oi ON oi.committed_item_id = r.committed_item_id
+    JOIN preparation_units AS pu ON pu.order_item_id = oi.id
+     AND pu.unit_number > r.range_start AND pu.unit_number <= r.range_end
     WHERE pu.priority = 'STANDARD'
 ),
 remaining_units AS (
     SELECT id, charge_allocation_id,
            count(*) OVER (PARTITION BY charge_allocation_id) AS unit_count,
-           row_number() OVER (
-               PARTITION BY charge_allocation_id ORDER BY unit_number DESC) AS from_last
-    FROM units
-    WHERE NOT corrected
+           row_number() OVER (PARTITION BY charge_allocation_id ORDER BY unit_number DESC) AS from_last
+    FROM units WHERE NOT corrected
 ),
 remaining_discounts AS (
     SELECT a.charge_allocation_id,
-           a.amount_vnd - COALESCE((
-               SELECT sum(r.amount_vnd) FROM discount_releases AS r
-               WHERE r.check_discount_allocation_id = a.id), 0) AS amount_vnd
-    FROM check_discount_allocations AS a
+           a.amount_vnd - COALESCE((SELECT sum(r.amount_vnd) FROM discount_releases AS r
+                                    WHERE r.check_discount_allocation_id = a.id), 0) AS amount_vnd
+    FROM ranges AS g JOIN check_discount_allocations AS a ON a.charge_allocation_id = g.charge_allocation_id
 )
-SELECT u.id AS preparation_unit_id,
-       COALESCE((
-           SELECT sum(r.amount_vnd)
-           FROM charge_adjustments AS adj
-           JOIN discount_releases AS r ON r.charge_adjustment_id = adj.id
-           WHERE adj.preparation_unit_id = u.id), 0)::BIGINT AS amount_vnd
-FROM units AS u
-WHERE u.corrected
+SELECT u.id, COALESCE((SELECT sum(r.amount_vnd) FROM charge_adjustments AS adj
+                       JOIN discount_releases AS r ON r.charge_adjustment_id = adj.id
+                       WHERE adj.preparation_unit_id = u.id), 0)::BIGINT
+FROM units AS u WHERE u.corrected
 UNION ALL
-SELECT u.id AS preparation_unit_id,
-       COALESCE(sum(
-           div(d.amount_vnd, u.unit_count)
-           + CASE WHEN u.from_last <= mod(d.amount_vnd, u.unit_count) THEN 1 ELSE 0 END
-       ), 0)::BIGINT AS amount_vnd
+SELECT u.id, COALESCE(sum(div(d.amount_vnd, u.unit_count)
+           + CASE WHEN u.from_last <= mod(d.amount_vnd, u.unit_count) THEN 1 ELSE 0 END), 0)::BIGINT
 FROM remaining_units AS u
 LEFT JOIN remaining_discounts AS d ON d.charge_allocation_id = u.charge_allocation_id
-GROUP BY u.id;
+GROUP BY u.id
+$$;

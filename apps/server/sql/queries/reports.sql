@@ -5,7 +5,7 @@
 --   (never subtract refunded_vnd)
 --   net_collected_vnd = valid_payments - completed_refunds
 -- gross_sales_vnd is at menu price. discount_vnd is what
--- preparation_unit_discounts gives each billable unit, so summed over completed
+-- preparation_unit_discounts() gives each billable unit, so summed over completed
 -- Sales net_revenue_vnd equals their Check charges. A Comp is worth its Charge
 -- Adjustment (net of discount once the Check is locked). Cancelled and wasted
 -- loss figures stay at menu price: never read them from a Cancellation
@@ -16,15 +16,15 @@
 -- name: ReportsGetOverviewTotals :one
 -- Summarizes finalized sales revenue and actual cashflow totals for [from_at, to_at).
 -- Used for both the active period and its equal-length previous period.
-WITH billable_units AS (
+WITH sold_units AS (
     SELECT ci.unit_price_vnd,
-           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id
     FROM completed_sales AS cs
     JOIN orders AS o ON o.service_session_id = cs.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    LEFT JOIN preparation_unit_discounts AS pud ON pud.preparation_unit_id = pu.id
     WHERE cs.completed_at >= sqlc.arg(from_at)::timestamptz
       AND cs.completed_at < sqlc.arg(to_at)::timestamptz
       AND pu.priority <> 'REMAKE'
@@ -33,6 +33,14 @@ WITH billable_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
+),
+billable_units AS (
+    SELECT u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
 ),
 live_comps AS (
     SELECT COALESCE(SUM(ca.amount_vnd), 0)::bigint AS amount_vnd
@@ -177,24 +185,33 @@ mode_sales AS (
     FROM sales_in_period
     GROUP BY service_mode
 ),
-mode_units AS (
+sold_mode_units AS (
     SELECT sp.service_mode,
-           COUNT(*)::bigint AS units_sold,
-           COALESCE(SUM(ci.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
-           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
     FROM sales_in_period AS sp
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    LEFT JOIN preparation_unit_discounts AS pud ON pud.preparation_unit_id = pu.id
     WHERE pu.priority <> 'REMAKE'
       AND NOT EXISTS (
           SELECT 1
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
-    GROUP BY sp.service_mode
+),
+mode_units AS (
+    SELECT u.service_mode,
+           COUNT(*)::bigint AS units_sold,
+           COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
+           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+    FROM sold_mode_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_mode_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+    GROUP BY u.service_mode
 ),
 mode_comps AS (
     SELECT service_mode, COALESCE(SUM(amount_vnd), 0)::bigint AS comp_vnd
@@ -245,24 +262,33 @@ daily_sales AS (
     FROM sales_in_period
     GROUP BY day
 ),
-daily_units AS (
+sold_daily_units AS (
     SELECT sp.day,
-           COUNT(*)::bigint AS units_sold,
-           COALESCE(SUM(ci.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
-           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
     FROM sales_in_period AS sp
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    LEFT JOIN preparation_unit_discounts AS pud ON pud.preparation_unit_id = pu.id
     WHERE pu.priority <> 'REMAKE'
       AND NOT EXISTS (
           SELECT 1
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
-    GROUP BY sp.day
+),
+daily_units AS (
+    SELECT u.day,
+           COUNT(*)::bigint AS units_sold,
+           COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
+           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+    FROM sold_daily_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_daily_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+    GROUP BY u.day
 ),
 daily_comps AS (
     SELECT day, COALESCE(SUM(amount_vnd), 0)::bigint AS comp_vnd
@@ -351,24 +377,33 @@ hourly_sales AS (
     FROM sales_in_period
     GROUP BY hour
 ),
-hourly_units AS (
+sold_hourly_units AS (
     SELECT sp.hour,
-           COUNT(*)::bigint AS units_sold,
-           COALESCE(SUM(ci.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
-           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
     FROM sales_in_period AS sp
     JOIN orders AS o ON o.service_session_id = sp.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    LEFT JOIN preparation_unit_discounts AS pud ON pud.preparation_unit_id = pu.id
     WHERE pu.priority <> 'REMAKE'
       AND NOT EXISTS (
           SELECT 1
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
-    GROUP BY sp.hour
+),
+hourly_units AS (
+    SELECT u.hour,
+           COUNT(*)::bigint AS units_sold,
+           COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
+           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+    FROM sold_hourly_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_hourly_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+    GROUP BY u.hour
 ),
 hourly_comps AS (
     SELECT hour, COALESCE(SUM(amount_vnd), 0)::bigint AS comp_vnd
@@ -412,20 +447,19 @@ ORDER BY ah.hour ASC;
 -- Billable units sold in [from_at, to_at) aggregated by item snapshot and size,
 -- attributing LIVE_CHECK comps to the sale period and POST_SALE comps to their
 -- own created_at period so closed periods stay immutable and match Overview.
-WITH billable_units AS (
+WITH sold_units AS (
     SELECT pu.id AS preparation_unit_id,
            ci.menu_item_id,
            ci.category_name,
            ci.item_name,
            ci.size_name,
            ci.unit_price_vnd,
-           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+           ci.id AS committed_item_id
     FROM completed_sales AS cs
     JOIN orders AS o ON o.service_session_id = cs.service_session_id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    LEFT JOIN preparation_unit_discounts AS pud ON pud.preparation_unit_id = pu.id
     WHERE cs.completed_at >= sqlc.arg(from_at)::timestamptz
       AND cs.completed_at < sqlc.arg(to_at)::timestamptz
       AND pu.priority <> 'REMAKE'
@@ -434,6 +468,19 @@ WITH billable_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
+),
+billable_units AS (
+    SELECT u.preparation_unit_id,
+           u.menu_item_id,
+           u.category_name,
+           u.item_name,
+           u.size_name,
+           u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
 ),
 sales_by_size AS (
     SELECT bu.menu_item_id,
@@ -706,16 +753,16 @@ LEFT JOIN latest_qr AS lq ON true;
 
 -- name: ReportsGetShiftSalesSummary :one
 -- Sales, adjustment, and preparation exception summary for one shift handover slip.
-WITH billable_units AS (
+WITH sold_units AS (
     SELECT ci.unit_price_vnd,
-           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id
     FROM completed_sales AS cs
     JOIN service_sessions AS ss ON ss.id = cs.service_session_id
     JOIN orders AS o ON o.service_session_id = ss.id
     JOIN order_items AS oi ON oi.order_id = o.id
     JOIN committed_items AS ci ON ci.id = oi.committed_item_id
     JOIN preparation_units AS pu ON pu.order_item_id = oi.id
-    LEFT JOIN preparation_unit_discounts AS pud ON pud.preparation_unit_id = pu.id
     WHERE ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
       AND pu.priority <> 'REMAKE'
       AND NOT EXISTS (
@@ -723,6 +770,14 @@ WITH billable_units AS (
           FROM preparation_cancellations AS pc
           WHERE pc.preparation_unit_id = pu.id
       )
+),
+billable_units AS (
+    SELECT u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
 ),
 shift_units AS (
     SELECT pu.id
@@ -1210,7 +1265,7 @@ ORDER BY payments_collected_vnd DESC, completed_sales_count DESC, units_prepared
 
 -- name: ReportsGetPromotionPeriodTotals :one
 -- Discounts left on the Sales completed in [from_at, to_at), and how many
--- Checks carry one. The three queries below share that filter.
+-- Checks carry one. The Campaign and Promotion queries below share that filter.
 SELECT COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        COALESCE(SUM(e.amount_vnd), 0)::bigint AS discount_vnd
 FROM effective_check_discounts AS e

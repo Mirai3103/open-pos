@@ -1137,7 +1137,7 @@ type Querier interface {
 	//   (never subtract refunded_vnd)
 	//   net_collected_vnd = valid_payments - completed_refunds
 	// gross_sales_vnd is at menu price. discount_vnd is what
-	// preparation_unit_discounts gives each billable unit, so summed over completed
+	// preparation_unit_discounts() gives each billable unit, so summed over completed
 	// Sales net_revenue_vnd equals their Check charges. A Comp is worth its Charge
 	// Adjustment (net of discount once the Check is locked). Cancelled and wasted
 	// loss figures stay at menu price: never read them from a Cancellation
@@ -1155,7 +1155,7 @@ type Querier interface {
 	// Per Promotion, largest first. The name is the current one.
 	ReportsGetPromotionDiscountTotals(ctx context.Context, arg ReportsGetPromotionDiscountTotalsParams) ([]ReportsGetPromotionDiscountTotalsRow, error)
 	// Discounts left on the Sales completed in [from_at, to_at), and how many
-	// Checks carry one. The three queries below share that filter.
+	// Checks carry one. The Campaign and Promotion queries below share that filter.
 	ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error)
 	// Completed sales grouped by service mode (always emits DINE_IN and TAKEAWAY).
 	ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGetServiceModeTotalsParams) ([]ReportsGetServiceModeTotalsRow, error)

@@ -182,17 +182,54 @@ func (w *promoWorld) advance(t *testing.T, unitID uuid.UUID, states ...string) {
 // comp wastes one unit of the item and comps it.
 func (w *promoWorld) comp(t *testing.T, sessionID, menuItemID uuid.UUID) {
 	t.Helper()
-	ctx := context.Background()
+	w.compWaste(t, w.waste(t, sessionID, menuItemID))
+}
+
+// waste spoils one unit of the item and returns the Waste id.
+func (w *promoWorld) waste(t *testing.T, sessionID, menuItemID uuid.UUID) uuid.UUID {
+	t.Helper()
 	unitID := w.unit(t, sessionID, menuItemID)
 	w.advance(t, unitID, preparation.StateInPreparation)
-	_, waste, err := preparation.NewWasteUnitHandler(w.prep).Handle(ctx, w.actor(),
+	_, waste, err := preparation.NewWasteUnitHandler(w.prep).Handle(context.Background(), w.actor(),
 		preparation.WasteUnitCommand{RequestID: uuid.New(), UnitID: unitID, Reason: preparation.ReasonQualityFailure})
 	require.NoError(t, err)
-	_, _, err = sales.NewCompWasteHandler(w.sales).Handle(ctx, w.actor(), sales.CompWasteCommand{
-		RequestID: uuid.New(), WasteID: waste.ID, Reason: sales.CompReasonCafeError,
+	return waste.ID
+}
+
+func (w *promoWorld) compWaste(t *testing.T, wasteID uuid.UUID) {
+	t.Helper()
+	_, _, err := sales.NewCompWasteHandler(w.sales).Handle(context.Background(), w.actor(), sales.CompWasteCommand{
+		RequestID: uuid.New(), WasteID: wasteID, Reason: sales.CompReasonCafeError,
 		ManagerApproval: sales.ManagerApprovalInput{ApproverLoginCode: "MGR01", ManagerPIN: fixtures.PIN},
 	})
 	require.NoError(t, err)
+}
+
+// sellSplit completes a Sale whose Check was split in two, then comps one of its
+// units after the sale.
+func (w *promoWorld) sellSplit(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	session, source := w.open(t, line{w.latte, 3}, line{w.cake, 1})
+	committedItem := mustInsertUUID(t, w.db, `
+		SELECT ca.committed_item_id FROM charge_allocations AS ca
+		JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+		WHERE ca.check_id = $1 AND ci.menu_item_id = $2`, source, w.latte)
+	_, split, err := sales.NewSplitCheckHandler(w.sales).Handle(ctx, w.actor(), sales.SplitCheckCommand{
+		RequestID: uuid.New(), SourceCheckID: source,
+		Destination: sales.SplitDestination{Type: "NEW_CHECK"},
+		Items:       []sales.SplitItem{{CommittedItemID: committedItem, Quantity: 2}},
+	})
+	require.NoError(t, err)
+	require.Len(t, split.Checks, 2)
+	wasteID := w.waste(t, session, w.latte)
+	for _, check := range split.Checks {
+		if check.ID != source {
+			w.pay(t, check.ID, check.ChargeVND)
+		}
+	}
+	w.finish(t, session, source)
+	w.compWaste(t, wasteID)
 }
 
 // finish pays what the Check still owes, serves every live unit and closes the
@@ -316,11 +353,16 @@ type promotionsWire struct {
 func TestOverview_NetEqualsCompletedCheckCharges(t *testing.T) {
 	w := newPromoWorld(t)
 	w.sellMix(t)
+	w.sellSplit(t)
 
 	var got overviewWire
 	w.report(t, "overview?"+w.periodQuery(), &got)
 
-	assert.Equal(t, w.scalar(t, completedChargesSQL), got.Totals.Net, "net equals the Check charges")
+	postSaleComp := w.scalar(t, `SELECT COALESCE(sum(amount_vnd), 0) FROM charge_adjustments
+		WHERE kind = 'COMP' AND scope = 'POST_SALE'`)
+	require.Positive(t, postSaleComp)
+	assert.Equal(t, w.scalar(t, completedChargesSQL)-postSaleComp, got.Totals.Net,
+		"net equals the Check charges less the post-sale Comp")
 	assert.Equal(t, got.Totals.Gross-got.Totals.Discount-got.Totals.Comp, got.Totals.Net)
 	assert.Equal(t, w.scalar(t, completedDiscountsSQL), got.Totals.Discount)
 	assert.Positive(t, got.Totals.Discount)

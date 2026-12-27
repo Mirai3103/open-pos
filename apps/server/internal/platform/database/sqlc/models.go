@@ -627,11 +627,6 @@ type PreparationUnit struct {
 	PrintLabel                bool            `json:"print_label"`
 }
 
-type PreparationUnitDiscount struct {
-	PreparationUnitID uuid.UUID `json:"preparation_unit_id"`
-	AmountVnd         int64     `json:"amount_vnd"`
-}
-
 type PreparationUnitTransition struct {
 	ID                   uuid.UUID `json:"id"`
 	PreparationUnitID    uuid.UUID `json:"preparation_unit_id"`

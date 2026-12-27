@@ -407,6 +407,13 @@ func TestPlanAllocation(t *testing.T) {
 	assert.Equal(t, int64(28_000), correction.Releases[0].AmountVND+correction.Releases[1].AmountVND)
 }
 
+// unitDiscountSQL reads one unit's share through preparation_unit_discounts.
+const unitDiscountSQL = `SELECT d.amount_vnd
+	FROM preparation_units AS pu
+	JOIN order_items AS oi ON oi.id = pu.order_item_id
+	CROSS JOIN LATERAL preparation_unit_discounts(ARRAY[oi.committed_item_id]) AS d
+	WHERE pu.id = $1 AND d.preparation_unit_id = pu.id`
+
 func TestUnitDiscountView_SumsToAllocations(t *testing.T) {
 	w := newWorld(t)
 	w.promotion(w.campaign(), "-10000", "BILL", "FIXED", 10_000)
@@ -421,7 +428,7 @@ func TestUnitDiscountView_SumsToAllocations(t *testing.T) {
 	unitDiscounts := func() []int64 {
 		result := make([]int64, len(units))
 		for i, unit := range units {
-			result[i] = w.int(`SELECT amount_vnd FROM preparation_unit_discounts WHERE preparation_unit_id = $1`, unit)
+			result[i] = w.int(unitDiscountSQL, unit)
 		}
 		return result
 	}
@@ -449,7 +456,7 @@ func TestUnitDiscountView_MatchesSuccessivePlanUnit(t *testing.T) {
 	w.lock(checkID)
 
 	unitDiscount := func(unit uuid.UUID) int64 {
-		return w.int(`SELECT amount_vnd FROM preparation_unit_discounts WHERE preparation_unit_id = $1`, unit)
+		return w.int(unitDiscountSQL, unit)
 	}
 	var before []int64
 	for _, unit := range units {
