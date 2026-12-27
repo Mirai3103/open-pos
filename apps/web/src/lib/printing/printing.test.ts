@@ -5,7 +5,10 @@ import type {
   ReportsProductsReportResponse,
   ReportsShiftHandoverResponse,
 } from "@/api/generated/models";
-import { buildBusinessReportDocument } from "./builders/business-report";
+import {
+  buildBusinessReportDocument,
+  buildPromotionsReportDocument,
+} from "./builders/business-report";
 import { buildShiftHandoverDocument } from "./builders/shift-handover";
 import {
   createPrintService,
@@ -44,8 +47,9 @@ function makeClosedHandoverFixture(): ReportsShiftHandoverResponse {
       completed_sales_count: 42,
       units_sold: 68,
       gross_sales_vnd: 3_500_000,
+      discount_vnd: 120_000,
       comp_vnd: 150_000,
-      net_revenue_vnd: 3_350_000,
+      net_revenue_vnd: 3_230_000,
       cancelled_units: 2,
       cancelled_vnd: 90_000,
       wasted_units: 1,
@@ -156,12 +160,13 @@ function makeOverviewFixture(): ReportsOverviewReportResponse {
       completed_sales_count: 120,
       units_sold: 215,
       gross_sales_vnd: 10_500_000,
+      discount_vnd: 250_000,
       comp_vnd: 300_000,
-      net_revenue_vnd: 10_200_000,
+      net_revenue_vnd: 9_950_000,
       average_order_value_vnd: 85_000,
       cancelled_vnd: 150_000,
       refunded_vnd: 100_000,
-      total_net_collected_vnd: 10_100_000,
+      total_net_collected_vnd: 9_850_000,
     },
     payment_methods: [
       {
@@ -209,8 +214,9 @@ function makeOverviewFixture(): ReportsOverviewReportResponse {
         cash_net_vnd: 2_800_000,
         manual_qr_net_vnd: 1_900_000,
         refunded_vnd: 50_000,
+        discount_vnd: 110_000,
         comp_vnd: 100_000,
-        net_revenue_vnd: 4_700_000,
+        net_revenue_vnd: 4_590_000,
       },
       {
         date: "2026-12-26",
@@ -219,8 +225,9 @@ function makeOverviewFixture(): ReportsOverviewReportResponse {
         cash_net_vnd: 3_200_000,
         manual_qr_net_vnd: 2_200_000,
         refunded_vnd: 50_000,
+        discount_vnd: 140_000,
         comp_vnd: 200_000,
-        net_revenue_vnd: 5_500_000,
+        net_revenue_vnd: 5_360_000,
       },
     ],
   };
@@ -279,6 +286,9 @@ describe("buildShiftHandoverDocument", () => {
 
     const kvBlocks = doc.blocks.filter((b) => b.type === "kv");
     const allKvRows = kvBlocks.flatMap((b) => (b.type === "kv" ? b.rows : []));
+
+    const discountRow = allKvRows.find((r) => r.label === "Giảm giá");
+    expect(discountRow?.value).toBe("120.000\u00a0₫");
 
     const cashDiffRow = allKvRows.find((r) => r.label === "Chênh lệch tiền mặt");
     expect(cashDiffRow?.emphasis).toBe("danger");
@@ -378,6 +388,11 @@ describe("buildBusinessReportDocument", () => {
       lines: ["123 Nguyễn Huệ", "Hotline: 0909 123 456"],
     });
 
+    const summaryKvRows = doc.blocks
+      .filter((b) => b.type === "kv")
+      .flatMap((b) => (b.type === "kv" ? b.rows : []));
+    expect(summaryKvRows.find((r) => r.label === "Giảm giá")?.value).toBe("250.000\u00a0₫");
+
     const tables = doc.blocks.filter((b) => b.type === "table");
     // Payment methods, Service modes, Daily breakdown, Top 15 items
     expect(tables).toHaveLength(4);
@@ -390,16 +405,19 @@ describe("buildBusinessReportDocument", () => {
         "Số món",
         "Tiền mặt ròng",
         "VietQR ròng",
+        "Giảm giá",
         "Comp",
         "Hoàn tiền",
         "Doanh thu thuần",
       ]);
       expect(dailyTable.rows).toHaveLength(2);
-      expect(dailyTable.rows[0]?.[5]).toBe("100.000\u00a0₫");
-      expect(dailyTable.rows[0]?.[6]).toBe("50.000\u00a0₫");
+      expect(dailyTable.rows[0]?.[5]).toBe("110.000\u00a0₫");
+      expect(dailyTable.rows[0]?.[6]).toBe("100.000\u00a0₫");
+      expect(dailyTable.rows[0]?.[7]).toBe("50.000\u00a0₫");
       expect(dailyTable.footerRow?.[0]).toBe("Tổng cộng");
-      expect(dailyTable.footerRow?.[5]).toBe("300.000\u00a0₫");
-      expect(dailyTable.footerRow?.[6]).toBe("100.000\u00a0₫");
+      expect(dailyTable.footerRow?.[5]).toBe("250.000\u00a0₫");
+      expect(dailyTable.footerRow?.[6]).toBe("300.000\u00a0₫");
+      expect(dailyTable.footerRow?.[7]).toBe("100.000\u00a0₫");
     }
 
     const topItemsTable = tables[3];
@@ -429,6 +447,78 @@ describe("buildBusinessReportDocument", () => {
       },
     });
     expect(docZeroProducts.blocks.filter((b) => b.type === "table")).toHaveLength(3);
+  });
+});
+
+describe("buildPromotionsReportDocument", () => {
+  it("builds an A4 promotions report with summary kv and nested Campaign/Promotion rows", () => {
+    const doc = buildPromotionsReportDocument({
+      storeName: "The MAY Coffee",
+      periodLabel: "20/12/2026 – 26/12/2026",
+      printedBy: "Quản Lý",
+      printedAt: new Date("2026-12-26T10:00:00Z"),
+      report: {
+        from: "2026-12-20",
+        to: "2026-12-26",
+        total_discount_vnd: 90_000,
+        bill_count: 4,
+        campaigns: [
+          {
+            campaign_id: "camp-1",
+            campaign_name: "Mừng khai trương",
+            bill_count: 4,
+            discount_vnd: 90_000,
+            promotions: [
+              {
+                promotion_id: "promo-1",
+                promotion_name: "Cà phê -20%",
+                bill_count: 3,
+                discount_vnd: 60_000,
+              },
+              {
+                promotion_id: "promo-2",
+                promotion_name: "Bill lớn -10%",
+                bill_count: 2,
+                discount_vnd: 30_000,
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(doc.defaultPaper).toBe("a4");
+    const kvRows = doc.blocks
+      .filter((b) => b.type === "kv")
+      .flatMap((b) => (b.type === "kv" ? b.rows : []));
+    expect(kvRows.find((r) => r.label === "Tổng giảm giá")?.value).toBe("90.000\u00a0₫");
+    expect(kvRows.find((r) => r.label === "Số bill được giảm")?.value).toBe("4");
+
+    const table = doc.blocks.find((b) => b.type === "table");
+    expect(table?.type).toBe("table");
+    if (table?.type === "table") {
+      expect(table.rows).toHaveLength(3);
+      expect(table.rows[0]).toEqual(["Mừng khai trương", "4", "90.000\u00a0₫"]);
+      expect(table.rows[1]?.[0]).toContain("Cà phê -20%");
+      expect(table.rows[2]?.[0]).toContain("Bill lớn -10%");
+      expect(table.footerRow).toEqual(["Tổng cộng", "4", "90.000\u00a0₫"]);
+    }
+  });
+
+  it("prints empty state note when there are no discounted bills", () => {
+    const doc = buildPromotionsReportDocument({
+      storeName: "The MAY Coffee",
+      periodLabel: "Hôm nay",
+      printedBy: "Quản Lý",
+      report: { total_discount_vnd: 0, bill_count: 0, campaigns: [] },
+    });
+
+    expect(doc.blocks.filter((b) => b.type === "table")).toHaveLength(0);
+    const note = doc.blocks.find((b) => b.type === "note");
+    expect(note?.type).toBe("note");
+    if (note?.type === "note") {
+      expect(note.lines).toContain("Không có bill nào được giảm giá trong kỳ này");
+    }
   });
 });
 

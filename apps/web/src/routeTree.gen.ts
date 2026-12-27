@@ -37,6 +37,7 @@ import { Route as AppManageReportsIndexRouteImport } from './routes/_app/manage/
 import { Route as AppManageReportsGrossProfitRouteImport } from './routes/_app/manage/reports/gross-profit'
 import { Route as AppManageReportsOperationsRouteImport } from './routes/_app/manage/reports/operations'
 import { Route as AppManageReportsProductsRouteImport } from './routes/_app/manage/reports/products'
+import { Route as AppManageReportsPromotionsRouteImport } from './routes/_app/manage/reports/promotions'
 import { Route as AppManageReportsPurchasingRouteImport } from './routes/_app/manage/reports/purchasing'
 import { Route as AppManageReportsShiftsRouteImport } from './routes/_app/manage/reports/shifts'
 import { Route as AppManageReportsShrinkageRouteImport } from './routes/_app/manage/reports/shrinkage'
@@ -184,6 +185,12 @@ const AppManageReportsProductsRoute =
     path: '/products',
     getParentRoute: () => AppManageReportsRoute,
   } as any)
+const AppManageReportsPromotionsRoute =
+  AppManageReportsPromotionsRouteImport.update({
+    id: '/promotions',
+    path: '/promotions',
+    getParentRoute: () => AppManageReportsRoute,
+  } as any)
 const AppManageReportsPurchasingRoute =
   AppManageReportsPurchasingRouteImport.update({
     id: '/purchasing',
@@ -235,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/manage/reports/gross-profit': typeof AppManageReportsGrossProfitRoute
   '/manage/reports/operations': typeof AppManageReportsOperationsRoute
   '/manage/reports/products': typeof AppManageReportsProductsRoute
+  '/manage/reports/promotions': typeof AppManageReportsPromotionsRoute
   '/manage/reports/purchasing': typeof AppManageReportsPurchasingRoute
   '/manage/reports/shifts': typeof AppManageReportsShiftsRoute
   '/manage/reports/shrinkage': typeof AppManageReportsShrinkageRoute
@@ -265,6 +273,7 @@ export interface FileRoutesByTo {
   '/manage/reports/gross-profit': typeof AppManageReportsGrossProfitRoute
   '/manage/reports/operations': typeof AppManageReportsOperationsRoute
   '/manage/reports/products': typeof AppManageReportsProductsRoute
+  '/manage/reports/promotions': typeof AppManageReportsPromotionsRoute
   '/manage/reports/purchasing': typeof AppManageReportsPurchasingRoute
   '/manage/reports/shifts': typeof AppManageReportsShiftsRoute
   '/manage/reports/shrinkage': typeof AppManageReportsShrinkageRoute
@@ -300,6 +309,7 @@ export interface FileRoutesById {
   '/_app/manage/reports/gross-profit': typeof AppManageReportsGrossProfitRoute
   '/_app/manage/reports/operations': typeof AppManageReportsOperationsRoute
   '/_app/manage/reports/products': typeof AppManageReportsProductsRoute
+  '/_app/manage/reports/promotions': typeof AppManageReportsPromotionsRoute
   '/_app/manage/reports/purchasing': typeof AppManageReportsPurchasingRoute
   '/_app/manage/reports/shifts': typeof AppManageReportsShiftsRoute
   '/_app/manage/reports/shrinkage': typeof AppManageReportsShrinkageRoute
@@ -335,6 +345,7 @@ export interface FileRouteTypes {
     | '/manage/reports/gross-profit'
     | '/manage/reports/operations'
     | '/manage/reports/products'
+    | '/manage/reports/promotions'
     | '/manage/reports/purchasing'
     | '/manage/reports/shifts'
     | '/manage/reports/shrinkage'
@@ -365,6 +376,7 @@ export interface FileRouteTypes {
     | '/manage/reports/gross-profit'
     | '/manage/reports/operations'
     | '/manage/reports/products'
+    | '/manage/reports/promotions'
     | '/manage/reports/purchasing'
     | '/manage/reports/shifts'
     | '/manage/reports/shrinkage'
@@ -399,6 +411,7 @@ export interface FileRouteTypes {
     | '/_app/manage/reports/gross-profit'
     | '/_app/manage/reports/operations'
     | '/_app/manage/reports/products'
+    | '/_app/manage/reports/promotions'
     | '/_app/manage/reports/purchasing'
     | '/_app/manage/reports/shifts'
     | '/_app/manage/reports/shrinkage'
@@ -610,6 +623,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppManageReportsProductsRouteImport
       parentRoute: typeof AppManageReportsRoute
     }
+    '/_app/manage/reports/promotions': {
+      id: '/_app/manage/reports/promotions'
+      path: '/promotions'
+      fullPath: '/manage/reports/promotions'
+      preLoaderRoute: typeof AppManageReportsPromotionsRouteImport
+      parentRoute: typeof AppManageReportsRoute
+    }
     '/_app/manage/reports/purchasing': {
       id: '/_app/manage/reports/purchasing'
       path: '/purchasing'
@@ -659,6 +679,7 @@ interface AppManageReportsRouteChildren {
   AppManageReportsGrossProfitRoute: typeof AppManageReportsGrossProfitRoute
   AppManageReportsOperationsRoute: typeof AppManageReportsOperationsRoute
   AppManageReportsProductsRoute: typeof AppManageReportsProductsRoute
+  AppManageReportsPromotionsRoute: typeof AppManageReportsPromotionsRoute
   AppManageReportsPurchasingRoute: typeof AppManageReportsPurchasingRoute
   AppManageReportsShiftsRoute: typeof AppManageReportsShiftsRoute
   AppManageReportsShrinkageRoute: typeof AppManageReportsShrinkageRoute
@@ -670,6 +691,7 @@ const AppManageReportsRouteChildren: AppManageReportsRouteChildren = {
   AppManageReportsGrossProfitRoute: AppManageReportsGrossProfitRoute,
   AppManageReportsOperationsRoute: AppManageReportsOperationsRoute,
   AppManageReportsProductsRoute: AppManageReportsProductsRoute,
+  AppManageReportsPromotionsRoute: AppManageReportsPromotionsRoute,
   AppManageReportsPurchasingRoute: AppManageReportsPurchasingRoute,
   AppManageReportsShiftsRoute: AppManageReportsShiftsRoute,
   AppManageReportsShrinkageRoute: AppManageReportsShrinkageRoute,

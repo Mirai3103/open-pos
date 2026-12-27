@@ -4,6 +4,7 @@ import {
   useGetReportsOperations,
   useGetReportsOverview,
   useGetReportsProducts,
+  useGetReportsPromotions,
   useGetReportsShifts,
   useGetReportsShiftsShiftIdHandover,
 } from "@/api/generated/endpoints/reports/reports";
@@ -12,11 +13,13 @@ import type {
   GetReportsOperations200,
   GetReportsOverview200,
   GetReportsProducts200,
+  GetReportsPromotions200,
   GetReportsShifts200,
   GetReportsShiftsShiftIdHandover200,
   ReportsOperationsReportResponse,
   ReportsOverviewReportResponse,
   ReportsProductsReportResponse,
+  ReportsPromotionsReportResponse,
   ReportsShiftHandoverResponse,
   ReportsShiftsReportResponse,
 } from "@/api/generated/models";
@@ -36,6 +39,7 @@ const selectOverview = (res: GetReportsOverview200): ReportsOverviewReportRespon
 const selectProducts = (res: GetReportsProducts200): ReportsProductsReportResponse => unwrap(res);
 const selectShifts = (res: GetReportsShifts200): ReportsShiftsReportResponse => unwrap(res);
 const selectOperations = (res: GetReportsOperations200): ReportsOperationsReportResponse => unwrap(res);
+const selectPromotions = (res: GetReportsPromotions200): ReportsPromotionsReportResponse => unwrap(res);
 const selectHandover = (res: GetReportsShiftsShiftIdHandover200): ReportsShiftHandoverResponse => unwrap(res);
 
 export function reportErrorMessage(error: unknown): string {
@@ -127,6 +131,27 @@ export function useOperationsReport(range: ResolvedReportRange | null) {
         ...REPORT_QUERY_OPTIONS,
         enabled: range !== null,
         select: selectOperations,
+        placeholderData: keepPreviousData,
+      },
+    },
+  );
+  return {
+    report: query.data ?? null,
+    isPending: query.isPending,
+    isFetching: query.isFetching,
+    error: query.error ?? null,
+    refetch: () => query.refetch(),
+  };
+}
+
+export function usePromotionsReport(range: ResolvedReportRange | null) {
+  const query = useGetReportsPromotions<ReportsPromotionsReportResponse, ApiError>(
+    range ? toReportApiParams(range) : { from: "", to: "" },
+    {
+      query: {
+        ...REPORT_QUERY_OPTIONS,
+        enabled: range !== null,
+        select: selectPromotions,
         placeholderData: keepPreviousData,
       },
     },

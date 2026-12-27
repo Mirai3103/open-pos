@@ -9,13 +9,14 @@ describe("manage tabs", () => {
     expect(permittedTabs(["catalog.manage_availability"]).map((t) => t.label)).toEqual(["Món tạm hết"]);
   });
 
-  it("gives reports.view all four report tabs and lands on /manage/reports first", () => {
+  it("gives reports.view all five report tabs and lands on /manage/reports first", () => {
     const tabs = permittedTabs(["reports.view"]);
     expect(tabs.map((t) => ({ to: t.to, label: t.label, group: t.group }))).toEqual([
       { to: "/manage/reports", label: "Tổng quan & Doanh thu", group: "Báo cáo" },
       { to: "/manage/reports/products", label: "Thực đơn & Món bán", group: "Báo cáo" },
       { to: "/manage/reports/shifts", label: "Ca làm việc & Đối soát", group: "Báo cáo" },
       { to: "/manage/reports/operations", label: "Vận hành & Thất thoát", group: "Báo cáo" },
+      { to: "/manage/reports/promotions", label: "Khuyến mãi", group: "Báo cáo" },
     ]);
     expect(firstPermittedTab(["reports.view"])?.to).toBe("/manage/reports");
   });
@@ -26,6 +27,7 @@ describe("manage tabs", () => {
       "/manage/reports/products",
       "/manage/reports/shifts",
       "/manage/reports/operations",
+      "/manage/reports/promotions",
       "/manage/availability",
       "/manage/catalog",
       "/manage/staff",
@@ -81,6 +83,7 @@ describe("feature-gated tabs", () => {
       "/manage/reports/products",
       "/manage/reports/shifts",
       "/manage/reports/operations",
+      "/manage/reports/promotions",
       "/manage/reports/stock-movement",
       "/manage/reports/gross-profit",
       "/manage/reports/purchasing",
@@ -109,6 +112,7 @@ describe("feature-gated tabs", () => {
       "/manage/reports/products",
       "/manage/reports/shifts",
       "/manage/reports/operations",
+      "/manage/reports/promotions",
       "/manage/reports/stock-movement",
       "/manage/reports/gross-profit",
       "/manage/reports/purchasing",
@@ -152,6 +156,7 @@ describe("page title", () => {
     expect(activeTabLabel("/manage/reports/shifts")).toBe("Ca làm việc & Đối soát");
     expect(activeTabLabel("/manage/reports/shifts/shift-123")).toBe("Ca làm việc & Đối soát");
     expect(activeTabLabel("/manage/reports/operations")).toBe("Vận hành & Thất thoát");
+    expect(activeTabLabel("/manage/reports/promotions")).toBe("Khuyến mãi");
     expect(activeTabLabel("/manage/reports/stock-movement")).toBe("Nhập – Xuất – Tồn");
     expect(activeTabLabel("/manage/reports/gross-profit")).toBe("Lãi gộp & Giá vốn");
     expect(activeTabLabel("/manage/reports/purchasing")).toBe("Chi phí nhập hàng");

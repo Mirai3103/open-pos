@@ -31,6 +31,7 @@ export interface ManageTab {
     | "/manage/reports/products"
     | "/manage/reports/shifts"
     | "/manage/reports/operations"
+    | "/manage/reports/promotions"
     | "/manage/reports/stock-movement"
     | "/manage/reports/gross-profit"
     | "/manage/reports/purchasing"
@@ -83,6 +84,13 @@ export const MANAGE_TABS: readonly ManageTab[] = [
     label: "Vận hành & Thất thoát",
     group: "Báo cáo",
     icon: ShieldAlert,
+    capability: "reports.view",
+  },
+  {
+    to: "/manage/reports/promotions",
+    label: "Khuyến mãi",
+    group: "Báo cáo",
+    icon: Percent,
     capability: "reports.view",
   },
   {
