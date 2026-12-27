@@ -1177,6 +1177,46 @@ func TestCancelUnitsQueuePrivacy(t *testing.T) {
 	assert.Equal(t, check.State, after.State)
 }
 
+func TestCancelUnits_RefusesCheckOfAnotherSession(t *testing.T) {
+	env := newCancelEnv(t)
+	unit := env.SubmittedUnits(t, 1)[0]
+	other := env.SubmittedUnits(t, 1)[0]
+
+	unitCheck := env.CheckForUnit(t, unit.ID)
+	otherSessionID := env.SessionIDForUnit(t, other.ID)
+	var foreignCheckID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO checks (service_session_id, charge_vnd)
+		VALUES ($1, $2) RETURNING id`,
+		otherSessionID, unitCheck.ChargeVND).Scan(&foreignCheckID))
+
+	// Point unit's allocation at another Session's Check with a balanced
+	// charge_vnd so the ledger's equation would pass if the ownership check
+	// were missing.
+	_, err := env.DB.Exec(`
+		UPDATE charge_allocations ca
+		SET check_id = $1
+		FROM preparation_units pu
+		JOIN order_items oi ON oi.id = pu.order_item_id
+		WHERE pu.id = $2 AND ca.committed_item_id = oi.committed_item_id`,
+		foreignCheckID, unit.ID)
+	require.NoError(t, err)
+	_, err = env.DB.Exec(`UPDATE checks SET charge_vnd = 0 WHERE id = $1`, unitCheck.ID)
+	require.NoError(t, err)
+
+	_, status, err := env.Cancel(t, cancelCommand(
+		[]uuid.UUID{unit.ID}, preparation.CancelKindCancellation,
+		preparation.ReasonCustomerRequest))
+	require.ErrorIs(t, err, preparation.ErrChargeInvariantViolated)
+	assert.Equal(t, http.StatusInternalServerError, status)
+
+	var foreignCharge int64
+	require.NoError(t, env.DB.QueryRow(`SELECT charge_vnd FROM checks WHERE id = $1`,
+		foreignCheckID).Scan(&foreignCharge))
+	assert.Equal(t, unitCheck.ChargeVND, foreignCharge, "foreign Check charge must not change")
+	assert.Equal(t, preparation.StateQueued, env.UnitState(t, unit.ID))
+}
+
 // installCancelTrigger installs a forced-failure trigger on one table and
 // removes it at the end of the test, mirroring the package's other
 // forced-failure fixtures.

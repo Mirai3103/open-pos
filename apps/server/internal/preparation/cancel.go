@@ -195,7 +195,7 @@ func applyCancelUnits(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, acto
 func lockCancellationScope(ctx context.Context, q *sqlc.Queries,
 	checkIDs []uuid.UUID, sessionID uuid.UUID, ids []uuid.UUID,
 ) (uuid.UUID, error) {
-	if err := lockCancellationChecks(ctx, q, checkIDs); err != nil {
+	if err := lockCancellationChecks(ctx, q, checkIDs, sessionID); err != nil {
 		return uuid.Nil, err
 	}
 	if err := lockCancellationSession(ctx, q, sessionID); err != nil {
@@ -217,8 +217,10 @@ func lockCancellationScope(ctx context.Context, q *sqlc.Queries,
 }
 
 // lockCancellationChecks locks every affected Check, deduplicated and
-// ascending by UUID.
-func lockCancellationChecks(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) error {
+// ascending by UUID, and verifies each belongs to the Session being cancelled.
+func lockCancellationChecks(ctx context.Context, q *sqlc.Queries,
+	checkIDs []uuid.UUID, sessionID uuid.UUID,
+) error {
 	lockedChecks, err := q.LockPreparationChecksForCancellation(ctx, checkIDs)
 	if err != nil {
 		return fmt.Errorf("lock preparation checks for cancellation: %w", err)
@@ -227,6 +229,13 @@ func lockCancellationChecks(ctx context.Context, q *sqlc.Queries, checkIDs []uui
 		return fmt.Errorf(
 			"lock preparation checks for cancellation: expected %d rows, got %d",
 			len(checkIDs), len(lockedChecks))
+	}
+	for _, check := range lockedChecks {
+		if check.ServiceSessionID != sessionID {
+			return fmt.Errorf(
+				"%w: check %s resolved session %s, expected %s",
+				ErrChargeInvariantViolated, check.ID, check.ServiceSessionID, sessionID)
+		}
 	}
 	return nil
 }
