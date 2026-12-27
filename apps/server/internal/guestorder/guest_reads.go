@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
@@ -450,8 +451,23 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 		return nil, fmt.Errorf("list modifier group default options: %w", err)
 	}
 
+	retiredCategories := make(map[uuid.UUID]bool, len(categories))
+	for _, cat := range categories {
+		if cat.RetiredAt.Valid {
+			retiredCategories[cat.ID] = true
+		}
+	}
+
 	sizesByItem := make(map[uuid.UUID][]sqlc.MenuItemSize)
+	orderabilitySizesByItem := make(map[uuid.UUID][]orderability.Size)
 	for _, sz := range sizes {
+		orderabilitySizesByItem[sz.MenuItemID] = append(orderabilitySizesByItem[sz.MenuItemID], orderability.Size{
+			ID:        sz.ID,
+			ItemID:    sz.MenuItemID,
+			PriceVND:  sz.PriceVnd,
+			Available: sz.Available,
+			Retired:   sz.RetiredAt.Valid,
+		})
 		if !sz.RetiredAt.Valid {
 			sizesByItem[sz.MenuItemID] = append(sizesByItem[sz.MenuItemID], sz)
 		}
@@ -463,7 +479,15 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 	}
 
 	optionsByGroup := make(map[uuid.UUID][]sqlc.ModifierOption)
+	orderabilityOptionsByGroup := make(map[uuid.UUID][]orderability.Option)
 	for _, opt := range options {
+		orderabilityOptionsByGroup[opt.ModifierGroupID] = append(orderabilityOptionsByGroup[opt.ModifierGroupID], orderability.Option{
+			ID:           opt.ID,
+			GroupID:      opt.ModifierGroupID,
+			SurchargeVND: opt.SurchargeVnd,
+			Available:    opt.Available,
+			Retired:      opt.RetiredAt.Valid,
+		})
 		if !opt.RetiredAt.Valid {
 			optionsByGroup[opt.ModifierGroupID] = append(optionsByGroup[opt.ModifierGroupID], opt)
 		}
@@ -484,34 +508,59 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 		itemGroupsByItem[ig.MenuItemID] = append(itemGroupsByItem[ig.MenuItemID], ig.ModifierGroupID)
 	}
 
-	exclusionsByItem := make(map[uuid.UUID]map[uuid.UUID]struct{})
+	exclusionsByItem := make(map[uuid.UUID][]uuid.UUID)
 	for _, ex := range exclusions {
-		if exclusionsByItem[ex.MenuItemID] == nil {
-			exclusionsByItem[ex.MenuItemID] = make(map[uuid.UUID]struct{})
-		}
-		exclusionsByItem[ex.MenuItemID][ex.ModifierGroupID] = struct{}{}
+		exclusionsByItem[ex.MenuItemID] = append(exclusionsByItem[ex.MenuItemID], ex.ModifierGroupID)
 	}
 
 	itemsByCategory := make(map[uuid.UUID][]GuestMenuItemResponse)
 	for _, item := range items {
-		if item.RetiredAt.Valid {
+		var directPrice *int64
+		if item.PriceVnd.Valid && item.PriceVnd.Int64 > 0 {
+			v := item.PriceVnd.Int64
+			directPrice = &v
+		}
+
+		effGroupIDs := orderability.EffectiveGroupIDs(
+			catGroupsByCat[item.CategoryID],
+			exclusionsByItem[item.ID],
+			itemGroupsByItem[item.ID],
+		)
+
+		effGroups := make([]orderability.Group, 0, len(effGroupIDs))
+		for _, gID := range effGroupIDs {
+			grp, ok := groupByID[gID]
+			if !ok {
+				continue
+			}
+			effGroups = append(effGroups, orderability.Group{
+				ID:            grp.ID,
+				MinSelections: grp.MinSelections,
+				MaxSelections: grp.MaxSelections,
+				Retired:       grp.RetiredAt.Valid,
+			})
+		}
+
+		reason := orderability.Check(orderability.Menu{
+			Item: orderability.Item{
+				ID:              item.ID,
+				CategoryRetired: retiredCategories[item.CategoryID],
+				Retired:         item.RetiredAt.Valid,
+				Available:       item.Available,
+				PriceVND:        directPrice,
+			},
+			Sizes:   orderabilitySizesByItem[item.ID],
+			Groups:  effGroups,
+			Options: orderabilityOptionsByGroup,
+		})
+		switch reason {
+		case orderability.ReasonCategoryRetired, orderability.ReasonItemRetired, orderability.ReasonPricingInvalid:
 			continue
 		}
 
 		activeSizes := sizesByItem[item.ID]
-		hasDirectPrice := item.PriceVnd.Valid && item.PriceVnd.Int64 > 0
-
-		// Skip items with neither pricing form or invalid dual pricing.
-		if (!hasDirectPrice && len(activeSizes) == 0) || (hasDirectPrice && len(activeSizes) > 0) {
-			continue
-		}
-
 		projSizes := make([]GuestMenuSizeResponse, 0, len(activeSizes))
-		availSizeCount := 0
 		for _, sz := range activeSizes {
-			if sz.Available {
-				availSizeCount++
-			}
 			projSizes = append(projSizes, GuestMenuSizeResponse{
 				ID:        sz.ID,
 				Name:      sz.Name,
@@ -520,35 +569,16 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 			})
 		}
 
-		effGroupIDs := resolveEffectiveGroupIDs(
-			catGroupsByCat[item.CategoryID],
-			exclusionsByItem[item.ID],
-			itemGroupsByItem[item.ID],
-		)
-
 		projGroups := make([]GuestMenuModifierGroupResponse, 0, len(effGroupIDs))
-		requiredSatisfied := true
 		for _, gID := range effGroupIDs {
 			grp, ok := groupByID[gID]
-			if !ok {
-				continue
-			}
-			if grp.RetiredAt.Valid {
-				if grp.MinSelections > 0 {
-					requiredSatisfied = false
-				}
+			if !ok || grp.RetiredAt.Valid {
 				continue
 			}
 
 			opts := optionsByGroup[grp.ID]
 			projOpts := make([]GuestMenuModifierOptionResponse, 0, len(opts))
-			orderable := make(map[uuid.UUID]bool, len(opts))
-			availOptCount := 0
 			for _, opt := range opts {
-				if opt.Available {
-					availOptCount++
-					orderable[opt.ID] = true
-				}
 				projOpts = append(projOpts, GuestMenuModifierOptionResponse{
 					ID:           opt.ID,
 					Name:         opt.Name,
@@ -557,26 +587,12 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 				})
 			}
 
-			if grp.MinSelections > 0 && availOptCount < int(grp.MinSelections) {
-				requiredSatisfied = false
-			}
-
-			defaultIDs := make([]uuid.UUID, 0)
-			for _, dID := range defaultsByGroup[grp.ID] {
-				if orderable[dID] {
-					defaultIDs = append(defaultIDs, dID)
-				}
-			}
-			sort.Slice(defaultIDs, func(i, j int) bool {
-				return defaultIDs[i].String() < defaultIDs[j].String()
-			})
-
 			projGroups = append(projGroups, GuestMenuModifierGroupResponse{
 				ID:               grp.ID,
 				Name:             grp.Name,
 				MinSelections:    grp.MinSelections,
 				MaxSelections:    grp.MaxSelections,
-				DefaultOptionIDs: defaultIDs,
+				DefaultOptionIDs: orderability.OrderableDefaults(defaultsByGroup[grp.ID], orderabilityOptionsByGroup[grp.ID]),
 				Options:          projOpts,
 			})
 		}
@@ -590,21 +606,13 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 			return projGroups[i].ID.String() < projGroups[j].ID.String()
 		})
 
-		effectiveAvailable := item.Available && requiredSatisfied && (hasDirectPrice || availSizeCount > 0)
-
-		var directPrice *int64
-		if hasDirectPrice {
-			v := item.PriceVnd.Int64
-			directPrice = &v
-		}
-
 		itemsByCategory[item.CategoryID] = append(itemsByCategory[item.CategoryID], GuestMenuItemResponse{
 			ID:             item.ID,
 			Name:           item.Name,
 			Description:    nullStringPtr(item.Description),
 			Badge:          nullStringPtr(item.Badge),
 			ImageURL:       imageURLPtr(item.ImageKey),
-			Available:      effectiveAvailable,
+			Available:      reason == orderability.OK,
 			DirectPriceVND: directPrice,
 			Sizes:          projSizes,
 			ModifierGroups: projGroups,
@@ -613,9 +621,6 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 
 	out := make([]GuestMenuCategoryResponse, 0, len(categories))
 	for _, cat := range categories {
-		if cat.RetiredAt.Valid {
-			continue
-		}
 		catItems := itemsByCategory[cat.ID]
 		if len(catItems) == 0 {
 			continue
@@ -628,27 +633,6 @@ func loadGuestMenuCategories(ctx context.Context, q *sqlc.Queries) ([]GuestMenuC
 		})
 	}
 	return out, nil
-}
-
-func resolveEffectiveGroupIDs(inherited []uuid.UUID, excluded map[uuid.UUID]struct{}, direct []uuid.UUID) []uuid.UUID {
-	seen := make(map[uuid.UUID]struct{}, len(inherited)+len(direct))
-	out := make([]uuid.UUID, 0, len(inherited)+len(direct))
-	for _, id := range inherited {
-		if _, isExcl := excluded[id]; isExcl {
-			continue
-		}
-		if _, dup := seen[id]; !dup {
-			seen[id] = struct{}{}
-			out = append(out, id)
-		}
-	}
-	for _, id := range direct {
-		if _, dup := seen[id]; !dup {
-			seen[id] = struct{}{}
-			out = append(out, id)
-		}
-	}
-	return out
 }
 
 func loadRequestItemsByRequestIDs(
