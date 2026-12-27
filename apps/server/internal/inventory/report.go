@@ -90,24 +90,25 @@ type GrossProfitResponse struct {
 }
 
 type reportUnit struct {
-	MenuItemID uuid.UUID
-	ItemName   string
-	SizeName   *string
-	RecordedAt time.Time
-	CostStatus string
-	CostVND    float64
-	Remake     bool
-	Wasted     bool
-	PriceVND   int64
-	CompVND    int64
+	MenuItemID  uuid.UUID
+	ItemName    string
+	SizeName    *string
+	RecordedAt  time.Time
+	CostStatus  string
+	CostVND     float64
+	Remake      bool
+	Wasted      bool
+	PriceVND    int64
+	DiscountVND int64
+	CompVND     int64
 }
 
-// revenue is the unit price less its Comp; a Remake earns nothing.
+// revenue is the unit price less its discount and Comp; a Remake earns nothing.
 func (u reportUnit) revenue() int64 {
 	if u.Remake {
 		return 0
 	}
-	if r := u.PriceVND - u.CompVND; r > 0 {
+	if r := u.PriceVND - u.DiscountVND - u.CompVND; r > 0 {
 		return r
 	}
 	return 0
@@ -242,7 +243,7 @@ func loadGrossProfit(ctx context.Context, q *sqlc.Queries, query GrossProfitQuer
 			MenuItemID: row.MenuItemID, ItemName: row.ItemName, RecordedAt: row.RecordedAt,
 			CostStatus: row.CostStatus, CostVND: row.CostTotalVnd,
 			Remake: row.Priority == "REMAKE", Wasted: row.State == "WASTED",
-			PriceVND: row.UnitPriceVnd, CompVND: comps[row.PreparationUnitID],
+			PriceVND: row.UnitPriceVnd, DiscountVND: row.DiscountVnd, CompVND: comps[row.PreparationUnitID],
 		}
 		if row.SizeName.Valid {
 			s := row.SizeName.String

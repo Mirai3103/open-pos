@@ -215,17 +215,51 @@ func (s *Slices) handleOperations(c echo.Context) error {
 	return response.OK(c, out)
 }
 
+// handlePromotions returns what each Campaign and Promotion discounted.
+//
+//	@Summary		Promotion campaign report
+//	@Description	Discounts of Sales completed in [from, to), by Campaign and Promotion, largest first. Discounts on cancelled units are excluded. Requires reports.view.
+//	@Tags			reports
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			from				query		string	true	"RFC 3339 start (inclusive)"
+//	@Param			to					query		string	true	"RFC 3339 end (exclusive)"
+//	@Param			tz_offset_minutes	query		int		false	"Client UTC offset in minutes (-720..840)"
+//	@Success		200					{object}	response.APIResponse{data=PromotionsReportResponse}
+//	@Failure		400					{object}	response.APIResponse
+//	@Failure		401					{object}	response.APIResponse
+//	@Failure		403					{object}	response.APIResponse
+//	@Router			/reports/promotions [get]
+func (s *Slices) handlePromotions(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	q, err := parsePeriodQuery(c)
+	if err != nil {
+		if authErr := s.Reads.CheckAccess(c.Request().Context(), actor, OpPromotions, CapReportsView); authErr != nil {
+			return sendError(c, authErr)
+		}
+		return sendError(c, err)
+	}
+	out, err := s.Reads.Promotions(c.Request().Context(), actor, q)
+	if err != nil {
+		return sendError(c, err)
+	}
+	return response.OK(c, out)
+}
+
 // handleExportXLSX streams a formatted .xlsx workbook for the requested period and section.
 //
 //	@Summary		Export business reports workbook (.xlsx)
-//	@Description	Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 6 sheets when section is omitted. Requires reports.view.
+//	@Description	Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 7 sheets when section is omitted. Requires reports.view.
 //	@Tags			reports
 //	@Produce		application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 //	@Security		BearerAuth
 //	@Param			from				query		string	true	"RFC 3339 start (inclusive)"
 //	@Param			to					query		string	true	"RFC 3339 end (exclusive)"
 //	@Param			tz_offset_minutes	query		int		false	"Client UTC offset in minutes (-720..840)"
-//	@Param			section				query		string	false	"Workbook section to export"	Enums(all, overview, products, shifts, operations)
+//	@Param			section				query		string	false	"Workbook section to export"	Enums(all, overview, products, shifts, operations, promotions)
 //	@Success		200					{file}		file
 //	@Failure		400					{object}	response.APIResponse
 //	@Failure		401					{object}	response.APIResponse

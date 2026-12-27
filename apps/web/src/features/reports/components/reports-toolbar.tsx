@@ -31,6 +31,7 @@ const SECTION_EXPORT_META: Record<
   products: { label: "Xuất tab hiện tại", hint: "Thực đơn, món bán & topping" },
   shifts: { label: "Xuất tab hiện tại", hint: "Ca làm việc & đối soát" },
   operations: { label: "Xuất tab hiện tại", hint: "Vận hành, KDS & thất thoát" },
+  promotions: { label: "Xuất tab hiện tại", hint: "Chương trình khuyến mãi" },
 };
 
 export interface ReportsToolbarExportConfig {
@@ -160,8 +161,8 @@ export function ReportsToolbar({
 
   const resolvedExport: ReportsToolbarExportConfig =
     exportConfig ?? {
-      allLabel: "Xuất toàn bộ kỳ (6 sheet)",
-      allHint: "Tổng quan, ngày, giờ, món, ca & vận hành",
+      allLabel: "Xuất toàn bộ kỳ (7 sheet)",
+      allHint: "Tổng quan, ngày, giờ, món, ca, vận hành & khuyến mãi",
       sectionLabel: SECTION_EXPORT_META[section].label,
       sectionHint: SECTION_EXPORT_META[section].hint,
       onDownload: (target) => {

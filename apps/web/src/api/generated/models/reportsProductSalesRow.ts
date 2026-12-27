@@ -10,6 +10,7 @@ import type { ReportsProductSizeRow } from './reportsProductSizeRow';
 export interface ReportsProductSalesRow {
   category_name?: string;
   comp_vnd?: number;
+  discount_vnd?: number;
   gross_revenue_vnd?: number;
   item_name?: string;
   menu_item_id?: string;

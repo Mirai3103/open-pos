@@ -158,16 +158,14 @@ func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	require.NoError(t, err)
 }
 
-func newReportsFixture(t *testing.T) *reportsFixture {
+// truncateReports empties the operational, catalog, promotion, and staff
+// tables while preserving store_profile.
+func truncateReports(t *testing.T, db *sql.DB) {
 	t.Helper()
-	require.NotNil(t, reportsTestDB, "TestMain binds the package pool")
-
-	db := reportsTestDB
-	q := sqlc.New(db)
-
-	// Truncate operational, catalog, and staff tables while preserving store_profile.
 	mustExec(t, db, `
 		TRUNCATE
+			promotions,
+			promotion_campaigns,
 			audit_events,
 			shift_discrepancies,
 			shift_closures,
@@ -217,6 +215,16 @@ func newReportsFixture(t *testing.T) *reportsFixture {
 			staff_operational_roles,
 			staff_identities
 		CASCADE`)
+}
+
+func newReportsFixture(t *testing.T) *reportsFixture {
+	t.Helper()
+	require.NotNil(t, reportsTestDB, "TestMain binds the package pool")
+
+	db := reportsTestDB
+	q := sqlc.New(db)
+
+	truncateReports(t, db)
 	mustExec(t, db, `
 		INSERT INTO store_profile (id, store_name, address, hotline, transfer_prefix)
 		VALUES (1, 'The MAY Coffee', '123 Lê Lợi', '0909000111', 'MAY')
@@ -914,6 +922,7 @@ func TestReportsEndpointsAndAccountingInvariants(t *testing.T) {
 			"Mon ban & Topping",
 			"Ca lam viec",
 			"Van hanh & Nhan vien",
+			"Khuyến mãi",
 		}, sheets)
 		assert.Contains(t, files["xl/worksheets/sheet1.xml"], f.manager.displayName)
 		assert.Contains(t, files["xl/worksheets/sheet1.xml"], "115000")

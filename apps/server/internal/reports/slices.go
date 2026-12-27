@@ -22,7 +22,7 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 	}
 }
 
-// RegisterRoutes mounts the six Core POS business report endpoints directly on
+// RegisterRoutes mounts the seven Core POS business report endpoints directly on
 // v1 using authMiddleware for authentication. Capability and ownership checks
 // run inside each read transaction (ADR-048) so every authorization denial is
 // audited as reports.authorization_denied.
@@ -32,5 +32,6 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authMiddleware echo.MiddlewareFu
 	v1.GET("/reports/shifts", s.handleShifts, authMiddleware)
 	v1.GET("/reports/shifts/:shiftId/handover", s.handleShiftHandover, authMiddleware)
 	v1.GET("/reports/operations", s.handleOperations, authMiddleware)
+	v1.GET("/reports/promotions", s.handlePromotions, authMiddleware)
 	v1.GET("/reports/export.xlsx", s.handleExportXLSX, authMiddleware)
 }

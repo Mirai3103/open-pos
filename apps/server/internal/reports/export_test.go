@@ -29,6 +29,7 @@ func TestParseExportSection(t *testing.T) {
 		{raw: " products ", want: ExportProducts},
 		{raw: "shifts", want: ExportShifts},
 		{raw: "operations", want: ExportOperations},
+		{raw: "promotions", want: ExportPromotions},
 		{raw: "inventory", wantErr: true},
 		{raw: "csv", wantErr: true},
 	}
@@ -62,6 +63,7 @@ func sampleExportPayload(period PeriodQuery) exportPayload {
 	closer := StaffRef{ID: uuid.MustParse("22222222-2222-2222-2222-222222222222"), DisplayName: "Minh", LoginCode: "MINH"}
 
 	return exportPayload{
+		promotions: &PromotionsReportResponse{From: period.From, To: period.To, Campaigns: []CampaignTotalRow{}},
 		store: HandoverStoreInfo{
 			StoreName: "Cafe Mộc",
 			Address:   "123 Lê Lợi",
@@ -275,6 +277,7 @@ func TestBuildExportWorkbookSections(t *testing.T) {
 				"Mon ban & Topping",
 				"Ca lam viec",
 				"Van hanh & Nhan vien",
+				"Khuyến mãi",
 			},
 		},
 		{
@@ -292,6 +295,10 @@ func TestBuildExportWorkbookSections(t *testing.T) {
 		{
 			section:    ExportOperations,
 			wantSheets: []string{"Van hanh & Nhan vien"},
+		},
+		{
+			section:    ExportPromotions,
+			wantSheets: []string{"Khuyến mãi"},
 		},
 	}
 

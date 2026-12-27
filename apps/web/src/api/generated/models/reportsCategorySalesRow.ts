@@ -9,6 +9,7 @@
 export interface ReportsCategorySalesRow {
   category_name?: string;
   comp_vnd?: number;
+  discount_vnd?: number;
   gross_revenue_vnd?: number;
   net_revenue_vnd?: number;
   share_pct?: number;

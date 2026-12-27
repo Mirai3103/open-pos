@@ -2981,11 +2981,28 @@ definitions:
       state:
         type: string
     type: object
+  reports.CampaignTotalRow:
+    properties:
+      bill_count:
+        type: integer
+      campaign_id:
+        type: string
+      campaign_name:
+        type: string
+      discount_vnd:
+        type: integer
+      promotions:
+        items:
+          $ref: '#/definitions/reports.PromotionTotalRow'
+        type: array
+    type: object
   reports.CategorySalesRow:
     properties:
       category_name:
         type: string
       comp_vnd:
+        type: integer
+      discount_vnd:
         type: integer
       gross_revenue_vnd:
         type: integer
@@ -3057,6 +3074,8 @@ definitions:
         type: integer
       date:
         type: string
+      discount_vnd:
+        type: integer
       manual_qr_net_vnd:
         type: integer
       net_revenue_vnd:
@@ -3148,6 +3167,8 @@ definitions:
       comp_vnd:
         type: integer
       completed_sales_count:
+        type: integer
+      discount_vnd:
         type: integer
       gross_sales_vnd:
         type: integer
@@ -3349,6 +3370,8 @@ definitions:
         type: integer
       deductions_vnd:
         type: integer
+      discount_vnd:
+        type: integer
       gross_sales_vnd:
         type: integer
       net_revenue_vnd:
@@ -3383,6 +3406,8 @@ definitions:
         type: string
       comp_vnd:
         type: integer
+      discount_vnd:
+        type: integer
       gross_revenue_vnd:
         type: integer
       item_name:
@@ -3402,6 +3427,8 @@ definitions:
     type: object
   reports.ProductSizeRow:
     properties:
+      discount_vnd:
+        type: integer
       net_revenue_vnd:
         type: integer
       size_name:
@@ -3432,6 +3459,32 @@ definitions:
       total_units_sold:
         type: integer
       tz_offset_minutes:
+        type: integer
+    type: object
+  reports.PromotionTotalRow:
+    properties:
+      bill_count:
+        type: integer
+      discount_vnd:
+        type: integer
+      promotion_id:
+        type: string
+      promotion_name:
+        type: string
+    type: object
+  reports.PromotionsReportResponse:
+    properties:
+      bill_count:
+        type: integer
+      campaigns:
+        items:
+          $ref: '#/definitions/reports.CampaignTotalRow'
+        type: array
+      from:
+        type: string
+      to:
+        type: string
+      total_discount_vnd:
         type: integer
     type: object
   reports.RecentIncidentRow:
@@ -10447,7 +10500,7 @@ paths:
   /reports/export.xlsx:
     get:
       description: Generates a formatted Excel workbook (.xlsx) from one repeatable-read
-        snapshot for [from, to). Defaults to all 6 sheets when section is omitted.
+        snapshot for [from, to). Defaults to all 7 sheets when section is omitted.
         Requires reports.view.
       parameters:
       - description: RFC 3339 start (inclusive)
@@ -10471,6 +10524,7 @@ paths:
         - products
         - shifts
         - operations
+        - promotions
         in: query
         name: section
         type: string
@@ -10642,6 +10696,54 @@ paths:
       security:
       - BearerAuth: []
       summary: Products & modifiers report
+      tags:
+      - reports
+  /reports/promotions:
+    get:
+      description: Discounts of Sales completed in [from, to), by Campaign and Promotion,
+        largest first. Discounts on cancelled units are excluded. Requires reports.view.
+      parameters:
+      - description: RFC 3339 start (inclusive)
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end (exclusive)
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Client UTC offset in minutes (-720..840)
+        in: query
+        name: tz_offset_minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.PromotionsReportResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Promotion campaign report
       tags:
       - reports
   /reports/shifts:

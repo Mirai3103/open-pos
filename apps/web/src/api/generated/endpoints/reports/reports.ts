@@ -28,6 +28,8 @@ import type {
   GetReportsOverviewParams,
   GetReportsProducts200,
   GetReportsProductsParams,
+  GetReportsPromotions200,
+  GetReportsPromotionsParams,
   GetReportsShifts200,
   GetReportsShiftsParams,
   GetReportsShiftsShiftIdHandover200,
@@ -57,7 +59,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
- * Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 6 sheets when section is omitted. Requires reports.view.
+ * Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 7 sheets when section is omitted. Requires reports.view.
  * @summary Export business reports workbook (.xlsx)
  */
 export const getReportsExportXlsx = (
@@ -422,6 +424,100 @@ export function useGetReportsProducts<TData = Awaited<ReturnType<typeof getRepor
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetReportsProductsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Discounts of Sales completed in [from, to), by Campaign and Promotion, largest first. Discounts on cancelled units are excluded. Requires reports.view.
+ * @summary Promotion campaign report
+ */
+export const getReportsPromotions = (
+    params: GetReportsPromotionsParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetReportsPromotions200>(
+      {url: `/reports/promotions`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetReportsPromotionsQueryKey = (params?: GetReportsPromotionsParams,) => {
+    return [
+    `/reports/promotions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetReportsPromotionsQueryOptions = <TData = Awaited<ReturnType<typeof getReportsPromotions>>, TError = ResponseAPIResponse>(params: GetReportsPromotionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsPromotions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReportsPromotionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReportsPromotions>>> = ({ signal }) => getReportsPromotions(params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn,   staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReportsPromotions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReportsPromotionsQueryResult = NonNullable<Awaited<ReturnType<typeof getReportsPromotions>>>
+export type GetReportsPromotionsQueryError = ResponseAPIResponse
+
+
+export function useGetReportsPromotions<TData = Awaited<ReturnType<typeof getReportsPromotions>>, TError = ResponseAPIResponse>(
+ params: GetReportsPromotionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsPromotions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReportsPromotions>>,
+          TError,
+          Awaited<ReturnType<typeof getReportsPromotions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReportsPromotions<TData = Awaited<ReturnType<typeof getReportsPromotions>>, TError = ResponseAPIResponse>(
+ params: GetReportsPromotionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsPromotions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReportsPromotions>>,
+          TError,
+          Awaited<ReturnType<typeof getReportsPromotions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReportsPromotions<TData = Awaited<ReturnType<typeof getReportsPromotions>>, TError = ResponseAPIResponse>(
+ params: GetReportsPromotionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsPromotions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Promotion campaign report
+ */
+
+export function useGetReportsPromotions<TData = Awaited<ReturnType<typeof getReportsPromotions>>, TError = ResponseAPIResponse>(
+ params: GetReportsPromotionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsPromotions>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReportsPromotionsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

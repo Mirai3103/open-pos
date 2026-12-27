@@ -15,4 +15,5 @@ export const GetReportsExportXlsxSection = {
   products: 'products',
   shifts: 'shifts',
   operations: 'operations',
+  promotions: 'promotions',
 } as const;

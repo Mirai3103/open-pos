@@ -18,6 +18,7 @@ type OverviewTotals struct {
 	CompletedSalesCount  int64  `json:"completed_sales_count"`
 	UnitsSold            int64  `json:"units_sold"`
 	GrossSalesVND        int64  `json:"gross_sales_vnd"`
+	DiscountVND          int64  `json:"discount_vnd"`
 	CompVND              int64  `json:"comp_vnd"`
 	CancelledVND         int64  `json:"cancelled_vnd"`
 	RefundedVND          int64  `json:"refunded_vnd"`
@@ -63,6 +64,7 @@ type DailyOverviewRow struct {
 	CashNetVND     int64  `json:"cash_net_vnd"`
 	ManualQRNetVND int64  `json:"manual_qr_net_vnd"`
 	RefundedVND    int64  `json:"refunded_vnd"`
+	DiscountVND    int64  `json:"discount_vnd"`
 	CompVND        int64  `json:"comp_vnd"`
 	NetRevenueVND  int64  `json:"net_revenue_vnd"`
 }
@@ -95,6 +97,7 @@ type CategorySalesRow struct {
 	CategoryName    string   `json:"category_name"`
 	UnitsSold       int64    `json:"units_sold"`
 	GrossRevenueVND int64    `json:"gross_revenue_vnd"`
+	DiscountVND     int64    `json:"discount_vnd"`
 	CompVND         int64    `json:"comp_vnd"`
 	NetRevenueVND   int64    `json:"net_revenue_vnd"`
 	SharePct        *float64 `json:"share_pct"`
@@ -104,6 +107,7 @@ type CategorySalesRow struct {
 type ProductSizeRow struct {
 	SizeName      *string `json:"size_name"`
 	UnitsSold     int64   `json:"units_sold"`
+	DiscountVND   int64   `json:"discount_vnd"`
 	NetRevenueVND int64   `json:"net_revenue_vnd"`
 }
 
@@ -114,6 +118,7 @@ type ProductSalesRow struct {
 	CategoryName    string           `json:"category_name"`
 	UnitsSold       int64            `json:"units_sold"`
 	GrossRevenueVND int64            `json:"gross_revenue_vnd"`
+	DiscountVND     int64            `json:"discount_vnd"`
 	CompVND         int64            `json:"comp_vnd"`
 	NetRevenueVND   int64            `json:"net_revenue_vnd"`
 	SharePct        *float64         `json:"share_pct"`
@@ -224,6 +229,7 @@ type HandoverSalesSummary struct {
 	CompletedSalesCount int64 `json:"completed_sales_count"`
 	UnitsSold           int64 `json:"units_sold"`
 	GrossSalesVND       int64 `json:"gross_sales_vnd"`
+	DiscountVND         int64 `json:"discount_vnd"`
 	CompVND             int64 `json:"comp_vnd"`
 	PriorShiftCompVND   int64 `json:"prior_shift_comp_vnd"`
 	CancelledVND        int64 `json:"cancelled_vnd"`
@@ -365,4 +371,31 @@ type OperationsReportResponse struct {
 	RecentIncidents []RecentIncidentRow `json:"recent_incidents"`
 	KDS             KDSSpeedSummary     `json:"kds"`
 	Staff           []StaffActivityRow  `json:"staff"`
+}
+
+// PromotionTotalRow is what one Promotion discounted in a period.
+type PromotionTotalRow struct {
+	PromotionID   uuid.UUID `json:"promotion_id"`
+	PromotionName string    `json:"promotion_name"`
+	BillCount     int64     `json:"bill_count"`
+	DiscountVND   int64     `json:"discount_vnd"`
+}
+
+// CampaignTotalRow is what one Campaign discounted in a period. A bill using
+// two of its Promotions counts once.
+type CampaignTotalRow struct {
+	CampaignID   uuid.UUID           `json:"campaign_id"`
+	CampaignName string              `json:"campaign_name"`
+	BillCount    int64               `json:"bill_count"`
+	DiscountVND  int64               `json:"discount_vnd"`
+	Promotions   []PromotionTotalRow `json:"promotions"`
+}
+
+// PromotionsReportResponse is the response payload for GET /api/v1/reports/promotions.
+type PromotionsReportResponse struct {
+	From             time.Time          `json:"from"`
+	To               time.Time          `json:"to"`
+	TotalDiscountVND int64              `json:"total_discount_vnd"`
+	BillCount        int64              `json:"bill_count"`
+	Campaigns        []CampaignTotalRow `json:"campaigns"`
 }

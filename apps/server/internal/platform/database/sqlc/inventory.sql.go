@@ -840,11 +840,12 @@ func (q *Queries) InventoryListDailyConsumption(ctx context.Context, arg Invento
 const inventoryListGrossProfitUnits = `-- name: InventoryListGrossProfitUnits :many
 SELECT c.preparation_unit_id, c.menu_item_id, c.recorded_at, c.cost_status,
        c.cost_total_vnd, pu.item_name, pu.size_name, pu.priority, pu.state,
-       ci.unit_price_vnd
+       ci.unit_price_vnd, coalesce(pud.amount_vnd, 0)::bigint AS discount_vnd
 FROM inventory_consumptions c
 JOIN preparation_units pu ON pu.id = c.preparation_unit_id
 JOIN order_items oi ON oi.id = pu.order_item_id
 JOIN committed_items ci ON ci.id = oi.committed_item_id
+LEFT JOIN preparation_unit_discounts pud ON pud.preparation_unit_id = pu.id
 WHERE c.status = 'ACTIVE'
   AND c.recorded_at >= $1::timestamptz
   AND c.recorded_at < $2::timestamptz
@@ -867,6 +868,7 @@ type InventoryListGrossProfitUnitsRow struct {
 	Priority          string         `json:"priority"`
 	State             string         `json:"state"`
 	UnitPriceVnd      int64          `json:"unit_price_vnd"`
+	DiscountVnd       int64          `json:"discount_vnd"`
 }
 
 // Read-only join into Core tables (spec §7.2 read-model exception).
@@ -890,6 +892,7 @@ func (q *Queries) InventoryListGrossProfitUnits(ctx context.Context, arg Invento
 			&i.Priority,
 			&i.State,
 			&i.UnitPriceVnd,
+			&i.DiscountVnd,
 		); err != nil {
 			return nil, err
 		}

@@ -8487,7 +8487,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 6 sheets when section is omitted. Requires reports.view.",
+                "description": "Generates a formatted Excel workbook (.xlsx) from one repeatable-read snapshot for [from, to). Defaults to all 7 sheets when section is omitted. Requires reports.view.",
                 "produces": [
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 ],
@@ -8522,7 +8522,8 @@ const docTemplate = `{
                             "overview",
                             "products",
                             "shifts",
-                            "operations"
+                            "operations",
+                            "promotions"
                         ],
                         "type": "string",
                         "description": "Workbook section to export",
@@ -8762,6 +8763,83 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/reports.ProductsReportResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/promotions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Discounts of Sales completed in [from, to), by Campaign and Promotion, largest first. Discounts on cancelled units are excluded. Requires reports.view.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Promotion campaign report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 start (inclusive)",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 end (exclusive)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Client UTC offset in minutes (-720..840)",
+                        "name": "tz_offset_minutes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.PromotionsReportResponse"
                                         }
                                     }
                                 }
@@ -18187,6 +18265,29 @@ const docTemplate = `{
                 }
             }
         },
+        "reports.CampaignTotalRow": {
+            "type": "object",
+            "properties": {
+                "bill_count": {
+                    "type": "integer"
+                },
+                "campaign_id": {
+                    "type": "string"
+                },
+                "campaign_name": {
+                    "type": "string"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "promotions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.PromotionTotalRow"
+                    }
+                }
+            }
+        },
         "reports.CategorySalesRow": {
             "type": "object",
             "properties": {
@@ -18194,6 +18295,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "comp_vnd": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
                     "type": "integer"
                 },
                 "gross_revenue_vnd": {
@@ -18301,6 +18405,9 @@ const docTemplate = `{
                 },
                 "date": {
                     "type": "string"
+                },
+                "discount_vnd": {
+                    "type": "integer"
                 },
                 "manual_qr_net_vnd": {
                     "type": "integer"
@@ -18440,6 +18547,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "completed_sales_count": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
                     "type": "integer"
                 },
                 "gross_sales_vnd": {
@@ -18748,6 +18858,9 @@ const docTemplate = `{
                 "deductions_vnd": {
                     "type": "integer"
                 },
+                "discount_vnd": {
+                    "type": "integer"
+                },
                 "gross_sales_vnd": {
                     "type": "integer"
                 },
@@ -18800,6 +18913,9 @@ const docTemplate = `{
                 "comp_vnd": {
                     "type": "integer"
                 },
+                "discount_vnd": {
+                    "type": "integer"
+                },
                 "gross_revenue_vnd": {
                     "type": "integer"
                 },
@@ -18829,6 +18945,9 @@ const docTemplate = `{
         "reports.ProductSizeRow": {
             "type": "object",
             "properties": {
+                "discount_vnd": {
+                    "type": "integer"
+                },
                 "net_revenue_vnd": {
                     "type": "integer"
                 },
@@ -18874,6 +18993,46 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "tz_offset_minutes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.PromotionTotalRow": {
+            "type": "object",
+            "properties": {
+                "bill_count": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "promotion_id": {
+                    "type": "string"
+                },
+                "promotion_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.PromotionsReportResponse": {
+            "type": "object",
+            "properties": {
+                "bill_count": {
+                    "type": "integer"
+                },
+                "campaigns": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.CampaignTotalRow"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "total_discount_vnd": {
                     "type": "integer"
                 }
             }

@@ -7,6 +7,7 @@
  */
 
 export interface ReportsProductSizeRow {
+  discount_vnd?: number;
   net_revenue_vnd?: number;
   size_name?: string;
   units_sold?: number;

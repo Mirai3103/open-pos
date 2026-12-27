@@ -21,6 +21,7 @@ const (
 	ExportProducts   ExportSection = "products"
 	ExportShifts     ExportSection = "shifts"
 	ExportOperations ExportSection = "operations"
+	ExportPromotions ExportSection = "promotions"
 )
 
 // ParseExportSection validates and normalizes the export section query value.
@@ -37,6 +38,8 @@ func ParseExportSection(raw string) (ExportSection, error) {
 		return ExportShifts, nil
 	case string(ExportOperations):
 		return ExportOperations, nil
+	case string(ExportPromotions):
+		return ExportPromotions, nil
 	default:
 		return "", fmt.Errorf("%w: unsupported export section %q", response.ErrInvalid, raw)
 	}
@@ -48,6 +51,7 @@ type exportPayload struct {
 	products   *ProductsReportResponse
 	shifts     *ShiftsReportResponse
 	operations *OperationsReportResponse
+	promotions *PromotionsReportResponse
 }
 
 // ExportXLSX generates a formatted multi-sheet (or single-section) .xlsx
@@ -118,6 +122,13 @@ func (r *Reads) ExportXLSX(
 			}
 			payload.operations = &op
 		}
+		if parsedSection == ExportAll || parsedSection == ExportPromotions {
+			promo, err := loadPromotions(ctx, queries, q)
+			if err != nil {
+				return nil, err
+			}
+			payload.promotions = &promo
+		}
 
 		wb := buildExportWorkbook(q, parsedSection, resolvedExportedBy, now, payload)
 		var buf bytes.Buffer
@@ -161,6 +172,9 @@ func buildExportWorkbook(
 	}
 	if (section == ExportAll || section == ExportOperations) && payload.operations != nil {
 		writeOperationsSheet(wb, q, exportedBy, exportedAt, payload.store, payload.operations)
+	}
+	if (section == ExportAll || section == ExportPromotions) && payload.promotions != nil {
+		writePromotionsSheet(wb, q, exportedBy, exportedAt, payload.store, payload.promotions)
 	}
 	return wb
 }
@@ -238,6 +252,7 @@ func writeOverviewSheet(
 	s.AddRow(xlsx.TextCell("Số đơn hoàn tất", xlsx.StyleText), xlsx.IntCell(ov.Totals.CompletedSalesCount, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.CompletedSalesCount, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Số món bán ra", xlsx.StyleText), xlsx.IntCell(ov.Totals.UnitsSold, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.UnitsSold, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Doanh thu gộp (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.GrossSalesVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.GrossSalesVND, xlsx.StyleVND))
+	s.AddRow(xlsx.TextCell("Giảm giá (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.DiscountVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.DiscountVND, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Miễn phí / Comp (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.CompVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.CompVND, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Hủy trước pha chế (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.CancelledVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.CancelledVND, xlsx.StyleVND))
 	s.AddRow(xlsx.TextCell("Tổng giảm trừ (VND)", xlsx.StyleText), xlsx.IntCell(ov.Totals.DeductionsVND, xlsx.StyleVND), xlsx.IntCell(ov.PreviousTotals.DeductionsVND, xlsx.StyleVND))
@@ -353,18 +368,20 @@ func writeDailySheet(
 		xlsx.TextCell("Tiền mặt ròng (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("VietQR ròng (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Hoàn tiền (VND)", xlsx.StyleHeaderRight),
+		xlsx.TextCell("Giảm giá (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Miễn phí / Comp (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Doanh thu ròng (VND)", xlsx.StyleHeaderRight),
 	)
 	s.SetFreezeRow(6)
 
-	var salesCount, unitsSold, cashNet, qrNet, refunded, comp, netRev int64
+	var salesCount, unitsSold, cashNet, qrNet, refunded, discounted, comp, netRev int64
 	for _, d := range ov.Days {
 		salesCount += d.SalesCount
 		unitsSold += d.UnitsSold
 		cashNet += d.CashNetVND
 		qrNet += d.ManualQRNetVND
 		refunded += d.RefundedVND
+		discounted += d.DiscountVND
 		comp += d.CompVND
 		netRev += d.NetRevenueVND
 		s.AddRow(
@@ -374,6 +391,7 @@ func writeDailySheet(
 			xlsx.IntCell(d.CashNetVND, xlsx.StyleVND),
 			xlsx.IntCell(d.ManualQRNetVND, xlsx.StyleVND),
 			xlsx.IntCell(d.RefundedVND, xlsx.StyleVND),
+			xlsx.IntCell(d.DiscountVND, xlsx.StyleVND),
 			xlsx.IntCell(d.CompVND, xlsx.StyleVND),
 			xlsx.IntCell(d.NetRevenueVND, xlsx.StyleVND),
 		)
@@ -385,6 +403,7 @@ func writeDailySheet(
 		xlsx.IntCell(cashNet, xlsx.StyleTotalVND),
 		xlsx.IntCell(qrNet, xlsx.StyleTotalVND),
 		xlsx.IntCell(refunded, xlsx.StyleTotalVND),
+		xlsx.IntCell(discounted, xlsx.StyleTotalVND),
 		xlsx.IntCell(comp, xlsx.StyleTotalVND),
 		xlsx.IntCell(netRev, xlsx.StyleTotalVND),
 	)
@@ -445,20 +464,23 @@ func writeProductsSheet(
 		xlsx.TextCell("Danh mục", xlsx.StyleHeaderLeft),
 		xlsx.TextCell("Số lượng", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Doanh thu gộp (VND)", xlsx.StyleHeaderRight),
+		xlsx.TextCell("Giảm giá (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Miễn phí / Comp (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Doanh thu ròng (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Tỷ trọng", xlsx.StyleHeaderRight),
 	)
-	var catUnits, catGross, catComp, catNet int64
+	var catUnits, catGross, catDiscount, catComp, catNet int64
 	for _, c := range pr.Categories {
 		catUnits += c.UnitsSold
 		catGross += c.GrossRevenueVND
+		catDiscount += c.DiscountVND
 		catComp += c.CompVND
 		catNet += c.NetRevenueVND
 		s.AddRow(
 			xlsx.TextCell(c.CategoryName, xlsx.StyleText),
 			xlsx.IntCell(c.UnitsSold, xlsx.StyleVND),
 			xlsx.IntCell(c.GrossRevenueVND, xlsx.StyleVND),
+			xlsx.IntCell(c.DiscountVND, xlsx.StyleVND),
 			xlsx.IntCell(c.CompVND, xlsx.StyleVND),
 			xlsx.IntCell(c.NetRevenueVND, xlsx.StyleVND),
 			xlsx.PctCell(c.SharePct, xlsx.StylePct),
@@ -468,6 +490,7 @@ func writeProductsSheet(
 		xlsx.TextCell("Tổng cộng", xlsx.StyleTotalText),
 		xlsx.IntCell(catUnits, xlsx.StyleTotalVND),
 		xlsx.IntCell(catGross, xlsx.StyleTotalVND),
+		xlsx.IntCell(catDiscount, xlsx.StyleTotalVND),
 		xlsx.IntCell(catComp, xlsx.StyleTotalVND),
 		xlsx.IntCell(catNet, xlsx.StyleTotalVND),
 		xlsx.TextCell("—", xlsx.StyleTotalPct),
@@ -480,15 +503,17 @@ func writeProductsSheet(
 		xlsx.TextCell("Tên món", xlsx.StyleHeaderLeft),
 		xlsx.TextCell("Số lượng", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Doanh thu gộp (VND)", xlsx.StyleHeaderRight),
+		xlsx.TextCell("Giảm giá (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Miễn phí / Comp (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Doanh thu ròng (VND)", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Tỷ trọng", xlsx.StyleHeaderRight),
 		xlsx.TextCell("Chi tiết size", xlsx.StyleHeaderLeft),
 	)
-	var itemUnits, itemGross, itemComp, itemNet int64
+	var itemUnits, itemGross, itemDiscount, itemComp, itemNet int64
 	for _, item := range pr.Items {
 		itemUnits += item.UnitsSold
 		itemGross += item.GrossRevenueVND
+		itemDiscount += item.DiscountVND
 		itemComp += item.CompVND
 		itemNet += item.NetRevenueVND
 		s.AddRow(
@@ -496,6 +521,7 @@ func writeProductsSheet(
 			xlsx.TextCell(item.ItemName, xlsx.StyleText),
 			xlsx.IntCell(item.UnitsSold, xlsx.StyleVND),
 			xlsx.IntCell(item.GrossRevenueVND, xlsx.StyleVND),
+			xlsx.IntCell(item.DiscountVND, xlsx.StyleVND),
 			xlsx.IntCell(item.CompVND, xlsx.StyleVND),
 			xlsx.IntCell(item.NetRevenueVND, xlsx.StyleVND),
 			xlsx.PctCell(item.SharePct, xlsx.StylePct),
@@ -507,6 +533,7 @@ func writeProductsSheet(
 		xlsx.TextCell("", xlsx.StyleTotalText),
 		xlsx.IntCell(itemUnits, xlsx.StyleTotalVND),
 		xlsx.IntCell(itemGross, xlsx.StyleTotalVND),
+		xlsx.IntCell(itemDiscount, xlsx.StyleTotalVND),
 		xlsx.IntCell(itemComp, xlsx.StyleTotalVND),
 		xlsx.IntCell(itemNet, xlsx.StyleTotalVND),
 		xlsx.TextCell("—", xlsx.StyleTotalPct),
@@ -800,6 +827,48 @@ func writeOperationsSheet(
 		xlsx.IntCell(stWaste, xlsx.StyleTotalVND),
 		xlsx.IntCell(stRefund, xlsx.StyleTotalVND),
 		xlsx.IntCell(stVoid, xlsx.StyleTotalVND),
+	)
+}
+
+func writePromotionsSheet(
+	wb *xlsx.Workbook,
+	q PeriodQuery,
+	exportedBy string,
+	exportedAt time.Time,
+	store HandoverStoreInfo,
+	promo *PromotionsReportResponse,
+) {
+	s := wb.AddSheet("Khuyến mãi")
+	addSheetBanner(s, store, "Chương trình khuyến mãi", q, exportedBy, exportedAt)
+	s.AddRow(
+		xlsx.TextCell("Chương trình", xlsx.StyleHeaderLeft),
+		xlsx.TextCell("Khuyến mãi", xlsx.StyleHeaderLeft),
+		xlsx.TextCell("Số hóa đơn", xlsx.StyleHeaderRight),
+		xlsx.TextCell("Giảm giá (VND)", xlsx.StyleHeaderRight),
+	)
+	s.SetFreezeRow(6)
+
+	for _, c := range promo.Campaigns {
+		s.AddRow(
+			xlsx.TextCell(c.CampaignName, xlsx.StyleTotalText),
+			xlsx.TextCell("", xlsx.StyleTotalText),
+			xlsx.IntCell(c.BillCount, xlsx.StyleTotalVND),
+			xlsx.IntCell(c.DiscountVND, xlsx.StyleTotalVND),
+		)
+		for _, p := range c.Promotions {
+			s.AddRow(
+				xlsx.TextCell("", xlsx.StyleText),
+				xlsx.TextCell(p.PromotionName, xlsx.StyleText),
+				xlsx.IntCell(p.BillCount, xlsx.StyleVND),
+				xlsx.IntCell(p.DiscountVND, xlsx.StyleVND),
+			)
+		}
+	}
+	s.AddRow(
+		xlsx.TextCell("Tổng cộng", xlsx.StyleTotalText),
+		xlsx.TextCell("", xlsx.StyleTotalText),
+		xlsx.IntCell(promo.BillCount, xlsx.StyleTotalVND),
+		xlsx.IntCell(promo.TotalDiscountVND, xlsx.StyleTotalVND),
 	)
 }
 

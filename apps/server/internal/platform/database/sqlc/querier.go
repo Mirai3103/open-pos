@@ -1111,6 +1111,9 @@ type Querier interface {
 	RepointLiveChargeAdjustments(ctx context.Context, arg RepointLiveChargeAdjustmentsParams) error
 	// Currently OPEN or CLOSING shift for the banner on the shifts report.
 	ReportsGetActiveShift(ctx context.Context) (ReportsGetActiveShiftRow, error)
+	// Per Campaign, largest first; a Check counts once however many of its
+	// Promotions it used. The name is the current one.
+	ReportsGetCampaignDiscountTotals(ctx context.Context, arg ReportsGetCampaignDiscountTotalsParams) ([]ReportsGetCampaignDiscountTotalsRow, error)
 	// Preparation throughput and stage duration metrics for units queued in [from_at, to_at).
 	ReportsGetKDSSpeed(ctx context.Context, arg ReportsGetKDSSpeedParams) (ReportsGetKDSSpeedRow, error)
 	// Latest cash count and QR observation for a CLOSING shift reconciliation.
@@ -1130,8 +1133,15 @@ type Querier interface {
 	// Core POS Business Reports queries (spec §5). Every name starts with Reports.
 	// All time filters use half-open intervals [from_at, to_at).
 	// Accounting invariants:
-	//   net_revenue_vnd = gross_sales_vnd - comp_vnd (never subtract refunded_vnd)
+	//   net_revenue_vnd = gross_sales_vnd - discount_vnd - comp_vnd
+	//   (never subtract refunded_vnd)
 	//   net_collected_vnd = valid_payments - completed_refunds
+	// gross_sales_vnd is at menu price. discount_vnd is what
+	// preparation_unit_discounts gives each billable unit, so summed over completed
+	// Sales net_revenue_vnd equals their Check charges. A Comp is worth its Charge
+	// Adjustment (net of discount once the Check is locked). Cancelled and wasted
+	// loss figures stay at menu price: never read them from a Cancellation
+	// adjustment's amount, which is net after the first Payment.
 	//
 	// Summarizes finalized sales revenue and actual cashflow totals for [from_at, to_at).
 	// Used for both the active period and its equal-length previous period.
@@ -1142,6 +1152,11 @@ type Querier interface {
 	// attributing LIVE_CHECK comps to the sale period and POST_SALE comps to their
 	// own created_at period so closed periods stay immutable and match Overview.
 	ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsGetProductUnitsBySizeParams) ([]ReportsGetProductUnitsBySizeRow, error)
+	// Per Promotion, largest first. The name is the current one.
+	ReportsGetPromotionDiscountTotals(ctx context.Context, arg ReportsGetPromotionDiscountTotalsParams) ([]ReportsGetPromotionDiscountTotalsRow, error)
+	// Discounts left on the Sales completed in [from_at, to_at), and how many
+	// Checks carry one. The three queries below share that filter.
+	ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error)
 	// Completed sales grouped by service mode (always emits DINE_IN and TAKEAWAY).
 	ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGetServiceModeTotalsParams) ([]ReportsGetServiceModeTotalsRow, error)
 	// Loads one shift with optional reconciliation and closure records for dual-path
