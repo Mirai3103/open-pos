@@ -185,3 +185,75 @@ describe("PaymentDialog VietQR tab", () => {
     expect(html).not.toContain("Tiền thối");
   });
 });
+
+describe("PaymentDialog customer bill printing", () => {
+  it("renders In tạm tính when unpaid, committed, total > 0, and onPrintPreCheck is provided", () => {
+    const html = renderToString(
+      <PaymentDialog {...base} isCommitted totalVnd={47_000} onPrintPreCheck={() => {}} />,
+    );
+    expect(html).toContain("In tạm tính");
+  });
+
+  it("hides In tạm tính when uncommitted, total is 0, or onPrintPreCheck is omitted", () => {
+    expect(
+      renderToString(
+        <PaymentDialog {...base} isCommitted={false} totalVnd={47_000} onPrintPreCheck={() => {}} />,
+      ),
+    ).not.toContain("In tạm tính");
+    expect(
+      renderToString(
+        <PaymentDialog {...base} isCommitted totalVnd={0} onPrintPreCheck={() => {}} />,
+      ),
+    ).not.toContain("In tạm tính");
+    expect(
+      renderToString(<PaymentDialog {...base} isCommitted totalVnd={47_000} />),
+    ).not.toContain("In tạm tính");
+  });
+
+  it("renders postPaymentActions unconditionally when paid for dine-in (submitStatus idle)", () => {
+    const html = renderToString(
+      <PaymentDialog
+        {...base}
+        modeLabel="Tại bàn"
+        changeDueVnd={3_000}
+        submitStatus="idle"
+        postPaymentActions={<button type="button">In phiếu thanh toán</button>}
+        postSubmitActions={<button type="button">In phiếu bếp</button>}
+      />,
+    );
+    expect(html).toContain("In phiếu thanh toán");
+    expect(html).not.toContain("In phiếu bếp");
+  });
+
+  it("renders postPaymentActions even when takeaway submit fails, without postSubmitActions", () => {
+    const html = renderToString(
+      <PaymentDialog
+        {...base}
+        changeDueVnd={3_000}
+        submitStatus="failed"
+        submitError="Lỗi gửi bếp"
+        postPaymentActions={<button type="button">In phiếu thanh toán</button>}
+        postSubmitActions={<button type="button">In phiếu bếp</button>}
+      />,
+    );
+    expect(html).toContain("Đã thu tiền nhưng chưa gửi được bếp");
+    expect(html).toContain("In phiếu thanh toán");
+    expect(html).not.toContain("In phiếu bếp");
+  });
+
+  it("renders postPaymentActions followed by postSubmitActions when submit succeeds", () => {
+    const html = renderToString(
+      <PaymentDialog
+        {...base}
+        changeDueVnd={3_000}
+        submitStatus="submitted"
+        postPaymentActions={<button type="button">In lại phiếu thanh toán</button>}
+        postSubmitActions={<button type="button">In phiếu bếp</button>}
+      />,
+    );
+    const receiptIdx = html.indexOf("In lại phiếu thanh toán");
+    const kitchenIdx = html.indexOf("In phiếu bếp");
+    expect(receiptIdx).toBeGreaterThan(-1);
+    expect(kitchenIdx).toBeGreaterThan(receiptIdx);
+  });
+});

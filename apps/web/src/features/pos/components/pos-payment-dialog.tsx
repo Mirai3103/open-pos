@@ -18,7 +18,9 @@ export interface PosPaymentDialogProps {
   isDineIn: boolean;
   checkout: CheckoutFlow;
   dineIn: DineInFlow;
+  postPaymentActions?: ReactNode;
   postSubmitActions?: ReactNode;
+  onPrintPreCheck?: () => void;
 }
 
 /**
@@ -31,7 +33,9 @@ export function PosPaymentDialog({
   isDineIn,
   checkout,
   dineIn,
+  postPaymentActions,
   postSubmitActions,
+  onPrintPreCheck,
 }: PosPaymentDialogProps) {
   const { profile } = useStoreProfile();
   const canConfigure = useSessionStore((s) => s.capabilities.includes(STORE_CAPABILITY));
@@ -63,6 +67,8 @@ export function PosPaymentDialog({
         tableLabel={paymentTableLabel(session)}
         submitStatus="idle"
         submitError={null}
+        postPaymentActions={postPaymentActions}
+        onPrintPreCheck={onPrintPreCheck}
         onClose={dineIn.closePaymentDialog}
         onConfirm={dineIn.confirmPayment}
         onPrepareQr={() => {}}
@@ -93,7 +99,9 @@ export function PosPaymentDialog({
       paidAmountVnd={checkout.paidAmountVnd}
       submitStatus={checkout.submitStatus}
       submitError={checkout.submitError}
+      postPaymentActions={postPaymentActions}
       postSubmitActions={postSubmitActions}
+      onPrintPreCheck={onPrintPreCheck}
       onClose={checkout.closePaymentDialog}
       onConfirm={checkout.confirmPayment}
       onPrepareQr={() => void checkout.prepareQr()}

@@ -38,6 +38,9 @@ export interface PosOrderPanelProps {
   onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
   onReprintLabels?: (orderId: string) => void;
   onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
+  onPrintPreCheck?: () => void;
+  onPrintReceipt?: () => void;
+  receiptPrinted?: boolean;
 }
 
 /**
@@ -66,6 +69,9 @@ export function PosOrderPanel({
   onReprintKitchen,
   onReprintLabels,
   onRequestCancelUnit,
+  onPrintPreCheck,
+  onPrintReceipt,
+  receiptPrinted = false,
 }: PosOrderPanelProps) {
   if (isDineIn && session) {
     return (
@@ -96,6 +102,9 @@ export function PosOrderPanel({
         onReprintKitchen={onReprintKitchen}
         onReprintLabels={onReprintLabels}
         onRequestCancelUnit={onRequestCancelUnit}
+        onPrintPreCheck={onPrintPreCheck}
+        onPrintReceipt={onPrintReceipt}
+        receiptPrinted={receiptPrinted}
         className="w-full h-full flex-1"
       />
     );
@@ -123,6 +132,8 @@ export function PosOrderPanel({
         onReprintKitchen={onReprintKitchen}
         onReprintLabels={onReprintLabels}
         onRequestCancelUnit={onRequestCancelUnit}
+        onPrintPreCheck={onPrintPreCheck}
+        onPrintReceipt={onPrintReceipt}
         className="w-full h-full flex-1"
       />
     );

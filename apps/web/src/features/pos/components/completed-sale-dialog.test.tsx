@@ -37,5 +37,16 @@ describe("CompletedSaleDialog", () => {
     expect(html).toContain("3.000");
     expect(html).toContain("2 món đã giao");
     expect(html).toContain("Xong (Enter)");
+    expect(html).not.toContain("In lại phiếu thanh toán");
+  });
+
+  it("renders In lại phiếu thanh toán above Xong (Enter) when onPrintReceipt is provided", () => {
+    const html = renderToString(
+      <CompletedSaleDialog sale={sale} onDone={() => {}} onPrintReceipt={() => {}} />,
+    );
+    const receiptIdx = html.indexOf("In lại phiếu thanh toán");
+    const doneIdx = html.indexOf("Xong (Enter)");
+    expect(receiptIdx).toBeGreaterThan(-1);
+    expect(doneIdx).toBeGreaterThan(receiptIdx);
   });
 });

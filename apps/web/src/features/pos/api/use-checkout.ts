@@ -162,6 +162,59 @@ export const COMMIT_FAILURE_CODES = new Set([
   "COMMIT_MODIFIER_GROUP_RETIRED",
 ]);
 
+export interface CheckoutSettledOutcome {
+  session: SalesServiceSessionResponse;
+  checkId: string;
+  submittedOrderId: string | null;
+  submitSucceeded: boolean;
+}
+
+export interface SubmitRunResult {
+  ok: boolean;
+  session: SalesServiceSessionResponse | null;
+  orderId: string | null;
+}
+
+/**
+ * Coordinates post-payment submit + callback for Takeaway checkout.
+ * When `onCheckoutSettled` is provided, suppresses the separate `onSubmitted`
+ * callback so customer receipt and kitchen/label auto-printing run in one
+ * coordinated decision without double `window.print()`.
+ */
+export async function settleAfterCheckout(params: {
+  paid: SalesServiceSessionResponse;
+  checkId: string;
+  runSubmit: (options?: { suppressOnSubmitted?: boolean }) => Promise<SubmitRunResult>;
+  onCheckoutSettled?: (outcome: CheckoutSettledOutcome) => void;
+}): Promise<void> {
+  const { paid, checkId, runSubmit, onCheckoutSettled } = params;
+  if (selectOpenCheck(paid)) return;
+  if (hasUnsubmittedWork(paid)) {
+    const sub = await runSubmit({ suppressOnSubmitted: Boolean(onCheckoutSettled) });
+    try {
+      onCheckoutSettled?.({
+        session: sub.session ?? paid,
+        checkId,
+        submittedOrderId: sub.orderId,
+        submitSucceeded: sub.ok,
+      });
+    } catch {
+      // Printing hooks must never break checkout.
+    }
+    return;
+  }
+  try {
+    onCheckoutSettled?.({
+      session: paid,
+      checkId,
+      submittedOrderId: null,
+      submitSucceeded: false,
+    });
+  } catch {
+    // Printing hooks must never break checkout.
+  }
+}
+
 export interface CheckoutFlowOptions {
   activeSessionId: string | null;
   session: SalesServiceSessionResponse | null;
@@ -178,6 +231,12 @@ export interface CheckoutFlowOptions {
   onDraftError: (message: string) => void;
   /** Fired (non-blocking) once a fresh submit returns the updated session and new Order ID. */
   onSubmitted?: (session: SalesServiceSessionResponse, submittedOrderId: string) => void;
+  /**
+   * Fired (non-blocking) when a Takeaway checkout settles its Check.
+   * When supplied, suppresses the separate `onSubmitted` callback inside
+   * `confirmPayment` / `confirmQrPayment` so auto-print stays single-batch.
+   */
+  onCheckoutSettled?: (outcome: CheckoutSettledOutcome) => void;
 }
 
 export interface CheckoutFlow {
@@ -218,6 +277,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     clearSession,
     onDraftError,
     onSubmitted,
+    onCheckoutSettled,
   } = options;
 
   const { commitDraft } = useCommitDraft(activeSessionId ?? "");
@@ -269,7 +329,10 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
    * recorded, so a failure is reported on its own and never as a payment
    * failure.
    */
-  const runSubmit = async (sid: string): Promise<boolean> => {
+  const runSubmit = async (
+    sid: string,
+    submitOptions?: { suppressOnSubmitted?: boolean },
+  ): Promise<SubmitRunResult> => {
     const submit = submitId(idsRef.current, newRequestId);
     idsRef.current = submit.ids;
     const previousOrderIds = new Set(
@@ -289,28 +352,29 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
         playErrorBuzz();
         setSubmitStatus("failed");
         setSubmitError(messageForError(err));
-        return false;
+        return { ok: false, session: null, orderId: null };
       }
     }
 
     idsRef.current = submitDone(idsRef.current);
     setSubmitStatus("submitted");
+    let orderId: string | null = null;
     if (submittedSession) {
-      const submittedOrderId = findNewlySubmittedOrderId(previousOrderIds, submittedSession);
-      if (submittedOrderId) {
+      orderId = findNewlySubmittedOrderId(previousOrderIds, submittedSession);
+      if (orderId && !submitOptions?.suppressOnSubmitted) {
         try {
-          onSubmitted?.(submittedSession, submittedOrderId);
+          onSubmitted?.(submittedSession, orderId);
         } catch {
           // Printing hooks must never break checkout.
         }
       }
     }
-    return true;
+    return { ok: true, session: submittedSession, orderId };
   };
 
   const submitOrder = async () => {
     if (!activeSessionId || phase !== "AWAITING_SUBMIT" || submitStatus === "submitting") return;
-    if (await runSubmit(activeSessionId)) playSuccessChirp();
+    if ((await runSubmit(activeSessionId)).ok) playSuccessChirp();
   };
 
   const openPaymentDialog = () => {
@@ -377,9 +441,12 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
       playSuccessChirp();
 
       // Takeaway submits once every Check is settled.
-      if (!selectOpenCheck(paid) && hasUnsubmittedWork(paid)) {
-        await runSubmit(activeSessionId);
-      }
+      await settleAfterCheckout({
+        paid,
+        checkId: check.id,
+        runSubmit: (submitOptions) => runSubmit(activeSessionId, submitOptions),
+        onCheckoutSettled,
+      });
     } catch (err) {
       // A failed commit leaves the draft editable, so the cashier belongs back
       // on the bill to fix whatever the server rejected.
@@ -417,9 +484,12 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
       setPaidAmountVnd(appliedVnd);
       setChangeDueVnd(0);
       playSuccessChirp();
-      if (!selectOpenCheck(paid) && hasUnsubmittedWork(paid)) {
-        await runSubmit(activeSessionId);
-      }
+      await settleAfterCheckout({
+        paid,
+        checkId: check.id,
+        runSubmit: (submitOptions) => runSubmit(activeSessionId, submitOptions),
+        onCheckoutSettled,
+      });
     } catch (err) {
       handlePaymentFailure(err);
     } finally {

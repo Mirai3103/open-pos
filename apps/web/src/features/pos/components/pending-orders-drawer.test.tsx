@@ -102,6 +102,110 @@ describe("PendingOrdersList", () => {
     expect(html).toContain("In lại phiếu bếp");
     expect(html).toContain("In lại tem");
   });
+
+  it("renders In tạm tính for AWAITING_PAYMENT even when Spec 1 features are OFF", () => {
+    const awaitingPaymentOrder = order({
+      phase: "AWAITING_PAYMENT",
+      session: {
+        id: "s1",
+        service_number: "012",
+        service_mode: "TAKEAWAY",
+        checks: [{ id: "c1", state: "OPEN", balance_vnd: 47_000, payments: [] }],
+      },
+    });
+    const html = renderToString(
+      <PendingOrdersList
+        {...base}
+        orders={[awaitingPaymentOrder]}
+        canPrintKitchen={false}
+        canPrintLabels={false}
+        onPrintPreCheck={() => {}}
+        onPrintReceipt={() => {}}
+      />,
+    );
+    expect(html).toContain("In tạm tính");
+    expect(html).not.toContain("In lại hóa đơn");
+  });
+
+  it("hides In tạm tính when multiple checks are open, balance is zero, or draft items exist", () => {
+    const multiOpen = order({
+      phase: "AWAITING_PAYMENT",
+      session: {
+        id: "s1",
+        checks: [
+          { id: "c1", state: "OPEN", balance_vnd: 20_000 },
+          { id: "c2", state: "OPEN", balance_vnd: 30_000 },
+        ],
+      },
+    });
+    const withDraft = order({
+      phase: "AWAITING_PAYMENT",
+      session: {
+        id: "s2",
+        draft: { state: "EDITABLE", items: [{ id: "i1", quantity: 1 }] },
+        checks: [{ id: "c1", state: "OPEN", balance_vnd: 20_000 }],
+      },
+    });
+    const zeroBalance = order({
+      phase: "AWAITING_PAYMENT",
+      session: {
+        id: "s3",
+        checks: [{ id: "c1", state: "OPEN", balance_vnd: 0 }],
+      },
+    });
+    const html = renderToString(
+      <PendingOrdersList
+        {...base}
+        orders={[multiOpen, withDraft, zeroBalance]}
+        onPrintPreCheck={() => {}}
+      />,
+    );
+    expect(html).not.toContain("In tạm tính");
+  });
+
+  it("renders In lại hóa đơn for post-payment orders with a settled check even when Spec 1 features are OFF", () => {
+    const paidOrder = order({
+      phase: "IN_PREPARATION",
+      session: {
+        id: "s1",
+        service_number: "012",
+        service_mode: "TAKEAWAY",
+        checks: [{ id: "c1", state: "SETTLED", balance_vnd: 0 }],
+      },
+    });
+    const html = renderToString(
+      <PendingOrdersList
+        {...base}
+        orders={[paidOrder]}
+        canPrintKitchen={false}
+        canPrintLabels={false}
+        onPrintPreCheck={() => {}}
+        onPrintReceipt={() => {}}
+      />,
+    );
+    expect(html).toContain("In lại hóa đơn");
+    expect(html).not.toContain("In tạm tính");
+  });
+
+  it("hides In lại hóa đơn for an AWAITING_SUBMIT dine-in session with no settled check", () => {
+    const unpaidDineIn = order({
+      phase: "AWAITING_SUBMIT",
+      session: {
+        id: "s1",
+        service_mode: "DINE_IN",
+        draft: { state: "EDITABLE", items: [{ id: "i1", quantity: 1 }] },
+        checks: [{ id: "c1", state: "OPEN", balance_vnd: 30_000 }],
+      },
+    });
+    const html = renderToString(
+      <PendingOrdersList
+        {...base}
+        orders={[unpaidDineIn]}
+        onPrintReceipt={() => {}}
+      />,
+    );
+    expect(html).not.toContain("In lại hóa đơn");
+  });
 });
 
 describe("PendingOrdersButton", () => {

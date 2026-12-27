@@ -283,5 +283,60 @@ describe("DineInPanel", () => {
       expect(onHtml).toContain("Ít đường");
       expect(onHtml).toContain("Ít đá");
     });
+
+    it("forwards pre-check and receipt printing props to DineInActions", () => {
+      const unpaidHtml = renderToString(
+        <DineInPanel
+          session={session}
+          status={deriveDineInStatus(session)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onMerge={noop}
+          onTakeaway={noop}
+          onPrintPreCheck={noop}
+          onPrintReceipt={noop}
+        />,
+      );
+      expect(unpaidHtml).toContain("In tạm tính");
+      expect(unpaidHtml).not.toContain("In phiếu thanh toán");
+
+      const settledSession = {
+        ...session,
+        checks: [{ ...session.checks![0]!, state: "SETTLED", balance_vnd: 0 }],
+      } as SalesServiceSessionResponse;
+      const settledHtml = renderToString(
+        <DineInPanel
+          session={settledSession}
+          status={deriveDineInStatus(settledSession)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onMerge={noop}
+          onTakeaway={noop}
+          onPrintReceipt={noop}
+          receiptPrinted
+        />,
+      );
+      expect(settledHtml).toContain("In lại phiếu thanh toán");
+    });
   });
 });

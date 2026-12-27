@@ -7,6 +7,7 @@ import type {
 } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
+import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
 import {
   ALL_STATIONS_PRINTED_KEY,
   countOrderCupLabels,
@@ -27,7 +28,7 @@ import {
 import { messageForError } from "@/lib/error-messages";
 import { useActiveSessions, useSellableMenu } from "../api/use-pos";
 import { usePosSession } from "../api/use-pos-session";
-import { useCheckoutFlow } from "../api/use-checkout";
+import { useCheckoutFlow, type CheckoutSettledOutcome } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
 import { useDineInFlow } from "../api/use-dine-in";
 import { CANCEL_UNIT_REASON_LABELS, useSessionActions } from "../api/use-session-actions";
@@ -121,10 +122,19 @@ export function PosView() {
     orderId: string;
     printedKitchenKeys: ReadonlySet<string>;
   } | null>(null);
+  const [paidReceiptBanner, setPaidReceiptBanner] = React.useState<{
+    session: SalesServiceSessionResponse;
+    checkId: string;
+    printed: boolean;
+  } | null>(null);
   const [postCancelBanner, setPostCancelBanner] = React.useState<{
     itemName: string;
     input: CancellationPrintInput;
   } | null>(null);
+
+  if (paidReceiptBanner && paidReceiptBanner.session.id !== activeSessionId) {
+    setPaidReceiptBanner(null);
+  }
 
   const handlePrintNotify = React.useCallback(
     (notice: { tone: "info" | "error"; message: string }) => {
@@ -132,7 +142,25 @@ export function PosView() {
     },
     [],
   );
+  const handleBillPrintNotify = React.useCallback(
+    (kind: "info" | "error", message: string) => {
+      setPrintNotice({ tone: kind, message });
+    },
+    [],
+  );
   const operationalPrint = useOperationalPrint({ onNotify: handlePrintNotify });
+  const customerBillPrint = useCustomerBillPrint({ onNotify: handleBillPrintNotify });
+
+  const markPaidReceiptPrinted = React.useCallback(
+    (sessionId: string | undefined, checkId: string) => {
+      setPaidReceiptBanner((prev) =>
+        prev && prev.session.id === sessionId && prev.checkId === checkId
+          ? { ...prev, printed: true }
+          : prev,
+      );
+    },
+    [],
+  );
 
   const handleOrderSubmitted = React.useCallback(
     (submittedSession: SalesServiceSessionResponse, submittedOrderId: string) => {
@@ -165,6 +193,83 @@ export function PosView() {
     [operationalPrint],
   );
 
+  const handleCheckoutSettled = React.useCallback(
+    (outcome: CheckoutSettledOutcome) => {
+      setPaidReceiptBanner({
+        session: outcome.session,
+        checkId: outcome.checkId,
+        printed: false,
+      });
+      if (
+        outcome.submitSucceeded &&
+        outcome.submittedOrderId &&
+        (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels)
+      ) {
+        setPostSubmitBanner({
+          session: outcome.session,
+          orderId: outcome.submittedOrderId,
+          printedKitchenKeys: new Set<string>(),
+        });
+        setPostCancelBanner(null);
+      }
+      void customerBillPrint
+        .autoPrintAfterPayment({
+          session: outcome.session,
+          serviceMode: "TAKEAWAY",
+          checkId: outcome.checkId,
+          submittedOrderId: outcome.submittedOrderId,
+          submitSucceeded: outcome.submitSucceeded,
+        })
+        .then((res) => {
+          if (res.printedReceipt) {
+            markPaidReceiptPrinted(outcome.session.id, outcome.checkId);
+          }
+          if (res.printedKitchen && outcome.submittedOrderId) {
+            const orderId = outcome.submittedOrderId;
+            setPostSubmitBanner((prev) =>
+              prev && prev.orderId === orderId
+                ? {
+                    ...prev,
+                    printedKitchenKeys: recordKitchenPrintKey(
+                      prev.printedKitchenKeys,
+                      ALL_STATIONS_PRINTED_KEY,
+                    ),
+                  }
+                : prev,
+            );
+          }
+        });
+    },
+    [
+      customerBillPrint,
+      markPaidReceiptPrinted,
+      operationalPrint.canPrintKitchen,
+      operationalPrint.canPrintLabels,
+    ],
+  );
+
+  const handleDineInPaid = React.useCallback(
+    (paidSession: SalesServiceSessionResponse, checkId: string) => {
+      setPaidReceiptBanner({
+        session: paidSession,
+        checkId,
+        printed: false,
+      });
+      void customerBillPrint
+        .autoPrintAfterPayment({
+          session: paidSession,
+          serviceMode: "DINE_IN",
+          checkId,
+        })
+        .then((res) => {
+          if (res.printedReceipt) {
+            markPaidReceiptPrinted(paidSession.id, checkId);
+          }
+        });
+    },
+    [customerBillPrint, markPaidReceiptPrinted],
+  );
+
   React.useEffect(() => {
     if (!postCancelBanner) return;
     const timer = setTimeout(() => setPostCancelBanner(null), 12_000);
@@ -188,6 +293,7 @@ export function PosView() {
     status: dineInStatus,
     onDraftError: setErrorMessage,
     onSubmitted: handleOrderSubmitted,
+    onPaid: handleDineInPaid,
   });
 
   const editor = useDraftEditor({
@@ -210,11 +316,20 @@ export function PosView() {
     clearSession,
     onDraftError: setErrorMessage,
     onSubmitted: handleOrderSubmitted,
+    onCheckoutSettled: handleCheckoutSettled,
   });
 
   // Keep post-submit print buttons visible while the payment result dialog is
   // open; only start the 12s auto-dismiss countdown for the floating banner.
   const isPaymentDialogOpen = checkout.isPaymentOpen || dineIn.isPaymentOpen;
+  const prevIsPaymentDialogOpenRef = React.useRef(isPaymentDialogOpen);
+  React.useEffect(() => {
+    if (isPaymentDialogOpen && !prevIsPaymentDialogOpenRef.current) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setPaidReceiptBanner(null);
+    }
+    prevIsPaymentDialogOpenRef.current = isPaymentDialogOpen;
+  }, [isPaymentDialogOpen]);
   React.useEffect(() => {
     if (!postSubmitBanner || isPaymentDialogOpen) return;
     const timer = setTimeout(() => setPostSubmitBanner(null), 12_000);
@@ -447,6 +562,10 @@ export function PosView() {
       onReprintLabels={(targetSession, orderId) =>
         void operationalPrint.printOrderCupLabels(targetSession, orderId)
       }
+      onPrintPreCheck={(targetSession) => void customerBillPrint.printPreCheck(targetSession)}
+      onPrintReceipt={(targetSession) =>
+        void customerBillPrint.printSessionReceipt(targetSession, { isReprint: true })
+      }
     />
   );
 
@@ -488,6 +607,28 @@ export function PosView() {
     />
   );
 
+  const activePaidReceiptBanner =
+    paidReceiptBanner && activeSessionId && paidReceiptBanner.session.id === activeSessionId
+      ? paidReceiptBanner
+      : null;
+
+  const printBannerReceipt = (banner: {
+    session: SalesServiceSessionResponse;
+    checkId: string;
+    printed: boolean;
+  }) => {
+    void customerBillPrint
+      .printSessionReceipt(banner.session, {
+        checkId: banner.checkId,
+        isReprint: banner.printed,
+      })
+      .then((res) => {
+        if (res.printed) {
+          markPaidReceiptPrinted(banner.session.id, banner.checkId);
+        }
+      });
+  };
+
   const orderPanel = (
     <PosOrderPanel
       session={session}
@@ -523,8 +664,40 @@ export function PosView() {
           : undefined
       }
       onRequestCancelUnit={requestCancelUnit}
+      onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
+      onPrintReceipt={
+        session
+          ? () => {
+              if (isDineIn && activePaidReceiptBanner) {
+                printBannerReceipt(activePaidReceiptBanner);
+                return;
+              }
+              void customerBillPrint.printSessionReceipt(session, { isReprint: true });
+            }
+          : undefined
+      }
+      receiptPrinted={Boolean(activePaidReceiptBanner?.printed)}
     />
   );
+
+  const postPaymentQuickActions = activePaidReceiptBanner ? (
+    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => printBannerReceipt(activePaidReceiptBanner)}
+        className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer"
+      >
+        <Printer aria-hidden className="h-3.5 w-3.5" />
+        <span>
+          {activePaidReceiptBanner.printed
+            ? "In lại phiếu thanh toán"
+            : "In phiếu thanh toán"}
+        </span>
+      </Button>
+    </div>
+  ) : null;
 
   const postSubmitLabelCount = postSubmitBanner
     ? countOrderCupLabels(postSubmitBanner.session, postSubmitBanner.orderId)
@@ -658,13 +831,20 @@ export function PosView() {
         isDineIn={isDineIn}
         checkout={checkout}
         dineIn={dineIn}
+        postPaymentActions={postPaymentQuickActions}
         postSubmitActions={
           isBannerForSession(postSubmitBanner, activeSessionId) ? postSubmitQuickActions : null
         }
+        onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
       />
 
       <CompletedSaleDialog
         sale={closeFlow.completedSale}
+        onPrintReceipt={
+          closeFlow.completedSale
+            ? () => void customerBillPrint.printCompletedSaleReceipt(closeFlow.completedSale!)
+            : undefined
+        }
         onDone={() => {
           const wasDineIn = isDineIn;
           closeFlow.dismissCompletedSale();

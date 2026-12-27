@@ -3,11 +3,13 @@ import { ApiError } from "@/lib/unwrap";
 import {
   classifySendFailure,
   isPaymentSnapshotStale,
+  notifyDineInPaid,
   PAYMENT_DIALOG_RESET_STATE,
   STALE_PAYMENT_TOTAL_MESSAGE,
   useDineInFlow,
   type PaymentSnapshot,
 } from "./use-dine-in";
+import type { SalesServiceSessionResponse } from "@/api/generated/models";
 
 describe("classifySendFailure", () => {
   it("sends commit revalidation failures back to the draft", () => {
@@ -90,5 +92,34 @@ describe("PAYMENT_DIALOG_RESET_STATE", () => {
       dialogTotalVnd: 0,
       paidMethod: null,
     });
+  });
+});
+
+describe("notifyDineInPaid", () => {
+  it("calls onPaid when the check is settled and swallows callback errors", () => {
+    const calls: Array<{ sessionId?: string; checkId: string }> = [];
+    const paid: SalesServiceSessionResponse = {
+      id: "s1",
+      checks: [{ id: "c1", state: "SETTLED", balance_vnd: 0 }],
+    };
+    expect(() =>
+      notifyDineInPaid(paid, "c1", (s, checkId) => {
+        calls.push({ sessionId: s.id, checkId });
+        throw new Error("print failed");
+      }),
+    ).not.toThrow();
+    expect(calls).toEqual([{ sessionId: "s1", checkId: "c1" }]);
+  });
+
+  it("skips onPaid when the check is still open with a positive balance", () => {
+    let called = false;
+    const partial: SalesServiceSessionResponse = {
+      id: "s1",
+      checks: [{ id: "c1", state: "OPEN", balance_vnd: 15_000 }],
+    };
+    notifyDineInPaid(partial, "c1", () => {
+      called = true;
+    });
+    expect(called).toBe(false);
   });
 });

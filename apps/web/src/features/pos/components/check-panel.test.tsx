@@ -168,4 +168,30 @@ describe("CheckPanel", () => {
     expect(html).toContain("Nhiều sữa");
     expect(html).toContain("Đá riêng");
   });
+
+  it("renders In tạm tính in AWAITING_PAYMENT and disables it for ambiguous checks", () => {
+    const html = render({
+      session: session([openCheck]),
+      phase: "AWAITING_PAYMENT",
+      onPrintPreCheck: () => {},
+    });
+    expect(html).toContain("In tạm tính");
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
+
+    const ambiguousHtml = render({
+      session: session([openCheck, { ...openCheck, id: "check-2" }]),
+      phase: "AWAITING_PAYMENT",
+      onPrintPreCheck: () => {},
+    });
+    expect(ambiguousHtml).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
+  });
+
+  it("renders In lại phiếu thanh toán in post-payment phases when onPrintReceipt is provided", () => {
+    const html = render({
+      session: session([settledCheck(true)], [{ state: "QUEUED" }]),
+      phase: "IN_PREPARATION",
+      onPrintReceipt: () => {},
+    });
+    expect(html).toContain("In lại phiếu thanh toán");
+  });
 });
