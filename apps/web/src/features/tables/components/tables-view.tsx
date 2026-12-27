@@ -16,13 +16,15 @@ import { Button } from "@/components/ui/button";
 import { useGuestInbox, useGuestInboxDrawerStore } from "@/features/guest-orders/api/use-guest-inbox";
 import { inboxBadgeForTable } from "@/features/guest-orders/lib/inbox-helpers";
 import { useCurrentShift } from "@/features/shift";
-import { selectPosSession } from "@/features/pos";
+import { selectPosSession, useActiveSessions } from "@/features/pos";
 import { useSessionStore } from "@/stores/use-session-store";
 import { newRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { useTablesOverview, useTableAdmin } from "../api/use-tables";
 import { floorStats, toFloorTables, type FloorTable } from "../lib/floor";
+import { unassignedOrders } from "../lib/unassigned";
 import { TableCard } from "./table-card";
+import { UnassignedOrdersStrip } from "./unassigned-orders-strip";
 import { OpenTableDialog } from "./open-table-dialog";
 import { SessionPicker } from "./session-picker";
 import { TableNameDialog, type TableNameTarget } from "./table-name-dialog";
@@ -89,6 +91,7 @@ export function FloorGrid({
 export function TablesView() {
   const navigate = useNavigate();
   const overview = useTablesOverview();
+  const activeSessions = useActiveSessions(false);
   const { data: shift } = useCurrentShift();
   const canAdminister = useSessionStore((s) => s.capabilities.includes("tables.administer"));
   const { setAvailability } = useTableAdmin();
@@ -108,6 +111,7 @@ export function TablesView() {
   const tables = toFloorTables(overview.data);
   const stats = floorStats(tables);
   const occupancyRate = stats.total > 0 ? Math.round((stats.occupied / stats.total) * 100) : 0;
+  const unassigned = unassignedOrders(activeSessions.data, activeSessions.dataUpdatedAt);
 
   const enterSession = (sessionId: string) => {
     selectPosSession(sessionId);
@@ -220,6 +224,8 @@ export function TablesView() {
       )}
 
       {actionError && <p role="alert" className="text-sm font-semibold text-destructive">{actionError}</p>}
+
+      <UnassignedOrdersStrip orders={unassigned} onOpen={enterSession} />
 
       {/* 3. Section Title & Dynamic Counter */}
       <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
