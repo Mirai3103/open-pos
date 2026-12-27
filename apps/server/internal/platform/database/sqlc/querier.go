@@ -22,6 +22,8 @@ type Querier interface {
 	AcknowledgePreparationAlert(ctx context.Context, arg AcknowledgePreparationAlertParams) (AcknowledgePreparationAlertRow, error)
 	AddStaffRole(ctx context.Context, arg AddStaffRoleParams) error
 	AdvisoryXactLock(ctx context.Context, pgAdvisoryXactLock int64) error
+	ArchivePromotion(ctx context.Context, id uuid.UUID) error
+	ArchivePromotionCampaign(ctx context.Context, id uuid.UUID) (PromotionCampaign, error)
 	// Only a Session with no Order is abandoned, so every COMMITTED draft here is
 	// unsubmitted.
 	CancelSessionDrafts(ctx context.Context, serviceSessionID uuid.UUID) error
@@ -38,6 +40,8 @@ type Querier interface {
 	// caller rejects with CHECK_HAS_CHARGE_ADJUSTMENT when this is non-zero.
 	CountLiveChargeAdjustmentsForChecks(ctx context.Context, checkIds []uuid.UUID) (int64, error)
 	CountManagers(ctx context.Context) (int64, error)
+	CountMenuCategories(ctx context.Context, ids []uuid.UUID) (int64, error)
+	CountMenuItems(ctx context.Context, ids []uuid.UUID) (int64, error)
 	CountPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UUID) (int64, error)
 	CountPendingGuestOrderRequestsForTable(ctx context.Context, tableID uuid.UUID) (int64, error)
 	// The Session Merge's open-Check-paid test. A voided Payment moved no money
@@ -92,6 +96,9 @@ type Querier interface {
 	// Empties one Order Draft in a single statement. The option rows go with their
 	// items through the foreign key cascade; the ids come back for the audit event.
 	DeleteOrderDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]uuid.UUID, error)
+	DeletePromotionTargetCategories(ctx context.Context, promotionID uuid.UUID) error
+	DeletePromotionTargetItems(ctx context.Context, promotionID uuid.UUID) error
+	DeletePromotionWindows(ctx context.Context, promotionID uuid.UUID) error
 	DisableIdentity(ctx context.Context, arg DisableIdentityParams) error
 	EnsureTableQRToken(ctx context.Context, arg EnsureTableQRTokenParams) (EnsureTableQRTokenRow, error)
 	ExpireSession(ctx context.Context, arg ExpireSessionParams) error
@@ -224,6 +231,8 @@ type Querier interface {
 	GetPreparationCurrentTime(ctx context.Context) (time.Time, error)
 	GetPreparationStationForUpdate(ctx context.Context, id uuid.UUID) (PreparationStation, error)
 	GetPreparationUnit(ctx context.Context, id uuid.UUID) (PreparationUnit, error)
+	GetPromotion(ctx context.Context, id uuid.UUID) (Promotion, error)
+	GetPromotionCampaign(ctx context.Context, id uuid.UUID) (PromotionCampaign, error)
 	// The frozen per-Shift reconciliation, read back for the CLOSING response and
 	// re-verified against fresh totals at Final Close.
 	GetReconciliationSnapshot(ctx context.Context, salesShiftID uuid.UUID) (ShiftReconciliation, error)
@@ -351,6 +360,11 @@ type Querier interface {
 	InsertPreparationUnit(ctx context.Context, arg InsertPreparationUnitParams) (uuid.UUID, error)
 	InsertPreparationUnitTransition(ctx context.Context, arg InsertPreparationUnitTransitionParams) error
 	InsertPreparationWaste(ctx context.Context, arg InsertPreparationWasteParams) (PreparationWaste, error)
+	InsertPromotion(ctx context.Context, arg InsertPromotionParams) (Promotion, error)
+	InsertPromotionCampaign(ctx context.Context, arg InsertPromotionCampaignParams) (PromotionCampaign, error)
+	InsertPromotionTargetCategories(ctx context.Context, arg InsertPromotionTargetCategoriesParams) error
+	InsertPromotionTargetItems(ctx context.Context, arg InsertPromotionTargetItemsParams) error
+	InsertPromotionWindow(ctx context.Context, arg InsertPromotionWindowParams) error
 	InsertRefund(ctx context.Context, arg InsertRefundParams) (Refund, error)
 	// The Charge Adjustment counterpart of InsertRefundPaymentAllocations.
 	InsertRefundAdjustmentAllocations(ctx context.Context, arg InsertRefundAdjustmentAllocationsParams) error
@@ -575,6 +589,7 @@ type Querier interface {
 	// cursor_id) matches the descending ORDER BY exactly, so rows sharing one
 	// occurred_at instant are never duplicated or skipped across a page boundary.
 	ListAuditEventsPage(ctx context.Context, arg ListAuditEventsPageParams) ([]ListAuditEventsPageRow, error)
+	ListCampaignPromotions(ctx context.Context, campaignIds []uuid.UUID) ([]Promotion, error)
 	ListCategoryGroupIDs(ctx context.Context, menuCategoryID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryIDsWithGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
@@ -770,6 +785,10 @@ type Querier interface {
 	// Resolves the selected units and their owning Sessions without locks, so a
 	// correction can reject missing ids before taking any.
 	ListPreparationUnitsForCorrection(ctx context.Context, preparationUnitIds []uuid.UUID) ([]ListPreparationUnitsForCorrectionRow, error)
+	// Queries of internal/promotions. Every write runs under the Campaign row lock,
+	// which keeps Promotion dates inside their Campaign's. Targets and windows are
+	// read with the queries in discount.sql.
+	ListPromotionCampaigns(ctx context.Context, includeArchived bool) ([]PromotionCampaign, error)
 	ListPromotionTargetCategories(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionTargetCategory, error)
 	ListPromotionTargetItems(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionTargetItem, error)
 	ListPromotionWindows(ctx context.Context, promotionIds []uuid.UUID) ([]PromotionWindow, error)
@@ -977,6 +996,7 @@ type Querier interface {
 	// Locks the Waste and its source Preparation Unit, and resolves the owning
 	// Order Item and Service Session ids the caller has already locked.
 	LockPreparationWaste(ctx context.Context, id uuid.UUID) (LockPreparationWasteRow, error)
+	LockPromotionCampaign(ctx context.Context, id uuid.UUID) (PromotionCampaign, error)
 	// Locks one Refund for Manual QR confirmation, after its Check, Session, and
 	// Shift are locked, and returns the completion evidence that decides replay.
 	LockRefundForConfirmation(ctx context.Context, id uuid.UUID) (LockRefundForConfirmationRow, error)
@@ -1233,6 +1253,8 @@ type Querier interface {
 	UpdateMenuItemDetails(ctx context.Context, arg UpdateMenuItemDetailsParams) (MenuItem, error)
 	UpdateModifierGroupBounds(ctx context.Context, arg UpdateModifierGroupBoundsParams) (ModifierGroup, error)
 	UpdatePreparationStation(ctx context.Context, arg UpdatePreparationStationParams) (PreparationStation, error)
+	UpdatePromotion(ctx context.Context, arg UpdatePromotionParams) error
+	UpdatePromotionCampaign(ctx context.Context, arg UpdatePromotionCampaignParams) (PromotionCampaign, error)
 	UpdateSessionActivity(ctx context.Context, arg UpdateSessionActivityParams) error
 	UpdateSessionState(ctx context.Context, arg UpdateSessionStateParams) error
 	UpdateSessionWorkspace(ctx context.Context, arg UpdateSessionWorkspaceParams) error

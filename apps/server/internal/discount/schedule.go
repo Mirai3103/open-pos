@@ -17,6 +17,9 @@ type Date struct {
 // cafeZone is the fixed timezone of every date and window.
 var cafeZone = time.FixedZone("UTC+7", 7*60*60)
 
+// CafeDate is the cafe's calendar date at the instant, as YYYY-MM-DD.
+func CafeDate(at time.Time) string { return at.In(cafeZone).Format(time.DateOnly) }
+
 func (d Date) before(other Date) bool {
 	if d.Year != other.Year {
 		return d.Year < other.Year

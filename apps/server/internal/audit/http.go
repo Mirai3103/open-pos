@@ -21,7 +21,7 @@ import (
 //	@Param			occurred_from		query		string		false	"Cận dưới (bao gồm), RFC 3339; bắt buộc khi không có service_session_id"
 //	@Param			occurred_to			query		string		false	"Cận trên (không bao gồm), RFC 3339; tối đa 31 ngày"
 //	@Param			actor_id			query		string		false	"ID nhân viên thực hiện sự kiện"
-//	@Param			area				query		[]string	false	"Khu vực nghiệp vụ; lặp lại tham số để chọn nhiều"	Enums(sales, shift, preparation, catalog, staff, inventory, tables, store)	collectionFormat(multi)
+//	@Param			area				query		[]string	false	"Khu vực nghiệp vụ; lặp lại tham số để chọn nhiều"	Enums(sales, shift, preparation, catalog, staff, inventory, tables, store, promotions)	collectionFormat(multi)
 //	@Param			event_type			query		string		false	"Loại sự kiện chính xác"
 //	@Param			service_session_id	query		string		false	"ID phiên phục vụ; trả cả các phiên đã gộp vào nó, không cần khoảng thời gian"
 //	@Param			limit				query		int			false	"Kích thước trang, mặc định 50, tối đa 100"
