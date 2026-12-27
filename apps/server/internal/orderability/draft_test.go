@@ -133,6 +133,17 @@ func TestCheckDraftLine(t *testing.T) {
 			want: orderability.ReasonGroupRetired,
 		},
 		{
+			name: "retired required group outranks one short of options listed first",
+			line: orderability.DraftLine{
+				Item: baseItem(),
+				Groups: []orderability.Group{
+					{ID: gReq, MinSelections: 1, MaxSelections: 1},
+					{ID: gOther, MinSelections: 1, MaxSelections: 1, Retired: true},
+				},
+			},
+			want: orderability.ReasonGroupRetired,
+		},
+		{
 			name: "active required group with all options unavailable and option selected",
 			line: orderability.DraftLine{
 				Item:   baseItem(),

@@ -23,7 +23,7 @@ func effectiveGroupIDs(ctx context.Context, q *sqlc.Queries, menuItemID uuid.UUI
 }
 
 // loadAndRequireOrderableGroups loads the Menu Item's effective Modifier
-// Groups and checks every required group through orderability.CheckGroups.
+// Groups and checks every required group through orderability.CheckDraftGroups.
 // It returns all effective group IDs (for defaults and option validation) or
 // refuses retired/unsatisfiable required groups with ErrModifierGroupRetired /
 // ErrModifierGroupUnavailable. Unfinished selections stay allowed.
@@ -60,7 +60,7 @@ func loadAndRequireOrderableGroups(ctx context.Context, q *sqlc.Queries,
 		return nil, err
 	}
 
-	switch reason := orderability.CheckGroups(groups, optionsByGroup); reason {
+	switch reason := orderability.CheckDraftGroups(groups, optionsByGroup); reason {
 	case orderability.OK:
 		return groupIDs, nil
 	case orderability.ReasonGroupRetired:

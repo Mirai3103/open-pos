@@ -16,6 +16,23 @@ type DraftLine struct {
 	GroupOptions map[uuid.UUID][]Option
 }
 
+// CheckDraftGroups is CheckGroups for a draft: a retired required group
+// outranks one that is merely short of options, whatever order they arrive in.
+// Waiting for a restock cannot make such a line orderable, so staff must be
+// told to remove it.
+func CheckDraftGroups(groups []Group, options map[uuid.UUID][]Option) Reason {
+	var retired []Group
+	for _, g := range groups {
+		if g.Retired {
+			retired = append(retired, g)
+		}
+	}
+	if reason := CheckGroups(retired, nil); reason != OK {
+		return reason
+	}
+	return CheckGroups(groups, options)
+}
+
 // CheckDraftLine reports why a draft line cannot be ordered as it currently
 // stands, or OK. Completeness is intentionally not checked: an unchosen Size
 // or an unfinished option selection is valid on a draft.
@@ -37,7 +54,7 @@ func CheckDraftLine(d DraftLine) Reason {
 			return ReasonSizeUnavailable
 		}
 	}
-	if reason := CheckGroups(d.Groups, d.GroupOptions); reason != OK {
+	if reason := CheckDraftGroups(d.Groups, d.GroupOptions); reason != OK {
 		return reason
 	}
 

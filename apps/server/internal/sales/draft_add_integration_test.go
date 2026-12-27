@@ -3,6 +3,7 @@
 package sales_test
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -434,6 +435,29 @@ func TestAddDraftItemModifierGroupOrderability(t *testing.T) {
 				MenuItemID:       itemID,
 			})
 		require.ErrorIs(t, err, sales.ErrModifierGroupUnavailable)
+	})
+
+	t.Run("retired required group outranks one short of options", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		itemID := seedMenuItem(t, env.DB, "AddReqBoth "+uuid.NewString()[:8], 25_000)
+		short := seedRequiredModifierGroup(t, env.DB, "AddReqBothA "+uuid.NewString()[:8], 1, 1)
+		retired := seedRequiredModifierGroup(t, env.DB, "AddReqBothB "+uuid.NewString()[:8], 1, 1)
+		// Groups are read in ID order, so give the short one the earlier ID.
+		if bytes.Compare(short[:], retired[:]) > 0 {
+			short, retired = retired, short
+		}
+		attachGroupToItem(t, env.DB, itemID, short)
+		attachGroupToItem(t, env.DB, itemID, retired)
+		_, err := env.DB.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, retired)
+		require.NoError(t, err)
+
+		_, _, err = sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				MenuItemID:       itemID,
+			})
+		require.ErrorIs(t, err, sales.ErrModifierGroupRetired)
 	})
 
 	t.Run("unfinished selection on active satisfiable required group still succeeds", func(t *testing.T) {

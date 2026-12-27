@@ -99,7 +99,7 @@ func CheckDraftLine(d DraftLine) Reason {
 			return ReasonSizeUnavailable
 		}
 	}
-	if reason := CheckGroups(d.Groups, d.GroupOptions); reason != OK {
+	if reason := CheckDraftGroups(d.Groups, d.GroupOptions); reason != OK {
 		return reason
 	}
 
@@ -122,6 +122,8 @@ func CheckDraftLine(d DraftLine) Reason {
 	return OK
 }
 ```
+
+`CheckDraftGroups(groups, options)`, also in `draft.go`, runs `CheckGroups` over the retired groups first and then over all of them. A line with one retired required group and another that is short of options therefore always reports `ReasonGroupRetired`, not whichever group sorts first: a restock cannot fix that line. `AddDraftItem` and `AcceptGuestOrderRound` use the same function.
 
 **Design notes on `CheckDraftLine`:**
 
@@ -300,7 +302,7 @@ In `AddDraftItemHandler.Handle`:
    - Convert to `[]orderability.Group`.
    - Collect active required group IDs (`!g.Retired && g.MinSelections > 0`).
    - Only if non-empty, call `q.ListModifierOptionsByGroupIDs(ctx, activeRequiredGroupIDs)` (0 extra queries for items with no active required groups; 1 indexed query otherwise).
-   - Call `orderability.CheckGroups(groups, optionsByGroup)`:
+   - Call `orderability.CheckDraftGroups(groups, optionsByGroup)`:
      - `ReasonGroupRetired` -> `ErrModifierGroupRetired` (`409 MODIFIER_GROUP_RETIRED`)
      - `ReasonGroupUnsatisfiable` -> `ErrModifierGroupUnavailable` (`409 MODIFIER_GROUP_UNAVAILABLE`)
 6. Resolve defaults (if `cmd.ModifierOptionIDs == nil`) and run `validateModifierOptionsForGroups(ctx, q, effGroupIDs, optionIDs)` using the already-loaded `effGroupIDs` -> `MODIFIER_OPTION_NOT_FOUND`, `MODIFIER_OPTION_RETIRED`, `MODIFIER_OPTION_UNAVAILABLE`.
