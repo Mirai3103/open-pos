@@ -103,8 +103,8 @@ A future record owned by the Loyalty Program of benefits earned from completed s
 _Avoid_: Points balance on a Completed Sale, mutable sales total
 
 **Loyalty Benefit**:
-A future, explicitly sourced benefit applied to a Check before settlement; it is distinct from Comp, Payment, negative Menu Price, or mutation of an Order Item.
-_Avoid_: Discount disguised as Comp, loyalty Payment
+A future, explicitly sourced benefit applied to a Check before settlement; it is distinct from a Check Discount, Comp, Payment, negative Menu Price, or mutation of an Order Item.
+_Avoid_: Discount disguised as Comp, Check Discount, loyalty Payment
 
 **In-store Sale**:
 A sale initiated by a customer physically present at the cafe, whether they consume the order on premises or take it away.
@@ -179,8 +179,8 @@ A product the cafe offers for sale, belonging to one Menu Category and priced in
 _Avoid_: Order item, SKU
 
 **Menu Price**:
-The final customer-facing whole-VND amount for a configured Menu Item: its direct or Size price plus selected Modifier Option surcharges, identical for dine-in and takeaway.
-_Avoid_: Pre-tax price, open price, checkout surcharge, ad hoc discount
+The customer-facing whole-VND amount for a configured Menu Item before any Check Discount: its direct or Size price plus selected Modifier Option surcharges, identical for dine-in and takeaway. It is never rewritten when a Promotion applies.
+_Avoid_: Pre-tax price, open price, checkout surcharge, ad hoc discount, discounted price
 
 **Size**:
 An optional dimension of a Menu Item whose configured choices each carry a positive whole-VND selling price; when an item has Size choices, exactly one is required.
@@ -241,6 +241,18 @@ _Avoid_: Order, cart after submission
 **Check**:
 A grouping of charges awaiting settlement within a Service Session; Payments settle the Check, while receipts and fiscal invoices are separate documents derived from it.
 _Avoid_: Bill, receipt, fiscal invoice, Order
+
+**Campaign**:
+A Manager-defined container for one or more Promotions with a name, a start date, an optional inclusive end date in the cafe's fixed UTC+7 timezone, and an enabled switch. Archiving a Campaign stops its Promotions from applying while preserving historical records.
+_Avoid_: Coupon batch, Loyalty Program, Store Feature
+
+**Promotion**:
+An automatic discount rule belonging to one Campaign, with a scope (`ITEM` or `BILL`), a percentage (1–100, rounded up to the next 1.000đ) or positive whole-VND fixed value, an optional cap on `BILL` percentages, optional item/category targets, optional inclusive bill-total bounds, optional dates inside its Campaign, and optional weekly UTC+7 time windows.
+_Avoid_: Voucher code, manual cashier discount, Comp, Loyalty Benefit
+
+**Check Discount**:
+A snapshot on a Check of an applied Promotion and the exact whole-VND amounts allocated to its Charge Allocations, leaving Menu Prices and Committed Items unchanged. It is recalculated while the Check is unlocked and fixed at the first Payment or zero-balance settlement, after which corrections release proportional shares into discount releases.
+_Avoid_: Negative Menu Price, Comp, Loyalty Benefit, repriced Committed Item
 
 **Payment**:
 A confirmed, immutable receipt of money applied to a Check, recorded independently from ordering and preparation; an attempted or unverified transfer is not a Payment.
@@ -303,8 +315,8 @@ A submitted item that cannot be delivered after preparation has begun, retained 
 _Avoid_: Cancellation, deletion
 
 **Comp**:
-An explicit waiver of a charge for a Cancellation or Waste, with actor and reason retained.
-_Avoid_: Discount, deletion, Refund
+An explicit waiver of a charge for a Cancellation or Waste, with actor and reason retained; it is distinct from a Check Discount, which applies automatically from a Promotion.
+_Avoid_: Discount, Check Discount, deletion, Refund
 
 **Remake**:
 A replacement item linked to a Wasted item and prepared without charging the customer again.
