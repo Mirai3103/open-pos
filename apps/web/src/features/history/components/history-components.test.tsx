@@ -104,6 +104,11 @@ describe("sales row", () => {
     expect(html).toContain("↩");
   });
 
+  it("says Tại chỗ for a dine-in sale that never had a table", () => {
+    const html = renderToString(<SalesHistoryRow sale={{ ...DINE_IN, table_names: [] }} />);
+    expect(html).toContain("Tại chỗ");
+  });
+
   it("shows no correction mark on a clean sale", () => {
     expect(renderToString(<SalesHistoryRow sale={DINE_IN} />)).not.toContain("↩");
   });
