@@ -324,6 +324,8 @@ func TestBuildExportWorkbookSections(t *testing.T) {
 
 			if tc.section == ExportAll {
 				assert.Contains(t, files["xl/worksheets/sheet1.xml"], "Tổng cộng")
+				assert.Contains(t, files["xl/worksheets/sheet1.xml"], "Giảm trừ (Comp &amp; Hủy) (VND)")
+				assert.NotContains(t, files["xl/worksheets/sheet1.xml"], "Tổng giảm trừ")
 				assert.Contains(t, files["xl/worksheets/sheet2.xml"], "500000")
 				assert.Contains(t, files["xl/worksheets/sheet4.xml"], "Cà phê sữa đá")
 				assert.Contains(t, files["xl/worksheets/sheet4.xml"], "Trân châu trắng")
