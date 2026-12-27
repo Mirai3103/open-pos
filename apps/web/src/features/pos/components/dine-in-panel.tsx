@@ -1,5 +1,6 @@
 import { AlertCircle, AlertTriangle, Tag, Trash2 } from "lucide-react";
 import type {
+  CatalogSellableCategoryResponse,
   SalesDraftItemResponse,
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
@@ -32,6 +33,8 @@ export interface DineInPanelProps {
   sendError: string | null;
   isSending: boolean;
   isClosing: boolean;
+  /** The sellable menu; undefined until it has loaded. */
+  menu?: CatalogSellableCategoryResponse[];
   /** True while a draft edit mutation is in flight, dimming the last estimate. */
   isEstimatePending?: boolean;
   onEditItem: (item: SalesDraftItemResponse) => void;
@@ -134,7 +137,7 @@ export function DineInPanel(props: DineInPanelProps) {
           )}
           {draftItems.length > 0 ? (
             draftItems.map((item) => (
-              <DraftItemRow key={item.id} item={item} estimateItems={session?.draft?.estimate?.items} onEdit={props.onEditItem} onQuantityChange={props.onQuantityChange} onRemove={props.onRemoveItem} disabled={!props.isShiftOpen} />
+              <DraftItemRow key={item.id} item={item} estimateItems={session?.draft?.estimate?.items} menu={props.menu} onEdit={props.onEditItem} onQuantityChange={props.onQuantityChange} onRemove={props.onRemoveItem} disabled={!props.isShiftOpen} />
             ))
           ) : (
             status.canOrder && <p className="text-xs text-muted-foreground">Chọn món để bắt đầu lượt mới</p>

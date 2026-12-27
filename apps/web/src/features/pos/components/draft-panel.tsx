@@ -1,5 +1,6 @@
 import { Trash2, Banknote, QrCode } from "lucide-react";
 import type {
+  CatalogSellableCategoryResponse,
   SalesServiceSessionResponse,
   SalesDraftItemResponse,
 } from "@/api/generated/models";
@@ -17,6 +18,8 @@ import { formatVND } from "@/lib/utils";
 interface DraftPanelProps {
   session: SalesServiceSessionResponse | null;
   isShiftOpen: boolean;
+  /** The sellable menu; undefined until it has loaded. */
+  menu?: CatalogSellableCategoryResponse[];
   /** True while a draft edit mutation is in flight, dimming the last estimate. */
   isEstimatePending?: boolean;
   onEditItem: (item: SalesDraftItemResponse) => void;
@@ -36,6 +39,7 @@ interface DraftPanelProps {
 export function DraftPanel({
   session,
   isShiftOpen,
+  menu,
   isEstimatePending = false,
   onEditItem,
   onQuantityChange,
@@ -110,6 +114,7 @@ export function DraftPanel({
               key={item.id}
               item={item}
               estimateItems={estimate?.items}
+              menu={menu}
               onEdit={onEditItem}
               onQuantityChange={onQuantityChange}
               onRemove={onRemoveItem}

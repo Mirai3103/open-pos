@@ -95,10 +95,41 @@ func (r *agentRig) start(t *testing.T) {
 	}
 }
 
+// status is the agent's last report, empty before its first. On Windows a read
+// can collide with the agent replacing the file, so a failed one is retried.
 func (r *agentRig) status(t *testing.T) agentstatus.File {
 	t.Helper()
-	f, _ := agentstatus.Read(r.layout.AgentStatusFile)
-	return f
+	deadline := time.Now().Add(time.Second)
+	for {
+		f, err := agentstatus.Read(r.layout.AgentStatusFile)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return f
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("read agent status: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestAgentRigStatusRetriesAFailedRead(t *testing.T) {
+	r := &agentRig{layout: workspace.Layout{AgentStatusFile: filepath.Join(t.TempDir(), "status.json")}}
+	if err := os.WriteFile(r.layout.AgentStatusFile, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan error, 1)
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		written <- agentstatus.Write(r.layout.AgentStatusFile, agentstatus.File{Version: "1.0.0"})
+	}()
+
+	got := r.status(t).Version
+	if err := <-written; err != nil {
+		t.Fatal(err)
+	}
+	if got != "1.0.0" {
+		t.Fatalf("version = %q", got)
+	}
 }
 
 // waitApplied waits until the status reports the files now on disk.
