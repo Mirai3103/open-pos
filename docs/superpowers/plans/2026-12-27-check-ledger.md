@@ -1734,9 +1734,9 @@ Remove `insertWithdrawalAdjustments`, `lowerWithdrawnCheckCharge`, `settleWithdr
 
 **Interfaces (consumes):** `Open`, `CancelUnit`, `SettleIfCovered`, `Adjustment`, `ErrAlreadyCorrected`.
 
-- [ ] **Step 1: Failing test.** In the test near `cancel_integration_test.go:450`, assert the settlement details also hold `charge_adjustment_ids`, one per charged unit in request order.
+- [x] **Step 1: Failing test.** In the test near `cancel_integration_test.go:450`, assert the settlement details also hold `charge_adjustment_ids`, one per charged unit in request order.
 
-- [ ] **Step 2: Implement.** `cancel_charges.go` becomes `mapCancelDBError`, with only its `preparation_cancellation_unit_unique` case, and:
+- [x] **Step 2: Implement.** `cancel_charges.go` becomes `mapCancelDBError`, with only its `preparation_cancellation_unit_unique` case, and:
 
 ```go
 // openCancelledChecks opens every affected Check, in lock order, before the
@@ -1791,7 +1791,7 @@ func cancelCharges(ctx context.Context, cmd CancelUnitsCommand,
 
 `cancelCheckIDs` builds `checkIDs` from the same charged units, so `byID` always has the Check.
 
-- [ ] **Step 3: Call them.** In `applyCancelUnits`, steps 5 and 6 become:
+- [x] **Step 3: Call them.** In `applyCancelUnits`, steps 5 and 6 become:
 
 ```go
 checks, err := openCancelledChecks(ctx, q, checkIDs)
@@ -1811,9 +1811,9 @@ if err != nil {
 
 Remove `appendSettledCheckAudits` and size `audits` as `len(ids)*3`. `cancelUnitWrites.corrected` becomes `map[uuid.UUID]checkledger.Adjustment`; read `charge.ID` where it read `charge.AdjustmentID`. Do not touch `lockCancellationScope`. The old test that each Check belongs to the Session is dropped: `revalidateCancelMapping` already proves it under the locks.
 
-- [ ] **Step 4: Remove** `EventCheckSettled` from `domain.go` (its tests use `checkledger.EventSettled`), the three restated literals, and `TestCancelChargeArithmetic`, whose cases `TestCompute*` covers.
-- [ ] **Step 5: Verify** `preparation`, `sales`. `TestCancelUnits*` includes injected audit and adjustment failures: each must still roll back everything.
-- [ ] **Step 6: Commit** `refactor(preparation): cancel charges through the Check ledger (#64)`
+- [x] **Step 4: Remove** `EventCheckSettled` from `domain.go` (its tests use `checkledger.EventSettled`), the three restated literals, and `TestCancelChargeArithmetic`, whose cases `TestCompute*` covers.
+- [x] **Step 5: Verify** `preparation`, `sales`. `TestCancelUnits*` includes injected audit and adjustment failures: each must still roll back everything.
+- [x] **Step 6: Commit** `refactor(preparation): cancel charges through the Check ledger (#64)`
 
 ---
 

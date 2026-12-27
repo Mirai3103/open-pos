@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"net/http"
 	"testing"
 	"time"
@@ -451,6 +452,7 @@ func TestCancelUnitsUnpaidChargedUnitSettles(t *testing.T) {
 	assert.EqualValues(t, 0, settledDetails["charge_after_vnd"],
 		"the settlement audit records the real corrected charge, never a hardcoded zero")
 	assert.Equal(t, env.ShiftID.String(), settledDetails["sales_shift_id"])
+	assert.Equal(t, []any{outcome.ChargeAdjustmentID.String()}, settledDetails["charge_adjustment_ids"])
 }
 
 // TestCancelUnitsFullyPaidCreatesPendingRefund cancels a charged unit of a
@@ -723,6 +725,14 @@ func TestCancelUnitsFiftyUnitBatch(t *testing.T) {
 		JOIN orders AS o ON o.id = oi.order_id
 		WHERE o.service_session_id = $1`, sessionID).Scan(&distinctStamps))
 	assert.Equal(t, 1, distinctStamps, "the whole batch shares one timestamp")
+
+	wantAdjustments := make([]any, len(resp.Outcomes))
+	for i, outcome := range resp.Outcomes {
+		wantAdjustments[i] = outcome.ChargeAdjustmentID.String()
+	}
+	assert.Equal(t, wantAdjustments,
+		checkSettledAuditDetails(t, env, check.ID)["charge_adjustment_ids"],
+		"the settlement names every adjustment, in request order")
 
 	projected := env.ProjectedCheck(t, sessionID, check.ID)
 	assert.EqualValues(t, 0, projected.ChargeVND)
@@ -1189,7 +1199,7 @@ func countCheckSettledAudits(t *testing.T, env *cancelEnv, checkID uuid.UUID) in
 		FROM audit_events
 		WHERE event_type = $1
 		  AND details->>'check_id' = $2`,
-		preparation.EventCheckSettled, checkID.String()).Scan(&n))
+		checkledger.EventSettled, checkID.String()).Scan(&n))
 	return n
 }
 
@@ -1207,7 +1217,7 @@ func checkSettledAuditDetails(t *testing.T, env *cancelEnv,
 		  AND details->>'check_id' = $2
 		ORDER BY occurred_at ASC, id ASC
 		LIMIT 1`,
-		preparation.EventCheckSettled, checkID.String()).Scan(&raw))
+		checkledger.EventSettled, checkID.String()).Scan(&raw))
 	details := map[string]any{}
 	require.NoError(t, json.Unmarshal(raw, &details))
 	return details

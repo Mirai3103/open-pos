@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/hooks"
 	"github.com/google/uuid"
@@ -101,12 +102,10 @@ func (h *CancelUnitsHandler) Handle(ctx context.Context, actor Actor,
 //     Sales Shift, and the selected units, in that order;
 //  4. re-resolve the unit-to-allocation mapping under those locks and refuse
 //     if a concurrent restructuring changed it;
-//  5. verify every affected Check's stored charge against base allocations
-//     less discounts and existing live adjustments;
-//  6. per charged unit, price the correction (menu price before the discounts
-//     are locked, net price after), append the adjustment and its releases;
-//     store each Check's corrected charge, and settle every Check whose
-//     balance reaches zero with all four settlement-evidence columns;
+//  5. open every affected Check in the ledger, which verifies its stored
+//     charge;
+//  6. take each charged unit off its Check and settle every Check whose
+//     balance reaches zero;
 //  7. per unit in request order, append the state, transition, Cancellation
 //     fact, and alert; batch all audits under the batch's one timestamp;
 //  8. return one outcome and one alert per input unit in request order.
@@ -146,28 +145,23 @@ func applyCancelUnits(ctx context.Context, q *sqlc.Queries, bus *hooks.Bus, acto
 	if err != nil {
 		return CancelUnitsResponse{}, fmt.Errorf("read cancellation occurrence time: %w", err)
 	}
-	plans, err := planCancelCheckCharges(ctx, q, checkIDs, sessionID)
+	checks, err := openCancelledChecks(ctx, q, checkIDs)
 	if err != nil {
 		return CancelUnitsResponse{}, err
 	}
 
-	// 6. One append-only adjustment per charged unit, then each Check's
-	// corrected charge, then settlement.
-	corrected, err := correctCancelledUnits(ctx, q, cmd,
-		resolved, plans, shiftID, occurredAt)
-	if err != nil {
-		return CancelUnitsResponse{}, err
-	}
-	settledChecks, err := applyCancelCheckConsequences(ctx, q, actor, shiftID,
-		occurredAt, checkIDs, plans)
+	// 6. The ledger corrects each charge and settles, writing CHECK_SETTLED
+	// before the per-unit audits.
+	corrected, err := cancelCharges(ctx, cmd, resolved, checks, checkledger.Evidence{
+		StaffID: actor.StaffID, AccessSessionID: actor.SessionID, ShiftID: shiftID, At: occurredAt,
+	})
 	if err != nil {
 		return CancelUnitsResponse{}, err
 	}
 
 	// 7. Per unit, in request order, then one audit batch, one actor, one
 	// session, one occurrence time.
-	audits := make([]AuditRecord, 0, len(ids)*3+len(checkIDs))
-	audits = appendSettledCheckAudits(audits, checkIDs, settledChecks, plans, shiftID)
+	audits := make([]AuditRecord, 0, len(ids)*3)
 	writes := cancelUnitWrites{
 		actor:      actor,
 		cmd:        cmd,
@@ -291,7 +285,7 @@ type cancelUnitWrites struct {
 	note       sql.NullString
 	occurredAt time.Time
 	resolved   map[uuid.UUID]cancelResolvedUnit
-	corrected  map[uuid.UUID]cancelledCharge
+	corrected  map[uuid.UUID]checkledger.Adjustment
 }
 
 // apply cancels every selected unit in request order and returns one outcome
@@ -382,7 +376,7 @@ func (w cancelUnitWrites) cancelUnit(ctx context.Context, q *sqlc.Queries,
 
 	var chargeAdjustmentID uuid.NullUUID
 	if charge, found := w.corrected[id]; found {
-		chargeAdjustmentID = uuid.NullUUID{UUID: charge.AdjustmentID, Valid: true}
+		chargeAdjustmentID = uuid.NullUUID{UUID: charge.ID, Valid: true}
 	}
 	var replacementOrderID uuid.NullUUID
 	if w.cmd.ReplacementOrderID != nil {
@@ -427,7 +421,7 @@ func (w cancelUnitWrites) adjustmentID(id uuid.UUID) *uuid.UUID {
 	if !found {
 		return nil
 	}
-	return &charge.AdjustmentID
+	return &charge.ID
 }
 
 // unitAudits builds one cancelled unit's PREPARATION_UNIT_CANCELLED and
