@@ -305,7 +305,7 @@ git commit -m "test(reports): pin the malformed-input contract of every report e
 - Modify: `apps/server/internal/platform/command/read.go`, `apps/server/internal/platform/command/policy.go`, `apps/server/internal/reports/executor.go`
 - Test: `apps/server/internal/platform/command/pipeline_integration_test.go`
 
-- [ ] **Step 1: Add the failing test** before `TestMutationGate`
+- [x] **Step 1: Add the failing test** before `TestMutationGate`
 
 ```go
 func TestReadBodyDenialIsAuditedOnce(t *testing.T) {
@@ -362,13 +362,13 @@ func TestReadBodyDenialIsAuditedOnce(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run it; expect FAIL** in `bare_forbidden`, `wrapped_unauthorized` and `slice_security_denial` (no rows recorded)
+- [x] **Step 2: Run it; expect FAIL** in `bare_forbidden`, `wrapped_unauthorized` and `slice_security_denial` (no rows recorded)
 
 ```bash
 go test -count=1 -tags=integration -run TestReadBodyDenial ./internal/platform/command/
 ```
 
-- [ ] **Step 3: Audit in the pipeline, and in the same commit stop auditing in Reports**
+- [x] **Step 3: Audit in the pipeline, and in the same commit stop auditing in Reports**
 
 ```diff
 --- a/apps/server/internal/platform/command/policy.go
@@ -489,13 +489,13 @@ go test -count=1 -tags=integration -run TestReadBodyDenial ./internal/platform/c
  }
 ```
 
-- [ ] **Step 4: Run; expect PASS.** `TestReportsAuthorizationMatrix` proves a refused handover still writes exactly one row.
+- [x] **Step 4: Run; expect PASS.** `TestReportsAuthorizationMatrix` proves a refused handover still writes exactly one row.
 
 ```bash
 go test -count=1 -p 2 -tags=integration ./internal/platform/command/ ./internal/reports/
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/server/internal/platform/command apps/server/internal/reports

@@ -35,8 +35,8 @@ type Policy struct {
 
 	// SecurityDenials lists slice sentinels, beyond ErrUnauthorized,
 	// ErrForbidden and ErrInvalidManagerPIN (all built in), that count as
-	// security denials when a Gate returns them, so their evidence is recorded
-	// and committed.
+	// security denials when a Gate or a read body returns them, so their
+	// evidence is recorded and committed.
 	SecurityDenials []error
 
 	// Idempotency stores claimed requests and their replayable results. Nil

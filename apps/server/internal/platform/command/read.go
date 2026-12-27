@@ -30,9 +30,12 @@ type ReadContext struct {
 // ExecuteMutation, so the capability check and every query in fn observe one
 // snapshot.
 //
-// When the Policy audits read denials, the read transaction is ended first
-// and the denial is recorded best-effort in a separate write transaction; the
-// original denial is returned either way.
+// A denial comes from the authority reload, from Required, or from fn itself:
+// fn may return a security denial (Policy.IsSecurityDenial) when the decision
+// needs the rows it reads, and must not audit it. When the Policy audits read
+// denials, the read transaction is ended first and the denial is recorded
+// best-effort, once, in a separate write transaction; the original denial is
+// returned either way.
 func ExecuteRead[T any](ctx context.Context, r *Runner, actor Actor,
 	spec ReadSpec,
 	fn func(ReadContext) (T, error),
@@ -69,6 +72,9 @@ func ExecuteRead[T any](ctx context.Context, r *Runner, actor Actor,
 
 	result, err := fn(ReadContext{Queries: q, Actor: actor, Capabilities: caps})
 	if err != nil {
+		if r.policy.IsSecurityDenial(err) {
+			return deny(authority, err)
+		}
 		return zero, err
 	}
 	if err := tx.Commit(); err != nil {

@@ -267,6 +267,59 @@ func TestReadDenialAuditFollowsPolicy(t *testing.T) {
 	})
 }
 
+func TestReadBodyDenialIsAuditedOnce(t *testing.T) {
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		name     string
+		policy   command.Policy
+		denial   error
+		wantRows int
+	}{
+		{"bare forbidden", lenientPolicy, command.ErrForbidden, 1},
+		{"wrapped unauthorized", lenientPolicy, fmt.Errorf("%w: not the owner", command.ErrUnauthorized), 1},
+		{"slice security denial", lenientPolicy, errProbeWrongPIN, 1},
+		{"policy does not audit reads", strictPolicy, command.ErrForbidden, 0},
+		{"ordinary error", lenientPolicy, errors.New("boom"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner, q := newRunner(t, tc.policy)
+			cashier := newIdentity(t, q, auth.RoleCashier)
+			op := newOperation()
+
+			got, err := command.ExecuteRead(ctx, runner, cashier.Actor, command.ReadSpec{Operation: op},
+				func(command.ReadContext) (string, error) { return "partial", tc.denial })
+			require.Equal(t, tc.denial, err, "the body's own error is returned unchanged")
+			assert.Empty(t, got, "a denied read returns no data")
+
+			rows := auditRows(t, op)
+			require.Len(t, rows, tc.wantRows)
+			if tc.wantRows > 0 {
+				assert.Equal(t, auditRow{
+					EventType: probeDenialEvent,
+					ActorID:   uuid.NullUUID{UUID: cashier.StaffID, Valid: true},
+					SessionID: uuid.NullUUID{UUID: cashier.SessionID, Valid: true},
+					Reason:    tc.denial.Error(),
+				}, rows[0])
+			}
+		})
+	}
+
+	t.Run("a reload denial never reaches the body", func(t *testing.T) {
+		runner, q := newRunner(t, lenientPolicy)
+		cashier := newIdentity(t, q, auth.RoleCashier)
+		op := newOperation()
+		_, err := command.ExecuteRead(ctx, runner,
+			command.Actor{StaffID: cashier.StaffID, SessionID: uuid.New()}, command.ReadSpec{Operation: op},
+			func(command.ReadContext) (int, error) {
+				t.Error("read body must not run")
+				return 0, command.ErrForbidden
+			})
+		require.ErrorIs(t, err, command.ErrUnauthorized)
+		assert.Len(t, auditRows(t, op), 1)
+	})
+}
+
 func TestMutationGate(t *testing.T) {
 	ctx := context.Background()
 	runner, q := newRunner(t, lenientPolicy)

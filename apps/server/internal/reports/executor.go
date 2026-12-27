@@ -3,14 +3,9 @@ package reports
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
-	"log/slog"
-	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
-	"github.com/google/uuid"
 )
 
 // Actor identifies the authenticated staff member executing a report read.
@@ -104,62 +99,12 @@ func ExecuteRead[T any](ctx context.Context, r *Runner, actor Actor,
 		})
 }
 
-// ExecuteReadContext runs a Reports read in a read-only repeatable-read
-// transaction with Required set to nil so the caller can perform dual-path
-// authorization (e.g., ShiftHandover) against reloaded capabilities and row
-// ownership. Because command.ExecuteRead only audits denials from authority
-// reload and Required verification, any ErrForbidden or ErrUnauthorized
-// returned by fn itself is audited here in a separate best-effort write
-// transaction without double-auditing reload denials.
+// ExecuteReadContext runs a Reports read with no Required capability, so the
+// body can authorize against the reloaded capabilities and row ownership. The
+// pipeline audits a denial the body returns.
 func ExecuteReadContext[T any](ctx context.Context, r *Runner, actor Actor,
 	operation string,
 	fn func(command.ReadContext) (T, error),
 ) (T, error) {
-	enteredBody := false
-	result, err := command.ExecuteRead(ctx, r, actor,
-		command.ReadSpec{Operation: operation, Required: nil},
-		func(rc command.ReadContext) (T, error) {
-			enteredBody = true
-			return fn(rc)
-		})
-	if enteredBody && (errors.Is(err, ErrForbidden) || errors.Is(err, ErrUnauthorized)) {
-		auditReadBodyDenial(ctx, r, actor, operation, err)
-	}
-	return result, err
-}
-
-func auditReadBodyDenial(ctx context.Context, r *Runner, actor Actor, operation string, denialErr error) {
-	tx, err := r.DB().BeginTx(ctx, nil)
-	if err != nil {
-		slog.Error("begin read denial audit transaction", "operation", operation, "error", err)
-		return
-	}
-	defer tx.Rollback() //nolint:errcheck
-
-	details, _ := json.Marshal(map[string]string{
-		"operation": operation,
-		"reason":    denialErr.Error(),
-	})
-	if _, err := r.Queries().WithTx(tx).InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		EventType:  EventAuthorizationDenied,
-		ActorID:    uuid.NullUUID{UUID: actor.StaffID, Valid: true},
-		SessionID:  uuid.NullUUID{UUID: actor.SessionID, Valid: true},
-		Details:    details,
-		OccurredAt: time.Now(),
-	}); err != nil {
-		slog.Error("insert denial audit event",
-			"operation", operation,
-			"reason", denialErr.Error(),
-			"staff_identity_id", actor.StaffID,
-			"error", err)
-		return
-	}
-	if err := tx.Commit(); err != nil {
-		slog.Error("commit read denial audit transaction", "operation", operation, "error", err)
-		return
-	}
-	slog.Warn("reports authorization denied",
-		"operation", operation,
-		"reason", denialErr.Error(),
-		"staff_identity_id", actor.StaffID)
+	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{Operation: operation}, fn)
 }
