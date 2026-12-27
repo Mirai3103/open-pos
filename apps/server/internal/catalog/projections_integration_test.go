@@ -907,6 +907,14 @@ func TestAvailabilityMenu(t *testing.T) {
 		attachItemGroupDirect(t, db, itemTwoBroken, grpZeta)
 		attachItemGroupDirect(t, db, itemTwoBroken, grpAlpha)
 
+		// 5. Required group left short of its minimum because an option was
+		//    retired, with no option switched off -> GROUP_UNSATISFIABLE.
+		grpShort := createTestModifierGroupDirect(t, db, "Short Of Options", 2, 2, false)
+		createTestModifierOptionDirect(t, db, grpShort, "Kept", 0, true, false)
+		createTestModifierOptionDirect(t, db, grpShort, "Gone", 0, true, true)
+		itemShort := createTestItemDirect(t, db, localSeed.CatTea, "Retired Option Item", &directPrice, false)
+		attachItemGroupDirect(t, db, itemShort, grpShort)
+
 		res, err := handler.Handle(ctx, actor)
 		require.NoError(t, err)
 
@@ -943,6 +951,12 @@ func TestAvailabilityMenu(t *testing.T) {
 		assert.Equal(t, localSeed.GroupUnavailOptions, *byName["Special Herbal Tea"].Unorderable.GroupID)
 		require.NotNil(t, byName["Special Herbal Tea"].Unorderable.GroupName)
 		assert.Equal(t, "Temp Unavailable Mod", *byName["Special Herbal Tea"].Unorderable.GroupName)
+
+		// GROUP_UNSATISFIABLE through retired options.
+		require.NotNil(t, byName["Retired Option Item"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupUnsatisfiable, byName["Retired Option Item"].Unorderable.Reason)
+		require.NotNil(t, byName["Retired Option Item"].Unorderable.GroupID)
+		assert.Equal(t, grpShort, *byName["Retired Option Item"].Unorderable.GroupID)
 
 		// GROUP_RETIRED (direct).
 		require.NotNil(t, byName["Classic Green Tea"].Unorderable)
