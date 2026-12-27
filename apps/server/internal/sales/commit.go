@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -94,31 +95,69 @@ type ItemSnapshot struct {
 // the offending item, since a cashier told only that "an item is unavailable"
 // cannot act on it.
 //
-// The canonical duplicate-option check is not migrated: the
-// order_draft_item_modifier_options primary key on (draft item, option) makes
-// a duplicate unrepresentable, and a check that cannot fire is noise.
+// The order_draft_item_modifier_options primary key on (draft item, option)
+// makes a duplicate option unrepresentable.
 func BuildSnapshot(c CommitCandidate) (ItemSnapshot, error) {
 	var zero ItemSnapshot
 
-	basePriceVND, sizeName, err := resolveBasePrice(c)
-	if err != nil {
-		return zero, err
+	item := orderability.Item{
+		ID:        c.MenuItemID,
+		Available: true, // loadCommitCandidates has already refused retired and unavailable items across the whole draft.
+		PriceVND:  c.ItemPriceVND,
 	}
 
-	if err := validateSelections(c); err != nil {
-		return zero, err
-	}
-	if err := validateGroupRules(c); err != nil {
-		return zero, err
+	groups := make([]orderability.Group, 0, len(c.EffectiveGroups))
+	for _, g := range c.EffectiveGroups {
+		groups = append(groups, orderability.Group{
+			ID:            g.GroupID,
+			MinSelections: g.MinSelections,
+			MaxSelections: g.MaxSelections,
+			Retired:       g.Retired,
+		})
 	}
 
-	unitPriceVND := basePriceVND
+	var selSize *orderability.Size
+	if c.Size != nil {
+		selSize = &orderability.Size{
+			ID:        c.Size.ID,
+			ItemID:    c.Size.MenuItemID,
+			PriceVND:  c.Size.PriceVND,
+			Available: c.Size.Available,
+			Retired:   c.Size.Retired,
+		}
+	}
+
+	optionIDs := make([]uuid.UUID, 0, len(c.Selected))
+	options := make([]orderability.Option, 0, len(c.Selected))
+	for _, opt := range c.Selected {
+		optionIDs = append(optionIDs, opt.OptionID)
+		options = append(options, orderability.Option{
+			ID:           opt.OptionID,
+			GroupID:      opt.GroupID,
+			SurchargeVND: opt.SurchargeVND,
+			Available:    opt.Available,
+			Retired:      opt.Retired || opt.GroupRetired,
+		})
+	}
+
+	unitPriceVND, refusal := orderability.Select(item, groups, orderability.Selection{
+		SizeID:    c.SizeID,
+		Size:      selSize,
+		OptionIDs: optionIDs,
+		Options:   options,
+	})
+	if refusal != nil {
+		return zero, commitSelectionError(*refusal, c.ItemName)
+	}
+
+	var sizeName *string
+	if c.ItemPriceVND == nil && c.Size != nil {
+		name := c.Size.Name
+		sizeName = &name
+	}
+
 	modifiers := make([]CommittedModifierResponse, 0, len(c.Selected))
 	for _, opt := range c.Selected {
-		unitPriceVND, err = AddCharge(unitPriceVND, opt.SurchargeVND)
-		if err != nil {
-			return zero, err
-		}
 		modifiers = append(modifiers, CommittedModifierResponse{
 			GroupID:      opt.GroupID,
 			GroupName:    opt.GroupName,
@@ -151,77 +190,36 @@ func BuildSnapshot(c CommitCandidate) (ItemSnapshot, error) {
 	}, nil
 }
 
-// resolveBasePrice applies the Size rules and returns the pre-surcharge price.
-func resolveBasePrice(c CommitCandidate) (int64, *string, error) {
-	sized := c.ItemPriceVND == nil
-
-	if sized && c.SizeID == nil {
-		return 0, nil, fmt.Errorf("%w: %s", ErrCommitSizeRequired, c.ItemName)
+// commitSelectionError translates an orderability refusal into Commit's own
+// sentinel errors. Clients only receive the sentinel text; the item name is
+// for logs.
+func commitSelectionError(refusal orderability.Refusal, itemName string) error {
+	var sentinel error
+	switch refusal.Reason {
+	case orderability.ReasonSizeRequired:
+		sentinel = ErrCommitSizeRequired
+	case orderability.ReasonSizeNotAccepted, orderability.ReasonSizeInvalid:
+		sentinel = ErrCommitSizeInvalid
+	case orderability.ReasonSizeRetired:
+		sentinel = ErrCommitSizeRetired
+	case orderability.ReasonSizeUnavailable:
+		sentinel = ErrCommitSizeUnavailable
+	case orderability.ReasonOptionUnknown, orderability.ReasonOptionDuplicate, orderability.ReasonOptionNotOffered:
+		sentinel = ErrCommitModifierOptionInvalid
+	case orderability.ReasonOptionRetired:
+		sentinel = ErrCommitModifierOptionRetired
+	case orderability.ReasonOptionUnavailable:
+		sentinel = ErrCommitModifierOptionUnavailable
+	case orderability.ReasonGroupRetired:
+		sentinel = ErrCommitModifierGroupRetired
+	case orderability.ReasonGroupCount:
+		sentinel = ErrCommitModifierGroupInvalid
+	case orderability.ReasonPriceOutOfRange:
+		sentinel = ErrCheckChargeOutOfRange
+	default:
+		return fmt.Errorf("unexpected selection refusal %s on %s", refusal.Reason, itemName)
 	}
-	if !sized && c.SizeID != nil {
-		return 0, nil, fmt.Errorf("%w: %s is priced directly", ErrCommitSizeInvalid, c.ItemName)
-	}
-	if !sized {
-		return *c.ItemPriceVND, nil, nil
-	}
-
-	size := c.Size
-	if size == nil || size.MenuItemID != c.MenuItemID {
-		return 0, nil, fmt.Errorf("%w: %s", ErrCommitSizeInvalid, c.ItemName)
-	}
-	if size.Retired {
-		return 0, nil, fmt.Errorf("%w: %s", ErrCommitSizeRetired, c.ItemName)
-	}
-	if !size.Available {
-		return 0, nil, fmt.Errorf("%w: %s", ErrCommitSizeUnavailable, c.ItemName)
-	}
-	name := size.Name
-	return size.PriceVND, &name, nil
-}
-
-// validateSelections rejects options that are no longer selectable.
-func validateSelections(c CommitCandidate) error {
-	effective := make(map[uuid.UUID]struct{}, len(c.EffectiveGroups))
-	for _, g := range c.EffectiveGroups {
-		effective[g.GroupID] = struct{}{}
-	}
-	for _, opt := range c.Selected {
-		// A selection valid when it was made becomes invalid if the Item's
-		// Category attachments changed since.
-		if _, ok := effective[opt.GroupID]; !ok {
-			return fmt.Errorf("%w: %s", ErrCommitModifierOptionInvalid, c.ItemName)
-		}
-		if opt.Retired || opt.GroupRetired {
-			return fmt.Errorf("%w: %s", ErrCommitModifierOptionRetired, c.ItemName)
-		}
-		if !opt.Available {
-			return fmt.Errorf("%w: %s", ErrCommitModifierOptionUnavailable, c.ItemName)
-		}
-	}
-	return nil
-}
-
-// validateGroupRules enforces each effective Group's selection counts.
-func validateGroupRules(c CommitCandidate) error {
-	counts := make(map[uuid.UUID]int32, len(c.EffectiveGroups))
-	for _, opt := range c.Selected {
-		counts[opt.GroupID]++
-	}
-	for _, g := range c.EffectiveGroups {
-		if g.Retired {
-			// A retired Group that requires nothing is simply skipped; one
-			// that requires a selection can no longer be satisfied.
-			if g.MinSelections > 0 {
-				return fmt.Errorf("%w: %s", ErrCommitModifierGroupRetired, c.ItemName)
-			}
-			continue
-		}
-		n := counts[g.GroupID]
-		if n < g.MinSelections || n > g.MaxSelections {
-			return fmt.Errorf("%w: %s", ErrCommitModifierGroupInvalid, c.ItemName)
-		}
-	}
-	return nil
+	return fmt.Errorf("%w: %s", sentinel, itemName)
 }
 
 type commitFingerprint struct {
