@@ -73,7 +73,7 @@ export function PromotionsBoard({
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5">
+    <div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex h-12 min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground">
           <Switch
