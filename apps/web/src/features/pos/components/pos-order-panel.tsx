@@ -92,6 +92,7 @@ export function PosOrderPanel({
         sendError={dineIn.sendError}
         isSending={dineIn.isSending}
         isClosing={closeFlow.isClosing}
+        menu={editor.menu}
         isEstimatePending={editor.isEditing}
         onEditItem={editor.editDraftItem}
         onQuantityChange={editor.changeQuantity}
@@ -158,6 +159,7 @@ export function PosOrderPanel({
     <DraftPanel
       session={session}
       isShiftOpen={isShiftOpen}
+      menu={editor.menu}
       isEstimatePending={editor.isEditing}
       onEditItem={editor.editDraftItem}
       onQuantityChange={editor.changeQuantity}

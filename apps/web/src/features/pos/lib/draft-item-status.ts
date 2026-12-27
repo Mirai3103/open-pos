@@ -7,7 +7,7 @@ export interface DraftItemWarning {
   badge: string;
   hint: string | null;
   tone: "destructive" | "warning";
-  /** True when the item itself cannot be fixed by editing — staff must remove the line. */
+  /** True when editing cannot fix the line, so only removal is offered. */
   mustRemove: boolean;
 }
 
@@ -66,11 +66,32 @@ const WARNINGS: Record<NonNullable<SalesDraftItemResponseUnavailableReason>, Dra
   },
 };
 
-/** What to tell staff about a draft line, or null when it can still be ordered. */
+const OUT_OF_STOCK_CLOSED_HINT = "Món đang tạm hết. Xóa món hoặc chờ mở bán lại.";
+
+// The hint for a line that cannot be opened for editing, so it must not suggest an edit.
+const CLOSED_HINTS: Record<NonNullable<SalesDraftItemResponseUnavailableReason>, string | null> = {
+  MODIFIER_GROUP_RETIRED: WARNINGS.MODIFIER_GROUP_RETIRED.hint,
+  MODIFIER_GROUP_UNAVAILABLE: WARNINGS.MODIFIER_GROUP_UNAVAILABLE.hint,
+  MENU_ITEM_RETIRED: WARNINGS.MENU_ITEM_RETIRED.hint,
+  MENU_ITEM_UNAVAILABLE: OUT_OF_STOCK_CLOSED_HINT,
+  SIZE_RETIRED: "Kích cỡ đã chọn đã ngừng bán. Xóa món khỏi đơn.",
+  SIZE_UNAVAILABLE: "Kích cỡ đã chọn đang tạm hết. Xóa món hoặc chờ mở bán lại.",
+  MODIFIER_OPTION_RETIRED: "Tùy chọn đã chọn đã ngừng bán. Xóa món khỏi đơn.",
+  MODIFIER_OPTION_UNAVAILABLE: "Tùy chọn đã chọn đang tạm hết. Xóa món hoặc chờ mở bán lại.",
+  MODIFIER_OPTION_INVALID: "Tùy chọn đã chọn không còn áp dụng cho món này. Xóa món khỏi đơn.",
+};
+
+/**
+ * What to tell staff about a draft line, or null when it can still be ordered.
+ * canEdit is false when the picker cannot open the line.
+ */
 export function getDraftItemWarning(
   item: Pick<SalesDraftItemResponse, "available" | "unavailable_reason">,
+  canEdit = true,
 ): DraftItemWarning | null {
   const reason = item.unavailable_reason;
   if (item.available !== false && !reason) return null;
-  return (reason && WARNINGS[reason]) || OUT_OF_STOCK;
+  const warning = (reason && WARNINGS[reason]) || OUT_OF_STOCK;
+  if (canEdit) return warning;
+  return { ...warning, hint: (reason && CLOSED_HINTS[reason]) || OUT_OF_STOCK_CLOSED_HINT, mustRemove: true };
 }

@@ -39,6 +39,8 @@ export interface DraftEditorOptions {
 }
 
 export interface DraftEditor {
+  /** The sellable menu editDraftItem opens lines from; undefined until it has loaded. */
+  menu: CatalogSellableCategoryResponse[] | undefined;
   /** Props for the item configuration dialog. */
   pickerProps: ItemPickerDialogProps;
   isPickerOpen: boolean;
@@ -221,6 +223,7 @@ export function useDraftEditor({
   };
 
   return {
+    menu: categories,
     pickerProps: {
       item: picker.item,
       soldOut: picker.soldOut,
