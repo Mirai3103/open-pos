@@ -13,6 +13,7 @@ import {
   preparationProgress,
   type PosPhase,
 } from "../lib/phase";
+import { billDiscounts, checkHasDiscounts, itemDiscounts } from "../lib/discounts";
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
@@ -23,6 +24,7 @@ import {
 } from "../lib/session-actions";
 import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
+import { DiscountLines } from "./discount-lines";
 
 export interface CheckPanelProps {
   session: SalesServiceSessionResponse | null;
@@ -94,6 +96,8 @@ export function CheckPanel({
   const ambiguous = hasMultipleOpenChecks(session);
 
   const allocations = check?.allocations ?? [];
+  const checkBillDiscounts = billDiscounts(check);
+  const showCheckDiscounts = checkHasDiscounts(check);
   const totalApplied = checks.reduce((sum, c) => sum + (c.total_applied_vnd ?? 0), 0);
   const changeGiven = latestPaymentChangeDue(check);
   const serviceNumber = session?.service_number;
@@ -154,6 +158,7 @@ export function CheckPanel({
                 Ghi chú: {allocation.preparation_note}
               </p>
             )}
+            <DiscountLines lines={itemDiscounts(check, allocation.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
           </div>
         ))}
 
@@ -245,8 +250,25 @@ export function CheckPanel({
 
       {/* Financial summary */}
       <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0 shadow-2xs">
+        {showCheckDiscounts && (
+          <>
+            <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+              <span>Tạm tính</span>
+              <span className="font-mono tabular-nums font-semibold text-foreground">
+                {formatVND(check?.base_charge_vnd ?? check?.charge_vnd ?? 0)}
+              </span>
+            </div>
+            <DiscountLines lines={checkBillDiscounts} />
+          </>
+        )}
         {isSettled ? (
           <>
+            {showCheckDiscounts && (
+              <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-sm font-bold text-foreground">
+                <span>Phải trả</span>
+                <span className="font-mono tabular-nums">{formatVND(check?.charge_vnd ?? 0)}</span>
+              </div>
+            )}
             <div className="flex items-baseline justify-between text-xs text-muted-foreground">
               <span>Đã thu</span>
               <span className="font-mono tabular-nums font-semibold text-foreground">
@@ -259,6 +281,23 @@ export function CheckPanel({
                 {formatVND(changeGiven)}
               </span>
             </div>
+          </>
+        ) : showCheckDiscounts ? (
+          <>
+            <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
+              <span className="text-sm font-bold text-foreground">Phải trả</span>
+              <span className="font-mono text-2xl font-bold text-warning tabular-nums">
+                {formatVND(totalApplied > 0 ? (check?.charge_vnd ?? 0) : (check?.balance_vnd ?? 0))}
+              </span>
+            </div>
+            {totalApplied > 0 && (
+              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+                <span>Còn phải thu</span>
+                <span className="font-mono font-bold text-warning tabular-nums">
+                  {formatVND(check?.balance_vnd ?? 0)}
+                </span>
+              </div>
+            )}
           </>
         ) : (
           <div className="flex items-baseline justify-between pt-1">

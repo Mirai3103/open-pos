@@ -32,11 +32,85 @@ import {
   submitDone,
   submitId,
 } from "../lib/checkout-ids";
+import { draftExpectedChargeVnd } from "../lib/discounts";
 import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
 import type {
   SalesPayCashCommand,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
+
+/**
+ * Shown when Commit lands a balance different from the estimate the cashier saw
+ * (e.g. a promotion window closed right before confirming).
+ */
+export const COMMITTED_TOTAL_CHANGED_MESSAGE =
+  "Số tiền đã thay đổi sau khi chốt đơn. Vui lòng kiểm tra và xác nhận lại.";
+
+export interface CheckoutCashDeps {
+  session: SalesServiceSessionResponse | null;
+  phase: PosPhase;
+  tenderedVnd: number;
+  expectedTotalVnd: number | null;
+  commitDraft: () => Promise<SalesServiceSessionResponse>;
+  payCash: (checkId: string, command: SalesPayCashCommand) => Promise<SalesServiceSessionResponse>;
+  runSubmit: () => Promise<boolean>;
+}
+
+export type CheckoutCashResult =
+  | { outcome: "total-changed"; committedBalanceVnd: number; message: string }
+  | { outcome: "settled-zero" }
+  | { outcome: "paid"; checkId: string; appliedVnd: number; changeDueVnd: number; needsSubmit: boolean };
+
+/**
+ * Commits (when still drafting) and collects cash against the committed
+ * Check's `balance_vnd`. If Commit settles the bill at zero, skips payment and
+ * submits straight to the bar. If Commit's balance differs from the estimate
+ * the cashier saw, stops without posting cash so they confirm the new total.
+ */
+export async function runCheckoutCashPayment(deps: CheckoutCashDeps): Promise<CheckoutCashResult> {
+  let projection = deps.session;
+  const didCommit = deps.phase === "DRAFTING";
+
+  if (didCommit) {
+    projection = await deps.commitDraft();
+  }
+
+  const check = selectOpenCheck(projection);
+  if (!check?.id) {
+    if (didCommit && hasUnsubmittedWork(projection)) {
+      await deps.runSubmit();
+      return { outcome: "settled-zero" };
+    }
+    throw new ApiError(0, "CHECK_NOT_FOUND", "Không tìm thấy hóa đơn vừa chốt");
+  }
+
+  const committedBalanceVnd = check.balance_vnd ?? 0;
+  if (didCommit && deps.expectedTotalVnd !== null && committedBalanceVnd !== deps.expectedTotalVnd) {
+    return {
+      outcome: "total-changed",
+      committedBalanceVnd,
+      message: COMMITTED_TOTAL_CHANGED_MESSAGE,
+    };
+  }
+
+  const paid = await deps.payCash(check.id, {
+    applied_amount_vnd: committedBalanceVnd,
+    cash_tendered_vnd: deps.tenderedVnd,
+  });
+
+  const needsSubmit = !selectOpenCheck(paid) && hasUnsubmittedWork(paid);
+  if (needsSubmit) {
+    await deps.runSubmit();
+  }
+
+  return {
+    outcome: "paid",
+    checkId: check.id,
+    appliedVnd: committedBalanceVnd,
+    changeDueVnd: latestPaymentChangeDue(findCheckById(paid, check.id)),
+    needsSubmit,
+  };
+}
 
 /**
  * Commits the Order Draft: the server revalidates it, freezes prices into
@@ -348,38 +422,37 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setIsPaying(true);
 
     try {
-      let projection = session;
-
-      if (phase === "DRAFTING") {
-        projection = await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
-      }
-
-      const check = selectOpenCheck(projection);
-      if (!check?.id) {
-        throw new ApiError(0, "CHECK_NOT_FOUND", "Không tìm thấy hóa đơn vừa chốt");
-      }
-
-      const cashPay = payId(idsRef.current, "CASH", newRequestId);
-      idsRef.current = cashPay.ids;
-      const paid = await payCash(
-        check.id,
-        {
-          applied_amount_vnd: check.balance_vnd ?? 0,
-          cash_tendered_vnd: tenderedVnd,
+      const expectedTotalVnd = phase === "DRAFTING" ? draftExpectedChargeVnd(session?.draft) : null;
+      const result = await runCheckoutCashPayment({
+        session,
+        phase,
+        tenderedVnd,
+        expectedTotalVnd,
+        commitDraft: () => commitDraft(idsRef.current.commit ?? undefined, activeSessionId),
+        payCash: (checkId, command) => {
+          const cashPay = payId(idsRef.current, "CASH", newRequestId);
+          idsRef.current = cashPay.ids;
+          return payCash(checkId, command, cashPay.id, activeSessionId);
         },
-        cashPay.id,
-        activeSessionId,
-      );
+        runSubmit: () => runSubmit(activeSessionId),
+      });
 
-      setChangeDueVnd(latestPaymentChangeDue(findCheckById(paid, check.id)));
-      setPaidMethod("CASH");
-      setPaidAmountVnd(check.balance_vnd ?? 0);
-      playSuccessChirp();
-
-      // Takeaway submits once every Check is settled.
-      if (!selectOpenCheck(paid) && hasUnsubmittedWork(paid)) {
-        await runSubmit(activeSessionId);
+      if (result.outcome === "total-changed") {
+        setPaymentError(result.message);
+        return;
       }
+      if (result.outcome === "settled-zero") {
+        setChangeDueVnd(0);
+        setPaidMethod("CASH");
+        setPaidAmountVnd(0);
+        playSuccessChirp();
+        return;
+      }
+
+      setChangeDueVnd(result.changeDueVnd);
+      setPaidMethod("CASH");
+      setPaidAmountVnd(result.appliedVnd);
+      playSuccessChirp();
     } catch (err) {
       // A failed commit leaves the draft editable, so the cashier belongs back
       // on the bill to fix whatever the server rejected.
@@ -394,7 +467,14 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setPaymentError(null);
     setIsPaying(true);
     try {
-      await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
+      const projection = await commitDraft(idsRef.current.commit ?? undefined, activeSessionId);
+      if (!selectOpenCheck(projection) && hasUnsubmittedWork(projection)) {
+        await runSubmit(activeSessionId);
+        setPaidMethod("MANUAL_QR");
+        setPaidAmountVnd(0);
+        setChangeDueVnd(0);
+        playSuccessChirp();
+      }
     } catch (err) {
       handlePaymentFailure(err);
     } finally {

@@ -9,9 +9,16 @@ import { listOrderStations } from "@/features/printing/use-operational-print";
 import { formatTimeHHMM } from "@/lib/printing/builders/kitchen-ticket";
 import { formatVND } from "@/lib/utils";
 import { CancellableUnitsList } from "./cancellable-units-list";
+import { DiscountLines } from "./discount-lines";
 import { DraftItemRow } from "./draft-item-row";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
+import {
+  billDiscounts,
+  checkHasDiscounts,
+  estimateDiscounts,
+  itemDiscounts,
+} from "../lib/discounts";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import type { DineInStatus } from "../lib/dine-in";
@@ -28,6 +35,8 @@ export interface DineInPanelProps {
   sendError: string | null;
   isSending: boolean;
   isClosing: boolean;
+  /** True while a draft edit mutation is in flight, dimming the last estimate. */
+  isEstimatePending?: boolean;
   onEditItem: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemoveItem: (itemId: string) => void;
@@ -66,8 +75,24 @@ export function DineInPanel(props: DineInPanelProps) {
   const checks = listLiveChecks(session);
   // Only what the kitchen actually has; a committed-but-unsubmitted round
   // (submit failed, or hasn't run yet) is not "Đã gửi bếp" yet.
-  const allocations = checks.flatMap((c) => c.allocations ?? []).filter((a) => a.submitted);
+  const allocations = checks.flatMap((c) =>
+    (c.allocations ?? []).filter((a) => a.submitted).map((allocation) => ({ check: c, allocation })),
+  );
   const owed = checks.reduce((sum, c) => sum + (c.balance_vnd ?? 0), 0);
+  const totalBaseCharge = checks.reduce((sum, c) => sum + (c.base_charge_vnd ?? c.charge_vnd ?? 0), 0);
+  const totalCharge = checks.reduce((sum, c) => sum + (c.charge_vnd ?? 0), 0);
+  const totalApplied = checks.reduce((sum, c) => sum + (c.total_applied_vnd ?? 0), 0);
+  const allBillDiscounts = checks.flatMap((c) => billDiscounts(c));
+  const hasAnyCheckDiscounts = checks.some((c) => checkHasDiscounts(c));
+
+  const draftEstimate = draftItems.length > 0 ? session.draft?.estimate : null;
+  const estDiscounts = estimateDiscounts(draftEstimate);
+  const draftSubtotalVnd = draftEstimate?.draft_subtotal_vnd ?? calculateDraftSubtotal(draftItems);
+  const addedChargeVnd = draftEstimate?.added_charge_vnd ?? draftSubtotalVnd;
+  const checkChargeVnd = draftEstimate?.check_charge_vnd ?? addedChargeVnd;
+  const hasExistingCheckCharge = draftEstimate != null && checkChargeVnd !== addedChargeVnd;
+  const showDraftEstimate = draftEstimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
+  const estimateDimClass = props.isEstimatePending ? " opacity-50" : "";
   const { done, total } = status.progress;
   const clearDraftAction = cancelActionFor(session, "draft");
   const submittedOrders = (session.orders ?? []).filter((o) => Boolean(o.id));
@@ -109,9 +134,39 @@ export function DineInPanel(props: DineInPanelProps) {
           ) : (
             status.canOrder && <p className="text-xs text-muted-foreground">Chọn món để bắt đầu lượt mới</p>
           )}
-          {draftItems.length > 0 && (
-            <p className="text-right font-mono text-xs text-muted-foreground">{`Tạm tính ${formatVND(calculateDraftSubtotal(draftItems))}`}</p>
-          )}
+          {draftItems.length > 0 &&
+            (showDraftEstimate ? (
+              <div
+                aria-busy={props.isEstimatePending || undefined}
+                className={`rounded-xl border border-border bg-card p-3 space-y-1 transition-opacity${estimateDimClass}`}
+              >
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Tạm tính</span>
+                  <span className="font-mono tabular-nums font-semibold text-foreground">
+                    {formatVND(draftSubtotalVnd)}
+                  </span>
+                </div>
+                <DiscountLines lines={estDiscounts} />
+                <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-xs">
+                  <span className="font-bold text-foreground">Dự kiến phải trả</span>
+                  <span className="font-mono font-bold text-success tabular-nums">
+                    {formatVND(addedChargeVnd)}
+                  </span>
+                </div>
+                {hasExistingCheckCharge && (
+                  <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+                    <span>Bill sau khi thêm món</span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      {formatVND(checkChargeVnd)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className={`text-right font-mono text-xs text-muted-foreground transition-opacity${estimateDimClass}`}>
+                {`Tạm tính ${formatVND(draftSubtotalVnd)}`}
+              </p>
+            ))}
         </section>
 
         {allocations.length > 0 && (
@@ -120,10 +175,13 @@ export function DineInPanel(props: DineInPanelProps) {
               <h3 className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">Đã gửi bếp</h3>
               {total > 0 && <span className="font-mono text-2xs tabular-nums text-muted-foreground">{`${done}/${total} món xong`}</span>}
             </div>
-            {allocations.map((a) => (
-              <div key={a.id} className="flex items-start justify-between gap-2 rounded-xl border border-border bg-card p-3">
-                <span className="text-sm font-semibold">{`${a.allocated_quantity ?? 0} × ${a.name ?? ""}`}</span>
-                <span className="font-mono text-sm tabular-nums">{formatVND(a.amount_vnd ?? 0)}</span>
+            {allocations.map(({ check, allocation: a }) => (
+              <div key={a.id} className="rounded-xl border border-border bg-card p-3 space-y-0.5">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-semibold">{`${a.allocated_quantity ?? 0} × ${a.name ?? ""}`}</span>
+                  <span className="font-mono text-sm tabular-nums">{formatVND(a.amount_vnd ?? 0)}</span>
+                </div>
+                <DiscountLines lines={itemDiscounts(check, a.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
               </div>
             ))}
 
@@ -204,9 +262,37 @@ export function DineInPanel(props: DineInPanelProps) {
         </button>
       )}
 
-      <div className="border-t border-border bg-card p-4 flex items-baseline justify-between shrink-0">
-        <span className="text-sm font-bold">Còn phải thu</span>
-        <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>{formatVND(owed)}</span>
+      <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0">
+        {hasAnyCheckDiscounts ? (
+          <>
+            <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+              <span>Tạm tính</span>
+              <span className="font-mono font-semibold text-foreground tabular-nums">
+                {formatVND(totalBaseCharge)}
+              </span>
+            </div>
+            <DiscountLines lines={allBillDiscounts} />
+            <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
+              <span className="text-sm font-bold">Phải trả</span>
+              <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>
+                {formatVND(totalApplied > 0 ? totalCharge : owed)}
+              </span>
+            </div>
+            {totalApplied > 0 && (
+              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+                <span>Còn phải thu</span>
+                <span className={`font-mono font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>
+                  {formatVND(owed)}
+                </span>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="flex items-baseline justify-between">
+            <span className="text-sm font-bold">Còn phải thu</span>
+            <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>{formatVND(owed)}</span>
+          </div>
+        )}
       </div>
 
       <DineInActions

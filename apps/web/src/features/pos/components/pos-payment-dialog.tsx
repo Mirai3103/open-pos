@@ -9,7 +9,7 @@ import { paymentTableLabel } from "../lib/dine-in";
 import { selectOpenCheck, type PosPhase } from "../lib/phase";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { buildPaymentQr, withSnapshotAmount } from "../lib/payment-qr";
-import { calculateDraftSubtotal } from "../lib/pricing";
+import { draftExpectedChargeVnd } from "../lib/discounts";
 import { PaymentDialog } from "./payment-dialog";
 
 export interface PosPaymentDialogProps {
@@ -75,7 +75,7 @@ export function PosPaymentDialog({
   const isCommitted = phase === "AWAITING_PAYMENT";
   const totalVnd = isCommitted
     ? (selectOpenCheck(session)?.balance_vnd ?? 0)
-    : calculateDraftSubtotal(session?.draft?.items ?? []);
+    : draftExpectedChargeVnd(session?.draft);
 
   return (
     <PaymentDialog

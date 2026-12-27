@@ -292,3 +292,96 @@ describe("SaleDetailSheet", () => {
     expect(renderToString(<SaleDetailSheet saleId={undefined} onClose={() => {}} canInspectAudit />)).toBe("");
   });
 });
+
+describe("SaleDetailContent promotions and zero-value adjustments", () => {
+  it("renders item and bill discounts for the spec example (20.000, 18.000, 162.000)", () => {
+    const discountedSale: SalesCompletedSaleResponse = {
+      id: "sale-spec",
+      service_session_id: "session-spec",
+      service_number: "SPEC01",
+      service_mode: "TAKEAWAY",
+      completed_at: "2026-12-27T04:00:00Z",
+      checks: [
+        {
+          id: "check-spec",
+          base_charge_vnd: 200_000,
+          discount_vnd: 38_000,
+          charge_vnd: 162_000,
+          effective_received_vnd: 162_000,
+          allocations: [
+            { id: "alloc-coffee", name: "Cà phê sữa", allocated_quantity: 2, amount_vnd: 100_000 },
+            { id: "alloc-cake", name: "Bánh", allocated_quantity: 1, amount_vnd: 100_000 },
+          ],
+          discounts: [
+            {
+              id: "d-item",
+              scope: "ITEM",
+              promotion_name: "Cà phê -20%",
+              amount_vnd: 20_000,
+              allocations: [{ charge_allocation_id: "alloc-coffee", amount_vnd: 20_000 }],
+            },
+            {
+              id: "d-bill",
+              scope: "BILL",
+              promotion_name: "Bill lớn -10%",
+              amount_vnd: 18_000,
+              allocations: [
+                { charge_allocation_id: "alloc-coffee", amount_vnd: 8_000 },
+                { charge_allocation_id: "alloc-cake", amount_vnd: 10_000 },
+              ],
+            },
+          ],
+          payments: [
+            { id: "p1", method: "CASH", applied_amount_vnd: 162_000, cash_tendered_vnd: 200_000, change_due_vnd: 38_000 },
+          ],
+        },
+      ],
+    };
+
+    const html = renderToString(<SaleDetailContent sale={discountedSale} canInspectAudit={false} />);
+    expect(html).toContain("Cà phê -20%");
+    expect(html).toContain("-20.000");
+    expect(html).toContain("Tạm tính");
+    expect(html).toContain("200.000");
+    expect(html).toContain("Bill lớn -10%");
+    expect(html).toContain("-18.000");
+    expect(html).toContain("Phải trả");
+    expect(html).toContain("162.000");
+    expect(html.indexOf("Cà phê -20%")).toBeLessThan(html.indexOf("Bánh"));
+    expect(html.indexOf("Tạm tính")).toBeLessThan(html.indexOf("Bill lớn -10%"));
+    expect(html.indexOf("Bill lớn -10%")).toBeLessThan(html.indexOf("Phải trả"));
+  });
+
+  it("omits Tạm tính and Phải trả on undiscounted sales", () => {
+    const html = render(false);
+    expect(html).not.toContain("Tạm tính");
+    expect(html).not.toContain("Phải trả");
+  });
+
+  it("displays 0 VND live and post-sale adjustments without dropping them", () => {
+    const zeroAdjSale: SalesCompletedSaleResponse = {
+      id: "sale-zero-adj",
+      service_number: "Z01",
+      service_mode: "TAKEAWAY",
+      checks: [
+        {
+          id: "c1",
+          charge_vnd: 0,
+          allocations: [{ id: "a1", name: "Cà phê", allocated_quantity: 1, amount_vnd: 30_000 }],
+          charge_adjustments: [{ id: "adj-zero", kind: "COMP", amount_vnd: 0 }],
+        },
+      ],
+      post_sale_corrections: [
+        {
+          comp: { id: "comp-zero", amount_vnd: 0, reason: "CAFE_ERROR", note: "Đã giảm 100%" },
+          outstanding_refund_vnd: 0,
+        },
+      ],
+    };
+
+    const html = renderToString(<SaleDetailContent sale={zeroAdjSale} canInspectAudit={false} />);
+    expect(html).toMatch(/Miễn phí<\/span>[\s\S]{0,200}?0\s*₫/);
+    expect(html).toMatch(/Miễn phí sau bán[\s\S]{0,300}?0\s*₫/);
+    expect(html).not.toContain("Còn phải hoàn");
+  });
+});

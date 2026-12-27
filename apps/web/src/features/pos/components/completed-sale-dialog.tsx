@@ -5,12 +5,13 @@ import type { SalesCompletedSaleResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { playSuccessChirp } from "@/lib/sound";
 import {
-  completedSaleItems,
   completedSaleTotals,
   completedSalePayments,
   summarizePreparation,
   formatCompletedAt,
 } from "../lib/completed-sale";
+import { billDiscounts, checkHasDiscounts, itemDiscounts } from "../lib/discounts";
+import { DiscountLines } from "./discount-lines";
 
 export interface CompletedSaleDialogProps {
   sale: SalesCompletedSaleResponse | null;
@@ -35,7 +36,16 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
 
   if (!sale) return null;
 
-  const items = completedSaleItems(sale);
+  const checks = sale.checks ?? [];
+  const items = checks.flatMap((check) =>
+    (check.allocations ?? []).map((item) => ({ check, item })),
+  );
+  const allBillDiscounts = checks.flatMap((check) => billDiscounts(check));
+  const showDiscounts = checks.some((check) => checkHasDiscounts(check));
+  const baseChargeVnd = checks.reduce(
+    (sum, check) => sum + (check.base_charge_vnd ?? check.charge_vnd ?? 0),
+    0,
+  );
   const totals = completedSaleTotals(sale);
   const payments = completedSalePayments(sale);
   const byline = [formatCompletedAt(sale.completed_at), sale.completed_by_display_name]
@@ -62,28 +72,49 @@ export function CompletedSaleDialog({ sale, onDone }: CompletedSaleDialogProps) 
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
-          {items.map((item) => (
-            <div key={item.id} className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="text-foreground">
-                <span className="font-mono tabular-nums text-muted-foreground mr-2">
-                  {item.allocated_quantity ?? 0}x
+          {items.map(({ check, item }) => (
+            <div key={item.id} className="space-y-0.5">
+              <div className="flex items-baseline justify-between gap-2 text-sm">
+                <span className="text-foreground">
+                  <span className="font-mono tabular-nums text-muted-foreground mr-2">
+                    {item.allocated_quantity ?? 0}x
+                  </span>
+                  {item.name}
                 </span>
-                {item.name}
-              </span>
-              <span className="font-mono tabular-nums font-semibold text-foreground shrink-0">
-                {formatVND(item.amount_vnd ?? 0)}
-              </span>
+                <span className="font-mono tabular-nums font-semibold text-foreground shrink-0">
+                  {formatVND(item.amount_vnd ?? 0)}
+                </span>
+              </div>
+              <DiscountLines lines={itemDiscounts(check, item.id ?? "")} className="pl-6 space-y-0.5" />
             </div>
           ))}
         </div>
 
         <div className="border-t border-border p-4 space-y-1.5 shrink-0">
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm font-bold text-foreground">Tổng cộng</span>
-            <span className="font-mono text-xl font-bold text-success tabular-nums">
-              {formatVND(totals.chargeVnd)}
-            </span>
-          </div>
+          {showDiscounts ? (
+            <>
+              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+                <span>Tạm tính</span>
+                <span className="font-mono tabular-nums font-semibold text-foreground">
+                  {formatVND(baseChargeVnd)}
+                </span>
+              </div>
+              <DiscountLines lines={allBillDiscounts} />
+              <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
+                <span className="text-sm font-bold text-foreground">Phải trả</span>
+                <span className="font-mono text-xl font-bold text-success tabular-nums">
+                  {formatVND(totals.chargeVnd)}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm font-bold text-foreground">Tổng cộng</span>
+              <span className="font-mono text-xl font-bold text-success tabular-nums">
+                {formatVND(totals.chargeVnd)}
+              </span>
+            </div>
+          )}
           <div className="flex items-baseline justify-between text-xs text-muted-foreground">
             <span>Đã nhận</span>
             <span className="font-mono tabular-nums font-semibold text-foreground">

@@ -3,10 +3,12 @@ import type {
   SalesServiceSessionResponse,
   SalesDraftItemResponse,
 } from "@/api/generated/models";
+import { DiscountLines } from "./discount-lines";
 import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { NoShiftNotice } from "./no-shift-notice";
 import { ServiceModeSwitch } from "./service-mode-switch";
+import { estimateDiscounts } from "../lib/discounts";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import { holdsMoneyWithoutOrder, REFUND_FIRST_HINT, type CancelAction } from "../lib/session-actions";
@@ -15,6 +17,8 @@ import { formatVND } from "@/lib/utils";
 interface DraftPanelProps {
   session: SalesServiceSessionResponse | null;
   isShiftOpen: boolean;
+  /** True while a draft edit mutation is in flight, dimming the last estimate. */
+  isEstimatePending?: boolean;
   onEditItem: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemoveItem: (itemId: string) => void;
@@ -32,6 +36,7 @@ interface DraftPanelProps {
 export function DraftPanel({
   session,
   isShiftOpen,
+  isEstimatePending = false,
   onEditItem,
   onQuantityChange,
   onRemoveItem,
@@ -57,6 +62,13 @@ export function DraftPanel({
 
   const draftItems = session?.draft?.items ?? [];
   const subtotal = calculateDraftSubtotal(draftItems);
+  const estimate = draftItems.length > 0 ? session?.draft?.estimate : null;
+  const estDiscounts = estimateDiscounts(estimate);
+  const draftSubtotalVnd = estimate?.draft_subtotal_vnd ?? subtotal;
+  const addedChargeVnd = estimate?.added_charge_vnd ?? draftSubtotalVnd;
+  const checkChargeVnd = estimate?.check_charge_vnd ?? addedChargeVnd;
+  const hasExistingCheckCharge = estimate != null && checkChargeVnd !== addedChargeVnd;
+  const showEstimate = estimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
   const serviceNumber = session?.service_number;
   const holdsMoney = holdsMoneyWithoutOrder(session);
   const totalQuantity = draftItems.reduce((sum, item) => sum + (item.quantity ?? 1), 0);
@@ -109,17 +121,40 @@ export function DraftPanel({
       </div>
 
       {/* Financial Summary */}
-      <div className="border-t border-border bg-card px-4 py-3 space-y-1 shrink-0 shadow-2xs">
+      <div
+        aria-busy={isEstimatePending || undefined}
+        className={`border-t border-border bg-card px-4 py-3 space-y-1 shrink-0 shadow-2xs transition-opacity${isEstimatePending ? " opacity-50" : ""}`}
+      >
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Tạm tính</span>
-          <span className="font-mono font-semibold text-foreground">{formatVND(subtotal)}</span>
+          <span className="font-mono font-semibold text-foreground">{formatVND(draftSubtotalVnd)}</span>
         </div>
-        <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
-          <span className="text-sm font-bold text-foreground">Tổng cộng</span>
-          <span className="font-mono text-2xl font-bold text-success tabular-nums">
-            {formatVND(subtotal)}
-          </span>
-        </div>
+        {showEstimate ? (
+          <>
+            <DiscountLines lines={estDiscounts} />
+            <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
+              <span className="text-sm font-bold text-foreground">Dự kiến phải trả</span>
+              <span className="font-mono text-2xl font-bold text-success tabular-nums">
+                {formatVND(addedChargeVnd)}
+              </span>
+            </div>
+            {hasExistingCheckCharge && (
+              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+                <span>Bill sau khi thêm món</span>
+                <span className="font-mono font-semibold text-foreground tabular-nums">
+                  {formatVND(checkChargeVnd)}
+                </span>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
+            <span className="text-sm font-bold text-foreground">Tổng cộng</span>
+            <span className="font-mono text-2xl font-bold text-success tabular-nums">
+              {formatVND(subtotal)}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Bill Actions */}

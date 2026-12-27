@@ -184,4 +184,21 @@ describe("PaymentDialog VietQR tab", () => {
     expect(html).toContain("Đã nhận chuyển khoản");
     expect(html).not.toContain("Tiền thối");
   });
+
+  it("shows zero-balance settlement copy when no payment was required", () => {
+    const html = renderToString(
+      <PaymentDialog
+        {...base}
+        totalVnd={0}
+        isCommitted
+        changeDueVnd={0}
+        paidMethod="CASH"
+        paidAmountVnd={0}
+        submitStatus="submitted"
+      />,
+    );
+    expect(html).toContain("Không cần thu tiền");
+    expect(html).toContain("Đã gửi bếp");
+    expect(html).not.toContain("Tiền thối");
+  });
 });

@@ -109,6 +109,18 @@ export function PaymentDialog({
 
   const isQr = method === "MANUAL_QR";
   const isPaid = changeDueVnd !== null;
+  // If Commit returns a different balance than the estimate (or dine-in balance
+  // drifts while open), clear entered cash so the cashier must confirm the new
+  // total and updated quick-cash buttons.
+  const prevTotalVndRef = React.useRef(totalVnd);
+  React.useEffect(() => {
+    if (isOpen && !isPaid && prevTotalVndRef.current !== totalVnd) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setRawTendered("");
+    }
+    prevTotalVndRef.current = totalVnd;
+  }, [isOpen, isPaid, totalVnd]);
+
   const tendered = parseTendered(rawTendered);
   const canConfirm = isTenderSufficient(tendered, totalVnd) && !isSubmitting;
 
@@ -204,7 +216,12 @@ export function PaymentDialog({
             <div className="mx-auto h-12 w-12 rounded-2xl bg-success-soft text-success flex items-center justify-center">
               <CheckCircle2 className="h-6 w-6" />
             </div>
-            {paidMethod === "MANUAL_QR" ? (
+            {paidAmountVnd === 0 ? (
+              <>
+                <p className="text-sm font-bold text-foreground">Không cần thu tiền</p>
+                <p className="font-mono text-4xl font-bold text-success tabular-nums">{formatVND(0)}</p>
+              </>
+            ) : paidMethod === "MANUAL_QR" ? (
               <>
                 <p className="text-sm font-bold text-foreground">Đã nhận chuyển khoản</p>
                 <p className="font-mono text-4xl font-bold text-success tabular-nums">

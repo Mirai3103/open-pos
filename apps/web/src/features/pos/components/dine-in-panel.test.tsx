@@ -284,4 +284,119 @@ describe("DineInPanel", () => {
       expect(onHtml).toContain("Ít đá");
     });
   });
+
+  describe("promotions and draft estimate", () => {
+    it("shows draft server estimate with Bill sau khi thêm món when adding to an existing check", () => {
+      const s = {
+        ...session,
+        draft: {
+          state: "EDITABLE",
+          check_target: "CURRENT_UNPAID",
+          items: [{ id: "i1", name: "Bánh", price_vnd: 100_000, quantity: 1, available: true }],
+          estimate: {
+            draft_subtotal_vnd: 100_000,
+            discounts: [{ promotion_name: "Bill lớn -10%", scope: "BILL", amount_vnd: 10_000 }],
+            added_charge_vnd: 90_000,
+            check_charge_vnd: 120_000,
+          },
+        },
+      } as SalesServiceSessionResponse;
+
+      const html = renderToString(
+        <DineInPanel
+          session={s}
+          status={deriveDineInStatus(s)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onMerge={noop}
+          onTakeaway={noop}
+        />,
+      );
+      expect(html).toContain("Bill lớn -10%");
+      expect(html).toContain("-10.000");
+      expect(html).toContain("Dự kiến phải trả");
+      expect(html).toContain("90.000");
+      expect(html).toContain("Bill sau khi thêm món");
+      expect(html).toContain("120.000");
+    });
+
+    it("shows item and bill discounts on sent checks", () => {
+      const s = {
+        ...session,
+        checks: [
+          {
+            id: "c1",
+            state: "OPEN",
+            base_charge_vnd: 200_000,
+            discount_vnd: 38_000,
+            charge_vnd: 162_000,
+            balance_vnd: 162_000,
+            allocations: [
+              { id: "a-coffee", name: "Cà phê sữa", allocated_quantity: 2, amount_vnd: 100_000, submitted: true },
+              { id: "a-cake", name: "Bánh", allocated_quantity: 1, amount_vnd: 100_000, submitted: true },
+            ],
+            discounts: [
+              {
+                id: "d-item",
+                scope: "ITEM",
+                promotion_name: "Cà phê -20%",
+                amount_vnd: 20_000,
+                allocations: [{ charge_allocation_id: "a-coffee", amount_vnd: 20_000 }],
+              },
+              {
+                id: "d-bill",
+                scope: "BILL",
+                promotion_name: "Bill lớn -10%",
+                amount_vnd: 18_000,
+                allocations: [
+                  { charge_allocation_id: "a-coffee", amount_vnd: 8_000 },
+                  { charge_allocation_id: "a-cake", amount_vnd: 10_000 },
+                ],
+              },
+            ],
+            payments: [],
+          },
+        ],
+      } as SalesServiceSessionResponse;
+
+      const html = renderToString(
+        <DineInPanel
+          session={s}
+          status={deriveDineInStatus(s)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onMerge={noop}
+          onTakeaway={noop}
+        />,
+      );
+      expect(html).toContain("Cà phê -20%");
+      expect(html).toContain("-20.000");
+      expect(html).toContain("Tạm tính");
+      expect(html).toContain("200.000");
+      expect(html).toContain("Bill lớn -10%");
+      expect(html).toContain("-18.000");
+      expect(html).toContain("Phải trả");
+      expect(html).toContain("162.000");
+    });
+  });
 });

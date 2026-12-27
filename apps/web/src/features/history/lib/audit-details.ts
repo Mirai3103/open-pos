@@ -8,6 +8,8 @@ const DETAIL_LABELS: Record<string, string> = {
   applied_amount_vnd: "Số tiền áp dụng",
   amount_vnd: "Số tiền",
   charge_vnd: "Tiền check",
+  check_charge_vnd: "Tiền check",
+  committed_amount_vnd: "Số tiền chốt",
   paid_vnd: "Đã thu",
   refunded_vnd: "Đã hoàn",
   outstanding_refund_vnd: "Còn phải hoàn",

@@ -168,4 +168,73 @@ describe("CheckPanel", () => {
     expect(html).toContain("Nhiều sữa");
     expect(html).toContain("Đá riêng");
   });
+
+  it("renders item and bill discounts for the spec example (20.000, 18.000, 162.000)", () => {
+    const discountedCheck = {
+      id: "check-spec",
+      state: "OPEN",
+      base_charge_vnd: 200_000,
+      discount_vnd: 38_000,
+      charge_vnd: 162_000,
+      balance_vnd: 162_000,
+      created_at: "2026-12-27T01:00:00Z",
+      payments: [],
+      allocations: [
+        {
+          id: "alloc-coffee",
+          name: "Cà phê sữa",
+          allocated_quantity: 2,
+          amount_vnd: 100_000,
+          modifiers: [],
+          submitted: false,
+        },
+        {
+          id: "alloc-cake",
+          name: "Bánh",
+          allocated_quantity: 1,
+          amount_vnd: 100_000,
+          modifiers: [],
+          submitted: false,
+        },
+      ],
+      discounts: [
+        {
+          id: "d-item",
+          scope: "ITEM",
+          promotion_name: "Cà phê -20%",
+          amount_vnd: 20_000,
+          allocations: [{ charge_allocation_id: "alloc-coffee", amount_vnd: 20_000 }],
+        },
+        {
+          id: "d-bill",
+          scope: "BILL",
+          promotion_name: "Bill lớn -10%",
+          amount_vnd: 18_000,
+          allocations: [
+            { charge_allocation_id: "alloc-coffee", amount_vnd: 8_000 },
+            { charge_allocation_id: "alloc-cake", amount_vnd: 10_000 },
+          ],
+        },
+      ],
+    };
+
+    const html = render({ session: session([discountedCheck]), phase: "AWAITING_PAYMENT" });
+    expect(html).toContain("Cà phê -20%");
+    expect(html).toContain("-20.000");
+    expect(html).toContain("Tạm tính");
+    expect(html).toContain("200.000");
+    expect(html).toContain("Bill lớn -10%");
+    expect(html).toContain("-18.000");
+    expect(html).toContain("Phải trả");
+    expect(html).toContain("162.000");
+    expect(html.indexOf("Cà phê -20%")).toBeLessThan(html.indexOf("Bánh"));
+    expect(html.indexOf("Tạm tính")).toBeLessThan(html.indexOf("Bill lớn -10%"));
+    expect(html.indexOf("Bill lớn -10%")).toBeLessThan(html.indexOf("Phải trả"));
+  });
+
+  it("omits discount block and Tạm tính on undiscounted checks", () => {
+    const html = render({ session: session([openCheck]), phase: "AWAITING_PAYMENT" });
+    expect(html).not.toContain("Tạm tính");
+    expect(html).not.toContain("Phải trả");
+  });
 });
