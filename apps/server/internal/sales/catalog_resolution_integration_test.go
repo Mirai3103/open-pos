@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -24,10 +24,11 @@ type resolutionFixture struct {
 	Direct     []uuid.UUID
 }
 
-// TestSalesResolutionMatchesCatalog is ADR-012's safety net. Sales expresses
-// (inherited - exclusions) + direct in SQL twice — once per Menu Item for the
-// draft path and once batched for Commit — and Catalog expresses it in Go; if
-// any of the three ever disagree, this fails in CI rather than in a cafe.
+// TestSalesResolutionMatchesCatalog is ADR-012's safety net (amended by
+// ADR-096). Sales expresses (inherited - exclusions) + direct in SQL twice —
+// once per Menu Item for the draft path and once batched for Commit — and
+// internal/orderability expresses it in Go; if any of the three ever disagree,
+// this fails in CI rather than in a cafe.
 func TestSalesResolutionMatchesCatalog(t *testing.T) {
 	db, q := openSalesTestDB(t)
 	ctx := context.Background()
@@ -50,7 +51,7 @@ func TestSalesResolutionMatchesCatalog(t *testing.T) {
 			truncateSalesTables(t, db)
 			fx := tc.build(t, db, q)
 
-			fromCatalog := catalog.EffectiveGroupIDs(fx.Inherited, fx.Excluded, fx.Direct)
+			fromOrderability := orderability.EffectiveGroupIDs(fx.Inherited, fx.Excluded, fx.Direct)
 
 			perItem, err := q.ListEffectiveModifierGroupIDs(ctx, fx.MenuItemID)
 			require.NoError(t, err)
@@ -66,10 +67,10 @@ func TestSalesResolutionMatchesCatalog(t *testing.T) {
 			// ElementsMatch treats nil and empty as equal, so
 			// EffectiveGroupIDs' nil-for-empty convention needs no normalizing
 			// here.
-			require.ElementsMatch(t, fromCatalog, perItem,
-				"the single-item query must match catalog.EffectiveGroupIDs")
-			require.ElementsMatch(t, fromCatalog, batched,
-				"the batched commit query must match catalog.EffectiveGroupIDs")
+			require.ElementsMatch(t, fromOrderability, perItem,
+				"the single-item query must match orderability.EffectiveGroupIDs")
+			require.ElementsMatch(t, fromOrderability, batched,
+				"the batched commit query must match orderability.EffectiveGroupIDs")
 		})
 	}
 }

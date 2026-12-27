@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -141,7 +142,7 @@ func (x assignmentIndex) sortIDLists() {
 // effectiveGroups returns the ids of the groups item offers: its category's
 // groups minus its exclusions, plus its direct groups.
 func (x assignmentIndex) effectiveGroups(item sqlc.MenuItem) []uuid.UUID {
-	return EffectiveGroupIDs(x.categoryGroups[item.CategoryID], x.itemExclusions[item.ID], x.itemDirectGroups[item.ID])
+	return orderability.EffectiveGroupIDs(x.categoryGroups[item.CategoryID], x.itemExclusions[item.ID], x.itemDirectGroups[item.ID])
 }
 
 // ModifierGroupsHandler handles reading modifier groups for management.

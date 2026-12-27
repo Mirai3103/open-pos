@@ -116,21 +116,6 @@ type Retirement struct {
 	Note   string
 }
 
-// EffectiveGroup carries a group ID with its minimum selection requirement.
-type EffectiveGroup struct {
-	ID            uuid.UUID
-	MinSelections int32
-}
-
-// ItemState describes the current projection facts needed for sellability.
-type ItemState struct {
-	Available             bool
-	HasDirectPrice        bool
-	AvailableSizeCount    int
-	EffectiveGroups       []EffectiveGroup
-	AvailableOptionCounts map[uuid.UUID]int
-}
-
 var validRetirementReasons = map[string]bool{
 	"NO_LONGER_OFFERED": true,
 	"MENU_RESTRUCTURE":  true,
@@ -201,69 +186,6 @@ func ValidateRetirement(r Retirement) error {
 		return fmt.Errorf("retirement note must be at most 500 characters")
 	}
 	return nil
-}
-
-// EffectiveGroupIDs computes the effective set of modifier groups as
-// (inherited - exclusions) + direct, deduplicated.
-func EffectiveGroupIDs(inheritedGroups, excludedGroupIDs, directGroups []uuid.UUID) []uuid.UUID {
-	excluded := make(map[uuid.UUID]bool, len(excludedGroupIDs))
-	for _, id := range excludedGroupIDs {
-		excluded[id] = true
-	}
-
-	seen := make(map[uuid.UUID]bool, len(inheritedGroups)+len(directGroups))
-	var result []uuid.UUID
-
-	for _, id := range inheritedGroups {
-		if excluded[id] {
-			continue
-		}
-		if !seen[id] {
-			seen[id] = true
-			result = append(result, id)
-		}
-	}
-
-	for _, id := range directGroups {
-		if !seen[id] {
-			seen[id] = true
-			result = append(result, id)
-		}
-	}
-
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].String() < result[j].String()
-	})
-
-	return result
-}
-
-// IsSellable determines whether an item can currently be sold based on its
-// projection state. The item must be available, have exactly one valid pricing
-// form, have at least one available size if sized, and every required group
-// must have at least min available options.
-func IsSellable(state ItemState) bool {
-	if !state.Available {
-		return false
-	}
-
-	if !state.HasDirectPrice && state.AvailableSizeCount == 0 {
-		return false
-	}
-
-	if state.HasDirectPrice && state.AvailableSizeCount > 0 {
-		return false
-	}
-
-	for _, g := range state.EffectiveGroups {
-		if g.MinSelections > 0 {
-			if state.AvailableOptionCounts[g.ID] < int(g.MinSelections) {
-				return false
-			}
-		}
-	}
-
-	return true
 }
 
 // Availability batch entry kinds.
