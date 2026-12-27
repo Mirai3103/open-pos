@@ -298,6 +298,10 @@ func TestEveryStockWriteInvalidatesSnapshots(t *testing.T) {
 	var receipt inventory.ReceiptResponse
 	var production inventory.ProductionResponse
 	var unit uuid.UUID
+	// Seed a movement older than twoDaysAgo so the first write ("set") already
+	// has covering snapshots, and snapshots exist between twoDaysAgo and now
+	// (catching invalidation that mistakenly uses RecordedAt instead of OccurredAt).
+	pinReceipt(t, m, powder, time.Now().Add(-96*time.Hour), 1000, false)
 	twoDaysAgo := time.Now().Add(-48 * time.Hour)
 	adjust := func(mode string, qty float64) error {
 		_, _, err := c.RecordAdjustment(ctx, m, inventory.RecordAdjustmentCommand{
@@ -341,10 +345,9 @@ func TestEveryStockWriteInvalidatesSnapshots(t *testing.T) {
 		t.Run(w.name, func(t *testing.T) {
 			future := time.Now().Add(72 * time.Hour)
 			refreshSnapshots(t, future)
-			if times := snapshotTimes(t); w.name != "set" {
-				require.NotEmpty(t, times)
-				require.True(t, times[len(times)-1].After(time.Now()), "a snapshot must cover the write")
-			}
+			times := snapshotTimes(t)
+			require.NotEmpty(t, times)
+			require.True(t, times[len(times)-1].After(time.Now()), "a snapshot must cover the write")
 			require.NoError(t, w.do())
 			at := time.Now()
 			if w.at != nil {
@@ -512,4 +515,16 @@ func TestConcurrentWritesKeepSnapshotsCorrect(t *testing.T) {
 	refreshSnapshots(t, end)
 	require.NotEmpty(t, snapshotTimes(t))
 	requireSnapshotsMatchFullHistory(t)
+}
+
+func TestStartStockSnapshotsStops(t *testing.T) {
+	stop := inventory.StartStockSnapshots(invTestDB)
+
+	stopped := make(chan struct{})
+	go func() { stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stock snapshot goroutine did not stop")
+	}
 }
