@@ -646,18 +646,6 @@ SELECT COALESCE(SUM(applied_amount_vnd), 0)::BIGINT AS total_applied_vnd
 FROM payments
 WHERE check_id = $1;
 
--- name: SumCheckAllocatedCharge :one
--- The live sum that a Check's stored charge_vnd denormalizes, in one round trip
--- rather than loading every allocation and its modifiers to add them up.
---
--- The caller compares this against the stored value; it is evidence, never
--- authority. The product cannot overflow BIGINT because charge_allocations
--- bounds quantity to 1..9999, and PostgreSQL would raise rather than wrap.
-SELECT COALESCE(SUM(ca.quantity::BIGINT * ci.unit_price_vnd), 0)::BIGINT AS allocated_vnd
-FROM charge_allocations ca
-JOIN committed_items ci ON ci.id = ca.committed_item_id
-WHERE ca.check_id = $1;
-
 -- name: InsertPayment :one
 INSERT INTO payments (
     check_id, sales_shift_id, actor_staff_identity_id, staff_access_session_id,
@@ -665,19 +653,6 @@ INSERT INTO payments (
     transaction_reference, received_at
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id;
-
--- name: SettleCheck :exec
--- Writes all four evidence columns together, because the composite constraint
--- check_settlement_evidence_valid rejects any partial set. Settlement also
--- fixes the Check's discounts, so no settlement path can forget to.
-UPDATE checks
-SET state = 'SETTLED',
-    discounts_locked_at = COALESCE(discounts_locked_at, $2),
-    settled_at = $2,
-    settled_by_staff_identity_id = $3,
-    settled_during_sales_shift_id = $4,
-    settled_staff_access_session_id = $5
-WHERE id = $1;
 
 -- name: LockChecksForRestructuring :many
 -- The 5C lock protocol over a set of Checks (ADR-016 as amended by ADR-030),
@@ -762,9 +737,6 @@ INSERT INTO charge_allocations (committed_item_id, check_id, quantity, created_a
 SELECT i.committed_item_id, sqlc.arg(check_id)::uuid, q.quantity, sqlc.arg(created_at)::timestamptz
 FROM unnest(sqlc.arg(committed_item_ids)::uuid[]) WITH ORDINALITY AS i(committed_item_id, ord)
 JOIN unnest(sqlc.arg(quantities)::int[]) WITH ORDINALITY AS q(quantity, ord) ON q.ord = i.ord;
-
--- name: SetCheckCharge :exec
-UPDATE checks SET charge_vnd = $2 WHERE id = $1;
 
 -- name: TakeEarliestDiscountEvaluatedAt :exec
 -- A merge's surviving Check keeps the earliest opening time among its sources.
@@ -1201,20 +1173,6 @@ FROM payments
 WHERE id = $1
 FOR UPDATE;
 
--- name: ReopenCheckAfterPaymentVoid :exec
--- The settlement consequence of a whole Payment Void that leaves a positive
--- balance: the Check moves back from SETTLED to OPEN. All four
--- settlement-evidence columns are cleared in the same statement because
--- check_settlement_evidence_valid rejects OPEN with any evidence set. The
--- caller has already recomputed the positive balance under the Check lock.
-UPDATE checks
-SET state = 'OPEN',
-    settled_at = NULL,
-    settled_by_staff_identity_id = NULL,
-    settled_during_sales_shift_id = NULL,
-    settled_staff_access_session_id = NULL
-WHERE id = $1 AND state = 'SETTLED';
-
 -- name: LockPaymentsForRefund :many
 -- Steps 4: the selected Payments FOR UPDATE, each ascending UUID, so two
 -- overlapping Refunds cannot allocate the same capacity twice and cannot
@@ -1311,20 +1269,11 @@ SELECT EXISTS (
     WHERE preparation_unit_id = sqlc.arg(preparation_unit_id)::uuid AND kind = 'COMP'
 ) AS has_comp;
 
--- name: ListCheckChargeAdjustments :many
--- The live Check projection's append-only charge reductions, ordered by
--- occurrence then id. POST_SALE adjustments are excluded: they correct a
--- closed sale and are read through ListCompletedSalePostSaleCorrections.
-SELECT id, kind, scope, preparation_unit_id, preparation_waste_id,
-       charge_allocation_id, completed_sale_id, sales_shift_id, amount_vnd,
-       created_at
-FROM charge_adjustments
-WHERE check_id = $1 AND scope = 'LIVE_CHECK'
-ORDER BY created_at ASC, id ASC;
-
 -- name: ListCheckChargeAdjustmentsByCheckIDs :many
--- ListCheckChargeAdjustments across several Checks, for the Service Session
--- projection, with the same POST_SALE exclusion.
+-- The live Check projection's append-only charge reductions across several
+-- Checks, for the Service Session projection, ordered by occurrence then id.
+-- POST_SALE adjustments are excluded: they correct a closed sale and are read
+-- through ListCompletedSalePostSaleCorrections.
 SELECT check_id, id, kind, scope, preparation_unit_id, preparation_waste_id,
        charge_allocation_id, completed_sale_id, sales_shift_id, amount_vnd,
        created_at

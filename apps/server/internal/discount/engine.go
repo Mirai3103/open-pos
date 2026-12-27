@@ -1,5 +1,7 @@
-// Package discount calculates Promotion discounts in whole VND. Callers pass
-// lines in (created_at, id) order, which breaks allocation ties.
+// Package discount calculates Promotion discounts in whole VND and loads
+// effective Promotions and Check lines. It writes nothing: internal/checkledger
+// owns every discount write. Callers pass lines in (created_at, id) order,
+// which breaks allocation ties.
 package discount
 
 import (

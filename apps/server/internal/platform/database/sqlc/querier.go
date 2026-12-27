@@ -226,14 +226,6 @@ type Querier interface {
 	// importing internal/shift, per ADR-006's precedent.
 	GetOpenSalesShiftID(ctx context.Context) (uuid.UUID, error)
 	GetOrderDraftCheckTarget(ctx context.Context, id uuid.UUID) (string, error)
-	// Financial evidence for a Cancellation's affected Check, read while the
-	// caller holds the Check lock. base_charge_vnd is the live sum of original
-	// Charge Allocations; live_adjustment_vnd is every committed LIVE_CHECK
-	// adjustment; discount_vnd is every discount allocation; valid_payment_vnd excludes voided Payments; completed_refund_vnd
-	// counts completed live Refunds. The handler verifies stored charge = base -
-	// discounts - live adjustments, then recomputes settlement and pending Refund from these
-	// terms.
-	GetPreparationCheckFinancials(ctx context.Context, id uuid.UUID) (GetPreparationCheckFinancialsRow, error)
 	GetPreparationCurrentTime(ctx context.Context) (time.Time, error)
 	GetPreparationStationForUpdate(ctx context.Context, id uuid.UUID) (PreparationStation, error)
 	GetPreparationUnit(ctx context.Context, id uuid.UUID) (PreparationUnit, error)
@@ -596,12 +588,10 @@ type Querier interface {
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
 	ListCheckAllocationQuantities(ctx context.Context, checkID uuid.UUID) ([]ListCheckAllocationQuantitiesRow, error)
 	ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckAllocationsByCheckIDsRow, error)
-	// The live Check projection's append-only charge reductions, ordered by
-	// occurrence then id. POST_SALE adjustments are excluded: they correct a
-	// closed sale and are read through ListCompletedSalePostSaleCorrections.
-	ListCheckChargeAdjustments(ctx context.Context, checkID uuid.UUID) ([]ListCheckChargeAdjustmentsRow, error)
-	// ListCheckChargeAdjustments across several Checks, for the Service Session
-	// projection, with the same POST_SALE exclusion.
+	// The live Check projection's append-only charge reductions across several
+	// Checks, for the Service Session projection, ordered by occurrence then id.
+	// POST_SALE adjustments are excluded: they correct a closed sale and are read
+	// through ListCompletedSalePostSaleCorrections.
 	ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error)
 	// One row per discount allocation: ITEM discounts first, then the BILL one.
 	ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error)
@@ -1244,11 +1234,6 @@ type Querier interface {
 	SetStaffEnabled(ctx context.Context, arg SetStaffEnabledParams) (SetStaffEnabledRow, error)
 	SetStoreFeatureEnabled(ctx context.Context, arg SetStoreFeatureEnabledParams) error
 	SetTableAvailability(ctx context.Context, arg SetTableAvailabilityParams) (Table, error)
-	// The settlement consequence of a Cancellation or Comp that reduces a live
-	// Check to zero balance. All four evidence columns are written together
-	// because check_settlement_evidence_valid rejects any partial set; the
-	// initiator and the current open Shift supply the evidence.
-	SettleAdjustedCheck(ctx context.Context, arg SettleAdjustedCheckParams) error
 	// Writes all four evidence columns together, because the composite constraint
 	// check_settlement_evidence_valid rejects any partial set. Settlement also
 	// fixes the Check's discounts, so no settlement path can forget to.
@@ -1256,15 +1241,6 @@ type Querier interface {
 	StoreCatalogRequestResult(ctx context.Context, arg StoreCatalogRequestResultParams) error
 	StoreIdempotencyResult(ctx context.Context, arg StoreIdempotencyResultParams) error
 	SumCashMovements(ctx context.Context, salesShiftID uuid.UUID) (SumCashMovementsRow, error)
-	// The live sum that a Check's stored charge_vnd denormalizes, in one round trip
-	// rather than loading every allocation and its modifiers to add them up.
-	//
-	// The caller compares this against the stored value; it is evidence, never
-	// authority. The product cannot overflow BIGINT because charge_allocations
-	// bounds quantity to 1..9999, and PostgreSQL would raise rather than wrap.
-	SumCheckAllocatedCharge(ctx context.Context, checkID uuid.UUID) (int64, error)
-	SumCheckDiscounts(ctx context.Context, checkID uuid.UUID) (int64, error)
-	SumCheckLiveAdjustments(ctx context.Context, checkID uuid.UUID) (int64, error)
 	SumCheckPayments(ctx context.Context, checkID uuid.UUID) (int64, error)
 	// A merge's surviving Check keeps the earliest opening time among its sources.
 	TakeEarliestDiscountEvaluatedAt(ctx context.Context, arg TakeEarliestDiscountEvaluatedAtParams) error
@@ -1272,10 +1248,6 @@ type Querier interface {
 	// The caller locks the Shift with LockSalesShiftForReconciliation and verifies
 	// the OPEN state first, so no guard is repeated here.
 	TransitionSalesShiftToClosing(ctx context.Context, id uuid.UUID) error
-	// Writes the denormalized live charge after a correction. The invariant is
-	// stored charge = base charge - discounts - live adjustments; POST_SALE
-	// adjustments are excluded.
-	UpdateAdjustedCheckCharge(ctx context.Context, arg UpdateAdjustedCheckChargeParams) error
 	// size_key and note_key are generated columns, so they follow the write.
 	UpdateDraftItemComposition(ctx context.Context, arg UpdateDraftItemCompositionParams) error
 	UpdateMenuCategoryDetails(ctx context.Context, arg UpdateMenuCategoryDetailsParams) (MenuCategory, error)

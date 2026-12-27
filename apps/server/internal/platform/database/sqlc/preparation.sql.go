@@ -122,74 +122,6 @@ func (q *Queries) GetNextPreparationUnitNumber(ctx context.Context, orderItemID 
 	return next_unit_number, err
 }
 
-const getPreparationCheckFinancials = `-- name: GetPreparationCheckFinancials :one
-SELECT c.id, c.state, c.charge_vnd, c.service_session_id,
-       COALESCE((SELECT SUM(ca.quantity::BIGINT * ci.unit_price_vnd)
-                 FROM charge_allocations AS ca
-                 JOIN committed_items AS ci ON ci.id = ca.committed_item_id
-                 WHERE ca.check_id = c.id), 0)::BIGINT AS base_charge_vnd,
-       COALESCE((SELECT SUM(cda.amount_vnd)
-                 FROM check_discounts AS cd
-                 JOIN check_discount_allocations AS cda
-                   ON cda.check_discount_id = cd.id
-                 WHERE cd.check_id = c.id), 0)::BIGINT AS discount_vnd,
-       COALESCE((SELECT SUM(ca.amount_vnd)
-                 FROM charge_adjustments AS ca
-                 WHERE ca.check_id = c.id
-                   AND ca.scope = 'LIVE_CHECK'), 0)::BIGINT AS live_adjustment_vnd,
-       COALESCE((SELECT SUM(p.applied_amount_vnd)
-                 FROM payments AS p
-                 WHERE p.check_id = c.id
-                   AND NOT EXISTS (SELECT 1
-                                   FROM payment_voids AS pv
-                                   WHERE pv.payment_id = p.id)), 0)::BIGINT
-           AS valid_payment_vnd,
-       COALESCE((SELECT SUM(r.amount_vnd)
-                 FROM refunds AS r
-                 JOIN refund_completions AS rc ON rc.refund_id = r.id
-                 WHERE r.check_id = c.id
-                   AND r.completed_sale_id IS NULL), 0)::BIGINT
-           AS completed_refund_vnd
-FROM checks AS c
-WHERE c.id = $1
-`
-
-type GetPreparationCheckFinancialsRow struct {
-	ID                 uuid.UUID `json:"id"`
-	State              string    `json:"state"`
-	ChargeVnd          int64     `json:"charge_vnd"`
-	ServiceSessionID   uuid.UUID `json:"service_session_id"`
-	BaseChargeVnd      int64     `json:"base_charge_vnd"`
-	DiscountVnd        int64     `json:"discount_vnd"`
-	LiveAdjustmentVnd  int64     `json:"live_adjustment_vnd"`
-	ValidPaymentVnd    int64     `json:"valid_payment_vnd"`
-	CompletedRefundVnd int64     `json:"completed_refund_vnd"`
-}
-
-// Financial evidence for a Cancellation's affected Check, read while the
-// caller holds the Check lock. base_charge_vnd is the live sum of original
-// Charge Allocations; live_adjustment_vnd is every committed LIVE_CHECK
-// adjustment; discount_vnd is every discount allocation; valid_payment_vnd excludes voided Payments; completed_refund_vnd
-// counts completed live Refunds. The handler verifies stored charge = base -
-// discounts - live adjustments, then recomputes settlement and pending Refund from these
-// terms.
-func (q *Queries) GetPreparationCheckFinancials(ctx context.Context, id uuid.UUID) (GetPreparationCheckFinancialsRow, error) {
-	row := q.db.QueryRowContext(ctx, getPreparationCheckFinancials, id)
-	var i GetPreparationCheckFinancialsRow
-	err := row.Scan(
-		&i.ID,
-		&i.State,
-		&i.ChargeVnd,
-		&i.ServiceSessionID,
-		&i.BaseChargeVnd,
-		&i.DiscountVnd,
-		&i.LiveAdjustmentVnd,
-		&i.ValidPaymentVnd,
-		&i.CompletedRefundVnd,
-	)
-	return i, err
-}
-
 const getPreparationCurrentTime = `-- name: GetPreparationCurrentTime :one
 SELECT clock_timestamp()::timestamptz AS current_time
 `
@@ -231,60 +163,6 @@ func (q *Queries) GetPreparationUnit(ctx context.Context, id uuid.UUID) (Prepara
 		&i.StationName,
 		&i.SkipKitchenTicket,
 		&i.PrintLabel,
-	)
-	return i, err
-}
-
-const insertChargeAdjustment = `-- name: InsertChargeAdjustment :one
-INSERT INTO charge_adjustments (
-    kind, scope, preparation_unit_id, preparation_waste_id,
-    charge_allocation_id, check_id, completed_sale_id, sales_shift_id,
-    amount_vnd, created_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, kind, scope, preparation_unit_id, preparation_waste_id,
-          charge_allocation_id, check_id, completed_sale_id, sales_shift_id,
-          amount_vnd, created_at
-`
-
-type InsertChargeAdjustmentParams struct {
-	Kind               string        `json:"kind"`
-	Scope              string        `json:"scope"`
-	PreparationUnitID  uuid.NullUUID `json:"preparation_unit_id"`
-	PreparationWasteID uuid.NullUUID `json:"preparation_waste_id"`
-	ChargeAllocationID uuid.UUID     `json:"charge_allocation_id"`
-	CheckID            uuid.UUID     `json:"check_id"`
-	CompletedSaleID    uuid.NullUUID `json:"completed_sale_id"`
-	SalesShiftID       uuid.UUID     `json:"sales_shift_id"`
-	AmountVnd          int64         `json:"amount_vnd"`
-	CreatedAt          time.Time     `json:"created_at"`
-}
-
-func (q *Queries) InsertChargeAdjustment(ctx context.Context, arg InsertChargeAdjustmentParams) (ChargeAdjustment, error) {
-	row := q.db.QueryRowContext(ctx, insertChargeAdjustment,
-		arg.Kind,
-		arg.Scope,
-		arg.PreparationUnitID,
-		arg.PreparationWasteID,
-		arg.ChargeAllocationID,
-		arg.CheckID,
-		arg.CompletedSaleID,
-		arg.SalesShiftID,
-		arg.AmountVnd,
-		arg.CreatedAt,
-	)
-	var i ChargeAdjustment
-	err := row.Scan(
-		&i.ID,
-		&i.Kind,
-		&i.Scope,
-		&i.PreparationUnitID,
-		&i.PreparationWasteID,
-		&i.ChargeAllocationID,
-		&i.CheckID,
-		&i.CompletedSaleID,
-		&i.SalesShiftID,
-		&i.AmountVnd,
-		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -1618,58 +1496,5 @@ type SetPreparationUnitStateParams struct {
 
 func (q *Queries) SetPreparationUnitState(ctx context.Context, arg SetPreparationUnitStateParams) error {
 	_, err := q.db.ExecContext(ctx, setPreparationUnitState, arg.State, arg.OccurredAt, arg.ID)
-	return err
-}
-
-const settleAdjustedCheck = `-- name: SettleAdjustedCheck :exec
-UPDATE checks
-SET state = 'SETTLED',
-    discounts_locked_at = COALESCE(discounts_locked_at, $1),
-    settled_at = $1,
-    settled_by_staff_identity_id = $2,
-    settled_during_sales_shift_id = $3,
-    settled_staff_access_session_id = $4
-WHERE id = $5
-`
-
-type SettleAdjustedCheckParams struct {
-	SettledAt                   sql.NullTime  `json:"settled_at"`
-	SettledByStaffIdentityID    uuid.NullUUID `json:"settled_by_staff_identity_id"`
-	SettledDuringSalesShiftID   uuid.NullUUID `json:"settled_during_sales_shift_id"`
-	SettledStaffAccessSessionID uuid.NullUUID `json:"settled_staff_access_session_id"`
-	ID                          uuid.UUID     `json:"id"`
-}
-
-// The settlement consequence of a Cancellation or Comp that reduces a live
-// Check to zero balance. All four evidence columns are written together
-// because check_settlement_evidence_valid rejects any partial set; the
-// initiator and the current open Shift supply the evidence.
-func (q *Queries) SettleAdjustedCheck(ctx context.Context, arg SettleAdjustedCheckParams) error {
-	_, err := q.db.ExecContext(ctx, settleAdjustedCheck,
-		arg.SettledAt,
-		arg.SettledByStaffIdentityID,
-		arg.SettledDuringSalesShiftID,
-		arg.SettledStaffAccessSessionID,
-		arg.ID,
-	)
-	return err
-}
-
-const updateAdjustedCheckCharge = `-- name: UpdateAdjustedCheckCharge :exec
-UPDATE checks
-SET charge_vnd = $1
-WHERE id = $2
-`
-
-type UpdateAdjustedCheckChargeParams struct {
-	ChargeVnd int64     `json:"charge_vnd"`
-	ID        uuid.UUID `json:"id"`
-}
-
-// Writes the denormalized live charge after a correction. The invariant is
-// stored charge = base charge - discounts - live adjustments; POST_SALE
-// adjustments are excluded.
-func (q *Queries) UpdateAdjustedCheckCharge(ctx context.Context, arg UpdateAdjustedCheckChargeParams) error {
-	_, err := q.db.ExecContext(ctx, updateAdjustedCheckCharge, arg.ChargeVnd, arg.ID)
 	return err
 }

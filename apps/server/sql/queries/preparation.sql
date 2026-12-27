@@ -456,62 +456,6 @@ SELECT o.id, o.service_session_id, o.submitted_at,
 FROM orders AS o
 WHERE o.id = sqlc.arg(replacement_order_id);
 
--- name: GetPreparationCheckFinancials :one
--- Financial evidence for a Cancellation's affected Check, read while the
--- caller holds the Check lock. base_charge_vnd is the live sum of original
--- Charge Allocations; live_adjustment_vnd is every committed LIVE_CHECK
--- adjustment; discount_vnd is every discount allocation; valid_payment_vnd excludes voided Payments; completed_refund_vnd
--- counts completed live Refunds. The handler verifies stored charge = base -
--- discounts - live adjustments, then recomputes settlement and pending Refund from these
--- terms.
-SELECT c.id, c.state, c.charge_vnd, c.service_session_id,
-       COALESCE((SELECT SUM(ca.quantity::BIGINT * ci.unit_price_vnd)
-                 FROM charge_allocations AS ca
-                 JOIN committed_items AS ci ON ci.id = ca.committed_item_id
-                 WHERE ca.check_id = c.id), 0)::BIGINT AS base_charge_vnd,
-       COALESCE((SELECT SUM(cda.amount_vnd)
-                 FROM check_discounts AS cd
-                 JOIN check_discount_allocations AS cda
-                   ON cda.check_discount_id = cd.id
-                 WHERE cd.check_id = c.id), 0)::BIGINT AS discount_vnd,
-       COALESCE((SELECT SUM(ca.amount_vnd)
-                 FROM charge_adjustments AS ca
-                 WHERE ca.check_id = c.id
-                   AND ca.scope = 'LIVE_CHECK'), 0)::BIGINT AS live_adjustment_vnd,
-       COALESCE((SELECT SUM(p.applied_amount_vnd)
-                 FROM payments AS p
-                 WHERE p.check_id = c.id
-                   AND NOT EXISTS (SELECT 1
-                                   FROM payment_voids AS pv
-                                   WHERE pv.payment_id = p.id)), 0)::BIGINT
-           AS valid_payment_vnd,
-       COALESCE((SELECT SUM(r.amount_vnd)
-                 FROM refunds AS r
-                 JOIN refund_completions AS rc ON rc.refund_id = r.id
-                 WHERE r.check_id = c.id
-                   AND r.completed_sale_id IS NULL), 0)::BIGINT
-           AS completed_refund_vnd
-FROM checks AS c
-WHERE c.id = $1;
-
--- name: InsertChargeAdjustment :one
-INSERT INTO charge_adjustments (
-    kind, scope, preparation_unit_id, preparation_waste_id,
-    charge_allocation_id, check_id, completed_sale_id, sales_shift_id,
-    amount_vnd, created_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, kind, scope, preparation_unit_id, preparation_waste_id,
-          charge_allocation_id, check_id, completed_sale_id, sales_shift_id,
-          amount_vnd, created_at;
-
--- name: UpdateAdjustedCheckCharge :exec
--- Writes the denormalized live charge after a correction. The invariant is
--- stored charge = base charge - discounts - live adjustments; POST_SALE
--- adjustments are excluded.
-UPDATE checks
-SET charge_vnd = sqlc.arg(charge_vnd)
-WHERE id = sqlc.arg(id);
-
 -- name: InsertPreparationCancellation :one
 INSERT INTO preparation_cancellations (
     preparation_unit_id, kind, charge_adjustment_id, replacement_order_id,
@@ -520,17 +464,3 @@ INSERT INTO preparation_cancellations (
 RETURNING id, preparation_unit_id, kind, charge_adjustment_id,
           replacement_order_id, reason, note, actor_staff_identity_id,
           staff_access_session_id, occurred_at;
-
--- name: SettleAdjustedCheck :exec
--- The settlement consequence of a Cancellation or Comp that reduces a live
--- Check to zero balance. All four evidence columns are written together
--- because check_settlement_evidence_valid rejects any partial set; the
--- initiator and the current open Shift supply the evidence.
-UPDATE checks
-SET state = 'SETTLED',
-    discounts_locked_at = COALESCE(discounts_locked_at, sqlc.arg(settled_at)),
-    settled_at = sqlc.arg(settled_at),
-    settled_by_staff_identity_id = sqlc.arg(settled_by_staff_identity_id),
-    settled_during_sales_shift_id = sqlc.arg(settled_during_sales_shift_id),
-    settled_staff_access_session_id = sqlc.arg(settled_staff_access_session_id)
-WHERE id = sqlc.arg(id);

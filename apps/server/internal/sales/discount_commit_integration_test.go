@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/google/uuid"
@@ -119,9 +120,9 @@ func allocationOf(t *testing.T, check sales.CheckResponse, menuItemID uuid.UUID)
 
 func isLocked(t *testing.T, env *salesEnv, checkID uuid.UUID) bool {
 	t.Helper()
-	locked, err := discount.IsLocked(context.Background(), env.Queries, checkID)
+	check, err := checkledger.Open(context.Background(), env.Queries, checkID)
 	require.NoError(t, err)
-	return locked
+	return check.DiscountsLocked()
 }
 
 // cafeDay is an all-day window on the cafe weekday of at.

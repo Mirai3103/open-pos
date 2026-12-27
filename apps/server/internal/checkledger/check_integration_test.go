@@ -284,3 +284,102 @@ func TestRearrange(t *testing.T) {
 		assert.ElementsMatch(t, rows, w.rows(target.ID()))
 	})
 }
+
+// unitDiscountSQL reads one unit's share through preparation_unit_discounts.
+const unitDiscountSQL = `SELECT d.amount_vnd
+	FROM preparation_units AS pu
+	JOIN order_items AS oi ON oi.id = pu.order_item_id
+	CROSS JOIN LATERAL preparation_unit_discounts(ARRAY[oi.committed_item_id]) AS d
+	WHERE pu.id = $1 AND d.preparation_unit_id = pu.id`
+
+func TestUnitDiscountView_SumsToAllocations(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.promotion(w.campaign(), "-10000", "BILL", "FIXED", 10_000)
+	first, second := w.open(w.check()), w.open(w.check())
+	l := w.line(first.ID(), w.coffee, w.coffeeCategory, 5, 50_000)
+	w.exec(`UPDATE charge_allocations SET quantity = 3 WHERE id = $1`, l.allocationID)
+	moved := w.allocate(l.committedID, second.ID(), 2)
+	units := w.units(l.committedID, 5)
+	require.NoError(t, first.Reprice(ctx))
+	require.NoError(t, second.Reprice(ctx))
+	w.requireStored(first)
+	w.requireStored(second)
+
+	unitDiscounts := func() []int64 {
+		result := make([]int64, len(units))
+		for i, unit := range units {
+			result[i] = w.int(unitDiscountSQL, unit)
+		}
+		return result
+	}
+	assert.Equal(t, []int64{3_333, 3_333, 3_334, 5_000, 5_000}, unitDiscounts())
+
+	// A corrected unit keeps what it released; the rest share what remains.
+	w.pay(first, 1_000)
+	_, err := first.CancelUnit(ctx, units[1], l.allocationID, w.by())
+	require.NoError(t, err)
+	assert.Equal(t, []int64{3_333, 3_333, 3_334, 5_000, 5_000}, unitDiscounts())
+	assert.Equal(t, int64(10_000), w.discounts(second.ID())[moved])
+
+	// A unit corrected before locking released nothing.
+	_, err = second.CancelUnit(ctx, units[3], moved, w.by())
+	require.NoError(t, err)
+	assert.Equal(t, []int64{3_333, 3_333, 3_334, 0, 10_000}, unitDiscounts())
+}
+
+func TestUnitDiscountView_MatchesSuccessivePlanUnit(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.promotion(w.campaign(), "-11", "BILL", "FIXED", 11)
+	check := w.open(w.check())
+	l := w.line(check.ID(), w.coffee, w.coffeeCategory, 4, 50_000)
+	units := w.units(l.committedID, 4)
+	require.NoError(t, check.Reprice(ctx))
+	w.pay(check, 1_000)
+
+	unitDiscount := func(unit uuid.UUID) int64 {
+		return w.int(unitDiscountSQL, unit)
+	}
+	var before []int64
+	for _, unit := range units {
+		before = append(before, unitDiscount(unit))
+	}
+	assert.Equal(t, []int64{2, 3, 3, 3}, before)
+
+	for i, unit := range units {
+		got, err := check.CancelUnit(ctx, unit, l.allocationID, w.by())
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), w.int(
+			`SELECT count(*) FROM discount_releases WHERE charge_adjustment_id = $1`, got.ID))
+		assert.Equal(t, before[i], w.int(
+			`SELECT COALESCE(sum(amount_vnd), 0)::bigint FROM discount_releases WHERE charge_adjustment_id = $1`,
+			got.ID), "unit %d", i+1)
+		for j, other := range units {
+			assert.Equal(t, before[j], unitDiscount(other), "unit %d after correcting %d", j+1, i+1)
+		}
+	}
+}
+
+func TestEffectiveDiscountView_KeepsCompReleases(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.promotion(w.campaign(), "-10000", "BILL", "FIXED", 10_000)
+	check := w.open(w.check())
+	l := w.line(check.ID(), w.coffee, w.coffeeCategory, 3, 50_000)
+	units := w.units(l.committedID, 3)
+	require.NoError(t, check.Reprice(ctx))
+	w.pay(check, 1_000)
+
+	effective := func() int64 {
+		return w.int(`SELECT amount_vnd FROM effective_check_discounts
+			WHERE check_id = $1 AND charge_allocation_id = $2 AND committed_item_id = $3`,
+			check.ID(), l.allocationID, l.committedID)
+	}
+	_, err := check.CompUnit(ctx, w.waste(units[0], l.allocationID), w.by())
+	require.NoError(t, err)
+	assert.Equal(t, int64(10_000), effective(), "comped units stay counted as discount")
+	_, err = check.CancelUnit(ctx, units[1], l.allocationID, w.by())
+	require.NoError(t, err)
+	assert.Equal(t, int64(6_667), effective(), "a cancellation gives its share back")
+}

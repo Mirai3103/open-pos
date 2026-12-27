@@ -7,9 +7,21 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
+
+const deleteCheckDiscounts = `-- name: DeleteCheckDiscounts :exec
+DELETE FROM check_discounts WHERE check_id = $1
+`
+
+func (q *Queries) DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteCheckDiscounts, checkID)
+	return err
+}
 
 const getCheckLedger = `-- name: GetCheckLedger :one
 SELECT c.id, c.state, c.charge_vnd,
@@ -82,4 +94,228 @@ func (q *Queries) GetCheckLedger(ctx context.Context, id uuid.UUID) (GetCheckLed
 		&i.CompletedRefundVnd,
 	)
 	return i, err
+}
+
+const insertChargeAdjustment = `-- name: InsertChargeAdjustment :one
+INSERT INTO charge_adjustments (
+    kind, scope, preparation_unit_id, preparation_waste_id,
+    charge_allocation_id, check_id, completed_sale_id, sales_shift_id,
+    amount_vnd, created_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, kind, scope, preparation_unit_id, preparation_waste_id,
+          charge_allocation_id, check_id, completed_sale_id, sales_shift_id,
+          amount_vnd, created_at
+`
+
+type InsertChargeAdjustmentParams struct {
+	Kind               string        `json:"kind"`
+	Scope              string        `json:"scope"`
+	PreparationUnitID  uuid.NullUUID `json:"preparation_unit_id"`
+	PreparationWasteID uuid.NullUUID `json:"preparation_waste_id"`
+	ChargeAllocationID uuid.UUID     `json:"charge_allocation_id"`
+	CheckID            uuid.UUID     `json:"check_id"`
+	CompletedSaleID    uuid.NullUUID `json:"completed_sale_id"`
+	SalesShiftID       uuid.UUID     `json:"sales_shift_id"`
+	AmountVnd          int64         `json:"amount_vnd"`
+	CreatedAt          time.Time     `json:"created_at"`
+}
+
+func (q *Queries) InsertChargeAdjustment(ctx context.Context, arg InsertChargeAdjustmentParams) (ChargeAdjustment, error) {
+	row := q.db.QueryRowContext(ctx, insertChargeAdjustment,
+		arg.Kind,
+		arg.Scope,
+		arg.PreparationUnitID,
+		arg.PreparationWasteID,
+		arg.ChargeAllocationID,
+		arg.CheckID,
+		arg.CompletedSaleID,
+		arg.SalesShiftID,
+		arg.AmountVnd,
+		arg.CreatedAt,
+	)
+	var i ChargeAdjustment
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Scope,
+		&i.PreparationUnitID,
+		&i.PreparationWasteID,
+		&i.ChargeAllocationID,
+		&i.CheckID,
+		&i.CompletedSaleID,
+		&i.SalesShiftID,
+		&i.AmountVnd,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertCheckDiscount = `-- name: InsertCheckDiscount :one
+INSERT INTO check_discounts (
+    check_id, promotion_id, campaign_id, campaign_name, promotion_name,
+    scope, kind, value, max_discount_vnd
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id
+`
+
+type InsertCheckDiscountParams struct {
+	CheckID        uuid.UUID     `json:"check_id"`
+	PromotionID    uuid.UUID     `json:"promotion_id"`
+	CampaignID     uuid.UUID     `json:"campaign_id"`
+	CampaignName   string        `json:"campaign_name"`
+	PromotionName  string        `json:"promotion_name"`
+	Scope          string        `json:"scope"`
+	Kind           string        `json:"kind"`
+	Value          int64         `json:"value"`
+	MaxDiscountVnd sql.NullInt64 `json:"max_discount_vnd"`
+}
+
+func (q *Queries) InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscountParams) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, insertCheckDiscount,
+		arg.CheckID,
+		arg.PromotionID,
+		arg.CampaignID,
+		arg.CampaignName,
+		arg.PromotionName,
+		arg.Scope,
+		arg.Kind,
+		arg.Value,
+		arg.MaxDiscountVnd,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertCheckDiscountAllocations = `-- name: InsertCheckDiscountAllocations :exec
+INSERT INTO check_discount_allocations (check_discount_id, charge_allocation_id, amount_vnd)
+SELECT $1::uuid, c.charge_allocation_id, a.amount_vnd
+FROM unnest($2::uuid[]) WITH ORDINALITY
+     AS c(charge_allocation_id, ord)
+JOIN unnest($3::bigint[]) WITH ORDINALITY AS a(amount_vnd, ord)
+  ON a.ord = c.ord
+`
+
+type InsertCheckDiscountAllocationsParams struct {
+	CheckDiscountID     uuid.UUID   `json:"check_discount_id"`
+	ChargeAllocationIds []uuid.UUID `json:"charge_allocation_ids"`
+	Amounts             []int64     `json:"amounts"`
+}
+
+func (q *Queries) InsertCheckDiscountAllocations(ctx context.Context, arg InsertCheckDiscountAllocationsParams) error {
+	_, err := q.db.ExecContext(ctx, insertCheckDiscountAllocations, arg.CheckDiscountID, pq.Array(arg.ChargeAllocationIds), pq.Array(arg.Amounts))
+	return err
+}
+
+const insertDiscountRelease = `-- name: InsertDiscountRelease :exec
+INSERT INTO discount_releases (charge_adjustment_id, check_discount_allocation_id, amount_vnd)
+VALUES ($1, $2, $3)
+`
+
+type InsertDiscountReleaseParams struct {
+	ChargeAdjustmentID        uuid.UUID `json:"charge_adjustment_id"`
+	CheckDiscountAllocationID uuid.UUID `json:"check_discount_allocation_id"`
+	AmountVnd                 int64     `json:"amount_vnd"`
+}
+
+func (q *Queries) InsertDiscountRelease(ctx context.Context, arg InsertDiscountReleaseParams) error {
+	_, err := q.db.ExecContext(ctx, insertDiscountRelease, arg.ChargeAdjustmentID, arg.CheckDiscountAllocationID, arg.AmountVnd)
+	return err
+}
+
+const lockCheckDiscounts = `-- name: LockCheckDiscounts :exec
+UPDATE checks SET discounts_locked_at = $1::timestamptz
+WHERE id = $2 AND discounts_locked_at IS NULL
+`
+
+type LockCheckDiscountsParams struct {
+	LockedAt time.Time `json:"locked_at"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LockCheckDiscounts(ctx context.Context, arg LockCheckDiscountsParams) error {
+	_, err := q.db.ExecContext(ctx, lockCheckDiscounts, arg.LockedAt, arg.ID)
+	return err
+}
+
+const moveCheckDiscounts = `-- name: MoveCheckDiscounts :exec
+UPDATE check_discounts SET check_id = $1
+WHERE check_id = $2
+`
+
+type MoveCheckDiscountsParams struct {
+	ToCheckID   uuid.UUID `json:"to_check_id"`
+	FromCheckID uuid.UUID `json:"from_check_id"`
+}
+
+func (q *Queries) MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error {
+	_, err := q.db.ExecContext(ctx, moveCheckDiscounts, arg.ToCheckID, arg.FromCheckID)
+	return err
+}
+
+const reopenCheckAfterPaymentVoid = `-- name: ReopenCheckAfterPaymentVoid :exec
+UPDATE checks
+SET state = 'OPEN',
+    settled_at = NULL,
+    settled_by_staff_identity_id = NULL,
+    settled_during_sales_shift_id = NULL,
+    settled_staff_access_session_id = NULL
+WHERE id = $1 AND state = 'SETTLED'
+`
+
+// The settlement consequence of a whole Payment Void that leaves a positive
+// balance: the Check moves back from SETTLED to OPEN. All four
+// settlement-evidence columns are cleared in the same statement because
+// check_settlement_evidence_valid rejects OPEN with any evidence set. The
+// caller has already recomputed the positive balance under the Check lock.
+func (q *Queries) ReopenCheckAfterPaymentVoid(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, reopenCheckAfterPaymentVoid, id)
+	return err
+}
+
+const setCheckCharge = `-- name: SetCheckCharge :exec
+UPDATE checks SET charge_vnd = $2 WHERE id = $1
+`
+
+type SetCheckChargeParams struct {
+	ID        uuid.UUID `json:"id"`
+	ChargeVnd int64     `json:"charge_vnd"`
+}
+
+func (q *Queries) SetCheckCharge(ctx context.Context, arg SetCheckChargeParams) error {
+	_, err := q.db.ExecContext(ctx, setCheckCharge, arg.ID, arg.ChargeVnd)
+	return err
+}
+
+const settleCheck = `-- name: SettleCheck :exec
+UPDATE checks
+SET state = 'SETTLED',
+    discounts_locked_at = COALESCE(discounts_locked_at, $2),
+    settled_at = $2,
+    settled_by_staff_identity_id = $3,
+    settled_during_sales_shift_id = $4,
+    settled_staff_access_session_id = $5
+WHERE id = $1
+`
+
+type SettleCheckParams struct {
+	ID                          uuid.UUID     `json:"id"`
+	SettledAt                   sql.NullTime  `json:"settled_at"`
+	SettledByStaffIdentityID    uuid.NullUUID `json:"settled_by_staff_identity_id"`
+	SettledDuringSalesShiftID   uuid.NullUUID `json:"settled_during_sales_shift_id"`
+	SettledStaffAccessSessionID uuid.NullUUID `json:"settled_staff_access_session_id"`
+}
+
+// Writes all four evidence columns together, because the composite constraint
+// check_settlement_evidence_valid rejects any partial set. Settlement also
+// fixes the Check's discounts, so no settlement path can forget to.
+func (q *Queries) SettleCheck(ctx context.Context, arg SettleCheckParams) error {
+	_, err := q.db.ExecContext(ctx, settleCheck,
+		arg.ID,
+		arg.SettledAt,
+		arg.SettledByStaffIdentityID,
+		arg.SettledDuringSalesShiftID,
+		arg.SettledStaffAccessSessionID,
+	)
+	return err
 }
