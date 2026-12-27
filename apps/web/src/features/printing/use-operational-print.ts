@@ -161,14 +161,16 @@ function isExcludedTerminalState(state: string | undefined): boolean {
   return Boolean(normalized && EXCLUDED_TERMINAL_STATES.has(normalized));
 }
 
-function normalizeServiceMode(mode: string | undefined): "DINE_IN" | "TAKEAWAY" | (string & {}) {
+/** Normalizes a session service mode to `DINE_IN`, `TAKEAWAY`, or an uppercased fallback. */
+export function normalizeServiceMode(mode: string | undefined): "DINE_IN" | "TAKEAWAY" | (string & {}) {
   const upper = mode?.trim().toUpperCase();
   if (upper === "DINE_IN") return "DINE_IN";
   if (upper === "TAKEAWAY") return "TAKEAWAY";
   return upper || "TAKEAWAY";
 }
 
-function extractTableNames(session: SalesServiceSessionResponse): string[] {
+/** Extracts trimmed non-empty table names attached to a service session. */
+export function extractTableNames(session: SalesServiceSessionResponse): string[] {
   return (session.tables ?? [])
     .map((table) => table.name?.trim() ?? "")
     .filter((name) => name.length > 0);
@@ -418,7 +420,8 @@ function toRemakePrintableUnit(
   };
 }
 
-function formatPrintError(err: unknown): string {
+/** Formats an unknown print transport error into a user-facing Vietnamese message. */
+export function formatPrintError(err: unknown): string {
   return err instanceof Error && err.message.trim() ? err.message : DEFAULT_PRINT_ERROR_MESSAGE;
 }
 
