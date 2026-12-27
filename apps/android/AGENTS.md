@@ -169,9 +169,13 @@ PIN sign-in feature, keeping tokens in memory or app-private storage.
 
 - **Compose only.** Use `androidx.compose.material3` components; no XML layouts, no
   Views, no AppCompat. Use `ComponentActivity` with `enableEdgeToEdge()`.
-- **Use theme roles, not hardcoded hex.** Read colors from `MaterialTheme.colorScheme`
-  and keep the default Material 3 Expressive schemes until a design-system task
-  maps brand tokens into `Theme.kt`.
+- **Theme only through `MaterialTheme` tokens.** Screens read colors
+  (`MaterialTheme.colorScheme`), text styles (`MaterialTheme.typography`), shapes
+  (`MaterialTheme.shapes`), and motion (`MaterialTheme.motionScheme`), and build
+  from Material 3 components. Keep literal `Color(...)`, `TextStyle`/`fontSize`
+  overrides, `RoundedCornerShape`, and `MotionScheme` values inside `ui/theme/`, so
+  a later brand theme is a change to `OpenPosTheme` alone. Exception:
+  `JetBrainsMono` for VND amounts and codes.
 - **Vietnamese UI copy.** User-facing strings go in `res/values/strings.xml`
   (default Vietnamese) with full diacritics; `app_name` lives in the generated
   `values/brand.xml`. Money is whole VND via `formatVnd` with dot thousands
