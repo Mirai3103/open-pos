@@ -6,7 +6,7 @@ import type { CheckoutFlow } from "../api/use-checkout";
 import type { CloseFlow } from "../api/use-close-session";
 import type { DineInFlow } from "../api/use-dine-in";
 import type { DraftEditor } from "../hooks/use-draft-editor";
-import type { DineInStatus } from "../lib/dine-in";
+import type { DineInStatus, ServiceMode } from "../lib/dine-in";
 import { canWithdrawRound, cancelActionFor, type CancelSurface } from "../lib/session-actions";
 import { isPostPaymentPhase, type PosPhase } from "../lib/phase";
 import { CheckPanel } from "./check-panel";
@@ -18,6 +18,10 @@ export interface PosOrderPanelProps {
   phase: PosPhase;
   isShiftOpen: boolean;
   isDineIn: boolean;
+  mode: ServiceMode;
+  onModeChange: (mode: ServiceMode) => void;
+  modeLocked: boolean;
+  modeDisabled: boolean;
   dineInStatus: DineInStatus;
   dineIn: DineInFlow;
   checkout: CheckoutFlow;
@@ -25,6 +29,7 @@ export interface PosOrderPanelProps {
   editor: DraftEditor;
   onLeave: () => void;
   onChangeTables: () => void;
+  onSelectTables: () => void;
   /** Opens Gộp bàn; pos-view owns the dialog and runs the merge. */
   onMerge: () => void;
   /** Asks to cancel from a surface; pos-view confirms and runs the command. */
@@ -52,6 +57,10 @@ export function PosOrderPanel({
   phase,
   isShiftOpen,
   isDineIn,
+  mode,
+  onModeChange,
+  modeLocked,
+  modeDisabled,
   dineInStatus,
   dineIn,
   checkout,
@@ -59,6 +68,7 @@ export function PosOrderPanel({
   editor,
   onLeave,
   onChangeTables,
+  onSelectTables,
   onMerge,
   onRequestCancel,
   onRequestWithdraw,
@@ -92,7 +102,11 @@ export function PosOrderPanel({
         onLeave={onLeave}
         onChangeTables={onChangeTables}
         onMerge={onMerge}
-        onTakeaway={checkout.nextCustomer}
+        mode={mode}
+        onModeChange={onModeChange}
+        modeLocked={modeLocked}
+        modeDisabled={modeDisabled}
+        onNewOrder={checkout.nextCustomer}
         onRequestCancel={onRequestCancel}
         canWithdraw={canWithdrawRound(session, dineIn.sendError)}
         onWithdrawRound={onRequestWithdraw}
@@ -153,6 +167,11 @@ export function PosOrderPanel({
       cancelAction={cancelActionFor(session, "draft")}
       onCancelAction={() => onRequestCancel("draft")}
       onHold={checkout.nextCustomer}
+      mode={mode}
+      onModeChange={onModeChange}
+      modeLocked={modeLocked}
+      modeDisabled={modeDisabled}
+      onSelectTables={onSelectTables}
       className="w-full h-full flex-1"
     />
   );

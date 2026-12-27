@@ -25,4 +25,17 @@ describe("confirmCopyFor", () => {
       confirmLabel: "Hủy bàn",
     });
   });
+
+  it("words abandon-table by service number without mentioning freeing tables when no table is assigned", () => {
+    const noTable = {
+      id: "s3",
+      service_number: "S00008",
+      service_mode: "DINE_IN",
+      tables: [],
+    } as SalesServiceSessionResponse;
+    expect(confirmCopyFor("abandon-table", noTable)).toEqual({
+      title: "Hủy đơn #S00008?",
+      confirmLabel: "Hủy cả đơn",
+    });
+  });
 });

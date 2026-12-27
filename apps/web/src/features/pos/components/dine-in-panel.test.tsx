@@ -44,7 +44,7 @@ describe("DineInPanel", () => {
         onCollect={noop}
         onClose={noop}
         onLeave={noop}
-        onChangeTables={noop} onMerge={noop} onTakeaway={noop}
+        onChangeTables={noop} onMerge={noop} mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
       />,
     );
     expect(html).toContain("Bàn 1");
@@ -87,7 +87,7 @@ describe("DineInPanel", () => {
         onCollect={noop}
         onClose={noop}
         onLeave={noop}
-        onChangeTables={noop} onMerge={noop} onTakeaway={noop}
+        onChangeTables={noop} onMerge={noop} mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
       />,
     );
     expect(html).toContain("Đã gửi bếp");
@@ -112,7 +112,7 @@ describe("DineInPanel", () => {
           onCollect={noop}
           onClose={noop}
           onLeave={noop}
-          onChangeTables={noop} onMerge={noop} onTakeaway={noop}
+          onChangeTables={noop} onMerge={noop} mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
           onRequestCancel={noop}
         />,
       );
@@ -127,7 +127,7 @@ describe("DineInPanel", () => {
 
     it("disables it while the shift is closed", () => {
       const html = renderToString(
-        <DineInPanel session={drafting} status={deriveDineInStatus(drafting)} isShiftOpen={false} sendError={null} isSending={false} isClosing={false} onEditItem={noop} onQuantityChange={noop} onRemoveItem={noop} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop} onChangeTables={noop} onMerge={noop} onTakeaway={noop} onRequestCancel={noop} />,
+        <DineInPanel session={drafting} status={deriveDineInStatus(drafting)} isShiftOpen={false} sendError={null} isSending={false} isClosing={false} onEditItem={noop} onQuantityChange={noop} onRemoveItem={noop} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop} onChangeTables={noop} onMerge={noop} mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop} onRequestCancel={noop} />,
       );
       expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Hủy đơn/s);
     });
@@ -166,7 +166,7 @@ describe("DineInPanel", () => {
           onCollect={noop}
           onClose={noop}
           onLeave={noop}
-          onChangeTables={noop} onMerge={noop} onTakeaway={noop}
+          onChangeTables={noop} onMerge={noop} mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
           {...extra}
         />,
       );
@@ -238,7 +238,7 @@ describe("DineInPanel", () => {
           onLeave={noop}
           onChangeTables={noop}
           onMerge={noop}
-          onTakeaway={noop}
+          mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
           canPrintKitchen={false}
           canPrintLabels={false}
           onReprintKitchen={noop}
@@ -265,7 +265,7 @@ describe("DineInPanel", () => {
           onLeave={noop}
           onChangeTables={noop}
           onMerge={noop}
-          onTakeaway={noop}
+          mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
           canPrintKitchen
           canPrintLabels
           splitByStation
@@ -302,7 +302,7 @@ describe("DineInPanel", () => {
           onLeave={noop}
           onChangeTables={noop}
           onMerge={noop}
-          onTakeaway={noop}
+          mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
           onPrintPreCheck={noop}
           onPrintReceipt={noop}
         />,
@@ -331,7 +331,7 @@ describe("DineInPanel", () => {
           onLeave={noop}
           onChangeTables={noop}
           onMerge={noop}
-          onTakeaway={noop}
+          mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
           onPrintReceipt={noop}
           receiptPrinted
         />,
@@ -374,7 +374,7 @@ describe("DineInPanel", () => {
           onLeave={noop}
           onChangeTables={noop}
           onMerge={noop}
-          onTakeaway={noop}
+          mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
         />,
       );
       expect(html).toContain("Bill lớn -10%");
@@ -441,7 +441,7 @@ describe("DineInPanel", () => {
           onLeave={noop}
           onChangeTables={noop}
           onMerge={noop}
-          onTakeaway={noop}
+          mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
         />,
       );
       expect(html).toContain("Cà phê -20%");

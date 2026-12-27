@@ -5,7 +5,7 @@ import type {
 } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { ApiError } from "@/lib/unwrap";
-import { isDineIn, sessionTableLabel } from "./dine-in";
+import { isDineIn, sessionName } from "./dine-in";
 import { hasUnsubmittedWork, listLiveChecks } from "./phase";
 
 type MaybeSession = SalesServiceSessionResponse | null | undefined;
@@ -179,7 +179,7 @@ export function toMergeCandidate(session: SalesServiceSessionResponse): MergeCan
     .reduce((sum, check) => sum + (check.balance_vnd ?? 0), 0);
   return {
     sessionId: session.id ?? "",
-    tableLabel: sessionTableLabel(session),
+    tableLabel: sessionName(session),
     rounds: session.orders?.length ?? 0,
     openTotalVnd,
   };
@@ -236,12 +236,13 @@ export interface TableSnapshot {
   tableIds: string[];
 }
 
-/** What to remember of an ACTIVE Session so a later merge can be worded; null with no Tables. */
+/** What to remember of an ACTIVE Session so a later merge can be worded; null without a dine-in Session or Tables. */
 export function tableSnapshot(session: MaybeSession): TableSnapshot | null {
-  const tables = session?.tables ?? [];
-  if (tables.length === 0) return null;
+  if (!session) return null;
+  const tables = session.tables ?? [];
+  if (tables.length === 0 && !isDineIn(session)) return null;
   return {
-    label: sessionTableLabel(session),
+    label: sessionName(session),
     tableIds: tables.map((table) => table.id ?? "").filter(Boolean),
   };
 }
@@ -296,7 +297,7 @@ export function followNotice(
 ): string | null {
   if (!into || into.state !== SESSION_ACTIVE) return null;
   const own = (into.tables ?? []).filter((table) => !absorbedTableIds.includes(table.id ?? ""));
-  const intoLabel = sessionTableLabel(own.length > 0 ? { ...into, tables: own } : into);
+  const intoLabel = sessionName(own.length > 0 ? { ...into, tables: own } : into);
   return fromLabel
     ? `${fromLabel} đã gộp vào ${intoLabel}`
     : `Bàn đã được gộp vào ${intoLabel}`;

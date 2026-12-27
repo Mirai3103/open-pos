@@ -282,7 +282,7 @@ describe("DraftPanel", () => {
     expect(html).toContain("Đơn mang về #042");
     expect(html).toContain("Mang về");
     expect(html).toContain("3 món trong đơn");
-    expect(html).toContain('href="/tables"');
+    expect(html).not.toContain('href="/tables"');
 
     // Items rendered
     expect(html).toContain("Cà phê sữa đá");
@@ -322,6 +322,44 @@ describe("DraftPanel", () => {
 
     expect(html).toContain("Đơn mang về");
     expect(html).not.toContain("Đơn mang về #");
+  });
+
+  it("shows Đơn tại chỗ and Chọn bàn when session is null and mode is DINE_IN, and neither in TAKEAWAY", () => {
+    const dineInHtml = renderToString(
+      <DraftPanel
+        session={null}
+        isShiftOpen={true}
+        mode="DINE_IN"
+        onModeChange={mock()}
+        modeLocked={false}
+        onSelectTables={mock()}
+        onEditItem={mock()}
+        onQuantityChange={mock()}
+        onRemoveItem={mock()}
+        onCheckout={() => {}}
+        canCheckout={false}
+      />,
+    );
+    expect(dineInHtml).toContain("Đơn tại chỗ");
+    expect(dineInHtml).toContain("Chọn bàn");
+
+    const takeawayHtml = renderToString(
+      <DraftPanel
+        session={null}
+        isShiftOpen={true}
+        mode="TAKEAWAY"
+        onModeChange={mock()}
+        modeLocked={false}
+        onSelectTables={mock()}
+        onEditItem={mock()}
+        onQuantityChange={mock()}
+        onRemoveItem={mock()}
+        onCheckout={() => {}}
+        canCheckout={false}
+      />,
+    );
+    expect(takeawayHtml).not.toContain("Đơn tại chỗ");
+    expect(takeawayHtml).not.toContain("Chọn bàn");
   });
 });
 
