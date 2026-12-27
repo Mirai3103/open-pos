@@ -14,11 +14,10 @@ import {
 import { blankSizeRow, type ItemForm, type SizeRow } from "../lib/forms";
 import { changeCategory, inheritedGroupIds, toggleDirect, toggleExcluded } from "../lib/item-inheritance";
 import type { StepResult } from "../lib/run-plan";
+import type { DetachScope } from "../lib/save-plan";
 import { MAX_DESCRIPTION, type FieldErrors } from "../lib/validation";
 import { Chip, Field, FormFooter, INPUT_CLASS, ModalFrame, MONEY_INPUT_CLASS, readNumber } from "./form-bits";
 import { SaveProgress } from "./save-progress";
-
-export type DetachScope = "item" | "category" | "auto";
 
 export interface AvailabilityDeepLinkTarget {
   q?: string;
@@ -38,7 +37,11 @@ export interface ItemFormPanelProps {
   unorderable?: CatItemUnorderable | null;
   categoryName?: string | null;
   retiredDirectGroups?: readonly CatRetiredGroup[];
+  /** Saved state, for the banner; `categoryName` names the saved category too. */
   retiredInheritedGroups?: readonly CatRetiredGroup[];
+  /** Lookup for the inherited rows, which follow the category picked in the form. */
+  retiredGroups?: readonly CatRetiredGroup[];
+  retiredExcludedGroupIds?: readonly string[];
   groupHasOffOption?: boolean;
   onDetachRetiredGroup?: (groupId: string, groupName: string, scope: DetachScope) => void;
   onOpenAvailability?: (target: AvailabilityDeepLinkTarget) => void;
@@ -211,7 +214,10 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
   const inherited = inheritedGroupIds(p.categories, form.categoryId);
   const byId = new Map(p.groups.map((g) => [g.id, g]));
   const extra = p.groups.filter((g) => !inherited.includes(g.id));
-  const retiredInherited = p.retiredInheritedGroups ?? [];
+  const selectedCategory = p.categories.find((c) => c.id === form.categoryId);
+  const retiredInherited = (p.retiredGroups ?? []).filter(
+    (g) => selectedCategory?.retiredGroupIds.includes(g.id) && !p.retiredExcludedGroupIds?.includes(g.id),
+  );
   const retiredDirect = p.retiredDirectGroups ?? [];
   const imageUrl =
     form.image.kind === "upload" ? form.image.previewUrl : form.image.kind === "clear" ? null : p.storedImageUrl;
@@ -479,7 +485,7 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
                         className={WARNING_ACTION_CLASS}
                         onClick={() => p.onDetachRetiredGroup?.(g.id, g.name, "category")}
                       >
-                        Gỡ khỏi danh mục
+                        {`Gỡ khỏi danh mục “${selectedCategory?.name ?? ""}”`}
                       </button>
                     )}
                   </div>

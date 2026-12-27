@@ -1,7 +1,15 @@
 // apps/web/src/features/catalog/lib/save-plan.test.ts
 import { describe, expect, it } from "bun:test";
 import type { CatCategory, CatGroup, CatItem } from "./catalog-model";
-import { categoryFormFrom, groupFormFrom, itemFormFrom, removeOptionRow, removeSizeRow } from "./forms";
+import {
+  categoryFormFrom,
+  forgetCategoryGroup,
+  forgetItemGroup,
+  groupFormFrom,
+  itemFormFrom,
+  removeOptionRow,
+  removeSizeRow,
+} from "./forms";
 import {
   NEW_ID,
   NEW_OPTION_PREFIX,
@@ -9,6 +17,7 @@ import {
   planCategorySave,
   planDetachRetiredGroupFromCategory,
   planDetachRetiredGroupFromItem,
+  planEditorDetach,
   planGroupSave,
   planItemSave,
   planNeedsPin,
@@ -457,6 +466,40 @@ describe("retired modifier group preservation & detach", () => {
       type: "category.groups",
       groupIds: ["g-ice", "g-old-1", "g-new", "g-old-2"],
     });
+  });
+
+  it("does not resend a detached group that was still active when the editor opened", () => {
+    // Opened with g-b attached and g-e excluded; both were retired elsewhere and then detached here.
+    const opened: CatItem = { ...tea, directGroupIds: ["g-b", "g-top"], excludedGroupIds: ["g-e"] };
+    const refetched: CatItem = { ...opened, directGroupIds: ["g-top"], excludedGroupIds: [] };
+    let itemForm = itemFormFrom(opened, "c-tea");
+    itemForm = forgetItemGroup(forgetItemGroup(itemForm, "g-b"), "g-e");
+    const itemSteps = planItemSave(refetched, { ...itemForm, name: "Trà mới" });
+    expect(itemSteps.map((s) => s.cmd.type)).toEqual(["item.rename"]);
+
+    const openedCat: CatCategory = { ...catWithRetired, groupIds: ["g-b", "g-ice"], retiredGroupIds: [] };
+    const refetchedCat: CatCategory = { ...openedCat, groupIds: ["g-ice"] };
+    const catForm = forgetCategoryGroup(categoryFormFrom(openedCat, []), "g-b");
+    const catSteps = planCategorySave(refetchedCat, { ...catForm, name: "Trà mới" });
+    expect(catSteps.map((s) => s.cmd.type)).toEqual(["category.rename"]);
+  });
+
+  it("detaches a category row from the selected category and the banner from the saved one", () => {
+    const coffee: CatCategory = { ...catWithRetired, id: "c-coffee", name: "Cà phê", groupIds: [], retiredGroupIds: ["g-old-4"] };
+    const args = { item: itemWithRetired, savedCategory: catWithRetired, selectedCategory: coffee };
+
+    const row = planEditorDetach({ ...args, groupId: "g-old-4", groupName: "Cũ 4", scope: "category" });
+    expect(row.steps.map((s) => s.cmd)).toEqual([{ type: "category.groups", categoryId: "c-coffee", groupIds: [] }]);
+    expect(row.message).toBe("Đã gỡ nhóm “Cũ 4” khỏi danh mục “Cà phê”");
+
+    const banner = planEditorDetach({ ...args, groupId: "g-old-1", groupName: "Cũ 1", scope: "auto" });
+    expect(banner.steps.map((s) => s.cmd.type)).toEqual(["item.groups", "category.groups"]);
+    expect(banner.steps[1]?.cmd).toMatchObject({ categoryId: "c-tea" });
+    expect(banner.message).toBe("Đã gỡ nhóm “Cũ 1” khỏi món và danh mục");
+
+    const direct = planEditorDetach({ ...args, groupId: "g-old-3", groupName: "Cũ 3", scope: "item" });
+    expect(direct.steps.map((s) => s.cmd.type)).toEqual(["item.groups"]);
+    expect(direct.message).toBe("Đã gỡ nhóm “Cũ 3” khỏi món");
   });
 
   it("drops retired exclusions no longer inherited when moving category in the same save", () => {

@@ -391,3 +391,36 @@ export function planDetachRetiredGroupFromItem(
   }
   return steps;
 }
+
+/** Where a detach click applies: an item row, a category row, or the banner ("auto": wherever it is attached). */
+export type DetachScope = "item" | "category" | "auto";
+
+export interface EditorDetach {
+  /** The saved item; null while creating one. */
+  item: CatItem | null;
+  savedCategory: CatCategory | null;
+  /** The category picked in the form, which the category rows follow. */
+  selectedCategory: CatCategory | null;
+  groupId: string;
+  groupName: string;
+  scope: DetachScope;
+}
+
+/** The steps and confirmation for a detach button in the item editor. */
+export function planEditorDetach(d: EditorDetach): { steps: Step[]; message: string } {
+  const fromCategory = (category: CatCategory) => `Đã gỡ nhóm “${d.groupName}” khỏi danh mục “${category.name}”`;
+  const fromItem = `Đã gỡ nhóm “${d.groupName}” khỏi món`;
+  if (d.scope === "category") {
+    if (!d.selectedCategory) return { steps: [], message: "" };
+    return {
+      steps: planDetachRetiredGroupFromCategory(d.selectedCategory, d.groupId, d.groupName),
+      message: fromCategory(d.selectedCategory),
+    };
+  }
+  if (!d.item) return { steps: [], message: "" };
+  const category = d.scope === "auto" ? d.savedCategory : null;
+  const steps = planDetachRetiredGroupFromItem(d.item, category, d.groupId, d.groupName);
+  const inherited = steps.some((s) => s.cmd.type === "category.groups");
+  if (!inherited || !category) return { steps, message: fromItem };
+  return { steps, message: steps.length > 1 ? `${fromItem} và danh mục` : fromCategory(category) };
+}

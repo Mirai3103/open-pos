@@ -164,7 +164,8 @@ describe("ItemFormPanel", () => {
           isEdit: true,
           unorderable: { reason: "ITEM_UNAVAILABLE", groupId: null, groupName: null },
           retiredDirectGroups: [{ id: "g-old", name: "Nhóm cũ", min: 1, max: 1 }],
-          retiredInheritedGroups: [{ id: "g-old-opt", name: "Tùy chọn cũ", min: 0, max: 1 }],
+          categories: [{ ...categories[0]!, retiredGroupIds: ["g-old-opt"] }],
+          retiredGroups: [{ id: "g-old-opt", name: "Tùy chọn cũ", min: 0, max: 1 }],
           onOpenAvailability: () => {},
           onDetachRetiredGroup: () => {},
         })}
@@ -174,6 +175,45 @@ describe("ItemFormPanel", () => {
     expect(maskedHtml).toContain("Nhóm cũ");
     expect(maskedHtml).toContain("Tùy chọn cũ");
     expect(maskedHtml).toContain("Đã ngừng bán");
-    expect(maskedHtml).toContain("Gỡ khỏi danh mục");
+    expect(maskedHtml).toContain("Gỡ khỏi danh mục “Trà”");
+  });
+
+  it("follows the selected category for retired inherited rows while the banner keeps the saved one", () => {
+    const saved = { id: "g-old", name: "Topping cũ", min: 1, max: 1 };
+    const selected = { id: "g-coffee-old", name: "Sữa cũ", min: 1, max: 1 };
+    const html = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          form: itemFormFrom(null, "c-coffee"),
+          categories: [
+            { ...categories[0]!, retiredGroupIds: ["g-old"] },
+            { ...categories[0]!, id: "c-coffee", name: "Cà phê", groupIds: [], retiredGroupIds: ["g-coffee-old"] },
+          ],
+          categoryName: "Trà",
+          unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
+          retiredInheritedGroups: [saved],
+          retiredGroups: [saved, selected],
+          onDetachRetiredGroup: () => {},
+        })}
+      />,
+    );
+    expect(html).toContain("Gỡ “Topping cũ” khỏi danh mục “Trà”");
+    expect(html).toContain("Sữa cũ");
+    expect(html).toContain("Gỡ khỏi danh mục “Cà phê”");
+    expect(html).not.toContain("Gỡ khỏi danh mục “Trà”");
+  });
+
+  it("hides a retired inherited row the saved item already excludes", () => {
+    const html = renderToString(
+      <ItemFormPanel
+        {...props({
+          categories: [{ ...categories[0]!, retiredGroupIds: ["g-old"] }],
+          retiredGroups: [{ id: "g-old", name: "Nhóm cũ", min: 1, max: 1 }],
+          retiredExcludedGroupIds: ["g-old"],
+        })}
+      />,
+    );
+    expect(html).not.toContain("Nhóm cũ");
   });
 });

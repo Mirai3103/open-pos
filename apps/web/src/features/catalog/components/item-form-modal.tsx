@@ -5,11 +5,11 @@ import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz } from "@/lib/sound";
 import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
 import type { CatalogModel, CatItem, CatRetiredGroup } from "../lib/catalog-model";
-import { itemFormFrom, removeSizeRow } from "../lib/forms";
+import { forgetItemGroup, itemFormFrom, removeSizeRow } from "../lib/forms";
 import { resizeToWebp } from "../lib/image-resize";
-import { planDetachRetiredGroupFromCategory, planDetachRetiredGroupFromItem, planItemSave } from "../lib/save-plan";
+import { planEditorDetach, planItemSave, type DetachScope } from "../lib/save-plan";
 import { hasErrors, validateItemForm, type FieldErrors } from "../lib/validation";
-import { ItemFormPanel, type AvailabilityDeepLinkTarget, type DetachScope } from "./item-form-panel";
+import { ItemFormPanel, type AvailabilityDeepLinkTarget } from "./item-form-panel";
 import { RetireDialog } from "./retire-dialog";
 
 export interface ItemFormModalProps {
@@ -86,33 +86,17 @@ export function ItemFormModal({
   };
 
   const handleDetachRetiredGroup = async (groupId: string, groupName: string, scope: DetachScope) => {
-    if (isSaving || !snapshot) return;
-    const isDirect = snapshot.retiredDirectGroupIds.includes(groupId);
-    const isInherited = Boolean(
-      snapshotCategory &&
-        snapshotCategory.retiredGroupIds.includes(groupId) &&
-        !snapshot.retiredExcludedGroupIds.includes(groupId),
-    );
-    let steps;
-    let message: string;
-    if (scope === "item") {
-      steps = planDetachRetiredGroupFromItem(snapshot, null, groupId, groupName);
-      message = `Đã gỡ nhóm “${groupName}” khỏi món`;
-    } else if (scope === "category") {
-      if (!snapshotCategory) return;
-      steps = planDetachRetiredGroupFromCategory(snapshotCategory, groupId, groupName);
-      message = `Đã gỡ nhóm “${groupName}” khỏi danh mục “${snapshotCategory.name}”`;
-    } else {
-      steps = planDetachRetiredGroupFromItem(snapshot, snapshotCategory, groupId, groupName);
-      if (isDirect && isInherited) {
-        message = `Đã gỡ nhóm “${groupName}” khỏi món và danh mục`;
-      } else if (isInherited && snapshotCategory) {
-        message = `Đã gỡ nhóm “${groupName}” khỏi danh mục “${snapshotCategory.name}”`;
-      } else {
-        message = `Đã gỡ nhóm “${groupName}” khỏi món`;
-      }
-    }
+    if (isSaving) return;
+    const { steps, message } = planEditorDetach({
+      item: snapshot,
+      savedCategory: snapshotCategory,
+      selectedCategory: model.categories.find((c) => c.id === form.categoryId) ?? null,
+      groupId,
+      groupName,
+      scope,
+    });
     if (steps.length === 0) return;
+    setForm((f) => forgetItemGroup(f, groupId));
     const outcome = await save(steps);
     if (outcome.ok && !outcome.cancelled) onSaved(message);
   };
@@ -167,6 +151,8 @@ export function ItemFormModal({
         categoryName={snapshotCategory?.name ?? null}
         retiredDirectGroups={retiredDirectGroups}
         retiredInheritedGroups={retiredInheritedGroups}
+        retiredGroups={model.retiredGroups}
+        retiredExcludedGroupIds={snapshot?.retiredExcludedGroupIds}
         groupHasOffOption={groupHasOffOption}
         onDetachRetiredGroup={(id, name, scope) => void handleDetachRetiredGroup(id, name, scope)}
         onOpenAvailability={handleOpenAvailability}

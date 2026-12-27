@@ -11,7 +11,7 @@ import { playErrorBuzz } from "@/lib/sound";
 import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
 import { useActiveStations } from "../api/use-stations";
 import type { CatalogModel, CatCategory, CatRetiredGroup } from "../lib/catalog-model";
-import { categoryFormFrom } from "../lib/forms";
+import { categoryFormFrom, forgetCategoryGroup } from "../lib/forms";
 import { planCategorySave, planDetachRetiredGroupFromCategory } from "../lib/save-plan";
 import { hasErrors, validateCategoryForm, type FieldErrors } from "../lib/validation";
 import { CategoryFormPanel } from "./category-form-panel";
@@ -49,6 +49,7 @@ export function CategoryFormModal({ snapshot, model, onClose, onCreated, onSaved
     if (isSaving || !snapshot) return;
     const steps = planDetachRetiredGroupFromCategory(snapshot, groupId, groupName);
     if (steps.length === 0) return;
+    setForm((f) => forgetCategoryGroup(f, groupId));
     const outcome = await save(steps);
     if (outcome.ok && !outcome.cancelled) {
       onSaved(`Đã gỡ nhóm “${groupName}” khỏi danh mục “${snapshot.name}”`);
