@@ -361,3 +361,41 @@ SELECT day, segment, coalesce(sum(quantity), 0)::numeric AS quantity
 FROM sales
 GROUP BY day, segment
 ORDER BY day, segment;
+
+-- Stock Snapshots (ADR-094). A cache of inventory_stock_as_of at day boundaries.
+
+-- name: InventoryShareStockSnapshotLock :exec
+-- Held by every transaction that changes a stock movement, until it ends.
+SELECT pg_advisory_xact_lock_shared(sqlc.arg(key)::bigint);
+
+-- name: InventoryTryStockSnapshotLock :one
+-- Held by the snapshot writer. True only when no transaction that changes a
+-- stock movement is in progress; it never waits.
+SELECT pg_try_advisory_xact_lock(sqlc.arg(key)::bigint)::boolean AS locked;
+
+-- name: InventoryDeleteStockSnapshotsAfter :exec
+-- A movement at changed_at is covered by every snapshot with as_of after it.
+-- The rows are locked in key order so two deletes cannot deadlock.
+WITH stale AS MATERIALIZED (
+    SELECT as_of, ingredient_id FROM inventory_stock_snapshots
+    WHERE as_of > sqlc.arg(changed_at)::timestamptz
+    ORDER BY as_of, ingredient_id
+    FOR UPDATE
+)
+DELETE FROM inventory_stock_snapshots s USING stale
+WHERE s.as_of = stale.as_of AND s.ingredient_id = stale.ingredient_id;
+
+-- name: InventoryLatestStockSnapshotAt :one
+SELECT as_of FROM inventory_stock_snapshots ORDER BY as_of DESC LIMIT 1;
+
+-- name: InventoryFirstMovementAt :one
+-- Reads the whole ledger; only used while no snapshot exists.
+SELECT m.at::timestamptz AS at FROM inventory_stock_movements m
+WHERE NOT m.voided ORDER BY m.at LIMIT 1;
+
+-- name: InventoryInsertStockSnapshots :execrows
+INSERT INTO inventory_stock_snapshots (as_of, ingredient_id, base_at, base_is_set,
+                                       base_quantity, moved, last_moved_at)
+SELECT sqlc.arg(as_of)::timestamptz, s.ingredient_id, s.base_at, s.base_is_set,
+       s.base_quantity, s.moved, s.last_moved_at
+FROM inventory_stock_as_of(ARRAY(SELECT id FROM inventory_ingredients), sqlc.arg(as_of)::timestamptz) s;

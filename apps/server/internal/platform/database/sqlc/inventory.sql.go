@@ -74,6 +74,24 @@ func (q *Queries) InventoryDeleteRecipeLines(ctx context.Context, recipeID uuid.
 	return err
 }
 
+const inventoryDeleteStockSnapshotsAfter = `-- name: InventoryDeleteStockSnapshotsAfter :exec
+WITH stale AS MATERIALIZED (
+    SELECT as_of, ingredient_id FROM inventory_stock_snapshots
+    WHERE as_of > $1::timestamptz
+    ORDER BY as_of, ingredient_id
+    FOR UPDATE
+)
+DELETE FROM inventory_stock_snapshots s USING stale
+WHERE s.as_of = stale.as_of AND s.ingredient_id = stale.ingredient_id
+`
+
+// A movement at changed_at is covered by every snapshot with as_of after it.
+// The rows are locked in key order so two deletes cannot deadlock.
+func (q *Queries) InventoryDeleteStockSnapshotsAfter(ctx context.Context, changedAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, inventoryDeleteStockSnapshotsAfter, changedAt)
+	return err
+}
+
 const inventoryFindRecipe = `-- name: InventoryFindRecipe :one
 SELECT id FROM inventory_recipes
 WHERE owner_kind = $1::text
@@ -92,6 +110,19 @@ func (q *Queries) InventoryFindRecipe(ctx context.Context, arg InventoryFindReci
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const inventoryFirstMovementAt = `-- name: InventoryFirstMovementAt :one
+SELECT m.at::timestamptz AS at FROM inventory_stock_movements m
+WHERE NOT m.voided ORDER BY m.at LIMIT 1
+`
+
+// Reads the whole ledger; only used while no snapshot exists.
+func (q *Queries) InventoryFirstMovementAt(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRowContext(ctx, inventoryFirstMovementAt)
+	var at time.Time
+	err := row.Scan(&at)
+	return at, err
 }
 
 const inventoryGetIngredient = `-- name: InventoryGetIngredient :one
@@ -623,6 +654,33 @@ func (q *Queries) InventoryInsertRecipeLine(ctx context.Context, arg InventoryIn
 		arg.Position,
 	)
 	return err
+}
+
+const inventoryInsertStockSnapshots = `-- name: InventoryInsertStockSnapshots :execrows
+INSERT INTO inventory_stock_snapshots (as_of, ingredient_id, base_at, base_is_set,
+                                       base_quantity, moved, last_moved_at)
+SELECT $1::timestamptz, s.ingredient_id, s.base_at, s.base_is_set,
+       s.base_quantity, s.moved, s.last_moved_at
+FROM inventory_stock_as_of(ARRAY(SELECT id FROM inventory_ingredients), $1::timestamptz) s
+`
+
+func (q *Queries) InventoryInsertStockSnapshots(ctx context.Context, asOf time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, inventoryInsertStockSnapshots, asOf)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const inventoryLatestStockSnapshotAt = `-- name: InventoryLatestStockSnapshotAt :one
+SELECT as_of FROM inventory_stock_snapshots ORDER BY as_of DESC LIMIT 1
+`
+
+func (q *Queries) InventoryLatestStockSnapshotAt(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRowContext(ctx, inventoryLatestStockSnapshotAt)
+	var as_of time.Time
+	err := row.Scan(&as_of)
+	return as_of, err
 }
 
 const inventoryListBookLines = `-- name: InventoryListBookLines :many
@@ -1605,6 +1663,18 @@ func (q *Queries) InventoryRetireIngredient(ctx context.Context, id uuid.UUID) (
 	return i, err
 }
 
+const inventoryShareStockSnapshotLock = `-- name: InventoryShareStockSnapshotLock :exec
+
+SELECT pg_advisory_xact_lock_shared($1::bigint)
+`
+
+// Stock Snapshots (ADR-094). A cache of inventory_stock_as_of at day boundaries.
+// Held by every transaction that changes a stock movement, until it ends.
+func (q *Queries) InventoryShareStockSnapshotLock(ctx context.Context, key int64) error {
+	_, err := q.db.ExecContext(ctx, inventoryShareStockSnapshotLock, key)
+	return err
+}
+
 const inventoryStockAsOf = `-- name: InventoryStockAsOf :many
 SELECT s.ingredient_id::uuid AS ingredient_id,
        (s.base_at IS NOT NULL)::boolean AS has_base,
@@ -1665,6 +1735,19 @@ func (q *Queries) InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOf
 		return nil, err
 	}
 	return items, nil
+}
+
+const inventoryTryStockSnapshotLock = `-- name: InventoryTryStockSnapshotLock :one
+SELECT pg_try_advisory_xact_lock($1::bigint)::boolean AS locked
+`
+
+// Held by the snapshot writer. True only when no transaction that changes a
+// stock movement is in progress; it never waits.
+func (q *Queries) InventoryTryStockSnapshotLock(ctx context.Context, key int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, inventoryTryStockSnapshotLock, key)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
 }
 
 const inventoryUpdateIngredientUnit = `-- name: InventoryUpdateIngredientUnit :one
