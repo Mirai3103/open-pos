@@ -1,21 +1,44 @@
 import { useCallback, useState, type ReactElement } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz, playTapChirp } from "@/lib/sound";
+import { useSessionStore } from "@/stores/use-session-store";
 import { useAvailabilityMenu, useSetAvailability } from "../api/use-availability";
 import { AvailabilityBoard } from "./availability-board";
+import type { CatalogDeepLinkTarget } from "./availability-item-card";
 import { RestoreAvailabilityDialog } from "./restore-availability-dialog";
 import { StockToast, type StockToastMessage } from "@/components/feedback/stock-toast";
-import { EMPTY_FILTER, toAvailabilityView, type AvailabilityKind } from "../lib/availability";
+import {
+  EMPTY_FILTER,
+  TOPPINGS_SCOPE,
+  toAvailabilityView,
+  type AvailabilityFilter,
+  type AvailabilityKind,
+} from "../lib/availability";
 import { RESTORE_SUCCESS_MESSAGE, toggleSuccessMessage } from "../lib/stock-messages";
 
-export function AvailabilityView(): ReactElement {
+export interface AvailabilityViewProps {
+  initialFilter?: AvailabilityFilter;
+}
+
+export function AvailabilityView({ initialFilter }: AvailabilityViewProps = {}): ReactElement {
   const menu = useAvailabilityMenu();
   const { setAvailability } = useSetAvailability();
-  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const navigate = useNavigate();
+  const canAdministerCatalog = useSessionStore((s) => s.capabilities.includes("catalog.administer_structure"));
+  const [filter, setFilter] = useState<AvailabilityFilter>(() => initialFilter ?? EMPTY_FILTER);
   const [toast, setToast] = useState<StockToastMessage | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const dismissToast = useCallback(() => setToast(null), []);
+  const handleInspectGroupOptions = useCallback(
+    (groupName: string) => setFilter({ scope: TOPPINGS_SCOPE, query: groupName, onlyUnavailable: true }),
+    [],
+  );
+  const handleOpenCatalog = useCallback(
+    (target: CatalogDeepLinkTarget) => void navigate({ to: "/manage/catalog", search: target }),
+    [navigate],
+  );
 
   if (menu.isPending) {
     return (
@@ -65,6 +88,9 @@ export function AvailabilityView(): ReactElement {
         onFilterChange={setFilter}
         onToggle={handleToggle}
         onRestore={() => setRestoreOpen(true)}
+        canAdministerCatalog={canAdministerCatalog}
+        onInspectGroupOptions={handleInspectGroupOptions}
+        onOpenCatalog={canAdministerCatalog ? handleOpenCatalog : undefined}
       />
       <RestoreAvailabilityDialog
         open={restoreOpen}

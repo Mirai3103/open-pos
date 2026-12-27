@@ -55,6 +55,30 @@ describe("AvailabilityBoard", () => {
     expect(html).toContain("Xóa bộ lọc &amp; Hiển thị tất cả");
   });
 
+  it("includes an available item blocked by a retired required group under onlyUnavailable", () => {
+    const blockedView = toAvailabilityView({
+      categories: [
+        {
+          id: "c",
+          name: "Trà",
+          items: [
+            { id: "i-ok", name: "Trà đá", available: true },
+            {
+              id: "i-blocked",
+              name: "Trà xanh",
+              available: true,
+              unorderable: { reason: "GROUP_RETIRED", group_id: "g-old", group_name: "Topping cũ" },
+            },
+          ],
+        },
+      ],
+    });
+    const html = render({ ...EMPTY_FILTER, onlyUnavailable: true }, blockedView);
+    expect(html).not.toContain("Trà đá");
+    expect(html).toContain("Trà xanh");
+    expect(html).toContain("Không bán được: nhóm bắt buộc “Topping cũ” đã ngừng bán");
+  });
+
   it("shows the empty-menu state", () => {
     expect(render(EMPTY_FILTER, toAvailabilityView(null))).toContain("Chưa có món nào trong thực đơn");
   });
