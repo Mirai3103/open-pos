@@ -728,6 +728,52 @@ func TestManagementMenu(t *testing.T) {
 		assert.False(t, coffeeCat.Retired)
 		assert.Nil(t, coffeeCat.RetiredAt)
 	})
+
+	t.Run("Unorderable_Reasons_Match_Orderability", func(t *testing.T) {
+		res, err := handler.Handle(ctx, actor)
+		require.NoError(t, err)
+
+		byName := make(map[string]catalog.ManagementItemResponse)
+		for _, c := range res.Categories {
+			for _, it := range c.Items {
+				byName[it.Name] = it
+			}
+		}
+
+		// Orderable items have nil Unorderable.
+		assert.Nil(t, byName["Espresso"].Unorderable)
+		assert.Nil(t, byName["Americano"].Unorderable)
+		assert.Nil(t, byName["Latte"].Unorderable)
+		assert.Nil(t, byName["Black Coffee"].Unorderable)
+
+		// Unavailable item.
+		require.NotNil(t, byName["Seasonal Brew"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonItemUnavailable, byName["Seasonal Brew"].Unorderable.Reason)
+		assert.Nil(t, byName["Seasonal Brew"].Unorderable.GroupID)
+		assert.Nil(t, byName["Seasonal Brew"].Unorderable.GroupName)
+
+		// All active sizes unavailable.
+		require.NotNil(t, byName["Cappuccino Out of Stock"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonNoSizeAvailable, byName["Cappuccino Out of Stock"].Unorderable.Reason)
+
+		// Required group with no available options.
+		require.NotNil(t, byName["Special Herbal Tea"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupUnsatisfiable, byName["Special Herbal Tea"].Unorderable.Reason)
+		require.NotNil(t, byName["Special Herbal Tea"].Unorderable.GroupID)
+		assert.Equal(t, seed.GroupUnavailOptions, *byName["Special Herbal Tea"].Unorderable.GroupID)
+		require.NotNil(t, byName["Special Herbal Tea"].Unorderable.GroupName)
+		assert.Equal(t, "Temp Unavailable Mod", *byName["Special Herbal Tea"].Unorderable.GroupName)
+
+		// Retired item (in active Coffee category).
+		require.NotNil(t, byName["Old Mocha"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonItemRetired, byName["Old Mocha"].Unorderable.Reason)
+
+		// Tea was retired in the previous subtest; its items report CATEGORY_RETIRED.
+		require.NotNil(t, byName["Iced Peach Tea"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonCategoryRetired, byName["Iced Peach Tea"].Unorderable.Reason)
+		require.NotNil(t, byName["Classic Green Tea"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonCategoryRetired, byName["Classic Green Tea"].Unorderable.Reason)
+	})
 }
 
 func TestAvailabilityMenu(t *testing.T) {
@@ -826,6 +872,102 @@ func TestAvailabilityMenu(t *testing.T) {
 				assert.NotEqual(t, itemID, item.ID, "items of a retired category must be omitted from the availability menu")
 			}
 		}
+	})
+
+	t.Run("Unorderable_Reasons_And_Group_Names", func(t *testing.T) {
+		// Re-seed clean state so prior subtests' retired categories don't interfere.
+		cleanCategoryTestTables(t, db)
+		localSeed := seedTestCatalog(t, db, q)
+
+		// Additional edge cases:
+		// 1. Sized item with all sizes retired -> PRICING_INVALID.
+		itemAllSizesRetired := createTestItemDirect(t, db, localSeed.CatUnsell, "All Sizes Retired", nil, false)
+		createTestSizeDirect(t, db, itemAllSizesRetired, "Only Size", 30000, true)
+
+		// 2. Category inheriting a retired required group:
+		//    - Inherited item -> GROUP_RETIRED with group name.
+		//    - Excluded item -> nil (orderable).
+		catWithRetiredReq := createTestCategoryDirect(t, db, "Retired Group Cat")
+		grpCatRetired := createTestModifierGroupDirect(t, db, "Cat Retired Req", 1, 1, true)
+		attachCategoryGroupDirect(t, db, catWithRetiredReq, grpCatRetired)
+		directPrice := int64(25000)
+		itemInheritedRetired := createTestItemDirect(t, db, catWithRetiredReq, "Inherited Retired Item", &directPrice, false)
+		itemExcludedRetired := createTestItemDirect(t, db, catWithRetiredReq, "Excluded Retired Item", &directPrice, false)
+		excludeItemGroupDirect(t, db, itemExcludedRetired, grpCatRetired)
+
+		// 3. Item with retired optional group -> nil (orderable).
+		grpOptRetired := createTestModifierGroupDirect(t, db, "Opt Retired", 0, 1, true)
+		itemOptRetired := createTestItemDirect(t, db, localSeed.CatTea, "Optional Retired Item", &directPrice, false)
+		attachItemGroupDirect(t, db, itemOptRetired, grpOptRetired)
+
+		// 4. Item with two broken required groups -> deterministic normalized-name tie-break ("Alpha Broken").
+		grpZeta := createTestModifierGroupDirect(t, db, "Zeta Broken", 1, 1, true)
+		grpAlpha := createTestModifierGroupDirect(t, db, "Alpha Broken", 1, 1, true)
+		itemTwoBroken := createTestItemDirect(t, db, localSeed.CatTea, "Two Broken Groups", &directPrice, false)
+		attachItemGroupDirect(t, db, itemTwoBroken, grpZeta)
+		attachItemGroupDirect(t, db, itemTwoBroken, grpAlpha)
+
+		res, err := handler.Handle(ctx, actor)
+		require.NoError(t, err)
+
+		byName := make(map[string]catalog.AvailabilityItemResponse)
+		for _, c := range res.Categories {
+			for _, it := range c.Items {
+				byName[it.Name] = it
+			}
+		}
+
+		// Orderable items.
+		for _, name := range []string{"Espresso", "Americano", "Latte", "Black Coffee", "Iced Peach Tea", "Excluded Retired Item", "Optional Retired Item"} {
+			assert.Nil(t, byName[name].Unorderable, "expected %s to be orderable", name)
+		}
+
+		// ITEM_UNAVAILABLE.
+		require.NotNil(t, byName["Seasonal Brew"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonItemUnavailable, byName["Seasonal Brew"].Unorderable.Reason)
+		assert.Nil(t, byName["Seasonal Brew"].Unorderable.GroupID)
+		assert.Nil(t, byName["Seasonal Brew"].Unorderable.GroupName)
+
+		// NO_SIZE_AVAILABLE.
+		require.NotNil(t, byName["Cappuccino Out of Stock"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonNoSizeAvailable, byName["Cappuccino Out of Stock"].Unorderable.Reason)
+
+		// PRICING_INVALID (all sizes retired).
+		require.NotNil(t, byName["All Sizes Retired"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonPricingInvalid, byName["All Sizes Retired"].Unorderable.Reason)
+
+		// GROUP_UNSATISFIABLE.
+		require.NotNil(t, byName["Special Herbal Tea"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupUnsatisfiable, byName["Special Herbal Tea"].Unorderable.Reason)
+		require.NotNil(t, byName["Special Herbal Tea"].Unorderable.GroupID)
+		assert.Equal(t, localSeed.GroupUnavailOptions, *byName["Special Herbal Tea"].Unorderable.GroupID)
+		require.NotNil(t, byName["Special Herbal Tea"].Unorderable.GroupName)
+		assert.Equal(t, "Temp Unavailable Mod", *byName["Special Herbal Tea"].Unorderable.GroupName)
+
+		// GROUP_RETIRED (direct).
+		require.NotNil(t, byName["Classic Green Tea"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Classic Green Tea"].Unorderable.Reason)
+		require.NotNil(t, byName["Classic Green Tea"].Unorderable.GroupID)
+		assert.Equal(t, localSeed.GroupRetired, *byName["Classic Green Tea"].Unorderable.GroupID)
+		require.NotNil(t, byName["Classic Green Tea"].Unorderable.GroupName)
+		assert.Equal(t, "Old Toppings", *byName["Classic Green Tea"].Unorderable.GroupName)
+
+		// GROUP_RETIRED (inherited).
+		require.Equal(t, itemInheritedRetired, byName["Inherited Retired Item"].ID)
+		require.NotNil(t, byName["Inherited Retired Item"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Inherited Retired Item"].Unorderable.Reason)
+		require.NotNil(t, byName["Inherited Retired Item"].Unorderable.GroupID)
+		assert.Equal(t, grpCatRetired, *byName["Inherited Retired Item"].Unorderable.GroupID)
+		require.NotNil(t, byName["Inherited Retired Item"].Unorderable.GroupName)
+		assert.Equal(t, "Cat Retired Req", *byName["Inherited Retired Item"].Unorderable.GroupName)
+
+		// Deterministic tie-break by normalized name.
+		require.NotNil(t, byName["Two Broken Groups"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Two Broken Groups"].Unorderable.Reason)
+		require.NotNil(t, byName["Two Broken Groups"].Unorderable.GroupID)
+		assert.Equal(t, grpAlpha, *byName["Two Broken Groups"].Unorderable.GroupID)
+		require.NotNil(t, byName["Two Broken Groups"].Unorderable.GroupName)
+		assert.Equal(t, "Alpha Broken", *byName["Two Broken Groups"].Unorderable.GroupName)
 	})
 }
 
@@ -944,8 +1086,13 @@ func TestProjectionSecurity_FieldSeparation(t *testing.T) {
 	baristaAvailJSON, err := json.Marshal(baristaAvailRes)
 	require.NoError(t, err)
 	baristaAvailStr := string(baristaAvailJSON)
+	assert.Contains(t, baristaAvailStr, "\"unorderable\"")
+	assert.Contains(t, baristaAvailStr, "\"GROUP_RETIRED\"")
 	assert.False(t, strings.Contains(baristaAvailStr, "\"price_vnd\""), "barista availability JSON must not contain price_vnd")
 	assert.False(t, strings.Contains(baristaAvailStr, "\"surcharge_vnd\""), "barista availability JSON must not contain surcharge_vnd")
+	for _, field := range forbiddenFields {
+		assert.False(t, strings.Contains(baristaAvailStr, field), "barista availability JSON must not contain %s", field)
+	}
 
 	// Conversely, sellable JSON contains price_vnd and surcharge_vnd, but no retired
 	sellJSON, err := json.Marshal(sellRes)

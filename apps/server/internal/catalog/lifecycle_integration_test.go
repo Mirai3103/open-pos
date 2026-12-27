@@ -3982,6 +3982,58 @@ func TestRetireModifierGroup(t *testing.T) {
 		assert.True(t, errors.Is(err, catalog.ErrForbidden))
 		assert.Equal(t, 0, status)
 	})
+
+	t.Run("RequiredGroupStillAssigned_AllowedAndMarksEffectiveItems", func(t *testing.T) {
+		cleanCategoryTestTables(t, db)
+
+		manager := createCatalogTestIdentity(t, db, q, []string{auth.RoleManager}, true, "1234")
+		actor := catalog.Actor{StaffID: manager.StaffID, SessionID: manager.SessionID}
+		handler := catalog.NewRetireModifierGroupHandler(runner)
+
+		groupID := createTestModifierGroupDirect(t, db, "Required Sugar", 1, 1, false)
+		createTestModifierOptionDirect(t, db, groupID, "Normal", 0, true, false)
+
+		price := int64(30000)
+		catDirect := createTestCategoryDirect(t, db, "Direct Cat")
+		itemDirect := createTestItemDirect(t, db, catDirect, "Direct Item", &price, false)
+		attachItemGroupDirect(t, db, itemDirect, groupID)
+
+		catInherited := createTestCategoryDirect(t, db, "Inherited Cat")
+		attachCategoryGroupDirect(t, db, catInherited, groupID)
+		itemInherited := createTestItemDirect(t, db, catInherited, "Inherited Item", &price, false)
+		itemExcluded := createTestItemDirect(t, db, catInherited, "Excluded Item", &price, false)
+		excludeItemGroupDirect(t, db, itemExcluded, groupID)
+
+		status, _, err := handler.Handle(ctx, actor, catalog.RetireModifierGroupCommand{
+			RequestID: uuid.New(),
+			GroupID:   groupID,
+			Reason:    "NO_LONGER_OFFERED",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 200, status, "retiring a required modifier group must stay allowed (warning-only)")
+
+		availRes, err := catalog.NewAvailabilityMenuHandler(runner).Handle(ctx, actor)
+		require.NoError(t, err)
+		byName := make(map[string]catalog.AvailabilityItemResponse)
+		for _, c := range availRes.Categories {
+			for _, it := range c.Items {
+				byName[it.Name] = it
+			}
+		}
+
+		require.Equal(t, itemDirect, byName["Direct Item"].ID)
+		require.NotNil(t, byName["Direct Item"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Direct Item"].Unorderable.Reason)
+		require.NotNil(t, byName["Direct Item"].Unorderable.GroupID)
+		assert.Equal(t, groupID, *byName["Direct Item"].Unorderable.GroupID)
+
+		require.Equal(t, itemInherited, byName["Inherited Item"].ID)
+		require.NotNil(t, byName["Inherited Item"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Inherited Item"].Unorderable.Reason)
+
+		require.Equal(t, itemExcluded, byName["Excluded Item"].ID)
+		assert.Nil(t, byName["Excluded Item"].Unorderable)
+	})
 }
 
 // ============================================================================

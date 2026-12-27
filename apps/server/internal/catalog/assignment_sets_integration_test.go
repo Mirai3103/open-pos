@@ -103,6 +103,49 @@ func TestReplaceItemModifierGroups(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("removing a retired required group restores orderability and sellable menu presence", func(t *testing.T) {
+		cleanCategoryTestTables(t, db)
+		runner := catalog.NewRunner(db, q)
+		cat := createTestCategoryDirect(t, db, "Coffee")
+		retired := createTestModifierGroupDirect(t, db, "Old Req", 1, 1, true)
+		item := createTestItemDirect(t, db, cat, "Latte", &price, false)
+		attachItemGroupDirect(t, db, item, retired)
+		actor := managerActor(t, db, q)
+
+		availHandler := catalog.NewAvailabilityMenuHandler(runner)
+		mgmtHandler := catalog.NewManagementMenuHandler(runner)
+		sellHandler := catalog.NewSellableMenuHandler(runner)
+
+		availBefore, err := availHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		require.NotNil(t, availBefore.Categories[0].Items[0].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, availBefore.Categories[0].Items[0].Unorderable.Reason)
+
+		sellBefore, err := sellHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		assert.Empty(t, sellBefore.Categories)
+
+		status, _, err := handler.Handle(ctx, actor, catalog.ReplaceItemModifierGroupsCommand{
+			RequestID: uuid.New(), ItemID: item, DirectGroupIDs: []uuid.UUID{},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 200, status)
+
+		availAfter, err := availHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		assert.Nil(t, availAfter.Categories[0].Items[0].Unorderable)
+
+		mgmtAfter, err := mgmtHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		assert.Nil(t, mgmtAfter.Categories[0].Items[0].Unorderable)
+
+		sellAfter, err := sellHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		require.Len(t, sellAfter.Categories, 1)
+		require.Len(t, sellAfter.Categories[0].Items, 1)
+		assert.Equal(t, item, sellAfter.Categories[0].Items[0].ID)
+	})
+
 	t.Run("unknown group is ErrNotFound; duplicates are INVALID_INPUT", func(t *testing.T) {
 		cleanCategoryTestTables(t, db)
 		cat := createTestCategoryDirect(t, db, "Coffee")
@@ -156,6 +199,45 @@ func TestReplaceCategoryModifierGroups(t *testing.T) {
 		retireCategoryDirect(t, db, cat)
 		_, _, err := handler.Handle(ctx, managerActor(t, db, q), catalog.ReplaceCategoryModifierGroupsCommand{RequestID: uuid.New(), CategoryID: cat})
 		assert.True(t, errors.Is(err, catalog.ErrEntityRetired))
+	})
+
+	t.Run("removing a retired required group restores inherited items to sellable menu", func(t *testing.T) {
+		cleanCategoryTestTables(t, db)
+		runner := catalog.NewRunner(db, q)
+		cat := createTestCategoryDirect(t, db, "Tea")
+		retired := createTestModifierGroupDirect(t, db, "Old Tea Req", 1, 1, true)
+		attachCategoryGroupDirect(t, db, cat, retired)
+		item := createTestItemDirect(t, db, cat, "Peach Tea", &price, false)
+		actor := managerActor(t, db, q)
+
+		availHandler := catalog.NewAvailabilityMenuHandler(runner)
+		mgmtHandler := catalog.NewManagementMenuHandler(runner)
+		sellHandler := catalog.NewSellableMenuHandler(runner)
+
+		availBefore, err := availHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		require.NotNil(t, availBefore.Categories[0].Items[0].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, availBefore.Categories[0].Items[0].Unorderable.Reason)
+
+		status, _, err := handler.Handle(ctx, actor, catalog.ReplaceCategoryModifierGroupsCommand{
+			RequestID: uuid.New(), CategoryID: cat, GroupIDs: []uuid.UUID{},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 200, status)
+
+		availAfter, err := availHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		assert.Nil(t, availAfter.Categories[0].Items[0].Unorderable)
+
+		mgmtAfter, err := mgmtHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		assert.Nil(t, mgmtAfter.Categories[0].Items[0].Unorderable)
+
+		sellAfter, err := sellHandler.Handle(ctx, actor)
+		require.NoError(t, err)
+		require.Len(t, sellAfter.Categories, 1)
+		require.Len(t, sellAfter.Categories[0].Items, 1)
+		assert.Equal(t, item, sellAfter.Categories[0].Items[0].ID)
 	})
 }
 
