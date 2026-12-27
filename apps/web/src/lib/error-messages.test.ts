@@ -152,6 +152,20 @@ describe("slice 7 error codes", () => {
   });
 });
 
+describe("required modifier group messages", () => {
+  it("names the required option group rather than a topping or the item", () => {
+    expect(messageForError(new ApiError(409, "MODIFIER_GROUP_RETIRED", "x"))).toBe(
+      "Nhóm tùy chọn bắt buộc của món này đã ngừng bán.",
+    );
+    expect(messageForError(new ApiError(409, "MODIFIER_GROUP_UNAVAILABLE", "x"))).toBe(
+      "Nhóm tùy chọn bắt buộc của món này hiện tạm hết.",
+    );
+    expect(messageForError(new ApiError(409, "COMMIT_MODIFIER_GROUP_RETIRED", "x"))).toBe(
+      "Một món trong đơn có nhóm tùy chọn bắt buộc đã ngừng bán. Vui lòng xóa món đó khỏi đơn.",
+    );
+  });
+});
+
 describe("catalog availability messages", () => {
   it("translates retirement and missing entities", () => {
     expect(messageForError(new ApiError(409, "ENTITY_RETIRED", "x"))).toBe("Mục này đã ngừng kinh doanh.");
