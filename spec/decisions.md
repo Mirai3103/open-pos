@@ -1299,7 +1299,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-096: One pure leaf decides whether an item can be ordered
 
 * **Decision Date:** 2026-12-27
-* **Status:** Accepted. Amends ADR-012.
+* **Status:** Accepted. Amends ADR-012. Amended by ADR-098.
 * **Context:** Catalog, guest ordering and Sales each interpreted Availability, Retirement and Modifier Group rules. The copies drifted: the staff menu offered items whose required Modifier Group was retired while the guest menu hid them and Commit refused them (#63). ADR-012 avoided importing another slice by expressing group resolution in SQL, but the rules applied to the resolved groups were still written by hand in each slice.
 * **Decision:**
 * `internal/orderability` is a leaf importing only the standard library and `uuid`. It resolves effective groups, reports whether an item can be ordered and why not, and validates and prices one selection. It reads no database and takes no locks.
@@ -1328,6 +1328,24 @@ CREATE TABLE idempotency_keys (
 * `command.ExecuteRead` treats a security denial returned by the body like one from the authority reload or the required capability: under `AuditReadDenials` it writes exactly one denial event. A body returns the denial, never audits it, and never starts another pipeline read.
 * **Rejected:** Keeping a pre-check per handler (each new endpoint must remember it); authorizing reports in HTTP middleware (ADR-048, and those denials are not audited); a validation hook on `ReadSpec` (report concepts in every slice's pipeline); folding in the 31-day audit, shift and sales history windows (different names, limits and error codes).
 * **Consequences:** A malformed request costs one transaction instead of two. A period fault is reported before an unknown export section. Inventory's two differently worded period messages take the shared wording; codes and statuses are unchanged. A new read that decides ownership inside its body is audited without extra code. Routes behind `RequireCapability` still refuse with an unaudited 403 before any read begins.
+
+---
+
+## ADR-098: Draft line orderability and required-group add guards come from `internal/orderability`
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted. Amends ADR-096.
+* **Context:** ADR-096 left draft-line `available` computed in SQL (item and chosen Size only) and left `AddDraftItem` without Modifier Group checks. Retiring a required Modifier Group left open draft lines with no warning until Commit refused them, and allowed stale POS screens to add an uncommittable item (#80).
+* **Decision:**
+* `internal/orderability` exports `CheckGroups` and `CheckDraftLine` as pure, additive functions alongside `Check` and `Select`.
+* Service Session reads (single and batched list) load raw item, size and selected-option flags in their existing queries, reuse ADR-012's batched `ListEffectiveModifierGroupsForCommit`, and run one conditional batched `ListModifierOptionsByGroupIDs` query when any active required group is present. `loadDraftItems` evaluates `CheckDraftLine` in Go, sets `available = (reason == OK)`, and translates the reason into Sales' own stable `unavailable_reason` wire codes (never exposing `orderability.Reason` directly). The SQL copies of `available` are removed.
+* `AddDraftItem` and `AcceptGuestOrderRound` check effective required groups through `CheckGroups` and refuse a retired required group with `409 MODIFIER_GROUP_RETIRED`, and an active one with fewer orderable options than `min_selections` with `409 MODIFIER_GROUP_UNAVAILABLE`, consistent with the Availability rule in `CONTEXT.md` and the existing `*_UNAVAILABLE` add refusals. They take no new row locks, so ADR-015's lock order is unchanged.
+* Unfinished selections stay allowed, draft edits (quantity, size, note, modifiers) keep their shallow checks, and items of a retired Category keep ADR-096's no-blocking rule.
+* **Rejected:**
+  * *Extending SQL `available` with a third copy of the group algebra:* duplicates ADR-012's SQL and still cannot distinguish retirement from temporary unavailability.
+  * *Allowing `AddDraftItem` when a required group is short of options only temporarily:* an item is not sellable while a required group has no valid available selection, and `AddDraftItem` already refuses `MENU_ITEM_UNAVAILABLE`, `SIZE_UNAVAILABLE` and `MODIFIER_OPTION_UNAVAILABLE`.
+  * *Exposing `orderability.Reason` in JSON:* breaks ADR-096's boundary between the leaf module and slice contracts.
+* **Consequences:** Single and list Session reads run one more query when drafts hold items (two more when any active required group is present) and one fewer when drafts are empty, independent of the number of sessions or lines. The POS warns staff on the realtime `catalog` refresh with the reason and, where only removal helps, a prominent remove action. A line breaking several rules reports the first one only.
 
 ---
 
