@@ -1303,6 +1303,13 @@ LEFT JOIN refund_completions AS rc ON rc.refund_id = r.id
 WHERE r.id = $1
 FOR UPDATE OF r;
 
+-- name: PreparationUnitHasComp :one
+-- A unit admits one Comp, live or post-sale. Read under the Check lock.
+SELECT EXISTS (
+    SELECT 1 FROM charge_adjustments
+    WHERE preparation_unit_id = sqlc.arg(preparation_unit_id)::uuid AND kind = 'COMP'
+) AS has_comp;
+
 -- name: ListCheckChargeAdjustments :many
 -- The live Check projection's append-only charge reductions, ordered by
 -- occurrence then id. POST_SALE adjustments are excluded: they correct a

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -25,9 +26,9 @@ func seedSpecPromotions(t *testing.T, env *salesEnv) discountMenu {
 	return menu
 }
 
-// round commits and submits one round on a new takeaway Session, paying it in
-// full first when pay is set and taking the takeaway rule's payment otherwise
-// on a dine-in Session.
+// round commits and submits one round and returns its sole Check: a takeaway
+// paid in full before Submit when pay is set, otherwise an unpaid dine-in on
+// the env's Table.
 func (e *refundEnv) round(t *testing.T, pay bool, items ...uuid.UUID) (sales.ServiceSessionResponse, uuid.UUID) {
 	t.Helper()
 	if !pay {
@@ -67,7 +68,8 @@ func (e *salesEnv) releasedBy(t *testing.T, adjustmentID uuid.UUID) int64 {
 	return total
 }
 
-// lastAuditAmounts reads the money of the latest CHECK_CHARGE_ADJUSTED audit.
+// requireAdjustedAudit checks the money of one adjustment's
+// CHECK_CHARGE_ADJUSTED audit.
 func (e *salesEnv) requireAdjustedAudit(t *testing.T, adjustmentID uuid.UUID, amount, before, after int64) {
 	t.Helper()
 	var gotAmount, gotBefore, gotAfter int64
@@ -117,12 +119,17 @@ func TestComp_PostSaleUsesNetAndCapsRefund(t *testing.T) {
 	menu := seedSpecPromotions(t, env.salesEnv)
 	session, checkID := env.round(t, true, menu.coffee, menu.coffee, menu.cake)
 	cake := unitNamed(t, session, "Bánh kem")
+	// One coffee is served and the other wasted with the cake.
+	var coffees []uuid.UUID
 	for _, unit := range session.PreparationUnits {
 		if unit.ID != cake {
-			env.prep.fulfillPrepUnit(t, unit.ID)
+			coffees = append(coffees, unit.ID)
 		}
 	}
+	require.Len(t, coffees, 2)
+	env.prep.fulfillPrepUnit(t, coffees[0])
 	wasteID := env.wasteUnitAfterAdvance(t, cake)
+	coffeeWasteID := env.wasteUnitAfterAdvance(t, coffees[1])
 	env.Close(t, session.ID)
 
 	result := env.compOK(t, env.compCommand(t, wasteID, sales.CompReasonCafeError, nil))
@@ -134,12 +141,102 @@ func TestComp_PostSaleUsesNetAndCapsRefund(t *testing.T) {
 	assert.EqualValues(t, 10_000, env.releasedBy(t, result.Comp.ChargeAdjustmentID))
 	assert.EqualValues(t, 162_000, env.checkCharge(t, checkID), "the closed Check is not rewritten")
 
+	// A second correction, so that the sale owes more than the cake's adjustment
+	// holds and the adjustment's own capacity is what refuses.
+	env.compOK(t, env.compCommand(t, coffeeWasteID, sales.CompReasonCafeError, nil))
 	paymentID := env.solePaymentIDForCheck(t, checkID)
 	_, _, err := env.refund(t, env.refundCommand(checkID, sales.PaymentMethodCash, paymentID,
 		result.Comp.ChargeAdjustmentID, 100_000))
-	require.Error(t, err, "the menu price is not refundable")
+	require.ErrorIs(t, err, sales.ErrRefundExceedsAdjustmentCapacity, "the menu price is not refundable")
 	env.refundOK(t, env.refundCommand(checkID, sales.PaymentMethodCash, paymentID,
 		result.Comp.ChargeAdjustmentID, 90_000))
+}
+
+// requireAlreadyComped comps a Waste that already has one, under a new request
+// id, and checks that nothing more is written.
+func (e *refundEnv) requireAlreadyComped(t *testing.T, wasteID uuid.UUID) {
+	t.Helper()
+	_, _, err := e.comp(t, e.compCommand(t, wasteID, sales.CompReasonCafeError, nil))
+	require.ErrorIs(t, err, sales.ErrWasteAlreadyComped)
+	assert.Equal(t, 1, e.adjustmentCountForWaste(t, wasteID))
+	assert.Equal(t, 1, e.compCount(t, wasteID))
+}
+
+func TestComp_PostSaleDuplicateRejects(t *testing.T) {
+	env := newRefundEnv(t)
+	menu := seedSpecPromotions(t, env.salesEnv)
+	session, _ := env.round(t, true, menu.cake)
+	wasteID := env.wasteUnitAfterAdvance(t, unitNamed(t, session, "Bánh kem"))
+	env.Close(t, session.ID)
+	env.compOK(t, env.compCommand(t, wasteID, sales.CompReasonCafeError, nil))
+
+	env.requireAlreadyComped(t, wasteID)
+}
+
+func TestComp_PostSaleOfUnitCompedLiveRejects(t *testing.T) {
+	env := newRefundEnv(t)
+	menu := seedDiscountMenu(t, env.salesEnv)
+	session, checkID := env.round(t, false, menu.coffee, menu.cake)
+	env.prep.fulfillPrepUnit(t, unitNamed(t, session, "Bánh kem"))
+	wasteID := env.wasteUnitAfterAdvance(t, unitNamed(t, session, "Latte"))
+	env.compOK(t, env.compCommand(t, wasteID, sales.CompReasonCafeError, nil))
+	_, _, err := env.payCash(t, checkID, 100_000, 100_000)
+	require.NoError(t, err)
+	env.Close(t, session.ID)
+
+	env.requireAlreadyComped(t, wasteID)
+}
+
+// One line corrected before the lock at menu price and after it at net price:
+// the Comp takes 50,000, the discount is recalculated on the two units left,
+// and their Cancellations release it exactly.
+func TestComp_SameLineBeforeAndAfterLock(t *testing.T) {
+	env := newRefundEnv(t)
+	menu := seedDiscountMenu(t, env.salesEnv)
+	env.seedPromotion(t, promoSeed{Scope: "BILL", Kind: "FIXED", Value: 9_999})
+	session, checkID := env.round(t, false, menu.coffee, menu.coffee, menu.coffee)
+	require.Len(t, session.PreparationUnits, 3)
+
+	comped := env.compUnit(t, session.PreparationUnits[0].ID)
+	assert.EqualValues(t, 50_000, comped.Comp.AmountVND)
+	env.requireDiscounted(t, env.findCheck(t, *comped.ServiceSession, checkID), 90_001)
+
+	_, _, err := env.payCash(t, checkID, 90_001, 90_001)
+	require.NoError(t, err)
+	_, _, err = preparation.NewCancelUnitsHandler(preparation.NewRunner(env.DB, env.Queries)).
+		Handle(context.Background(), prepActor(env.Actor), preparation.CancelUnitsCommand{
+			RequestID: uuid.New(),
+			PreparationUnitIDs: []uuid.UUID{
+				session.PreparationUnits[1].ID, session.PreparationUnits[2].ID},
+			Kind:   preparation.CancelKindCancellation,
+			Reason: preparation.ReasonCustomerRequest,
+		})
+	require.NoError(t, err)
+
+	check := env.findCheck(t, env.GetSessionOK(t, session.ID), checkID)
+	env.requireDiscounted(t, check, 0)
+	assert.EqualValues(t, 90_001, check.PendingRefundVND)
+	var cancelled []sales.ChargeAdjustmentResponse
+	for _, adjustment := range check.ChargeAdjustments {
+		if adjustment.Kind == "CANCELLATION" {
+			cancelled = append(cancelled, adjustment)
+		}
+	}
+	require.Len(t, cancelled, 2)
+	assert.ElementsMatch(t, []int64{45_001, 45_000},
+		[]int64{cancelled[0].AmountVND, cancelled[1].AmountVND})
+
+	paymentID := env.solePaymentIDForCheck(t, checkID)
+	// While both are owed, one adjustment's own capacity is what refuses.
+	_, _, err = env.refund(t, env.refundCommand(checkID, sales.PaymentMethodCash, paymentID,
+		cancelled[0].ID, cancelled[0].AmountVND+1))
+	require.ErrorIs(t, err, sales.ErrRefundExceedsAdjustmentCapacity)
+	for _, adjustment := range cancelled {
+		env.refundOK(t, env.refundCommand(checkID, sales.PaymentMethodCash, paymentID,
+			adjustment.ID, adjustment.AmountVND))
+	}
+	after := env.findCheck(t, env.GetSessionOK(t, session.ID), checkID)
+	assert.Zero(t, after.PendingRefundVND)
 }
 
 func TestComp_FreeUnitRecordsZeroAdjustment(t *testing.T) {
@@ -241,11 +338,14 @@ func TestRefund_CannotExceedNetAdjustment(t *testing.T) {
 	check := env.findCheck(t, env.GetSessionOK(t, session.ID), checkID)
 	require.Len(t, check.ChargeAdjustments, 1)
 	adjustmentID := check.ChargeAdjustments[0].ID
+	// A second correction, so that the Check owes more than the cake's
+	// adjustment holds and the adjustment's own capacity is what refuses.
+	env.compUnit(t, unitNamed(t, session, "Latte"))
 	paymentID := env.solePaymentIDForCheck(t, checkID)
 
 	_, _, err := env.refund(t, env.refundCommand(checkID, sales.PaymentMethodCash, paymentID,
 		adjustmentID, 100_000))
-	require.Error(t, err, "the menu price is not refundable")
+	require.ErrorIs(t, err, sales.ErrRefundExceedsAdjustmentCapacity, "the menu price is not refundable")
 
 	status, _, err := env.refund(t, env.refundCommand(checkID, sales.PaymentMethodCash, paymentID,
 		adjustmentID, 90_000))

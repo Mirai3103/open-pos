@@ -428,10 +428,7 @@ func applyLiveCompWaste(ctx context.Context, q *sqlc.Queries, req compRequest,
 }
 
 // assertLiveCompAdmissible checks the locked Check can take a live Comp of
-// source. One Waste admits one Comp:
-// the Check lock serializes concurrent Comps of the same source, so a
-// COMMITTED adjustment for this unit seen here is a duplicate rather than a
-// race; the unique constraints remain the backstop.
+// source.
 func assertLiveCompAdmissible(ctx context.Context, q *sqlc.Queries, source compWasteSource,
 	lockedCheck sqlc.LockCheckForPaymentRow,
 ) error {
@@ -440,23 +437,7 @@ func assertLiveCompAdmissible(ctx context.Context, q *sqlc.Queries, source compW
 		return fmt.Errorf(
 			"%w: check %s is %s", ErrChargeInvariantViolated, checkID, lockedCheck.State)
 	}
-	if err := assertChargeMatchesAllocations(ctx, q, checkID, lockedCheck.ChargeVnd); err != nil {
-		return err
-	}
-
-	existingAdjustments, err := q.ListCheckChargeAdjustments(ctx, checkID)
-	if err != nil {
-		return fmt.Errorf("list check charge adjustments: %w", err)
-	}
-	for _, existing := range existingAdjustments {
-		if existing.Kind == ChargeAdjustmentKindComp &&
-			existing.PreparationUnitID.Valid && existing.PreparationUnitID.UUID == source.PreparationUnitID {
-			return fmt.Errorf(
-				"%w: unit %s already carries a comp", ErrWasteAlreadyComped, source.PreparationUnitID)
-		}
-	}
-
-	return nil
+	return assertChargeMatchesAllocations(ctx, q, checkID, lockedCheck.ChargeVnd)
 }
 
 // compedCheckCharge is a live Check's charge once the Comp's adjustment is
@@ -572,10 +553,22 @@ func applyPostSaleCompWaste(ctx context.Context, q *sqlc.Queries, req compReques
 // discounts are locked and net price after, and appends its charge adjustment
 // and releases in scope, linked to completedSaleID for a post-sale correction.
 // The returned source carries the corrected amount.
+//
+// A unit already comped in either scope is refused before it is priced: its
+// allocation may have no unit left to price. The Check lock serializes Comps of
+// one unit, so the unique constraints remain only the backstop.
 func correctCompedUnit(ctx context.Context, q *sqlc.Queries, req compRequest,
 	source compWasteSource, scope string, completedSaleID uuid.NullUUID,
 ) (compWasteSource, sqlc.ChargeAdjustment, error) {
 	var noAdjustment sqlc.ChargeAdjustment
+	comped, err := q.PreparationUnitHasComp(ctx, source.PreparationUnitID)
+	if err != nil {
+		return source, noAdjustment, fmt.Errorf("check existing comp: %w", err)
+	}
+	if comped {
+		return source, noAdjustment, fmt.Errorf(
+			"%w: unit %s already carries a comp", ErrWasteAlreadyComped, source.PreparationUnitID)
+	}
 	correction, err := discount.PlanUnit(ctx, q, source.ChargeAllocationID.UUID)
 	if err != nil {
 		return source, noAdjustment, fmt.Errorf("price comp of unit %s: %w",

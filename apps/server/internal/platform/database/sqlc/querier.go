@@ -1078,6 +1078,8 @@ type Querier interface {
 	// Names are prefixed because sqlc query names are global across the package.
 	// -- Sales Shift --
 	OpenSalesShift(ctx context.Context, arg OpenSalesShiftParams) (SalesShift, error)
+	// A unit admits one Comp, live or post-sale. Read under the Check lock.
+	PreparationUnitHasComp(ctx context.Context, preparationUnitID uuid.UUID) (bool, error)
 	// released_at and released_by_staff_identity_id must be set together; the
 	// table_assignment_release_evidence_valid constraint from migration 000006
 	// rejects one without the other.

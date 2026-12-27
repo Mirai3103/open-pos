@@ -5070,6 +5070,21 @@ func (q *Queries) MoveAllocationsToCheck(ctx context.Context, arg MoveAllocation
 	return err
 }
 
+const preparationUnitHasComp = `-- name: PreparationUnitHasComp :one
+SELECT EXISTS (
+    SELECT 1 FROM charge_adjustments
+    WHERE preparation_unit_id = $1::uuid AND kind = 'COMP'
+) AS has_comp
+`
+
+// A unit admits one Comp, live or post-sale. Read under the Check lock.
+func (q *Queries) PreparationUnitHasComp(ctx context.Context, preparationUnitID uuid.UUID) (bool, error) {
+	row := q.db.QueryRowContext(ctx, preparationUnitHasComp, preparationUnitID)
+	var has_comp bool
+	err := row.Scan(&has_comp)
+	return has_comp, err
+}
+
 const releaseTableAssignment = `-- name: ReleaseTableAssignment :exec
 UPDATE table_assignments
 SET released_at = now(), released_by_staff_identity_id = $2
