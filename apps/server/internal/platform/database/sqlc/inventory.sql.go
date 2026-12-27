@@ -74,6 +74,24 @@ func (q *Queries) InventoryDeleteRecipeLines(ctx context.Context, recipeID uuid.
 	return err
 }
 
+const inventoryDeleteStockSnapshotsAfter = `-- name: InventoryDeleteStockSnapshotsAfter :exec
+WITH stale AS MATERIALIZED (
+    SELECT as_of, ingredient_id FROM inventory_stock_snapshots
+    WHERE as_of > $1::timestamptz
+    ORDER BY as_of, ingredient_id
+    FOR UPDATE
+)
+DELETE FROM inventory_stock_snapshots s USING stale
+WHERE s.as_of = stale.as_of AND s.ingredient_id = stale.ingredient_id
+`
+
+// A movement at changed_at is covered by every snapshot with as_of after it.
+// The rows are locked in key order so two deletes cannot deadlock.
+func (q *Queries) InventoryDeleteStockSnapshotsAfter(ctx context.Context, changedAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, inventoryDeleteStockSnapshotsAfter, changedAt)
+	return err
+}
+
 const inventoryFindRecipe = `-- name: InventoryFindRecipe :one
 SELECT id FROM inventory_recipes
 WHERE owner_kind = $1::text
@@ -92,6 +110,19 @@ func (q *Queries) InventoryFindRecipe(ctx context.Context, arg InventoryFindReci
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const inventoryFirstMovementAt = `-- name: InventoryFirstMovementAt :one
+SELECT m.at::timestamptz AS at FROM inventory_stock_movements m
+WHERE NOT m.voided ORDER BY m.at LIMIT 1
+`
+
+// Reads the whole ledger; only used while no snapshot exists.
+func (q *Queries) InventoryFirstMovementAt(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRowContext(ctx, inventoryFirstMovementAt)
+	var at time.Time
+	err := row.Scan(&at)
+	return at, err
 }
 
 const inventoryGetIngredient = `-- name: InventoryGetIngredient :one
@@ -625,43 +656,31 @@ func (q *Queries) InventoryInsertRecipeLine(ctx context.Context, arg InventoryIn
 	return err
 }
 
-const inventoryLastMovementAt = `-- name: InventoryLastMovementAt :many
-SELECT m.ingredient_id, max(m.at)::timestamptz AS at
-FROM inventory_stock_movements m
-WHERE NOT m.voided
-  AND m.ingredient_id = ANY($1::uuid[])
-GROUP BY m.ingredient_id
+const inventoryInsertStockSnapshots = `-- name: InventoryInsertStockSnapshots :execrows
+INSERT INTO inventory_stock_snapshots (as_of, ingredient_id, base_at, base_is_set,
+                                       base_quantity, moved, last_moved_at)
+SELECT $1::timestamptz, s.ingredient_id, s.base_at, s.base_is_set,
+       s.base_quantity, s.moved, s.last_moved_at
+FROM inventory_stock_as_of(ARRAY(SELECT id FROM inventory_ingredients), $1::timestamptz) s
 `
 
-type InventoryLastMovementAtRow struct {
-	IngredientID uuid.UUID `json:"ingredient_id"`
-	At           time.Time `json:"at"`
+func (q *Queries) InventoryInsertStockSnapshots(ctx context.Context, asOf time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, inventoryInsertStockSnapshots, asOf)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-// Latest ledger movement per Ingredient, over every non-voided movement of the
-// inventory_stock_movements view (SET adjustments included). Ingredients with
-// none are omitted.
-func (q *Queries) InventoryLastMovementAt(ctx context.Context, ingredientIds []uuid.UUID) ([]InventoryLastMovementAtRow, error) {
-	rows, err := q.db.QueryContext(ctx, inventoryLastMovementAt, pq.Array(ingredientIds))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []InventoryLastMovementAtRow{}
-	for rows.Next() {
-		var i InventoryLastMovementAtRow
-		if err := rows.Scan(&i.IngredientID, &i.At); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+const inventoryLatestStockSnapshotAt = `-- name: InventoryLatestStockSnapshotAt :one
+SELECT as_of FROM inventory_stock_snapshots ORDER BY as_of DESC LIMIT 1
+`
+
+func (q *Queries) InventoryLatestStockSnapshotAt(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRowContext(ctx, inventoryLatestStockSnapshotAt)
+	var as_of time.Time
+	err := row.Scan(&as_of)
+	return as_of, err
 }
 
 const inventoryListBookLines = `-- name: InventoryListBookLines :many
@@ -725,12 +744,17 @@ func (q *Queries) InventoryListBookLines(ctx context.Context) ([]InventoryListBo
 }
 
 const inventoryListCurrentCosts = `-- name: InventoryListCurrentCosts :many
-SELECT DISTINCT ON (c.ingredient_id) c.ingredient_id, c.cost_per_stock_unit
-FROM inventory_ingredient_costs c
-LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
-LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
-WHERE r.voided_at IS NULL
-ORDER BY c.ingredient_id, c.recorded_at DESC, c.id DESC
+SELECT i.id AS ingredient_id, latest.cost_per_stock_unit
+FROM inventory_ingredients i
+CROSS JOIN LATERAL (
+    SELECT c.cost_per_stock_unit
+    FROM inventory_ingredient_costs c
+    LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
+    LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+    WHERE c.ingredient_id = i.id AND r.voided_at IS NULL
+    ORDER BY c.recorded_at DESC, c.id DESC
+    LIMIT 1
+) latest
 `
 
 type InventoryListCurrentCostsRow struct {
@@ -738,7 +762,8 @@ type InventoryListCurrentCostsRow struct {
 	CostPerStockUnit float64   `json:"cost_per_stock_unit"`
 }
 
-// Latest cost per Ingredient, ignoring rows whose Receipt is voided.
+// Latest cost per Ingredient, ignoring rows whose Receipt is voided. One index
+// lookup per Ingredient, so it does not grow with the purchase history.
 func (q *Queries) InventoryListCurrentCosts(ctx context.Context) ([]InventoryListCurrentCostsRow, error) {
 	rows, err := q.db.QueryContext(ctx, inventoryListCurrentCosts)
 	if err != nil {
@@ -1644,69 +1669,51 @@ func (q *Queries) InventoryRetireIngredient(ctx context.Context, id uuid.UUID) (
 	return i, err
 }
 
+const inventoryShareStockSnapshotLock = `-- name: InventoryShareStockSnapshotLock :exec
+
+SELECT pg_advisory_xact_lock_shared($1::bigint)
+`
+
+// Stock Snapshots (ADR-094). A cache of inventory_stock_as_of at day boundaries.
+// Held by every transaction that changes a stock movement, until it ends.
+func (q *Queries) InventoryShareStockSnapshotLock(ctx context.Context, key int64) error {
+	_, err := q.db.ExecContext(ctx, inventoryShareStockSnapshotLock, key)
+	return err
+}
+
 const inventoryStockAsOf = `-- name: InventoryStockAsOf :many
-WITH ids AS (SELECT unnest($2::uuid[]) AS ingredient_id),
-moves AS (
-  SELECT m.ingredient_id, m.at, m.quantity AS qty, m.manual
-    FROM inventory_stock_movements m
-   WHERE NOT m.voided
-     AND m.kind <> 'ADJUSTMENT_SET'
-     AND m.ingredient_id = ANY($2::uuid[])
-     AND m.at < $1::timestamptz
-),
-sets AS (
-  SELECT DISTINCT ON (m.ingredient_id) m.ingredient_id, m.at, m.quantity AS target_stock_quantity
-    FROM inventory_stock_movements m
-   WHERE m.kind = 'ADJUSTMENT_SET' AND m.at < $1::timestamptz
-   ORDER BY m.ingredient_id, m.at DESC, m.ref_id DESC
-),
-firsts AS (
-  SELECT ingredient_id, min(at)::timestamptz AS at FROM moves
-   WHERE manual AND at < $1::timestamptz GROUP BY ingredient_id
-),
-bases AS (
-  SELECT ids.ingredient_id, coalesce(s.at, f.at)::timestamptz AS at
-    FROM ids
-    LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-    LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-)
-SELECT ids.ingredient_id::uuid AS ingredient_id,
-       b.at AS base_at,  -- NULL: no stock
-       (s.at IS NOT NULL)::boolean AS base_is_set,
-       s.target_stock_quantity AS base_quantity,
-       coalesce(sum(m.qty) FILTER (WHERE
-           m.at < $1::timestamptz AND
-           ((s.at IS NOT NULL AND m.at > s.at) OR (s.at IS NULL AND f.at IS NOT NULL AND m.at >= f.at))), 0)::numeric AS moved
-FROM ids
-LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-LEFT JOIN bases b ON b.ingredient_id = ids.ingredient_id
-LEFT JOIN moves m ON m.ingredient_id = ids.ingredient_id
-GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at
+SELECT s.ingredient_id::uuid AS ingredient_id,
+       (s.base_at IS NOT NULL)::boolean AS has_base,
+       coalesce(s.base_at, 'epoch')::timestamptz AS base_at,
+       s.base_is_set::boolean AS base_is_set,
+       coalesce(s.base_quantity, 0)::numeric AS base_quantity,
+       s.moved::numeric AS moved,
+       s.last_moved_at::timestamptz AS last_moved_at
+FROM inventory_stock_as_of($1::uuid[], $2::timestamptz) s
 `
 
 type InventoryStockAsOfParams struct {
-	Until         time.Time   `json:"until"`
 	IngredientIds []uuid.UUID `json:"ingredient_ids"`
+	Until         time.Time   `json:"until"`
 }
 
 type InventoryStockAsOfRow struct {
-	IngredientID uuid.UUID       `json:"ingredient_id"`
-	BaseAt       sql.NullTime    `json:"base_at"`
-	BaseIsSet    bool            `json:"base_is_set"`
-	BaseQuantity sql.NullFloat64 `json:"base_quantity"`
-	Moved        float64         `json:"moved"`
+	IngredientID uuid.UUID `json:"ingredient_id"`
+	HasBase      bool      `json:"has_base"`
+	BaseAt       time.Time `json:"base_at"`
+	BaseIsSet    bool      `json:"base_is_set"`
+	BaseQuantity float64   `json:"base_quantity"`
+	Moved        float64   `json:"moved"`
+	LastMovedAt  time.Time `json:"last_moved_at"`
 }
 
-// Current Stock at `until` for each Ingredient: base (latest SET before `until`,
-// else the earliest manual entry before it) plus the signed moves after it.
-// base_at is NULL when the Ingredient has no stock history before `until`.
-// Sales (manual = false) never start a baseline; they only count once one exists.
-// Reads the inventory_stock_movements view: voided movements never count, and
-// a SET is a baseline (target quantity), not a move.
-// The baseline instant. Its own CTE so sqlc types base_at as nullable.
+// Current Stock at `until` (exclusive), one row per Ingredient that has a
+// non-voided movement before it: see inventory_stock_as_of (migration 000035).
+// An Ingredient with only sales has a row but no baseline: sales never start one.
+// has_base is false then, and base_at and base_quantity carry placeholders,
+// because sqlc cannot see that a function column is nullable.
 func (q *Queries) InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOfParams) ([]InventoryStockAsOfRow, error) {
-	rows, err := q.db.QueryContext(ctx, inventoryStockAsOf, arg.Until, pq.Array(arg.IngredientIds))
+	rows, err := q.db.QueryContext(ctx, inventoryStockAsOf, pq.Array(arg.IngredientIds), arg.Until)
 	if err != nil {
 		return nil, err
 	}
@@ -1716,10 +1723,12 @@ func (q *Queries) InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOf
 		var i InventoryStockAsOfRow
 		if err := rows.Scan(
 			&i.IngredientID,
+			&i.HasBase,
 			&i.BaseAt,
 			&i.BaseIsSet,
 			&i.BaseQuantity,
 			&i.Moved,
+			&i.LastMovedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1732,6 +1741,19 @@ func (q *Queries) InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOf
 		return nil, err
 	}
 	return items, nil
+}
+
+const inventoryTryStockSnapshotLock = `-- name: InventoryTryStockSnapshotLock :one
+SELECT pg_try_advisory_xact_lock($1::bigint)::boolean AS locked
+`
+
+// Held by the snapshot writer. True only when no transaction that changes a
+// stock movement is in progress; it never waits.
+func (q *Queries) InventoryTryStockSnapshotLock(ctx context.Context, key int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, inventoryTryStockSnapshotLock, key)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
 }
 
 const inventoryUpdateIngredientUnit = `-- name: InventoryUpdateIngredientUnit :one
@@ -1778,11 +1800,12 @@ func (q *Queries) InventoryUpdateRecipeYield(ctx context.Context, arg InventoryU
 	return err
 }
 
-const inventoryVoidConsumptions = `-- name: InventoryVoidConsumptions :exec
+const inventoryVoidConsumptions = `-- name: InventoryVoidConsumptions :many
 UPDATE inventory_consumptions
 SET status = 'VOIDED', voided_at = $1::timestamptz
 WHERE preparation_unit_id = ANY($2::uuid[])
   AND status = 'ACTIVE'
+RETURNING recorded_at
 `
 
 type InventoryVoidConsumptionsParams struct {
@@ -1790,9 +1813,28 @@ type InventoryVoidConsumptionsParams struct {
 	PreparationUnitIds []uuid.UUID `json:"preparation_unit_ids"`
 }
 
-func (q *Queries) InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) error {
-	_, err := q.db.ExecContext(ctx, inventoryVoidConsumptions, arg.VoidedAt, pq.Array(arg.PreparationUnitIds))
-	return err
+// Returns when each voided record's stock movement happened.
+func (q *Queries) InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) ([]time.Time, error) {
+	rows, err := q.db.QueryContext(ctx, inventoryVoidConsumptions, arg.VoidedAt, pq.Array(arg.PreparationUnitIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []time.Time{}
+	for rows.Next() {
+		var recorded_at time.Time
+		if err := rows.Scan(&recorded_at); err != nil {
+			return nil, err
+		}
+		items = append(items, recorded_at)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const inventoryVoidProduction = `-- name: InventoryVoidProduction :one

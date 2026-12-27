@@ -396,7 +396,12 @@ type Querier interface {
 	InventoryDeleteIngredientUnit(ctx context.Context, arg InventoryDeleteIngredientUnitParams) error
 	InventoryDeleteRecipe(ctx context.Context, id uuid.UUID) error
 	InventoryDeleteRecipeLines(ctx context.Context, recipeID uuid.UUID) error
+	// A movement at changed_at is covered by every snapshot with as_of after it.
+	// The rows are locked in key order so two deletes cannot deadlock.
+	InventoryDeleteStockSnapshotsAfter(ctx context.Context, changedAt time.Time) error
 	InventoryFindRecipe(ctx context.Context, arg InventoryFindRecipeParams) (uuid.UUID, error)
+	// Reads the whole ledger; only used while no snapshot exists.
+	InventoryFirstMovementAt(ctx context.Context) (time.Time, error)
 	InventoryGetIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error)
 	InventoryGetIngredientUnit(ctx context.Context, arg InventoryGetIngredientUnitParams) (InventoryIngredientUnit, error)
 	InventoryGetMenuItemForRecipe(ctx context.Context, id uuid.UUID) (InventoryGetMenuItemForRecipeRow, error)
@@ -421,14 +426,13 @@ type Querier interface {
 	InventoryInsertReceiptLine(ctx context.Context, arg InventoryInsertReceiptLineParams) (InventoryStockReceiptLine, error)
 	InventoryInsertRecipe(ctx context.Context, arg InventoryInsertRecipeParams) (uuid.UUID, error)
 	InventoryInsertRecipeLine(ctx context.Context, arg InventoryInsertRecipeLineParams) error
-	// Latest ledger movement per Ingredient, over every non-voided movement of the
-	// inventory_stock_movements view (SET adjustments included). Ingredients with
-	// none are omitted.
-	InventoryLastMovementAt(ctx context.Context, ingredientIds []uuid.UUID) ([]InventoryLastMovementAtRow, error)
+	InventoryInsertStockSnapshots(ctx context.Context, asOf time.Time) (int64, error)
+	InventoryLatestStockSnapshotAt(ctx context.Context) (time.Time, error)
 	// Every recipe line with what it needs to be normalized to Stock Units in Go:
 	// a system unit's factor or an Ingredient Unit's stock quantity.
 	InventoryListBookLines(ctx context.Context) ([]InventoryListBookLinesRow, error)
-	// Latest cost per Ingredient, ignoring rows whose Receipt is voided.
+	// Latest cost per Ingredient, ignoring rows whose Receipt is voided. One index
+	// lookup per Ingredient, so it does not grow with the purchase history.
 	InventoryListCurrentCosts(ctx context.Context) ([]InventoryListCurrentCostsRow, error)
 	// ACTIVE sales consumption of one Ingredient per local day and per segment of
 	// the period. The local day is the UTC date of (recorded_at + tz_offset_minutes),
@@ -494,17 +498,22 @@ type Querier interface {
 	InventoryReportSaleMovements(ctx context.Context, arg InventoryReportSaleMovementsParams) ([]InventoryReportSaleMovementsRow, error)
 	InventoryReportShrinkageAdjustments(ctx context.Context, arg InventoryReportShrinkageAdjustmentsParams) ([]InventoryReportShrinkageAdjustmentsRow, error)
 	InventoryRetireIngredient(ctx context.Context, id uuid.UUID) (InventoryIngredient, error)
-	// Current Stock at `until` for each Ingredient: base (latest SET before `until`,
-	// else the earliest manual entry before it) plus the signed moves after it.
-	// base_at is NULL when the Ingredient has no stock history before `until`.
-	// Sales (manual = false) never start a baseline; they only count once one exists.
-	// Reads the inventory_stock_movements view: voided movements never count, and
-	// a SET is a baseline (target quantity), not a move.
-	// The baseline instant. Its own CTE so sqlc types base_at as nullable.
+	// Stock Snapshots (ADR-094). A cache of inventory_stock_as_of at day boundaries.
+	// Held by every transaction that changes a stock movement, until it ends.
+	InventoryShareStockSnapshotLock(ctx context.Context, key int64) error
+	// Current Stock at `until` (exclusive), one row per Ingredient that has a
+	// non-voided movement before it: see inventory_stock_as_of (migration 000035).
+	// An Ingredient with only sales has a row but no baseline: sales never start one.
+	// has_base is false then, and base_at and base_quantity carry placeholders,
+	// because sqlc cannot see that a function column is nullable.
 	InventoryStockAsOf(ctx context.Context, arg InventoryStockAsOfParams) ([]InventoryStockAsOfRow, error)
+	// Held by the snapshot writer. True only when no transaction that changes a
+	// stock movement is in progress; it never waits.
+	InventoryTryStockSnapshotLock(ctx context.Context, key int64) (bool, error)
 	InventoryUpdateIngredientUnit(ctx context.Context, arg InventoryUpdateIngredientUnitParams) (InventoryIngredientUnit, error)
 	InventoryUpdateRecipeYield(ctx context.Context, arg InventoryUpdateRecipeYieldParams) error
-	InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) error
+	// Returns when each voided record's stock movement happened.
+	InventoryVoidConsumptions(ctx context.Context, arg InventoryVoidConsumptionsParams) ([]time.Time, error)
 	InventoryVoidProduction(ctx context.Context, arg InventoryVoidProductionParams) (InventoryBatchProduction, error)
 	InventoryVoidReceipt(ctx context.Context, arg InventoryVoidReceiptParams) (InventoryStockReceipt, error)
 	// Phase 08: the terminal record the Service Session projection reads. At most

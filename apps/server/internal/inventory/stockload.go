@@ -16,6 +16,9 @@ type StockLevel struct {
 	BaseAt       *time.Time
 	BaseIsSet    bool
 	Quantity     *float64
+	// LastMovedAt is the latest non-voided movement of any kind, sales and SETs
+	// included; nil when there is none.
+	LastMovedAt *time.Time
 }
 
 // cleanZero turns a negative zero into 0, so JSON never shows "-0".
@@ -47,15 +50,10 @@ func LoadStock(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, until time
 		return nil, fmt.Errorf("load stock: %w", err)
 	}
 	for _, r := range rows {
-		level := StockLevel{IngredientID: r.IngredientID, BaseIsSet: r.BaseIsSet}
-		if r.BaseAt.Valid {
-			at := r.BaseAt.Time
-			level.BaseAt = &at
-			base := 0.0
-			if r.BaseQuantity.Valid {
-				base = r.BaseQuantity.Float64
-			}
-			qty := cleanZero(Round3(base + r.Moved))
+		level := StockLevel{IngredientID: r.IngredientID, BaseIsSet: r.BaseIsSet, LastMovedAt: &r.LastMovedAt}
+		if r.HasBase {
+			level.BaseAt = &r.BaseAt
+			qty := cleanZero(Round3(r.BaseQuantity + r.Moved))
 			level.Quantity = &qty
 		}
 		out[r.IngredientID] = level

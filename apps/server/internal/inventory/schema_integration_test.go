@@ -138,17 +138,12 @@ func TestLedgerQueriesRun(t *testing.T) {
 	rows, err := q.InventoryStockAsOf(ctx, sqlc.InventoryStockAsOfParams{
 		IngredientIds: []uuid.UUID{ing, uuid.New()}, Until: now})
 	require.NoError(t, err)
-	require.Len(t, rows, 2)
-	for _, r := range rows {
-		if r.IngredientID == ing {
-			assert.True(t, r.BaseAt.Valid)
-			assert.False(t, r.BaseIsSet)
-			assert.InDelta(t, 900, r.Moved, 1e-9)
-		} else {
-			assert.False(t, r.BaseAt.Valid, "no history means a NULL baseline")
-			assert.InDelta(t, 0, r.Moved, 1e-9)
-		}
-	}
+	require.Len(t, rows, 1, "an Ingredient with no movement has no row")
+	assert.Equal(t, ing, rows[0].IngredientID)
+	assert.True(t, rows[0].HasBase)
+	assert.False(t, rows[0].BaseIsSet)
+	assert.InDelta(t, 900, rows[0].Moved, 1e-9)
+	assert.WithinDuration(t, base.Add(time.Hour), rows[0].LastMovedAt, time.Second)
 
 	entries, err := q.InventoryListStockEntries(ctx, sqlc.InventoryListStockEntriesParams{
 		IngredientID: ing, FromAt: base.Add(-time.Hour), ToAt: now})
@@ -161,11 +156,6 @@ func TestLedgerQueriesRun(t *testing.T) {
 	_, err = q.InventoryListDailyConsumption(ctx, sqlc.InventoryListDailyConsumptionParams{
 		IngredientID: ing, FromAt: base, ToAt: now, TzOffsetMinutes: 420})
 	require.NoError(t, err)
-
-	moved, err := q.InventoryLastMovementAt(ctx, []uuid.UUID{ing})
-	require.NoError(t, err)
-	require.Len(t, moved, 1)
-	assert.WithinDuration(t, base.Add(time.Hour), moved[0].At, time.Second)
 
 	_, err = q.InventoryListReceipts(ctx, sqlc.InventoryListReceiptsParams{FromAt: base.Add(-time.Hour), ToAt: now})
 	require.NoError(t, err)

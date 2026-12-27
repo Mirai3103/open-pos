@@ -1240,6 +1240,22 @@ CREATE TABLE idempotency_keys (
 
 ---
 
+## ADR-094: Current Stock is read from daily Stock Snapshots, which are a disposable cache
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted
+* **Context:** Current Stock is derived from the movement ledger and never stored, so every stock read summed the whole sales history: on a development machine with 83 Ingredients, `GET /api/v1/inventory/stock` took 106.19 ms at 90 days and 447.51 ms at 365 days, and a 1-day stock movement report took 147.14 ms at 90 days and 575.37 ms at 365 days.
+* **Decision:**
+* `inventory_stock_snapshots` stores each Ingredient's stock state at every local midnight (UTC+7). A read takes the latest snapshot at or before its instant and adds the movements since. The ledger stays the only authority: deleting snapshots changes the speed, never a result.
+* The server writes missing snapshots one minute after it starts and then every 10 minutes, one short transaction per day.
+* Every transaction that adds or voids a movement calls `InvalidateStockSnapshots`, which deletes all snapshots after that movement. It holds a shared advisory lock until it ends; the snapshot writer only tries for the exclusive lock, so it never queues in front of a sale.
+* The read is a `STABLE` plpgsql function planned with its actual arguments, because a cached generic plan reads the whole history again.
+* `InventoryListCurrentCosts` looks up each Ingredient's latest non-voided cost via `CROSS JOIN LATERAL` over `inventory_cost_current_index`, so it no longer sorts the full cost history.
+* **Rejected:** summing only after the latest count (never-counted Ingredients stay unbounded); a stored running balance or daily totals (sales would block each other); only the latest snapshot (reports on older days stay slow); correcting snapshots in place (baseline rules make it easy to get wrong).
+* **Consequences:** With snapshots populated, `GET /api/v1/inventory/stock` stays at 10.00 ms at both 90 and 365 days (1.00×), and a 1-day stock movement report stays at 13.07 ms / 14.51 ms (1.11× for yesterday, 13.04 ms / 14.00 ms = 1.07× for 60 days ago). New code that writes a stock movement must call `InvalidateStockSnapshots`, and a manual SQL fix must delete later snapshots. After an old receipt or production is voided, stock reads are slower for up to about 10 minutes.
+
+---
+
 ## ADR-096: One pure leaf decides whether an item can be ordered
 
 * **Decision Date:** 2026-12-27

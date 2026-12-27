@@ -75,6 +75,9 @@ func (c *Commands) RecordProduction(ctx context.Context, actor Actor, cmd Record
 					return fail(fmt.Errorf("insert production line: %w", err))
 				}
 			}
+			if err := InvalidateStockSnapshots(ctx, q, production.RecordedAt); err != nil {
+				return fail(err)
+			}
 			out, err := loadProductions(ctx, q, []sqlc.InventoryBatchProduction{production})
 			if err != nil {
 				return fail(err)
@@ -121,6 +124,9 @@ func (c *Commands) VoidProduction(ctx context.Context, actor Actor, cmd VoidComm
 			}
 			if err != nil {
 				return fail(fmt.Errorf("void production: %w", err))
+			}
+			if err := InvalidateStockSnapshots(ctx, q, row.RecordedAt); err != nil {
+				return fail(err)
 			}
 			out, err := loadProductions(ctx, q, []sqlc.InventoryBatchProduction{row})
 			if err != nil {

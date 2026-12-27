@@ -412,3 +412,8 @@ The point from which an Ingredient's Current Stock is counted: its latest
 Stock Adjustment that states the correct amount, or, before any such
 adjustment, its first stock entry of any kind.
 _Avoid_: Stock count, opening stock
+
+**Stock Snapshot**:
+Current Stock of every Ingredient as stored at one local midnight, kept only to
+make stock reads fast. It is never an authority and may be deleted at any time.
+_Avoid_: Stock count, closing stock

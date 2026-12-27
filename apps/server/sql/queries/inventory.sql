@@ -72,13 +72,19 @@ WHERE c.ingredient_id = $1
 ORDER BY c.recorded_at DESC, c.id DESC;
 
 -- name: InventoryListCurrentCosts :many
--- Latest cost per Ingredient, ignoring rows whose Receipt is voided.
-SELECT DISTINCT ON (c.ingredient_id) c.ingredient_id, c.cost_per_stock_unit
-FROM inventory_ingredient_costs c
-LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
-LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
-WHERE r.voided_at IS NULL
-ORDER BY c.ingredient_id, c.recorded_at DESC, c.id DESC;
+-- Latest cost per Ingredient, ignoring rows whose Receipt is voided. One index
+-- lookup per Ingredient, so it does not grow with the purchase history.
+SELECT i.id AS ingredient_id, latest.cost_per_stock_unit
+FROM inventory_ingredients i
+CROSS JOIN LATERAL (
+    SELECT c.cost_per_stock_unit
+    FROM inventory_ingredient_costs c
+    LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
+    LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+    WHERE c.ingredient_id = i.id AND r.voided_at IS NULL
+    ORDER BY c.recorded_at DESC, c.id DESC
+    LIMIT 1
+) latest;
 
 -- name: InventoryFindRecipe :one
 SELECT id FROM inventory_recipes
@@ -163,11 +169,13 @@ INSERT INTO inventory_consumption_lines (consumption_id, ingredient_id, ingredie
                                          cost_per_stock_unit, line_cost_vnd)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
--- name: InventoryVoidConsumptions :exec
+-- name: InventoryVoidConsumptions :many
+-- Returns when each voided record's stock movement happened.
 UPDATE inventory_consumptions
 SET status = 'VOIDED', voided_at = sqlc.arg(voided_at)::timestamptz
 WHERE preparation_unit_id = ANY(sqlc.arg(preparation_unit_ids)::uuid[])
-  AND status = 'ACTIVE';
+  AND status = 'ACTIVE'
+RETURNING recorded_at;
 
 -- name: InventoryListMenuForCosting :many
 -- Read-only join into catalog tables (spec §7.1 read-model exception).
@@ -298,51 +306,19 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: InventoryStockAsOf :many
--- Current Stock at `until` for each Ingredient: base (latest SET before `until`,
--- else the earliest manual entry before it) plus the signed moves after it.
--- base_at is NULL when the Ingredient has no stock history before `until`.
--- Sales (manual = false) never start a baseline; they only count once one exists.
--- Reads the inventory_stock_movements view: voided movements never count, and
--- a SET is a baseline (target quantity), not a move.
-WITH ids AS (SELECT unnest(sqlc.arg(ingredient_ids)::uuid[]) AS ingredient_id),
-moves AS (
-  SELECT m.ingredient_id, m.at, m.quantity AS qty, m.manual
-    FROM inventory_stock_movements m
-   WHERE NOT m.voided
-     AND m.kind <> 'ADJUSTMENT_SET'
-     AND m.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
-     AND m.at < sqlc.arg(until)::timestamptz
-),
-sets AS (
-  SELECT DISTINCT ON (m.ingredient_id) m.ingredient_id, m.at, m.quantity AS target_stock_quantity
-    FROM inventory_stock_movements m
-   WHERE m.kind = 'ADJUSTMENT_SET' AND m.at < sqlc.arg(until)::timestamptz
-   ORDER BY m.ingredient_id, m.at DESC, m.ref_id DESC
-),
-firsts AS (
-  SELECT ingredient_id, min(at)::timestamptz AS at FROM moves
-   WHERE manual AND at < sqlc.arg(until)::timestamptz GROUP BY ingredient_id
-),
--- The baseline instant. Its own CTE so sqlc types base_at as nullable.
-bases AS (
-  SELECT ids.ingredient_id, coalesce(s.at, f.at)::timestamptz AS at
-    FROM ids
-    LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-    LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-)
-SELECT ids.ingredient_id::uuid AS ingredient_id,
-       b.at AS base_at,  -- NULL: no stock
-       (s.at IS NOT NULL)::boolean AS base_is_set,
-       s.target_stock_quantity AS base_quantity,
-       coalesce(sum(m.qty) FILTER (WHERE
-           m.at < sqlc.arg(until)::timestamptz AND
-           ((s.at IS NOT NULL AND m.at > s.at) OR (s.at IS NULL AND f.at IS NOT NULL AND m.at >= f.at))), 0)::numeric AS moved
-FROM ids
-LEFT JOIN sets s ON s.ingredient_id = ids.ingredient_id
-LEFT JOIN firsts f ON f.ingredient_id = ids.ingredient_id
-LEFT JOIN bases b ON b.ingredient_id = ids.ingredient_id
-LEFT JOIN moves m ON m.ingredient_id = ids.ingredient_id
-GROUP BY ids.ingredient_id, s.at, s.target_stock_quantity, f.at, b.at;
+-- Current Stock at `until` (exclusive), one row per Ingredient that has a
+-- non-voided movement before it: see inventory_stock_as_of (migration 000035).
+-- An Ingredient with only sales has a row but no baseline: sales never start one.
+-- has_base is false then, and base_at and base_quantity carry placeholders,
+-- because sqlc cannot see that a function column is nullable.
+SELECT s.ingredient_id::uuid AS ingredient_id,
+       (s.base_at IS NOT NULL)::boolean AS has_base,
+       coalesce(s.base_at, 'epoch')::timestamptz AS base_at,
+       s.base_is_set::boolean AS base_is_set,
+       coalesce(s.base_quantity, 0)::numeric AS base_quantity,
+       s.moved::numeric AS moved,
+       s.last_moved_at::timestamptz AS last_moved_at
+FROM inventory_stock_as_of(sqlc.arg(ingredient_ids)::uuid[], sqlc.arg(until)::timestamptz) s;
 
 -- name: InventoryListStockEntries :many
 -- Stock card entries for one Ingredient with at in [from_at, to_at), oldest first.
@@ -394,12 +370,40 @@ FROM sales
 GROUP BY day, segment
 ORDER BY day, segment;
 
--- name: InventoryLastMovementAt :many
--- Latest ledger movement per Ingredient, over every non-voided movement of the
--- inventory_stock_movements view (SET adjustments included). Ingredients with
--- none are omitted.
-SELECT m.ingredient_id, max(m.at)::timestamptz AS at
-FROM inventory_stock_movements m
-WHERE NOT m.voided
-  AND m.ingredient_id = ANY(sqlc.arg(ingredient_ids)::uuid[])
-GROUP BY m.ingredient_id;
+-- Stock Snapshots (ADR-094). A cache of inventory_stock_as_of at day boundaries.
+
+-- name: InventoryShareStockSnapshotLock :exec
+-- Held by every transaction that changes a stock movement, until it ends.
+SELECT pg_advisory_xact_lock_shared(sqlc.arg(key)::bigint);
+
+-- name: InventoryTryStockSnapshotLock :one
+-- Held by the snapshot writer. True only when no transaction that changes a
+-- stock movement is in progress; it never waits.
+SELECT pg_try_advisory_xact_lock(sqlc.arg(key)::bigint)::boolean AS locked;
+
+-- name: InventoryDeleteStockSnapshotsAfter :exec
+-- A movement at changed_at is covered by every snapshot with as_of after it.
+-- The rows are locked in key order so two deletes cannot deadlock.
+WITH stale AS MATERIALIZED (
+    SELECT as_of, ingredient_id FROM inventory_stock_snapshots
+    WHERE as_of > sqlc.arg(changed_at)::timestamptz
+    ORDER BY as_of, ingredient_id
+    FOR UPDATE
+)
+DELETE FROM inventory_stock_snapshots s USING stale
+WHERE s.as_of = stale.as_of AND s.ingredient_id = stale.ingredient_id;
+
+-- name: InventoryLatestStockSnapshotAt :one
+SELECT as_of FROM inventory_stock_snapshots ORDER BY as_of DESC LIMIT 1;
+
+-- name: InventoryFirstMovementAt :one
+-- Reads the whole ledger; only used while no snapshot exists.
+SELECT m.at::timestamptz AS at FROM inventory_stock_movements m
+WHERE NOT m.voided ORDER BY m.at LIMIT 1;
+
+-- name: InventoryInsertStockSnapshots :execrows
+INSERT INTO inventory_stock_snapshots (as_of, ingredient_id, base_at, base_is_set,
+                                       base_quantity, moved, last_moved_at)
+SELECT sqlc.arg(as_of)::timestamptz, s.ingredient_id, s.base_at, s.base_is_set,
+       s.base_quantity, s.moved, s.last_moved_at
+FROM inventory_stock_as_of(ARRAY(SELECT id FROM inventory_ingredients), sqlc.arg(as_of)::timestamptz) s;

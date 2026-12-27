@@ -137,6 +137,9 @@ func (c *Commands) RecordReceipt(ctx context.Context, actor Actor, cmd RecordRec
 				}
 				total += l.AmountVND
 			}
+			if err := InvalidateStockSnapshots(ctx, q, receipt.OccurredAt); err != nil {
+				return fail(err)
+			}
 			out, err := loadReceipts(ctx, q, []sqlc.InventoryStockReceipt{receipt}, withAmounts)
 			if err != nil {
 				return fail(err)
@@ -186,6 +189,9 @@ func (c *Commands) VoidReceipt(ctx context.Context, actor Actor, cmd VoidCommand
 			}
 			if err != nil {
 				return fail(fmt.Errorf("void receipt: %w", err))
+			}
+			if err := InvalidateStockSnapshots(ctx, q, row.OccurredAt); err != nil {
+				return fail(err)
 			}
 			out, err := loadReceipts(ctx, q, []sqlc.InventoryStockReceipt{row}, withAmounts)
 			if err != nil {

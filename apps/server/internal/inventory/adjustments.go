@@ -104,6 +104,9 @@ func (c *Commands) RecordAdjustment(ctx context.Context, actor Actor, cmd Record
 			if err != nil {
 				return fail(fmt.Errorf("insert adjustment: %w", err))
 			}
+			if err := InvalidateStockSnapshots(ctx, q, row.RecordedAt); err != nil {
+				return fail(err)
+			}
 			after, err := LoadStock(ctx, q, []uuid.UUID{ing.ID}, now.Add(time.Microsecond))
 			if err != nil {
 				return fail(err)

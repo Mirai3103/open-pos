@@ -36,7 +36,6 @@ type stockRowInput struct {
 	Ingredients []sqlc.InventoryIngredient
 	Units       map[uuid.UUID][]sqlc.InventoryIngredientUnit
 	Levels      map[uuid.UUID]StockLevel
-	LastMoved   map[uuid.UUID]time.Time
 	Gaps        map[uuid.UUID]bool
 	Book        *Book
 }
@@ -58,7 +57,8 @@ func stockRows(in stockRowInput, withCosts bool) ([]StockRow, *float64) {
 		for _, u := range in.Units[ing.ID] {
 			row.Units = append(row.Units, IngredientUnitResponse{ID: u.ID, Name: u.Name, StockQuantity: u.StockQuantity})
 		}
-		if at, ok := in.LastMoved[ing.ID]; ok {
+		if level.LastMovedAt != nil {
+			at := *level.LastMovedAt
 			row.LastMovementAt = &at
 		}
 		if level.BaseIsSet && level.BaseAt != nil {
@@ -116,21 +116,13 @@ func (r *Reads) Stock(ctx context.Context, actor Actor) (StockResponse, error) {
 		if err != nil {
 			return StockResponse{}, err
 		}
-		moved, err := q.InventoryLastMovementAt(ctx, ids)
-		if err != nil {
-			return StockResponse{}, fmt.Errorf("last movements: %w", err)
-		}
-		lastMoved := make(map[uuid.UUID]time.Time, len(moved))
-		for _, m := range moved {
-			lastMoved[m.IngredientID] = m.At
-		}
 		gaps, err := featureGaps(ctx, q, levels, now)
 		if err != nil {
 			return StockResponse{}, err
 		}
 		in := stockRowInput{
 			Ingredients: ings, Units: unitsByIngredient(unitRows), Levels: levels,
-			LastMoved: lastMoved, Gaps: gaps,
+			Gaps: gaps,
 		}
 		withCosts := canViewCosts(rc.Capabilities)
 		if withCosts {
