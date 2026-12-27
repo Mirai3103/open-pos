@@ -44,7 +44,7 @@ type AcceptRoundResult struct {
 }
 
 // RoundAcceptor is the narrow cross-slice transactional port implemented by a
-// thin adapter over internal/sales in cmd/api/main.go (ADR-074).
+// thin adapter over internal/sales in internal/guestsales (ADR-074).
 type RoundAcceptor interface {
 	AcceptGuestOrderRound(ctx context.Context, q *sqlc.Queries, actor Actor, in AcceptRoundInput) (AcceptRoundResult, error)
 }
