@@ -699,6 +699,7 @@ func TestCompWasteAuditDetails(t *testing.T) {
 	settled := detailsOf(sales.EventCheckSettled)
 	assert.EqualValues(t, 25000, settled["charge_before_vnd"])
 	assert.EqualValues(t, 0, settled["charge_after_vnd"])
+	assert.Equal(t, []any{result.Comp.ChargeAdjustmentID.String()}, settled["charge_adjustment_ids"])
 
 	var raw []byte
 	require.NoError(t, env.DB.QueryRow(`

@@ -554,7 +554,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-040: Cancellation is one cross-slice PostgreSQL consistency boundary
 
 * **Decision Date:** 2026-09-18
-* **Status:** Accepted
+* **Status:** Accepted. Amended by ADR-093
 * **Context:** Cancellation changes a Preparation Unit's lifecycle and the customer's charge in one act, so splitting it across an event or a new orchestration package would leave a terminal unit and a reduced Check able to commit apart.
 * **Decision:**
 * Preparation owns the command, state transition, fact, and alert, and receives a narrow exception to write the live Charge Adjustment and Check charge atomically. No event or new orchestration package is introduced.
@@ -1237,6 +1237,28 @@ CREATE TABLE idempotency_keys (
   * *Live-joining `menu_items.category_id` during recalculation:* lets later menu reorganizations retroactively change open Checks.
   * *Recalculating open Checks on Promotion edit or at Payment time:* causes the collected amount to diverge from the amount shown.
 * **Consequences:** Menu prices, kitchen tickets, and cup labels stay unchanged. Every charge-changing path, report, `.xlsx` export, handover slip, and Inventory gross-profit calculation reconciles to `net_revenue = gross − discount − comp`. Single-unit refunds on unevenly discounted lines can still differ by 1đ across units, summing exactly to the line's net charge. Customer Pre-checks and Payment Receipts (`ADR-091`) print the stored discount lines under each item and in the totals.
+
+---
+
+## ADR-093: One Check ledger leaf owns every write to what a Check owes
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted
+* **Context:** The Check equation, the settlement write, the `CHECK_SETTLED` audit, and the choice between recalculating and keeping discounts were repeated across Sales and Preparation. ADR-040 let Preparation write the live Charge Adjustment and Check charge itself, which required its own copy of the equation because slices do not import each other (ADR-024). The copies drifted: Withdraw Round rewrote a drifted charge without reporting it, while every other command refused. ADR-092 had already shown that a leaf both slices import can own shared money writes.
+* **Decision:**
+* `internal/checkledger` is a leaf that imports only `internal/discount` and the sqlc adapter. It is the only code that writes a live Check's charge, discounts, discount lock, Charge Adjustments, discount releases and settlement, and the only writer of `CHECK_SETTLED`. It holds the only Go implementation of the Check equation. Sales still inserts Checks and marks them MERGED or ABANDONED.
+* This amends ADR-040. Preparation still owns the Cancellation: the command, state transition, fact, alert and their audits. It no longer writes the Charge Adjustment or Check charge itself; it asks the ledger to cancel a unit, in the same transaction. ADR-040's refusal of an event or orchestration package stands, because the ledger starts no transaction, takes no lock and calls no slice.
+* This narrows ADR-092. `internal/discount` keeps the calculation and its loaders; the code that writes discount rows and releases moves to the ledger. The rules for evaluating, locking and releasing discounts do not change.
+* Commands state intent (add lines, cancel, comp or withdraw, payment recorded or voided, rearrange) and call `SettleIfCovered` once, after their last change. The stored charge is always derived again from its facts, never stepped.
+* `Open` verifies the stored charge before any change. A mismatch is a defect: it is logged with the Check id and fails the command.
+* The caller locks the Check first and passes the open Shift it holds. The lock orders of ADR-030, ADR-031, ADR-066 and ADR-071 are therefore unchanged.
+* `CHECK_SETTLED` has one shape: `check_id`, `sales_shift_id`, `charge_before_vnd`, `charge_after_vnd`, and when they apply `payment_id` and `charge_adjustment_ids`.
+* **Rejected:**
+  * *Growing `internal/discount` in place:* its importers include `promotions` and the draft estimate, which need the calculation and must not see payments or settlement.
+  * *A ledger that takes the locks:* it would put Check first in commands that must lock it last.
+  * *Settling automatically after each change:* a batch Cancellation would settle halfway, and Commit would need a Shift it does not require.
+  * *One generic "remove charge" call with a kind field:* it allows combinations that mean nothing, such as a withdrawal with a Waste.
+* **Consequences:** A new charge-changing command cannot settle without evidence and an audit, or skip the drift check. Withdraw Round now refuses a drifted Check. A test fails if another package calls the owning queries. Each cancelled unit on a locked Check costs one more read and write.
 
 ---
 

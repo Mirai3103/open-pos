@@ -309,7 +309,6 @@ const OpCancelUnits = "preparation.cancel_units"
 const (
 	EventPreparationUnitCancelled = "PREPARATION_UNIT_CANCELLED"
 	EventCheckChargeAdjusted      = "CHECK_CHARGE_ADJUSTED"
-	EventCheckSettled             = "CHECK_SETTLED"
 )
 
 // Cancellation kinds. A CHANGE is a Cancellation whose replacement Order was

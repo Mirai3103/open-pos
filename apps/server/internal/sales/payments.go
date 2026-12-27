@@ -6,10 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
-	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
@@ -66,23 +65,8 @@ func lockOpenSalesShift(ctx context.Context, q *sqlc.Queries) (uuid.UUID, error)
 	return id, nil
 }
 
-// lockCheckForMutation takes the Check FOR UPDATE and then its Session
-// FOR UPDATE, then reports the first failing precondition.
-//
-// The two locks are separate statements, in that order: SQL does not guarantee
-// that one statement's FOR UPDATE OF c, s acquires the two relations' tuple
-// locks in OF-list order, and the protocol's no-deadlock argument (ADR-030)
-// depends on every command taking Check before Session. This is the same order
-// lockChecks uses for restructurings; the Shift lock follows the Session lock
-// in both.
-//
-// The Session lock is exclusive rather than FOR SHARE because the command does
-// not stop at reading the Session to evaluate a precondition: inside the same
-// READ COMMITTED transaction it rebuilds the whole Service Session read model
-// through LoadServiceSession, which reads a Check's header and its payments in
-// several statements. A sibling Check's commit landing between them is observed
-// half-applied and trips the settlement invariant, rolling back a valid
-// Payment. See ADR-030.
+// lockCheckForMutation takes the Check, its Session, and the open Shift via
+// lockCheckSessionShift, then reports the first failing precondition.
 //
 // The lock query and the precondition evaluation are deliberately separate.
 // The canonical source folds every condition into one WHERE clause and reports
@@ -92,144 +76,22 @@ func lockCheckForMutation(ctx context.Context, q *sqlc.Queries, checkID uuid.UUI
 	lockedCheck, error,
 ) {
 	var zero lockedCheck
-	row, err := q.LockCheckForPayment(ctx, checkID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return zero, fmt.Errorf("%w: check %s", ErrCheckNotFound, checkID)
-		}
-		return zero, fmt.Errorf("lock check for mutation: %w", err)
-	}
-	// The not-found branch is defensive: a Session row cannot disappear while
-	// its Check is locked by the same transaction, because there is no
-	// session-delete path.
-	sessionRow, err := q.LockServiceSessionForUpdate(ctx, row.ServiceSessionID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return zero, fmt.Errorf("%w: session %s", ErrServiceSessionNotFound, row.ServiceSessionID)
-		}
-		return zero, fmt.Errorf("lock service session: %w", err)
-	}
-	shiftID, err := lockOpenSalesShift(ctx, q)
+	locks, err := lockCheckSessionShift(ctx, q, checkID)
 	if err != nil {
 		return zero, err
 	}
 	check := lockedCheck{
-		ID:                  row.ID,
-		State:               row.State,
-		ChargeVND:           row.ChargeVnd,
-		ServiceSessionID:    row.ServiceSessionID,
-		ServiceSessionState: sessionRow.State,
-		SalesShiftID:        shiftID,
+		ID:                  locks.check.ID,
+		State:               locks.check.State,
+		ChargeVND:           locks.check.ChargeVnd,
+		ServiceSessionID:    locks.check.ServiceSessionID,
+		ServiceSessionState: locks.session.State,
+		SalesShiftID:        locks.shiftID,
 	}
 	if err := checkPreconditions(check); err != nil {
 		return zero, err
 	}
 	return check, nil
-}
-
-// assertChargeMatchesAllocations verifies a Check's stored charge against the
-// live invariant: base allocations less discounts and LIVE_CHECK adjustments.
-//
-// The comparison is Commit's invariant, corrected for Charge Adjustments:
-// stored charge_vnd is a denormalization of the original allocations minus every live Charge
-// Adjustment, and a disagreement is a defect rather than a business state, so
-// it fails the request with a logged 500. Every command that rewrites a charge
-// runs this first — a value that has drifted must not be built on, or the drift
-// is propagated into a second Check before the read path ever sees it.
-func assertChargeMatchesAllocations(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	storedChargeVND int64,
-) error {
-	allocatedVND, err := q.SumCheckAllocatedCharge(ctx, checkID)
-	if err != nil {
-		return fmt.Errorf("sum check allocated charge: %w", err)
-	}
-	discountVND, err := discount.SumForCheck(ctx, q, checkID)
-	if err != nil {
-		return err
-	}
-	adjustmentRows, err := q.ListCheckChargeAdjustments(ctx, checkID)
-	if err != nil {
-		return fmt.Errorf("list check charge adjustments: %w", err)
-	}
-	var adjustmentVND int64
-	for _, row := range adjustmentRows {
-		adjustmentVND, err = AddCharge(adjustmentVND, row.AmountVnd)
-		if err != nil {
-			return fmt.Errorf("%w: check %s adjustments: %v",
-				ErrChargeInvariantViolated, checkID, err)
-		}
-	}
-
-	if discountVND > allocatedVND || adjustmentVND > allocatedVND-discountVND ||
-		allocatedVND-discountVND-adjustmentVND != storedChargeVND {
-		slog.Error("check charge does not match its allocations, discounts and adjustments",
-			"check_id", checkID,
-			"stored_charge_vnd", storedChargeVND,
-			"allocated_vnd", allocatedVND,
-			"discount_vnd", discountVND,
-			"live_adjustment_vnd", adjustmentVND)
-		return fmt.Errorf("%w: check %s stored %d, allocated %d, discounts %d, adjustments %d",
-			ErrChargeInvariantViolated, checkID, storedChargeVND, allocatedVND,
-			discountVND, adjustmentVND)
-	}
-	return nil
-}
-
-// assertChargesMatchAllocations runs the charge invariant over a set of locked
-// Checks, in the order the caller listed them so the reported failure is
-// reproducible.
-func assertChargesMatchAllocations(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID,
-	locked map[uuid.UUID]lockedCheck,
-) error {
-	for _, id := range ids {
-		if err := assertChargeMatchesAllocations(ctx, q, id, locked[id].ChargeVND); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// checkBalance verifies the stored charge against the live allocation and
-// adjustment invariant, then derives what is still owed from the corrected
-// receipt: valid Payments less completed live Refunds.
-func checkBalance(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	storedChargeVND int64,
-) (int64, error) {
-	if err := assertChargeMatchesAllocations(ctx, q, checkID, storedChargeVND); err != nil {
-		return 0, err
-	}
-
-	// The assertion above proved stored charge = base allocations - discounts -
-	// live adjustments, so the charge term is the stored value and only the receipt
-	// side still has to be derived.
-	paymentRows, err := q.ListCheckPayments(ctx, checkID)
-	if err != nil {
-		return 0, fmt.Errorf("load check payments: %w", err)
-	}
-	originalVND, voidedVND, err := sumPaymentAmounts(paymentRows)
-	if err != nil {
-		return 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-	refundRows, err := q.ListCheckRefunds(ctx, checkID)
-	if err != nil {
-		return 0, fmt.Errorf("load check refunds: %w", err)
-	}
-	completedRefundVND, err := sumCompletedRefundsVND(refundRows)
-	if err != nil {
-		return 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-
-	financials, err := ComputeCheckFinancials(CheckFinancialInputs{
-		BaseChargeVND:      storedChargeVND,
-		LiveAdjustmentVND:  0,
-		OriginalPaymentVND: originalVND,
-		VoidedPaymentVND:   voidedVND,
-		CompletedRefundVND: completedRefundVND,
-	})
-	if err != nil {
-		return 0, err
-	}
-	return financials.BalanceVND, nil
 }
 
 // paymentInput is the method-specific part of one Payment.
@@ -258,11 +120,11 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, err
 	}
 
-	balanceVND, err := checkBalance(ctx, q, check.ID, check.ChargeVND)
+	ledger, err := checkledger.Open(ctx, q, check.ID)
 	if err != nil {
 		return zero, AuditRecord{}, err
 	}
-	if in.AppliedAmountVND > balanceVND {
+	if balanceVND := ledger.Financials().BalanceVND; in.AppliedAmountVND > balanceVND {
 		return zero, AuditRecord{}, fmt.Errorf("%w: applying %d to a balance of %d",
 			ErrPaymentExceedsBalance, in.AppliedAmountVND, balanceVND)
 	}
@@ -284,20 +146,13 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, fmt.Errorf("insert payment: %w", err)
 	}
 
-	// Money was recorded, so the discounts are fixed. A Payment never
-	// recalculates them: the amount shown is the amount collected.
-	if err := discount.Lock(ctx, q, check.ID, receivedAt); err != nil {
+	// Settlement is the ledger's consequence, in this transaction.
+	if err := ledger.PaymentRecorded(ctx, paymentID, receivedAt); err != nil {
 		return zero, AuditRecord{}, err
 	}
-
-	remainingVND, err := SubtractCharge(balanceVND, in.AppliedAmountVND)
-	if err != nil {
+	if err := ledger.SettleIfCovered(ctx,
+		ledgerEvidence(actor, check.SalesShiftID, receivedAt)); err != nil {
 		return zero, AuditRecord{}, err
-	}
-	if SettlesCheck(remainingVND) {
-		if err := settleCheckByPayment(ctx, q, actor, check, paymentID, receivedAt); err != nil {
-			return zero, AuditRecord{}, err
-		}
 	}
 
 	result, err := LoadServiceSession(ctx, q, check.ServiceSessionID)
@@ -308,48 +163,6 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		EventType: in.AuditEvent,
 		Details:   in.AuditDetails(paymentID, check),
 	}, nil
-}
-
-// settleCheckByPayment settles a Check the Payment fully covered and audits
-// the settlement. Payment and settlement are two distinct facts.
-// ExecuteMutation writes the one it is handed, so the settlement event is
-// written here, inside the same transaction.
-func settleCheckByPayment(ctx context.Context, q *sqlc.Queries, actor Actor, check lockedCheck,
-	paymentID uuid.UUID, receivedAt time.Time,
-) error {
-	if err := q.SettleCheck(ctx, sqlc.SettleCheckParams{
-		ID:                          check.ID,
-		SettledAt:                   sql.NullTime{Time: receivedAt, Valid: true},
-		SettledByStaffIdentityID:    uuid.NullUUID{UUID: actor.StaffID, Valid: true},
-		SettledDuringSalesShiftID:   uuid.NullUUID{UUID: check.SalesShiftID, Valid: true},
-		SettledStaffAccessSessionID: uuid.NullUUID{UUID: actor.SessionID, Valid: true},
-	}); err != nil {
-		return fmt.Errorf("settle check: %w", err)
-	}
-	settledDetails, err := marshalAuditDetails(checkSettledAudit{
-		CheckID:      check.ID,
-		PaymentID:    &paymentID,
-		SalesShiftID: check.SalesShiftID,
-	})
-	if err != nil {
-		return err
-	}
-	if _, err := q.InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
-		EventType:  EventCheckSettled,
-		ActorID:    uuid.NullUUID{UUID: actor.StaffID, Valid: true},
-		SessionID:  uuid.NullUUID{UUID: actor.SessionID, Valid: true},
-		Details:    settledDetails,
-		OccurredAt: receivedAt,
-	}); err != nil {
-		return fmt.Errorf("insert check settled audit event: %w", err)
-	}
-	return nil
-}
-
-type checkSettledAudit struct {
-	CheckID      uuid.UUID  `json:"check_id"`
-	PaymentID    *uuid.UUID `json:"payment_id,omitempty"` // nil when no Payment settled it
-	SalesShiftID uuid.UUID  `json:"sales_shift_id"`
 }
 
 type cashPaymentAudit struct {

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -428,17 +428,26 @@ func foldOpenChecks(ctx context.Context, q *sqlc.Queries, actor Actor, plan sess
 		return fold, nil
 	}
 
-	involved := []uuid.UUID{*fold.targetID}
-	for _, check := range absorbedOpen {
-		involved = append(involved, check.ID)
-	}
-	locked, err := anyDiscountsLocked(ctx, q, involved)
+	target, err := checkledger.Open(ctx, q, *fold.targetID)
 	if err != nil {
 		return checkFold{}, err
 	}
+	sources := make([]*checkledger.Check, len(absorbedOpen))
+	involved := make([]uuid.UUID, 0, len(absorbedOpen)+1)
+	involved = append(involved, *fold.targetID)
+	for i, check := range absorbedOpen {
+		sources[i], err = checkledger.Open(ctx, q, check.ID)
+		if err != nil {
+			return checkFold{}, err
+		}
+		involved = append(involved, check.ID)
+	}
+
+	locked := target.DiscountsLocked() ||
+		slices.ContainsFunc(sources, (*checkledger.Check).DiscountsLocked)
 	if !locked {
-		for _, id := range involved {
-			if err := discount.Clear(ctx, q, id); err != nil {
+		for _, check := range append([]*checkledger.Check{target}, sources...) {
+			if err := check.Unprice(ctx); err != nil {
 				return checkFold{}, err
 			}
 		}
@@ -449,58 +458,35 @@ func foldOpenChecks(ctx context.Context, q *sqlc.Queries, actor Actor, plan sess
 		return checkFold{}, fmt.Errorf("take earliest opening time: %w", err)
 	}
 
-	for _, check := range absorbedOpen {
-		if err := foldCheck(ctx, q, check, *fold.targetID); err != nil {
+	for _, source := range sources {
+		if err := foldCheck(ctx, q, source.ID(), *fold.targetID); err != nil {
 			return checkFold{}, err
 		}
 		if locked {
-			if err := discount.MoveLocked(ctx, q, check.ID, *fold.targetID, at); err != nil {
+			if err := target.TakeDiscounts(ctx, source, at); err != nil {
 				return checkFold{}, err
 			}
 		}
-		charge, err := AddCharge(fold.targetChargeVND, check.ChargeVnd)
-		if err != nil {
-			return checkFold{}, err
-		}
-		fold.targetChargeVND = charge
-		fold.foldedIDs = append(fold.foldedIDs, check.ID)
+		fold.foldedIDs = append(fold.foldedIDs, source.ID())
 	}
-	if locked {
-		if err := q.SetCheckCharge(ctx, sqlc.SetCheckChargeParams{
-			ID: *fold.targetID, ChargeVnd: fold.targetChargeVND,
-		}); err != nil {
-			return checkFold{}, fmt.Errorf("raise surviving open check charge: %w", err)
-		}
-	} else {
-		fold.targetChargeVND, err = recalculateAndSettle(ctx, q, actor, *fold.targetID, at)
-		if err != nil {
-			return checkFold{}, err
-		}
+	if err := target.Reprice(ctx); err != nil {
+		return checkFold{}, err
 	}
+	if err := target.SettleIfCovered(ctx, ledgerEvidence(actor, plan.shiftID, at)); err != nil {
+		return checkFold{}, err
+	}
+	fold.targetChargeVND = target.Financials().ChargeVND
 	fold.foldedIDs = SortedUUIDs(fold.foldedIDs)
 	return fold, nil
-}
-
-// anyDiscountsLocked reports whether one of the Checks has locked discounts.
-func anyDiscountsLocked(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) (bool, error) {
-	for _, id := range checkIDs {
-		locked, err := discount.IsLocked(ctx, q, id)
-		if err != nil || locked {
-			return locked, err
-		}
-	}
-	return false, nil
 }
 
 // foldCheck moves one absorbed Check's allocations and live adjustments onto
 // the target and marks it MERGED. The Sessions' Committed Items are disjoint,
 // so no allocation combines with another.
-func foldCheck(ctx context.Context, q *sqlc.Queries, check sqlc.LockSessionChecksForRecoveryRow,
-	targetID uuid.UUID,
-) error {
-	allocations, err := q.ListCheckAllocationQuantities(ctx, check.ID)
+func foldCheck(ctx context.Context, q *sqlc.Queries, checkID, targetID uuid.UUID) error {
+	allocations, err := q.ListCheckAllocationQuantities(ctx, checkID)
 	if err != nil {
-		return fmt.Errorf("list allocations of check %s: %w", check.ID, err)
+		return fmt.Errorf("list allocations of check %s: %w", checkID, err)
 	}
 	if len(allocations) > 0 {
 		ids := make([]uuid.UUID, len(allocations))
@@ -510,19 +496,19 @@ func foldCheck(ctx context.Context, q *sqlc.Queries, check sqlc.LockSessionCheck
 		if err := q.MoveAllocationsToCheck(ctx, sqlc.MoveAllocationsToCheckParams{
 			CheckID: targetID, Ids: ids,
 		}); err != nil {
-			return fmt.Errorf("move allocations of check %s: %w", check.ID, err)
+			return fmt.Errorf("move allocations of check %s: %w", checkID, err)
 		}
 	}
 	if err := q.RepointLiveChargeAdjustments(ctx, sqlc.RepointLiveChargeAdjustmentsParams{
-		FromCheckID: check.ID, ToCheckID: targetID,
+		FromCheckID: checkID, ToCheckID: targetID,
 	}); err != nil {
-		return fmt.Errorf("repoint charge adjustments of check %s: %w", check.ID, err)
+		return fmt.Errorf("repoint charge adjustments of check %s: %w", checkID, err)
 	}
 	if err := q.MarkCheckMerged(ctx, sqlc.MarkCheckMergedParams{
-		ID:                check.ID,
+		ID:                checkID,
 		MergedIntoCheckID: uuid.NullUUID{UUID: targetID, Valid: true},
 	}); err != nil {
-		return fmt.Errorf("mark check %s merged: %w", check.ID, err)
+		return fmt.Errorf("mark check %s merged: %w", checkID, err)
 	}
 	return nil
 }

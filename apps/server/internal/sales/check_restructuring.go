@@ -2,13 +2,11 @@ package sales
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"time"
 
-	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
@@ -58,18 +56,7 @@ func lockChecks(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) (
 	// Check statement would put it between two Check locks and deadlock against
 	// a Payment holding a sibling Check. The state used by checkPreconditions
 	// comes from this lock, not from the Check rows.
-	//
-	// The not-found branch is defensive: a Session row cannot disappear while
-	// its Checks are locked by the same transaction, because there is no
-	// session-delete path.
-	sessionRow, err := q.LockServiceSessionForUpdate(ctx, session)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w: session %s", ErrServiceSessionNotFound, session)
-		}
-		return nil, fmt.Errorf("lock service session: %w", err)
-	}
-	shiftID, err := lockOpenSalesShift(ctx, q)
+	sessionRow, shiftID, err := lockSessionThenShift(ctx, q, session)
 	if err != nil {
 		return nil, err
 	}
@@ -105,19 +92,10 @@ func assertNoPayments(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) err
 	return nil
 }
 
-// assertDiscountsNotLocked refuses a Check that carries a Payment's lock without
-// its Payment row: a Session merge moves a voided Payment's locked discounts
-// onto a Check that never took money, and that Check stays paid-on for
-// restructuring.
-func assertDiscountsNotLocked(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) error {
-	locked, err := anyDiscountsLocked(ctx, q, ids)
-	if err != nil {
-		return err
-	}
-	if locked {
-		return fmt.Errorf("%w: discounts are locked", ErrCheckHasPayment)
-	}
-	return nil
+// menuPriceCharge is what the Check would charge without its discounts.
+func menuPriceCharge(check *checkledger.Check) (int64, error) {
+	financials := check.Financials()
+	return AddCharge(financials.ChargeVND, financials.DiscountVND)
 }
 
 // assertNoLiveChargeAdjustments refuses to restructure a Check whose charge
@@ -273,7 +251,7 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Spli
 	if cmd.Destination.CheckID != nil {
 		ids = append(ids, *cmd.Destination.CheckID)
 	}
-	locked, err := lockChecksForRestructuring(ctx, q, ids)
+	locked, checks, err := lockChecksForRestructuring(ctx, q, ids)
 	if err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
@@ -294,14 +272,14 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Spli
 
 	// The moved charge is at menu price, so the source must be too before the
 	// two are compared.
-	source.ChargeVND, err = clearDiscounts(ctx, q, source.ID, source.ChargeVND)
+	source.ChargeVND, err = menuPriceCharge(checks[source.ID])
 	if err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 	var destination *lockedCheck
 	if cmd.Destination.CheckID != nil {
 		existing := locked[*cmd.Destination.CheckID]
-		existing.ChargeVND, err = clearDiscounts(ctx, q, existing.ID, existing.ChargeVND)
+		existing.ChargeVND, err = menuPriceCharge(checks[existing.ID])
 		if err != nil {
 			return ServiceSessionResponse{}, AuditRecord{}, err
 		}
@@ -316,6 +294,19 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Spli
 	if err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
+	destinationLedger, ok := checks[destinationID]
+	if !ok {
+		destinationLedger, err = checkledger.Open(ctx, q, destinationID)
+		if err != nil {
+			return ServiceSessionResponse{}, AuditRecord{}, err
+		}
+	}
+	sides := []*checkledger.Check{checks[source.ID], destinationLedger}
+	for _, side := range sides {
+		if err := side.Unprice(ctx); err != nil {
+			return ServiceSessionResponse{}, AuditRecord{}, err
+		}
+	}
 
 	destByItem, err := listAllocationsByItem(ctx, q, destinationID, itemIDs)
 	if err != nil {
@@ -327,8 +318,12 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Spli
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
-	for _, id := range []uuid.UUID{source.ID, destinationID} {
-		if _, err := recalculateAndSettle(ctx, q, actor, id, occurredAt); err != nil {
+	by := ledgerEvidence(actor, source.SalesShiftID, occurredAt)
+	for _, side := range sides {
+		if err := side.Reprice(ctx); err != nil {
+			return ServiceSessionResponse{}, AuditRecord{}, err
+		}
+		if err := side.SettleIfCovered(ctx, by); err != nil {
 			return ServiceSessionResponse{}, AuditRecord{}, err
 		}
 	}
@@ -374,25 +369,32 @@ func splitDestinationID(ctx context.Context, q *sqlc.Queries, source lockedCheck
 // refuses any that has taken money or has locked discounts, carries a live charge adjustment, or whose
 // stored charge disagrees with its allocations.
 func lockChecksForRestructuring(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) (
-	map[uuid.UUID]lockedCheck, error,
+	map[uuid.UUID]lockedCheck, map[uuid.UUID]*checkledger.Check, error,
 ) {
 	locked, err := lockChecks(ctx, q, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := assertNoLiveChargeAdjustments(ctx, q, ids); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := assertNoPayments(ctx, q, ids); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := assertDiscountsNotLocked(ctx, q, ids); err != nil {
-		return nil, err
+	checks := make(map[uuid.UUID]*checkledger.Check, len(ids))
+	for _, id := range ids {
+		check, err := checkledger.Open(ctx, q, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		// A Session merge can move a voided Payment's locked discounts onto a Check
+		// that never took money. It stays paid-on for restructuring.
+		if check.DiscountsLocked() {
+			return nil, nil, fmt.Errorf("%w: discounts are locked", ErrCheckHasPayment)
+		}
+		checks[id] = check
 	}
-	if err := assertChargesMatchAllocations(ctx, q, ids, locked); err != nil {
-		return nil, err
-	}
-	return locked, nil
+	return locked, checks, nil
 }
 
 // listAllocationsByItem loads one Check's allocations of the given Committed
@@ -593,14 +595,15 @@ func applyMergeChecks(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Mer
 	ServiceSessionResponse, AuditRecord, error,
 ) {
 	ids := []uuid.UUID{cmd.SurvivingCheckID, cmd.AbsorbedCheckID}
-	locked, err := lockChecksForRestructuring(ctx, q, ids)
+	locked, checks, err := lockChecksForRestructuring(ctx, q, ids)
 	if err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 	surviving := locked[cmd.SurvivingCheckID]
 	absorbed := locked[cmd.AbsorbedCheckID]
+	survivingLedger := checks[surviving.ID]
 	for _, id := range ids {
-		if err := discount.Clear(ctx, q, id); err != nil {
+		if err := checks[id].Unprice(ctx); err != nil {
 			return ServiceSessionResponse{}, AuditRecord{}, err
 		}
 	}
@@ -629,10 +632,14 @@ func applyMergeChecks(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Mer
 	}); err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("mark check merged: %w", err)
 	}
-	mergedChargeVND, err := recalculateAndSettle(ctx, q, actor, surviving.ID, time.Now())
-	if err != nil {
+	if err := survivingLedger.Reprice(ctx); err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
+	if err := survivingLedger.SettleIfCovered(ctx,
+		ledgerEvidence(actor, surviving.SalesShiftID, time.Now())); err != nil {
+		return ServiceSessionResponse{}, AuditRecord{}, err
+	}
+	mergedChargeVND := survivingLedger.Financials().ChargeVND
 
 	result, err := LoadServiceSession(ctx, q, surviving.ServiceSessionID)
 	if err != nil {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/google/uuid"
@@ -221,7 +221,9 @@ func TestSessionMerge_DiscountedToZeroSettles(t *testing.T) {
 // lockCheck fixes a Check's discounts, as a since-voided Payment leaves it.
 func (e *salesEnv) lockCheck(t *testing.T, checkID uuid.UUID) {
 	t.Helper()
-	require.NoError(t, discount.Lock(context.Background(), e.Queries, checkID, time.Now()))
+	require.NoError(t, e.Queries.LockCheckDiscounts(context.Background(), sqlc.LockCheckDiscountsParams{
+		ID: checkID, LockedAt: time.Now(),
+	}))
 }
 
 func TestSessionMerge_LockedCheckMovesDiscountsUnchanged(t *testing.T) {

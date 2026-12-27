@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -526,7 +527,7 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 		return CheckResponse{}, err
 	}
 
-	financials, err := ComputeCheckFinancials(CheckFinancialInputs{
+	financials, err := checkledger.Compute(checkledger.Terms{
 		BaseChargeVND:      baseChargeVND,
 		DiscountVND:        discountVND,
 		LiveAdjustmentVND:  liveAdjustmentVND,
@@ -535,7 +536,9 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 		CompletedRefundVND: completedRefundVND,
 	})
 	if err != nil {
-		return CheckResponse{}, fmt.Errorf("check %s: %w", row.ID, err)
+		// %v, not %w: the open-tabs list leaves out a Session whose charge has
+		// drifted, but impossible facts must still fail it.
+		return CheckResponse{}, fmt.Errorf("%w: check %s: %v", ErrFinancialInvariantViolated, row.ID, err)
 	}
 
 	if financials.ChargeVND != row.ChargeVnd {
@@ -555,7 +558,7 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 	// guarantees that its state matches the money. A SETTLED Check carrying a
 	// pending Refund still has a zero balance, so it stays settled.
 	if row.State != CheckStateMerged && row.State != CheckStateAbandoned &&
-		(row.State == CheckStateSettled) != SettlesCheck(financials.BalanceVND) {
+		(row.State == CheckStateSettled) != financials.Covered() {
 		slog.Error("check state does not match its balance",
 			"check_id", row.ID, "state", row.State, "balance_vnd", financials.BalanceVND)
 		return CheckResponse{}, fmt.Errorf("%w: check %s", ErrSettlementInvariantViolated, row.ID)

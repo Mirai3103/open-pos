@@ -32,6 +32,14 @@ describe("detailEntries", () => {
     ]);
   });
 
+  it("labels what a settlement did to the charge", () => {
+    expect(
+      detailEntries({ charge_before_vnd: 162000, charge_after_vnd: 90000, charge_adjustment_ids: [UUID] }).map(
+        (entry) => entry.label,
+      ),
+    ).toEqual(["Tiền hóa đơn trước", "Tiền hóa đơn sau", "Mã điều chỉnh"]);
+  });
+
   it("formats an ISO timestamp in local time", () => {
     expect(detailEntries({ occurred_at: "2026-12-13T09:46:00Z" })).toEqual([
       { key: "occurred_at", label: "Thời điểm", value: "16:46:00 13/12/2026" },

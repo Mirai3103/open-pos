@@ -223,12 +223,6 @@ func TestChangeDue(t *testing.T) {
 	})
 }
 
-func TestSettlesCheck(t *testing.T) {
-	require.True(t, sales.SettlesCheck(0))
-	require.False(t, sales.SettlesCheck(1))
-	require.False(t, sales.SettlesCheck(85_000))
-}
-
 func TestValidateTransactionReference(t *testing.T) {
 	t.Run("nil stays nil", func(t *testing.T) {
 		got, err := sales.ValidateTransactionReference(nil)

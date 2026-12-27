@@ -55,7 +55,7 @@ WHERE ca.check_id = $1
 ORDER BY ca.created_at, ca.id;
 
 -- name: GetCorrectionAllocation :one
-SELECT ca.quantity, ci.unit_price_vnd,
+SELECT ca.check_id, ca.quantity, ci.unit_price_vnd,
        (c.discounts_locked_at IS NOT NULL)::BOOLEAN AS locked,
        (SELECT count(*) FROM charge_adjustments AS adj
         WHERE adj.charge_allocation_id = ca.id
@@ -79,44 +79,3 @@ ORDER BY a.id;
 
 -- name: GetCheckDiscountState :one
 SELECT discount_evaluated_at, discounts_locked_at FROM checks WHERE id = $1;
-
--- name: LockCheckDiscounts :exec
-UPDATE checks SET discounts_locked_at = sqlc.arg(locked_at)::timestamptz
-WHERE id = sqlc.arg(id) AND discounts_locked_at IS NULL;
-
--- name: DeleteCheckDiscounts :exec
-DELETE FROM check_discounts WHERE check_id = $1;
-
--- name: InsertCheckDiscount :one
-INSERT INTO check_discounts (
-    check_id, promotion_id, campaign_id, campaign_name, promotion_name,
-    scope, kind, value, max_discount_vnd
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id;
-
--- name: InsertCheckDiscountAllocations :exec
-INSERT INTO check_discount_allocations (check_discount_id, charge_allocation_id, amount_vnd)
-SELECT sqlc.arg(check_discount_id)::uuid, c.charge_allocation_id, a.amount_vnd
-FROM unnest(sqlc.arg(charge_allocation_ids)::uuid[]) WITH ORDINALITY
-     AS c(charge_allocation_id, ord)
-JOIN unnest(sqlc.arg(amounts)::bigint[]) WITH ORDINALITY AS a(amount_vnd, ord)
-  ON a.ord = c.ord;
-
--- name: SumCheckDiscounts :one
-SELECT COALESCE(SUM(a.amount_vnd), 0)::BIGINT AS discount_vnd
-FROM check_discount_allocations AS a
-JOIN check_discounts AS d ON d.id = a.check_discount_id
-WHERE d.check_id = $1;
-
--- name: SumCheckLiveAdjustments :one
-SELECT COALESCE(SUM(amount_vnd), 0)::BIGINT AS adjustment_vnd
-FROM charge_adjustments
-WHERE check_id = $1 AND scope = 'LIVE_CHECK';
-
--- name: InsertDiscountRelease :exec
-INSERT INTO discount_releases (charge_adjustment_id, check_discount_allocation_id, amount_vnd)
-VALUES ($1, $2, $3);
-
--- name: MoveCheckDiscounts :exec
-UPDATE check_discounts SET check_id = sqlc.arg(to_check_id)
-WHERE check_id = sqlc.arg(from_check_id);

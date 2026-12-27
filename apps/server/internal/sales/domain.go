@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
 )
@@ -126,7 +127,7 @@ const (
 // ChargeAdjustmentKindWithdrawal removes an unsubmitted Committed Item's
 // charge from its Check (ADR-065). It names a Charge Allocation and no
 // Preparation Unit.
-const ChargeAdjustmentKindWithdrawal = "WITHDRAWAL"
+const ChargeAdjustmentKindWithdrawal = checkledger.KindWithdrawal
 
 // Service modes.
 const (
@@ -228,8 +229,8 @@ func FormatServiceNumber(seq int32) (string, error) {
 // the absorbed one merged. The domain is complete so the CURRENT_UNPAID target
 // query's state filter is meaningful rather than vacuous. See ADR-014.
 const (
-	CheckStateOpen    = "OPEN"
-	CheckStateSettled = "SETTLED"
+	CheckStateOpen    = checkledger.StateOpen
+	CheckStateSettled = checkledger.StateSettled
 	CheckStateMerged  = "MERGED"
 )
 
@@ -296,7 +297,7 @@ const (
 const (
 	EventCashPaymentRecorded     = "CASH_PAYMENT_RECORDED"
 	EventManualQRPaymentRecorded = "MANUAL_QR_PAYMENT_RECORDED"
-	EventCheckSettled            = "CHECK_SETTLED"
+	EventCheckSettled            = checkledger.EventSettled
 	EventCheckSplit              = "CHECK_SPLIT"
 	EventCheckMerged             = "CHECK_MERGED"
 )
@@ -364,14 +365,6 @@ func ChangeDue(tenderedVND, appliedVND int64) (int64, error) {
 	return tenderedVND - appliedVND, nil
 }
 
-// SettlesCheck reports whether a resulting balance closes the Check.
-//
-// A Check settles when nothing is owed, including a zero-charge Check and one
-// that carries a pending Refund: state records whether customer debt is
-// covered, while money owed back is a separate obligation that closure, not
-// state, enforces. See ADR-017.
-func SettlesCheck(balanceVND int64) bool { return balanceVND == 0 }
-
 // ValidateTransactionReference trims a Manual QR bank reference and bounds it.
 // A reference that is empty after trimming is treated as absent, matching the
 // canonical `command.transactionReference?.trim() || null`.
@@ -436,14 +429,14 @@ const OpCompWaste = "sales.comp_waste"
 // Check charge; a POST_SALE adjustment links to a Completed Sale and never
 // rewrites its snapshot.
 const (
-	CompScopeLiveCheck = "LIVE_CHECK"
-	CompScopePostSale  = "POST_SALE"
+	CompScopeLiveCheck = checkledger.ScopeLiveCheck
+	CompScopePostSale  = checkledger.ScopePostSale
 )
 
 // ChargeAdjustmentKindComp is the one Charge Adjustment kind this package
 // writes. ADR-041 makes charge reduction append-only: the adjustment names its
 // immutable source and never edits it.
-const ChargeAdjustmentKindComp = "COMP"
+const ChargeAdjustmentKindComp = checkledger.KindComp
 
 // Comp reason catalog. Every operation keeps its own allowlist; the
 // migration 000014 constraint enforces the same set at the database boundary.

@@ -1,5 +1,7 @@
-// Package discount calculates Promotion discounts in whole VND. Callers pass
-// lines in (created_at, id) order, which breaks allocation ties.
+// Package discount calculates Promotion discounts in whole VND and loads
+// effective Promotions and Check lines. It writes nothing: internal/checkledger
+// owns every discount write. Callers pass lines in (created_at, id) order,
+// which breaks allocation ties.
 package discount
 
 import (
@@ -81,7 +83,7 @@ type Result struct {
 // Evaluate picks the best ITEM Promotion for each line at its EligibleAt, then
 // the best BILL Promotion at billAt on what remains.
 func Evaluate(lines []Line, promotions []Promotion, billAt time.Time) (Result, error) {
-	subtotal, err := subtotalOf(lines)
+	subtotal, err := Subtotal(lines)
 	if err != nil {
 		return Result{}, err
 	}
@@ -127,15 +129,15 @@ func Evaluate(lines []Line, promotions []Promotion, billAt time.Time) (Result, e
 // EvaluateItems applies only ITEM Promotions to lines, testing bill bounds on
 // the given Subtotal. It serves lines added to a Check whose discounts are locked.
 func EvaluateItems(lines []Line, promotions []Promotion, subtotalVND int64) ([]Applied, error) {
-	if _, err := subtotalOf(lines); err != nil {
+	if _, err := Subtotal(lines); err != nil {
 		return nil, err
 	}
 	return itemDiscounts(lines, promotions, subtotalVND), nil
 }
 
-// subtotalOf is the menu-price total including comped units. It bounds every
+// Subtotal is the menu-price total including comped units. It bounds every
 // later sum and product over the lines, so only it checks for overflow.
-func subtotalOf(lines []Line) (int64, error) {
+func Subtotal(lines []Line) (int64, error) {
 	var total int64
 	for _, line := range lines {
 		if line.UnitPriceVND < 0 || line.Quantity < 0 || line.CompedQuantity < 0 {

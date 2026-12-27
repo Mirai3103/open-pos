@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"net/http"
 	"testing"
 	"time"
@@ -451,6 +452,7 @@ func TestCancelUnitsUnpaidChargedUnitSettles(t *testing.T) {
 	assert.EqualValues(t, 0, settledDetails["charge_after_vnd"],
 		"the settlement audit records the real corrected charge, never a hardcoded zero")
 	assert.Equal(t, env.ShiftID.String(), settledDetails["sales_shift_id"])
+	assert.Equal(t, []any{outcome.ChargeAdjustmentID.String()}, settledDetails["charge_adjustment_ids"])
 }
 
 // TestCancelUnitsFullyPaidCreatesPendingRefund cancels a charged unit of a
@@ -723,6 +725,14 @@ func TestCancelUnitsFiftyUnitBatch(t *testing.T) {
 		JOIN orders AS o ON o.id = oi.order_id
 		WHERE o.service_session_id = $1`, sessionID).Scan(&distinctStamps))
 	assert.Equal(t, 1, distinctStamps, "the whole batch shares one timestamp")
+
+	wantAdjustments := make([]any, len(resp.Outcomes))
+	for i, outcome := range resp.Outcomes {
+		wantAdjustments[i] = outcome.ChargeAdjustmentID.String()
+	}
+	assert.Equal(t, wantAdjustments,
+		checkSettledAuditDetails(t, env, check.ID)["charge_adjustment_ids"],
+		"the settlement names every adjustment, in request order")
 
 	projected := env.ProjectedCheck(t, sessionID, check.ID)
 	assert.EqualValues(t, 0, projected.ChargeVND)
@@ -1167,6 +1177,46 @@ func TestCancelUnitsQueuePrivacy(t *testing.T) {
 	assert.Equal(t, check.State, after.State)
 }
 
+func TestCancelUnits_RefusesCheckOfAnotherSession(t *testing.T) {
+	env := newCancelEnv(t)
+	unit := env.SubmittedUnits(t, 1)[0]
+	other := env.SubmittedUnits(t, 1)[0]
+
+	unitCheck := env.CheckForUnit(t, unit.ID)
+	otherSessionID := env.SessionIDForUnit(t, other.ID)
+	var foreignCheckID uuid.UUID
+	require.NoError(t, env.DB.QueryRow(`
+		INSERT INTO checks (service_session_id, charge_vnd)
+		VALUES ($1, $2) RETURNING id`,
+		otherSessionID, unitCheck.ChargeVND).Scan(&foreignCheckID))
+
+	// Point unit's allocation at another Session's Check with a balanced
+	// charge_vnd so the ledger's equation would pass if the ownership check
+	// were missing.
+	_, err := env.DB.Exec(`
+		UPDATE charge_allocations ca
+		SET check_id = $1
+		FROM preparation_units pu
+		JOIN order_items oi ON oi.id = pu.order_item_id
+		WHERE pu.id = $2 AND ca.committed_item_id = oi.committed_item_id`,
+		foreignCheckID, unit.ID)
+	require.NoError(t, err)
+	_, err = env.DB.Exec(`UPDATE checks SET charge_vnd = 0 WHERE id = $1`, unitCheck.ID)
+	require.NoError(t, err)
+
+	_, status, err := env.Cancel(t, cancelCommand(
+		[]uuid.UUID{unit.ID}, preparation.CancelKindCancellation,
+		preparation.ReasonCustomerRequest))
+	require.ErrorIs(t, err, preparation.ErrChargeInvariantViolated)
+	assert.Equal(t, http.StatusInternalServerError, status)
+
+	var foreignCharge int64
+	require.NoError(t, env.DB.QueryRow(`SELECT charge_vnd FROM checks WHERE id = $1`,
+		foreignCheckID).Scan(&foreignCharge))
+	assert.Equal(t, unitCheck.ChargeVND, foreignCharge, "foreign Check charge must not change")
+	assert.Equal(t, preparation.StateQueued, env.UnitState(t, unit.ID))
+}
+
 // installCancelTrigger installs a forced-failure trigger on one table and
 // removes it at the end of the test, mirroring the package's other
 // forced-failure fixtures.
@@ -1189,7 +1239,7 @@ func countCheckSettledAudits(t *testing.T, env *cancelEnv, checkID uuid.UUID) in
 		FROM audit_events
 		WHERE event_type = $1
 		  AND details->>'check_id' = $2`,
-		preparation.EventCheckSettled, checkID.String()).Scan(&n))
+		checkledger.EventSettled, checkID.String()).Scan(&n))
 	return n
 }
 
@@ -1207,7 +1257,7 @@ func checkSettledAuditDetails(t *testing.T, env *cancelEnv,
 		  AND details->>'check_id' = $2
 		ORDER BY occurred_at ASC, id ASC
 		LIMIT 1`,
-		preparation.EventCheckSettled, checkID.String()).Scan(&raw))
+		checkledger.EventSettled, checkID.String()).Scan(&raw))
 	details := map[string]any{}
 	require.NoError(t, json.Unmarshal(raw, &details))
 	return details

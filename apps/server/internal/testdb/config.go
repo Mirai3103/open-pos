@@ -11,7 +11,7 @@ import (
 )
 
 var allowedPackages = map[string]struct{}{
-	"audit": {}, "auth": {}, "catalog": {}, "cmd_api": {}, "database": {}, "discount": {}, "features": {}, "guestorder": {}, "inventory": {}, "platform_command": {},
+	"audit": {}, "auth": {}, "catalog": {}, "checkledger": {}, "cmd_api": {}, "database": {}, "discount": {}, "features": {}, "guestorder": {}, "inventory": {}, "platform_command": {},
 	"preparation": {}, "promotions": {}, "reports": {}, "sales": {}, "shift": {}, "staff": {}, "store": {}, "tables": {},
 }
 

@@ -15,15 +15,6 @@ import (
 	"github.com/lib/pq"
 )
 
-const deleteCheckDiscounts = `-- name: DeleteCheckDiscounts :exec
-DELETE FROM check_discounts WHERE check_id = $1
-`
-
-func (q *Queries) DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, deleteCheckDiscounts, checkID)
-	return err
-}
-
 const getCheckDiscountState = `-- name: GetCheckDiscountState :one
 SELECT discount_evaluated_at, discounts_locked_at FROM checks WHERE id = $1
 `
@@ -41,7 +32,7 @@ func (q *Queries) GetCheckDiscountState(ctx context.Context, id uuid.UUID) (GetC
 }
 
 const getCorrectionAllocation = `-- name: GetCorrectionAllocation :one
-SELECT ca.quantity, ci.unit_price_vnd,
+SELECT ca.check_id, ca.quantity, ci.unit_price_vnd,
        (c.discounts_locked_at IS NOT NULL)::BOOLEAN AS locked,
        (SELECT count(*) FROM charge_adjustments AS adj
         WHERE adj.charge_allocation_id = ca.id
@@ -56,17 +47,19 @@ WHERE ca.id = $1
 `
 
 type GetCorrectionAllocationRow struct {
-	Quantity       int32 `json:"quantity"`
-	UnitPriceVnd   int64 `json:"unit_price_vnd"`
-	Locked         bool  `json:"locked"`
-	CorrectedUnits int32 `json:"corrected_units"`
-	Withdrawn      bool  `json:"withdrawn"`
+	CheckID        uuid.UUID `json:"check_id"`
+	Quantity       int32     `json:"quantity"`
+	UnitPriceVnd   int64     `json:"unit_price_vnd"`
+	Locked         bool      `json:"locked"`
+	CorrectedUnits int32     `json:"corrected_units"`
+	Withdrawn      bool      `json:"withdrawn"`
 }
 
 func (q *Queries) GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error) {
 	row := q.db.QueryRowContext(ctx, getCorrectionAllocation, id)
 	var i GetCorrectionAllocationRow
 	err := row.Scan(
+		&i.CheckID,
 		&i.Quantity,
 		&i.UnitPriceVnd,
 		&i.Locked,
@@ -74,79 +67,6 @@ func (q *Queries) GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (Ge
 		&i.Withdrawn,
 	)
 	return i, err
-}
-
-const insertCheckDiscount = `-- name: InsertCheckDiscount :one
-INSERT INTO check_discounts (
-    check_id, promotion_id, campaign_id, campaign_name, promotion_name,
-    scope, kind, value, max_discount_vnd
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id
-`
-
-type InsertCheckDiscountParams struct {
-	CheckID        uuid.UUID     `json:"check_id"`
-	PromotionID    uuid.UUID     `json:"promotion_id"`
-	CampaignID     uuid.UUID     `json:"campaign_id"`
-	CampaignName   string        `json:"campaign_name"`
-	PromotionName  string        `json:"promotion_name"`
-	Scope          string        `json:"scope"`
-	Kind           string        `json:"kind"`
-	Value          int64         `json:"value"`
-	MaxDiscountVnd sql.NullInt64 `json:"max_discount_vnd"`
-}
-
-func (q *Queries) InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscountParams) (uuid.UUID, error) {
-	row := q.db.QueryRowContext(ctx, insertCheckDiscount,
-		arg.CheckID,
-		arg.PromotionID,
-		arg.CampaignID,
-		arg.CampaignName,
-		arg.PromotionName,
-		arg.Scope,
-		arg.Kind,
-		arg.Value,
-		arg.MaxDiscountVnd,
-	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const insertCheckDiscountAllocations = `-- name: InsertCheckDiscountAllocations :exec
-INSERT INTO check_discount_allocations (check_discount_id, charge_allocation_id, amount_vnd)
-SELECT $1::uuid, c.charge_allocation_id, a.amount_vnd
-FROM unnest($2::uuid[]) WITH ORDINALITY
-     AS c(charge_allocation_id, ord)
-JOIN unnest($3::bigint[]) WITH ORDINALITY AS a(amount_vnd, ord)
-  ON a.ord = c.ord
-`
-
-type InsertCheckDiscountAllocationsParams struct {
-	CheckDiscountID     uuid.UUID   `json:"check_discount_id"`
-	ChargeAllocationIds []uuid.UUID `json:"charge_allocation_ids"`
-	Amounts             []int64     `json:"amounts"`
-}
-
-func (q *Queries) InsertCheckDiscountAllocations(ctx context.Context, arg InsertCheckDiscountAllocationsParams) error {
-	_, err := q.db.ExecContext(ctx, insertCheckDiscountAllocations, arg.CheckDiscountID, pq.Array(arg.ChargeAllocationIds), pq.Array(arg.Amounts))
-	return err
-}
-
-const insertDiscountRelease = `-- name: InsertDiscountRelease :exec
-INSERT INTO discount_releases (charge_adjustment_id, check_discount_allocation_id, amount_vnd)
-VALUES ($1, $2, $3)
-`
-
-type InsertDiscountReleaseParams struct {
-	ChargeAdjustmentID        uuid.UUID `json:"charge_adjustment_id"`
-	CheckDiscountAllocationID uuid.UUID `json:"check_discount_allocation_id"`
-	AmountVnd                 int64     `json:"amount_vnd"`
-}
-
-func (q *Queries) InsertDiscountRelease(ctx context.Context, arg InsertDiscountReleaseParams) error {
-	_, err := q.db.ExecContext(ctx, insertDiscountRelease, arg.ChargeAdjustmentID, arg.CheckDiscountAllocationID, arg.AmountVnd)
-	return err
 }
 
 const listDiscountLines = `-- name: ListDiscountLines :many
@@ -430,61 +350,4 @@ func (q *Queries) ListRemainingAllocationDiscounts(ctx context.Context, chargeAl
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockCheckDiscounts = `-- name: LockCheckDiscounts :exec
-UPDATE checks SET discounts_locked_at = $1::timestamptz
-WHERE id = $2 AND discounts_locked_at IS NULL
-`
-
-type LockCheckDiscountsParams struct {
-	LockedAt time.Time `json:"locked_at"`
-	ID       uuid.UUID `json:"id"`
-}
-
-func (q *Queries) LockCheckDiscounts(ctx context.Context, arg LockCheckDiscountsParams) error {
-	_, err := q.db.ExecContext(ctx, lockCheckDiscounts, arg.LockedAt, arg.ID)
-	return err
-}
-
-const moveCheckDiscounts = `-- name: MoveCheckDiscounts :exec
-UPDATE check_discounts SET check_id = $1
-WHERE check_id = $2
-`
-
-type MoveCheckDiscountsParams struct {
-	ToCheckID   uuid.UUID `json:"to_check_id"`
-	FromCheckID uuid.UUID `json:"from_check_id"`
-}
-
-func (q *Queries) MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error {
-	_, err := q.db.ExecContext(ctx, moveCheckDiscounts, arg.ToCheckID, arg.FromCheckID)
-	return err
-}
-
-const sumCheckDiscounts = `-- name: SumCheckDiscounts :one
-SELECT COALESCE(SUM(a.amount_vnd), 0)::BIGINT AS discount_vnd
-FROM check_discount_allocations AS a
-JOIN check_discounts AS d ON d.id = a.check_discount_id
-WHERE d.check_id = $1
-`
-
-func (q *Queries) SumCheckDiscounts(ctx context.Context, checkID uuid.UUID) (int64, error) {
-	row := q.db.QueryRowContext(ctx, sumCheckDiscounts, checkID)
-	var discount_vnd int64
-	err := row.Scan(&discount_vnd)
-	return discount_vnd, err
-}
-
-const sumCheckLiveAdjustments = `-- name: SumCheckLiveAdjustments :one
-SELECT COALESCE(SUM(amount_vnd), 0)::BIGINT AS adjustment_vnd
-FROM charge_adjustments
-WHERE check_id = $1 AND scope = 'LIVE_CHECK'
-`
-
-func (q *Queries) SumCheckLiveAdjustments(ctx context.Context, checkID uuid.UUID) (int64, error) {
-	row := q.db.QueryRowContext(ctx, sumCheckLiveAdjustments, checkID)
-	var adjustment_vnd int64
-	err := row.Scan(&adjustment_vnd)
-	return adjustment_vnd, err
 }

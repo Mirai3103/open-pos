@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
@@ -50,7 +51,7 @@ var (
 	// disagrees with base allocations less live adjustments. That is a
 	// defect, not a business state, so it is deliberately absent from
 	// httpErrors and surfaces as a logged 500.
-	ErrChargeInvariantViolated = errors.New("check charge does not match its allocations")
+	ErrChargeInvariantViolated = checkledger.ErrInvariant
 )
 
 // notAuthorized is the collapsed denial every authorization failure answers

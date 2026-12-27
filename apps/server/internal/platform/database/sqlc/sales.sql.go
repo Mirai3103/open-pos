@@ -1714,65 +1714,6 @@ func (q *Queries) ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds [
 	return items, nil
 }
 
-const listCheckChargeAdjustments = `-- name: ListCheckChargeAdjustments :many
-SELECT id, kind, scope, preparation_unit_id, preparation_waste_id,
-       charge_allocation_id, completed_sale_id, sales_shift_id, amount_vnd,
-       created_at
-FROM charge_adjustments
-WHERE check_id = $1 AND scope = 'LIVE_CHECK'
-ORDER BY created_at ASC, id ASC
-`
-
-type ListCheckChargeAdjustmentsRow struct {
-	ID                 uuid.UUID     `json:"id"`
-	Kind               string        `json:"kind"`
-	Scope              string        `json:"scope"`
-	PreparationUnitID  uuid.NullUUID `json:"preparation_unit_id"`
-	PreparationWasteID uuid.NullUUID `json:"preparation_waste_id"`
-	ChargeAllocationID uuid.UUID     `json:"charge_allocation_id"`
-	CompletedSaleID    uuid.NullUUID `json:"completed_sale_id"`
-	SalesShiftID       uuid.UUID     `json:"sales_shift_id"`
-	AmountVnd          int64         `json:"amount_vnd"`
-	CreatedAt          time.Time     `json:"created_at"`
-}
-
-// The live Check projection's append-only charge reductions, ordered by
-// occurrence then id. POST_SALE adjustments are excluded: they correct a
-// closed sale and are read through ListCompletedSalePostSaleCorrections.
-func (q *Queries) ListCheckChargeAdjustments(ctx context.Context, checkID uuid.UUID) ([]ListCheckChargeAdjustmentsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listCheckChargeAdjustments, checkID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCheckChargeAdjustmentsRow{}
-	for rows.Next() {
-		var i ListCheckChargeAdjustmentsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.Scope,
-			&i.PreparationUnitID,
-			&i.PreparationWasteID,
-			&i.ChargeAllocationID,
-			&i.CompletedSaleID,
-			&i.SalesShiftID,
-			&i.AmountVnd,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listCheckChargeAdjustmentsByCheckIDs = `-- name: ListCheckChargeAdjustmentsByCheckIDs :many
 SELECT check_id, id, kind, scope, preparation_unit_id, preparation_waste_id,
        charge_allocation_id, completed_sale_id, sales_shift_id, amount_vnd,
@@ -1796,8 +1737,10 @@ type ListCheckChargeAdjustmentsByCheckIDsRow struct {
 	CreatedAt          time.Time     `json:"created_at"`
 }
 
-// ListCheckChargeAdjustments across several Checks, for the Service Session
-// projection, with the same POST_SALE exclusion.
+// The live Check projection's append-only charge reductions across several
+// Checks, for the Service Session projection, ordered by occurrence then id.
+// POST_SALE adjustments are excluded: they correct a closed sale and are read
+// through ListCompletedSalePostSaleCorrections.
 func (q *Queries) ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listCheckChargeAdjustmentsByCheckIDs, pq.Array(checkIds))
 	if err != nil {
@@ -5107,26 +5050,6 @@ func (q *Queries) ReleaseTableAssignment(ctx context.Context, arg ReleaseTableAs
 	return err
 }
 
-const reopenCheckAfterPaymentVoid = `-- name: ReopenCheckAfterPaymentVoid :exec
-UPDATE checks
-SET state = 'OPEN',
-    settled_at = NULL,
-    settled_by_staff_identity_id = NULL,
-    settled_during_sales_shift_id = NULL,
-    settled_staff_access_session_id = NULL
-WHERE id = $1 AND state = 'SETTLED'
-`
-
-// The settlement consequence of a whole Payment Void that leaves a positive
-// balance: the Check moves back from SETTLED to OPEN. All four
-// settlement-evidence columns are cleared in the same statement because
-// check_settlement_evidence_valid rejects OPEN with any evidence set. The
-// caller has already recomputed the positive balance under the Check lock.
-func (q *Queries) ReopenCheckAfterPaymentVoid(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, reopenCheckAfterPaymentVoid, id)
-	return err
-}
-
 const reparentSessionChecks = `-- name: ReparentSessionChecks :many
 UPDATE checks
 SET service_session_id = $1
@@ -5382,20 +5305,6 @@ func (q *Queries) SetAllocationQuantities(ctx context.Context, arg SetAllocation
 	return err
 }
 
-const setCheckCharge = `-- name: SetCheckCharge :exec
-UPDATE checks SET charge_vnd = $2 WHERE id = $1
-`
-
-type SetCheckChargeParams struct {
-	ID        uuid.UUID `json:"id"`
-	ChargeVnd int64     `json:"charge_vnd"`
-}
-
-func (q *Queries) SetCheckCharge(ctx context.Context, arg SetCheckChargeParams) error {
-	_, err := q.db.ExecContext(ctx, setCheckCharge, arg.ID, arg.ChargeVnd)
-	return err
-}
-
 const setDraftItemQuantity = `-- name: SetDraftItemQuantity :one
 UPDATE order_draft_items
 SET quantity = $2
@@ -5432,59 +5341,6 @@ type SetOrderDraftCheckTargetParams struct {
 func (q *Queries) SetOrderDraftCheckTarget(ctx context.Context, arg SetOrderDraftCheckTargetParams) error {
 	_, err := q.db.ExecContext(ctx, setOrderDraftCheckTarget, arg.ID, arg.CheckTarget)
 	return err
-}
-
-const settleCheck = `-- name: SettleCheck :exec
-UPDATE checks
-SET state = 'SETTLED',
-    discounts_locked_at = COALESCE(discounts_locked_at, $2),
-    settled_at = $2,
-    settled_by_staff_identity_id = $3,
-    settled_during_sales_shift_id = $4,
-    settled_staff_access_session_id = $5
-WHERE id = $1
-`
-
-type SettleCheckParams struct {
-	ID                          uuid.UUID     `json:"id"`
-	SettledAt                   sql.NullTime  `json:"settled_at"`
-	SettledByStaffIdentityID    uuid.NullUUID `json:"settled_by_staff_identity_id"`
-	SettledDuringSalesShiftID   uuid.NullUUID `json:"settled_during_sales_shift_id"`
-	SettledStaffAccessSessionID uuid.NullUUID `json:"settled_staff_access_session_id"`
-}
-
-// Writes all four evidence columns together, because the composite constraint
-// check_settlement_evidence_valid rejects any partial set. Settlement also
-// fixes the Check's discounts, so no settlement path can forget to.
-func (q *Queries) SettleCheck(ctx context.Context, arg SettleCheckParams) error {
-	_, err := q.db.ExecContext(ctx, settleCheck,
-		arg.ID,
-		arg.SettledAt,
-		arg.SettledByStaffIdentityID,
-		arg.SettledDuringSalesShiftID,
-		arg.SettledStaffAccessSessionID,
-	)
-	return err
-}
-
-const sumCheckAllocatedCharge = `-- name: SumCheckAllocatedCharge :one
-SELECT COALESCE(SUM(ca.quantity::BIGINT * ci.unit_price_vnd), 0)::BIGINT AS allocated_vnd
-FROM charge_allocations ca
-JOIN committed_items ci ON ci.id = ca.committed_item_id
-WHERE ca.check_id = $1
-`
-
-// The live sum that a Check's stored charge_vnd denormalizes, in one round trip
-// rather than loading every allocation and its modifiers to add them up.
-//
-// The caller compares this against the stored value; it is evidence, never
-// authority. The product cannot overflow BIGINT because charge_allocations
-// bounds quantity to 1..9999, and PostgreSQL would raise rather than wrap.
-func (q *Queries) SumCheckAllocatedCharge(ctx context.Context, checkID uuid.UUID) (int64, error) {
-	row := q.db.QueryRowContext(ctx, sumCheckAllocatedCharge, checkID)
-	var allocated_vnd int64
-	err := row.Scan(&allocated_vnd)
-	return allocated_vnd, err
 }
 
 const sumCheckPayments = `-- name: SumCheckPayments :one

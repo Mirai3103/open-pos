@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
-	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -104,12 +105,10 @@ type awaitingSubmissionTarget struct {
 }
 
 // chargeWithdrawal is the outcome of withdrawing a draft's Charge Allocations:
-// the amount adjusted on each Check, the appended Charge Adjustments, and
-// their total.
+// the appended Charge Adjustments and their total.
 type chargeWithdrawal struct {
-	removedByCheck map[uuid.UUID]int64
-	adjustmentIDs  []uuid.UUID
-	withdrawnVND   int64
+	adjustmentIDs []uuid.UUID
+	withdrawnVND  int64
 }
 
 // applyCancelAwaitingSubmission is the Cancel Awaiting Submission mutation
@@ -148,24 +147,53 @@ func applyCancelAwaitingSubmission(ctx context.Context, q *sqlc.Queries, actor A
 func withdrawDraftCharges(ctx context.Context, q *sqlc.Queries, actor Actor,
 	target awaitingSubmissionTarget, occurredAt time.Time,
 ) (chargeWithdrawal, error) {
-	withdrawal, err := insertWithdrawalAdjustments(ctx, q, target, occurredAt)
+	allocations, err := q.ListWithdrawableAllocations(ctx, target.draftID)
 	if err != nil {
-		return chargeWithdrawal{}, err
+		return chargeWithdrawal{}, fmt.Errorf("list withdrawable allocations: %w", err)
 	}
-	for _, check := range target.checks {
-		removed, ok := withdrawal.removedByCheck[check.ID]
-		if !ok {
+
+	// The affected Checks, in lock order, verified before anything is written.
+	var checks []*checkledger.Check
+	byID := make(map[uuid.UUID]*checkledger.Check)
+	for _, locked := range target.checks {
+		if !slices.ContainsFunc(allocations, func(a sqlc.ListWithdrawableAllocationsRow) bool {
+			return a.CheckID == locked.ID
+		}) {
 			continue
 		}
-		if err := lowerWithdrawnCheckCharge(ctx, q, actor, target.shiftID, occurredAt,
-			check, removed); err != nil {
+		check, err := checkledger.Open(ctx, q, locked.ID)
+		if err != nil {
+			return chargeWithdrawal{}, err
+		}
+		checks, byID[locked.ID] = append(checks, check), check
+	}
+
+	by := ledgerEvidence(actor, target.shiftID, occurredAt)
+	out := chargeWithdrawal{adjustmentIDs: make([]uuid.UUID, 0, len(allocations))}
+	for _, allocation := range allocations {
+		check, ok := byID[allocation.CheckID]
+		if !ok {
+			return chargeWithdrawal{}, fmt.Errorf("%w: allocation %s is on check %s, which is not locked",
+				ErrChargeInvariantViolated, allocation.ID, allocation.CheckID)
+		}
+		adjustment, err := check.Withdraw(ctx, allocation.ID, by)
+		if err != nil {
+			return chargeWithdrawal{}, fmt.Errorf("withdraw allocation %s: %w", allocation.ID, err)
+		}
+		out.adjustmentIDs = append(out.adjustmentIDs, adjustment.ID)
+		if out.withdrawnVND, err = AddCharge(out.withdrawnVND, adjustment.AmountVND); err != nil {
+			return chargeWithdrawal{}, err
+		}
+	}
+	for _, check := range checks {
+		if err := check.SettleIfCovered(ctx, by); err != nil {
 			return chargeWithdrawal{}, err
 		}
 	}
 	if err := q.MarkOrderDraftCancelled(ctx, target.draftID); err != nil {
 		return chargeWithdrawal{}, fmt.Errorf("mark draft cancelled: %w", err)
 	}
-	return withdrawal, nil
+	return out, nil
 }
 
 // lockAwaitingSubmission takes the Shift, Session, draft and Check locks in
@@ -204,121 +232,6 @@ func lockAwaitingSubmission(ctx context.Context, q *sqlc.Queries, sessionID uuid
 			"%w: %s", ErrNothingAwaitingSubmission, sessionID)
 	}
 	return awaitingSubmissionTarget{shiftID: shiftID, draftID: draftID, checks: checks}, nil
-}
-
-// insertWithdrawalAdjustments appends one withdrawal Charge Adjustment per
-// withdrawable Charge Allocation of the draft and totals what it removes, per
-// Check and overall.
-func insertWithdrawalAdjustments(ctx context.Context, q *sqlc.Queries,
-	target awaitingSubmissionTarget, occurredAt time.Time,
-) (chargeWithdrawal, error) {
-	allocations, err := q.ListWithdrawableAllocations(ctx, target.draftID)
-	if err != nil {
-		return chargeWithdrawal{}, fmt.Errorf("list withdrawable allocations: %w", err)
-	}
-
-	out := chargeWithdrawal{
-		removedByCheck: make(map[uuid.UUID]int64),
-		adjustmentIDs:  make([]uuid.UUID, 0, len(allocations)),
-	}
-	for _, allocation := range allocations {
-		// Menu price before the Check's discounts are locked, net price after.
-		correction, err := discount.PlanAllocation(ctx, q, allocation.ID)
-		if err != nil {
-			return chargeWithdrawal{}, fmt.Errorf("price withdrawal of allocation %s: %w",
-				allocation.ID, err)
-		}
-		adjustment, err := q.InsertChargeAdjustment(ctx, sqlc.InsertChargeAdjustmentParams{
-			Kind:               ChargeAdjustmentKindWithdrawal,
-			Scope:              CompScopeLiveCheck,
-			ChargeAllocationID: allocation.ID,
-			CheckID:            allocation.CheckID,
-			SalesShiftID:       target.shiftID,
-			AmountVnd:          correction.NetVND,
-			CreatedAt:          occurredAt,
-		})
-		if err != nil {
-			return chargeWithdrawal{}, fmt.Errorf("insert withdrawal adjustment: %w", err)
-		}
-		if err := discount.RecordReleases(ctx, q, adjustment.ID, correction.Releases); err != nil {
-			return chargeWithdrawal{}, err
-		}
-		out.adjustmentIDs = append(out.adjustmentIDs, adjustment.ID)
-		checkTotal, err := AddCharge(out.removedByCheck[allocation.CheckID], correction.NetVND)
-		if err != nil {
-			return chargeWithdrawal{}, err
-		}
-		out.removedByCheck[allocation.CheckID] = checkTotal
-		if out.withdrawnVND, err = AddCharge(out.withdrawnVND, correction.NetVND); err != nil {
-			return chargeWithdrawal{}, err
-		}
-	}
-	return out, nil
-}
-
-// lowerWithdrawnCheckCharge stores one Check's charge after the withdrawal and
-// settles an OPEN Check whose remaining balance the existing payments now
-// cover. A locked Check loses what was adjusted; any other is recalculated, and
-// its charge may rise.
-func lowerWithdrawnCheckCharge(ctx context.Context, q *sqlc.Queries, actor Actor,
-	shiftID uuid.UUID, occurredAt time.Time,
-	check sqlc.LockSessionChecksForRecoveryRow, removed int64,
-) error {
-	locked, err := discount.IsLocked(ctx, q, check.ID)
-	if err != nil {
-		return err
-	}
-	var newChargeVND int64
-	if locked {
-		if removed > check.ChargeVnd {
-			return fmt.Errorf(
-				"%w: withdrawal %d exceeds stored charge %d of check %s",
-				ErrChargeInvariantViolated, removed, check.ChargeVnd, check.ID)
-		}
-		newChargeVND = check.ChargeVnd - removed
-		if err := q.UpdateAdjustedCheckCharge(ctx, sqlc.UpdateAdjustedCheckChargeParams{
-			ChargeVnd: newChargeVND, ID: check.ID,
-		}); err != nil {
-			return fmt.Errorf("update adjusted check charge: %w", err)
-		}
-	} else if newChargeVND, err = discount.Recalculate(ctx, q, check.ID); err != nil {
-		return err
-	}
-	if check.State != CheckStateOpen {
-		return nil
-	}
-	balanceVND, err := checkBalance(ctx, q, check.ID, newChargeVND)
-	if err != nil {
-		return err
-	}
-	if !SettlesCheck(balanceVND) {
-		return nil
-	}
-	return settleWithdrawnCheck(ctx, q, actor, shiftID, occurredAt, check, newChargeVND)
-}
-
-// settleWithdrawnCheck settles a Check the withdrawal left fully covered and
-// audits the settlement with its charge before and after.
-func settleWithdrawnCheck(ctx context.Context, q *sqlc.Queries, actor Actor,
-	shiftID uuid.UUID, occurredAt time.Time,
-	check sqlc.LockSessionChecksForRecoveryRow, newChargeVND int64,
-) error {
-	if err := q.SettleCheck(ctx, sqlc.SettleCheckParams{
-		ID:                          check.ID,
-		SettledAt:                   sql.NullTime{Time: occurredAt, Valid: true},
-		SettledByStaffIdentityID:    uuid.NullUUID{UUID: actor.StaffID, Valid: true},
-		SettledDuringSalesShiftID:   uuid.NullUUID{UUID: shiftID, Valid: true},
-		SettledStaffAccessSessionID: uuid.NullUUID{UUID: actor.SessionID, Valid: true},
-	}); err != nil {
-		return fmt.Errorf("settle withdrawn check: %w", err)
-	}
-	return writeSalesAudit(ctx, q, actor, occurredAt, EventCheckSettled,
-		map[string]any{
-			"check_id":          check.ID,
-			"sales_shift_id":    shiftID,
-			"charge_before_vnd": check.ChargeVnd,
-			"charge_after_vnd":  newChargeVND,
-		})
 }
 
 // recoveryAudit builds the audit record both withdrawing commands write; only
