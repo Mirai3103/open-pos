@@ -489,7 +489,7 @@ func TestSellableMenu(t *testing.T) {
 		assert.Equal(t, "Sugar Level", sweetCoffee.ModifierGroups[0].Name)
 
 		// 5. Items in Tea category:
-		// Classic Green Tea (had retired required group -> group omitted, item is sellable)
+		// Classic Green Tea (required group retired -> no longer satisfiable, omitted)
 		// Iced Peach Tea (required group Ice Level with Normal Ice available -> sellable)
 		teaCat := res.Categories[1]
 		assert.Equal(t, seed.CatTea, teaCat.ID)
@@ -497,7 +497,41 @@ func TestSellableMenu(t *testing.T) {
 		for i, item := range teaCat.Items {
 			teaItemNames[i] = item.Name
 		}
-		assert.Equal(t, []string{"Classic Green Tea", "Iced Peach Tea"}, teaItemNames)
+		assert.Equal(t, []string{"Iced Peach Tea"}, teaItemNames)
+	})
+
+	t.Run("Retired_Optional_Group_Skipped", func(t *testing.T) {
+		grp, err := q.CreateModifierGroup(ctx, sqlc.CreateModifierGroupParams{
+			Name: "Old Jellies", NormalizedName: "old jellies", MinSelections: 0, MaxSelections: 1,
+		})
+		require.NoError(t, err)
+		_, err = q.CreateModifierOption(ctx, sqlc.CreateModifierOptionParams{
+			ModifierGroupID: grp.ID, Name: "Grass Jelly", NormalizedName: "grass jelly", SurchargeVnd: 5000, Available: true,
+		})
+		require.NoError(t, err)
+		require.NoError(t, q.CreateItemModifierGroup(ctx, sqlc.CreateItemModifierGroupParams{
+			MenuItemID: seed.ItemRequiredModAvail, ModifierGroupID: grp.ID,
+		}))
+		_, err = q.RetireModifierGroup(ctx, sqlc.RetireModifierGroupParams{
+			ID: grp.ID, RetiredAt: sql.NullTime{Time: time.Now(), Valid: true},
+			RetirementReason: sql.NullString{String: "NO_LONGER_OFFERED", Valid: true},
+		})
+		require.NoError(t, err)
+
+		res, err := handler.Handle(ctx, actor)
+		require.NoError(t, err)
+
+		var item *catalog.SellableItemResponse
+		for _, c := range res.Categories {
+			for i := range c.Items {
+				if c.Items[i].ID == seed.ItemRequiredModAvail {
+					item = &c.Items[i]
+				}
+			}
+		}
+		require.NotNil(t, item, "a retired optional group must not affect the item")
+		require.Len(t, item.ModifierGroups, 1)
+		assert.Equal(t, seed.GroupRequiredIce, item.ModifierGroups[0].ID)
 	})
 
 	t.Run("Retired_Category_Excluded", func(t *testing.T) {

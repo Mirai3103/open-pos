@@ -130,21 +130,27 @@ func (p sellableProjection) availableSizes(itemID uuid.UUID) []SellableSizeRespo
 }
 
 // modifierGroups projects the item's active effective groups, and returns
-// alongside them what IsSellable needs: each group's minimum and its count of
-// orderable options.
+// alongside them what IsSellable needs: each effective group's minimum,
+// retired ones included, and its count of orderable options.
 func (p sellableProjection) modifierGroups(item sqlc.MenuItem) ([]SellableModifierGroupResponse, []EffectiveGroup, map[uuid.UUID]int) {
 	var groups []SellableModifierGroupResponse
 	var effective []EffectiveGroup
 	availableOptions := make(map[uuid.UUID]int)
 	for _, gID := range p.assignments.effectiveGroups(item) {
 		grp, ok := p.assignments.groupByID[gID]
-		if !ok || grp.RetiredAt.Valid {
+		if !ok {
 			continue
 		}
 		effective = append(effective, EffectiveGroup{
 			ID:            grp.ID,
 			MinSelections: grp.MinSelections,
 		})
+		// A retired group offers nothing to pick. Counting no orderable options
+		// for it makes a required one block the item, as on the guest menu and
+		// at Commit, while an optional one is simply skipped.
+		if grp.RetiredAt.Valid {
+			continue
+		}
 		resp := p.modifierGroup(grp)
 		availableOptions[grp.ID] = len(resp.Options)
 		groups = append(groups, resp)
