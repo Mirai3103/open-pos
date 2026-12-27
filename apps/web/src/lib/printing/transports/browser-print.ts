@@ -1,3 +1,6 @@
+import { QRCodeSVG } from "qrcode.react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type {
   PrintBlock,
   PrintDocument,
@@ -28,12 +31,34 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
   "'": "&#39;",
 };
 
+/** Callback that renders a QR payload into inline SVG markup at the given pixel size. */
+export type QrSvgRenderer = (payload: string, sizePx: number) => string;
+
+/** Renders a VietQR payload as an offline inline SVG element via `qrcode.react`. */
+export function renderQrCodeSvgMarkup(payload: string, sizePx: number): string {
+  return renderToStaticMarkup(
+    createElement(QRCodeSVG, {
+      value: payload,
+      size: sizePx,
+      level: "M",
+      marginSize: 4,
+      bgColor: "#ffffff",
+      fgColor: "#000000",
+      title: "VietQR",
+    }),
+  );
+}
+
 /** Escape HTML special characters before interpolating document text into markup. */
 export function escapeHTML(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch] ?? ch);
 }
 
-function renderBlockHTML(block: PrintBlock): string {
+function renderBlockHTML(
+  block: PrintBlock,
+  paper: PrintPaperSize,
+  renderQrSvg: QrSvgRenderer,
+): string {
   switch (block.type) {
     case "header": {
       const linesHtml = (block.lines ?? [])
@@ -212,6 +237,60 @@ function renderBlockHTML(block: PrintBlock): string {
         "</div>",
       ].join("");
     }
+    case "receipt-items": {
+      const itemsHtml = block.items
+        .map((item) => {
+          const sizeHtml = item.sizeName
+            ? ` <span class="open-pos-print-receipt-item-size">(${escapeHTML(item.sizeName)})</span>`
+            : "";
+          const modifiersHtml =
+            item.modifiers.length > 0
+              ? `<ul class="open-pos-print-receipt-item-modifiers">${item.modifiers
+                  .map((mod) => `<li>+ ${escapeHTML(mod)}</li>`)
+                  .join("")}</ul>`
+              : "";
+          const noteHtml = item.note
+            ? `<div class="open-pos-print-receipt-item-note">Ghi chú: ${escapeHTML(item.note)}</div>`
+            : "";
+          return [
+            '<div class="open-pos-print-receipt-item">',
+            '<div class="open-pos-print-receipt-item-head">',
+            `<span class="open-pos-print-receipt-item-name">${escapeHTML(item.itemName)}${sizeHtml}</span>`,
+            `<span class="open-pos-print-receipt-item-total">${escapeHTML(item.lineTotalText)}</span>`,
+            "</div>",
+            `<div class="open-pos-print-receipt-item-calc">${escapeHTML(String(item.quantity))} × ${escapeHTML(item.unitPriceText)}</div>`,
+            modifiersHtml,
+            noteHtml,
+            "</div>",
+          ].join("");
+        })
+        .join("");
+      return `<div class="open-pos-print-receipt-items">${itemsHtml}</div>`;
+    }
+    case "qr": {
+      const payload = block.payload.trim();
+      if (!payload) {
+        return "";
+      }
+      const sizePx = paper === "58mm" ? 120 : 144;
+      const titleHtml = block.title
+        ? `<div class="open-pos-print-qr-title">${escapeHTML(block.title)}</div>`
+        : "";
+      const svgMarkup = renderQrSvg(payload, sizePx);
+      const linesHtml =
+        block.lines && block.lines.length > 0
+          ? `<div class="open-pos-print-qr-lines">${block.lines
+              .map((line) => `<p>${escapeHTML(line)}</p>`)
+              .join("")}</div>`
+          : "";
+      return [
+        '<div class="open-pos-print-qr">',
+        titleHtml,
+        `<div class="open-pos-print-qr-code">${svgMarkup}</div>`,
+        linesHtml,
+        "</div>",
+      ].join("");
+    }
   }
 }
 
@@ -223,16 +302,23 @@ function renderSingleDocumentHTML(
   doc: PrintDocument,
   paper: PrintPaperSize,
   isBatchLast: boolean,
+  renderQrSvg: QrSvgRenderer,
 ): string {
-  const blocksHtml = doc.blocks.map(renderBlockHTML).join("");
+  const blocksHtml = doc.blocks
+    .map((block) => renderBlockHTML(block, paper, renderQrSvg))
+    .join("");
   const kindAttr = doc.kind ? ` data-kind="${escapeHTML(doc.kind)}"` : "";
   const batchLastAttr = isBatchLast ? ' data-batch-last="true"' : "";
   return `<article class="open-pos-print-doc" data-paper="${escapeHTML(paper)}" data-doc-id="${escapeHTML(doc.id)}"${kindAttr}${batchLastAttr} aria-label="${escapeHTML(doc.title)}">${blocksHtml}</article>`;
 }
 
 /** Pure HTML serializer for {@link PrintDocument}, safe for untrusted store/item text. */
-export function renderPrintDocumentHTML(doc: PrintDocument, paper: PrintPaperSize): string {
-  return renderSingleDocumentHTML(doc, paper, true);
+export function renderPrintDocumentHTML(
+  doc: PrintDocument,
+  paper: PrintPaperSize,
+  renderQrSvg: QrSvgRenderer = renderQrCodeSvgMarkup,
+): string {
+  return renderSingleDocumentHTML(doc, paper, true, renderQrSvg);
 }
 
 /**
@@ -243,6 +329,7 @@ export function renderPrintDocumentHTML(doc: PrintDocument, paper: PrintPaperSiz
 export function renderPrintBatchHTML(
   docs: readonly PrintDocument[],
   paper: PrintPaperSize,
+  renderQrSvg: QrSvgRenderer = renderQrCodeSvgMarkup,
 ): string {
   if (docs.length === 0) {
     return "";
@@ -252,7 +339,7 @@ export function renderPrintBatchHTML(
   for (let i = 0; i < docs.length; i += 1) {
     const doc = docs[i]!;
     const isLast = i === docs.length - 1;
-    parts.push(renderSingleDocumentHTML(doc, paper, isLast));
+    parts.push(renderSingleDocumentHTML(doc, paper, isLast, renderQrSvg));
     if (!isLast && thermal && doc.cutAfter !== false) {
       parts.push(CUT_DIVIDER_HTML);
     }
@@ -316,6 +403,11 @@ export class BrowserPrintTransport implements PrintTransport {
     "label_40x30",
   ];
   private activeCleanup: (() => void) | null = null;
+  private readonly renderQrSvg: QrSvgRenderer;
+
+  constructor(renderQrSvg: QrSvgRenderer = renderQrCodeSvgMarkup) {
+    this.renderQrSvg = renderQrSvg;
+  }
 
   async print(doc: PrintDocument, options: PrintOptions): Promise<void> {
     await this.printBatch([doc], options);
@@ -337,7 +429,7 @@ export class BrowserPrintTransport implements PrintTransport {
     const rootEl = document.createElement("div");
     rootEl.id = PRINT_ROOT_ID;
     rootEl.setAttribute("data-paper", options.paper);
-    rootEl.innerHTML = renderPrintBatchHTML(docs, options.paper);
+    rootEl.innerHTML = renderPrintBatchHTML(docs, options.paper, this.renderQrSvg);
 
     document.body.appendChild(rootEl);
 

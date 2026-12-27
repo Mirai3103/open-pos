@@ -2,7 +2,13 @@
 export type PrintPaperSize = "80mm" | "58mm" | "a4" | "label_50x30" | "label_40x30";
 
 /** Semantic document category for routing, previewing, and transport customization. */
-export type PrintDocumentKind = "report" | "handover" | "kitchen_ticket" | "cup_label";
+export type PrintDocumentKind =
+  | "report"
+  | "handover"
+  | "kitchen_ticket"
+  | "cup_label"
+  | "pre_check"
+  | "payment_receipt";
 
 /** Horizontal text alignment for table cells and headers. */
 export type PrintAlignment = "left" | "center" | "right";
@@ -120,6 +126,31 @@ export interface PrintCupLabelBlock {
   isRemake?: boolean;
 }
 
+/** Single customer-facing receipt item line with pre-formatted VND strings. */
+export interface PrintReceiptItemRow {
+  quantity: number;
+  itemName: string;
+  sizeName?: string | null;
+  modifiers: readonly string[];
+  note?: string | null;
+  unitPriceText: string;
+  lineTotalText: string;
+}
+
+/** Customer receipt item list block with stacked 2-tier layout safe for 80mm and 58mm rolls. */
+export interface PrintReceiptItemsBlock {
+  type: "receipt-items";
+  items: readonly PrintReceiptItemRow[];
+}
+
+/** Transport-agnostic QR block (e.g., VietQR on Pre-check). */
+export interface PrintQrBlock {
+  type: "qr";
+  payload: string;
+  title?: string | null;
+  lines?: readonly string[];
+}
+
 /** Pure, transport-agnostic AST node for printable documents. */
 export type PrintBlock =
   | PrintHeaderBlock
@@ -133,7 +164,9 @@ export type PrintBlock =
   | PrintFooterBlock
   | PrintBannerBlock
   | PrintTicketItemsBlock
-  | PrintCupLabelBlock;
+  | PrintCupLabelBlock
+  | PrintReceiptItemsBlock
+  | PrintQrBlock;
 
 /** Transport-agnostic printable document AST. */
 export interface PrintDocument {
