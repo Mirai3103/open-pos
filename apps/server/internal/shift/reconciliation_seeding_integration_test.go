@@ -28,23 +28,6 @@ func testServiceNumber() string {
 	return strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", ""))[:6]
 }
 
-// seedActiveServiceSession inserts one ACTIVE Service Session with direct SQL
-// and returns its id. It is the minimal active-Session closure blocker.
-func seedActiveServiceSession(t *testing.T, db *sql.DB, shiftID, actorID uuid.UUID) uuid.UUID {
-	t.Helper()
-
-	var sessionID uuid.UUID
-	require.NoError(t, db.QueryRow(
-		`INSERT INTO service_sessions (service_number, sequence, sales_shift_id, created_by_staff_identity_id)
-		 VALUES ($1,
-		         (SELECT COALESCE(MAX(sequence), 0) + 1
-		          FROM service_sessions WHERE sales_shift_id = $2),
-		         $2, $3)
-		 RETURNING id`,
-		testServiceNumber(), shiftID, actorID).Scan(&sessionID))
-	return sessionID
-}
-
 // seedSettledCheck inserts one CLOSED Service Session carrying one SETTLED
 // Check (with the four settlement-evidence columns the
 // check_settlement_evidence_valid constraint demands) and returns the Check's
@@ -89,19 +72,6 @@ func settleCheck(t *testing.T, db *sql.DB, checkID, actorID, shiftID, sessionID 
 	require.NoError(t, err)
 }
 
-// reopenCheck moves a settled Check back to OPEN, clearing the settlement
-// evidence the check_settlement_evidence_valid constraint pairs with that
-// state. It turns a correction chain back into the unsettled-Check blocker.
-func reopenCheck(t *testing.T, db *sql.DB, checkID uuid.UUID) {
-	t.Helper()
-	_, err := db.Exec(`
-		UPDATE checks
-		SET state = 'OPEN', settled_at = NULL, settled_by_staff_identity_id = NULL,
-		    settled_during_sales_shift_id = NULL, settled_staff_access_session_id = NULL
-		WHERE id = $1`, checkID)
-	require.NoError(t, err)
-}
-
 // closeCheckSession closes the Service Session owning a Check, so a seeded
 // correction chain stops reporting the active-Session blocker once its
 // financial obligation is resolved and a start is expected to succeed.
@@ -142,20 +112,6 @@ func seedPayment(t *testing.T, db *sql.DB, checkID, shiftID, actorID, sessionID 
 		t.Fatalf("unsupported payment method %q", method)
 	}
 	return id
-}
-
-// seedPaymentVoid voids a whole Payment: the amount is copied from the source,
-// matching the whole-void rule.
-func seedPaymentVoid(t *testing.T, db *sql.DB, paymentID, shiftID, actorID, sessionID uuid.UUID) {
-	t.Helper()
-	_, err := db.Exec(`
-		INSERT INTO payment_voids (payment_id, sales_shift_id, amount_vnd, reason,
-		                           actor_staff_identity_id, staff_access_session_id,
-		                           approved_by_staff_identity_id)
-		SELECT id, $2, applied_amount_vnd, 'DUPLICATE_PAYMENT', $3, $4, $3
-		FROM payments WHERE id = $1`,
-		paymentID, shiftID, actorID, sessionID)
-	require.NoError(t, err)
 }
 
 // seededCorrection is the fixture chain a Charge Adjustment needs: the Check
@@ -267,56 +223,6 @@ func seedLiveAdjustment(t *testing.T, db *sql.DB, c seededCorrection, shiftID uu
 	return id
 }
 
-// seedCompletedSale freezes a fresh Service Session into a Completed Sale, so
-// a POST_SALE Charge Adjustment has a sale to name. The Session is born CLOSED
-// because completing a sale ends it; an ACTIVE sale Session would otherwise
-// trip the active-Session blocker in tests that expect a start to succeed.
-func seedCompletedSale(t *testing.T, db *sql.DB, shiftID, actorID, sessionID uuid.UUID) uuid.UUID {
-	t.Helper()
-	var session uuid.UUID
-	require.NoError(t, db.QueryRow(`
-		INSERT INTO service_sessions (service_number, sequence, state, sales_shift_id,
-		                              created_by_staff_identity_id)
-		VALUES ($1,
-		        (SELECT COALESCE(MAX(sequence), 0) + 1
-		         FROM service_sessions WHERE sales_shift_id = $2),
-		        'CLOSED', $2, $3)
-		RETURNING id`,
-		testServiceNumber(), shiftID, actorID).Scan(&session))
-
-	var saleID uuid.UUID
-	require.NoError(t, db.QueryRow(`
-		INSERT INTO completed_sales (service_session_id, completed_by_staff_identity_id,
-		                             completed_staff_access_session_id)
-		VALUES ($1, $2, $3) RETURNING id`,
-		session, actorID, sessionID).Scan(&saleID))
-	return saleID
-}
-
-// seedPostSaleAdjustment records a POST_SALE Comp linked to a Completed Sale.
-// A Waste sources the adjustment so both the kind and scope constraints hold.
-func seedPostSaleAdjustment(t *testing.T, db *sql.DB, c seededCorrection,
-	completedSaleID, shiftID, actorID, sessionID uuid.UUID, amountVND int64,
-) uuid.UUID {
-	t.Helper()
-	var wasteID uuid.UUID
-	require.NoError(t, db.QueryRow(`
-		INSERT INTO preparation_wastes (preparation_unit_id, prior_state, reason,
-		                                actor_staff_identity_id, staff_access_session_id)
-		VALUES ($1, 'READY', 'QUALITY_FAILURE', $2, $3) RETURNING id`,
-		c.UnitID, actorID, sessionID).Scan(&wasteID))
-
-	var id uuid.UUID
-	require.NoError(t, db.QueryRow(`
-		INSERT INTO charge_adjustments (kind, scope, preparation_unit_id, preparation_waste_id,
-		                                charge_allocation_id, check_id, completed_sale_id,
-		                                sales_shift_id, amount_vnd)
-		VALUES ('COMP', 'POST_SALE', $1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-		c.UnitID, wasteID, c.AllocationID, c.CheckID, completedSaleID, shiftID,
-		amountVND).Scan(&id))
-	return id
-}
-
 // seedRefund inserts one Refund and, when completedAt is non-nil, its
 // completion. The projection derives Refund state from exactly this evidence.
 func seedRefund(t *testing.T, db *sql.DB, checkID, shiftID, actorID, sessionID uuid.UUID,
@@ -346,18 +252,4 @@ func seedRefund(t *testing.T, db *sql.DB, checkID, shiftID, actorID, sessionID u
 		require.NoError(t, err)
 	}
 	return id
-}
-
-// seedRefundAdjustmentAllocation records a completed Refund's allocation to one
-// Charge Adjustment, so the adjustment's unresolved obligation shrinks by
-// exactly that amount (spec 8's POST_SALE term; the LIVE_CHECK term reads
-// completed live Refunds directly).
-func seedRefundAdjustmentAllocation(t *testing.T, db *sql.DB, refundID, adjustmentID uuid.UUID,
-	amountVND int64,
-) {
-	t.Helper()
-	_, err := db.Exec(`
-		INSERT INTO refund_adjustment_allocations (refund_id, charge_adjustment_id, amount_vnd)
-		VALUES ($1, $2, $3)`, refundID, adjustmentID, amountVND)
-	require.NoError(t, err)
 }
