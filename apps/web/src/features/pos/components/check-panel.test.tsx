@@ -263,4 +263,14 @@ describe("CheckPanel", () => {
     });
     expect(html).toContain("In lại phiếu thanh toán");
   });
+
+  it("claims money was collected only when a payment was applied", () => {
+    const paid = render({ session: session([settledCheck(false)]), phase: "AWAITING_SUBMIT" });
+    expect(paid).toContain("Đã thu tiền, chưa gửi bếp");
+
+    const zeroCheck = { ...settledCheck(false), charge_vnd: 0, total_applied_vnd: 0, payments: [] };
+    const zero = render({ session: session([zeroCheck]), phase: "AWAITING_SUBMIT" });
+    expect(zero).toContain("Đơn 0 ₫ đã chốt, chưa gửi bếp");
+    expect(zero).not.toContain("Đã thu tiền");
+  });
 });

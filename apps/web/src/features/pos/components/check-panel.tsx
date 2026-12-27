@@ -106,6 +106,11 @@ export function CheckPanel({
   const changeGiven = latestPaymentChangeDue(check);
   const serviceNumber = session?.service_number;
   const heading = HEADINGS[phase];
+  // A bill settled at 0 ₫ (promotion or comp) reaches this phase with nothing collected.
+  const caption =
+    phase === "AWAITING_SUBMIT" && totalApplied === 0
+      ? "Đơn 0 ₫ đã chốt, chưa gửi bếp"
+      : heading?.caption;
 
   const showProgress = phase === "IN_PREPARATION" || phase === "READY_TO_CLOSE";
   const progress = preparationProgress(session);
@@ -132,7 +137,7 @@ export function CheckPanel({
             </span>
           )}
         </div>
-        {heading && <p className="text-2xs text-muted-foreground mt-0.5">{heading.caption}</p>}
+        {heading && <p className="text-2xs text-muted-foreground mt-0.5">{caption}</p>}
       </div>
 
       {/* Committed items, read-only */}
