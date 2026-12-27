@@ -109,6 +109,7 @@ export function PaymentDialog({
 
   const isQr = method === "MANUAL_QR";
   const isPaid = changeDueVnd !== null;
+  const isZeroDraft = !isCommitted && totalVnd === 0;
   // If Commit returns a different balance than the estimate (or dine-in balance
   // drifts while open), clear entered cash so the cashier must confirm the new
   // total and updated quick-cash buttons.
@@ -122,7 +123,7 @@ export function PaymentDialog({
   }, [isOpen, isPaid, totalVnd]);
 
   const tendered = parseTendered(rawTendered);
-  const canConfirm = isTenderSufficient(tendered, totalVnd) && !isSubmitting;
+  const canConfirm = (isZeroDraft || isTenderSufficient(tendered, totalVnd)) && !isSubmitting;
 
   const handleConfirm = (repeat = false) => {
     if (isPaid) {
@@ -131,6 +132,12 @@ export function PaymentDialog({
       return;
     }
     if (isSubmitting) return;
+    if (isZeroDraft) {
+      if (repeat) return;
+      playTapChirp();
+      onConfirm(0);
+      return;
+    }
     if (isQr) {
       const action = decideQrAction({ status: qr.status, isCommitted, guarded: qrGuarded, repeat });
       if (action === "prepare") {
@@ -158,13 +165,13 @@ export function PaymentDialog({
   // field types naturally while the dialog still behaves like a keypad.
   useKeypadHotkeys({
     onDigit: (digit) => {
-      if (!isQr) setRawTendered((prev) => prev + digit);
+      if (!isQr && !isZeroDraft) setRawTendered((prev) => prev + digit);
     },
     onBackspace: () => {
-      if (!isQr) setRawTendered((prev) => prev.slice(0, -1));
+      if (!isQr && !isZeroDraft) setRawTendered((prev) => prev.slice(0, -1));
     },
     onClear: () => {
-      if (!isQr) setRawTendered("");
+      if (!isQr && !isZeroDraft) setRawTendered("");
     },
     onSubmit: (event) => handleConfirm(event.repeat),
     onClose: handleClose,
@@ -239,6 +246,20 @@ export function PaymentDialog({
             )}
             <SubmitOutcome status={submitStatus} error={submitError} />
             {submitStatus === "submitted" && postSubmitActions}
+          </div>
+        ) : isZeroDraft ? (
+          <div className="p-5 space-y-4">
+            <div className="rounded-xl border border-border bg-muted/20 p-4 text-center space-y-1">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">
+                Tổng cộng
+              </p>
+              <p className="font-mono text-3xl font-bold text-success tabular-nums">
+                {formatVND(0)}
+              </p>
+            </div>
+            <p className="rounded-xl bg-muted/30 p-4 text-center text-sm text-muted-foreground">
+              Đơn dự kiến 0 ₫, không cần thu tiền. Bấm xác nhận để chốt đơn và gửi bếp.
+            </p>
           </div>
         ) : (
           <div className="p-5 space-y-5">
@@ -376,12 +397,14 @@ export function PaymentDialog({
             onClick={() => handleConfirm()}
             disabled={
               !isPaid &&
-              (isQr
-                ? qr.status === "unconfigured" ||
-                  isSubmitting ||
-                  (qr.status === "needs-commit" && isCommitted) ||
-                  qrGuarded
-                : !canConfirm)
+              (isZeroDraft
+                ? isSubmitting
+                : isQr
+                  ? qr.status === "unconfigured" ||
+                    isSubmitting ||
+                    (qr.status === "needs-commit" && isCommitted) ||
+                    qrGuarded
+                  : !canConfirm)
             }
             className="min-h-[48px] flex-1 rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] transition"
           >
@@ -389,11 +412,13 @@ export function PaymentDialog({
               ? "Xong (Enter)"
               : isSubmitting
                 ? "Đang xử lý..."
-                : isQr
-                  ? qr.status === "ready"
-                    ? "Đã nhận tiền (Enter)"
-                    : "Chốt đơn & tạo mã QR"
-                  : "Xác nhận (Enter)"}
+                : isZeroDraft
+                  ? "Chốt & gửi bếp (Enter)"
+                  : isQr
+                    ? qr.status === "ready"
+                      ? "Đã nhận tiền (Enter)"
+                      : "Chốt đơn & tạo mã QR"
+                    : "Xác nhận (Enter)"}
           </button>
         </div>
     </Modal>

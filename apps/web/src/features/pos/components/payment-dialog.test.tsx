@@ -201,4 +201,23 @@ describe("PaymentDialog VietQR tab", () => {
     expect(html).toContain("Đã gửi bếp");
     expect(html).not.toContain("Tiền thối");
   });
+
+  it("enables Chốt & gửi bếp for an uncommitted 0-VND estimated draft even if VietQR is selected and unconfigured", () => {
+    for (const initialMethod of ["CASH", "MANUAL_QR"] as const) {
+      const html = renderToString(
+        <PaymentDialog
+          {...base}
+          totalVnd={0}
+          isCommitted={false}
+          initialMethod={initialMethod}
+          qr={{ status: "unconfigured", canConfigure: false }}
+        />,
+      );
+      expect(html).toContain("Chốt &amp; gửi bếp (Enter)");
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Chốt &amp; gửi bếp \(Enter\)<\/button>/);
+      expect(html).toContain("không cần thu tiền");
+      expect(html).not.toContain("Chưa cấu hình VietQR");
+      expect(html).not.toContain('id="cash-tendered"');
+    }
+  });
 });

@@ -148,6 +148,45 @@ describe("runCheckoutCashPayment", () => {
     expect(runSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("estimate 0, committed 100.000: returns total-changed without calling payCash or runSubmit", async () => {
+    const commitDraft = mock(async (): Promise<SalesServiceSessionResponse> => ({
+      id: "s1",
+      checks: [{ id: "c1", state: "OPEN", balance_vnd: 100_000, charge_vnd: 100_000 }],
+    }));
+    const payCash = mock(async (): Promise<SalesServiceSessionResponse> => ({ id: "s1" }));
+    const runSubmit = mock(async () => true);
+
+    const result = await runCheckoutCashPayment({
+      session: {
+        id: "s1",
+        draft: {
+          items: [{ id: "i1", price_vnd: 100_000, quantity: 1 }],
+          estimate: {
+            draft_subtotal_vnd: 100_000,
+            discounts: [{ promotion_name: "Free", scope: "BILL", amount_vnd: 100_000 }],
+            added_charge_vnd: 0,
+            check_charge_vnd: 0,
+          },
+        },
+      },
+      phase: "DRAFTING",
+      tenderedVnd: 0,
+      expectedTotalVnd: 0,
+      commitDraft,
+      payCash,
+      runSubmit,
+    });
+
+    expect(result).toEqual({
+      outcome: "total-changed",
+      committedBalanceVnd: 100_000,
+      message: COMMITTED_TOTAL_CHANGED_MESSAGE,
+    });
+    expect(commitDraft).toHaveBeenCalledTimes(1);
+    expect(payCash).not.toHaveBeenCalled();
+    expect(runSubmit).not.toHaveBeenCalled();
+  });
+
   it("records cash using committed balance_vnd when it matches the estimate", async () => {
     const commitDraft = mock(async (): Promise<SalesServiceSessionResponse> => ({
       id: "s1",
