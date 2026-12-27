@@ -8,6 +8,7 @@ package sqlc
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -215,7 +216,18 @@ const listEffectivePromotions = `-- name: ListEffectivePromotions :many
 SELECT p.id, p.campaign_id, c.name AS campaign_name, p.name, p.scope, p.kind,
        p.value, p.max_discount_vnd, p.min_bill_vnd, p.max_bill_vnd, p.whole_menu,
        c.starts_on AS campaign_starts_on, c.ends_on AS campaign_ends_on,
-       p.starts_on, p.ends_on, p.created_at
+       p.starts_on, p.ends_on, p.created_at,
+       ARRAY(SELECT t.category_id FROM promotion_target_categories AS t
+             WHERE t.promotion_id = p.id)::uuid[] AS category_ids,
+       ARRAY(SELECT t.item_id FROM promotion_target_items AS t
+             WHERE t.promotion_id = p.id)::uuid[] AS item_ids,
+       COALESCE((SELECT json_agg(json_build_object(
+                            'weekday', w.weekday,
+                            'start_minute', w.start_minute,
+                            'end_minute', w.end_minute)
+                        ORDER BY w.weekday, w.start_minute)
+                 FROM promotion_windows AS w
+                 WHERE w.promotion_id = p.id), '[]')::json AS windows
 FROM promotions AS p
 JOIN promotion_campaigns AS c ON c.id = p.campaign_id
 WHERE p.enabled AND p.archived_at IS NULL
@@ -224,26 +236,31 @@ ORDER BY p.created_at, p.id
 `
 
 type ListEffectivePromotionsRow struct {
-	ID               uuid.UUID     `json:"id"`
-	CampaignID       uuid.UUID     `json:"campaign_id"`
-	CampaignName     string        `json:"campaign_name"`
-	Name             string        `json:"name"`
-	Scope            string        `json:"scope"`
-	Kind             string        `json:"kind"`
-	Value            int64         `json:"value"`
-	MaxDiscountVnd   sql.NullInt64 `json:"max_discount_vnd"`
-	MinBillVnd       sql.NullInt64 `json:"min_bill_vnd"`
-	MaxBillVnd       sql.NullInt64 `json:"max_bill_vnd"`
-	WholeMenu        bool          `json:"whole_menu"`
-	CampaignStartsOn time.Time     `json:"campaign_starts_on"`
-	CampaignEndsOn   sql.NullTime  `json:"campaign_ends_on"`
-	StartsOn         sql.NullTime  `json:"starts_on"`
-	EndsOn           sql.NullTime  `json:"ends_on"`
-	CreatedAt        time.Time     `json:"created_at"`
+	ID               uuid.UUID       `json:"id"`
+	CampaignID       uuid.UUID       `json:"campaign_id"`
+	CampaignName     string          `json:"campaign_name"`
+	Name             string          `json:"name"`
+	Scope            string          `json:"scope"`
+	Kind             string          `json:"kind"`
+	Value            int64           `json:"value"`
+	MaxDiscountVnd   sql.NullInt64   `json:"max_discount_vnd"`
+	MinBillVnd       sql.NullInt64   `json:"min_bill_vnd"`
+	MaxBillVnd       sql.NullInt64   `json:"max_bill_vnd"`
+	WholeMenu        bool            `json:"whole_menu"`
+	CampaignStartsOn time.Time       `json:"campaign_starts_on"`
+	CampaignEndsOn   sql.NullTime    `json:"campaign_ends_on"`
+	StartsOn         sql.NullTime    `json:"starts_on"`
+	EndsOn           sql.NullTime    `json:"ends_on"`
+	CreatedAt        time.Time       `json:"created_at"`
+	CategoryIds      []uuid.UUID     `json:"category_ids"`
+	ItemIds          []uuid.UUID     `json:"item_ids"`
+	Windows          json.RawMessage `json:"windows"`
 }
 
 // Queries of internal/discount. Definitions are read without locks; every
 // write runs under the caller's Check lock.
+// One statement, so a definition edit can never pair old values with new
+// targets or windows.
 func (q *Queries) ListEffectivePromotions(ctx context.Context) ([]ListEffectivePromotionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listEffectivePromotions)
 	if err != nil {
@@ -270,6 +287,9 @@ func (q *Queries) ListEffectivePromotions(ctx context.Context) ([]ListEffectiveP
 			&i.StartsOn,
 			&i.EndsOn,
 			&i.CreatedAt,
+			pq.Array(&i.CategoryIds),
+			pq.Array(&i.ItemIds),
+			&i.Windows,
 		); err != nil {
 			return nil, err
 		}

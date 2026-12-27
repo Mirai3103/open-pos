@@ -2,10 +2,23 @@
 -- write runs under the caller's Check lock.
 
 -- name: ListEffectivePromotions :many
+-- One statement, so a definition edit can never pair old values with new
+-- targets or windows.
 SELECT p.id, p.campaign_id, c.name AS campaign_name, p.name, p.scope, p.kind,
        p.value, p.max_discount_vnd, p.min_bill_vnd, p.max_bill_vnd, p.whole_menu,
        c.starts_on AS campaign_starts_on, c.ends_on AS campaign_ends_on,
-       p.starts_on, p.ends_on, p.created_at
+       p.starts_on, p.ends_on, p.created_at,
+       ARRAY(SELECT t.category_id FROM promotion_target_categories AS t
+             WHERE t.promotion_id = p.id)::uuid[] AS category_ids,
+       ARRAY(SELECT t.item_id FROM promotion_target_items AS t
+             WHERE t.promotion_id = p.id)::uuid[] AS item_ids,
+       COALESCE((SELECT json_agg(json_build_object(
+                            'weekday', w.weekday,
+                            'start_minute', w.start_minute,
+                            'end_minute', w.end_minute)
+                        ORDER BY w.weekday, w.start_minute)
+                 FROM promotion_windows AS w
+                 WHERE w.promotion_id = p.id), '[]')::json AS windows
 FROM promotions AS p
 JOIN promotion_campaigns AS c ON c.id = p.campaign_id
 WHERE p.enabled AND p.archived_at IS NULL

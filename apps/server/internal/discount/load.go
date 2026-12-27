@@ -3,6 +3,7 @@ package discount
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -19,8 +20,6 @@ func LoadPromotions(ctx context.Context, q *sqlc.Queries) ([]Promotion, error) {
 		return nil, fmt.Errorf("list effective promotions: %w", err)
 	}
 	promotions := make([]Promotion, len(rows))
-	ids := make([]uuid.UUID, len(rows))
-	byID := make(map[uuid.UUID]*Promotion, len(rows))
 	for i, row := range rows {
 		p := &promotions[i]
 		*p = Promotion{
@@ -31,8 +30,8 @@ func LoadPromotions(ctx context.Context, q *sqlc.Queries) ([]Promotion, error) {
 			MinBillVND:     amountPointer(row.MinBillVnd),
 			MaxBillVND:     amountPointer(row.MaxBillVnd),
 			WholeMenu:      row.WholeMenu,
-			CategoryIDs:    map[uuid.UUID]struct{}{},
-			MenuItemIDs:    map[uuid.UUID]struct{}{},
+			CategoryIDs:    idSet(row.CategoryIds),
+			MenuItemIDs:    idSet(row.ItemIds),
 			From:           dateOf(row.CampaignStartsOn),
 			CreatedAt:      row.CreatedAt,
 		}
@@ -49,36 +48,29 @@ func LoadPromotions(ctx context.Context, q *sqlc.Queries) ([]Promotion, error) {
 				p.To = &to
 			}
 		}
-		ids[i], byID[row.ID] = row.ID, p
-	}
-
-	categories, err := q.ListPromotionTargetCategories(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("list promotion target categories: %w", err)
-	}
-	for _, row := range categories {
-		byID[row.PromotionID].CategoryIDs[row.CategoryID] = struct{}{}
-	}
-	items, err := q.ListPromotionTargetItems(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("list promotion target items: %w", err)
-	}
-	for _, row := range items {
-		byID[row.PromotionID].MenuItemIDs[row.ItemID] = struct{}{}
-	}
-	windows, err := q.ListPromotionWindows(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("list promotion windows: %w", err)
-	}
-	for _, row := range windows {
-		p := byID[row.PromotionID]
-		p.Windows = append(p.Windows, Window{
-			Weekday:     int(row.Weekday),
-			StartMinute: int(row.StartMinute),
-			EndMinute:   int(row.EndMinute),
-		})
+		var windows []struct {
+			Weekday     int `json:"weekday"`
+			StartMinute int `json:"start_minute"`
+			EndMinute   int `json:"end_minute"`
+		}
+		if err := json.Unmarshal(row.Windows, &windows); err != nil {
+			return nil, fmt.Errorf("decode windows of promotion %s: %w", row.ID, err)
+		}
+		for _, w := range windows {
+			p.Windows = append(p.Windows, Window{
+				Weekday: w.Weekday, StartMinute: w.StartMinute, EndMinute: w.EndMinute,
+			})
+		}
 	}
 	return promotions, nil
+}
+
+func idSet(ids []uuid.UUID) map[uuid.UUID]struct{} {
+	set := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return set
 }
 
 // CheckLines returns the Check's Charge Allocations as engine lines. Cancelled,

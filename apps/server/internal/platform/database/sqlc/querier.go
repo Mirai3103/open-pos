@@ -725,6 +725,8 @@ type Querier interface {
 	ListEffectiveModifierGroupsForCommit(ctx context.Context, menuItemIds []uuid.UUID) ([]ListEffectiveModifierGroupsForCommitRow, error)
 	// Queries of internal/discount. Definitions are read without locks; every
 	// write runs under the caller's Check lock.
+	// One statement, so a definition edit can never pair old values with new
+	// targets or windows.
 	ListEffectivePromotions(ctx context.Context) ([]ListEffectivePromotionsRow, error)
 	ListEnabledManagers(ctx context.Context) ([]ListEnabledManagersRow, error)
 	ListGuestModifierOptionsByIDs(ctx context.Context, optionIds []uuid.UUID) ([]ListGuestModifierOptionsByIDsRow, error)
