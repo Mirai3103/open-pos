@@ -136,9 +136,29 @@ Results matched the original query at four instants. With no snapshots the new q
 
 The stock query no longer grows with history. `InventoryListCurrentCosts` still does: it sorts every cost row. The plan therefore also rewrites it to one indexed lookup per Ingredient (`inventory_cost_current_index`); that rewrite is **not prototyped**. The `InventoryReport*` queries are bounded by the period, but a generic plan could still scan all sale lines; the benchmark must check this.
 
-**TODO: whole-endpoint timings are not measured yet.** The plan's benchmark task does it, and the acceptance criterion is only proven once it passes.
+**Measured results** (PostgreSQL 18 in Docker, AMD Ryzen 7 7700, 83 Ingredients, 8 never counted; 10 warmup + 30 timed requests, median):
 
-Reproducible method: a Go benchmark in the integration package, on the test harness's own temporary database, seeded by SQL with 90 and 365 days (240 units a day, 4 lines each; daily receipts, some backdated or voided; 8 productions a day; counts every 14 days), comparing the oracle, `LoadStock`, `Reads.Stock` and a 1-day `Reads.StockMovement`. Accept when each endpoint's 365-day median is at most 1.5 times its 90-day median.
+`BenchmarkStockHistory` (`go test -count=1 -tags=integration -run '^$' -bench BenchmarkStockHistory -benchtime 30x ./internal/inventory/`):
+
+| Sub-benchmark | 90 days | 365 days | Ratio (365d / 90d) |
+|---|---:|---:|---:|
+| `before/stock` (full-history oracle) | 109.9 ms | 340.6 ms | 3.10x |
+| `after/stock` (`LoadStock`) | 3.504 ms | 3.500 ms | 1.00x |
+| `after/endpoint-stock` (`Reads.Stock`) | 7.509 ms | 7.894 ms | 1.05x |
+| `after/endpoint-movement-1day-yesterday` (`Reads.StockMovement`) | 10.73 ms | 12.54 ms | 1.17x |
+| `after/endpoint-movement-1day-60d-ago` (`Reads.StockMovement`) | 10.56 ms | 12.62 ms | 1.20x |
+
+Whole-endpoint HTTP benchmark (`origin/master` binary vs this branch, `cafe_pos_w60_bench_test`, exact JSON payload match verified):
+
+| Endpoint | 90d before | 90d after | 365d before | 365d after | After 365d / 90d |
+|---|---:|---:|---:|---:|---:|
+| `GET /api/v1/inventory/stock` | 106.19 ms | 10.00 ms | 447.51 ms | 10.00 ms | 1.00x |
+| `GET /api/v1/inventory/reports/stock-movement` (yesterday, 1d) | 147.14 ms | 13.07 ms | 575.37 ms | 14.51 ms | 1.11x |
+| `GET /api/v1/inventory/reports/stock-movement` (60d ago, 1d) | 63.00 ms | 13.04 ms | 485.49 ms | 14.00 ms | 1.07x |
+
+All endpoints meet the acceptance criterion (365-day median ≤ 1.5× 90-day median).
+
+Reproducible method: a Go benchmark in the integration package, on the test harness's own temporary database, seeded by `internal/inventory/testdata/stock_history.sql` with 90 and 365 days (240 units a day, 4 lines each; daily receipts, some backdated or voided; 8 productions a day; counts every 14 days), comparing the oracle, `LoadStock`, `Reads.Stock` and a 1-day `Reads.StockMovement`. Accept when each endpoint's 365-day median is at most 1.5 times its 90-day median.
 
 ## 6. Draft ADR-094
 
