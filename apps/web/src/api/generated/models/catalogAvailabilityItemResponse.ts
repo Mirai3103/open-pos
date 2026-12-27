@@ -7,6 +7,7 @@
  */
 import type { CatalogAvailabilityModifierGroupResponse } from './catalogAvailabilityModifierGroupResponse';
 import type { CatalogAvailabilitySizeResponse } from './catalogAvailabilitySizeResponse';
+import type { CatalogUnorderableInfo } from './catalogUnorderableInfo';
 
 export interface CatalogAvailabilityItemResponse {
   available?: boolean;
@@ -22,4 +23,5 @@ export interface CatalogAvailabilityItemResponse {
      */
   price_vnd?: number;
   sizes?: CatalogAvailabilitySizeResponse[];
+  unorderable?: CatalogUnorderableInfo;
 }
