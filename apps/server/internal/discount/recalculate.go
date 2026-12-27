@@ -52,6 +52,35 @@ func Recalculate(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (int64
 	return storeCharge(ctx, q, checkID)
 }
 
+// Clear removes all discounts of an unlocked Check, so that its Charge
+// Allocations can be rewritten. The stored charge is left for the Recalculate
+// that must follow. A locked Check returns ErrLocked.
+func Clear(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) error {
+	locked, err := IsLocked(ctx, q, checkID)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return ErrLocked
+	}
+	if err := q.DeleteCheckDiscounts(ctx, checkID); err != nil {
+		return fmt.Errorf("delete discounts of check %s: %w", checkID, err)
+	}
+	return nil
+}
+
+// MoveLocked hands one Check's discounts, unchanged, to another and locks the
+// target from at onward. The caller moves the Charge Allocations they fall on
+// in the same transaction.
+func MoveLocked(ctx context.Context, q *sqlc.Queries, fromCheckID, toCheckID uuid.UUID, at time.Time) error {
+	if err := q.MoveCheckDiscounts(ctx, sqlc.MoveCheckDiscountsParams{
+		FromCheckID: fromCheckID, ToCheckID: toCheckID,
+	}); err != nil {
+		return fmt.Errorf("move discounts of check %s: %w", fromCheckID, err)
+	}
+	return Lock(ctx, q, toCheckID, at)
+}
+
 // AddToLocked gives ITEM discounts to new allocations of a locked Check, stores
 // and returns its charge. Existing discounts do not change. Bill bounds are
 // tested on the Subtotal including the new lines. The allocations must have no

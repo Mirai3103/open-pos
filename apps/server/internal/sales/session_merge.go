@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -95,7 +97,7 @@ func applySessionMerge(ctx context.Context, q *sqlc.Queries, actor Actor,
 	if err != nil {
 		return zero, AuditRecord{}, err
 	}
-	fold, err := foldOpenChecks(ctx, q, plan)
+	fold, err := foldOpenChecks(ctx, q, actor, plan, occurredAt)
 	if err != nil {
 		return zero, AuditRecord{}, err
 	}
@@ -396,10 +398,12 @@ type checkFold struct {
 // has none, so the absorbed Session's most recent open Check stays open
 // instead. Each folded Check hands over its Charge Allocations and live Charge
 // Adjustments and its stored (net) charge, and becomes MERGED, exactly as 5C's
-// Check merge leaves one.
-func foldOpenChecks(ctx context.Context, q *sqlc.Queries, plan sessionMergePlan) (
-	checkFold, error,
-) {
+// Check merge leaves one. If any of these Checks has locked discounts, all of
+// them move unchanged and the target is locked; otherwise the target is
+// recalculated.
+func foldOpenChecks(ctx context.Context, q *sqlc.Queries, actor Actor, plan sessionMergePlan,
+	at time.Time,
+) (checkFold, error) {
 	fold := checkFold{foldedIDs: make([]uuid.UUID, 0)}
 	var absorbedOpen []sqlc.LockSessionChecksForRecoveryRow
 	for _, check := range plan.absorbedChecks {
@@ -420,9 +424,39 @@ func foldOpenChecks(ctx context.Context, q *sqlc.Queries, plan sessionMergePlan)
 		return fold, nil
 	}
 
+	if len(absorbedOpen) == 0 {
+		return fold, nil
+	}
+
+	involved := []uuid.UUID{*fold.targetID}
+	for _, check := range absorbedOpen {
+		involved = append(involved, check.ID)
+	}
+	locked, err := anyDiscountsLocked(ctx, q, involved)
+	if err != nil {
+		return checkFold{}, err
+	}
+	if !locked {
+		for _, id := range involved {
+			if err := discount.Clear(ctx, q, id); err != nil {
+				return checkFold{}, err
+			}
+		}
+	}
+	if err := q.TakeEarliestDiscountEvaluatedAt(ctx, sqlc.TakeEarliestDiscountEvaluatedAtParams{
+		ID: *fold.targetID, SourceIds: involved,
+	}); err != nil {
+		return checkFold{}, fmt.Errorf("take earliest opening time: %w", err)
+	}
+
 	for _, check := range absorbedOpen {
 		if err := foldCheck(ctx, q, check, *fold.targetID); err != nil {
 			return checkFold{}, err
+		}
+		if locked {
+			if err := discount.MoveLocked(ctx, q, check.ID, *fold.targetID, at); err != nil {
+				return checkFold{}, err
+			}
 		}
 		charge, err := AddCharge(fold.targetChargeVND, check.ChargeVnd)
 		if err != nil {
@@ -431,15 +465,31 @@ func foldOpenChecks(ctx context.Context, q *sqlc.Queries, plan sessionMergePlan)
 		fold.targetChargeVND = charge
 		fold.foldedIDs = append(fold.foldedIDs, check.ID)
 	}
-	if len(fold.foldedIDs) > 0 {
+	if locked {
 		if err := q.SetCheckCharge(ctx, sqlc.SetCheckChargeParams{
 			ID: *fold.targetID, ChargeVnd: fold.targetChargeVND,
 		}); err != nil {
 			return checkFold{}, fmt.Errorf("raise surviving open check charge: %w", err)
 		}
+	} else {
+		fold.targetChargeVND, err = recalculateAndSettle(ctx, q, actor, *fold.targetID, at)
+		if err != nil {
+			return checkFold{}, err
+		}
 	}
 	fold.foldedIDs = SortedUUIDs(fold.foldedIDs)
 	return fold, nil
+}
+
+// anyDiscountsLocked reports whether one of the Checks has locked discounts.
+func anyDiscountsLocked(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) (bool, error) {
+	for _, id := range checkIDs {
+		locked, err := discount.IsLocked(ctx, q, id)
+		if err != nil || locked {
+			return locked, err
+		}
+	}
+	return false, nil
 }
 
 // foldCheck moves one absorbed Check's allocations and live adjustments onto

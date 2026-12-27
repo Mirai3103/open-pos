@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
@@ -212,7 +213,7 @@ func (h *SplitCheckHandler) Handle(ctx context.Context, actor Actor, cmd SplitCh
 
 	return ExecuteMutation(ctx, h.runner, actor, spec,
 		func(mc MutationContext) (int, ServiceSessionResponse, AuditRecord, error) {
-			result, audit, err := applySplitCheck(ctx, mc.Queries, cmd, items)
+			result, audit, err := applySplitCheck(ctx, mc.Queries, actor, cmd, items)
 			if err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
@@ -246,8 +247,9 @@ func validateSplitDestination(cmd SplitCheckCommand) error {
 
 // applySplitCheck is the Split mutation body. It locks both Checks, checks the
 // moved quantities against the source's allocations, creates a NEW_CHECK
-// destination when asked, and rewrites the allocations and both charges.
-func applySplitCheck(ctx context.Context, q *sqlc.Queries, cmd SplitCheckCommand,
+// destination when asked, rewrites the allocations, and recalculates both
+// Checks.
+func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd SplitCheckCommand,
 	items []SplitItem,
 ) (
 	ServiceSessionResponse, AuditRecord, error,
@@ -275,13 +277,22 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, cmd SplitCheckCommand
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
+	// The moved charge is at menu price, so the source must be too before the
+	// two are compared.
+	source.ChargeVND, err = clearDiscounts(ctx, q, source.ID, source.ChargeVND)
+	if err != nil {
+		return ServiceSessionResponse{}, AuditRecord{}, err
+	}
 	var destination *lockedCheck
 	if cmd.Destination.CheckID != nil {
 		existing := locked[*cmd.Destination.CheckID]
+		existing.ChargeVND, err = clearDiscounts(ctx, q, existing.ID, existing.ChargeVND)
+		if err != nil {
+			return ServiceSessionResponse{}, AuditRecord{}, err
+		}
 		destination = &existing
 	}
-	sourceChargeVND, destinationChargeVND, err := splitCharges(source, destination, movedChargeVND)
-	if err != nil {
+	if _, _, err := splitCharges(source, destination, movedChargeVND); err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
@@ -301,15 +312,10 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, cmd SplitCheckCommand
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
-	if err := q.SetCheckCharge(ctx, sqlc.SetCheckChargeParams{
-		ID: source.ID, ChargeVnd: sourceChargeVND,
-	}); err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("rewrite source charge: %w", err)
-	}
-	if err := q.SetCheckCharge(ctx, sqlc.SetCheckChargeParams{
-		ID: destinationID, ChargeVnd: destinationChargeVND,
-	}); err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("rewrite destination charge: %w", err)
+	for _, id := range []uuid.UUID{source.ID, destinationID} {
+		if _, err := recalculateAndSettle(ctx, q, actor, id, occurredAt); err != nil {
+			return ServiceSessionResponse{}, AuditRecord{}, err
+		}
 	}
 
 	result, err := LoadServiceSession(ctx, q, source.ServiceSessionID)
@@ -329,15 +335,20 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, cmd SplitCheckCommand
 }
 
 // splitDestinationID returns the existing destination's id, or creates the
-// NEW_CHECK destination in the source's Session when destination is nil.
+// NEW_CHECK destination in the source's Session when destination is nil. The
+// new Check keeps the source's opening time.
 func splitDestinationID(ctx context.Context, q *sqlc.Queries, source lockedCheck,
 	destination *lockedCheck, occurredAt time.Time,
 ) (uuid.UUID, error) {
 	if destination != nil {
 		return destination.ID, nil
 	}
+	state, err := q.GetCheckDiscountState(ctx, source.ID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("read source discount state: %w", err)
+	}
 	created, err := insertCheckWithReference(ctx, q, source.ServiceSessionID,
-		occurredAt, occurredAt)
+		occurredAt, state.DiscountEvaluatedAt)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("create destination check: %w", err)
 	}
@@ -552,7 +563,7 @@ func (h *MergeChecksHandler) Handle(ctx context.Context, actor Actor, cmd MergeC
 
 	return ExecuteMutation(ctx, h.runner, actor, spec,
 		func(mc MutationContext) (int, ServiceSessionResponse, AuditRecord, error) {
-			result, audit, err := applyMergeChecks(ctx, mc.Queries, cmd)
+			result, audit, err := applyMergeChecks(ctx, mc.Queries, actor, cmd)
 			if err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
@@ -561,9 +572,9 @@ func (h *MergeChecksHandler) Handle(ctx context.Context, actor Actor, cmd MergeC
 }
 
 // applyMergeChecks is the Merge mutation body. It locks both Checks, moves or
-// combines every absorbed allocation onto the survivor, raises the survivor's
-// charge, and marks the absorbed Check merged.
-func applyMergeChecks(ctx context.Context, q *sqlc.Queries, cmd MergeChecksCommand) (
+// combines every absorbed allocation onto the survivor, marks the absorbed
+// Check merged, and recalculates the survivor.
+func applyMergeChecks(ctx context.Context, q *sqlc.Queries, actor Actor, cmd MergeChecksCommand) (
 	ServiceSessionResponse, AuditRecord, error,
 ) {
 	ids := []uuid.UUID{cmd.SurvivingCheckID, cmd.AbsorbedCheckID}
@@ -573,6 +584,11 @@ func applyMergeChecks(ctx context.Context, q *sqlc.Queries, cmd MergeChecksComma
 	}
 	surviving := locked[cmd.SurvivingCheckID]
 	absorbed := locked[cmd.AbsorbedCheckID]
+	for _, id := range ids {
+		if err := discount.Clear(ctx, q, id); err != nil {
+			return ServiceSessionResponse{}, AuditRecord{}, err
+		}
+	}
 
 	absorbedAllocations, err := q.ListCheckAllocationQuantities(ctx, absorbed.ID)
 	if err != nil {
@@ -587,20 +603,20 @@ func applyMergeChecks(ctx context.Context, q *sqlc.Queries, cmd MergeChecksComma
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
-	mergedChargeVND, err := AddCharge(surviving.ChargeVND, absorbed.ChargeVND)
-	if err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, err
-	}
-	if err := q.SetCheckCharge(ctx, sqlc.SetCheckChargeParams{
-		ID: surviving.ID, ChargeVnd: mergedChargeVND,
+	if err := q.TakeEarliestDiscountEvaluatedAt(ctx, sqlc.TakeEarliestDiscountEvaluatedAtParams{
+		ID: surviving.ID, SourceIds: []uuid.UUID{absorbed.ID},
 	}); err != nil {
-		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("raise surviving charge: %w", err)
+		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("take earliest opening time: %w", err)
 	}
 	if err := q.MarkCheckMerged(ctx, sqlc.MarkCheckMergedParams{
 		ID:                absorbed.ID,
 		MergedIntoCheckID: uuid.NullUUID{UUID: surviving.ID, Valid: true},
 	}); err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, fmt.Errorf("mark check merged: %w", err)
+	}
+	mergedChargeVND, err := recalculateAndSettle(ctx, q, actor, surviving.ID, time.Now())
+	if err != nil {
+		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
 	result, err := LoadServiceSession(ctx, q, surviving.ServiceSessionID)

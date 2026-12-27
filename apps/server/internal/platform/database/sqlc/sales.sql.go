@@ -5484,6 +5484,25 @@ func (q *Queries) SumCheckPayments(ctx context.Context, checkID uuid.UUID) (int6
 	return total_applied_vnd, err
 }
 
+const takeEarliestDiscountEvaluatedAt = `-- name: TakeEarliestDiscountEvaluatedAt :exec
+UPDATE checks
+SET discount_evaluated_at = LEAST(discount_evaluated_at, (
+    SELECT min(s.discount_evaluated_at) FROM checks AS s
+    WHERE s.id = ANY($1::uuid[])))
+WHERE checks.id = $2
+`
+
+type TakeEarliestDiscountEvaluatedAtParams struct {
+	SourceIds []uuid.UUID `json:"source_ids"`
+	ID        uuid.UUID   `json:"id"`
+}
+
+// A merge's surviving Check keeps the earliest opening time among its sources.
+func (q *Queries) TakeEarliestDiscountEvaluatedAt(ctx context.Context, arg TakeEarliestDiscountEvaluatedAtParams) error {
+	_, err := q.db.ExecContext(ctx, takeEarliestDiscountEvaluatedAt, pq.Array(arg.SourceIds), arg.ID)
+	return err
+}
+
 const updateDraftItemComposition = `-- name: UpdateDraftItemComposition :exec
 UPDATE order_draft_items
 SET size_id = $2, preparation_note = $3, modifier_key = $4

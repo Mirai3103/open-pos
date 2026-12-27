@@ -103,3 +103,7 @@ WHERE check_id = $1 AND scope = 'LIVE_CHECK';
 -- name: InsertDiscountRelease :exec
 INSERT INTO discount_releases (charge_adjustment_id, check_discount_allocation_id, amount_vnd)
 VALUES ($1, $2, $3);
+
+-- name: MoveCheckDiscounts :exec
+UPDATE check_discounts SET check_id = sqlc.arg(to_check_id)
+WHERE check_id = sqlc.arg(from_check_id);

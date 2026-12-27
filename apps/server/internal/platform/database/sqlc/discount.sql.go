@@ -427,6 +427,21 @@ func (q *Queries) LockCheckDiscounts(ctx context.Context, arg LockCheckDiscounts
 	return err
 }
 
+const moveCheckDiscounts = `-- name: MoveCheckDiscounts :exec
+UPDATE check_discounts SET check_id = $1
+WHERE check_id = $2
+`
+
+type MoveCheckDiscountsParams struct {
+	ToCheckID   uuid.UUID `json:"to_check_id"`
+	FromCheckID uuid.UUID `json:"from_check_id"`
+}
+
+func (q *Queries) MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error {
+	_, err := q.db.ExecContext(ctx, moveCheckDiscounts, arg.ToCheckID, arg.FromCheckID)
+	return err
+}
+
 const sumCheckDiscounts = `-- name: SumCheckDiscounts :one
 SELECT COALESCE(SUM(a.amount_vnd), 0)::BIGINT AS discount_vnd
 FROM check_discount_allocations AS a

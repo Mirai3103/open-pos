@@ -766,6 +766,14 @@ JOIN unnest(sqlc.arg(quantities)::int[]) WITH ORDINALITY AS q(quantity, ord) ON 
 -- name: SetCheckCharge :exec
 UPDATE checks SET charge_vnd = $2 WHERE id = $1;
 
+-- name: TakeEarliestDiscountEvaluatedAt :exec
+-- A merge's surviving Check keeps the earliest opening time among its sources.
+UPDATE checks
+SET discount_evaluated_at = LEAST(discount_evaluated_at, (
+    SELECT min(s.discount_evaluated_at) FROM checks AS s
+    WHERE s.id = ANY(sqlc.arg(source_ids)::uuid[])))
+WHERE checks.id = sqlc.arg(id);
+
 -- name: MarkCheckMerged :exec
 -- The absorbed Check keeps no charge and points at the survivor, which is
 -- what the MERGED branch of check_settlement_evidence_valid requires.

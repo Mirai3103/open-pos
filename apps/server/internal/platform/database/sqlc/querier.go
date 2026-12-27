@@ -1072,6 +1072,7 @@ type Querier interface {
 	MarkOrderDraftCommitted(ctx context.Context, id uuid.UUID) error
 	MarkServiceSessionMerged(ctx context.Context, arg MarkServiceSessionMergedParams) error
 	MoveAllocationsToCheck(ctx context.Context, arg MoveAllocationsToCheckParams) error
+	MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error
 	// -- Structure (BA-1) --
 	MoveMenuItemToCategory(ctx context.Context, arg MoveMenuItemToCategoryParams) (MenuItem, error)
 	// Names are prefixed because sqlc query names are global across the package.
@@ -1240,6 +1241,8 @@ type Querier interface {
 	SumCheckDiscounts(ctx context.Context, checkID uuid.UUID) (int64, error)
 	SumCheckLiveAdjustments(ctx context.Context, checkID uuid.UUID) (int64, error)
 	SumCheckPayments(ctx context.Context, checkID uuid.UUID) (int64, error)
+	// A merge's surviving Check keeps the earliest opening time among its sources.
+	TakeEarliestDiscountEvaluatedAt(ctx context.Context, arg TakeEarliestDiscountEvaluatedAtParams) error
 	TransitionSalesShiftToClosed(ctx context.Context, id uuid.UUID) error
 	// The caller locks the Shift with LockSalesShiftForReconciliation and verifies
 	// the OPEN state first, so no guard is repeated here.

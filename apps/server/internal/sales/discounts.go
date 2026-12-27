@@ -65,6 +65,37 @@ func settleIfCovered(ctx context.Context, q *sqlc.Queries, actor Actor, checkID 
 	return true, nil
 }
 
+// clearDiscounts removes an unlocked Check's discounts before its allocations
+// are rewritten, and returns its charge without them. The caller holds the Check
+// lock and must recalculate or retire the Check.
+func clearDiscounts(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
+	chargeVND int64,
+) (int64, error) {
+	discountVND, err := discount.SumForCheck(ctx, q, checkID)
+	if err != nil {
+		return 0, err
+	}
+	if err := discount.Clear(ctx, q, checkID); err != nil {
+		return 0, err
+	}
+	return AddCharge(chargeVND, discountVND)
+}
+
+// recalculateAndSettle recalculates an unlocked OPEN Check after a
+// restructuring, settles it when nothing is left to pay, and returns its charge.
+func recalculateAndSettle(ctx context.Context, q *sqlc.Queries, actor Actor, checkID uuid.UUID,
+	at time.Time,
+) (int64, error) {
+	chargeVND, err := discount.Recalculate(ctx, q, checkID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := settleIfCovered(ctx, q, actor, checkID, chargeVND, at); err != nil {
+		return 0, err
+	}
+	return chargeVND, nil
+}
+
 // checkDiscountResponses groups one Check's discount rows, one per allocation,
 // into its discounts and their total. The slice is never nil.
 func checkDiscountResponses(rows []sqlc.ListCheckDiscountsByCheckIDsRow) (
