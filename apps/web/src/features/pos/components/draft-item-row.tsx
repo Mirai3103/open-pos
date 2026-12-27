@@ -1,7 +1,12 @@
 import { Minus, Plus, Trash2, AlertCircle } from "lucide-react";
-import type { SalesDraftEstimateItem, SalesDraftItemResponse } from "@/api/generated/models";
+import type {
+  CatalogSellableCategoryResponse,
+  SalesDraftEstimateItem,
+  SalesDraftItemResponse,
+} from "@/api/generated/models";
 import { getDraftItemWarning } from "../lib/draft-item-status";
 import { calculateItemUnitPrice, calculateLineTotal } from "../lib/pricing";
+import { findCatalogItem } from "../lib/selection";
 import { cn, formatVND } from "@/lib/utils";
 import { LinePrice } from "./line-price";
 import { playTapChirp } from "@/lib/sound";
@@ -15,6 +20,8 @@ interface DraftItemRowProps {
   item: SalesDraftItemResponse;
   /** The server estimate's items; this row picks its own. */
   estimateItems?: readonly SalesDraftEstimateItem[];
+  /** The sellable menu; undefined until it has loaded. The picker only opens items on it. */
+  menu?: CatalogSellableCategoryResponse[];
   onEdit: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemove: (itemId: string) => void;
@@ -24,6 +31,7 @@ interface DraftItemRowProps {
 export function DraftItemRow({
   item,
   estimateItems,
+  menu,
   onEdit,
   onQuantityChange,
   onRemove,
@@ -42,8 +50,9 @@ export function DraftItemRow({
     estimated && (estimated.net_vnd ?? 0) + (estimated.discount_vnd ?? 0) === lineTotal
       ? (estimated.discount_vnd ?? 0)
       : 0;
-  const warning = getDraftItemWarning(item);
-  // The sellable menu no longer lists the item, so there is nothing to edit it against.
+  const canEdit = !menu || findCatalogItem(menu, item.menu_item_id) !== null;
+  const warning = getDraftItemWarning(item, canEdit);
+  // Editing cannot fix the line, so it is neither tappable nor countable.
   const mustRemove = warning?.mustRemove ?? false;
   const edit = () => {
     if (disabled) return;
