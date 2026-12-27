@@ -461,6 +461,13 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 		})
 		require.ErrorIs(t, err, guestorder.ErrItemUnavailable)
 
+		sizedItem, err := q.GetMenuItemByID(ctx, cat.sizedItemID)
+		require.NoError(t, err)
+		directItem, err := q.GetMenuItemByID(ctx, cat.directItemID)
+		require.NoError(t, err)
+		reqGrp, err := q.GetModifierGroupByID(ctx, cat.reqGroupID)
+		require.NoError(t, err)
+
 		// Missing required Size on sized item.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
 			ClientRequestID: "val-no-size",
@@ -473,6 +480,7 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 			},
 		})
 		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
+		require.EqualError(t, err, guestorder.ErrInvalidSelection.Error()+": "+sizedItem.Name+" requires a size")
 
 		// Unavailable Size.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
@@ -497,6 +505,17 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 		})
 		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
 
+		// Direct-priced item supplied with an unknown Size id.
+		unknownSizeID := uuid.New()
+		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
+			ClientRequestID: "val-direct-unknown-size",
+			Items: []guestorder.SubmitGuestOrderItemInput{
+				{MenuItemID: cat.directItemID, SizeID: &unknownSizeID, Quantity: 1},
+			},
+		})
+		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
+		require.EqualError(t, err, guestorder.ErrInvalidSelection.Error()+": "+directItem.Name+" does not accept a size")
+
 		// Missing required Modifier Group.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
 			ClientRequestID: "val-no-req-mod",
@@ -519,6 +538,7 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 			},
 		})
 		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
+		require.EqualError(t, err, guestorder.ErrInvalidSelection.Error()+": modifier group "+reqGrp.Name+" requires 1..1 selections on "+sizedItem.Name+" (got 2)")
 
 		// Excluded modifier option on directItem.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
