@@ -10,8 +10,9 @@ import {
   summarizePreparation,
   formatCompletedAt,
 } from "../lib/completed-sale";
-import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
+import { checkHasDiscounts, itemDiscounts, itemDiscountVnd, summaryDeductions } from "@/lib/discounts";
 import { DiscountLines } from "./discount-lines";
+import { LinePrice } from "./line-price";
 
 export interface CompletedSaleDialogProps {
   sale: SalesCompletedSaleResponse | null;
@@ -82,9 +83,11 @@ export function CompletedSaleDialog({ sale, onDone, onPrintReceipt }: CompletedS
                   </span>
                   {item.name}
                 </span>
-                <span className="font-mono tabular-nums font-semibold text-foreground shrink-0">
-                  {formatVND(item.amount_vnd ?? 0)}
-                </span>
+                <LinePrice
+                  menuVnd={item.amount_vnd ?? 0}
+                  discountVnd={itemDiscountVnd(check, item.id ?? "")}
+                  className="font-semibold text-foreground"
+                />
               </div>
               <DiscountLines lines={itemDiscounts(check, item.id ?? "")} className="pl-6 space-y-0.5" />
             </div>

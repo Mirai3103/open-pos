@@ -20079,6 +20079,20 @@ const docTemplate = `{
                 }
             }
         },
+        "sales.DraftEstimateItem": {
+            "type": "object",
+            "properties": {
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "draft_item_id": {
+                    "type": "string"
+                },
+                "net_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
         "sales.DraftEstimateResponse": {
             "type": "object",
             "properties": {
@@ -20096,6 +20110,13 @@ const docTemplate = `{
                 },
                 "draft_subtotal_vnd": {
                     "type": "integer"
+                },
+                "items": {
+                    "description": "Items lists only the draft items that get an ITEM discount.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sales.DraftEstimateItem"
+                    }
                 }
             }
         },

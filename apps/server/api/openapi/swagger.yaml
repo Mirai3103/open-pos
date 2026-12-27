@@ -4059,6 +4059,15 @@ definitions:
       scope:
         type: string
     type: object
+  sales.DraftEstimateItem:
+    properties:
+      discount_vnd:
+        type: integer
+      draft_item_id:
+        type: string
+      net_vnd:
+        type: integer
+    type: object
   sales.DraftEstimateResponse:
     properties:
       added_charge_vnd:
@@ -4071,6 +4080,11 @@ definitions:
         type: array
       draft_subtotal_vnd:
         type: integer
+      items:
+        description: Items lists only the draft items that get an ITEM discount.
+        items:
+          $ref: '#/definitions/sales.DraftEstimateItem'
+        type: array
     type: object
   sales.DraftItemResponse:
     properties:

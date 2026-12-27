@@ -219,6 +219,14 @@ type DraftEstimateDiscount struct {
 	AmountVND     int64  `json:"amount_vnd"`
 }
 
+// DraftEstimateItem is a draft item that gets an ITEM discount: what its line
+// costs after that discount. A BILL discount belongs to no single line.
+type DraftEstimateItem struct {
+	DraftItemID uuid.UUID `json:"draft_item_id"`
+	DiscountVND int64     `json:"discount_vnd"`
+	NetVND      int64     `json:"net_vnd"`
+}
+
 // DraftEstimateResponse is what Commit would charge if it ran now. Commit
 // decides: Promotion windows may open or close in between.
 //
@@ -228,8 +236,10 @@ type DraftEstimateDiscount struct {
 type DraftEstimateResponse struct {
 	DraftSubtotalVND int64                   `json:"draft_subtotal_vnd"`
 	Discounts        []DraftEstimateDiscount `json:"discounts"`
-	CheckChargeVND   int64                   `json:"check_charge_vnd"`
-	AddedChargeVND   int64                   `json:"added_charge_vnd"`
+	// Items lists only the draft items that get an ITEM discount.
+	Items          []DraftEstimateItem `json:"items"`
+	CheckChargeVND int64               `json:"check_charge_vnd"`
+	AddedChargeVND int64               `json:"added_charge_vnd"`
 }
 
 // OrderDraftResponse is the editable Order Draft.

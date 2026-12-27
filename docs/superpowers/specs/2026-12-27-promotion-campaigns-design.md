@@ -153,6 +153,7 @@ Phải trả                        162.000
 ```
 
 - The draft panel shows a server-calculated estimate for the draft joined to its target Check, marked as an estimate because Commit decides. The client never calculates discounts (ADR-053).
+- On staff screens, a line with an item discount shows its menu price struck through beside its price after that discount (owner, 2026-12-27). The draft panel takes it from the estimate; bill discounts stay in the totals.
 - The guest cart and a guest order awaiting acceptance show menu prices, labelled as before discounts (call). Discounts appear on the guest's bill once staff accept.
 - Check panel, payment dialog, QR amount, completed-sale details and the guest's bill show the charge after discount, with discount lines where the view itemizes.
 

@@ -41,6 +41,11 @@ func TestEstimate_EqualsCommit(t *testing.T) {
 	}, estimate.Discounts)
 	assert.Equal(t, int64(162_000), estimate.CheckChargeVND)
 	assert.Equal(t, int64(162_000), estimate.AddedChargeVND)
+	draftItems := env.GetSessionOK(t, session.ID).Draft.Items
+	require.Len(t, draftItems, 2, "the two coffees share a line")
+	assert.Equal(t, []sales.DraftEstimateItem{
+		{DraftItemID: draftItems[0].ID, DiscountVND: 20_000, NetVND: 80_000},
+	}, estimate.Items, "the bill discount belongs to no line")
 	var written int
 	require.NoError(t, env.DB.QueryRow(`SELECT (SELECT count(*) FROM checks) +
 		(SELECT count(*) FROM check_discounts)`).Scan(&written))
@@ -71,6 +76,8 @@ func TestEstimate_JoinsExistingCheckAndReachesThreshold(t *testing.T) {
 	separate := estimateOf(t, env, session.ID)
 	assert.Empty(t, separate.Discounts)
 	assert.NotNil(t, separate.Discounts)
+	assert.Empty(t, separate.Items)
+	assert.NotNil(t, separate.Items)
 	assert.Equal(t, int64(50_000), separate.CheckChargeVND)
 	assert.Equal(t, int64(50_000), separate.AddedChargeVND)
 
@@ -97,6 +104,8 @@ func TestEstimate_LockedCheckKeepsBillDiscount(t *testing.T) {
 		{PromotionName: "BILL PERCENT", Scope: "BILL", AmountVND: 10_000},
 		{PromotionName: "ITEM PERCENT", Scope: "ITEM", AmountVND: 10_000},
 	}, estimate.Discounts)
+	require.Len(t, estimate.Items, 1, "only draft lines, never committed ones")
+	assert.Equal(t, int64(40_000), estimate.Items[0].NetVND)
 	assert.Equal(t, int64(130_000), estimate.CheckChargeVND)
 	assert.Equal(t, int64(40_000), estimate.AddedChargeVND)
 

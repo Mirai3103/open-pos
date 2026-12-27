@@ -11,9 +11,10 @@ import { formatVND } from "@/lib/utils";
 import { CancellableUnitsList } from "./cancellable-units-list";
 import { DiscountLines } from "./discount-lines";
 import { DraftItemRow } from "./draft-item-row";
+import { LinePrice } from "./line-price";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
-import { summaryDeductions, checkHasDiscounts, itemDiscounts } from "@/lib/discounts";
+import { summaryDeductions, checkHasDiscounts, itemDiscounts, itemDiscountVnd } from "@/lib/discounts";
 import { estimateDiscounts } from "../lib/discounts";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
@@ -133,7 +134,7 @@ export function DineInPanel(props: DineInPanelProps) {
           )}
           {draftItems.length > 0 ? (
             draftItems.map((item) => (
-              <DraftItemRow key={item.id} item={item} onEdit={props.onEditItem} onQuantityChange={props.onQuantityChange} onRemove={props.onRemoveItem} disabled={!props.isShiftOpen} />
+              <DraftItemRow key={item.id} item={item} estimateItems={session?.draft?.estimate?.items} onEdit={props.onEditItem} onQuantityChange={props.onQuantityChange} onRemove={props.onRemoveItem} disabled={!props.isShiftOpen} />
             ))
           ) : (
             status.canOrder && <p className="text-xs text-muted-foreground">Chọn món để bắt đầu lượt mới</p>
@@ -183,7 +184,7 @@ export function DineInPanel(props: DineInPanelProps) {
               <div key={a.id} className="rounded-xl border border-border bg-card p-3 space-y-0.5">
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold">{`${a.allocated_quantity ?? 0} × ${a.name ?? ""}`}</span>
-                  <span className="font-mono text-sm tabular-nums">{formatVND(a.amount_vnd ?? 0)}</span>
+                  <LinePrice menuVnd={a.amount_vnd ?? 0} discountVnd={itemDiscountVnd(check, a.id ?? "")} className="text-sm" />
                 </div>
                 <DiscountLines lines={itemDiscounts(check, a.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
               </div>

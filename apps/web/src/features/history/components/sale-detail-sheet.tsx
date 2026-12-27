@@ -10,7 +10,8 @@ import type {
 } from "@/api/generated/models";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DiscountLines } from "@/features/pos/components/discount-lines";
-import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
+import { LinePrice } from "@/features/pos/components/line-price";
+import { checkHasDiscounts, itemDiscounts, itemDiscountVnd, summaryDeductions } from "@/lib/discounts";
 import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap } from "@/lib/unwrap";
@@ -266,9 +267,11 @@ export function SaleDetailContent({
                     <p className="text-2xs text-warning">{item.preparation_note}</p>
                   )}
                 </div>
-                <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-foreground">
-                  {formatVND(item.amount_vnd ?? 0)}
-                </span>
+                <LinePrice
+                  menuVnd={item.amount_vnd ?? 0}
+                  discountVnd={itemDiscountVnd(check, item.id ?? "")}
+                  className="text-sm font-semibold text-foreground"
+                />
               </div>
               <DiscountLines lines={itemDiscounts(check, item.id ?? "")} className="pl-6 space-y-0.5" />
             </li>

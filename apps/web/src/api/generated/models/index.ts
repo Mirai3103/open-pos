@@ -477,6 +477,7 @@ export * from './salesCompResult';
 export * from './salesCompWasteCommand';
 export * from './salesConfirmManualQRRefundCommand';
 export * from './salesDraftEstimateDiscount';
+export * from './salesDraftEstimateItem';
 export * from './salesDraftEstimateResponse';
 export * from './salesDraftItemResponse';
 export * from './salesManagerApprovalInput';

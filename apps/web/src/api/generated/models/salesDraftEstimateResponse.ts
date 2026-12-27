@@ -6,10 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 import type { SalesDraftEstimateDiscount } from './salesDraftEstimateDiscount';
+import type { SalesDraftEstimateItem } from './salesDraftEstimateItem';
 
 export interface SalesDraftEstimateResponse {
   added_charge_vnd?: number;
   check_charge_vnd?: number;
   discounts?: SalesDraftEstimateDiscount[];
   draft_subtotal_vnd?: number;
+  /** Items lists only the draft items that get an ITEM discount. */
+  items?: SalesDraftEstimateItem[];
 }

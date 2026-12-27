@@ -47,6 +47,11 @@ export function itemDiscounts(check: CheckWithDiscounts, allocationId: string): 
   return out;
 }
 
+/** Total item-scope discount the server stored for one Charge Allocation. */
+export function itemDiscountVnd(check: CheckWithDiscounts, allocationId: string): number {
+  return itemDiscounts(check as SalesCheckResponse | null, allocationId).reduce((sum, line) => sum + line.amountVnd, 0);
+}
+
 /** The Charge Adjustment kinds, worded as the rest of the app words them. */
 const ADJUSTMENT_LABELS = [
   ["CANCELLATION", "Hủy món"],

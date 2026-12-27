@@ -109,6 +109,7 @@ export function DraftPanel({
             <DraftItemRow
               key={item.id}
               item={item}
+              estimateItems={estimate?.items}
               onEdit={onEditItem}
               onQuantityChange={onQuantityChange}
               onRemove={onRemoveItem}

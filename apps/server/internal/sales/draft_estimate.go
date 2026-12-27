@@ -89,9 +89,35 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 			AmountVND:     a.AmountVND,
 		})
 	}
+	out.Items = discountedItems(added, applied)
 	out.CheckChargeVND = chargeVND
 	out.AddedChargeVND = chargeVND - currentChargeVND
 	return out, nil
+}
+
+// discountedItems returns the draft lines that applied gives an ITEM discount, in
+// draft order.
+func discountedItems(added []discount.Line, applied []discount.Applied) []DraftEstimateItem {
+	shares := make(map[uuid.UUID]int64)
+	for _, a := range applied {
+		if a.Promotion.Scope != discount.ScopeItem {
+			continue
+		}
+		for _, share := range a.Shares {
+			shares[share.AllocationID] += share.AmountVND
+		}
+	}
+	items := make([]DraftEstimateItem, 0)
+	for _, line := range added {
+		if amountVND := shares[line.AllocationID]; amountVND > 0 {
+			items = append(items, DraftEstimateItem{
+				DraftItemID: line.AllocationID,
+				DiscountVND: amountVND,
+				NetVND:      line.UnitPriceVND*int64(line.Quantity) - amountVND,
+			})
+		}
+	}
+	return items
 }
 
 // draftLines prices the draft items as they stand, each eligible at now, and

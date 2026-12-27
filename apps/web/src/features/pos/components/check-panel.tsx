@@ -13,7 +13,7 @@ import {
   preparationProgress,
   type PosPhase,
 } from "../lib/phase";
-import { checkHasDiscounts, itemDiscounts, summaryDeductions } from "@/lib/discounts";
+import { checkHasDiscounts, itemDiscounts, itemDiscountVnd, summaryDeductions } from "@/lib/discounts";
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
@@ -25,6 +25,7 @@ import {
 import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
 import { DiscountLines } from "./discount-lines";
+import { LinePrice } from "./line-price";
 
 export interface CheckPanelProps {
   session: SalesServiceSessionResponse | null;
@@ -149,9 +150,11 @@ export function CheckPanel({
           >
             <div className="flex items-start justify-between gap-2">
               <span className="text-sm font-bold text-foreground">{allocation.name}</span>
-              <span className="font-mono text-sm font-bold text-foreground tabular-nums shrink-0">
-                {formatVND(allocation.amount_vnd ?? 0)}
-              </span>
+              <LinePrice
+                menuVnd={allocation.amount_vnd ?? 0}
+                discountVnd={itemDiscountVnd(check, allocation.id ?? "")}
+                className="text-sm font-bold text-foreground"
+              />
             </div>
             <p className="text-2xs text-muted-foreground">
               {[
