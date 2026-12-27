@@ -72,12 +72,12 @@ A **Promotion** belongs to one Campaign and has:
 
 Bill-total conditions always test Subtotal, before any discount, so the result is not circular. Comped units receive no discount.
 
-Percent discounts round down to whole VND (call; see section 7). Bill discounts are allocated to lines in proportion to their net amounts, using largest remainder with a stable tie-break, so allocations sum exactly.
+Percent discounts round **up to the next 1.000đ** (proposed; see section 7): per unit for `ITEM`, once on the total for `BILL`. The maximum discount, the unit price and Net still cap the result after rounding. Fixed amounts are not rounded. Bill discounts are allocated to lines in proportion to their net amounts, using largest remainder with a stable tie-break, so allocations sum exactly.
 
 ### 3.3 Which moment counts
 
-- Item Promotion: the item's commit time.
-- Bill Promotion: the time the Check opened. A Check created by a split inherits its source's time. A merged Check uses the earliest time among its sources (call).
+- Item Promotion: the item's commit time. For a guest QR order, the time the guest submitted it, not when staff accepted it (call). This moment is stored per item, because later recalculations need it.
+- Bill Promotion: the time the Check opened. If accepting a guest order opens the Check, the guest's submission time (call). A Check created by a split inherits its source's time. A merged Check uses the earliest time among its sources (call).
 
 An order placed at 14:50 and paid at 15:10 keeps its 11:00–15:00 discount. Items committed later to the same Check are judged at their own time for item Promotions, while the bill Promotion still uses the Check's opening time.
 
@@ -153,6 +153,7 @@ Phải trả                        162.000
 ```
 
 - The draft panel shows a server-calculated estimate for the draft joined to its target Check, marked as an estimate because Commit decides. The client never calculates discounts (ADR-053).
+- The guest cart and a guest order awaiting acceptance show menu prices, labelled as before discounts (call). Discounts appear on the guest's bill once staff accept.
 - Check panel, payment dialog, QR amount, completed-sale details and the guest's bill show the charge after discount, with discount lines where the view itemizes.
 
 ### 5.3 Reports
@@ -173,7 +174,7 @@ Regression example: 2 × 50.000 at -20% plus 1 × 100.000, then -10% on the bill
 
 ## 7. Open for the owner
 
-- Rounding: percent discounts can produce uneven totals such as 24.650. Proposed: keep exact whole-VND amounts.
+- Rounding: percent discounts can produce totals that cash cannot pay, such as 24.650. Proposed: round each percent discount up to the next 1.000đ, so the customer never gets less than the advertised percentage. Refunds of single items may still be uneven, because a bill discount is divided across lines.
 
 ## 8. Left to the builder
 
