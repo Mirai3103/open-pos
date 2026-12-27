@@ -1237,3 +1237,18 @@ CREATE TABLE idempotency_keys (
   * *Live-joining `menu_items.category_id` during recalculation:* lets later menu reorganizations retroactively change open Checks.
   * *Recalculating open Checks on Promotion edit or at Payment time:* causes the collected amount to diverge from the amount shown.
 * **Consequences:** Menu prices, kitchen tickets, and cup labels stay unchanged. Every charge-changing path, report, `.xlsx` export, handover slip, and Inventory gross-profit calculation reconciles to `net_revenue = gross − discount − comp`. Single-unit refunds on unevenly discounted lines can still differ by 1đ across units, summing exactly to the line's net charge. Customer Pre-checks and Payment Receipts (`ADR-091`) print the stored discount lines under each item and in the totals.
+
+---
+
+## ADR-097: Report reads authorize before they parse, and the read pipeline audits every denial
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted. Strengthens ADR-048; replaces the `ExecuteReadContext` mechanism named in ADR-086.
+* **Context:** A malformed report period from an unauthorized caller must be denied and audited, not answered with a 400. Fifteen handler branches in `internal/reports` and `internal/inventory` each enforced that order with an extra read transaction, over four copies of the period parser and two validators. `command.ExecuteRead` did not audit a denial returned by a read body, so Reports rebuilt denial auditing for the shift handover.
+* **Decision:**
+* A report read receives its period unparsed (`period.Raw`) and runs through `period.ExecuteRead` in `internal/platform/period`, which reloads authority, verifies the capability, parses and validates the period, and only then runs the body, all in one snapshot. Handlers never parse a period.
+* Other report input that can be malformed (export section, shift ID) is passed raw and parsed in the body after authorization.
+* `internal/platform/period` owns the only report period parser and validator: RFC 3339 `[from, to)`, at most 366 days, and an optional `tz_offset_minutes` in [-720, 840]. Slices alias its error and map it to `400 INVALID_PERIOD`.
+* `command.ExecuteRead` treats a security denial returned by the body like one from the authority reload or the required capability: under `AuditReadDenials` it writes exactly one denial event. A body returns the denial, never audits it, and never starts another pipeline read.
+* **Rejected:** Keeping a pre-check per handler (each new endpoint must remember it); authorizing reports in HTTP middleware (ADR-048, and those denials are not audited); a validation hook on `ReadSpec` (report concepts in every slice's pipeline); folding in the 31-day audit, shift and sales history windows (different names, limits and error codes).
+* **Consequences:** A malformed request costs one transaction instead of two. A period fault is reported before an unknown export section. Inventory's two differently worded period messages take the shared wording; codes and statuses are unchanged. A new read that decides ownership inside its body is audited without extra code. Routes behind `RequireCapability` still refuse with an unaudited 403 before any read begins.

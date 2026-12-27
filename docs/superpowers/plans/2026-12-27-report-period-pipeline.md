@@ -2067,16 +2067,16 @@ git commit -m "refactor(inventory): parse the stock card and list periods inside
 
 **Files:** Modify `spec/decisions.md`
 
-- [ ] **Step 1: Append ADR-097.** Add a `---` separator and the text in spec section 9, without the `> ` quote markers. First run `grep -n "^## ADR-09" spec/decisions.md`; if 097 is taken, ask the coordinator for a number and also update the `ADR-097` comments in the code.
+- [x] **Step 1: Append ADR-097.** Add a `---` separator and the text in spec section 9, without the `> ` quote markers. First run `grep -n "^## ADR-09" spec/decisions.md`; if 097 is taken, ask the coordinator for a number and also update the `ADR-097` comments in the code.
 
-- [ ] **Step 2: Search for leftovers, from `apps/server`; expect no output from either command**
+- [x] **Step 2: Search for leftovers, from `apps/server`; expect no output from either command**
 
 ```bash
 git grep -nE "CheckAccess|CheckReportAccess|CheckHandoverAccess|alidatePeriod|ValidateReportPeriodQuery|ValidateGrossProfitQuery|MaxReportDays|auditReadBodyDenial|ExecuteReadContext|executeReadOp|periodFromQuery|reportPeriodFromQuery|parsePeriodQuery" -- internal
 git grep -nE "\.Parse\(\)" -- internal/reports internal/inventory
 ```
 
-- [ ] **Step 3: Vet, lint and test the affected packages; expect PASS and `0 issues`**
+- [x] **Step 3: Vet, lint and test the affected packages; expect PASS and `0 issues`**
 
 ```bash
 go vet -p 2 ./...
@@ -2084,7 +2084,7 @@ golangci-lint run -j 2 ./internal/reports/... ./internal/inventory/... ./interna
 go test -count=1 -p 2 -tags=integration ./internal/platform/... ./internal/reports/ ./internal/inventory/
 ```
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add spec/decisions.md
