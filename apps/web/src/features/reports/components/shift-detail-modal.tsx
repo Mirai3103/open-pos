@@ -38,6 +38,7 @@ export interface ShiftDetailModalContentProps {
   isFetching?: boolean;
   error: unknown;
   view?: ShiftDetailModalView;
+  dismissible?: boolean;
   onViewChange?: (view: ShiftDetailModalView) => void;
   onRefresh?: () => void;
   onClose: () => void;
@@ -72,6 +73,7 @@ export function ShiftDetailModalContent({
   isFetching = false,
   error,
   view = "overview",
+  dismissible = true,
   onViewChange,
   onRefresh,
   onClose,
@@ -93,6 +95,7 @@ export function ShiftDetailModalContent({
   return (
     <Modal
       open
+      dismissible={dismissible}
       onClose={onClose}
       labelledBy={titleId}
       panelClassName="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-modal outline-none"
@@ -327,9 +330,10 @@ function ShiftDetailModalBody({
         isFetching={query.isFetching}
         error={query.error}
         view={view}
+        dismissible={!selectedSaleId}
         onViewChange={setView}
         onRefresh={() => void query.refetch()}
-        onClose={onClose}
+        onClose={selectedSaleId ? () => setSelectedSaleId(undefined) : onClose}
         onSelectSale={setSelectedSaleId}
         onNavigateSession={onNavigateSession}
       />
