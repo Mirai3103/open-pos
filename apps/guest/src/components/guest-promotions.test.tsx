@@ -114,7 +114,7 @@ describe("TableOrdersView promotions copy", () => {
     );
     expect(html).toContain("Giá trước khuyến mãi");
     expect(html).toContain("70.000đ");
-    expect(html).not.toContain("Đã giảm");
+    expect(html).not.toContain("Đã bao gồm giảm giá");
   });
 
   it("shows discount lines and discounted confirmed total once accepted", () => {
@@ -185,8 +185,12 @@ describe("TableOrdersView promotions copy", () => {
     expect(html).toContain("-20.000đ");
     expect(html).toContain("Bill lớn -10%");
     expect(html).toContain("-18.000đ");
-    expect(html).toContain("Đã giảm");
-    expect(html).toContain("-38.000đ");
+    // 162.000 is already net: the total discount is stated as included, never
+    // as something still to subtract.
+    expect(html).toContain("Đã bao gồm giảm giá");
+    expect(html).toContain("38.000đ");
+    expect(html).not.toContain("-38.000đ");
+    expect(html).not.toContain("Đã giảm");
     expect(html).toContain("162.000đ");
   });
 });

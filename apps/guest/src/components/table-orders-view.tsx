@@ -352,8 +352,8 @@ export function TableOrdersView({
 
               {discount_vnd > 0 && (
                 <div className="flex items-baseline justify-between gap-4 font-body text-body-sm text-success">
-                  <span>Đã giảm</span>
-                  <span className="tabular-nums">{`-${formatVND(discount_vnd)}`}</span>
+                  <span>Đã bao gồm giảm giá</span>
+                  <span className="tabular-nums">{formatVND(discount_vnd)}</span>
                 </div>
               )}
 
