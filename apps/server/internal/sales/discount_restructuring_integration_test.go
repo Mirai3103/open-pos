@@ -4,21 +4,24 @@ package sales_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
+	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// requireDiscounted requires the Check's charge, and that its discounts make up
-// exactly the difference between the menu price of its allocations and it.
+// requireDiscounted requires the Check's charge, and that its discounts and
+// live adjustments make up exactly the difference between the menu price of its
+// allocations and it.
 func (e *salesEnv) requireDiscounted(t *testing.T, check sales.CheckResponse, chargeVND int64) {
 	t.Helper()
-	var baseVND, discountVND, foreign int64
+	var baseVND, discountVND, adjustedVND, foreign int64
 	require.NoError(t, e.DB.QueryRow(`
 		SELECT COALESCE(sum(ca.quantity * ci.unit_price_vnd), 0)
 		FROM charge_allocations AS ca
@@ -31,8 +34,12 @@ func (e *salesEnv) requireDiscounted(t *testing.T, check sales.CheckResponse, ch
 		JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
 		JOIN charge_allocations AS ca ON ca.id = a.charge_allocation_id
 		WHERE d.check_id = $1`, check.ID).Scan(&discountVND, &foreign))
+	require.NoError(t, e.DB.QueryRow(`
+		SELECT COALESCE(sum(amount_vnd), 0) FROM charge_adjustments
+		WHERE check_id = $1 AND scope = 'LIVE_CHECK'`, check.ID).Scan(&adjustedVND))
 	assert.Equal(t, chargeVND, check.ChargeVND, "charge")
-	assert.Equal(t, baseVND-check.ChargeVND, discountVND, "sum(discounts) == base - charge")
+	assert.Equal(t, baseVND-adjustedVND-check.ChargeVND, discountVND,
+		"sum(discounts) == base - adjustments - charge")
 	assert.Zero(t, foreign, "every discount sits with its allocation's Check")
 }
 
@@ -259,4 +266,94 @@ func TestSessionMerge_UnlockedIntoLockedKeepsBothDiscounts(t *testing.T) {
 	assert.ElementsMatch(t, []int64{10_000, 5_000},
 		[]int64{survivor.Discounts[0].AmountVND, survivor.Discounts[1].AmountVND})
 	assert.True(t, isLocked(t, env, survivorID))
+}
+
+// cancelUnit cancels the Session's Preparation Unit of the item.
+func (e *salesEnv) cancelUnit(t *testing.T, sessionID, menuItemID uuid.UUID) {
+	t.Helper()
+	var unitID uuid.UUID
+	require.NoError(t, e.DB.QueryRow(`
+		SELECT pu.id FROM preparation_units AS pu
+		JOIN order_items AS oi ON oi.id = pu.order_item_id
+		JOIN orders AS o ON o.id = oi.order_id
+		JOIN committed_items AS ci ON ci.id = oi.committed_item_id
+		WHERE o.service_session_id = $1 AND ci.menu_item_id = $2`,
+		sessionID, menuItemID).Scan(&unitID))
+	_, _, err := preparation.NewCancelUnitsHandler(preparation.NewRunner(e.DB, e.Queries)).
+		Handle(context.Background(), prepActor(e.Actor), preparation.CancelUnitsCommand{
+			RequestID:          uuid.New(),
+			PreparationUnitIDs: []uuid.UUID{unitID},
+			Kind:               preparation.CancelKindCancellation,
+			Reason:             preparation.ReasonCustomerRequest,
+		})
+	require.NoError(t, err)
+}
+
+func TestSessionMerge_UnlockedRecalculatesAroundACancellation(t *testing.T) {
+	env := newSalesEnv(t)
+	menu := seedDiscountMenu(t, env)
+	env.seedPromotion(t, promoSeed{Scope: "BILL", Kind: "PERCENT", Value: 10})
+	b := env.dineIn(t, env.TableID, menu.cake)
+	a := env.dineIn(t, seedTable(t, env.DB, "Bàn 2"), menu.coffee, menu.cake)
+	survivorID := env.soleCheckID(t, b.ID)
+	env.cancelUnit(t, a.ID, menu.coffee)
+
+	got, _, err := env.mergeSessions(t, a.ID, b.ID)
+	require.NoError(t, err)
+
+	// 250,000 menu price, 50,000 cancelled, 10% of the 200,000 left.
+	env.requireDiscounted(t, env.findCheck(t, got, survivorID), 180_000)
+}
+
+func TestSessionMerge_LockedMovesDiscountsBesideACancellation(t *testing.T) {
+	env := newSalesEnv(t)
+	menu := seedDiscountMenu(t, env)
+	env.seedPromotion(t, promoSeed{Scope: "ITEM", Kind: "PERCENT", Value: 20,
+		ItemIDs: []uuid.UUID{menu.coffee}})
+	b := env.dineIn(t, env.TableID, menu.cake)
+	a := env.dineIn(t, seedTable(t, env.DB, "Bàn 2"), menu.coffee, menu.cake)
+	survivorID := env.soleCheckID(t, b.ID)
+	// The cancelled cake carries no discount of its own.
+	env.cancelUnit(t, a.ID, menu.cake)
+	env.lockCheck(t, env.soleCheckID(t, a.ID))
+
+	got, _, err := env.mergeSessions(t, a.ID, b.ID)
+	require.NoError(t, err)
+
+	survivor := env.findCheck(t, got, survivorID)
+	env.requireDiscounted(t, survivor, 140_000)
+	assert.Equal(t, int64(10_000), discountOf(t, survivor, "ITEM").AmountVND)
+	assert.True(t, isLocked(t, env, survivorID))
+}
+
+func TestSessionMerge_VoidedPaymentForbidsSplitAndCheckMerge(t *testing.T) {
+	env := newVoidEnv(t)
+	menu := seedDiscountMenu(t, env.salesEnv)
+	env.seedPromotion(t, promoSeed{Scope: "BILL", Kind: "PERCENT", Value: 10})
+	b := env.dineIn(t, env.TableID, menu.coffee, menu.cake)
+	first := env.soleCheckID(t, b.ID)
+	// B gets a second open Check, its most recent and so the merge's target.
+	split, _, err := env.splitToNewCheck(t, first,
+		splitOff(t, env.findCheck(t, b, first), menu.coffee, 1))
+	require.NoError(t, err)
+	targetID := env.otherCheckID(t, split, first)
+	a := env.dineIn(t, seedTable(t, env.DB, "Bàn 2"), menu.coffee, menu.cake)
+	absorbedID := env.soleCheckID(t, a.ID)
+	_, _, err = env.payCash(t, absorbedID, 1_000, 1_000)
+	require.NoError(t, err)
+	env.voidOK(t, env.voidCommand(env.solePaymentIDForCheck(t, absorbedID),
+		sales.VoidReasonWrongAmount, nil))
+
+	got, _, err := env.mergeSessions(t, a.ID, b.ID)
+	require.NoError(t, err)
+	target := env.findCheck(t, got, targetID)
+
+	_, status, err := env.splitToNewCheck(t, targetID, splitOff(t, target, menu.cake, 1))
+	require.ErrorIs(t, err, sales.ErrCheckHasPayment)
+	assert.Equal(t, http.StatusConflict, status)
+	for _, pair := range [][2]uuid.UUID{{targetID, first}, {first, targetID}} {
+		_, status, err = env.mergeChecks(t, pair[0], pair[1])
+		require.ErrorIs(t, err, sales.ErrCheckHasPayment)
+		assert.Equal(t, http.StatusConflict, status)
+	}
 }

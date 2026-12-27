@@ -105,6 +105,21 @@ func assertNoPayments(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) err
 	return nil
 }
 
+// assertDiscountsNotLocked refuses a Check that carries a Payment's lock without
+// its Payment row: a Session merge moves a voided Payment's locked discounts
+// onto a Check that never took money, and that Check stays paid-on for
+// restructuring.
+func assertDiscountsNotLocked(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) error {
+	locked, err := anyDiscountsLocked(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return fmt.Errorf("%w: discounts are locked", ErrCheckHasPayment)
+	}
+	return nil
+}
+
 // assertNoLiveChargeAdjustments refuses to restructure a Check whose charge
 // has been reduced by a Cancellation or Comp.
 //
@@ -292,7 +307,7 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Spli
 		}
 		destination = &existing
 	}
-	if _, _, err := splitCharges(source, destination, movedChargeVND); err != nil {
+	if err := validateSplitCharges(source, destination, movedChargeVND); err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}
 
@@ -356,7 +371,7 @@ func splitDestinationID(ctx context.Context, q *sqlc.Queries, source lockedCheck
 }
 
 // lockChecksForRestructuring locks the Checks a Split or Merge touches and
-// refuses any that has taken money, carries a live charge adjustment, or whose
+// refuses any that has taken money or has locked discounts, carries a live charge adjustment, or whose
 // stored charge disagrees with its allocations.
 func lockChecksForRestructuring(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) (
 	map[uuid.UUID]lockedCheck, error,
@@ -369,6 +384,9 @@ func lockChecksForRestructuring(ctx context.Context, q *sqlc.Queries, ids []uuid
 		return nil, err
 	}
 	if err := assertNoPayments(ctx, q, ids); err != nil {
+		return nil, err
+	}
+	if err := assertDiscountsNotLocked(ctx, q, ids); err != nil {
 		return nil, err
 	}
 	if err := assertChargesMatchAllocations(ctx, q, ids, locked); err != nil {
@@ -424,34 +442,31 @@ func splitMovedCharge(items []SplitItem,
 	return movedChargeVND, nil
 }
 
-// splitCharges derives the source's and the destination's charges after the
-// move. destination is nil for a NEW_CHECK split. Neither Check may end up
-// empty.
-func splitCharges(source lockedCheck, destination *lockedCheck, movedChargeVND int64) (
-	sourceChargeVND, destinationChargeVND int64, err error,
-) {
-	sourceChargeVND, err = SubtractCharge(source.ChargeVND, movedChargeVND)
+// validateSplitCharges refuses a move that would leave either Check empty. All
+// charges are at menu price. destination is nil for a NEW_CHECK split.
+func validateSplitCharges(source lockedCheck, destination *lockedCheck, movedChargeVND int64) error {
+	sourceChargeVND, err := SubtractCharge(source.ChargeVND, movedChargeVND)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	// A Check cannot be split empty. Moving everything is Merge, which says
 	// what it means.
 	if sourceChargeVND <= 0 {
-		return 0, 0, fmt.Errorf("%w: source check %s", ErrSplitSourceWouldBeEmpty, source.ID)
+		return fmt.Errorf("%w: source check %s", ErrSplitSourceWouldBeEmpty, source.ID)
 	}
 
+	var destinationChargeVND int64
 	if destination != nil {
-		destinationChargeVND, err = AddCharge(destination.ChargeVND, movedChargeVND)
-	} else {
-		destinationChargeVND, err = AddCharge(0, movedChargeVND)
+		destinationChargeVND = destination.ChargeVND
 	}
+	destinationChargeVND, err = AddCharge(destinationChargeVND, movedChargeVND)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	if destinationChargeVND <= 0 {
-		return 0, 0, fmt.Errorf("%w: nothing would be charged", ErrSplitDestinationWouldBeEmpty)
+		return fmt.Errorf("%w: nothing would be charged", ErrSplitDestinationWouldBeEmpty)
 	}
-	return sourceChargeVND, destinationChargeVND, nil
+	return nil
 }
 
 // splitAllocationPlan is a Split's whole redistribution, as the batched
