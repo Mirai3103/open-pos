@@ -634,7 +634,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-046: Expected Cash uses valid Cash Payments less completed Cash Refunds
 
 * **Decision Date:** 2026-09-18
-* **Status:** Accepted
+* **Status:** Accepted, amended by issue #67 (the obligation fields are no longer Shift terms)
 * **Context:** The Shift read reconciles the drawer, so it must count money that actually moved: voids reverse a receipt, pending Refunds have not moved yet, and resolved post-sale corrections change what the drawer owes without rewriting receipt history.
 * **Decision:**
 * Cash Payment Voids remove their source term, pending Refunds do not move money, and `internal/shift` derives all terms through its own SQL.
@@ -642,6 +642,7 @@ CREATE TABLE idempotency_keys (
 * Expected Cash is Opening Float + non-voided Cash Payments − completed Cash Refunds + Pay Ins − Pay Outs; Manual QR net received is `manual_qr_payment_vnd - manual_qr_payment_void_vnd`, and completed Refunds remain separately visible rather than silently changing received history.
 * `internal/shift` derives every term with its own sqlc queries and imports no Sales or Preparation package.
 * Because Shift Close is not implemented, Phase 6C reports pending Refund intents and unresolved post-sale correction amounts in the current-Shift read but does not add a Shift closure route or claim to enforce its future closure policy; a later Shift Close design must consume these authoritative fields rather than inventing another calculation.
+* **Amendment (2026-12-27, issue #67):** The third consequence above asked for pending Refund intents and unresolved post-sale correction amounts in the current-Shift read, for a later Shift Close to consume. The close design that followed did not consume them: ADR-049 removed every money term from the `OPEN` Shift read, and ADR-050 moved enforcement to global closure blockers. `GetShiftReconciliationTotals` now returns only the six Cash and Manual QR source terms, and `GetGlobalShiftClosureBlockers` is the only owner of outstanding obligations, with its rules unchanged. The removed Shift-scoped post-sale amount subtracted one total from another; only the blockers rule, which clamps each adjustment at zero, remains. The `pending_manual_qr_refund_vnd`, `pending_refund_vnd` and `unresolved_post_sale_adjustment_vnd` snapshot columns stay, CHECK-enforced at zero, and Shift history still reads them.
 
 
 ---
