@@ -4110,6 +4110,11 @@ definitions:
         type: string
       size_name:
         type: string
+      size_temporarily_unavailable:
+        description: |-
+          SizeTemporarilyUnavailable is the chosen Size's counterpart of
+          SelectedModifierOptionResponse.TemporarilyUnavailable.
+        type: boolean
       unavailable_reason:
         enum:
         - MENU_ITEM_RETIRED
@@ -4447,6 +4452,8 @@ definitions:
         type: string
       surcharge_vnd:
         type: integer
+      temporarily_unavailable:
+        type: boolean
     type: object
   sales.ServiceSessionResponse:
     properties:

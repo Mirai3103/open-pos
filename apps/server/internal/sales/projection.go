@@ -273,6 +273,8 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 				GroupName:    row.GroupName,
 				Name:         row.OptionName,
 				SurchargeVND: row.SurchargeVnd,
+
+				TemporarilyUnavailable: !optionRetired && !groupRetired && !row.OptionAvailable,
 			})
 		selectedByItem[row.OrderDraftItemID] = append(selectedByItem[row.OrderDraftItemID],
 			orderability.Option{
@@ -339,6 +341,8 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 			Available:               reason == orderability.OK,
 			UnavailableReason:       wireReason,
 			SelectedModifierOptions: options,
+
+			SizeTemporarilyUnavailable: chosenSize != nil && !chosenSize.Retired && !chosenSize.Available,
 		}
 		if row.PriceVnd.Valid {
 			v := row.PriceVnd.Int64

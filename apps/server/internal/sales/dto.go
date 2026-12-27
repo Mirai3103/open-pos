@@ -183,12 +183,17 @@ type SessionTableResponse struct {
 }
 
 // SelectedModifierOptionResponse is one chosen Modifier Option on a draft item.
+//
+// TemporarilyUnavailable is true while the option is switched off but still
+// sold; a retired option, or one whose group is retired, is not temporary.
 type SelectedModifierOptionResponse struct {
 	ID           uuid.UUID `json:"id"`
 	GroupID      uuid.UUID `json:"group_id"`
 	GroupName    string    `json:"group_name"`
 	Name         string    `json:"name"`
 	SurchargeVND int64     `json:"surcharge_vnd"`
+
+	TemporarilyUnavailable bool `json:"temporarily_unavailable"`
 }
 
 // Draft line unavailability reasons exposed on DraftItemResponse.
@@ -227,6 +232,10 @@ type DraftItemResponse struct {
 	UnavailableReason       *string                          `json:"unavailable_reason" enums:"MENU_ITEM_RETIRED,MENU_ITEM_UNAVAILABLE,SIZE_RETIRED,SIZE_UNAVAILABLE,MODIFIER_GROUP_RETIRED,MODIFIER_GROUP_UNAVAILABLE,MODIFIER_OPTION_INVALID,MODIFIER_OPTION_RETIRED,MODIFIER_OPTION_UNAVAILABLE" extensions:"x-nullable"`
 	PreparationNote         *string                          `json:"preparation_note"`
 	SelectedModifierOptions []SelectedModifierOptionResponse `json:"selected_modifier_options"`
+
+	// SizeTemporarilyUnavailable is the chosen Size's counterpart of
+	// SelectedModifierOptionResponse.TemporarilyUnavailable.
+	SizeTemporarilyUnavailable bool `json:"size_temporarily_unavailable"`
 
 	// categoryID is what Category-targeted Promotions judge the estimate by.
 	categoryID uuid.UUID

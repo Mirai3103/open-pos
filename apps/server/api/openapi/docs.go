@@ -20156,6 +20156,10 @@ const docTemplate = `{
                 "size_name": {
                     "type": "string"
                 },
+                "size_temporarily_unavailable": {
+                    "description": "SizeTemporarilyUnavailable is the chosen Size's counterpart of\nSelectedModifierOptionResponse.TemporarilyUnavailable.",
+                    "type": "boolean"
+                },
                 "unavailable_reason": {
                     "type": "string",
                     "enum": [
@@ -20662,6 +20666,9 @@ const docTemplate = `{
                 },
                 "surcharge_vnd": {
                     "type": "integer"
+                },
+                "temporarily_unavailable": {
+                    "type": "boolean"
                 }
             }
         },

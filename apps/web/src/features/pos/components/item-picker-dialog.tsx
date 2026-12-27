@@ -11,6 +11,7 @@ import {
   findLostSelection,
   type LostSelection,
 } from "../lib/selection";
+import type { DroppedSelection } from "../lib/draft-edit";
 import { calculateItemUnitPrice, calculateLineTotal } from "../lib/pricing";
 import { formatVND } from "@/lib/utils";
 import { playTapChirp } from "@/lib/sound";
@@ -27,6 +28,8 @@ export interface ItemPickerDialogProps {
   /** The item left the menu while the dialog was open. */
   soldOut?: boolean;
   initialValues?: Partial<ItemPickerConfig>;
+  /** Choices a reopened draft line held that the menu no longer offers. */
+  dropped?: DroppedSelection;
   isOpen: boolean;
   onClose: () => void;
   onConfirm: (config: ItemPickerConfig) => void;
@@ -37,6 +40,7 @@ export interface ItemPickerDialogProps {
 function getInitialConfig(
   item: CatalogSellableItemResponse | null,
   initialValues?: Partial<ItemPickerConfig>,
+  dropped?: DroppedSelection,
 ): ItemPickerConfig {
   if (!item) {
     return {
@@ -48,7 +52,8 @@ function getInitialConfig(
   }
   const defaults = resolveInitialSelection(item);
   return {
-    sizeId: initialValues?.sizeId ?? defaults.sizeId,
+    // A dropped Size is the cashier's to replace, never a silent default.
+    sizeId: dropped?.size ? undefined : (initialValues?.sizeId ?? defaults.sizeId),
     selectedOptionIds:
       initialValues?.selectedOptionIds ?? defaults.selectedOptionIds,
     preparationNote: initialValues?.preparationNote ?? defaults.note,
@@ -97,10 +102,27 @@ export function PickerStockNotice({ soldOut, lost, onDropOptions }: PickerStockN
   );
 }
 
+/** Names what a reopened draft line lost, so staff choose again. */
+function DroppedSelectionNotice({ dropped }: { dropped?: DroppedSelection }) {
+  if (!dropped || (dropped.gone.length === 0 && dropped.temporary.length === 0)) return null;
+  const quoted = (names: string[]) => names.map((name) => `“${name}”`).join(", ");
+
+  return (
+    <div
+      role="alert"
+      className="mx-4 mb-3 shrink-0 space-y-1 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs font-semibold text-warning"
+    >
+      {dropped.gone.length > 0 && <p>{`${quoted(dropped.gone)} không còn bán. Vui lòng chọn lại.`}</p>}
+      {dropped.temporary.length > 0 && <p>{`${quoted(dropped.temporary)} tạm hết. Vui lòng chọn lại.`}</p>}
+    </div>
+  );
+}
+
 export interface ItemPickerBodyProps {
   item: CatalogSellableItemResponse;
   soldOut?: boolean;
   initialValues?: Partial<ItemPickerConfig>;
+  dropped?: DroppedSelection;
   onConfirm: (config: ItemPickerConfig) => void;
   isSubmitting?: boolean;
   confirmLabel?: string;
@@ -115,11 +137,12 @@ export function ItemPickerBody({
   item,
   soldOut = false,
   initialValues,
+  dropped,
   onConfirm,
   isSubmitting = false,
   confirmLabel = "Thêm vào đơn",
 }: ItemPickerBodyProps) {
-  const [initial] = React.useState(() => getInitialConfig(item, initialValues));
+  const [initial] = React.useState(() => getInitialConfig(item, initialValues, dropped));
   const [openedItem] = React.useState(item);
   const [sizeId, setSizeId] = React.useState<string | undefined>(initial.sizeId);
   const [selectedOptionIds, setSelectedOptionIds] = React.useState<string[]>(initial.selectedOptionIds);
@@ -287,7 +310,8 @@ export function ItemPickerBody({
         </div>
       </div>
 
-      {/* Outside the scroll area: it explains why the confirm button is disabled. */}
+      {/* Outside the scroll area: these explain why the confirm button is disabled. */}
+      <DroppedSelectionNotice dropped={dropped} />
       <PickerStockNotice soldOut={soldOut} lost={lost} onDropOptions={dropLostOptions} />
 
       {/* Dialog Footer (Quantity Stepper & Confirm CTA) */}
@@ -344,6 +368,7 @@ export function ItemPickerDialog({
   item,
   soldOut = false,
   initialValues,
+  dropped,
   isOpen,
   onClose,
   onConfirm,
@@ -391,6 +416,7 @@ export function ItemPickerDialog({
           item={item}
           soldOut={soldOut}
           initialValues={initialValues}
+          dropped={dropped}
           onConfirm={onConfirm}
           isSubmitting={isSubmitting}
           confirmLabel={confirmLabel}

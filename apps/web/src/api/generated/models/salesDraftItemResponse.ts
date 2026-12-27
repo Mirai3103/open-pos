@@ -19,6 +19,11 @@ export interface SalesDraftItemResponse {
   selected_modifier_options?: SalesSelectedModifierOptionResponse[];
   size_id?: string;
   size_name?: string;
+  /**
+     * SizeTemporarilyUnavailable is the chosen Size's counterpart of
+     * SelectedModifierOptionResponse.TemporarilyUnavailable.
+     */
+  size_temporarily_unavailable?: boolean;
   /** @nullable */
   unavailable_reason?: SalesDraftItemResponseUnavailableReason;
 }
