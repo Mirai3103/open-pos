@@ -16,6 +16,7 @@ import (
 )
 
 type moneyViewFixture struct {
+	tx              *sql.Tx
 	staffID         uuid.UUID
 	accessSessionID uuid.UUID
 	shiftID         uuid.UUID
@@ -39,133 +40,108 @@ type moneyViewFixture struct {
 func seedMoneyViewFixture(t *testing.T, db *sql.DB, seq int) moneyViewFixture {
 	t.Helper()
 	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		assert.NoError(t, tx.Rollback())
+	})
+
 	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	suffix := strings.ReplaceAll(uuid.NewString(), "-", "")[:8]
 
 	var f moneyViewFixture
+	f.tx = tx
 	f.now = now
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO staff_identities (display_name, login_code, pin_hash, enabled)
 		 VALUES ('Money View Test', $1, 'hash', true) RETURNING id`,
 		"MV"+suffix).Scan(&f.staffID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO staff_access_sessions (token_hash, staff_identity_id, active_workspace, expires_at)
 		 VALUES ($1, $2, 'manager', $3) RETURNING id`,
 		strings.Repeat("x", 56)+suffix, f.staffID, now.Add(24*time.Hour)).Scan(&f.accessSessionID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO sales_shifts (state, opened_by_staff_identity_id, opening_float_vnd, opened_at)
 		 VALUES ('CLOSED', $1, 0, $2) RETURNING id`,
 		f.staffID, now).Scan(&f.shiftID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO menu_categories (name, normalized_name) VALUES ($1, $2) RETURNING id`,
 		"Cat "+suffix, "cat "+strings.ToLower(suffix)).Scan(&f.categoryID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO menu_items (category_id, name, normalized_name, price_vnd)
 		 VALUES ($1, 'Latte', $2, 30000) RETURNING id`,
 		f.categoryID, "latte "+strings.ToLower(suffix)).Scan(&f.item1ID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO menu_items (category_id, name, normalized_name, price_vnd)
 		 VALUES ($1, 'Tea', $2, 40000) RETURNING id`,
 		f.categoryID, "tea "+strings.ToLower(suffix)).Scan(&f.item2ID))
 
 	svcNum := strings.ToUpper(suffix[:6])
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO service_sessions (service_number, service_mode, state, created_by_staff_identity_id, created_at, sales_shift_id, sequence)
 		 VALUES ($1, 'TAKEAWAY', 'ACTIVE', $2, $3, $4, $5) RETURNING id`,
 		svcNum, f.staffID, now, f.shiftID, seq).Scan(&f.sessionID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO order_drafts (service_session_id, state, created_at)
 		 VALUES ($1, 'COMMITTED', $2) RETURNING id`,
 		f.sessionID, now).Scan(&f.draftID))
 
 	var di1, di2 uuid.UUID
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO order_draft_items (order_draft_id, menu_item_id, quantity, created_at)
 		 VALUES ($1, $2, 2, $3) RETURNING id`,
 		f.draftID, f.item1ID, now).Scan(&di1))
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO order_draft_items (order_draft_id, menu_item_id, quantity, created_at)
 		 VALUES ($1, $2, 1, $3) RETURNING id`,
 		f.draftID, f.item2ID, now).Scan(&di2))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO checks (service_session_id, state, charge_vnd, created_at, discount_evaluated_at)
 		 VALUES ($1, 'OPEN', 0, $2, $2) RETURNING id`,
 		f.sessionID, now).Scan(&f.checkID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO committed_items (order_draft_id, source_draft_item_id, menu_item_id, category_name, item_name, quantity, unit_price_vnd, total_vnd, committed_at)
 		 VALUES ($1, $2, $3, 'Cat', 'Latte', 2, 30000, 60000, $4) RETURNING id`,
 		f.draftID, di1, f.item1ID, now).Scan(&f.committed1ID))
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO committed_items (order_draft_id, source_draft_item_id, menu_item_id, category_name, item_name, quantity, unit_price_vnd, total_vnd, committed_at)
 		 VALUES ($1, $2, $3, 'Cat', 'Tea', 1, 40000, 40000, $4) RETURNING id`,
 		f.draftID, di2, f.item2ID, now).Scan(&f.committed2ID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO charge_allocations (committed_item_id, check_id, quantity, created_at)
 		 VALUES ($1, $2, 2, $3) RETURNING id`,
 		f.committed1ID, f.checkID, now).Scan(&f.alloc1ID))
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO charge_allocations (committed_item_id, check_id, quantity, created_at)
 		 VALUES ($1, $2, 1, $3) RETURNING id`,
 		f.committed2ID, f.checkID, now).Scan(&f.alloc2ID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO orders (service_session_id, order_draft_id, submitted_by_staff_identity_id, submitted_staff_access_session_id, submitted_at)
 		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 		f.sessionID, f.draftID, f.staffID, f.accessSessionID, now).Scan(&f.orderID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO order_items (order_id, committed_item_id) VALUES ($1, $2) RETURNING id`,
 		f.orderID, f.committed1ID).Scan(&f.orderItem1ID))
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO order_items (order_id, committed_item_id) VALUES ($1, $2) RETURNING id`,
 		f.orderID, f.committed2ID).Scan(&f.orderItem2ID))
 
-	require.NoError(t, db.QueryRowContext(ctx,
+	require.NoError(t, tx.QueryRowContext(ctx,
 		`INSERT INTO completed_sales (service_session_id, completed_by_staff_identity_id, completed_staff_access_session_id, completed_at)
 		 VALUES ($1, $2, $3, $4) RETURNING id`,
 		f.sessionID, f.staffID, f.accessSessionID, now).Scan(&f.completedSaleID))
-
-	t.Cleanup(func() {
-		// Each test runs in its own isolated records; delete in FK order.
-		_, _ = db.ExecContext(ctx, `DELETE FROM discount_releases WHERE check_discount_allocation_id IN (SELECT cda.id FROM check_discount_allocations cda JOIN check_discounts cd ON cd.id = cda.check_discount_id WHERE cd.check_id = $1)`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM check_discounts WHERE check_id = $1`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM refund_completions WHERE refund_id IN (SELECT id FROM refunds WHERE check_id = $1)`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM refund_payment_allocations WHERE refund_id IN (SELECT id FROM refunds WHERE check_id = $1)`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM refund_adjustment_allocations WHERE refund_id IN (SELECT id FROM refunds WHERE check_id = $1)`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM refunds WHERE check_id = $1`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM payment_voids WHERE payment_id IN (SELECT id FROM payments WHERE check_id = $1)`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM payments WHERE check_id = $1`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM sales_comps WHERE charge_adjustment_id IN (SELECT id FROM charge_adjustments WHERE check_id = $1)`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM preparation_cancellations WHERE preparation_unit_id IN (SELECT pu.id FROM preparation_units pu JOIN order_items oi ON oi.id = pu.order_item_id WHERE oi.order_id = $1)`, f.orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM charge_adjustments WHERE check_id = $1`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM preparation_remakes WHERE preparation_unit_id IN (SELECT pu.id FROM preparation_units pu JOIN order_items oi ON oi.id = pu.order_item_id WHERE oi.order_id = $1)`, f.orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM preparation_wastes WHERE preparation_unit_id IN (SELECT pu.id FROM preparation_units pu JOIN order_items oi ON oi.id = pu.order_item_id WHERE oi.order_id = $1)`, f.orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM preparation_units WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = $1)`, f.orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_items WHERE order_id = $1`, f.orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, f.orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM completed_sales WHERE id = $1`, f.completedSaleID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM charge_allocations WHERE check_id = $1`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM committed_items WHERE order_draft_id = $1`, f.draftID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_draft_items WHERE order_draft_id = $1`, f.draftID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM checks WHERE id = $1`, f.checkID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_drafts WHERE id = $1`, f.draftID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM service_sessions WHERE id = $1`, f.sessionID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM menu_items WHERE category_id = $1`, f.categoryID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM menu_categories WHERE id = $1`, f.categoryID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM sales_shifts WHERE id = $1`, f.shiftID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM staff_access_sessions WHERE id = $1`, f.accessSessionID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM staff_identities WHERE id = $1`, f.staffID)
-	})
 
 	return f
 }
@@ -180,9 +156,9 @@ func TestSharedMoneyViewsMigrationRerunnable(t *testing.T) {
 }
 
 func TestValidPaymentsView(t *testing.T) {
-	db := databaseTestDB
 	ctx := context.Background()
-	f := seedMoneyViewFixture(t, db, 1)
+	f := seedMoneyViewFixture(t, databaseTestDB, 1)
+	db := f.tx
 
 	var cashStanding, qrStanding, cashVoided uuid.UUID
 	require.NoError(t, db.QueryRowContext(ctx,
@@ -241,9 +217,9 @@ func TestValidPaymentsView(t *testing.T) {
 }
 
 func TestCompletedRefundsView(t *testing.T) {
-	db := databaseTestDB
 	ctx := context.Background()
-	f := seedMoneyViewFixture(t, db, 2)
+	f := seedMoneyViewFixture(t, databaseTestDB, 2)
+	db := f.tx
 
 	insertRefund := func(method string, amt int64, completedSaleID *uuid.UUID, complete bool) uuid.UUID {
 		var id uuid.UUID
@@ -304,9 +280,9 @@ func TestCompletedRefundsView(t *testing.T) {
 }
 
 func TestBillablePreparationUnitsView(t *testing.T) {
-	db := databaseTestDB
 	ctx := context.Background()
-	f := seedMoneyViewFixture(t, db, 3)
+	f := seedMoneyViewFixture(t, databaseTestDB, 3)
+	db := f.tx
 
 	insertUnit := func(unitNum int, state, priority string, remakeOf *uuid.UUID) uuid.UUID {
 		var id uuid.UUID
@@ -371,11 +347,11 @@ func TestBillablePreparationUnitsView(t *testing.T) {
 }
 
 func TestCheckFinancialsView(t *testing.T) {
-	db := databaseTestDB
 	ctx := context.Background()
 
 	t.Run("empty_check", func(t *testing.T) {
-		f := seedMoneyViewFixture(t, db, 4)
+		f := seedMoneyViewFixture(t, databaseTestDB, 4)
+		db := f.tx
 		// Remove seeded allocations to test a truly empty check.
 		_, err := db.ExecContext(ctx, `DELETE FROM charge_allocations WHERE check_id = $1`, f.checkID)
 		require.NoError(t, err)
@@ -404,7 +380,8 @@ func TestCheckFinancialsView(t *testing.T) {
 	})
 
 	t.Run("full_lifecycle_live_and_post_sale", func(t *testing.T) {
-		f := seedMoneyViewFixture(t, db, 5)
+		f := seedMoneyViewFixture(t, databaseTestDB, 5)
+		db := f.tx
 		// f has alloc1: 2*30000 = 60000, alloc2: 1*40000 = 40000 => base 100000.
 
 		// Promotions: ITEM 5000 + BILL 10000 => discount 15000.
@@ -417,10 +394,6 @@ func TestCheckFinancialsView(t *testing.T) {
 		require.NoError(t, db.QueryRowContext(ctx,
 			`INSERT INTO promotions (campaign_id, name, scope, kind, value)
 			 VALUES ($1, 'Bill 10k', 'BILL', 'FIXED', 10000) RETURNING id`, campID).Scan(&billPromoID))
-		t.Cleanup(func() {
-			_, _ = db.ExecContext(ctx, `DELETE FROM promotions WHERE campaign_id = $1`, campID)
-			_, _ = db.ExecContext(ctx, `DELETE FROM promotion_campaigns WHERE id = $1`, campID)
-		})
 
 		require.NoError(t, db.QueryRowContext(ctx,
 			`INSERT INTO check_discounts (check_id, promotion_id, campaign_id, campaign_name, promotion_name, scope, kind, value)
@@ -458,7 +431,7 @@ func TestCheckFinancialsView(t *testing.T) {
 			`INSERT INTO preparation_wastes (preparation_unit_id, prior_state, reason, actor_staff_identity_id, staff_access_session_id, occurred_at)
 			 VALUES ($1, 'READY', 'QUALITY_FAILURE', $2, $3, $4) RETURNING id`, u3, f.staffID, f.accessSessionID, f.now).Scan(&w2))
 
-		// LIVE_CHECK CANCELLATION (25000) + LIVE_CHECK COMP (10000) = 35000; POST_SALE COMP (15000) excluded.
+		// LIVE_CHECK CANCELLATION (25000) + LIVE_CHECK COMP (10000) + LIVE_CHECK WITHDRAWAL (5000) = 40000; POST_SALE COMP (15000) excluded.
 		_, err = db.ExecContext(ctx,
 			`INSERT INTO charge_adjustments (kind, scope, preparation_unit_id, charge_allocation_id, check_id, sales_shift_id, amount_vnd, created_at)
 			 VALUES ('CANCELLATION', 'LIVE_CHECK', $1, $2, $3, $4, 25000, $5)`,
@@ -470,9 +443,20 @@ func TestCheckFinancialsView(t *testing.T) {
 			u2, w1, f.alloc1ID, f.checkID, f.shiftID, f.now)
 		require.NoError(t, err)
 		_, err = db.ExecContext(ctx,
+			`INSERT INTO charge_adjustments (kind, scope, charge_allocation_id, check_id, sales_shift_id, amount_vnd, created_at)
+			 VALUES ('WITHDRAWAL', 'LIVE_CHECK', $1, $2, $3, 5000, $4)`,
+			f.alloc2ID, f.checkID, f.shiftID, f.now)
+		require.NoError(t, err)
+		_, err = db.ExecContext(ctx,
 			`INSERT INTO charge_adjustments (kind, scope, preparation_unit_id, preparation_waste_id, charge_allocation_id, check_id, completed_sale_id, sales_shift_id, amount_vnd, created_at)
 			 VALUES ('COMP', 'POST_SALE', $1, $2, $3, $4, $5, $6, 15000, $7)`,
 			u3, w2, f.alloc2ID, f.checkID, f.completedSaleID, f.shiftID, f.now)
+		require.NoError(t, err)
+
+		// Lock discounts and set non-zero stored charge (100000 - 15000 - 40000 = 45000).
+		_, err = db.ExecContext(ctx,
+			`UPDATE checks SET charge_vnd = 45000, discounts_locked_at = $2 WHERE id = $1`,
+			f.checkID, f.now)
 		require.NoError(t, err)
 
 		// Standing payment 60000 + whole-voided payment 50000.
@@ -516,18 +500,22 @@ func TestCheckFinancialsView(t *testing.T) {
 			 VALUES ($1, $2, $3, $4)`, postSaleRefID, f.staffID, f.accessSessionID, f.now)
 		require.NoError(t, err)
 
-		var baseCharge, discount, liveAdj, origPay, voidPay, mismatched, validPay, liveRef int64
+		var storedCharge, baseCharge, discount, liveAdj, origPay, voidPay, mismatched, validPay, liveRef int64
+		var discountsLocked bool
 		err = db.QueryRowContext(ctx,
-			`SELECT base_charge_vnd, discount_vnd, live_adjustment_vnd,
-			        original_payment_vnd, voided_payment_vnd, mismatched_voids,
-			        valid_payment_vnd, completed_live_refund_vnd
+			`SELECT stored_charge_vnd, discounts_locked, base_charge_vnd, discount_vnd,
+			        live_adjustment_vnd, original_payment_vnd, voided_payment_vnd,
+			        mismatched_voids, valid_payment_vnd, completed_live_refund_vnd
 			 FROM check_financials WHERE check_id = $1`, f.checkID).
-			Scan(&baseCharge, &discount, &liveAdj, &origPay, &voidPay, &mismatched, &validPay, &liveRef)
+			Scan(&storedCharge, &discountsLocked, &baseCharge, &discount, &liveAdj,
+				&origPay, &voidPay, &mismatched, &validPay, &liveRef)
 		require.NoError(t, err)
 
+		assert.Equal(t, int64(45000), storedCharge)
+		assert.True(t, discountsLocked)
 		assert.Equal(t, int64(100000), baseCharge)
 		assert.Equal(t, int64(15000), discount)
-		assert.Equal(t, int64(35000), liveAdj)
+		assert.Equal(t, int64(40000), liveAdj)
 		assert.Equal(t, int64(110000), origPay)
 		assert.Equal(t, int64(50000), voidPay)
 		assert.Equal(t, int64(0), mismatched)
@@ -536,7 +524,8 @@ func TestCheckFinancialsView(t *testing.T) {
 	})
 
 	t.Run("mismatched_partial_void", func(t *testing.T) {
-		f := seedMoneyViewFixture(t, db, 6)
+		f := seedMoneyViewFixture(t, databaseTestDB, 6)
+		db := f.tx
 
 		var payID uuid.UUID
 		require.NoError(t, db.QueryRowContext(ctx,
