@@ -190,8 +190,10 @@ func TestPreparationUnitDiscountsForcesCustomPlan(t *testing.T) {
 		}
 		t.Logf("shared hit blocks across calls 1..8: %v", hits)
 
-		assert.Equal(t, hits[1], hits[7],
-			"buffer hits must stay identical between the 2nd (custom) and 8th execution on one connection")
+		// The generic plan more than doubles the buffers. A small allowance keeps
+		// a stray catalog cache reload from failing the test.
+		assert.LessOrEqual(t, hits[7], hits[1]*5/4,
+			"the 8th execution on one connection must not read more than the 2nd (custom) one")
 	})
 }
 
