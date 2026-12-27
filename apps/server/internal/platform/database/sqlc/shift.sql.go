@@ -198,46 +198,12 @@ WITH live_check_obligations AS (
     FROM charge_adjustments AS ca
     WHERE ca.scope = 'LIVE_CHECK'
 ),
-live_check_financials AS (
-    SELECT lc.check_id,
-           COALESCE((SELECT SUM(ca.quantity::BIGINT * ci.unit_price_vnd)
-                     FROM charge_allocations AS ca
-                     JOIN committed_items AS ci ON ci.id = ca.committed_item_id
-                     WHERE ca.check_id = lc.check_id), 0)::BIGINT
-               AS base_charge_vnd,
-           COALESCE((SELECT SUM(cda.amount_vnd)
-                     FROM check_discounts AS cd
-                     JOIN check_discount_allocations AS cda
-                       ON cda.check_discount_id = cd.id
-                     WHERE cd.check_id = lc.check_id), 0)::BIGINT
-               AS discount_vnd,
-           COALESCE((SELECT SUM(ca.amount_vnd)
-                     FROM charge_adjustments AS ca
-                     WHERE ca.check_id = lc.check_id
-                       AND ca.scope = 'LIVE_CHECK'), 0)::BIGINT
-               AS live_adjustment_vnd,
-           COALESCE((SELECT SUM(p.applied_amount_vnd)
-                     FROM payments AS p
-                     WHERE p.check_id = lc.check_id
-                       AND NOT EXISTS (SELECT 1
-                                       FROM payment_voids AS pv
-                                       WHERE pv.payment_id = p.id)), 0)::BIGINT
-               AS valid_payment_vnd,
-           COALESCE((SELECT SUM(r.amount_vnd)
-                     FROM refunds AS r
-                     JOIN refund_completions AS rc ON rc.refund_id = r.id
-                     WHERE r.check_id = lc.check_id
-                       AND r.completed_sale_id IS NULL), 0)::BIGINT
-               AS completed_live_refund_vnd
-    FROM live_check_obligations AS lc
-),
 post_sale AS (
     SELECT COALESCE(SUM(GREATEST(
                ca.amount_vnd
                - COALESCE((SELECT SUM(raa.amount_vnd)
                            FROM refund_adjustment_allocations AS raa
-                           JOIN refunds AS r ON r.id = raa.refund_id
-                           JOIN refund_completions AS rc ON rc.refund_id = r.id
+                           JOIN completed_refunds AS r ON r.id = raa.refund_id
                            WHERE raa.charge_adjustment_id = ca.id), 0),
                0)), 0)::BIGINT
                AS unresolved_post_sale_adjustment_vnd
@@ -253,13 +219,14 @@ SELECT
      WHERE NOT EXISTS (SELECT 1 FROM refund_completions AS rc
                        WHERE rc.refund_id = r.id))::BIGINT
         AS pending_refund_count,
-    (((SELECT COALESCE(SUM(GREATEST(cf.valid_payment_vnd
-                                    - cf.completed_live_refund_vnd
-                                    - (cf.base_charge_vnd - cf.discount_vnd
-                                       - cf.live_adjustment_vnd),
-                                    0)), 0)::BIGINT
-       FROM live_check_financials AS cf)
-      + (SELECT unresolved_post_sale_adjustment_vnd FROM post_sale)))::BIGINT
+    ((SELECT COALESCE(SUM(GREATEST(cf.valid_payment_vnd
+                                   - cf.completed_live_refund_vnd
+                                   - (cf.base_charge_vnd - cf.discount_vnd
+                                      - cf.live_adjustment_vnd),
+                                   0)), 0)::BIGINT
+      FROM live_check_obligations AS lc
+      JOIN check_financials AS cf ON cf.check_id = lc.check_id)
+     + (SELECT unresolved_post_sale_adjustment_vnd FROM post_sale))::BIGINT
         AS unresolved_correction_vnd,
     (SELECT count(*)
      FROM order_drafts AS d
@@ -273,13 +240,10 @@ SELECT
            JOIN charge_allocations AS ca ON ca.committed_item_id = ci.id
            WHERE ci.order_draft_id = d.id
              AND COALESCE((SELECT SUM(p.applied_amount_vnd)
-                           FROM payments AS p
-                           WHERE p.check_id = ca.check_id
-                             AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
-                                             WHERE pv.payment_id = p.id)), 0)
+                           FROM valid_payments AS p
+                           WHERE p.check_id = ca.check_id), 0)
                - COALESCE((SELECT SUM(r.amount_vnd)
-                           FROM refunds AS r
-                           JOIN refund_completions AS rc ON rc.refund_id = r.id
+                           FROM completed_refunds AS r
                            WHERE r.check_id = ca.check_id
                              AND r.completed_sale_id IS NULL), 0) > 0))::BIGINT
         AS awaiting_submission_count,
@@ -500,8 +464,7 @@ SELECT
      WHERE p.sales_shift_id = shift.shift_id
        AND p.method = 'CASH') AS cash_payment_void_vnd,
     (SELECT COALESCE(SUM(r.amount_vnd), 0)::BIGINT
-     FROM refunds AS r
-     JOIN refund_completions AS rc ON rc.refund_id = r.id, shift
+     FROM completed_refunds AS r, shift
      WHERE r.sales_shift_id = shift.shift_id
        AND r.method = 'CASH') AS cash_refund_vnd,
     (SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::BIGINT
@@ -514,8 +477,7 @@ SELECT
      WHERE p.sales_shift_id = shift.shift_id
        AND p.method = 'MANUAL_QR') AS manual_qr_payment_void_vnd,
     (SELECT COALESCE(SUM(r.amount_vnd), 0)::BIGINT
-     FROM refunds AS r
-     JOIN refund_completions AS rc ON rc.refund_id = r.id, shift
+     FROM completed_refunds AS r, shift
      WHERE r.sales_shift_id = shift.shift_id
        AND r.method = 'MANUAL_QR') AS manual_qr_refund_vnd
 `

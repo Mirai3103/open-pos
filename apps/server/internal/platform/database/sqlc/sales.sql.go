@@ -107,9 +107,8 @@ func (q *Queries) CountPaymentsForChecks(ctx context.Context, dollar_1 []uuid.UU
 
 const countValidPaymentsForChecks = `-- name: CountValidPaymentsForChecks :one
 SELECT count(*)::BIGINT AS payment_count
-FROM payments AS p
+FROM valid_payments AS p
 WHERE p.check_id = ANY($1::uuid[])
-  AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv WHERE pv.payment_id = p.id)
 `
 
 // The Session Merge's open-Check-paid test. A voided Payment moved no money
@@ -511,15 +510,12 @@ func (q *Queries) GetServiceSession(ctx context.Context, id uuid.UUID) (GetServi
 const getSessionHeldMoney = `-- name: GetSessionHeldMoney :one
 SELECT
     COALESCE((SELECT SUM(p.applied_amount_vnd)
-              FROM payments AS p
+              FROM valid_payments AS p
               JOIN checks AS c ON c.id = p.check_id
-              WHERE c.service_session_id = $1::uuid
-                AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
-                                WHERE pv.payment_id = p.id)), 0)::BIGINT
+              WHERE c.service_session_id = $1::uuid), 0)::BIGINT
         AS valid_payment_vnd,
     COALESCE((SELECT SUM(r.amount_vnd)
-              FROM refunds AS r
-              JOIN refund_completions AS rc ON rc.refund_id = r.id
+              FROM completed_refunds AS r
               JOIN checks AS c ON c.id = r.check_id
               WHERE c.service_session_id = $1::uuid
                 AND r.completed_sale_id IS NULL), 0)::BIGINT
@@ -2503,12 +2499,10 @@ WITH page AS (
                                           'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd')) > 0))
       AND ($6::text IS NULL
            OR EXISTS (SELECT 1
-                      FROM payments AS p
+                      FROM valid_payments AS p
                       JOIN checks AS c ON c.id = p.check_id
                       WHERE c.service_session_id = ss.id
-                        AND p.method = $6::text
-                        AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
-                                        WHERE pv.payment_id = p.id)))
+                        AND p.method = $6::text))
       AND ($7::timestamptz IS NULL
            OR (cs.completed_at, cs.id) < ($7::timestamptz,
                                           $8::uuid))
@@ -2534,42 +2528,17 @@ SELECT p.id,
                  WHERE d.service_session_id = p.service_session_id
                    AND d.state <> 'CANCELLED'), 0)::BIGINT
            AS item_count,
-       (COALESCE((SELECT SUM(ca.quantity::BIGINT * ci.unit_price_vnd)
-                  FROM checks AS c
-                  JOIN charge_allocations AS ca ON ca.check_id = c.id
-                  JOIN committed_items AS ci ON ci.id = ca.committed_item_id
-                  WHERE c.service_session_id = p.service_session_id), 0)
-        - COALESCE((SELECT SUM(cda.amount_vnd)
-                    FROM checks AS c
-                    JOIN check_discounts AS cd ON cd.check_id = c.id
-                    JOIN check_discount_allocations AS cda
-                      ON cda.check_discount_id = cd.id
-                    WHERE c.service_session_id = p.service_session_id), 0)
-        - COALESCE((SELECT SUM(ca.amount_vnd)
-                    FROM checks AS c
-                    JOIN charge_adjustments AS ca ON ca.check_id = c.id
-                    WHERE c.service_session_id = p.service_session_id
-                      AND ca.scope = 'LIVE_CHECK'), 0))::BIGINT
-           AS charge_vnd,
-       COALESCE((SELECT SUM(pay.applied_amount_vnd)
-                 FROM payments AS pay
-                 JOIN checks AS c ON c.id = pay.check_id
-                 WHERE c.service_session_id = p.service_session_id
-                   AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
-                                   WHERE pv.payment_id = pay.id)), 0)::BIGINT
-           AS paid_vnd,
+       m.charge_vnd,
+       m.paid_vnd,
        COALESCE((SELECT SUM(r.amount_vnd)
-                 FROM refunds AS r
-                 JOIN refund_completions AS rc ON rc.refund_id = r.id
+                 FROM completed_refunds AS r
                  JOIN checks AS c ON c.id = r.check_id
                  WHERE c.service_session_id = p.service_session_id), 0)::BIGINT
            AS refunded_vnd,
        ARRAY(SELECT DISTINCT pay.method
-             FROM payments AS pay
+             FROM valid_payments AS pay
              JOIN checks AS c ON c.id = pay.check_id
              WHERE c.service_session_id = p.service_session_id
-               AND NOT EXISTS (SELECT 1 FROM payment_voids AS pv
-                               WHERE pv.payment_id = pay.id)
              ORDER BY pay.method ASC)::text[] AS methods,
        (EXISTS (SELECT 1
                 FROM payments AS pay
@@ -2588,6 +2557,12 @@ SELECT p.id,
            AS has_corrections
 FROM page AS p
 JOIN staff_identities AS si ON si.id = p.completed_by_staff_identity_id
+CROSS JOIN LATERAL (
+    SELECT COALESCE(SUM(cf.base_charge_vnd - cf.discount_vnd - cf.live_adjustment_vnd), 0)::BIGINT AS charge_vnd,
+           COALESCE(SUM(cf.valid_payment_vnd), 0)::BIGINT AS paid_vnd
+    FROM check_financials AS cf
+    WHERE cf.service_session_id = p.service_session_id
+) AS m
 ORDER BY p.completed_at DESC, p.id DESC
 `
 

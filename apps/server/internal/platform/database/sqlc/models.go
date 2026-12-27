@@ -35,6 +35,26 @@ type AuditEvent struct {
 	ServiceSessionID uuid.NullUUID `json:"service_session_id"`
 }
 
+type BillablePreparationUnit struct {
+	ID                        uuid.UUID       `json:"id"`
+	OrderItemID               uuid.UUID       `json:"order_item_id"`
+	UnitNumber                int32           `json:"unit_number"`
+	State                     string          `json:"state"`
+	ServiceNumber             string          `json:"service_number"`
+	CategoryName              string          `json:"category_name"`
+	ItemName                  string          `json:"item_name"`
+	SizeName                  sql.NullString  `json:"size_name"`
+	Modifiers                 json.RawMessage `json:"modifiers"`
+	PreparationNote           sql.NullString  `json:"preparation_note"`
+	QueuedAt                  time.Time       `json:"queued_at"`
+	InPreparationAt           sql.NullTime    `json:"in_preparation_at"`
+	Priority                  string          `json:"priority"`
+	RemakeOfPreparationUnitID uuid.NullUUID   `json:"remake_of_preparation_unit_id"`
+	StationName               sql.NullString  `json:"station_name"`
+	SkipKitchenTicket         bool            `json:"skip_kitchen_ticket"`
+	PrintLabel                bool            `json:"print_label"`
+}
+
 // Owned by internal/shift (Phase 4). Append-only: Phase 4 provides no edit, reverse, or delete operation. Direction is carried by method, never by a negative amount.
 type CashMovement struct {
 	ID                            uuid.UUID      `json:"id"`
@@ -125,6 +145,22 @@ type CheckDiscountAllocation struct {
 	AmountVnd          int64     `json:"amount_vnd"`
 }
 
+type CheckFinancial struct {
+	CheckID                uuid.UUID `json:"check_id"`
+	ServiceSessionID       uuid.UUID `json:"service_session_id"`
+	State                  string    `json:"state"`
+	StoredChargeVnd        int64     `json:"stored_charge_vnd"`
+	DiscountsLocked        bool      `json:"discounts_locked"`
+	BaseChargeVnd          int64     `json:"base_charge_vnd"`
+	DiscountVnd            int64     `json:"discount_vnd"`
+	LiveAdjustmentVnd      int64     `json:"live_adjustment_vnd"`
+	OriginalPaymentVnd     int64     `json:"original_payment_vnd"`
+	VoidedPaymentVnd       int64     `json:"voided_payment_vnd"`
+	MismatchedVoids        int64     `json:"mismatched_voids"`
+	ValidPaymentVnd        int64     `json:"valid_payment_vnd"`
+	CompletedLiveRefundVnd int64     `json:"completed_live_refund_vnd"`
+}
+
 // Owned by internal/sales. Immutable after insert: no phase updates a row.
 type CommittedItem struct {
 	ID                  uuid.UUID      `json:"id"`
@@ -154,6 +190,26 @@ type CommittedItemModifierOption struct {
 	ModifierOptionID   uuid.UUID `json:"modifier_option_id"`
 	ModifierOptionName string    `json:"modifier_option_name"`
 	SurchargeVnd       int64     `json:"surcharge_vnd"`
+}
+
+type CompletedRefund struct {
+	ID                            uuid.UUID      `json:"id"`
+	CheckID                       uuid.UUID      `json:"check_id"`
+	CompletedSaleID               uuid.NullUUID  `json:"completed_sale_id"`
+	SalesShiftID                  uuid.UUID      `json:"sales_shift_id"`
+	Method                        string         `json:"method"`
+	AmountVnd                     int64          `json:"amount_vnd"`
+	Reason                        string         `json:"reason"`
+	Note                          sql.NullString `json:"note"`
+	ActorStaffIdentityID          uuid.UUID      `json:"actor_staff_identity_id"`
+	StaffAccessSessionID          uuid.UUID      `json:"staff_access_session_id"`
+	ApprovedByStaffIdentityID     uuid.UUID      `json:"approved_by_staff_identity_id"`
+	CreatedAt                     time.Time      `json:"created_at"`
+	CompletionID                  uuid.UUID      `json:"completion_id"`
+	TransactionReference          sql.NullString `json:"transaction_reference"`
+	CompletedByStaffIdentityID    uuid.UUID      `json:"completed_by_staff_identity_id"`
+	CompletedStaffAccessSessionID uuid.UUID      `json:"completed_staff_access_session_id"`
+	CompletedAt                   time.Time      `json:"completed_at"`
 }
 
 type CompletedSale struct {
@@ -967,4 +1023,18 @@ type TableQrToken struct {
 	CreatedAt        time.Time     `json:"created_at"`
 	RotatedAt        time.Time     `json:"rotated_at"`
 	RotatedByStaffID uuid.NullUUID `json:"rotated_by_staff_id"`
+}
+
+type ValidPayment struct {
+	ID                   uuid.UUID      `json:"id"`
+	CheckID              uuid.UUID      `json:"check_id"`
+	SalesShiftID         uuid.UUID      `json:"sales_shift_id"`
+	ActorStaffIdentityID uuid.UUID      `json:"actor_staff_identity_id"`
+	StaffAccessSessionID uuid.UUID      `json:"staff_access_session_id"`
+	AppliedAmountVnd     int64          `json:"applied_amount_vnd"`
+	Method               string         `json:"method"`
+	CashTenderedVnd      sql.NullInt64  `json:"cash_tendered_vnd"`
+	ChangeDueVnd         sql.NullInt64  `json:"change_due_vnd"`
+	TransactionReference sql.NullString `json:"transaction_reference"`
+	ReceivedAt           time.Time      `json:"received_at"`
 }

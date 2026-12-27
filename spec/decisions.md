@@ -634,7 +634,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-046: Expected Cash uses valid Cash Payments less completed Cash Refunds
 
 * **Decision Date:** 2026-09-18
-* **Status:** Accepted, amended by issue #67 (the obligation fields are no longer Shift terms)
+* **Status:** Accepted, amended by issue #67 (the obligation fields are no longer Shift terms); clarified by ADR-095 (reading shared SQL views in `shift.sql` still satisfies it)
 * **Context:** The Shift read reconciles the drawer, so it must count money that actually moved: voids reverse a receipt, pending Refunds have not moved yet, and resolved post-sale corrections change what the drawer owes without rewriting receipt history.
 * **Decision:**
 * Cash Payment Voids remove their source term, pending Refunds do not move money, and `internal/shift` derives all terms through its own SQL.
@@ -1275,6 +1275,24 @@ CREATE TABLE idempotency_keys (
 * `InventoryListCurrentCosts` looks up each Ingredient's latest non-voided cost via `CROSS JOIN LATERAL` over `inventory_cost_current_index`, so it no longer sorts the full cost history.
 * **Rejected:** summing only after the latest count (never-counted Ingredients stay unbounded); a stored running balance or daily totals (sales would block each other); only the latest snapshot (reports on older days stay slow); correcting snapshots in place (baseline rules make it easy to get wrong).
 * **Consequences:** With snapshots populated, `GET /api/v1/inventory/stock` stays at 10.00 ms at both 90 and 365 days (1.00×), and a 1-day stock movement report stays at 13.07 ms / 14.51 ms (1.11× for yesterday, 13.04 ms / 14.00 ms = 1.07× for 60 days ago). New code that writes a stock movement must call `InvalidateStockSnapshots`, and a manual SQL fix must delete later snapshots. After an old receipt or production is voided, stock reads are slower for up to about 10 minutes.
+
+---
+
+## ADR-095: Shared money facts are defined once as read-only PostgreSQL views
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted. Clarifies ADR-046.
+* **Context:** Four core money predicates were copied across `sql/queries/*.sql`: non-voided Payments (`NOT EXISTS` over `payment_voids`, 13 copies across 10 queries after #64 and #67), completed Refunds (`JOIN refund_completions`, 17 copies across 14 queries), billable Preparation Units (`priority <> 'REMAKE'` without `preparation_cancellations`, 7 copies in `reports.sql`), and the per-Check financial breakdown (3 full copies across `checkledger.sql`, `shift.sql`, and `sales.sql`). All copies agreed, but any future correction rule risked silent drift between slices. Issue #68 required measuring `EXPLAIN (ANALYZE, BUFFERS)` query plans on realistic 3-month and 1-year histories before adopting any view, because grouped or materialized views can block early filter pushdown.
+* **Decision:**
+* Migration `000036_create_shared_money_views.sql` defines four read-only views with explicit column lists beside `effective_check_discounts` and `preparation_unit_discounts` (`000034`): `valid_payments`, `completed_refunds`, `billable_preparation_units`, and `check_financials`.
+* `check_financials` uses correlated scalar subqueries per `checks` row (delegating to `valid_payments` and `completed_refunds`) rather than `GROUP BY` subqueries or a set-returning function. PostgreSQL pulls the view up into the caller, pushes `check_id` and `service_session_id` filters onto `checks`, and prunes unreferenced subqueries (so `GetCheckLedger` never evaluates `valid_payment_vnd`, and `GetGlobalShiftClosureBlockers` / `ListCompletedSaleSummaries` never evaluate `mismatched_voids`).
+* All 19 affected queries across `checkledger.sql`, `shift.sql`, `sales.sql`, `guestorder.sql`, and `reports.sql` adopt the applicable views where plans stay at parity. Partial received-money queries (`ListGuestSessionChecksSummary`, `GetSessionHeldMoney`, and `GetGlobalShiftClosureBlockers`'s `awaiting_submission_count`) adopt `valid_payments` and `completed_refunds` directly rather than `check_financials` to avoid redundant `checks` lookups; `GetShiftReconciliationTotals` keeps separate gross-payment and void sums for immutable Shift snapshots; `LEFT JOIN` presentation queries and pending-Refund checks stay on base tables.
+* **Clarification of ADR-046:** `internal/shift` reading `valid_payments`, `completed_refunds`, and `check_financials` from its own `shift.sql` queries still satisfies ADR-046. The slice imports no Sales, Preparation, or Check Ledger Go package and still derives every reconciliation term and closure blocker in its own SQL; reading shared schema views crosses no slice boundary beyond the Sales-owned tables `shift.sql` already reads.
+* **Rejected:**
+  * *Grouped-join `check_financials` view (`LEFT JOIN (SELECT check_id, SUM(...) GROUP BY check_id)`):* PostgreSQL cannot push correlated join keys into grouped subqueries; on `ListCompletedSaleSummaries` (page of 20) it fell back to full-table sequential scans and ran **75.9× slower at 90 days** (`77.98 ms` vs `1.03 ms`) and **370.5× slower at 365 days** (`356.00 ms` vs `0.96 ms`).
+  * *Set-returning SQL function `check_financials(check_ids UUID[])`:* faster on `GetGlobalShiftClosureBlockers` at 365 days (`32.02 ms` vs `81.04 ms`), but **2.8× slower on `ListCompletedSaleSummaries`** (`2.72 ms` vs `0.96 ms` with method filter; `2.31 ms` vs `0.83 ms` without) because a multi-CTE function cannot prune unused CTEs and adds per-call custom planning overhead. Adopting one definition across all three full per-Check sites favors the correlated view so no hot read regresses.
+  * *4-table `billable_preparation_units` view joining `orders`, `order_items`, and `committed_items`:* identical query plans and buffers to the 1-table view, while shadowing snapshot column names and forcing extra joins on narrower callers.
+* **Consequences:** At 365 days (36,500 sales, 38,346 checks, 78,800 units, 38,457 payments), every `valid_payments`, `completed_refunds`, and `billable_preparation_units` adoption produces identical query plans and buffer counts; `GetCheckLedger` stays at `0.29 ms` / `42` buffers (`0.97×`); measured on the shipped code, `GetGlobalShiftClosureBlockers` moves from `11.35 ms` to `13.23 ms` (`+2,213` buffers) and `ListCompletedSaleSummaries` uses `9.4%` to `11.5%` fewer buffers. Edge cases for Void, Refund, Cancellation, Waste, Comp, and Remake are pinned once per view in `internal/platform/database/money_views_integration_test.go`, and a static test in `money_views_guard_test.go` blocks re-introducing raw copies in `sql/queries/*.sql`.
 
 ---
 

@@ -697,17 +697,13 @@ SELECT c.id,
        (
            COALESCE((
                SELECT SUM(p.applied_amount_vnd)::bigint
-               FROM payments p
+               FROM valid_payments p
                WHERE p.check_id = c.id
-                 AND NOT EXISTS (
-                     SELECT 1 FROM payment_voids pv WHERE pv.payment_id = p.id
-                 )
            ), 0)::bigint
            -
            COALESCE((
                SELECT SUM(r.amount_vnd)::bigint
-               FROM refunds r
-               JOIN refund_completions rc ON rc.refund_id = r.id
+               FROM completed_refunds r
                WHERE r.check_id = c.id
                  AND r.completed_sale_id IS NULL
            ), 0)::bigint
