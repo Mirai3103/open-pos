@@ -1573,9 +1573,9 @@ return writeSalesAudit(ctx, q, actor, occurredAt, EventCheckReopenedAfterPayment
 
 **Interfaces (consumes):** `CompUnit`, `CompSoldUnit`, `WastedUnit`, `Adjustment`, `ErrAlreadyCorrected`, `ledgerEvidence`.
 
-- [ ] **Step 1: Failing test.** Beside the settlement audit assertions (near line 699), assert that `charge_adjustment_ids` is a one-item list holding the Comp's adjustment id. It fails.
+- [x] **Step 1: Failing test.** Beside the settlement audit assertions (near line 699), assert that `charge_adjustment_ids` is a one-item list holding the Comp's adjustment id. It fails.
 
-- [ ] **Step 2: Price through the ledger.** `correctCompedUnit` keeps its `PreparationUnitHasComp` test first, because a unit already comped may leave nothing to price. The rest becomes:
+- [x] **Step 2: Price through the ledger.** `correctCompedUnit` keeps its `PreparationUnitHasComp` test first, because a unit already comped may leave nothing to price. The rest becomes:
 
 ```go
 // correctCompedUnit records the Comp's adjustment: on the opened live Check, or
@@ -1615,7 +1615,7 @@ func correctCompedUnit(ctx context.Context, q *sqlc.Queries, req compRequest,
 }
 ```
 
-- [ ] **Step 3: Live Comp.** In `applyLiveCompWaste`, drop the `lockedCheck` parameter. In order: `Open` the Check; `correctCompedUnit(…, check)`; `insertSalesComp`; write `CHECK_CHARGE_ADJUSTED` with `&adjustment.ChargeBeforeVND` and `&adjustment.ChargeAfterVND`; then
+- [x] **Step 3: Live Comp.** In `applyLiveCompWaste`, drop the `lockedCheck` parameter. In order: `Open` the Check; `correctCompedUnit(…, check)`; `insertSalesComp`; write `CHECK_CHARGE_ADJUSTED` with `&adjustment.ChargeBeforeVND` and `&adjustment.ChargeAfterVND`; then
 
 ```go
 if err := check.SettleIfCovered(ctx,
@@ -1626,9 +1626,9 @@ if err := check.SettleIfCovered(ctx,
 
 then load the Session. The post-sale path passes a nil Check.
 
-- [ ] **Step 4: Remove** `assertLiveCompAdmissible`, `compedCheckCharge`, `applyLiveCompCharge`, `compSettledAudit`, and the `constraintChargeAdjustmentKindUnitUnique` constant with its case in `mapCompDBError`. The other two constraints there still matter.
-- [ ] **Step 5: Verify** `sales`.
-- [ ] **Step 6: Commit** `refactor(sales): comp through the Check ledger (#64)`
+- [x] **Step 4: Remove** `assertLiveCompAdmissible`, `compedCheckCharge`, `applyLiveCompCharge`, `compSettledAudit`, and the `constraintChargeAdjustmentKindUnitUnique` constant with its case in `mapCompDBError`. The other two constraints there still matter.
+- [x] **Step 5: Verify** `sales`.
+- [x] **Step 6: Commit** `refactor(sales): comp through the Check ledger (#64)`
 
 ---
 
