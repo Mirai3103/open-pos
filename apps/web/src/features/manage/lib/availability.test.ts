@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import type { CatalogAvailabilityMenuResponse } from "@/api/generated/models";
 import {
   applyAvailability,
-  blockedMessage,
+  availabilityWarning,
+  hasUnavailableOptionInGroup,
   nextIntent,
   nextRestoreList,
   refsKey,
@@ -97,31 +98,68 @@ describe("toAvailabilityView", () => {
   });
 });
 
-describe("blockedBy", () => {
-  it("flags a required group with fewer available options than its minimum", () => {
+describe("unorderable mapping & warnings", () => {
+  it("maps server-computed unorderable info directly without recomputing client-side rules", () => {
     const blocked = toAvailabilityView({
-      categories: [{ id: "c", name: "C", items: [{ id: "i", name: "I", available: true, modifier_groups: [sugar(false, false)] }] }],
+      categories: [
+        {
+          id: "c",
+          name: "C",
+          items: [
+            {
+              id: "i-ret",
+              name: "I1",
+              available: true,
+              unorderable: { reason: "GROUP_RETIRED", group_id: "g-old", group_name: "Topping cũ" },
+            },
+            {
+              id: "i-local-looks-bad",
+              name: "I2",
+              available: true,
+              sizes: [{ id: "s", name: "S", available: false }],
+              modifier_groups: [sugar(false, false)],
+              // No server unorderable field -> must stay null (no client-side copy).
+            },
+          ],
+        },
+      ],
     });
-    expect(blocked.items[0].blockedBy).toEqual(["Mức đường"]);
-  });
-
-  it("flags a sized item whose sizes are all off", () => {
-    const blocked = toAvailabilityView({
-      categories: [{ id: "c", name: "C", items: [{ id: "i", name: "I", available: true, sizes: [{ id: "s", name: "S", available: false }] }] }],
+    expect(blocked.items[0].unorderable).toEqual({
+      reason: "GROUP_RETIRED",
+      groupId: "g-old",
+      groupName: "Topping cũ",
     });
-    expect(blocked.items[0].blockedBy).toEqual(["Kích cỡ"]);
+    expect(blocked.items[1].unorderable).toBeNull();
   });
 
-  it("does not flag an optional group", () => {
-    expect(toAvailabilityView(menu).items[0].blockedBy).toEqual([]);
-  });
-
-  it("formats the warning", () => {
-    expect(blockedMessage([])).toBeNull();
-    expect(blockedMessage(["Mức đường"])).toBe("Không bán được: hết tùy chọn bắt buộc (Mức đường)");
-    expect(blockedMessage(["Kích cỡ", "Mức đường", "Đá"])).toBe(
-      "Không bán được: hết kích cỡ; hết tùy chọn bắt buộc (Mức đường, Đá)",
+  it("formats warnings for active unorderable reasons and suppresses non-active ones", () => {
+    expect(availabilityWarning(null)).toBeNull();
+    expect(availabilityWarning({ reason: "ITEM_UNAVAILABLE", groupId: null, groupName: null })).toBeNull();
+    expect(availabilityWarning({ reason: "ITEM_RETIRED", groupId: null, groupName: null })).toBeNull();
+    expect(availabilityWarning({ reason: "CATEGORY_RETIRED", groupId: null, groupName: null })).toBeNull();
+    expect(availabilityWarning({ reason: "NO_SIZE_AVAILABLE", groupId: null, groupName: null })).toBe(
+      "Không bán được: tất cả kích cỡ đều đang tạm hết",
     );
+    expect(availabilityWarning({ reason: "PRICING_INVALID", groupId: null, groupName: null })).toBe(
+      "Không bán được: chưa có kích cỡ còn hoạt động",
+    );
+    expect(availabilityWarning({ reason: "GROUP_RETIRED", groupId: "g-1", groupName: "Trân châu" })).toBe(
+      "Không bán được: nhóm bắt buộc “Trân châu” đã ngừng bán",
+    );
+    expect(availabilityWarning({ reason: "GROUP_RETIRED", groupId: "g-1", groupName: null })).toBe(
+      "Không bán được: nhóm bắt buộc nhóm tùy chọn bắt buộc đã ngừng bán",
+    );
+    expect(availabilityWarning({ reason: "GROUP_UNSATISFIABLE", groupId: "g-2", groupName: "Mức đường" })).toBe(
+      "Không bán được: nhóm bắt buộc “Mức đường” không đủ tùy chọn còn hàng",
+    );
+  });
+
+  it("detects whether an unsatisfiable group has any active option switched off", () => {
+    const view = toAvailabilityView(menu);
+    expect(hasUnavailableOptionInGroup(view, "g-top")).toBe(true);
+    expect(hasUnavailableOptionInGroup(view, "g-sugar")).toBe(false);
+    expect(hasUnavailableOptionInGroup(view, "g-missing")).toBe(false);
+    expect(hasUnavailableOptionInGroup(view, null)).toBe(false);
   });
 });
 
@@ -137,6 +175,25 @@ describe("applyAvailability", () => {
     const next = applyAvailability(applyAvailability(menu, "item", "i-sua", true), "size", "s-den-l", true);
     const view = toAvailabilityView(next);
     expect(view.unavailableRefs.map((r) => r.id)).toEqual(["o-pearl"]);
+  });
+
+  it("clears ITEM_UNAVAILABLE optimistically when turning an item back ON", () => {
+    const m: CatalogAvailabilityMenuResponse = {
+      categories: [
+        {
+          id: "c",
+          name: "C",
+          items: [
+            { id: "i-1", name: "A", available: false, unorderable: { reason: "ITEM_UNAVAILABLE" } },
+            { id: "i-2", name: "B", available: false, unorderable: { reason: "GROUP_RETIRED", group_id: "g", group_name: "G" } },
+          ],
+        },
+      ],
+    };
+    const next1 = applyAvailability(m, "item", "i-1", true);
+    expect(next1.categories![0].items![0].unorderable).toBeUndefined();
+    const next2 = applyAvailability(m, "item", "i-2", true);
+    expect(next2.categories![0].items![1].unorderable?.reason).toBe("GROUP_RETIRED");
   });
 });
 

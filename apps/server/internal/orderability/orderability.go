@@ -145,13 +145,56 @@ type Menu struct {
 	Options map[uuid.UUID][]Option
 }
 
-// Check reports why nothing about the item can be ordered, or OK.
-func Check(m Menu) Reason {
+// CheckResult reports why an item cannot be ordered. When Reason is
+// ReasonGroupRetired or ReasonGroupUnsatisfiable, GroupID names the first
+// offending group in the caller's order.
+type CheckResult struct {
+	Reason  Reason
+	GroupID uuid.UUID
+}
+
+// CheckGroups reports whether any effective Modifier Group prevents an item
+// from being ordered: a retired required group (ReasonGroupRetired) or an
+// active required group with fewer orderable options than MinSelections
+// (ReasonGroupUnsatisfiable). Optional groups never block. Groups are checked
+// in the caller's order.
+func CheckGroups(groups []Group, options map[uuid.UUID][]Option) Reason {
+	return checkGroups(groups, options).Reason
+}
+
+// checkGroups is the one walk behind CheckGroups and CheckDetail.
+func checkGroups(groups []Group, options map[uuid.UUID][]Option) CheckResult {
+	for _, g := range groups {
+		if g.Retired {
+			if g.MinSelections > 0 {
+				return CheckResult{Reason: ReasonGroupRetired, GroupID: g.ID}
+			}
+			continue
+		}
+		if g.MinSelections > 0 {
+			var orderableCount int
+			for _, opt := range options[g.ID] {
+				if opt.Orderable() {
+					orderableCount++
+				}
+			}
+			if orderableCount < int(g.MinSelections) {
+				return CheckResult{Reason: ReasonGroupUnsatisfiable, GroupID: g.ID}
+			}
+		}
+	}
+
+	return CheckResult{Reason: OK}
+}
+
+// CheckDetail reports why nothing about the item can be ordered, together
+// with the offending Modifier Group ID when a group caused it.
+func CheckDetail(m Menu) CheckResult {
 	if m.Item.CategoryRetired {
-		return ReasonCategoryRetired
+		return CheckResult{Reason: ReasonCategoryRetired}
 	}
 	if m.Item.Retired {
-		return ReasonItemRetired
+		return CheckResult{Reason: ReasonItemRetired}
 	}
 
 	var activeSizes, orderableSizes int
@@ -166,36 +209,21 @@ func Check(m Menu) Reason {
 
 	hasDirect := m.Item.PriceVND != nil
 	if (hasDirect && activeSizes > 0) || (!hasDirect && activeSizes == 0) {
-		return ReasonPricingInvalid
+		return CheckResult{Reason: ReasonPricingInvalid}
 	}
 
 	if !m.Item.Available {
-		return ReasonItemUnavailable
+		return CheckResult{Reason: ReasonItemUnavailable}
 	}
 
 	if !hasDirect && orderableSizes == 0 {
-		return ReasonNoSizeAvailable
+		return CheckResult{Reason: ReasonNoSizeAvailable}
 	}
 
-	for _, g := range m.Groups {
-		if g.Retired {
-			if g.MinSelections > 0 {
-				return ReasonGroupRetired
-			}
-			continue
-		}
-		if g.MinSelections > 0 {
-			var orderableCount int
-			for _, opt := range m.Options[g.ID] {
-				if opt.Orderable() {
-					orderableCount++
-				}
-			}
-			if orderableCount < int(g.MinSelections) {
-				return ReasonGroupUnsatisfiable
-			}
-		}
-	}
+	return checkGroups(m.Groups, m.Options)
+}
 
-	return OK
+// Check reports why nothing about the item can be ordered, or OK.
+func Check(m Menu) Reason {
+	return CheckDetail(m).Reason
 }

@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { ItemPickerDialog, ItemPickerBody, PickerStockNotice } from "./item-picker-dialog";
 import type { CatalogSellableItemResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
+import type { DroppedSelection } from "../lib/draft-edit";
 
 const mockItemWithSizesAndModifiers: CatalogSellableItemResponse = {
   id: "item-1",
@@ -263,5 +264,53 @@ describe("ItemPickerBody for an item that left the menu", () => {
   it("disables the confirm button", () => {
     const html = renderToString(<ItemPickerBody item={mockSimpleItem} soldOut onConfirm={() => {}} confirmLabel="Thêm" />);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*><span>Thêm<\/span>/);
+  });
+});
+
+describe("ItemPickerBody opened on a draft line with dropped choices", () => {
+  const render = (dropped: DroppedSelection, initialValues: Parameters<typeof ItemPickerBody>[0]["initialValues"]) =>
+    renderToString(
+      <ItemPickerBody
+        item={mockItemWithSizesAndModifiers}
+        initialValues={initialValues}
+        dropped={dropped}
+        onConfirm={() => {}}
+        confirmLabel="Cập nhật món"
+      />,
+    );
+  const confirm = (html: string) => html.match(/<button[^>]*><span>Cập nhật món<\/span>/)?.[0] ?? "";
+
+  it("names what is no longer sold and what is only out of stock", () => {
+    const html = render(
+      { size: false, gone: ["70% đường"], temporary: ["Trân châu", "Flan"] },
+      { sizeId: "size-m", selectedOptionIds: ["opt-sugar-50"] },
+    );
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("“70% đường” không còn bán. Vui lòng chọn lại.");
+    expect(html).toContain("“Trân châu”, “Flan” tạm hết. Vui lòng chọn lại.");
+    expect(confirm(html)).not.toContain('disabled=""');
+  });
+
+  it("keeps confirm disabled until a dropped required choice is made again", () => {
+    const html = render(
+      { size: false, gone: ["70% đường"], temporary: [] },
+      { sizeId: "size-m", selectedOptionIds: [] },
+    );
+    expect(confirm(html)).toContain('disabled=""');
+  });
+
+  it("chooses no size for staff when the line's size was dropped", () => {
+    const html = render(
+      { size: true, gone: ["XL"], temporary: [] },
+      { sizeId: undefined, selectedOptionIds: ["opt-sugar-50"] },
+    );
+    expect(html).not.toMatch(/ring-2 ring-primary\/20[^"]*"[^>]*><span[^>]*>Nhỏ/);
+    expect(confirm(html)).toContain('disabled=""');
+  });
+
+  it("shows no notice when nothing was dropped", () => {
+    const html = render({ size: false, gone: [], temporary: [] }, { sizeId: "size-m", selectedOptionIds: ["opt-sugar-50"] });
+    expect(html).not.toContain("Vui lòng chọn lại");
   });
 });

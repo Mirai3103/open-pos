@@ -186,6 +186,73 @@ describe("DraftItemRow options line", () => {
   });
 });
 
+describe("DraftItemRow unavailable reasons", () => {
+  const renderWith = (unavailable_reason: SalesDraftItemResponse["unavailable_reason"]) =>
+    renderToString(
+      <DraftItemRow
+        item={{ ...mockItem1, available: false, unavailable_reason }}
+        onEdit={mock()}
+        onQuantityChange={mock()}
+        onRemove={mock()}
+      />,
+    );
+  const removeButton = (html: string) => html.match(/<button[^>]*aria-label="Xóa món"[^>]*>.*?<\/button>/s)?.[0] ?? "";
+
+  it("says the required group is no longer sold and leaves only removal", () => {
+    const html = renderWith("MODIFIER_GROUP_RETIRED");
+
+    expect(html).toContain("Nhóm tùy chọn ngừng bán");
+    expect(html).toMatch(/<p role="status"[^>]*>Nhóm tùy chọn bắt buộc đã ngừng bán\. Xóa món khỏi đơn\./);
+    expect(html).not.toContain("Tạm hết hàng");
+    expect(html).not.toContain('role="button"');
+    expect(html).not.toContain("cursor-pointer");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Giảm số lượng"/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Tăng số lượng"/);
+    expect(removeButton(html)).toContain("Xóa món</button>");
+    expect(removeButton(html)).not.toContain('disabled=""');
+  });
+
+  it("treats a retired Menu Item the same way", () => {
+    const html = renderWith("MENU_ITEM_RETIRED");
+
+    expect(html).toContain("Món đã ngừng bán");
+    expect(html).not.toContain('role="button"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Tăng số lượng"/);
+    expect(removeButton(html)).toContain("Xóa món</button>");
+  });
+
+  it("keeps the line editable while required options are only out of stock", () => {
+    const html = renderWith("MODIFIER_GROUP_UNAVAILABLE");
+
+    expect(html).toContain("Hết tùy chọn bắt buộc");
+    expect(html).toContain("Không đủ tùy chọn bắt buộc còn hàng. Xóa món hoặc chờ mở bán lại.");
+    expect(html).toContain('role="button"');
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Tăng số lượng"/);
+    expect(removeButton(html)).not.toContain("Xóa món</button>");
+  });
+
+  it("keeps a line with a retired option editable", () => {
+    const html = renderWith("MODIFIER_OPTION_RETIRED");
+
+    expect(html).toContain("Tùy chọn ngừng bán");
+    expect(html).toContain('role="button"');
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Tăng số lượng"/);
+  });
+
+  it("disables removal too while the whole row is disabled", () => {
+    const html = renderToString(
+      <DraftItemRow
+        item={{ ...mockItem1, available: false, unavailable_reason: "MODIFIER_GROUP_RETIRED" }}
+        onEdit={mock()}
+        onQuantityChange={mock()}
+        onRemove={mock()}
+        disabled
+      />,
+    );
+    expect(removeButton(html)).toContain('disabled=""');
+  });
+});
+
 describe("DraftPanel Lưu chờ", () => {
   const renderPanel = (session: SalesServiceSessionResponse) =>
     renderToString(

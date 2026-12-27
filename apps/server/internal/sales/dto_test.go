@@ -70,8 +70,16 @@ func TestDraftItemResponseNullables(t *testing.T) {
 	assert.Contains(t, body, `"price_vnd":null`)
 	assert.Contains(t, body, `"size_id":null`)
 	assert.Contains(t, body, `"size_name":null`)
+	assert.Contains(t, body, `"unavailable_reason":null`)
 	assert.Contains(t, body, `"preparation_note":null`)
 	assert.Contains(t, body, `"selected_modifier_options":[]`)
+
+	reason := DraftItemUnavailableModifierGroupRetired
+	item := newDraftItemResponse()
+	item.UnavailableReason = &reason
+	raw, err = json.Marshal(item)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"unavailable_reason":"MODIFIER_GROUP_RETIRED"`)
 }
 
 // Absent and empty modifier_option_ids are different requests: absent means

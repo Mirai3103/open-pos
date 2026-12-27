@@ -1,6 +1,6 @@
 // apps/web/src/features/catalog/components/retire-dialog.tsx
 import { useState, type ReactElement } from "react";
-import { Trash2 } from "lucide-react";
+import { AlertTriangle, Trash2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { RETIRE_REASON_LABELS, RETIRE_REASONS, type Retirement } from "../lib/catalog-model";
 import { Chip } from "./form-bits";
@@ -15,12 +15,14 @@ export interface RetirePanelProps {
   value: Retirement;
   error: string | null;
   busy: boolean;
+  /** Impact notice shown above the reasons; it never blocks confirming. */
+  warning?: string | null;
   onChange: (value: Retirement) => void;
   onConfirm: () => void;
   onClose: () => void;
 }
 
-export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onClose }: RetirePanelProps): ReactElement {
+export function RetirePanel({ name, value, error, busy, warning, onChange, onConfirm, onClose }: RetirePanelProps): ReactElement {
   return (
     <Modal
       labelledBy="retire-title"
@@ -40,6 +42,12 @@ export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onC
             <p className="text-xs text-muted-foreground">{RETIRE_WARNING}</p>
           </div>
         </div>
+        {warning && (
+          <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2.5 text-xs font-medium text-warning">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>{warning}</p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {RETIRE_REASONS.map((reason) => (
             <Chip key={reason} active={value.reason === reason} onClick={() => onChange({ ...value, reason })}>
@@ -85,12 +93,13 @@ export function RetirePanel({ name, value, error, busy, onChange, onConfirm, onC
 export interface RetireDialogProps {
   open: boolean;
   name: string;
+  warning?: string | null;
   /** Resolves to an error message to show, or null when done. */
   onConfirm: (retirement: Retirement) => Promise<string | null> | string | null;
   onClose: () => void;
 }
 
-export function RetireDialog({ open, name, onConfirm, onClose }: RetireDialogProps): ReactElement | null {
+export function RetireDialog({ open, name, warning, onConfirm, onClose }: RetireDialogProps): ReactElement | null {
   const [value, setValue] = useState<Retirement>(INITIAL);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,6 +127,7 @@ export function RetireDialog({ open, name, onConfirm, onClose }: RetireDialogPro
       value={value}
       error={error}
       busy={busy}
+      warning={warning}
       onChange={(v) => {
         setValue(v);
         setError(null);

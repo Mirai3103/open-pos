@@ -41,6 +41,8 @@ func TestMapHTTPErrorCodes(t *testing.T) {
 		{"option not found", ErrModifierOptionNotFound, http.StatusNotFound, "MODIFIER_OPTION_NOT_FOUND"},
 		{"option unavailable", ErrModifierOptionUnavailable, http.StatusConflict, "MODIFIER_OPTION_UNAVAILABLE"},
 		{"option retired", ErrModifierOptionRetired, http.StatusConflict, "MODIFIER_OPTION_RETIRED"},
+		{"group retired", ErrModifierGroupRetired, http.StatusConflict, "MODIFIER_GROUP_RETIRED"},
+		{"group unavailable", ErrModifierGroupUnavailable, http.StatusConflict, "MODIFIER_GROUP_UNAVAILABLE"},
 		{"bad note", ErrInvalidPreparationNote, http.StatusBadRequest, "INVALID_PREPARATION_NOTE"},
 		{"bad quantity", ErrInvalidQuantity, http.StatusBadRequest, "INVALID_INPUT"},
 		{"table selection duplicate", ErrTableSelectionDuplicate, http.StatusBadRequest, "DINE_IN_TABLE_SELECTION_DUPLICATE"},

@@ -136,6 +136,51 @@ describe("DineInPanel", () => {
       expect(renderWith(session)).not.toContain("Hủy đơn");
     });
   });
+  it("warns on a drafted line whose required group is no longer sold", () => {
+    const s = {
+      ...session,
+      draft: {
+        state: "EDITABLE",
+        items: [
+          {
+            id: "i1",
+            name: "Cà phê",
+            price_vnd: 20_000,
+            quantity: 1,
+            available: false,
+            unavailable_reason: "MODIFIER_GROUP_RETIRED",
+          },
+        ],
+      },
+    } as SalesServiceSessionResponse;
+    const html = renderToString(
+      <DineInPanel
+        session={s}
+        status={deriveDineInStatus(s)}
+        isShiftOpen
+        sendError={null}
+        isSending={false}
+        isClosing={false}
+        onEditItem={noop}
+        onQuantityChange={noop}
+        onRemoveItem={noop}
+        onSend={noop}
+        onCollect={noop}
+        onClose={noop}
+        onLeave={noop}
+        onChangeTables={noop}
+        onMerge={noop}
+        mode="DINE_IN"
+        onModeChange={noop}
+        modeLocked={false}
+        onNewOrder={noop}
+      />,
+    );
+    expect(html).toContain("Lượt đang gọi");
+    expect(html).toContain("Nhóm tùy chọn ngừng bán");
+    expect(html).toContain("Xóa món khỏi đơn");
+  });
+
   describe("Bỏ đợt chưa gửi bếp", () => {
     const stuck = {
       ...session,

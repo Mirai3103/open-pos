@@ -1235,12 +1235,12 @@ func TestRepriceItem(t *testing.T) {
 		assert.Equal(t, float64(newPrice), details["new_price_vnd"])
 
 		// Secret exclusion: PIN must never appear in audit details or mutation record
-		assert.False(t, strings.Contains(string(detailsJSON), "1234"), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, "1234", "audit details must never record manager PIN")
 
 		var responseBody []byte
 		err = db.QueryRowContext(ctx, `SELECT response_body FROM catalog_mutation_requests WHERE request_id = $1`, reqID).Scan(&responseBody)
 		require.NoError(t, err)
-		assert.False(t, strings.Contains(string(responseBody), "1234"), "idempotent response must never record manager PIN")
+		assertNoPIN(t, responseBody, "1234", "idempotent response must never record manager PIN")
 	})
 
 	t.Run("DirectItemOnly_RejectsSizedItem", func(t *testing.T) {
@@ -1576,7 +1576,7 @@ func TestRepriceSize(t *testing.T) {
 		assert.Equal(t, itemID.String(), details["menu_item_id"])
 		assert.Equal(t, float64(oldPrice), details["old_price_vnd"])
 		assert.Equal(t, float64(newPrice), details["new_price_vnd"])
-		assert.False(t, strings.Contains(string(detailsJSON), "1234"), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, "1234", "audit details must never record manager PIN")
 	})
 
 	t.Run("PriceBounds", func(t *testing.T) {
@@ -1897,7 +1897,7 @@ func TestRepriceModifierOption(t *testing.T) {
 		assert.Equal(t, groupID.String(), details["modifier_group_id"])
 		assert.Equal(t, float64(oldSurcharge), details["old_surcharge_vnd"])
 		assert.Equal(t, float64(newSurcharge), details["new_surcharge_vnd"])
-		assert.False(t, strings.Contains(string(detailsJSON), "1234"), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, "1234", "audit details must never record manager PIN")
 	})
 
 	t.Run("SurchargeBounds", func(t *testing.T) {
@@ -3981,6 +3981,58 @@ func TestRetireModifierGroup(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, catalog.ErrForbidden))
 		assert.Equal(t, 0, status)
+	})
+
+	t.Run("RequiredGroupStillAssigned_AllowedAndMarksEffectiveItems", func(t *testing.T) {
+		cleanCategoryTestTables(t, db)
+
+		manager := createCatalogTestIdentity(t, db, q, []string{auth.RoleManager}, true, "1234")
+		actor := catalog.Actor{StaffID: manager.StaffID, SessionID: manager.SessionID}
+		handler := catalog.NewRetireModifierGroupHandler(runner)
+
+		groupID := createTestModifierGroupDirect(t, db, "Required Sugar", 1, 1, false)
+		createTestModifierOptionDirect(t, db, groupID, "Normal", 0, true, false)
+
+		price := int64(30000)
+		catDirect := createTestCategoryDirect(t, db, "Direct Cat")
+		itemDirect := createTestItemDirect(t, db, catDirect, "Direct Item", &price, false)
+		attachItemGroupDirect(t, db, itemDirect, groupID)
+
+		catInherited := createTestCategoryDirect(t, db, "Inherited Cat")
+		attachCategoryGroupDirect(t, db, catInherited, groupID)
+		itemInherited := createTestItemDirect(t, db, catInherited, "Inherited Item", &price, false)
+		itemExcluded := createTestItemDirect(t, db, catInherited, "Excluded Item", &price, false)
+		excludeItemGroupDirect(t, db, itemExcluded, groupID)
+
+		status, _, err := handler.Handle(ctx, actor, catalog.RetireModifierGroupCommand{
+			RequestID: uuid.New(),
+			GroupID:   groupID,
+			Reason:    "NO_LONGER_OFFERED",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 200, status, "retiring a required modifier group must stay allowed (warning-only)")
+
+		availRes, err := catalog.NewAvailabilityMenuHandler(runner).Handle(ctx, actor)
+		require.NoError(t, err)
+		byName := make(map[string]catalog.AvailabilityItemResponse)
+		for _, c := range availRes.Categories {
+			for _, it := range c.Items {
+				byName[it.Name] = it
+			}
+		}
+
+		require.Equal(t, itemDirect, byName["Direct Item"].ID)
+		require.NotNil(t, byName["Direct Item"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Direct Item"].Unorderable.Reason)
+		require.NotNil(t, byName["Direct Item"].Unorderable.GroupID)
+		assert.Equal(t, groupID, *byName["Direct Item"].Unorderable.GroupID)
+
+		require.Equal(t, itemInherited, byName["Inherited Item"].ID)
+		require.NotNil(t, byName["Inherited Item"].Unorderable)
+		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Inherited Item"].Unorderable.Reason)
+
+		require.Equal(t, itemExcluded, byName["Excluded Item"].ID)
+		assert.Nil(t, byName["Excluded Item"].Unorderable)
 	})
 }
 

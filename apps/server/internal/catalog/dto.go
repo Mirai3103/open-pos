@@ -317,6 +317,29 @@ type SellableMenuResponse struct {
 	Categories []SellableCategoryResponse `json:"categories"`
 }
 
+// === Orderability Diagnostics ===
+
+// Catalog-owned reason strings describing why a menu item is absent from the
+// sellable menu. Mapped explicitly from internal/orderability.Reason so raw
+// domain reasons do not leak onto the HTTP wire.
+const (
+	UnorderableReasonCategoryRetired    = "CATEGORY_RETIRED"
+	UnorderableReasonItemRetired        = "ITEM_RETIRED"
+	UnorderableReasonPricingInvalid     = "PRICING_INVALID"
+	UnorderableReasonItemUnavailable    = "ITEM_UNAVAILABLE"
+	UnorderableReasonNoSizeAvailable    = "NO_SIZE_AVAILABLE"
+	UnorderableReasonGroupRetired       = "GROUP_RETIRED"
+	UnorderableReasonGroupUnsatisfiable = "GROUP_UNSATISFIABLE"
+)
+
+// UnorderableInfo explains why a Menu Item is absent from the staff sellable
+// menu. Nil (omitted) when the item is currently orderable.
+type UnorderableInfo struct {
+	Reason    string     `json:"reason" enums:"CATEGORY_RETIRED,ITEM_RETIRED,PRICING_INVALID,ITEM_UNAVAILABLE,NO_SIZE_AVAILABLE,GROUP_RETIRED,GROUP_UNSATISFIABLE"`
+	GroupID   *uuid.UUID `json:"group_id,omitempty"`
+	GroupName *string    `json:"group_name,omitempty"`
+}
+
 // === Management Menu Projection ===
 
 // ManagementModifierOptionResponse represents a modifier option in the management projection.
@@ -370,6 +393,7 @@ type ManagementItemResponse struct {
 	ImageURL                 *string                           `json:"image_url"`
 	PriceVND                 *int64                            `json:"price_vnd,omitempty"`
 	Available                bool                              `json:"available"`
+	Unorderable              *UnorderableInfo                  `json:"unorderable,omitempty"`
 	Retired                  bool                              `json:"retired"`
 	RetiredAt                *time.Time                        `json:"retired_at,omitempty"`
 	RetirementReason         *string                           `json:"retirement_reason,omitempty"`
@@ -441,6 +465,7 @@ type AvailabilityItemResponse struct {
 	// only for callers holding catalog.view_prices (ADR-061).
 	PriceVND       *int64                              `json:"price_vnd,omitempty"`
 	Available      bool                                `json:"available"`
+	Unorderable    *UnorderableInfo                    `json:"unorderable,omitempty"`
 	Sizes          []AvailabilitySizeResponse          `json:"sizes,omitempty"`
 	ModifierGroups []AvailabilityModifierGroupResponse `json:"modifier_groups,omitempty"`
 }

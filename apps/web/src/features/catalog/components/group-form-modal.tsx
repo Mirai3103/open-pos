@@ -2,7 +2,12 @@
 import { useState, type ReactElement } from "react";
 import { playErrorBuzz } from "@/lib/sound";
 import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
-import type { CatGroup } from "../lib/catalog-model";
+import {
+  formatGroupRetireWarning,
+  requiredItemsAffectedByRetiringGroup,
+  type CatalogModel,
+  type CatGroup,
+} from "../lib/catalog-model";
 import { blankOptionRow, groupFormFrom, removeOptionRow } from "../lib/forms";
 import { planGroupSave } from "../lib/save-plan";
 import { hasErrors, validateGroupForm, type FieldErrors } from "../lib/validation";
@@ -11,19 +16,25 @@ import { RetireDialog } from "./retire-dialog";
 
 export interface GroupFormModalProps {
   snapshot: CatGroup | null;
+  model: CatalogModel;
   onClose: () => void;
   onSaved: (message: string) => void;
 }
 
 type Retiring = { kind: "group" } | { kind: "option"; key: string; name: string } | null;
 
-export function GroupFormModal({ snapshot, onClose, onSaved }: GroupFormModalProps): ReactElement {
+export function GroupFormModal({ snapshot, model, onClose, onSaved }: GroupFormModalProps): ReactElement {
   const [form, setForm] = useState(() => groupFormFrom(snapshot));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [retiring, setRetiring] = useState<Retiring>(null);
   const { save, isSaving, results } = useCatalogSave();
   const retireEntity = useRetireEntity();
+  // From the saved group, not the form: retiring does not save pending edits.
+  const retireWarning =
+    retiring?.kind === "group" && snapshot
+      ? formatGroupRetireWarning(requiredItemsAffectedByRetiringGroup(model, snapshot))
+      : null;
 
   const handleSave = async () => {
     if (isSaving) return;
@@ -73,6 +84,7 @@ export function GroupFormModal({ snapshot, onClose, onSaved }: GroupFormModalPro
       <RetireDialog
         open={retiring !== null}
         name={retiring?.kind === "option" ? retiring.name : form.name}
+        warning={retireWarning}
         onClose={() => setRetiring(null)}
         onConfirm={async (retirement) => {
           if (retiring?.kind === "option") {

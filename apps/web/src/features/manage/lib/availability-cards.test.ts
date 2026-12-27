@@ -121,8 +121,29 @@ describe("filterCards", () => {
     expect(ids(filterCards(cards, { ...EMPTY_FILTER, scope: TOPPINGS_SCOPE }))).toEqual(["o-100", "o-50", "o-pearl"]);
   });
 
-  it("keeps only cards with something off, including a Size", () => {
+  it("keeps only cards with something off, including a Size or unorderable item", () => {
     expect(ids(filterCards(cards, { ...EMPTY_FILTER, scope: ALL_SCOPE, onlyUnavailable: true }))).toEqual(["i-den", "i-sua", "o-pearl"]);
+
+    const withBlocked = toStockCards(
+      toAvailabilityView({
+        categories: [
+          {
+            id: "c",
+            name: "Trà",
+            items: [
+              { id: "i-ok", name: "Trà đá", available: true },
+              {
+                id: "i-blocked",
+                name: "Trà xanh",
+                available: true,
+                unorderable: { reason: "GROUP_RETIRED", group_id: "g-old", group_name: "Topping cũ" },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(ids(filterCards(withBlocked, { ...EMPTY_FILTER, scope: ALL_SCOPE, onlyUnavailable: true }))).toEqual(["i-blocked"]);
   });
 });
 

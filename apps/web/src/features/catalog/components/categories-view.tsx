@@ -30,6 +30,7 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
   const showKitchenTicket = isFeatureOn(featureMap, KITCHEN_TICKET_PRINTING_FEATURE);
   const showCupLabel = isFeatureOn(featureMap, CUP_LABEL_PRINTING_FEATURE);
   const groupName = new Map(model.groups.map((g) => [g.id, g.name]));
+  const retiredGroupName = new Map(model.retiredGroups.map((g) => [g.id, g.name]));
   const open = (id: string | null) => setEditing({ id, session: ++sessions.current });
 
   return (
@@ -108,14 +109,24 @@ export function CategoriesView({ model, onToast }: CategoriesViewProps): ReactEl
                     Không in tem ly
                   </span>
                 )}
-                {c.groupIds.length === 0 ? (
+                {c.groupIds.length === 0 && c.retiredGroupIds.length === 0 ? (
                   <span className="text-2xs text-muted-foreground">Chưa có nhóm mặc định</span>
                 ) : (
-                  c.groupIds.map((id) => (
-                    <span key={id} className="rounded-lg bg-muted px-2 py-1 text-2xs font-semibold text-muted-foreground">
-                      {groupName.get(id)}
-                    </span>
-                  ))
+                  <>
+                    {c.groupIds.map((id) => (
+                      <span key={id} className="rounded-lg bg-muted px-2 py-1 text-2xs font-semibold text-muted-foreground">
+                        {groupName.get(id)}
+                      </span>
+                    ))}
+                    {c.retiredGroupIds.map((id) => (
+                      <span
+                        key={id}
+                        className="rounded-lg border border-warning/30 bg-warning-soft px-2 py-1 text-2xs font-semibold text-warning"
+                      >
+                        {`${retiredGroupName.get(id) ?? "Nhóm"} (đã ngừng bán)`}
+                      </span>
+                    ))}
+                  </>
                 )}
               </div>
             </div>

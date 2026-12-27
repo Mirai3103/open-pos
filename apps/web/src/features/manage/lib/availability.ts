@@ -1,10 +1,19 @@
-import type {
-  CatalogAvailabilityChange,
-  CatalogAvailabilityMenuResponse,
+import {
+  CatalogUnorderableInfoReason,
+  type CatalogAvailabilityChange,
+  type CatalogAvailabilityMenuResponse,
+  type CatalogUnorderableInfo,
 } from "@/api/generated/models";
 import { newRequestId } from "@/lib/command";
 
 export type AvailabilityKind = "item" | "size" | "modifier_option";
+export type UnorderableReason = CatalogUnorderableInfoReason;
+
+export interface UnorderableView {
+  reason: UnorderableReason;
+  groupId: string | null;
+  groupName: string | null;
+}
 
 export interface AvailabilityRef {
   kind: AvailabilityKind;
@@ -30,8 +39,8 @@ export interface AvailabilityItemView {
   priceVnd: number | null;
   available: boolean;
   sizes: AvailabilitySizeView[];
-  /** Why an item that is itself on still cannot be sold (mirrors catalog.IsSellable). */
-  blockedBy: string[];
+  /** Server-computed orderability reason from internal/orderability, or null when orderable. */
+  unorderable: UnorderableView | null;
 }
 
 export interface AvailabilityOptionView {
@@ -70,10 +79,25 @@ export interface AvailabilityFilter {
   onlyUnavailable: boolean;
 }
 
-export const SIZE_BLOCK_LABEL = "Kích cỡ";
 export const ALL_SCOPE = "all";
 export const TOPPINGS_SCOPE = "toppings";
 export const EMPTY_FILTER: AvailabilityFilter = { query: "", scope: ALL_SCOPE, onlyUnavailable: false };
+
+const VALID_UNORDERABLE_REASONS = new Set<string>(Object.values(CatalogUnorderableInfoReason));
+
+function toUnorderableView(info: CatalogUnorderableInfo | undefined): UnorderableView | null {
+  if (!info?.reason || !VALID_UNORDERABLE_REASONS.has(info.reason)) return null;
+  return {
+    reason: info.reason,
+    groupId: info.group_id ?? null,
+    groupName: info.group_name ?? null,
+  };
+}
+
+export function formatGroupRef(groupName: string | null): string {
+  const trimmed = groupName?.trim();
+  return trimmed ? `“${trimmed}”` : "nhóm tùy chọn bắt buộc";
+}
 
 export function toAvailabilityView(menu: CatalogAvailabilityMenuResponse | null | undefined): AvailabilityView {
   const categories: { id: string; name: string }[] = [];
@@ -92,14 +116,9 @@ export function toAvailabilityView(menu: CatalogAvailabilityMenuResponse | null 
         name: s.name ?? "",
         available: s.available ?? false,
       }));
-      const blockedBy: string[] = [];
-      if (sizes.length > 0 && !sizes.some((s) => s.available)) blockedBy.push(SIZE_BLOCK_LABEL);
 
       for (const g of item.modifier_groups ?? []) {
         const options = g.options ?? [];
-        const availableCount = options.filter((o) => o.available).length;
-        if ((g.min_selections ?? 0) > availableCount) blockedBy.push(g.name ?? "");
-
         const groupId = g.id ?? "";
         let group = groups.get(groupId);
         if (!group) {
@@ -131,7 +150,7 @@ export function toAvailabilityView(menu: CatalogAvailabilityMenuResponse | null 
         priceVnd: item.price_vnd ?? null,
         available: item.available ?? false,
         sizes,
-        blockedBy,
+        unorderable: toUnorderableView(item.unorderable),
       });
     }
   }
@@ -165,13 +184,28 @@ export function toAvailabilityView(menu: CatalogAvailabilityMenuResponse | null 
   };
 }
 
-export function blockedMessage(blockedBy: string[]): string | null {
-  if (blockedBy.length === 0) return null;
-  const parts: string[] = [];
-  if (blockedBy.includes(SIZE_BLOCK_LABEL)) parts.push("hết kích cỡ");
-  const groupNames = blockedBy.filter((b) => b !== SIZE_BLOCK_LABEL);
-  if (groupNames.length > 0) parts.push(`hết tùy chọn bắt buộc (${groupNames.join(", ")})`);
-  return `Không bán được: ${parts.join("; ")}`;
+export function availabilityWarning(unorderable: UnorderableView | null): string | null {
+  if (!unorderable) return null;
+  switch (unorderable.reason) {
+    case "NO_SIZE_AVAILABLE":
+      return "Không bán được: tất cả kích cỡ đều đang tạm hết";
+    case "PRICING_INVALID":
+      return "Không bán được: chưa có kích cỡ còn hoạt động";
+    case "GROUP_RETIRED":
+      return `Không bán được: nhóm bắt buộc ${formatGroupRef(unorderable.groupName)} đã ngừng bán`;
+    case "GROUP_UNSATISFIABLE":
+      return `Không bán được: nhóm bắt buộc ${formatGroupRef(unorderable.groupName)} không đủ tùy chọn còn hàng`;
+    case "ITEM_UNAVAILABLE":
+    case "ITEM_RETIRED":
+    case "CATEGORY_RETIRED":
+      return null;
+  }
+}
+
+export function hasUnavailableOptionInGroup(view: AvailabilityView, groupId: string | null): boolean {
+  if (!groupId) return false;
+  const group = view.groups.find((g) => g.id === groupId);
+  return group ? group.options.some((o) => !o.available) : false;
 }
 
 /** Optimistic patch: sets one entity's availability everywhere it appears. */
@@ -185,15 +219,20 @@ export function applyAvailability(
     ...menu,
     categories: menu.categories?.map((cat) => ({
       ...cat,
-      items: cat.items?.map((item) => ({
-        ...item,
-        available: kind === "item" && item.id === id ? available : item.available,
-        sizes: item.sizes?.map((s) => (kind === "size" && s.id === id ? { ...s, available } : s)),
-        modifier_groups: item.modifier_groups?.map((g) => ({
-          ...g,
-          options: g.options?.map((o) => (kind === "modifier_option" && o.id === id ? { ...o, available } : o)),
-        })),
-      })),
+      items: cat.items?.map((item) => {
+        const isTargetItem = kind === "item" && item.id === id;
+        const clearItemUnavailable = isTargetItem && available && item.unorderable?.reason === "ITEM_UNAVAILABLE";
+        return {
+          ...item,
+          available: isTargetItem ? available : item.available,
+          unorderable: clearItemUnavailable ? undefined : item.unorderable,
+          sizes: item.sizes?.map((s) => (kind === "size" && s.id === id ? { ...s, available } : s)),
+          modifier_groups: item.modifier_groups?.map((g) => ({
+            ...g,
+            options: g.options?.map((o) => (kind === "modifier_option" && o.id === id ? { ...o, available } : o)),
+          })),
+        };
+      }),
     })),
   };
 }

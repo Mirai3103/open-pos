@@ -10924,7 +10924,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds one unit of a configured Menu Item, merging into an existing line of the same composition. Omit modifier_option_ids to apply the menu's default options; send an empty array to apply none. The draft accepts an incomplete configuration; completeness is checked at Commit in Phase 5B.",
+                "description": "Adds one unit of a configured Menu Item, merging into an existing line of the same composition. Omit modifier_option_ids to apply the menu's default options; send an empty array to apply none. The draft accepts an incomplete configuration (unfinished selections stay allowed), but returns 409 MODIFIER_GROUP_RETIRED or MODIFIER_GROUP_UNAVAILABLE when a required Modifier Group is retired or has fewer orderable options than required. Completeness is checked at Commit in Phase 5B.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14388,6 +14388,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/catalog.AvailabilitySizeResponse"
                     }
+                },
+                "unorderable": {
+                    "$ref": "#/definitions/catalog.UnorderableInfo"
                 }
             }
         },
@@ -14892,6 +14895,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/catalog.ManagementSizeResponse"
                     }
+                },
+                "unorderable": {
+                    "$ref": "#/definitions/catalog.UnorderableInfo"
                 }
             }
         },
@@ -15540,6 +15546,29 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/catalog.StationResponse"
                     }
+                }
+            }
+        },
+        "catalog.UnorderableInfo": {
+            "type": "object",
+            "properties": {
+                "group_id": {
+                    "type": "string"
+                },
+                "group_name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "CATEGORY_RETIRED",
+                        "ITEM_RETIRED",
+                        "PRICING_INVALID",
+                        "ITEM_UNAVAILABLE",
+                        "NO_SIZE_AVAILABLE",
+                        "GROUP_RETIRED",
+                        "GROUP_UNSATISFIABLE"
+                    ]
                 }
             }
         },
@@ -20246,6 +20275,25 @@ const docTemplate = `{
                 },
                 "size_name": {
                     "type": "string"
+                },
+                "size_temporarily_unavailable": {
+                    "description": "SizeTemporarilyUnavailable is the chosen Size's counterpart of\nSelectedModifierOptionResponse.TemporarilyUnavailable.",
+                    "type": "boolean"
+                },
+                "unavailable_reason": {
+                    "type": "string",
+                    "enum": [
+                        "MENU_ITEM_RETIRED",
+                        "MENU_ITEM_UNAVAILABLE",
+                        "SIZE_RETIRED",
+                        "SIZE_UNAVAILABLE",
+                        "MODIFIER_GROUP_RETIRED",
+                        "MODIFIER_GROUP_UNAVAILABLE",
+                        "MODIFIER_OPTION_INVALID",
+                        "MODIFIER_OPTION_RETIRED",
+                        "MODIFIER_OPTION_UNAVAILABLE"
+                    ],
+                    "x-nullable": true
                 }
             }
         },
@@ -20738,6 +20786,9 @@ const docTemplate = `{
                 },
                 "surcharge_vnd": {
                     "type": "integer"
+                },
+                "temporarily_unavailable": {
+                    "type": "boolean"
                 }
             }
         },

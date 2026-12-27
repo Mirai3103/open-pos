@@ -187,7 +187,7 @@ func (h *AddDraftItemHandler) Handle(ctx context.Context, actor Actor,
 				}
 			}
 
-			optionIDs, err := resolveAddedOptionIDs(ctx, q, item.ID, cmd.ModifierOptionIDs)
+			optionIDs, err := resolveAddedOptionIDs(ctx, q, item.ID, item.Name, cmd.ModifierOptionIDs)
 			if err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
@@ -223,16 +223,23 @@ func (h *AddDraftItemHandler) Handle(ctx context.Context, actor Actor,
 		})
 }
 
-// resolveAddedOptionIDs validates the added item's Modifier Options. Absent
-// means "use the menu's defaults"; empty means "the customer declined every
-// option".
+// resolveAddedOptionIDs checks effective required Modifier Groups and validates
+// the added item's Modifier Options. Absent means "use the menu's defaults";
+// empty means "the customer declined every option".
 func resolveAddedOptionIDs(ctx context.Context, q *sqlc.Queries, menuItemID uuid.UUID,
-	requested *[]uuid.UUID,
+	itemName string, requested *[]uuid.UUID,
 ) ([]uuid.UUID, error) {
+	groups, err := loadAndRequireOrderableGroups(ctx, q, menuItemID, itemName)
+	if err != nil {
+		return nil, err
+	}
 	if requested == nil {
-		optionIDs, groups, err := defaultOptionIDs(ctx, q, menuItemID)
-		if err != nil {
-			return nil, err
+		optionIDs := []uuid.UUID{}
+		if len(groups) > 0 {
+			optionIDs, err = q.ListDefaultModifierOptionIDs(ctx, groups)
+			if err != nil {
+				return nil, fmt.Errorf("resolve default modifier options: %w", err)
+			}
 		}
 		if err := validateModifierOptionsForGroups(ctx, q, groups, optionIDs); err != nil {
 			return nil, err
@@ -240,7 +247,7 @@ func resolveAddedOptionIDs(ctx context.Context, q *sqlc.Queries, menuItemID uuid
 		return optionIDs, nil
 	}
 	optionIDs := *requested
-	if err := validateModifierOptions(ctx, q, menuItemID, optionIDs); err != nil {
+	if err := validateModifierOptionsForGroups(ctx, q, groups, optionIDs); err != nil {
 		return nil, err
 	}
 	return optionIDs, nil

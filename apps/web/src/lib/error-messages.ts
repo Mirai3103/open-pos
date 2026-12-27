@@ -36,6 +36,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   MODIFIER_OPTION_NOT_FOUND: "Tùy chọn topping không tồn tại.",
   MODIFIER_OPTION_UNAVAILABLE: "Tùy chọn topping đã chọn hiện đang tạm hết.",
   MODIFIER_OPTION_RETIRED: "Tùy chọn topping này đã ngừng phục vụ.",
+  MODIFIER_GROUP_RETIRED: "Nhóm tùy chọn bắt buộc của món này đã ngừng bán.",
+  MODIFIER_GROUP_UNAVAILABLE: "Nhóm tùy chọn bắt buộc của món này hiện tạm hết.",
   INVALID_PREPARATION_NOTE: "Ghi chú pha chế không hợp lệ (tối đa 200 ký tự).",
   INVALID_QUANTITY: "Số lượng món phải từ 1 đến 9999.",
   EMPTY_DRAFT: "Đơn chưa có món nào để thanh toán.",
@@ -52,7 +54,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   COMMIT_MODIFIER_OPTION_RETIRED: "Tùy chọn topping của một món đã ngừng phục vụ.",
   COMMIT_MODIFIER_GROUP_INVALID:
     "Lựa chọn topping của một món không thỏa quy định của nhóm.",
-  COMMIT_MODIFIER_GROUP_RETIRED: "Một nhóm topping bắt buộc đã ngừng áp dụng.",
+  COMMIT_MODIFIER_GROUP_RETIRED:
+    "Một món trong đơn có nhóm tùy chọn bắt buộc đã ngừng bán. Vui lòng xóa món đó khỏi đơn.",
   NEW_ORDER_DRAFT_NOT_AVAILABLE:
     "Đơn trước chưa được gửi bếp nên chưa thể mở đơn mới.",
   CHECK_NOT_FOUND: "Không tìm thấy hóa đơn.",

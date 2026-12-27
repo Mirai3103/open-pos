@@ -145,6 +145,139 @@ func (x assignmentIndex) effectiveGroups(item sqlc.MenuItem) []uuid.UUID {
 	return orderability.EffectiveGroupIDs(x.categoryGroups[item.CategoryID], x.itemExclusions[item.ID], x.itemDirectGroups[item.ID])
 }
 
+// orderabilityEvaluator computes orderability.CheckDetail in bulk from one
+// catalogSnapshot so sellable, availability, and management projections share
+// a single source of truth with zero extra queries.
+type orderabilityEvaluator struct {
+	assignments       assignmentIndex
+	retiredCategories map[uuid.UUID]bool
+	sizesByItem       map[uuid.UUID][]orderability.Size
+	optionsByGroup    map[uuid.UUID][]orderability.Option
+}
+
+func newOrderabilityEvaluator(snap *catalogSnapshot, assignments assignmentIndex) orderabilityEvaluator {
+	retiredCategories := make(map[uuid.UUID]bool, len(snap.categories))
+	for _, cat := range snap.categories {
+		if cat.RetiredAt.Valid {
+			retiredCategories[cat.ID] = true
+		}
+	}
+	sizesByItem := groupBy(snap.sizes,
+		func(s sqlc.MenuItemSize) uuid.UUID { return s.MenuItemID },
+		func(s sqlc.MenuItemSize) orderability.Size {
+			return orderability.Size{
+				ID:        s.ID,
+				ItemID:    s.MenuItemID,
+				PriceVND:  s.PriceVnd,
+				Available: s.Available,
+				Retired:   s.RetiredAt.Valid,
+			}
+		})
+	optionsByGroup := groupBy(snap.options, modifierOptionGroupID, func(o sqlc.ModifierOption) orderability.Option {
+		return orderability.Option{
+			ID:           o.ID,
+			GroupID:      o.ModifierGroupID,
+			SurchargeVND: o.SurchargeVnd,
+			Available:    o.Available,
+			Retired:      o.RetiredAt.Valid,
+		}
+	})
+	return orderabilityEvaluator{
+		assignments:       assignments,
+		retiredCategories: retiredCategories,
+		sizesByItem:       sizesByItem,
+		optionsByGroup:    optionsByGroup,
+	}
+}
+
+func (e orderabilityEvaluator) checkDetail(item sqlc.MenuItem) orderability.CheckResult {
+	var price *int64
+	if item.PriceVnd.Valid && item.PriceVnd.Int64 > 0 {
+		price = nullInt64Ptr(item.PriceVnd)
+	}
+
+	effIDs := e.assignments.effectiveGroups(item)
+	rawGroups := make([]sqlc.ModifierGroup, 0, len(effIDs))
+	for _, gID := range effIDs {
+		grp, ok := e.assignments.groupByID[gID]
+		if !ok {
+			continue
+		}
+		rawGroups = append(rawGroups, grp)
+	}
+	sort.Slice(rawGroups, func(i, j int) bool {
+		if rawGroups[i].NormalizedName != rawGroups[j].NormalizedName {
+			return rawGroups[i].NormalizedName < rawGroups[j].NormalizedName
+		}
+		return rawGroups[i].ID.String() < rawGroups[j].ID.String()
+	})
+
+	effGroups := make([]orderability.Group, 0, len(rawGroups))
+	for _, grp := range rawGroups {
+		effGroups = append(effGroups, orderability.Group{
+			ID:            grp.ID,
+			MinSelections: grp.MinSelections,
+			MaxSelections: grp.MaxSelections,
+			Retired:       grp.RetiredAt.Valid,
+		})
+	}
+
+	return orderability.CheckDetail(orderability.Menu{
+		Item: orderability.Item{
+			ID:              item.ID,
+			CategoryRetired: e.retiredCategories[item.CategoryID],
+			Retired:         item.RetiredAt.Valid,
+			Available:       item.Available,
+			PriceVND:        price,
+		},
+		Sizes:   e.sizesByItem[item.ID],
+		Groups:  effGroups,
+		Options: e.optionsByGroup,
+	})
+}
+
+func (e orderabilityEvaluator) unorderableInfo(item sqlc.MenuItem) *UnorderableInfo {
+	res := e.checkDetail(item)
+	if res.Reason == orderability.OK {
+		return nil
+	}
+	reason, ok := mapOrderabilityReason(res.Reason)
+	if !ok {
+		return nil
+	}
+	info := &UnorderableInfo{Reason: reason}
+	if res.GroupID != uuid.Nil {
+		gID := res.GroupID
+		info.GroupID = &gID
+		if grp, found := e.assignments.groupByID[gID]; found {
+			name := grp.Name
+			info.GroupName = &name
+		}
+	}
+	return info
+}
+
+func mapOrderabilityReason(r orderability.Reason) (string, bool) {
+	switch r {
+	case orderability.ReasonCategoryRetired:
+		return UnorderableReasonCategoryRetired, true
+	case orderability.ReasonItemRetired:
+		return UnorderableReasonItemRetired, true
+	case orderability.ReasonPricingInvalid:
+		return UnorderableReasonPricingInvalid, true
+	case orderability.ReasonItemUnavailable:
+		return UnorderableReasonItemUnavailable, true
+	case orderability.ReasonNoSizeAvailable:
+		return UnorderableReasonNoSizeAvailable, true
+	case orderability.ReasonGroupRetired:
+		return UnorderableReasonGroupRetired, true
+	case orderability.ReasonGroupUnsatisfiable:
+		return UnorderableReasonGroupUnsatisfiable, true
+	default:
+		return "", false
+	}
+}
+
 // ModifierGroupsHandler handles reading modifier groups for management.
 type ModifierGroupsHandler struct {
 	runner *Runner

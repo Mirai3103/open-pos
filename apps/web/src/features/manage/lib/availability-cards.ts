@@ -5,6 +5,7 @@ import {
   type AvailabilityFilter,
   type AvailabilitySizeView,
   type AvailabilityView,
+  type UnorderableView,
 } from "./availability";
 
 /** Icon keys for card thumbnails and category pills (lucide names in the design). */
@@ -29,8 +30,8 @@ export interface StockCard {
   available: boolean;
   /** Item Sizes, each with its own switch. Empty for toppings and unsized items. */
   sizes: AvailabilitySizeView[];
-  /** Item only: why it cannot be sold although it is on (see blockedMessage). */
-  blockedBy: string[];
+  /** Item only: server-computed orderability reason, or null when orderable. */
+  unorderable: UnorderableView | null;
   icon: StockIcon;
   /** Item price, lowest Size price, or topping surcharge; null when the caller cannot see prices. */
   priceVnd: number | null;
@@ -81,7 +82,7 @@ export function toStockCards(view: AvailabilityView): StockCard[] {
       detail: sizes.map((s) => sizeLabel(s.name)).join(" / "),
       available: item.available,
       sizes,
-      blockedBy: item.blockedBy,
+      unorderable: item.unorderable,
       icon: categoryIcon(item.categoryName),
       priceVnd: item.priceVnd,
       imageUrl: item.imageUrl,
@@ -98,7 +99,7 @@ export function toStockCards(view: AvailabilityView): StockCard[] {
       detail: "1 phần thêm",
       available: option.available,
       sizes: [],
-      blockedBy: [],
+      unorderable: null,
       icon: "layers" as const,
       priceVnd: option.priceVnd,
       imageUrl: null,
@@ -114,9 +115,9 @@ export function summarizeCards(cards: StockCard[]): StockSummary {
   return { items, toppings: cards.length - items, total: cards.length, available: cards.length - unavailable, unavailable };
 }
 
-/** A card with anything switched off: the card itself or one of its Sizes. */
+/** A card with anything switched off or blocked from the staff sellable menu. */
 export function hasUnavailable(card: StockCard): boolean {
-  return !card.available || card.sizes.some((s) => !s.available);
+  return !card.available || card.sizes.some((s) => !s.available) || card.unorderable !== null;
 }
 
 export function filterCards(cards: StockCard[], filter: AvailabilityFilter): StockCard[] {

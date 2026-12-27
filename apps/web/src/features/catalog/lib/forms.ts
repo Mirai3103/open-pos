@@ -73,6 +73,23 @@ export function blankOptionRow(): OptionRow {
   return { key: newRequestId(), id: null, name: "", surchargeVnd: 0, isDefault: false };
 }
 
+/**
+ * Drops a detached group from the open form. A group retired while the editor is
+ * open is still listed there, and saving would attach it again, which the server
+ * refuses. An attachment that still exists is preserved from the snapshot.
+ */
+export function forgetItemGroup(form: ItemForm, groupId: string): ItemForm {
+  return {
+    ...form,
+    directGroupIds: form.directGroupIds.filter((id) => id !== groupId),
+    excludedGroupIds: form.excludedGroupIds.filter((id) => id !== groupId),
+  };
+}
+
+export function forgetCategoryGroup(form: CategoryForm, groupId: string): CategoryForm {
+  return { ...form, groupIds: form.groupIds.filter((id) => id !== groupId) };
+}
+
 export function itemFormFrom(item: CatItem | null, defaultCategoryId: string): ItemForm {
   if (!item) {
     return {

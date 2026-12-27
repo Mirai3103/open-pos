@@ -292,9 +292,10 @@ func TestPreparationCorrectionsSchemaBackfillsStandardPriority(t *testing.T) {
 	// The emulation drops 6B objects with CASCADE, which also removes any
 	// later migration's object that references them, and rerunning 000013
 	// rebuilds the transition constraint without 000014's pair. Cleanup
-	// therefore replays them in order, then 000034 and 000036 for what they
-	// hang on them, leaving the package clone in its fully migrated state for
-	// the tests that follow.
+	// therefore replays them in order, then 000034, 000036, and 000037 for
+	// what they hang on them (000034's CREATE OR REPLACE FUNCTION clears
+	// proconfig, so 000037 must run after it), leaving the package clone in
+	// its fully migrated state for the tests that follow.
 	laterMigration, err := os.ReadFile(filepath.Join(
 		"..", "platform", "database", "migrations", "000014_add_preparation_financial_corrections.sql",
 	))
@@ -310,8 +311,13 @@ func TestPreparationCorrectionsSchemaBackfillsStandardPriority(t *testing.T) {
 	))
 	require.NoError(t, err)
 
+	discountPlanMigration, err := os.ReadFile(filepath.Join(
+		"..", "platform", "database", "migrations", "000037_force_custom_plan_preparation_unit_discounts.sql",
+	))
+	require.NoError(t, err)
+
 	t.Cleanup(func() {
-		for _, sql := range [][]byte{migration, laterMigration, discountMigration, moneyViewsMigration} {
+		for _, sql := range [][]byte{migration, laterMigration, discountMigration, moneyViewsMigration, discountPlanMigration} {
 			_, err := env.DB.Exec(string(sql))
 			require.NoError(t, err)
 		}

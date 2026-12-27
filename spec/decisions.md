@@ -1299,7 +1299,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-096: One pure leaf decides whether an item can be ordered
 
 * **Decision Date:** 2026-12-27
-* **Status:** Accepted. Amends ADR-012.
+* **Status:** Accepted. Amends ADR-012. Amended by ADR-098 and ADR-099.
 * **Context:** Catalog, guest ordering and Sales each interpreted Availability, Retirement and Modifier Group rules. The copies drifted: the staff menu offered items whose required Modifier Group was retired while the guest menu hid them and Commit refused them (#63). ADR-012 avoided importing another slice by expressing group resolution in SQL, but the rules applied to the resolved groups were still written by hand in each slice.
 * **Decision:**
 * `internal/orderability` is a leaf importing only the standard library and `uuid`. It resolves effective groups, reports whether an item can be ordered and why not, and validates and prices one selection. It reads no database and takes no locks.
@@ -1331,7 +1331,75 @@ CREATE TABLE idempotency_keys (
 
 ---
 
-## ADR-098: A dine-in Session may have no Table, and a draft may change mode
+## ADR-098: Draft line orderability and required-group add guards come from `internal/orderability`
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted. Amends ADR-096.
+* **Context:** ADR-096 left draft-line `available` computed in SQL (item and chosen Size only) and left `AddDraftItem` without Modifier Group checks. Retiring a required Modifier Group left open draft lines with no warning until Commit refused them, and allowed stale POS screens to add an uncommittable item (#80).
+* **Decision:**
+* `internal/orderability` exports `CheckGroups`, `CheckDraftGroups` and `CheckDraftLine` as pure, additive functions alongside `Check` and `Select`. On a draft line, causes that only removal can fix come first: a retired Menu Item, then a retired required group, then everything a restock or an edit can put right.
+* Service Session reads (single and batched list) load raw item, size and selected-option flags in their existing queries, reuse ADR-012's batched `ListEffectiveModifierGroupsForCommit`, and run one conditional batched `ListModifierOptionsByGroupIDs` query when any active required group is present. `loadDraftItems` evaluates `CheckDraftLine` in Go, sets `available = (reason == OK)`, and translates the reason into Sales' own stable `unavailable_reason` wire codes (never exposing `orderability.Reason` directly). The SQL copies of `available` are removed.
+* `AddDraftItem` and `AcceptGuestOrderRound` check effective required groups through `CheckDraftGroups` and refuse a retired required group with `409 MODIFIER_GROUP_RETIRED`, and an active one with fewer orderable options than `min_selections` with `409 MODIFIER_GROUP_UNAVAILABLE`, consistent with the Availability rule in `CONTEXT.md` and the existing `*_UNAVAILABLE` add refusals. They take no new row locks, so ADR-015's lock order is unchanged.
+* Reopening a draft line, the picker leaves out Sizes and options the sellable menu no longer offers and names them, so the edit can be saved. Because that menu omits retired and switched-off choices alike, draft lines also report which chosen ones are only temporarily unavailable.
+* Unfinished selections stay allowed, draft edits (quantity, size, note, modifiers) keep their shallow checks, and items of a retired Category keep ADR-096's no-blocking rule.
+* **Rejected:**
+  * *Extending SQL `available` with a third copy of the group algebra:* duplicates ADR-012's SQL and still cannot distinguish retirement from temporary unavailability.
+  * *Allowing `AddDraftItem` when a required group is short of options only temporarily:* an item is not sellable while a required group has no valid available selection, and `AddDraftItem` already refuses `MENU_ITEM_UNAVAILABLE`, `SIZE_UNAVAILABLE` and `MODIFIER_OPTION_UNAVAILABLE`.
+  * *Exposing `orderability.Reason` in JSON:* breaks ADR-096's boundary between the leaf module and slice contracts.
+* **Consequences:** Single and list Session reads run one more query when drafts hold items (two more when any active required group is present) and one fewer when drafts are empty, independent of the number of sessions or lines. The POS warns staff on the realtime `catalog` refresh with the reason and, where only removal helps, a prominent remove action. A line breaking several rules reports the first one only.
+
+---
+
+## ADR-099: Management catalog reads expose orderability reasons, and retiring a required Modifier Group warns without blocking
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted. Amends ADR-096.
+* **Context:** ADR-096 centralized orderability rules in `internal/orderability` and kept its reasons out of HTTP responses. That left managers without an explanation when an active Menu Item disappeared from the staff menu because a required Modifier Group was retired or ran out of options, or because all Sizes were retired: the availability board copied a partial rule in TypeScript (blind to retired groups and retired Sizes), and catalog administration showed no status and stripped retired group assignments so Managers could not detach them. Retiring a required Modifier Group also gave no advance notice of the affected items.
+* **Decision:**
+* `internal/orderability` adds `CheckDetail(Menu) CheckResult`, returning the existing `Reason` plus the offending `GroupID` when a Modifier Group caused it; `Check(Menu) Reason` delegates to it.
+* `GET /catalog/menu/availability` and `GET /catalog/menu/manage` include an optional `unorderable` object (`reason`, `group_id`, `group_name`) on each item, computed in bulk from `catalogSnapshot` with effective groups ordered by `(normalized_name, id)`. `internal/catalog` maps `orderability.Reason` explicitly into its own response strings. Error responses stay translated per caller, as in ADR-096.
+* The web availability board reads `unorderable` from the API instead of re-implementing orderability rules.
+* Retiring a Modifier Group that active items still require remains allowed. The retirement confirmation warns the Manager with the number of affected items, by effective-group rules (Category inheritance minus exclusions plus direct assignments), and up to three item names.
+* **Rejected:**
+  * *Refusing Modifier Group retirement while assigned:* forces a Manager to hunt down every Category and item before retiring a discontinued group.
+  * *Returning every failing group per item:* duplicates the rule walk for little gain; fixing the first blocker reveals the next.
+  * *Adding impact queries to `GET /catalog/modifier-groups`:* the admin screens already load `GET /catalog/menu/manage` in bulk.
+* **Consequences:** The availability and catalog administration screens agree with the staff menu on why an item cannot be ordered, with no extra queries and one rule source. Managers detach retired groups from the item or category editor with the existing replace-set commands (ADR-059), and ordinary saves keep the retired attachments they do not touch.
+
+---
+
+## ADR-100: `preparation_unit_discounts(UUID[])` forces custom planning on PostgreSQL 18
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted
+* **Context:** PostgreSQL 18 caches query plans inside `LANGUAGE sql` functions as well as caller prepared statements (`pgx`'s default statement cache). Reproducing issue #82 on a single connection with `EXPLAIN (ANALYZE, BUFFERS)` showed that both the caller and `preparation_unit_discounts(UUID[])` (`000034`) switch from custom to generic plans after five executions:
+  * In the caller (`ReportsGetOverviewTotals`, 90d), `sold_units` switched from a Hash Join (`1,092` buffers, `9.7 ms`) to a Nested Loop (`39,986` buffers, `15.3 ms`) — only `+5.6 ms`.
+  * Inside `preparation_unit_discounts(UUID[])`, the generic plan estimated `committed_item_id = ANY($1)` as `10` rows instead of `4,720`, causing a nested loop between `check_discount_allocations` and the `ranges` CTE (`23,096` -> `73,121` buffers on 90d, `19,690` -> `73,111` buffers on 365d; `~92 ms` -> `~718 ms` on 90d). That accounted for over 90% of the regression on every 30-day report query.
+* **Decision:**
+  * Migration `000037_force_custom_plan_preparation_unit_discounts.sql` runs `ALTER FUNCTION preparation_unit_discounts(UUID[]) SET plan_cache_mode = force_custom_plan;`, keeping `LANGUAGE sql STABLE` and leaving the function body from `000034` unchanged.
+  * The setting is scoped to the function, so callers continue to use `plan_cache_mode = auto` (including `ReportsGetShiftSalesSummary`, which reads a single shift).
+  * Because `CREATE OR REPLACE FUNCTION` replaces `proconfig`, `TestPreparationCorrectionsSchemaBackfillsStandardPriority` replays `000037` after `000034` and `000036`, and any future migration replacing `preparation_unit_discounts` must preserve `SET plan_cache_mode = force_custom_plan`.
+* **Rejected:**
+  * *Rewriting `preparation_unit_discounts` to `LANGUAGE plpgsql` (as ADR-094 did for `inventory_stock_as_of`):* produces identical timings on 365d (`ReportsGetOverviewTotals` call 10: `56.68 ms` vs `57.33 ms`, `InventoryListGrossProfitUnits` call 10: `88.53 ms` vs `92.18 ms`), while duplicating the entire 40-line function body and needing `#variable_conflict use_column`. Because PostgreSQL 18 (required by `000028` for `uuidv7()`) caches and honors `plan_cache_mode` directly on `LANGUAGE sql` functions, `ALTER FUNCTION` is smaller and easier to verify.
+  * *Setting `plan_cache_mode = force_custom_plan` on the pooled session:* forces custom planning on every query in the server (including single-row OLTP reads and `ReportsGetShiftSalesSummary`), adding unnecessary planning overhead.
+  * *Rewriting `remaining_discounts` (`SubPlan 6` seq-scan of `discount_releases` on small 90d datasets):* unrelated to the generic-plan cliff; on 365d PostgreSQL already switches to `discount_release_allocation_index`, so custom 365d runs are already faster than 90d (`~57 ms` vs `~101 ms`).
+* **Consequences:** All 7 callers return byte-for-byte identical result sets (verified by SHA-256 hashes of every row/column on both datasets). 1st vs 10th call medians on one `pgx` connection (warm cache, 30-day window except single-shift `ReportsGetShiftSalesSummary`; 90d: 9,000 sales, 4,500 check discounts, 335 discount releases, 5 repeats; 365d: 36,500 sales, 18,252 check discounts, 1,355 discount releases, 3 repeats before / 5 repeats after):
+
+  | Query | 90d Before (c1 / c10) | 90d After (c1 / c10) | 365d Before (c1 / c10) | 365d After (c1 / c10) |
+  |---|---:|---:|---:|---:|
+  | `ReportsGetOverviewTotals` | 109.45 / 742.53 ms | 115.51 / 103.39 ms | 77.99 / 734.83 ms | 83.08 / 57.33 ms |
+  | `ReportsGetServiceModeTotals` | 107.90 / 733.47 ms | 111.34 / 100.00 ms | 75.54 / 726.14 ms | 74.85 / 56.94 ms |
+  | `ReportsGetOverviewDaily` | 113.21 / 860.69 ms | 112.93 / 100.04 ms | 77.23 / 717.65 ms | 80.83 / 58.54 ms |
+  | `ReportsGetOverviewHourly` | 107.42 / 742.39 ms | 110.24 / 97.79 ms | 71.32 / 725.31 ms | 71.82 / 57.52 ms |
+  | `ReportsGetProductUnitsBySize` | 109.95 / 744.79 ms | 111.71 / 101.96 ms | 73.31 / 716.78 ms | 75.05 / 59.81 ms |
+  | `ReportsGetShiftSalesSummary` | 25.56 / 3.53 ms | 25.05 / 5.01 ms | 24.09 / 3.00 ms | 28.05 / 5.16 ms |
+  | `InventoryListGrossProfitUnits` | 133.14 / 766.15 ms | 133.78 / 127.52 ms | 105.25 / 764.68 ms | 120.79 / 92.18 ms |
+
+  On 90d, `ReportsGetShiftSalesSummary` call 10 rises slightly from `3.53 ms` to `5.01 ms` (`3.00 ms` to `5.16 ms` on 365d) from custom-planning the small single-shift array. `TestPreparationUnitDiscountsForcesCustomPlan` in `internal/platform/database/preparation_unit_discounts_integration_test.go` pins both `pg_proc.proconfig` and buffer-count equality across calls 2 and 8 on one connection without relying on wall-clock time.
+
+---
+
+## ADR-101: A dine-in Session may have no Table, and a draft may change mode
 
 * **Decision Date:** 2026-12-27
 * **Status:** Accepted.

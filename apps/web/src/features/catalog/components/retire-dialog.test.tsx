@@ -24,4 +24,16 @@ describe("RetirePanel", () => {
   it("shows an inline error", () => {
     expect(renderToString(<RetirePanel {...base} error="Vui lòng ghi chú lý do" />)).toContain("Vui lòng ghi chú lý do");
   });
+
+  it("renders an optional amber warning without disabling the confirm button", () => {
+    const without = renderToString(<RetirePanel {...base} warning={null} />);
+    expect(without).not.toContain("bg-warning-soft");
+
+    const msg = "Ngừng bán nhóm bắt buộc này sẽ làm ẩn 2 món khỏi thực đơn bán hàng: Cà phê đen, Trà đào. Bạn vẫn có thể tiếp tục và gỡ nhóm khỏi các món sau.";
+    const html = renderToString(<RetirePanel {...base} warning={msg} />);
+    expect(html).toContain(msg);
+    expect(html).toContain("bg-warning-soft");
+    expect(html).toMatch(/<button[^>]*>Ngừng bán<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Ngừng bán<\/button>/);
+  });
 });

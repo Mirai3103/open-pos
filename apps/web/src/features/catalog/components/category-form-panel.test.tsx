@@ -92,5 +92,32 @@ describe("CategoryFormPanel", () => {
     expect(allOn).toContain("Bếp nóng");
     expect(allOn).toContain("Bỏ qua in phiếu bếp");
     expect(allOn).toContain("In tem dán ly");
+    expect(allOn).not.toContain("Nhóm đã ngừng bán vẫn đang gắn với danh mục");
+  });
+
+  it("renders retired attached groups warning box with detach button when present", () => {
+    const html = renderToString(
+      <CategoryFormPanel
+        form={baseForm}
+        errors={{}}
+        isEdit
+        busy={false}
+        results={null}
+        groups={[]}
+        retiredGroups={[
+          { id: "g-old-req", name: "Topping cũ", min: 1, max: 1 },
+          { id: "g-old-opt", name: "Sốt cũ", min: 0, max: 1 },
+        ]}
+        onDetachRetiredGroup={() => {}}
+        onChange={() => {}}
+        onSave={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(html).toContain("Nhóm đã ngừng bán vẫn đang gắn với danh mục");
+    expect(html).toContain("Topping cũ");
+    expect(html).toContain("bắt buộc");
+    expect(html).toContain("Sốt cũ");
+    expect(html).toContain("Gỡ khỏi danh mục");
   });
 });
