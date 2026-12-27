@@ -512,7 +512,7 @@ git commit -m "refactor(command): audit security denials returned by a read body
 
 `internal/reports` is not touched yet, so the calendar helpers exist twice until Task 4.
 
-- [ ] **Step 1: Write the unit tests.** Start `period_test.go` with:
+- [x] **Step 1: Write the unit tests.** Start `period_test.go` with:
 
 ```go
 package period
@@ -578,7 +578,7 @@ func TestFromValues(t *testing.T) {
 
 Then copy these six tests from `internal/reports/period_test.go`: `TestValidatePeriod` (rename to `TestPeriodValidate`), `TestPeriodQueryLocation`, `TestPeriodQueryDayKeys`, `TestPeriodQueryPrevious`, `TestPeriodQueryIncludesNow` and `TestPeriodQueryPreviousComparable`. In the copies replace `PeriodQuery` with `Period`, `MaxReportDays` with `MaxDays`, `ErrInvalidPeriod` with `ErrInvalid`, and `ValidatePeriod(tc.query)` with `tc.query.Validate()`.
 
-- [ ] **Step 2: Write the pipeline ordering test** in `pipeline_integration_test.go`, before `TestMutationGate`. Import `internal/platform/period`.
+- [x] **Step 2: Write the pipeline ordering test** in `pipeline_integration_test.go`, before `TestMutationGate`. Import `internal/platform/period`.
 
 ```go
 // TestPeriodReadAuthorizesBeforeParsing is the one place the ordering of
@@ -640,13 +640,13 @@ func TestPeriodReadAuthorizesBeforeParsing(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Run; expect a build failure** (`period` does not exist)
+- [x] **Step 3: Run; expect a build failure** (`period` does not exist)
 
 ```bash
 go vet -tags=integration ./internal/platform/period ./internal/platform/command
 ```
 
-- [ ] **Step 4: Write `period.go`**
+- [x] **Step 4: Write `period.go`**
 
 ```go
 // Package period is the report period every business report shares: the
@@ -810,7 +810,7 @@ func (p Period) IncludesNow(now time.Time) bool {
 }
 ```
 
-- [ ] **Step 5: Write `read.go`**
+- [x] **Step 5: Write `read.go`**
 
 ```go
 package period
@@ -840,13 +840,13 @@ func ExecuteRead[T any](ctx context.Context, r *command.Runner, actor command.Ac
 }
 ```
 
-- [ ] **Step 6: Run; expect PASS**
+- [x] **Step 6: Run; expect PASS**
 
 ```bash
 go test -count=1 -p 2 -tags=integration ./internal/platform/period/ ./internal/platform/command/
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/server/internal/platform
