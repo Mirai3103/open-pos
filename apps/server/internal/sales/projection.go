@@ -404,27 +404,9 @@ func loadDraftOrderabilityGroups(ctx context.Context, q *sqlc.Queries,
 		}
 	}
 
-	if len(activeRequiredGroupIDs) == 0 {
-		return groupsByMenuItem, nil, nil
-	}
-
-	groupOptRows, err := q.ListModifierOptionsByGroupIDs(ctx, activeRequiredGroupIDs)
+	optionsByGroup, err := loadModifierOptionsByGroup(ctx, q, activeRequiredGroupIDs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load modifier options for required groups: %w", err)
-	}
-	optionsByGroup := make(map[uuid.UUID][]orderability.Option, len(activeRequiredGroupIDs))
-	for _, row := range groupOptRows {
-		optRetired, err := sqlBool(row.OptionRetired, "modifier group option retirement")
-		if err != nil {
-			return nil, nil, err
-		}
-		optionsByGroup[row.ModifierGroupID] = append(optionsByGroup[row.ModifierGroupID],
-			orderability.Option{
-				ID:        row.ID,
-				GroupID:   row.ModifierGroupID,
-				Available: row.Available,
-				Retired:   optRetired,
-			})
+		return nil, nil, err
 	}
 	return groupsByMenuItem, optionsByGroup, nil
 }

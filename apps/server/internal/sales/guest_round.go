@@ -267,11 +267,16 @@ func addGuestRoundItem(ctx context.Context, q *sqlc.Queries, draftID uuid.UUID,
 		}
 	}
 
+	groupIDs, err := loadAndRequireOrderableGroups(ctx, q, menuItem.ID, menuItem.Name)
+	if err != nil {
+		return err
+	}
+
 	optionIDs := item.ModifierOptionIDs
 	if optionIDs == nil {
 		optionIDs = []uuid.UUID{}
 	}
-	if err := validateModifierOptions(ctx, q, menuItem.ID, optionIDs); err != nil {
+	if err := validateModifierOptionsForGroups(ctx, q, groupIDs, optionIDs); err != nil {
 		return err
 	}
 
