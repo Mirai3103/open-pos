@@ -9,6 +9,8 @@ import { calculateDraftSubtotal } from "./pricing";
 export interface DiscountLineItem {
   name: string;
   amountVnd: number;
+  /** A Charge Adjustment (cancellation, comp, withdrawal), not a Promotion. */
+  isAdjustment?: boolean;
 }
 
 type CheckWithDiscounts =
@@ -74,6 +76,7 @@ export function summaryDeductions(
     ...ADJUSTMENT_LABELS.map(([kind, name]) => ({
       name,
       amountVnd: sum(adjustments.filter((a) => a.kind === kind)),
+      isAdjustment: true,
     })),
   ];
   return rows.filter((row) => row.amountVnd > 0);

@@ -6,6 +6,8 @@ import { SaleDetailContent } from "@/features/history/components/sale-detail-she
 import { CheckPanel } from "./check-panel";
 import { CompletedSaleDialog } from "./completed-sale-dialog";
 import { DineInPanel } from "./dine-in-panel";
+import { DiscountLines } from "./discount-lines";
+import { summaryDeductions } from "../lib/discounts";
 import { deriveDineInStatus } from "../lib/dine-in";
 
 const noop = () => {};
@@ -139,4 +141,34 @@ describe("discounted bill summaries add up", () => {
       });
     }
   }
+});
+
+describe("discount line colours", () => {
+  /** The class list of the row that carries `label`. */
+  const rowClass = (html: string, label: string) =>
+    new RegExp(`<div class="([^"]*)"><span class="truncate">${label}</span>`).exec(html)?.[1] ?? "";
+
+  it("paints promotions green and Charge Adjustments neutral", () => {
+    const html = renderToString(
+      <DiscountLines
+        lines={summaryDeductions([
+          check({
+            discounts: [discount("ITEM", "Cà phê -20%", 20_000), discount("BILL", "Bill lớn -10%", 18_000)],
+            charge_adjustments: [
+              { id: "j1", kind: "CANCELLATION", amount_vnd: 30_000 },
+              { id: "j2", kind: "COMP", amount_vnd: 20_000 },
+              { id: "j3", kind: "WITHDRAWAL", amount_vnd: 10_000 },
+            ],
+          }),
+        ])}
+      />,
+    );
+    for (const promotion of ["Giảm giá món", "Bill lớn -10%"]) {
+      expect(rowClass(html, promotion)).toContain("text-success");
+    }
+    for (const adjustment of ["Hủy món", "Miễn tính tiền", "Bỏ đợt chưa gửi bếp"]) {
+      expect(rowClass(html, adjustment)).toContain("text-muted-foreground");
+      expect(rowClass(html, adjustment)).not.toContain("text-success");
+    }
+  });
 });

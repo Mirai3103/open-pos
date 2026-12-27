@@ -423,3 +423,49 @@ describe("SaleDetailContent promotions and zero-value adjustments", () => {
     expect(html).not.toContain("Còn phải hoàn");
   });
 });
+
+describe("SaleDetailContent shows each comp once", () => {
+  const saleWithComp = (compVnd: number, discounted: boolean): SalesCompletedSaleResponse => {
+    const discountVnd = discounted ? 20_000 : 0;
+    return {
+      id: "sale-comp",
+      service_number: "C01",
+      service_mode: "TAKEAWAY",
+      checks: [
+        {
+          id: "c1",
+          base_charge_vnd: 100_000,
+          discount_vnd: discountVnd,
+          charge_vnd: 100_000 - discountVnd - compVnd,
+          allocations: [{ id: "a1", name: "Cà phê", allocated_quantity: 2, amount_vnd: 100_000 }],
+          discounts: discounted
+            ? [{ id: "d1", scope: "BILL", promotion_name: "Giảm 20k", amount_vnd: discountVnd }]
+            : [],
+          charge_adjustments: [{ id: "j1", kind: "COMP", amount_vnd: compVnd }],
+        },
+      ],
+    };
+  };
+  const html = (compVnd: number, discounted: boolean) =>
+    renderToString(<SaleDetailContent sale={saleWithComp(compVnd, discounted)} canInspectAudit={false} />);
+  const compCard = /Miễn phí<\/span>/;
+
+  it("lists a comp on a discounted Check in the summary only", () => {
+    const out = html(33_000, true);
+    expect(out).toContain("Miễn tính tiền");
+    expect(out.split(formatVND(33_000))).toHaveLength(2);
+    expect(out).not.toMatch(compCard);
+  });
+
+  it("keeps the comp card on an undiscounted Check", () => {
+    const out = html(33_000, false);
+    expect(out).toMatch(compCard);
+    expect(out.split(formatVND(33_000))).toHaveLength(2);
+  });
+
+  it("keeps the card of a 0 ₫ comp on a discounted Check", () => {
+    const out = html(0, true);
+    expect(out).not.toContain("Miễn tính tiền");
+    expect(out).toMatch(compCard);
+  });
+});

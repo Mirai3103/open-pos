@@ -7,8 +7,9 @@ export interface DiscountLinesProps {
 }
 
 /**
- * Shared promotion discount lines (`-20.000 ₫`). Renders nothing when empty so
- * undiscounted bills look identical to before promotions existed.
+ * Shared deduction lines (`-20.000 ₫`): Promotions green, Charge Adjustments
+ * neutral. Renders nothing when empty so undiscounted bills look identical to
+ * before promotions existed.
  */
 export function DiscountLines({ lines, className }: DiscountLinesProps) {
   if (lines.length === 0) return null;
@@ -18,7 +19,9 @@ export function DiscountLines({ lines, className }: DiscountLinesProps) {
       {lines.map((line, index) => (
         <div
           key={`${line.name}-${index}`}
-          className="flex items-baseline justify-between gap-2 text-xs text-success"
+          className={`flex items-baseline justify-between gap-2 text-xs ${
+            line.isAdjustment ? "text-muted-foreground" : "text-success"
+          }`}
         >
           <span className="truncate">{line.name}</span>
           <span className="font-mono tabular-nums shrink-0">{`-${formatVND(line.amountVnd)}`}</span>

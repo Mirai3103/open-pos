@@ -130,8 +130,12 @@ function CheckBlock({
 }): ReactElement {
   const payments = check.payments ?? [];
   const refunds = check.refunds ?? [];
-  const comps = (check.charge_adjustments ?? []).filter((adjustment) => adjustment.kind === "COMP");
   const showDiscounts = checkHasDiscounts(check);
+  // A discounted Check's summary already lists its comps; a 0 ₫ comp has no
+  // summary row, so it keeps its card.
+  const comps = (check.charge_adjustments ?? []).filter(
+    (adjustment) => adjustment.kind === "COMP" && !(showDiscounts && (adjustment.amount_vnd ?? 0) > 0),
+  );
   const deductions = summaryDeductions([check]);
   return (
     <div className="space-y-2 rounded-2xl border border-border bg-muted/20 p-3">
