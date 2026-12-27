@@ -72,13 +72,19 @@ WHERE c.ingredient_id = $1
 ORDER BY c.recorded_at DESC, c.id DESC;
 
 -- name: InventoryListCurrentCosts :many
--- Latest cost per Ingredient, ignoring rows whose Receipt is voided.
-SELECT DISTINCT ON (c.ingredient_id) c.ingredient_id, c.cost_per_stock_unit
-FROM inventory_ingredient_costs c
-LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
-LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
-WHERE r.voided_at IS NULL
-ORDER BY c.ingredient_id, c.recorded_at DESC, c.id DESC;
+-- Latest cost per Ingredient, ignoring rows whose Receipt is voided. One index
+-- lookup per Ingredient, so it does not grow with the purchase history.
+SELECT i.id AS ingredient_id, latest.cost_per_stock_unit
+FROM inventory_ingredients i
+CROSS JOIN LATERAL (
+    SELECT c.cost_per_stock_unit
+    FROM inventory_ingredient_costs c
+    LEFT JOIN inventory_stock_receipt_lines l ON l.id = c.receipt_line_id
+    LEFT JOIN inventory_stock_receipts r ON r.id = l.receipt_id
+    WHERE c.ingredient_id = i.id AND r.voided_at IS NULL
+    ORDER BY c.recorded_at DESC, c.id DESC
+    LIMIT 1
+) latest;
 
 -- name: InventoryFindRecipe :one
 SELECT id FROM inventory_recipes

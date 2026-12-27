@@ -431,7 +431,8 @@ type Querier interface {
 	// Every recipe line with what it needs to be normalized to Stock Units in Go:
 	// a system unit's factor or an Ingredient Unit's stock quantity.
 	InventoryListBookLines(ctx context.Context) ([]InventoryListBookLinesRow, error)
-	// Latest cost per Ingredient, ignoring rows whose Receipt is voided.
+	// Latest cost per Ingredient, ignoring rows whose Receipt is voided. One index
+	// lookup per Ingredient, so it does not grow with the purchase history.
 	InventoryListCurrentCosts(ctx context.Context) ([]InventoryListCurrentCostsRow, error)
 	// ACTIVE sales consumption of one Ingredient per local day and per segment of
 	// the period. The local day is the UTC date of (recorded_at + tz_offset_minutes),
