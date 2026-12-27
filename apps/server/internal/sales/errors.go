@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
@@ -77,7 +78,7 @@ var (
 	// disagrees with the sum of its allocations. That is a defect, not a
 	// business state, so it is deliberately absent from MapHTTPError and
 	// surfaces as a 500 with the Check id logged.
-	ErrChargeInvariantViolated = errors.New("check charge does not match its allocations")
+	ErrChargeInvariantViolated = checkledger.ErrInvariant
 
 	ErrCheckNotFound            = errors.New("check not found")
 	ErrCheckNotOpen             = errors.New("check is not open")

@@ -1404,9 +1404,9 @@ func (c *Check) SettleIfCovered(ctx context.Context, by Evidence) error {
 
 **Interfaces (consumes):** `Compute`, `Terms`, `Financials`, `Open`, the constants, `ErrInvariant`.
 
-- [ ] **Step 1: Move the equation tests.** Move every `TestComputeCheckFinancials*` from `sales/financials_test.go` to `checkledger/equation_test.go` (package `checkledger`, no build tag). Rename `ComputeCheckFinancials` to `Compute`, `CheckFinancialInputs` to `Terms`, `ErrFinancialInvariantViolated` to `ErrInvariant`, and the tests to `TestCompute*`. Values do not change. `TestRemainingRefundableVND` stays in Sales. Run `go test ./internal/checkledger/`; it passes.
+- [x] **Step 1: Move the equation tests.** Move every `TestComputeCheckFinancials*` from `sales/financials_test.go` to `checkledger/equation_test.go` (package `checkledger`, no build tag). Rename `ComputeCheckFinancials` to `Compute`, `CheckFinancialInputs` to `Terms`, `ErrFinancialInvariantViolated` to `ErrInvariant`, and the tests to `TestCompute*`. Values do not change. `TestRemainingRefundableVND` stays in Sales. Run `go test ./internal/checkledger/`; it passes.
 
-- [ ] **Step 2: Aliases.** In `sales/errors.go` and `preparation/errors.go`, keeping each comment:
+- [x] **Step 2: Aliases.** In `sales/errors.go` and `preparation/errors.go`, keeping each comment:
 
 ```go
 ErrChargeInvariantViolated = checkledger.ErrInvariant
@@ -1424,7 +1424,7 @@ CompScopePostSale            = checkledger.ScopePostSale
 EventCheckSettled            = checkledger.EventSettled
 ```
 
-- [ ] **Step 3: Projection.** Delete `CheckFinancialInputs`, `CheckFinancials` and `ComputeCheckFinancials` from `financials.go`. In `projection.go` `checkFacts.check`, call `checkledger.Compute(checkledger.Terms{…})` with the same fields, and wrap its error like this:
+- [x] **Step 3: Projection.** Delete `CheckFinancialInputs`, `CheckFinancials` and `ComputeCheckFinancials` from `financials.go`. In `projection.go` `checkFacts.check`, call `checkledger.Compute(checkledger.Terms{…})` with the same fields, and wrap its error like this:
 
 ```go
 if err != nil {
@@ -1436,7 +1436,7 @@ if err != nil {
 
 The comparison with `row.ChargeVnd` and the settlement-state guard stay as they are. Replace `SettlesCheck(financials.BalanceVND)` with `financials.Covered()`.
 
-- [ ] **Step 4: `checkBalance`.** Until Task 7 removes it, reduce it to the ledger:
+- [x] **Step 4: `checkBalance`.** Until Task 7 removes it, reduce it to the ledger:
 
 ```go
 func checkBalance(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (int64, error) {
@@ -1450,7 +1450,7 @@ func checkBalance(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (int6
 
 Drop the charge argument at its callers. **Check each caller stores the new charge before calling it.** Comp, both withdrawals, Commit and the restructurings do today.
 
-- [ ] **Step 5: Refund.** Delete `loadCheckPendingRefundVND`. In `loadPendingRefundHeadroom` and `assertRefundConfirmationHeadroom`, the live branch becomes:
+- [x] **Step 5: Refund.** Delete `loadCheckPendingRefundVND`. In `loadPendingRefundHeadroom` and `assertRefundConfirmationHeadroom`, the live branch becomes:
 
 ```go
 check, err := checkledger.Open(ctx, q, checkID) // refund.CheckID when confirming
@@ -1462,8 +1462,8 @@ pendingVND := check.Financials().PendingRefundVND
 
 `loadPendingRefundHeadroom` still needs `ListCheckRefunds` for `loadPendingLiveRefundVND`. Remove the parameters this leaves unused: the stored charge in both functions, and `checkPayments` through `assertRefundHeadroom`. `revalidateRefundPaymentSources` then returns only an error. Do not call `Open` on the post-sale branch.
 
-- [ ] **Step 6: Verify** `checkledger`, `sales`, `preparation`. `TestListActiveSessionsExcludesChargeViolatingSession` proves the error split in Step 3.
-- [ ] **Step 7: Commit** `refactor(sales): derive Check financials from the ledger (#64)`
+- [x] **Step 6: Verify** `checkledger`, `sales`, `preparation`. `TestListActiveSessionsExcludesChargeViolatingSession` proves the error split in Step 3.
+- [x] **Step 7: Commit** `refactor(sales): derive Check financials from the ledger (#64)`
 
 ---
 

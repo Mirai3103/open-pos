@@ -476,7 +476,7 @@ func applyLiveCompCharge(ctx context.Context, q *sqlc.Queries, req compRequest, 
 		return false, fmt.Errorf("update adjusted check charge: %w", err)
 	}
 
-	balanceVND, err := checkBalance(ctx, q, checkID, newChargeVND)
+	balanceVND, err := checkBalance(ctx, q, checkID)
 	if err != nil {
 		return false, err
 	}

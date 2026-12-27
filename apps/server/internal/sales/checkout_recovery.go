@@ -287,7 +287,7 @@ func lowerWithdrawnCheckCharge(ctx context.Context, q *sqlc.Queries, actor Actor
 	if check.State != CheckStateOpen {
 		return nil
 	}
-	balanceVND, err := checkBalance(ctx, q, check.ID, newChargeVND)
+	balanceVND, err := checkBalance(ctx, q, check.ID)
 	if err != nil {
 		return err
 	}

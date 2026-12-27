@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
@@ -132,8 +133,7 @@ func applyRecordRefund(ctx context.Context, q *sqlc.Queries, actor Actor,
 	if err != nil {
 		return RefundResult{}, AuditRecord{}, err
 	}
-	checkPayments, err := revalidateRefundPaymentSources(ctx, q, cmd, sources.payments)
-	if err != nil {
+	if err := revalidateRefundPaymentSources(ctx, q, cmd, sources.payments); err != nil {
 		return RefundResult{}, AuditRecord{}, err
 	}
 	if err := revalidateRefundAdjustmentSources(cmd, scope, sources.adjustments); err != nil {
@@ -141,7 +141,7 @@ func applyRecordRefund(ctx context.Context, q *sqlc.Queries, actor Actor,
 	}
 
 	// 5. Bound the pending obligation cumulatively, before any insertion.
-	if err := assertRefundHeadroom(ctx, q, cmd.CheckID, scope, checkPayments, amountVND); err != nil {
+	if err := assertRefundHeadroom(ctx, q, cmd.CheckID, scope, amountVND); err != nil {
 		return RefundResult{}, AuditRecord{}, err
 	}
 
@@ -323,14 +323,13 @@ func lockRefundSources(ctx context.Context, q *sqlc.Queries, cmd RecordRefundCom
 }
 
 // revalidateRefundPaymentSources checks every locked Payment belongs to the
-// Check, carries the Refund's method, and is not voided. It returns the
-// Check's Payments, which the obligation bound reuses.
+// Check, carries the Refund's method, and is not voided.
 func revalidateRefundPaymentSources(ctx context.Context, q *sqlc.Queries, cmd RecordRefundCommand,
 	lockedPayments []sqlc.LockPaymentsForRefundRow,
-) ([]sqlc.ListCheckPaymentsRow, error) {
+) error {
 	checkPayments, err := q.ListCheckPayments(ctx, cmd.CheckID)
 	if err != nil {
-		return nil, fmt.Errorf("load check payments: %w", err)
+		return fmt.Errorf("load check payments: %w", err)
 	}
 	voidedPayments := make(map[uuid.UUID]bool, len(checkPayments))
 	for _, payment := range checkPayments {
@@ -340,20 +339,20 @@ func revalidateRefundPaymentSources(ctx context.Context, q *sqlc.Queries, cmd Re
 	}
 	for _, payment := range lockedPayments {
 		if payment.CheckID != cmd.CheckID {
-			return nil, fmt.Errorf(
+			return fmt.Errorf(
 				"%w: payment %s belongs to check %s",
 				ErrRefundAllocationInvalid, payment.ID, payment.CheckID)
 		}
 		if payment.Method != cmd.Method {
-			return nil, fmt.Errorf(
+			return fmt.Errorf(
 				"%w: payment %s is %s", ErrRefundMethodMismatch, payment.ID, payment.Method)
 		}
 		if voidedPayments[payment.ID] {
-			return nil, fmt.Errorf(
+			return fmt.Errorf(
 				"%w: payment %s is voided", ErrRefundExceedsPaymentCapacity, payment.ID)
 		}
 	}
-	return checkPayments, nil
+	return nil
 }
 
 // revalidateRefundAdjustmentSources checks every locked Charge Adjustment
@@ -394,10 +393,10 @@ func revalidateRefundAdjustmentSources(cmd RecordRefundCommand, scope refundScop
 // obligation overruns in every scope, so a set of intents can never promise
 // more than can ever be paid back.
 func assertRefundHeadroom(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	scope refundScope, checkPayments []sqlc.ListCheckPaymentsRow, amountVND int64,
+	scope refundScope, amountVND int64,
 ) error {
 	availableVND, target, err := loadPendingRefundHeadroom(ctx, q, checkID, scope.saleID,
-		scope.isPostSale, scope.check.ChargeVnd, checkPayments)
+		scope.isPostSale)
 	if err != nil {
 		return err
 	}
@@ -689,7 +688,7 @@ func applyConfirmManualQRRefund(ctx context.Context, runner *Runner, q *sqlc.Que
 	}
 
 	// Re-derive the obligation under the Check lock before appending anything.
-	if err := assertRefundConfirmationHeadroom(ctx, q, refundRow, checkRow.ChargeVnd); err != nil {
+	if err := assertRefundConfirmationHeadroom(ctx, q, refundRow); err != nil {
 		return RefundResult{}, AuditRecord{}, err
 	}
 
@@ -805,7 +804,7 @@ func revalidateConfirmedRefund(refundRow sqlc.LockRefundForConfirmationRow,
 // still owes back, even if a concurrent Void or completion shrank the
 // obligation after the Refund was recorded.
 func assertRefundConfirmationHeadroom(ctx context.Context, q *sqlc.Queries,
-	refund sqlc.LockRefundForConfirmationRow, storedChargeVND int64,
+	refund sqlc.LockRefundForConfirmationRow,
 ) error {
 	if refund.CompletedSaleID.Valid {
 		outstandingVND, err := loadOutstandingPostSaleRefundVND(ctx, q, refund.CompletedSaleID.UUID)
@@ -821,19 +820,11 @@ func assertRefundConfirmationHeadroom(ctx context.Context, q *sqlc.Queries,
 		return nil
 	}
 
-	checkPayments, err := q.ListCheckPayments(ctx, refund.CheckID)
-	if err != nil {
-		return fmt.Errorf("load check payments: %w", err)
-	}
-	checkRefunds, err := q.ListCheckRefunds(ctx, refund.CheckID)
-	if err != nil {
-		return fmt.Errorf("load check refunds: %w", err)
-	}
-	pendingVND, err := loadCheckPendingRefundVND(ctx, q, refund.CheckID, storedChargeVND,
-		checkPayments, checkRefunds)
+	check, err := checkledger.Open(ctx, q, refund.CheckID)
 	if err != nil {
 		return err
 	}
+	pendingVND := check.Financials().PendingRefundVND
 	if refund.AmountVnd > pendingVND {
 		return fmt.Errorf(
 			"%w: refund %s amount %d exceeds check %s pending refund %d",
@@ -1033,49 +1024,12 @@ func refundAdjustmentIDs(allocs []RefundAdjustmentAllocationInput) []uuid.UUID {
 	return ids
 }
 
-// loadCheckPendingRefundVND derives money the Check still owes back. The
-// stored charge is verified against its allocations and adjustments first, so
-// a drifted Check refuses the command rather than building on the drift; the
-// receipt side is then valid Payments less completed live Refunds. Pending
-// Manual QR Refunds have not moved money and do not reduce the obligation.
-func loadCheckPendingRefundVND(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	storedChargeVND int64, checkPayments []sqlc.ListCheckPaymentsRow,
-	checkRefunds []sqlc.ListCheckRefundsRow,
-) (int64, error) {
-	if err := assertChargeMatchesAllocations(ctx, q, checkID, storedChargeVND); err != nil {
-		return 0, err
-	}
-
-	originalVND, voidedVND, err := sumPaymentAmounts(checkPayments)
-	if err != nil {
-		return 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-	completedRefundVND, err := sumCompletedRefundsVND(checkRefunds)
-	if err != nil {
-		return 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-
-	// The assertion above proved stored charge = base allocations - live
-	// adjustments, so the charge term is the stored value.
-	financials, err := ComputeCheckFinancials(CheckFinancialInputs{
-		BaseChargeVND:      storedChargeVND,
-		LiveAdjustmentVND:  0,
-		OriginalPaymentVND: originalVND,
-		VoidedPaymentVND:   voidedVND,
-		CompletedRefundVND: completedRefundVND,
-	})
-	if err != nil {
-		return 0, err
-	}
-	return financials.PendingRefundVND, nil
-}
-
 // loadPendingRefundHeadroom is the cumulative pending-obligation bound: the
 // money the live Check or Completed Sale still owes back, less every existing
 // PENDING Refund whose amount is already promised. It returns the available
 // amount and a human-readable target for the refusal message.
 func loadPendingRefundHeadroom(ctx context.Context, q *sqlc.Queries, checkID, saleID uuid.UUID,
-	isPostSale bool, storedChargeVND int64, checkPayments []sqlc.ListCheckPaymentsRow,
+	isPostSale bool,
 ) (int64, string, error) {
 	if isPostSale {
 		outstandingVND, err := loadOutstandingPostSaleRefundVND(ctx, q, saleID)
@@ -1095,11 +1049,11 @@ func loadPendingRefundHeadroom(ctx context.Context, q *sqlc.Queries, checkID, sa
 	if err != nil {
 		return 0, "", fmt.Errorf("load check refunds: %w", err)
 	}
-	pendingVND, err := loadCheckPendingRefundVND(ctx, q, checkID, storedChargeVND,
-		checkPayments, checkRefunds)
+	check, err := checkledger.Open(ctx, q, checkID)
 	if err != nil {
 		return 0, "", err
 	}
+	pendingVND := check.Financials().PendingRefundVND
 	reservedVND, err := loadPendingLiveRefundVND(checkRefunds)
 	if err != nil {
 		return 0, "", err

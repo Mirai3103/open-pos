@@ -334,7 +334,7 @@ func reopenCheckAfterPaymentVoid(ctx context.Context, q *sqlc.Queries, actor Act
 	occurredAt time.Time, target voidTarget, voidID uuid.UUID,
 ) error {
 	checkRow, paymentRow := target.check, target.payment
-	balanceVND, err := checkBalance(ctx, q, checkRow.ID, checkRow.ChargeVnd)
+	balanceVND, err := checkBalance(ctx, q, checkRow.ID)
 	if err != nil {
 		return err
 	}

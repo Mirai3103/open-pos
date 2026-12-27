@@ -357,7 +357,7 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
 	if err != nil {
 		return zero, err
 	}
-	if _, err := settleIfCovered(ctx, q, actor, checkID, chargeVND, committedAt); err != nil {
+	if _, err := settleIfCovered(ctx, q, actor, checkID, committedAt); err != nil {
 		return zero, err
 	}
 	if err := q.MarkOrderDraftCommitted(ctx, draft.OrderDraftID); err != nil {

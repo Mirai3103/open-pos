@@ -32,9 +32,9 @@ func discountCommittedLines(ctx context.Context, q *sqlc.Queries, checkID uuid.U
 // acting staff and the current Shift as evidence, and audits it. Settlement
 // locks the discounts. The caller holds the Check lock.
 func settleIfCovered(ctx context.Context, q *sqlc.Queries, actor Actor, checkID uuid.UUID,
-	chargeVND int64, at time.Time,
+	at time.Time,
 ) (bool, error) {
-	balanceVND, err := checkBalance(ctx, q, checkID, chargeVND)
+	balanceVND, err := checkBalance(ctx, q, checkID)
 	if err != nil {
 		return false, err
 	}
@@ -90,7 +90,7 @@ func recalculateAndSettle(ctx context.Context, q *sqlc.Queries, actor Actor, che
 	if err != nil {
 		return 0, err
 	}
-	if _, err := settleIfCovered(ctx, q, actor, checkID, chargeVND, at); err != nil {
+	if _, err := settleIfCovered(ctx, q, actor, checkID, at); err != nil {
 		return 0, err
 	}
 	return chargeVND, nil

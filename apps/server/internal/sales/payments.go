@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
 	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
@@ -189,47 +190,14 @@ func assertChargesMatchAllocations(ctx context.Context, q *sqlc.Queries, ids []u
 	return nil
 }
 
-// checkBalance verifies the stored charge against the live allocation and
-// adjustment invariant, then derives what is still owed from the corrected
-// receipt: valid Payments less completed live Refunds.
-func checkBalance(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
-	storedChargeVND int64,
-) (int64, error) {
-	if err := assertChargeMatchesAllocations(ctx, q, checkID, storedChargeVND); err != nil {
-		return 0, err
-	}
-
-	// The assertion above proved stored charge = base allocations - discounts -
-	// live adjustments, so the charge term is the stored value and only the receipt
-	// side still has to be derived.
-	paymentRows, err := q.ListCheckPayments(ctx, checkID)
-	if err != nil {
-		return 0, fmt.Errorf("load check payments: %w", err)
-	}
-	originalVND, voidedVND, err := sumPaymentAmounts(paymentRows)
-	if err != nil {
-		return 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-	refundRows, err := q.ListCheckRefunds(ctx, checkID)
-	if err != nil {
-		return 0, fmt.Errorf("load check refunds: %w", err)
-	}
-	completedRefundVND, err := sumCompletedRefundsVND(refundRows)
-	if err != nil {
-		return 0, fmt.Errorf("check %s: %w", checkID, err)
-	}
-
-	financials, err := ComputeCheckFinancials(CheckFinancialInputs{
-		BaseChargeVND:      storedChargeVND,
-		LiveAdjustmentVND:  0,
-		OriginalPaymentVND: originalVND,
-		VoidedPaymentVND:   voidedVND,
-		CompletedRefundVND: completedRefundVND,
-	})
+// checkBalance is what a locked Check still owes, with its stored charge
+// verified first.
+func checkBalance(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (int64, error) {
+	check, err := checkledger.Open(ctx, q, checkID)
 	if err != nil {
 		return 0, err
 	}
-	return financials.BalanceVND, nil
+	return check.Financials().BalanceVND, nil
 }
 
 // paymentInput is the method-specific part of one Payment.
@@ -258,7 +226,7 @@ func recordPayment(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, err
 	}
 
-	balanceVND, err := checkBalance(ctx, q, check.ID, check.ChargeVND)
+	balanceVND, err := checkBalance(ctx, q, check.ID)
 	if err != nil {
 		return zero, AuditRecord{}, err
 	}
