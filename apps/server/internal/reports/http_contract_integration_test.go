@@ -16,7 +16,7 @@ import (
 // malformed request answers: an unauthorized caller is denied and audited
 // exactly once, and only an authorized caller learns what was malformed.
 func TestReportsMalformedInputContract(t *testing.T) {
-	f := newReportsFixture(t)
+	f := newReportsAuthFixture(t)
 
 	const (
 		from = "2026-12-01T00:00:00Z"

@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/shift"
 	"github.com/google/uuid"
@@ -78,23 +77,11 @@ func TestCurrentShiftReturnsClosingSnapshot(t *testing.T) {
 	ctx := context.Background()
 	start := shift.NewStartReconciliationHandler(f.Runner)
 
-	// Financial facts on a settled Check closed with its Session, so no
-	// closure blocker trips: Expected Cash = 500000 + 115000 - 30000 - 20000
-	// + 100000 - 30000 = 635000; Expected QR Received = 50000; Expected QR
-	// Refunded = 10000.
-	checkID := seedSettledCheck(t, f.DB, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID)
-	seedPayment(t, f.DB, checkID, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID,
-		"CASH", 85_000, 100_000)
-	voided := seedPayment(t, f.DB, checkID, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID,
-		"CASH", 30_000, 30_000)
-	seedPaymentVoid(t, f.DB, voided, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID)
-	seedPayment(t, f.DB, checkID, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID,
-		"MANUAL_QR", 50_000, 0)
-	completedAt := time.Now().Add(-time.Minute)
-	seedRefund(t, f.DB, checkID, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID,
-		"CASH", 20_000, nil, time.Now().Add(-2*time.Minute), &completedAt)
-	seedRefund(t, f.DB, checkID, f.Shift.ID, f.Cashier.StaffID, f.Cashier.SessionID,
-		"MANUAL_QR", 10_000, nil, time.Now().Add(-2*time.Minute), &completedAt)
+	// Financial facts produced through real Sales and Preparation commands on
+	// a closed Completed Sale, so no closure blocker trips:
+	// Expected Cash = 500000 + 115000 - 30000 - 20000 + 100000 - 30000 = 635000;
+	// Expected QR Received = 50000; Expected QR Refunded = 10000.
+	seedReconciliationSales(t, newShiftWorld(t, f))
 
 	_, _, err := f.Movement.Handle(ctx, f.Cashier.actor(),
 		f.command(shift.MethodPayIn, shift.ReasonAddChangeFund, 100_000, nil))
@@ -279,6 +266,8 @@ func TestCurrentShiftClosingKeepsFrozenSnapshotAfterLiveMutation(t *testing.T) {
 
 	// Raw live data after start: a Pay In movement and a Cash Payment on a
 	// settled Check, both attributed to the Shift outside any API path.
+	// Raw SQL is required here because real commands reject writes while the
+	// Shift is CLOSING.
 	_, err = f.DB.Exec(`
 		INSERT INTO cash_movements (sales_shift_id, method, amount_vnd, reason,
 		                            initiated_by_staff_identity_id,

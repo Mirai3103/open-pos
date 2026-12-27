@@ -3,7 +3,6 @@
 package reports_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -12,10 +11,9 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
-	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
 	"github.com/Mirai3103/open-pos/apps/server/internal/reports"
-	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testdb/fixtures"
+	"github.com/Mirai3103/open-pos/apps/server/internal/testworld"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
@@ -24,12 +22,12 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 )
 
-// promoWorld sells through the real Sales and Preparation commands, so the
-// reports are checked against the money those commands leave on each Check.
+// promoWorld sells through testworld's real Sales, Preparation, and Shift
+// commands, so the reports are checked against the money those commands leave
+// on each Check.
 type promoWorld struct {
 	*reportsFixture
-	sales                *sales.Runner
-	prep                 *preparation.Runner
+	*testworld.World
 	shiftID              uuid.UUID
 	tableID              uuid.UUID
 	latte, cake, tea     uuid.UUID
@@ -50,29 +48,26 @@ func newPromoWorld(t *testing.T) *promoWorld {
 	app := echo.New()
 	reports.NewSlices(db, q).RegisterRoutes(app.Group("/api/v1"), auth.NewMiddleware(q).RequireAuth())
 	now := time.Now().UTC().Truncate(time.Second)
+	manager := newStaffSeed(t, q, "Quản lý Minh", "MGR01", auth.RoleManager, auth.WorkspaceManager)
+	pin, err := auth.HashPin(fixtures.PIN)
+	require.NoError(t, err)
+	mustExec(t, db, `UPDATE staff_identities SET pin_hash = $1 WHERE id = $2`, pin, manager.actor.StaffID)
+
+	world := testworld.New(db, q, manager.actor, testworld.Approver{LoginCode: "MGR01", PIN: fixtures.PIN})
 	w := &promoWorld{
 		reportsFixture: &reportsFixture{
 			db: db, app: app, tzOffset: 420,
 			from: now.Add(-24 * time.Hour), to: now.Add(24 * time.Hour),
-			manager: newStaffSeed(t, q, "Quản lý Minh", "MGR01", auth.RoleManager, auth.WorkspaceManager),
+			manager: manager,
 		},
-		sales: sales.NewRunner(db, q),
-		prep:  preparation.NewRunner(db, q),
+		World: world,
 	}
-	pin, err := auth.HashPin(fixtures.PIN)
-	require.NoError(t, err)
-	mustExec(t, db, `UPDATE staff_identities SET pin_hash = $1 WHERE id = $2`, pin, w.manager.actor.StaffID)
-	w.shiftID = fixtures.OpenShift(t, q, w.manager.actor.StaffID)
-	w.tableID = mustInsertUUID(t, db, `INSERT INTO tables (name, normalized_name, available)
-		VALUES ('Bàn 1', 'bàn 1', true) RETURNING id`)
-
-	category := mustInsertUUID(t, db, `INSERT INTO menu_categories (name, normalized_name)
-		VALUES ('Đồ uống', 'đồ uống') RETURNING id`)
-	item := func(name string, price int64) uuid.UUID {
-		return mustInsertUUID(t, db, `INSERT INTO menu_items (category_id, name, normalized_name, price_vnd, available)
-			VALUES ($1, $2, lower($2), $3, true) RETURNING id`, category, name, price)
-	}
-	w.latte, w.cake, w.tea = item("Latte", 50_000), item("Bánh kem", 100_000), item("Trà", 20_000)
+	w.shiftID = w.OpenShift(t, fixtures.OpeningFloatVND).ID
+	w.tableID = w.AddTable(t, "Bàn 1")
+	category := w.AddCategory(t, "Đồ uống")
+	w.latte = w.AddItem(t, category, "Latte", 50_000)
+	w.cake = w.AddItem(t, category, "Bánh kem", 100_000)
+	w.tea = w.AddItem(t, category, "Trà", 20_000)
 
 	w.campaignID = mustInsertUUID(t, db, `INSERT INTO promotion_campaigns (name, starts_on)
 		VALUES ('Khai trương', '2020-01-01') RETURNING id`)
@@ -85,185 +80,34 @@ func newPromoWorld(t *testing.T) *promoWorld {
 	return w
 }
 
-type line struct {
-	item     uuid.UUID
-	quantity int
-}
-
-func (w *promoWorld) actor() sales.Actor { return w.manager.actor }
-
-// commit adds the lines to the Session's draft and commits it, returning the
-// sole Check's id.
-func (w *promoWorld) commit(t *testing.T, sessionID uuid.UUID, lines ...line) uuid.UUID {
-	t.Helper()
-	ctx := context.Background()
-	for _, l := range lines {
-		for range l.quantity {
-			_, _, err := sales.NewAddDraftItemHandler(w.sales).Handle(ctx, w.actor(),
-				sales.AddDraftItemCommand{RequestID: uuid.New(), ServiceSessionID: sessionID, MenuItemID: l.item})
-			require.NoError(t, err)
-		}
-	}
-	_, committed, err := sales.NewCommitOrderDraftHandler(w.sales).Handle(ctx, w.actor(),
-		sales.CommitOrderDraftCommand{RequestID: uuid.New(), ServiceSessionID: sessionID})
-	require.NoError(t, err)
-	require.Len(t, committed.Checks, 1)
-	return committed.Checks[0].ID
-}
+type line = testworld.Line
 
 // open seats a dine-in Session and submits its first round.
 func (w *promoWorld) open(t *testing.T, lines ...line) (sessionID, checkID uuid.UUID) {
 	t.Helper()
-	ctx := context.Background()
-	_, session, err := sales.NewStartDineInSessionHandler(w.sales).Handle(ctx, w.actor(),
-		sales.StartDineInSessionCommand{RequestID: uuid.New(), TableIDs: []uuid.UUID{w.tableID}})
-	require.NoError(t, err)
-	checkID = w.commit(t, session.ID, lines...)
-	_, _, err = sales.NewSubmitOrderHandler(w.sales).Handle(ctx, w.actor(),
-		sales.SubmitOrderCommand{RequestID: uuid.New(), ServiceSessionID: session.ID})
-	require.NoError(t, err)
-	return session.ID, checkID
+	return w.OpenDineIn(t, w.tableID, lines...)
 }
 
-// secondRound commits a further round and leaves it unsubmitted.
-func (w *promoWorld) secondRound(t *testing.T, sessionID uuid.UUID, lines ...line) {
+func (w *promoWorld) pay(t *testing.T, sessionID, checkID uuid.UUID, amount int64) {
 	t.Helper()
-	_, _, err := sales.NewStartNewOrderDraftHandler(w.sales).Handle(context.Background(), w.actor(),
-		sales.StartNewOrderDraftCommand{RequestID: uuid.New(), ServiceSessionID: sessionID})
-	require.NoError(t, err)
-	w.commit(t, sessionID, lines...)
-}
-
-func (w *promoWorld) withdraw(t *testing.T, sessionID uuid.UUID) {
-	t.Helper()
-	_, _, err := sales.NewWithdrawRoundHandler(w.sales).Handle(context.Background(), w.actor(),
-		sales.CheckoutRecoveryCommand{RequestID: uuid.New(), ServiceSessionID: sessionID,
-			Reason: sales.RecoveryReasonCustomerLeft})
-	require.NoError(t, err)
-}
-
-func (w *promoWorld) pay(t *testing.T, checkID uuid.UUID, amount int64) {
-	t.Helper()
-	_, _, err := sales.NewPayCashHandler(w.sales).Handle(context.Background(), w.actor(),
-		sales.PayCashCommand{RequestID: uuid.New(), CheckID: checkID,
-			AppliedAmountVND: amount, CashTenderedVND: amount})
-	require.NoError(t, err)
-}
-
-func (w *promoWorld) unit(t *testing.T, sessionID, menuItemID uuid.UUID) uuid.UUID {
-	t.Helper()
-	return mustInsertUUID(t, w.db, `
-		SELECT pu.id FROM preparation_units AS pu
-		JOIN order_items AS oi ON oi.id = pu.order_item_id
-		JOIN orders AS o ON o.id = oi.order_id
-		JOIN committed_items AS ci ON ci.id = oi.committed_item_id
-		WHERE o.service_session_id = $1 AND ci.menu_item_id = $2 AND pu.state = 'QUEUED'
-		ORDER BY pu.unit_number LIMIT 1`, sessionID, menuItemID)
-}
-
-func (w *promoWorld) cancel(t *testing.T, sessionID, menuItemID uuid.UUID) {
-	t.Helper()
-	_, _, err := preparation.NewCancelUnitsHandler(w.prep).Handle(context.Background(), w.actor(),
-		preparation.CancelUnitsCommand{RequestID: uuid.New(),
-			PreparationUnitIDs: []uuid.UUID{w.unit(t, sessionID, menuItemID)},
-			Kind:               preparation.CancelKindCancellation, Reason: preparation.ReasonCustomerRequest})
-	require.NoError(t, err)
-}
-
-func (w *promoWorld) advance(t *testing.T, unitID uuid.UUID, states ...string) {
-	t.Helper()
-	for _, state := range states {
-		_, _, err := preparation.NewAdvanceUnitHandler(w.prep).Handle(context.Background(), w.actor(),
-			preparation.AdvanceUnitCommand{RequestID: uuid.New(), UnitID: unitID, TargetState: state})
-		require.NoError(t, err)
-	}
-}
-
-// comp wastes one unit of the item and comps it.
-func (w *promoWorld) comp(t *testing.T, sessionID, menuItemID uuid.UUID) {
-	t.Helper()
-	w.compWaste(t, w.waste(t, sessionID, menuItemID))
-}
-
-// waste spoils one unit of the item and returns the Waste id.
-func (w *promoWorld) waste(t *testing.T, sessionID, menuItemID uuid.UUID) uuid.UUID {
-	t.Helper()
-	unitID := w.unit(t, sessionID, menuItemID)
-	w.advance(t, unitID, preparation.StateInPreparation)
-	_, waste, err := preparation.NewWasteUnitHandler(w.prep).Handle(context.Background(), w.actor(),
-		preparation.WasteUnitCommand{RequestID: uuid.New(), UnitID: unitID, Reason: preparation.ReasonQualityFailure})
-	require.NoError(t, err)
-	return waste.ID
-}
-
-func (w *promoWorld) compWaste(t *testing.T, wasteID uuid.UUID) {
-	t.Helper()
-	_, _, err := sales.NewCompWasteHandler(w.sales).Handle(context.Background(), w.actor(), sales.CompWasteCommand{
-		RequestID: uuid.New(), WasteID: wasteID, Reason: sales.CompReasonCafeError,
-		ManagerApproval: sales.ManagerApprovalInput{ApproverLoginCode: "MGR01", ManagerPIN: fixtures.PIN},
-	})
-	require.NoError(t, err)
+	w.PayCash(t, sessionID, checkID, amount, amount)
 }
 
 // sellSplit completes a Sale whose Check was split in two, then comps one of its
 // units after the sale.
 func (w *promoWorld) sellSplit(t *testing.T) {
 	t.Helper()
-	ctx := context.Background()
-	session, source := w.open(t, line{w.latte, 3}, line{w.cake, 1})
-	committedItem := mustInsertUUID(t, w.db, `
-		SELECT ca.committed_item_id FROM charge_allocations AS ca
-		JOIN committed_items AS ci ON ci.id = ca.committed_item_id
-		WHERE ca.check_id = $1 AND ci.menu_item_id = $2`, source, w.latte)
-	_, split, err := sales.NewSplitCheckHandler(w.sales).Handle(ctx, w.actor(), sales.SplitCheckCommand{
-		RequestID: uuid.New(), SourceCheckID: source,
-		Destination: sales.SplitDestination{Type: "NEW_CHECK"},
-		Items:       []sales.SplitItem{{CommittedItemID: committedItem, Quantity: 2}},
-	})
-	require.NoError(t, err)
-	require.Len(t, split.Checks, 2)
-	wasteID := w.waste(t, session, w.latte)
-	for _, check := range split.Checks {
+	session, source := w.open(t, line{Item: w.latte, Quantity: 3}, line{Item: w.cake, Quantity: 1})
+	checks := w.SplitCheck(t, session, source, w.latte, 2)
+	require.Len(t, checks, 2)
+	wasteID := w.WasteUnit(t, session, w.latte)
+	for _, check := range checks {
 		if check.ID != source {
-			w.pay(t, check.ID, check.ChargeVND)
+			w.pay(t, session, check.ID, check.ChargeVND)
 		}
 	}
-	w.finish(t, session, source)
-	w.compWaste(t, wasteID)
-}
-
-// finish pays what the Check still owes, serves every live unit and closes the
-// Session into a Completed Sale.
-func (w *promoWorld) finish(t *testing.T, sessionID, checkID uuid.UUID) {
-	t.Helper()
-	var balance int64
-	require.NoError(t, w.db.QueryRow(`
-		SELECT c.charge_vnd - COALESCE((SELECT sum(applied_amount_vnd) FROM payments WHERE check_id = c.id), 0)
-		FROM checks AS c WHERE c.id = $1`, checkID).Scan(&balance))
-	if balance > 0 {
-		w.pay(t, checkID, balance)
-	}
-	rows, err := w.db.Query(`
-		SELECT pu.id, pu.state FROM preparation_units AS pu
-		JOIN order_items AS oi ON oi.id = pu.order_item_id
-		JOIN orders AS o ON o.id = oi.order_id
-		WHERE o.service_session_id = $1 AND pu.state IN ('QUEUED', 'IN_PREPARATION', 'READY')`, sessionID)
-	require.NoError(t, err)
-	defer rows.Close()
-	var ids []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		var state string
-		require.NoError(t, rows.Scan(&id, &state))
-		ids = append(ids, id)
-	}
-	require.NoError(t, rows.Err())
-	for _, id := range ids {
-		w.advance(t, id, preparation.StateInPreparation, preparation.StateReady, preparation.StateFulfilled)
-	}
-	_, _, err = sales.NewCloseServiceSessionHandler(w.sales).Handle(context.Background(), w.actor(),
-		sales.CloseServiceSessionCommand{RequestID: uuid.New(), ServiceSessionID: sessionID})
-	require.NoError(t, err)
+	w.FinishSale(t, session, source)
+	w.CompWaste(t, wasteID)
 }
 
 // sellMix completes three Sales covering item and bill discounts, and units
@@ -272,24 +116,24 @@ func (w *promoWorld) finish(t *testing.T, sessionID, checkID uuid.UUID) {
 // cancelled units are worth 150,000 at menu price.
 func (w *promoWorld) sellMix(t *testing.T) {
 	t.Helper()
-	a, checkA := w.open(t, line{w.latte, 3}, line{w.cake, 2})
-	w.cancel(t, a, w.latte)
-	w.comp(t, a, w.cake)
-	w.secondRound(t, a, line{w.tea, 1})
-	w.withdraw(t, a)
-	w.finish(t, a, checkA)
+	a, checkA := w.open(t, line{Item: w.latte, Quantity: 3}, line{Item: w.cake, Quantity: 2})
+	w.CancelUnit(t, a, w.latte)
+	w.CompUnit(t, a, w.cake)
+	w.SecondRound(t, a, line{Item: w.tea, Quantity: 1})
+	w.WithdrawRound(t, a)
+	w.FinishSale(t, a, checkA)
 
-	b, checkB := w.open(t, line{w.latte, 3}, line{w.cake, 1})
-	w.pay(t, checkB, 10_000)
-	w.cancel(t, b, w.cake)
-	w.comp(t, b, w.latte)
-	w.finish(t, b, checkB)
+	b, checkB := w.open(t, line{Item: w.latte, Quantity: 3}, line{Item: w.cake, Quantity: 1})
+	w.pay(t, b, checkB, 10_000)
+	w.CancelUnit(t, b, w.cake)
+	w.CompUnit(t, b, w.latte)
+	w.FinishSale(t, b, checkB)
 
-	c, checkC := w.open(t, line{w.latte, 1})
-	w.secondRound(t, c, line{w.cake, 1})
-	w.pay(t, checkC, 10_000)
-	w.withdraw(t, c)
-	w.finish(t, c, checkC)
+	c, checkC := w.open(t, line{Item: w.latte, Quantity: 1})
+	w.SecondRound(t, c, line{Item: w.cake, Quantity: 1})
+	w.pay(t, c, checkC, 10_000)
+	w.WithdrawRound(t, c)
+	w.FinishSale(t, c, checkC)
 }
 
 func (w *promoWorld) report(t *testing.T, path string, into any) string {
@@ -372,12 +216,12 @@ func TestOverview_NetEqualsCompletedCheckCharges(t *testing.T) {
 
 func TestOverview_CancellationAfterPaymentStaysAtMenuPrice(t *testing.T) {
 	w := newPromoWorld(t)
-	session, check := w.open(t, line{w.latte, 1}, line{w.cake, 1})
-	w.pay(t, check, 10_000)
-	w.cancel(t, session, w.cake)
+	session, check := w.open(t, line{Item: w.latte, Quantity: 1}, line{Item: w.cake, Quantity: 1})
+	w.pay(t, session, check, 10_000)
+	w.CancelUnit(t, session, w.cake)
 	require.EqualValues(t, 90_000, w.scalar(t,
 		`SELECT amount_vnd FROM charge_adjustments WHERE kind = 'CANCELLATION'`), "the adjustment is net")
-	w.finish(t, session, check)
+	w.FinishSale(t, session, check)
 
 	var overview overviewWire
 	w.report(t, "overview?"+w.periodQuery(), &overview)
@@ -439,8 +283,8 @@ func TestOverview_BreakdownsSumToTotals(t *testing.T) {
 
 func TestPromotionReport_CountsBillOncePerCampaign(t *testing.T) {
 	w := newPromoWorld(t)
-	session, check := w.open(t, line{w.latte, 2}, line{w.cake, 1})
-	w.finish(t, session, check)
+	session, check := w.open(t, line{Item: w.latte, Quantity: 2}, line{Item: w.cake, Quantity: 1})
+	w.FinishSale(t, session, check)
 
 	var got promotionsWire
 	w.report(t, "promotions?"+w.periodQuery(), &got)
@@ -463,10 +307,10 @@ func TestPromotionReport_CountsBillOncePerCampaign(t *testing.T) {
 
 func TestPromotionReport_ExcludesCancelledUnits(t *testing.T) {
 	w := newPromoWorld(t)
-	session, check := w.open(t, line{w.latte, 2}, line{w.cake, 1})
-	w.pay(t, check, 10_000)
-	w.cancel(t, session, w.latte)
-	w.finish(t, session, check)
+	session, check := w.open(t, line{Item: w.latte, Quantity: 2}, line{Item: w.cake, Quantity: 1})
+	w.pay(t, session, check, 10_000)
+	w.CancelUnit(t, session, w.latte)
+	w.FinishSale(t, session, check)
 
 	var got promotionsWire
 	w.report(t, "promotions?"+w.periodQuery(), &got)
@@ -492,16 +336,7 @@ func TestPromotionReport_EmptyPeriodReturnsEmptyArray(t *testing.T) {
 func TestHandover_IncludesDiscount(t *testing.T) {
 	w := newPromoWorld(t)
 	w.sellMix(t)
-	session := mustInsertUUID(t, w.db, `SELECT id FROM staff_access_sessions LIMIT 1`)
-	mustExec(t, w.db, `
-		INSERT INTO shift_reconciliations (
-			sales_shift_id, started_by_staff_identity_id, started_staff_access_session_id,
-			opening_float_vnd, pay_in_vnd, pay_out_vnd, cash_payment_vnd, cash_payment_void_vnd,
-			cash_refund_vnd, expected_cash_vnd, manual_qr_payment_vnd, manual_qr_payment_void_vnd,
-			expected_manual_qr_received_vnd, manual_qr_refund_vnd
-		) VALUES ($1, $2, $3, 100000, 0, 0, 0, 0, 0, 100000, 0, 0, 0, 0)`,
-		w.shiftID, w.manager.actor.StaffID, session)
-	mustExec(t, w.db, `UPDATE sales_shifts SET state = 'CLOSING' WHERE id = $1`, w.shiftID)
+	w.StartReconciliation(t, w.shiftID, fixtures.OpeningFloatVND)
 
 	var got struct {
 		Sales money `json:"sales_summary"`
