@@ -393,9 +393,9 @@ describe("settings", () => {
   });
 
   it("shows contextual auto-print notes only when receiptAutoPrint is ON and Spec 1 kitchenAutoPrint is active", () => {
-    const mergeNote = "Đơn Mang đi sẽ tự động gộp Phiếu thanh toán và Phiếu bếp trong 1 lần in duy nhất (có vạch cắt).";
+    const mergeNote = "Đơn Mang về sẽ tự động gộp Phiếu thanh toán và Phiếu bếp trong 1 lần in duy nhất (có vạch cắt).";
     const priorityNote =
-      "Đơn Mang đi sẽ ưu tiên tự động in Phiếu thanh toán; Phiếu bếp / Tem ly vẫn có nút in 1 chạm trên màn hình kết quả.";
+      "Đơn Mang về sẽ ưu tiên tự động in Phiếu thanh toán; Phiếu bếp / Tem ly vẫn có nút in 1 chạm trên màn hình kết quả.";
 
     const mergedTree = ReceiptPrintSettingsSection({
       profile: null,

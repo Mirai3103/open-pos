@@ -407,7 +407,7 @@ describe("buildPreCheckDocument", () => {
     ]);
   });
 
-  it("formats TAKEAWAY service mode as Mang đi and skips merged checks when picking default open check", () => {
+  it("formats TAKEAWAY service mode as Mang về, tableless DINE_IN as Tại chỗ, and skips merged checks when picking default open check", () => {
     const session: SalesServiceSessionResponse = {
       id: "sess-takeaway",
       service_number: "#25",
@@ -446,9 +446,21 @@ describe("buildPreCheckDocument", () => {
 
     expect(findBlock<PrintMetaBlock>(doc!, "meta")?.items[0]).toEqual({
       label: "Đơn",
-      value: "#25 · Mang đi",
+      value: "#25 · Mang về",
     });
     expect(findBlock<PrintReceiptItemsBlock>(doc!, "receipt-items")?.items[0]?.itemName).toBe("Bạc xỉu");
+
+    const dineInNoTableDoc = buildPreCheckDocument({
+      session: { ...session, service_mode: "DINE_IN", tables: [] },
+      storeProfile: FULL_PROFILE,
+      printedAt: PRINTED_AT,
+      paper: "80mm",
+      showQr: false,
+    });
+    expect(findBlock<PrintMetaBlock>(dineInNoTableDoc!, "meta")?.items[0]).toEqual({
+      label: "Đơn",
+      value: "#25 · Tại chỗ",
+    });
   });
 
   it("returns null when no check exists, balance_vnd <= 0, or all items are withdrawn", () => {

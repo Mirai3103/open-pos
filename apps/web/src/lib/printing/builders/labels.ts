@@ -6,8 +6,8 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 };
 
 const SERVICE_MODE_LABELS: Record<string, string> = {
-  DINE_IN: "Tại quán",
-  TAKEAWAY: "Mang đi",
+  DINE_IN: "Tại chỗ",
+  TAKEAWAY: "Mang về",
 };
 
 /** Build optional store address and hotline lines when non-empty. */

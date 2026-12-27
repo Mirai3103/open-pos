@@ -308,12 +308,12 @@ describe("buildKitchenTicketDocuments", () => {
     );
     const addOnHeader = findBlock<PrintHeaderBlock>(addOnDocs[0]!, "header");
     expect(addOnHeader?.storeName).toBe("GỌI THÊM");
-    expect(addOnHeader?.title).toBe("MANG ĐI · #12");
+    expect(addOnHeader?.title).toBe("MANG VỀ · #12");
     expect(addOnHeader?.lines).toBeUndefined();
     const addOnHtml = renderPrintBatchHTML(addOnDocs, "80mm");
-    expect(addOnHtml.indexOf("MANG ĐI · #12")).toBeGreaterThan(addOnHtml.indexOf("GỌI THÊM"));
+    expect(addOnHtml.indexOf("MANG VỀ · #12")).toBeGreaterThan(addOnHtml.indexOf("GỌI THÊM"));
 
-    // Dine-in without tables falls back to TẠI BÀN · #12
+    // Dine-in without tables falls back to TẠI CHỖ · #12
     const noTableDocs = buildKitchenTicketDocuments(
       makeBaseInput({
         context: "NEW_ORDER",
@@ -323,7 +323,7 @@ describe("buildKitchenTicketDocuments", () => {
         units: [unit],
       }),
     );
-    expect(findBlock<PrintHeaderBlock>(noTableDocs[0]!, "header")?.title).toBe("TẠI BÀN · #12");
+    expect(findBlock<PrintHeaderBlock>(noTableDocs[0]!, "header")?.title).toBe("TẠI CHỖ · #12");
 
     // REMAKE with reason and alert banner + consistent header.title + REMAKE item badge
     const remakeDocs = buildKitchenTicketDocuments(

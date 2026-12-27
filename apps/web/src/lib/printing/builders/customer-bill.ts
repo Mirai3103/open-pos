@@ -124,10 +124,10 @@ function formatOrderSummary(
   const ref = trimmedNumber ? formatServiceRef(trimmedNumber) : "—";
   let place: string;
   if (serviceMode === "TAKEAWAY") {
-    place = "Mang đi";
+    place = "Mang về";
   } else {
     const cleanTables = tableNames.map((name) => name.trim()).filter((name) => name.length > 0);
-    place = cleanTables.length > 0 ? compactTableLabel(cleanTables) : "Tại bàn";
+    place = cleanTables.length > 0 ? compactTableLabel(cleanTables) : "Tại chỗ";
   }
   return `${ref} · ${place}`;
 }

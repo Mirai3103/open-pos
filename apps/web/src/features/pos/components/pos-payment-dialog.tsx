@@ -47,7 +47,7 @@ export function PosPaymentDialog({
       <PaymentDialog
         isOpen={dineIn.isPaymentOpen}
         serviceNumber={session?.service_number}
-        modeLabel="Tại bàn"
+        modeLabel="Tại chỗ"
         totalVnd={dineIn.paymentTotalVnd}
         isCommitted
         isSubmitting={dineIn.isPaying}
@@ -87,7 +87,7 @@ export function PosPaymentDialog({
     <PaymentDialog
       isOpen={checkout.isPaymentOpen}
       serviceNumber={session?.service_number}
-      modeLabel="Đơn mang đi"
+      modeLabel="Đơn mang về"
       totalVnd={totalVnd}
       isCommitted={isCommitted}
       isZeroBill={phase === "DRAFTING" && totalVnd === 0}

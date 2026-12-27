@@ -86,7 +86,8 @@ describe("DraftEmptyState", () => {
     const html = renderToString(<DraftEmptyState />);
 
     expect(html).toContain("Chưa có món nào trong đơn");
-    expect(html).toContain("Chạm vào món từ thực đơn bên trái để thêm vào đơn mang đi");
+    expect(html).toContain("Chạm vào món từ thực đơn bên trái để thêm vào đơn");
+    expect(html).not.toContain("đơn mang đi");
   });
 });
 
@@ -240,7 +241,8 @@ describe("DraftPanel", () => {
     );
 
     expect(html).toContain("Chưa có món nào trong đơn");
-    expect(html).toContain("Chạm vào món từ thực đơn bên trái để thêm vào đơn mang đi");
+    expect(html).toContain("Chạm vào món từ thực đơn bên trái để thêm vào đơn");
+    expect(html).not.toContain("đơn mang đi");
   });
 
   it("renders DraftEmptyState when session is null and shift is open", () => {
@@ -277,8 +279,8 @@ describe("DraftPanel", () => {
     expect(html).toContain("lg:w-[420px]");
 
     // Service number and takeaway badge
-    expect(html).toContain("Đơn mang đi #042");
-    expect(html).toContain("Mang đi");
+    expect(html).toContain("Đơn mang về #042");
+    expect(html).toContain("Mang về");
     expect(html).toContain("3 món trong đơn");
     expect(html).toContain('href="/tables"');
 
@@ -295,7 +297,7 @@ describe("DraftPanel", () => {
 
     // Disabled CTAs per scope boundaries
     expect(html).toContain("Hủy đơn");
-    expect(html).toContain("Tại bàn");
+    expect(html).toContain("Tại chỗ");
     expect(html).toContain("Tiền mặt");
     expect(html).toContain("VietQR");
     expect(html).toContain("Thanh toán (F9)");
@@ -318,8 +320,8 @@ describe("DraftPanel", () => {
       />,
     );
 
-    expect(html).toContain("Đơn mang đi");
-    expect(html).not.toContain("Đơn mang đi #");
+    expect(html).toContain("Đơn mang về");
+    expect(html).not.toContain("Đơn mang về #");
   });
 });
 

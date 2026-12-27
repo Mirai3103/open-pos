@@ -355,6 +355,7 @@ describe("createOperationalPrintController", () => {
       };
       const multiTicket: BoardTicket = {
         serviceNumber: "015",
+        serviceMode: "DINE_IN",
         tableNames: ["Bàn 3"],
         units: [unit, unit2, unit3],
       };
@@ -584,6 +585,60 @@ describe("createOperationalPrintController", () => {
       const allPrinted = recordKitchenPrintKey(new Set(), ALL_STATIONS_PRINTED_KEY);
       expect(isKitchenPrintReprint(allPrinted, null)).toBe(true);
       expect(isKitchenPrintReprint(allPrinted, "Quầy Trà")).toBe(true);
+    });
+
+    it("prints Tại chỗ wording for KDS ticket and labels when serviceMode is DINE_IN without tables", async () => {
+      const { deps, printBatch } = makeDeps({
+        canPrintKitchen: true,
+        canPrintLabels: true,
+        splitByStation: false,
+      });
+      const ctrl = createOperationalPrintController(deps);
+      const boardTicket = {
+        serviceNumber: "019",
+        serviceMode: "DINE_IN" as const,
+        tableNames: [],
+        units: [
+          {
+            id: "u-kds-1",
+            itemName: "Trà sen vàng",
+            sizeName: "L",
+            modifierSummary: null,
+            modifiers: [],
+            preparationNote: null,
+            unitNumber: 1,
+            state: "QUEUED" as const,
+            queuedAt: "2026-12-27T10:00:00Z",
+            inPreparationAt: null,
+            categoryName: "Trà",
+            isRemake: false,
+            stationName: "Quầy Trà",
+            skipKitchenTicket: false,
+            printLabel: true,
+          },
+        ],
+      };
+
+      await ctrl.printKdsTicket(boardTicket);
+      await ctrl.printKdsLabels(boardTicket);
+      await ctrl.printSingleKdsLabel(boardTicket, boardTicket.units[0]!);
+
+      expect(printBatch).toHaveBeenCalledTimes(3);
+      const kitchenHeader = printBatch.mock.calls[0]?.[0][0]?.blocks.find((b) => b.type === "header");
+      expect(kitchenHeader?.type).toBe("header");
+      if (kitchenHeader?.type === "header") {
+        expect(kitchenHeader.title).toContain("TẠI CHỖ");
+        expect(kitchenHeader.title).not.toContain("MANG");
+      }
+
+      for (const callIdx of [1, 2]) {
+        const labelBlock = printBatch.mock.calls[callIdx]?.[0][0]?.blocks[0];
+        expect(labelBlock?.type).toBe("cup-label");
+        if (labelBlock?.type === "cup-label") {
+          expect(labelBlock.serviceBadge).toContain("Tại chỗ");
+          expect(labelBlock.serviceBadge).not.toContain("Mang");
+        }
+      }
     });
   });
 });

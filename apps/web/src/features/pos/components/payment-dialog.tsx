@@ -24,7 +24,7 @@ import { decideQrAction, QR_CONFIRM_GUARD_MS } from "../lib/qr-confirm";
 export interface PaymentDialogProps {
   isOpen: boolean;
   serviceNumber?: string;
-  /** "Đơn mang đi" (default) or "Tại bàn" for a seated party's bill. */
+  /** "Đơn mang về" (default) or "Tại chỗ" for a seated party's bill. */
   modeLabel?: string;
   /** The amount owed: the draft subtotal before commit, the Check balance after. */
   totalVnd: number;
@@ -72,7 +72,7 @@ function parseTendered(raw: string): number {
 export function PaymentDialog({
   isOpen,
   serviceNumber,
-  modeLabel = "Đơn mang đi",
+  modeLabel = "Đơn mang về",
   totalVnd,
   isCommitted,
   isZeroBill = false,

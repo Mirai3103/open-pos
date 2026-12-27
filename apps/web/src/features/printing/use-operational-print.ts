@@ -641,7 +641,7 @@ export function createOperationalPrintController(
       const docs = buildKitchenTicketDocuments({
         orderId: ticket.serviceNumber,
         serviceNumber: ticket.serviceNumber,
-        serviceMode: ticket.tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY",
+        serviceMode: ticket.serviceMode,
         tableNames: ticket.tableNames,
         actorName: opts?.actorName ?? deps.defaultActorName,
         occurredAt: earliestQueuedAt,
@@ -668,7 +668,7 @@ export function createOperationalPrintController(
       const docs = buildCupLabelDocuments({
         orderId: ticket.serviceNumber,
         serviceNumber: ticket.serviceNumber,
-        serviceMode: ticket.tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY",
+        serviceMode: ticket.serviceMode,
         tableNames: ticket.tableNames,
         occurredAt: earliestQueuedAt,
         paper: deps.labelPaper,
@@ -687,7 +687,7 @@ export function createOperationalPrintController(
       const docs = buildCupLabelDocuments({
         orderId: ticket.serviceNumber,
         serviceNumber: ticket.serviceNumber,
-        serviceMode: ticket.tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY",
+        serviceMode: ticket.serviceMode,
         tableNames: ticket.tableNames,
         occurredAt: unit.queuedAt || new Date(),
         paper: deps.labelPaper,

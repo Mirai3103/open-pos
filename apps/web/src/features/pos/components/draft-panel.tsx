@@ -92,7 +92,7 @@ export function DraftPanel({
         </ServiceModeSwitch>
         <div className="flex items-center justify-between gap-2 px-1">
           <span className="truncate text-sm font-bold text-foreground">
-            {serviceNumber ? `Đơn mang đi #${serviceNumber}` : "Đơn mang đi"}
+            {serviceNumber ? `Đơn mang về #${serviceNumber}` : "Đơn mang về"}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground">{`${totalQuantity} món trong đơn`}</span>
         </div>

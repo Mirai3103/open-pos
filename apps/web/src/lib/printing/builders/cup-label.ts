@@ -41,10 +41,10 @@ function formatCupLabelServiceBadge(
     if (cleanTables.length > 0) {
       return `${serviceRef} · ${compactTableLabel(cleanTables)}`;
     }
-    return `${serviceRef} · Tại bàn`;
+    return `${serviceRef} · Tại chỗ`;
   }
   if (serviceMode === "TAKEAWAY") {
-    return `${serviceRef} · Mang đi`;
+    return `${serviceRef} · Mang về`;
   }
   return `${serviceRef} · ${formatServiceModeLabel(serviceMode)}`;
 }

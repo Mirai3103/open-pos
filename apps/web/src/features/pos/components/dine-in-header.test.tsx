@@ -23,9 +23,9 @@ describe("DineInHeader", () => {
 
   it("keeps the mode switch, the table chip and the service number", () => {
     const html = renderToString(<DineInHeader session={session} onChangeTables={noop} onMerge={noop} onTakeaway={noop} />);
-    expect(html).toContain("Mang đi");
+    expect(html).toContain("Mang về");
     expect(html).toContain('aria-label="Đổi bàn (Bàn 4)"');
-    expect(html).toContain("#4 · Khách dùng tại bàn");
+    expect(html).toContain("#4 · Khách dùng tại chỗ");
   });
 
   it("keeps room for the caption when merged tables make a long chip", () => {
@@ -35,6 +35,6 @@ describe("DineInHeader", () => {
     } as SalesServiceSessionResponse;
     const html = renderToString(<DineInHeader session={merged} onChangeTables={noop} onMerge={noop} onTakeaway={noop} />);
     // Without a minimum the caption shrinks to 0px and its text spills over Gộp bàn.
-    expect(html).toMatch(/<p class="[^"]*\bmin-w-24\b[^"]*">#4 · Khách dùng tại bàn<\/p>/);
+    expect(html).toMatch(/<p class="[^"]*\bmin-w-24\b[^"]*">#4 · Khách dùng tại chỗ<\/p>/);
   });
 });

@@ -12,6 +12,7 @@ import {
   Tag,
   Trash2,
   Undo2,
+  Utensils,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -141,15 +142,22 @@ export function TicketCard({
           <span className="font-mono text-base font-bold text-foreground tracking-tight">
             Đơn #{ticket.serviceNumber}
           </span>
-          {ticket.tableNames.length > 0 ? (
-            <span className="bg-muted text-foreground border border-border px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-              <Table2 className="w-3.5 h-3.5" />
-              {compactTableLabel(ticket.tableNames)}
-            </span>
+          {ticket.serviceMode === "DINE_IN" ? (
+            ticket.tableNames.length > 0 ? (
+              <span className="bg-muted text-foreground border border-border px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                <Table2 className="w-3.5 h-3.5" />
+                {compactTableLabel(ticket.tableNames)}
+              </span>
+            ) : (
+              <span className="text-warning bg-warning-soft border border-warning/30 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                <Utensils className="w-3.5 h-3.5" />
+                <span>Tại chỗ · Chưa có bàn</span>
+              </span>
+            )
           ) : (
             <span className="text-info bg-info-soft border border-info/30 px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
               <ShoppingBag className="w-3.5 h-3.5" />
-              Mang đi
+              Mang về
             </span>
           )}
           {hasRemake && (

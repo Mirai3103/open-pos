@@ -15,18 +15,18 @@ const SEGMENT =
 const ACTIVE = `${SEGMENT} font-bold bg-selected text-selected-foreground shadow-xs`;
 const IDLE = `${SEGMENT} font-medium text-foreground hover:bg-card`;
 
-/** "Tại bàn | Mang đi" at the top of the order panel. */
+/** "Tại chỗ | Mang về" at the top of the order panel. */
 export function ServiceModeSwitch({ mode, onTakeaway, children }: ServiceModeSwitchProps) {
   const dineIn = (
     <>
       <Utensils className="h-3.5 w-3.5" />
-      <span>Tại bàn</span>
+      <span>Tại chỗ</span>
     </>
   );
   const takeaway = (
     <>
       <ShoppingBag className="h-3.5 w-3.5" />
-      <span>Mang đi</span>
+      <span>Mang về</span>
     </>
   );
 

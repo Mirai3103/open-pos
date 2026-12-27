@@ -186,7 +186,7 @@ describe("buildCupLabelDocuments", () => {
 
     expect(remakeTakeaway).toHaveLength(2);
     expect(remakeTakeaway[0]?.defaultPaper).toBe("label_40x30");
-    expect(getCupLabelBlock(remakeTakeaway[0]!).serviceBadge).toBe("#18 · Mang đi");
+    expect(getCupLabelBlock(remakeTakeaway[0]!).serviceBadge).toBe("#18 · Mang về");
     expect(getCupLabelBlock(remakeTakeaway[0]!).isRemake).toBe(true);
     expect(getCupLabelBlock(remakeTakeaway[1]!).isRemake).toBe(false);
 
@@ -197,7 +197,7 @@ describe("buildCupLabelDocuments", () => {
         units: [makeUnit({ id: "u-1" })],
       }),
     );
-    expect(getCupLabelBlock(dineInNoTables[0]!).serviceBadge).toBe("#18 · Tại bàn");
+    expect(getCupLabelBlock(dineInNoTables[0]!).serviceBadge).toBe("#18 · Tại chỗ");
   });
 
   it("preserves original k/N index and per-unit occurredAt when filtering to a single targetUnitId", () => {

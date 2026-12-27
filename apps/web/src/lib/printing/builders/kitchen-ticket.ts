@@ -84,10 +84,10 @@ function formatKitchenServiceHeadline(
     if (cleanTables.length > 0) {
       return `${compactTableLabel(cleanTables).toUpperCase()} · ${serviceRef}`;
     }
-    return `TẠI BÀN · ${serviceRef}`;
+    return `TẠI CHỖ · ${serviceRef}`;
   }
   if (serviceMode === "TAKEAWAY") {
-    return `MANG ĐI · ${serviceRef}`;
+    return `MANG VỀ · ${serviceRef}`;
   }
   return `${formatServiceModeLabel(serviceMode).toUpperCase()} · ${serviceRef}`;
 }
