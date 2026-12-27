@@ -339,4 +339,65 @@ func TestAcceptGuestOrderRound(t *testing.T) {
 		require.Equal(t, res.ServiceSessionID, gotClosed.ServiceSessionID)
 		require.ElementsMatch(t, []uuid.UUID{table2, table3}, gotClosed.TableIDs)
 	})
+
+	t.Run("refuses retired and unavailable required groups and accepts retired category", func(t *testing.T) {
+		env := newSalesEnv(t)
+		slices := sales.NewSlices(env.DB, env.Queries)
+
+		t.Run("retired required group with chosen option returns ErrModifierGroupRetired", func(t *testing.T) {
+			itemID := seedMenuItem(t, env.DB, "GuestReqRet "+uuid.NewString()[:8], 25_000)
+			groupID := seedRequiredModifierGroup(t, env.DB, "GuestReqRetG "+uuid.NewString()[:8], 1, 1)
+			optID := seedModifierOption(t, env.DB, groupID, "Opt "+uuid.NewString()[:8])
+			attachGroupToItem(t, env.DB, itemID, groupID)
+
+			_, err := env.DB.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+			require.NoError(t, err)
+
+			tableID := seedTable(t, env.DB, "Bàn GR1 "+uuid.NewString()[:6])
+			_, err = acceptGuestRoundInTx(t, env, slices, sales.AcceptGuestRoundInput{
+				TableID: tableID,
+				Items: []sales.GuestRoundItemInput{
+					{MenuItemID: itemID, ModifierOptionIDs: []uuid.UUID{optID}, Quantity: 1},
+				},
+			})
+			require.ErrorIs(t, err, sales.ErrModifierGroupRetired)
+		})
+
+		t.Run("all options of active required group unavailable returns ErrModifierGroupUnavailable", func(t *testing.T) {
+			itemID := seedMenuItem(t, env.DB, "GuestReqUnavail "+uuid.NewString()[:8], 25_000)
+			groupID := seedRequiredModifierGroup(t, env.DB, "GuestReqUnavailG "+uuid.NewString()[:8], 1, 1)
+			optID := seedModifierOption(t, env.DB, groupID, "Opt "+uuid.NewString()[:8])
+			attachGroupToItem(t, env.DB, itemID, groupID)
+
+			_, err := env.DB.Exec(`UPDATE modifier_options SET available = false WHERE id = $1`, optID)
+			require.NoError(t, err)
+
+			tableID := seedTable(t, env.DB, "Bàn GR2 "+uuid.NewString()[:6])
+			_, err = acceptGuestRoundInTx(t, env, slices, sales.AcceptGuestRoundInput{
+				TableID: tableID,
+				Items: []sales.GuestRoundItemInput{
+					{MenuItemID: itemID, ModifierOptionIDs: []uuid.UUID{optID}, Quantity: 1},
+				},
+			})
+			require.ErrorIs(t, err, sales.ErrModifierGroupUnavailable)
+		})
+
+		t.Run("item in retired category still accepted (ADR-096)", func(t *testing.T) {
+			catID := seedMenuCategory(t, env.DB, "GuestRetCat "+uuid.NewString()[:8])
+			itemID := seedMenuItemInCategory(t, env.DB, catID, "GuestRetCatItem "+uuid.NewString()[:8], 25_000)
+
+			_, err := env.DB.Exec(`UPDATE menu_categories SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, catID)
+			require.NoError(t, err)
+
+			tableID := seedTable(t, env.DB, "Bàn GR3 "+uuid.NewString()[:6])
+			res, err := acceptGuestRoundInTx(t, env, slices, sales.AcceptGuestRoundInput{
+				TableID: tableID,
+				Items: []sales.GuestRoundItemInput{
+					{MenuItemID: itemID, Quantity: 1},
+				},
+			})
+			require.NoError(t, err)
+			require.NotEqual(t, uuid.Nil, res.OrderID)
+		})
+	})
 }

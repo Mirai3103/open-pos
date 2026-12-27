@@ -206,4 +206,13 @@ describe("guestOrderErrorMessage", () => {
     expect(guestOrderErrorMessage(new ApiError(409, "AMBIGUOUS_TABLE_SESSION", "ambiguous"))).toContain("nhiều phiên");
     expect(guestOrderErrorMessage(new ApiError(409, "GUEST_ORDER_ALREADY_RESOLVED", "resolved"))).toContain("đã được xử lý");
   });
+
+  it("explains a required option group that stopped a guest round", () => {
+    expect(guestOrderErrorMessage(new ApiError(409, "MODIFIER_GROUP_RETIRED", "retired"))).toBe(
+      "Nhóm tùy chọn bắt buộc của món này đã ngừng bán.",
+    );
+    expect(guestOrderErrorMessage(new ApiError(409, "MODIFIER_GROUP_UNAVAILABLE", "sold out"))).toBe(
+      "Nhóm tùy chọn bắt buộc của món này hiện tạm hết.",
+    );
+  });
 });

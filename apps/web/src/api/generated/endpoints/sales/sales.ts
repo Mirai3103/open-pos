@@ -1540,7 +1540,7 @@ export const usePostSalesServiceSessionsIdDraftCommit = <TError = ResponseAPIRes
       return useMutation(getPostSalesServiceSessionsIdDraftCommitMutationOptions(options), queryClient);
     }
     /**
- * Adds one unit of a configured Menu Item, merging into an existing line of the same composition. Omit modifier_option_ids to apply the menu's default options; send an empty array to apply none. The draft accepts an incomplete configuration; completeness is checked at Commit in Phase 5B.
+ * Adds one unit of a configured Menu Item, merging into an existing line of the same composition. Omit modifier_option_ids to apply the menu's default options; send an empty array to apply none. The draft accepts an incomplete configuration (unfinished selections stay allowed), but returns 409 MODIFIER_GROUP_RETIRED or MODIFIER_GROUP_UNAVAILABLE when a required Modifier Group is retired or has fewer orderable options than required. Completeness is checked at Commit in Phase 5B.
  * @summary Add an Order Draft item
  */
 export const postSalesServiceSessionsIdDraftItems = (

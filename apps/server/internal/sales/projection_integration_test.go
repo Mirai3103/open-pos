@@ -4,6 +4,7 @@ package sales_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -802,4 +803,517 @@ func TestCompletedSaleCoreExcludesPostSaleCorrections(t *testing.T) {
 	require.Equal(t, postCloseRefund.Refund.ID, entry.Refunds[0].ID)
 	require.Zero(t, entry.Adjustment.RemainingRefundableVND)
 	require.Zero(t, entry.OutstandingRefundVND)
+}
+
+func seedRequiredModifierGroup(t *testing.T, db *sql.DB, name string, minSel, maxSel int32) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	require.NoError(t, db.QueryRow(`
+		INSERT INTO modifier_groups (name, normalized_name, min_selections, max_selections)
+		VALUES ($1, lower($1), $2, $3) RETURNING id`, name, minSel, maxSel).Scan(&id))
+	return id
+}
+
+func attachGroupToItem(t *testing.T, db *sql.DB, itemID, groupID uuid.UUID) {
+	t.Helper()
+	_, err := db.Exec(`
+		INSERT INTO item_modifier_groups (menu_item_id, modifier_group_id)
+		VALUES ($1, $2)`, itemID, groupID)
+	require.NoError(t, err)
+}
+
+// TestDraftItemProjectionOrderabilityReasons pins every draft-line
+// unavailable_reason across both GetServiceSession and ListActiveSessions,
+// confirms every warned line is genuinely refused by CommitOrderDraft, and
+// confirms items in a retired Category stay available with no warning (ADR-096).
+func TestDraftItemProjectionOrderabilityReasons(t *testing.T) {
+	env := newSalesEnv(t)
+	ctx := context.Background()
+
+	type caseSetup struct {
+		menuItemID uuid.UUID
+		sizeID     *uuid.UUID
+		optionIDs  []uuid.UUID
+		mutate     func(t *testing.T, db *sql.DB)
+	}
+
+	tests := []struct {
+		name           string
+		setup          func(t *testing.T, db *sql.DB) caseSetup
+		wantAvailable  bool
+		wantReason     string // empty means nil
+		wantCommitErr  error  // nil means Commit succeeds
+		skipCommitSame bool   // true only for incomplete drafts where available=true yet Commit refuses completeness
+	}{
+		{
+			name: "required group retired with no option selected",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "ReqRetNoOpt "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "ReqRetG1 "+uuid.NewString()[:8], 1, 1)
+				seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierGroupRetired,
+			wantCommitErr: sales.ErrCommitModifierGroupRetired,
+		},
+		{
+			name: "required group retired with option from that group selected",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "ReqRetWithOpt "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "ReqRetG2 "+uuid.NewString()[:8], 1, 1)
+				optID := seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					optionIDs:  []uuid.UUID{optID},
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierGroupRetired,
+			wantCommitErr: sales.ErrCommitModifierOptionRetired,
+		},
+		{
+			name: "active required group with all options unavailable and no option selected",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "ReqUnavail "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "ReqUnavailG "+uuid.NewString()[:8], 1, 1)
+				optID := seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_options SET available = false WHERE id = $1`, optID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierGroupUnavailable,
+			wantCommitErr: sales.ErrCommitModifierGroupInvalid,
+		},
+		{
+			name: "active required group with fewer options available than min",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "ReqShort "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "ReqShortG "+uuid.NewString()[:8], 2, 2)
+				opt1 := seedModifierOption(t, db, groupID, "Opt1 "+uuid.NewString()[:8])
+				opt2 := seedModifierOption(t, db, groupID, "Opt2 "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					optionIDs:  []uuid.UUID{opt1, opt2},
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_options SET available = false WHERE id = $1`, opt2)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierGroupUnavailable,
+			wantCommitErr: sales.ErrCommitModifierOptionUnavailable,
+		},
+		{
+			name: "optional group retired with no option selected stays available",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "OptRetNoOpt "+uuid.NewString()[:8], 25000)
+				groupID := seedModifierGroup(t, db, "OptRetG1 "+uuid.NewString()[:8])
+				seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: true,
+		},
+		{
+			name: "optional group retired with option selected",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "OptRetWithOpt "+uuid.NewString()[:8], 25000)
+				groupID := seedModifierGroup(t, db, "OptRetG2 "+uuid.NewString()[:8])
+				optID := seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					optionIDs:  []uuid.UUID{optID},
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierOptionRetired,
+			wantCommitErr: sales.ErrCommitModifierOptionRetired,
+		},
+		{
+			name: "menu item retired",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "ItemRet "+uuid.NewString()[:8], 25000)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE menu_items SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, itemID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableMenuItemRetired,
+			wantCommitErr: sales.ErrCommitMenuItemRetired,
+		},
+		{
+			name: "menu item unavailable",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "ItemUnavail "+uuid.NewString()[:8], 25000)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE menu_items SET available = false WHERE id = $1`, itemID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableMenuItemUnavailable,
+			wantCommitErr: sales.ErrCommitMenuItemUnavailable,
+		},
+		{
+			name: "chosen size retired",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedSizedMenuItem(t, db, "SizeRet "+uuid.NewString()[:8])
+				sizeID := seedSize(t, db, itemID, "M", 30000)
+				return caseSetup{
+					menuItemID: itemID,
+					sizeID:     &sizeID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE menu_item_sizes SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, sizeID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableSizeRetired,
+			wantCommitErr: sales.ErrCommitSizeRetired,
+		},
+		{
+			name: "chosen size unavailable",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedSizedMenuItem(t, db, "SizeUnavail "+uuid.NewString()[:8])
+				sizeID := seedSize(t, db, itemID, "M", 30000)
+				return caseSetup{
+					menuItemID: itemID,
+					sizeID:     &sizeID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE menu_item_sizes SET available = false WHERE id = $1`, sizeID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableSizeUnavailable,
+			wantCommitErr: sales.ErrCommitSizeUnavailable,
+		},
+		{
+			name: "selected option unavailable while group stays satisfiable",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "OptUnavail "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "OptUnavailG "+uuid.NewString()[:8], 1, 1)
+				opt1 := seedModifierOption(t, db, groupID, "Opt1 "+uuid.NewString()[:8])
+				seedModifierOption(t, db, groupID, "Opt2 "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					optionIDs:  []uuid.UUID{opt1},
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_options SET available = false WHERE id = $1`, opt1)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierOptionUnavailable,
+			wantCommitErr: sales.ErrCommitModifierOptionUnavailable,
+		},
+		{
+			name: "selected option from detached group",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "OptInvalid "+uuid.NewString()[:8], 25000)
+				groupID := seedModifierGroup(t, db, "OptInvalidG "+uuid.NewString()[:8])
+				optID := seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					optionIDs:  []uuid.UUID{optID},
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`DELETE FROM item_modifier_groups WHERE menu_item_id = $1 AND modifier_group_id = $2`, itemID, groupID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierOptionInvalid,
+			wantCommitErr: sales.ErrCommitModifierOptionInvalid,
+		},
+		{
+			name: "retired required group outranks a retired size",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedSizedMenuItem(t, db, "Combo "+uuid.NewString()[:8])
+				sizeID := seedSize(t, db, itemID, "M", 30000)
+				groupID := seedRequiredModifierGroup(t, db, "ComboG "+uuid.NewString()[:8], 1, 1)
+				seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID, sizeID: &sizeID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+						_, err = db.Exec(`UPDATE menu_item_sizes SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, sizeID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierGroupRetired,
+			wantCommitErr: sales.ErrCommitSizeRetired,
+		},
+		{
+			name: "retired required group outranks an unavailable size",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedSizedMenuItem(t, db, "Combo "+uuid.NewString()[:8])
+				sizeID := seedSize(t, db, itemID, "M", 30000)
+				groupID := seedRequiredModifierGroup(t, db, "ComboG "+uuid.NewString()[:8], 1, 1)
+				seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID, sizeID: &sizeID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+						_, err = db.Exec(`UPDATE menu_item_sizes SET available = false WHERE id = $1`, sizeID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierGroupRetired,
+			wantCommitErr: sales.ErrCommitSizeUnavailable,
+		},
+		{
+			name: "retired required group outranks an unavailable menu item",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "Combo "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "ComboG "+uuid.NewString()[:8], 1, 1)
+				seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+						_, err = db.Exec(`UPDATE menu_items SET available = false WHERE id = $1`, itemID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableModifierGroupRetired,
+			wantCommitErr: sales.ErrCommitMenuItemUnavailable,
+		},
+		{
+			name: "retired menu item outranks a retired required group",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "Combo "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "ComboG "+uuid.NewString()[:8], 1, 1)
+				seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+						require.NoError(t, err)
+						_, err = db.Exec(`UPDATE menu_items SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, itemID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: false,
+			wantReason:    sales.DraftItemUnavailableMenuItemRetired,
+			wantCommitErr: sales.ErrCommitMenuItemRetired,
+		},
+		{
+			name: "item in retired category stays available with no warning (ADR-096)",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				catID := seedMenuCategory(t, db, "RetCat "+uuid.NewString()[:8])
+				itemID := seedMenuItemInCategory(t, db, catID, "RetCatItem "+uuid.NewString()[:8], 25000)
+				return caseSetup{
+					menuItemID: itemID,
+					mutate: func(t *testing.T, db *sql.DB) {
+						_, err := db.Exec(`UPDATE menu_categories SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, catID)
+						require.NoError(t, err)
+					},
+				}
+			},
+			wantAvailable: true,
+		},
+		{
+			name: "incomplete draft sized item without size stays available",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedSizedMenuItem(t, db, "NoSizeYet "+uuid.NewString()[:8])
+				seedSize(t, db, itemID, "M", 30000)
+				return caseSetup{menuItemID: itemID}
+			},
+			wantAvailable:  true,
+			skipCommitSame: true,
+		},
+		{
+			name: "incomplete draft active satisfiable required group with 0 selected stays available",
+			setup: func(t *testing.T, db *sql.DB) caseSetup {
+				itemID := seedMenuItem(t, db, "NoOptYet "+uuid.NewString()[:8], 25000)
+				groupID := seedRequiredModifierGroup(t, db, "NoOptYetG "+uuid.NewString()[:8], 1, 1)
+				seedModifierOption(t, db, groupID, "Opt "+uuid.NewString()[:8])
+				attachGroupToItem(t, db, itemID, groupID)
+				return caseSetup{menuItemID: itemID}
+			},
+			wantAvailable:  true,
+			skipCommitSame: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			session := env.StartTakeaway(t)
+			s := tt.setup(t, env.DB)
+
+			opts := s.optionIDs
+			if opts == nil {
+				opts = []uuid.UUID{}
+			}
+			_, _, err := sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+				sales.AddDraftItemCommand{
+					RequestID:         uuid.New(),
+					ServiceSessionID:  session.ID,
+					MenuItemID:        s.menuItemID,
+					SizeID:            s.sizeID,
+					ModifierOptionIDs: &opts,
+				})
+			require.NoError(t, err)
+
+			if s.mutate != nil {
+				s.mutate(t, env.DB)
+			}
+
+			single := env.GetSessionOK(t, session.ID)
+			require.NotNil(t, single.Draft)
+			require.Len(t, single.Draft.Items, 1)
+			singleItem := single.Draft.Items[0]
+
+			assert.Equal(t, tt.wantAvailable, singleItem.Available)
+			if tt.wantReason == "" {
+				assert.Nil(t, singleItem.UnavailableReason)
+			} else {
+				require.NotNil(t, singleItem.UnavailableReason)
+				assert.Equal(t, tt.wantReason, *singleItem.UnavailableReason)
+			}
+
+			listed, err := sales.NewListActiveSessionsHandler(env.Runner).Handle(ctx, env.Actor)
+			require.NoError(t, err)
+			var listItem *sales.DraftItemResponse
+			for i := range listed {
+				if listed[i].ID == session.ID && listed[i].Draft != nil && len(listed[i].Draft.Items) == 1 {
+					listItem = &listed[i].Draft.Items[0]
+					break
+				}
+			}
+			require.NotNil(t, listItem, "session %s must appear in ListActiveSessions", session.ID)
+			assert.Equal(t, tt.wantAvailable, listItem.Available)
+			assert.Equal(t, singleItem.UnavailableReason, listItem.UnavailableReason)
+
+			if tt.skipCommitSame {
+				return
+			}
+			_, _, commitErr := sales.NewCommitOrderDraftHandler(env.Runner).Handle(ctx, env.Actor,
+				sales.CommitOrderDraftCommand{
+					RequestID:        uuid.New(),
+					ServiceSessionID: session.ID,
+				})
+			if tt.wantCommitErr != nil {
+				require.ErrorIs(t, commitErr, tt.wantCommitErr)
+			} else {
+				require.NoError(t, commitErr)
+			}
+		})
+	}
+}
+
+// TestDraftItemTemporarilyUnavailableFacts pins the two facts the POS needs to
+// word a dropped choice: switched off for now, as against no longer sold.
+func TestDraftItemTemporarilyUnavailableFacts(t *testing.T) {
+	env := newSalesEnv(t)
+	itemID := seedSizedMenuItem(t, env.DB, "TempFacts "+uuid.NewString()[:8])
+	sizeID := seedSize(t, env.DB, itemID, "M", 30000)
+	groupID := seedRequiredModifierGroup(t, env.DB, "TempFactsG "+uuid.NewString()[:8], 0, 2)
+	offID := seedModifierOption(t, env.DB, groupID, "A off "+uuid.NewString()[:8])
+	retiredID := seedModifierOption(t, env.DB, groupID, "B retired "+uuid.NewString()[:8])
+	attachGroupToItem(t, env.DB, itemID, groupID)
+
+	session := env.StartTakeaway(t)
+	_, _, err := sales.NewAddDraftItemHandler(env.Runner).Handle(context.Background(), env.Actor,
+		sales.AddDraftItemCommand{
+			RequestID:         uuid.New(),
+			ServiceSessionID:  session.ID,
+			MenuItemID:        itemID,
+			SizeID:            &sizeID,
+			ModifierOptionIDs: &[]uuid.UUID{offID, retiredID},
+		})
+	require.NoError(t, err)
+
+	line := func() sales.DraftItemResponse {
+		got := env.GetSessionOK(t, session.ID)
+		require.Len(t, got.Draft.Items, 1)
+		return got.Draft.Items[0]
+	}
+	before := line()
+	assert.False(t, before.SizeTemporarilyUnavailable)
+	require.Len(t, before.SelectedModifierOptions, 2)
+	assert.False(t, before.SelectedModifierOptions[0].TemporarilyUnavailable)
+
+	for _, stmt := range []struct {
+		query string
+		id    uuid.UUID
+	}{
+		{`UPDATE menu_item_sizes SET available = false WHERE id = $1`, sizeID},
+		{`UPDATE modifier_options SET available = false WHERE id = $1`, offID},
+		{`UPDATE modifier_options SET available = false, retired_at = now(), retirement_reason = 'test' WHERE id = $1`, retiredID},
+	} {
+		_, err := env.DB.Exec(stmt.query, stmt.id)
+		require.NoError(t, err)
+	}
+	after := line()
+	assert.True(t, after.SizeTemporarilyUnavailable)
+	assert.True(t, after.SelectedModifierOptions[0].TemporarilyUnavailable, "switched off")
+	assert.False(t, after.SelectedModifierOptions[1].TemporarilyUnavailable, "retired is not temporary")
+
+	_, err = env.DB.Exec(`UPDATE menu_item_sizes SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, sizeID)
+	require.NoError(t, err)
+	_, err = env.DB.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+	require.NoError(t, err)
+	gone := line()
+	assert.False(t, gone.SizeTemporarilyUnavailable, "a retired size is not temporary")
+	assert.False(t, gone.SelectedModifierOptions[0].TemporarilyUnavailable, "its group is retired")
 }

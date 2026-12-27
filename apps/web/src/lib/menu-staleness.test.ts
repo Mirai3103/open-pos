@@ -10,6 +10,8 @@ describe("isMenuStaleError", () => {
       "MODIFIER_OPTION_UNAVAILABLE",
       "COMMIT_MENU_ITEM_UNAVAILABLE",
       "COMMIT_MODIFIER_GROUP_RETIRED",
+      "MODIFIER_GROUP_RETIRED",
+      "MODIFIER_GROUP_UNAVAILABLE",
     ]) {
       expect(isMenuStaleError(new ApiError(409, code, "x"))).toBe(true);
     }
@@ -20,7 +22,7 @@ describe("isMenuStaleError", () => {
     expect(isMenuStaleError(new Error("network"))).toBe(false);
   });
 
-  it("holds exactly thirteen codes", () => {
-    expect(MENU_STALE_CODES.size).toBe(13);
+  it("holds exactly fifteen codes", () => {
+    expect(MENU_STALE_CODES.size).toBe(15);
   });
 });

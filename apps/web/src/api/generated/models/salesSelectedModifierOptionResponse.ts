@@ -12,4 +12,5 @@ export interface SalesSelectedModifierOptionResponse {
   id?: string;
   name?: string;
   surcharge_vnd?: number;
+  temporarily_unavailable?: boolean;
 }

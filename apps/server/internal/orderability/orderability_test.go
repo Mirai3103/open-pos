@@ -294,3 +294,92 @@ func TestCheck(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckGroups(t *testing.T) {
+	t.Parallel()
+
+	g1 := uuid.New()
+	g2 := uuid.New()
+
+	tests := []struct {
+		name    string
+		groups  []orderability.Group
+		options map[uuid.UUID][]orderability.Option
+		want    orderability.Reason
+	}{
+		{
+			name:   "empty groups",
+			groups: nil,
+			want:   orderability.OK,
+		},
+		{
+			name:   "retired optional group",
+			groups: []orderability.Group{{ID: g1, MinSelections: 0, MaxSelections: 1, Retired: true}},
+			want:   orderability.OK,
+		},
+		{
+			name:   "active optional group with no options",
+			groups: []orderability.Group{{ID: g1, MinSelections: 0, MaxSelections: 2}},
+			want:   orderability.OK,
+		},
+		{
+			name:   "retired required group even with orderable options",
+			groups: []orderability.Group{{ID: g1, MinSelections: 1, MaxSelections: 1, Retired: true}},
+			options: map[uuid.UUID][]orderability.Option{
+				g1: {{ID: uuid.New(), GroupID: g1, Available: true}},
+			},
+			want: orderability.ReasonGroupRetired,
+		},
+		{
+			name:   "active required group with fewer orderable options than min",
+			groups: []orderability.Group{{ID: g1, MinSelections: 2, MaxSelections: 3}},
+			options: map[uuid.UUID][]orderability.Option{
+				g1: {
+					{ID: uuid.New(), GroupID: g1, Available: true},
+					{ID: uuid.New(), GroupID: g1, Available: false},
+				},
+			},
+			want: orderability.ReasonGroupUnsatisfiable,
+		},
+		{
+			name:   "active required group with retired plus available below min",
+			groups: []orderability.Group{{ID: g1, MinSelections: 2, MaxSelections: 3}},
+			options: map[uuid.UUID][]orderability.Option{
+				g1: {
+					{ID: uuid.New(), GroupID: g1, Available: true},
+					{ID: uuid.New(), GroupID: g1, Available: true, Retired: true},
+				},
+			},
+			want: orderability.ReasonGroupUnsatisfiable,
+		},
+		{
+			name:   "active required group satisfied",
+			groups: []orderability.Group{{ID: g1, MinSelections: 2, MaxSelections: 3}},
+			options: map[uuid.UUID][]orderability.Option{
+				g1: {
+					{ID: uuid.New(), GroupID: g1, Available: true},
+					{ID: uuid.New(), GroupID: g1, Available: true},
+				},
+			},
+			want: orderability.OK,
+		},
+		{
+			name: "caller order precedence unsatisfiable before retired",
+			groups: []orderability.Group{
+				{ID: g1, MinSelections: 1, MaxSelections: 1},
+				{ID: g2, MinSelections: 1, MaxSelections: 1, Retired: true},
+			},
+			options: map[uuid.UUID][]orderability.Option{
+				g1: {{ID: uuid.New(), GroupID: g1, Available: false}},
+			},
+			want: orderability.ReasonGroupUnsatisfiable,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, orderability.CheckGroups(tt.groups, tt.options))
+		})
+	}
+}

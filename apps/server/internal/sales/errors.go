@@ -30,6 +30,8 @@ var (
 	ErrModifierOptionNotFound    = errors.New("modifier option not found for this menu item")
 	ErrModifierOptionUnavailable = errors.New("modifier option is unavailable")
 	ErrModifierOptionRetired     = errors.New("modifier option is retired")
+	ErrModifierGroupRetired      = errors.New("a required modifier group is retired")
+	ErrModifierGroupUnavailable  = errors.New("a required modifier group has no valid available selection")
 
 	ErrInvalidPreparationNote = errors.New("invalid preparation note")
 	ErrInvalidQuantity        = errors.New("invalid quantity")
@@ -233,6 +235,8 @@ var httpErrors = response.ErrorMapper{
 	sentinelMessage(ErrModifierOptionNotFound, http.StatusNotFound, "MODIFIER_OPTION_NOT_FOUND"),
 	sentinelMessage(ErrModifierOptionUnavailable, http.StatusConflict, "MODIFIER_OPTION_UNAVAILABLE"),
 	sentinelMessage(ErrModifierOptionRetired, http.StatusConflict, "MODIFIER_OPTION_RETIRED"),
+	sentinelMessage(ErrModifierGroupRetired, http.StatusConflict, "MODIFIER_GROUP_RETIRED"),
+	sentinelMessage(ErrModifierGroupUnavailable, http.StatusConflict, "MODIFIER_GROUP_UNAVAILABLE"),
 
 	errorMessage(ErrInvalidPreparationNote, http.StatusBadRequest, "INVALID_PREPARATION_NOTE"),
 

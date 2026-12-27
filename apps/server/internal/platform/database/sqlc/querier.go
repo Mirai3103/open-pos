@@ -280,6 +280,8 @@ type Querier interface {
 	GetTableByQRToken(ctx context.Context, token string) (GetTableByQRTokenRow, error)
 	GetTableForUpdate(ctx context.Context, id uuid.UUID) (Table, error)
 	GetTableQRToken(ctx context.Context, id uuid.UUID) (GetTableQRTokenRow, error)
+	// Reports whether an Order Draft already holds at least one line.
+	HasDraftItems(ctx context.Context, orderDraftID uuid.UUID) (bool, error)
 	HasOpenSalesShift(ctx context.Context) (bool, error)
 	InsertAbandonedCheckout(ctx context.Context, arg InsertAbandonedCheckoutParams) (uuid.UUID, error)
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error)
@@ -675,6 +677,7 @@ type Querier interface {
 	ListDefaultModifierOptionIDs(ctx context.Context, groupIds []uuid.UUID) ([]uuid.UUID, error)
 	ListDiscountLines(ctx context.Context, checkID uuid.UUID) ([]ListDiscountLinesRow, error)
 	// Ordered by Group then Option name, which is the order the projection emits.
+	// Live option and group flags come back raw for internal/orderability.CheckDraftLine.
 	ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error)
 	ListDraftItemOptionIDs(ctx context.Context, orderDraftItemID uuid.UUID) ([]uuid.UUID, error)
 	// The selected Options of the given draft items, with the Group facts the
@@ -682,18 +685,15 @@ type Querier interface {
 	// list, so a retirement or availability change cannot land between the
 	// Commit validation and its writes; modifier_groups stay unlocked.
 	ListDraftItemOptionsForCommit(ctx context.Context, draftItemIds []uuid.UUID) ([]ListDraftItemOptionsForCommitRow, error)
-	// price_vnd is the Size price when a Size is chosen and the Item price
-	// otherwise, matching the canonical Menu Price rule. available is read live
-	// rather than snapshotted: a draft is a live proposal, and an item that became
-	// unavailable while the customer was deciding must show as such.
-	//
+	// Draft lines across several drafts, for the Service Session projection.
 	// price_vnd reads the Size price through a correlated scalar subquery rather
 	// than the column directly. The subquery returns the same value (it references
 	// the already-joined row), but sqlc infers scalar subqueries as nullable, so
 	// COALESCE yields sql.NullInt64 instead of a bare int64 that cannot scan the
 	// NULL price of a required-Size Item whose Size has not been chosen yet.
-	ListDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]ListDraftItemsRow, error)
-	// ListDraftItems across several drafts, for the Service Session projection.
+	//
+	// Live catalog flags come back raw so internal/orderability.CheckDraftLine
+	// evaluates availability and its reason in Go (ADR-098).
 	ListDraftItemsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemsByDraftIDsRow, error)
 	// At most one per Session: order_draft_editable_per_session_unique.
 	ListEditableDraftsBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListEditableDraftsBySessionIDsRow, error)
@@ -706,13 +706,13 @@ type Querier interface {
 	// See ADR-012 and ADR-096.
 	ListEffectiveModifierGroupIDs(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error)
 	// (inherited - exclusions) + direct, for a SET of Menu Items, returning the
-	// selection rules Commit enforces.
+	// selection rules Commit, draft-line reads, AddDraftItem, and AcceptGuestOrderRound enforce.
 	//
 	// This is the second expression of the algebra ListEffectiveModifierGroupIDs
 	// already encodes. TestSalesResolutionMatchesCatalog pins both to
 	// orderability.EffectiveGroupIDs over shared fixtures so they cannot drift. The
-	// single-item query is left alone: the draft path does not need min/max and
-	// should not pay for them. See ADR-012 and ADR-096.
+	// single-item query is left alone for draft edits that do not need min/max.
+	// See ADR-012, ADR-096, and ADR-098.
 	ListEffectiveModifierGroupsForCommit(ctx context.Context, menuItemIds []uuid.UUID) ([]ListEffectiveModifierGroupsForCommitRow, error)
 	// Queries of internal/discount. Definitions are read without locks; every
 	// write runs under the caller's Check lock.
@@ -751,6 +751,10 @@ type Querier interface {
 	ListModifierGroupDefaultOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ListModifierGroupDefaultOptionsByGroupRow, error)
 	ListModifierGroups(ctx context.Context) ([]ModifierGroup, error)
 	ListModifierOptionsByGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]ModifierOption, error)
+	// Live option flags for a set of Modifier Groups so internal/orderability
+	// can decide whether active required groups still have enough orderable
+	// options. Deliberately unfiltered so the orderability rule stays in Go.
+	ListModifierOptionsByGroupIDs(ctx context.Context, groupIds []uuid.UUID) ([]ListModifierOptionsByGroupIDsRow, error)
 	ListModifierOptionsForValidation(ctx context.Context, optionIds []uuid.UUID) ([]ListModifierOptionsForValidationRow, error)
 	ListOpenServiceSessionIDsForTable(ctx context.Context, tableID uuid.UUID) ([]ListOpenServiceSessionIDsForTableRow, error)
 	// Batched form of ListOpenServiceSessionIDsForTable for the staff inbox, with

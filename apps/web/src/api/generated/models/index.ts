@@ -480,6 +480,7 @@ export * from './salesDraftEstimateDiscount';
 export * from './salesDraftEstimateItem';
 export * from './salesDraftEstimateResponse';
 export * from './salesDraftItemResponse';
+export * from './salesDraftItemResponseUnavailableReason';
 export * from './salesManagerApprovalInput';
 export * from './salesMergeChecksCommand';
 export * from './salesMergeServiceSessionsCommand';

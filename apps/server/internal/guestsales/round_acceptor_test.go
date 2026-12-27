@@ -141,6 +141,20 @@ func TestRoundAcceptorTranslatesSalesErrors(t *testing.T) {
 			code:     "NEW_ORDER_DRAFT_NOT_AVAILABLE",
 		},
 		{
+			name:     "modifier group retired keeps sales code",
+			salesErr: fmt.Errorf("%w: Cà phê", sales.ErrModifierGroupRetired),
+			wantIs:   sales.ErrModifierGroupRetired,
+			status:   http.StatusConflict,
+			code:     "MODIFIER_GROUP_RETIRED",
+		},
+		{
+			name:     "modifier group unavailable keeps sales code",
+			salesErr: fmt.Errorf("%w: Cà phê", sales.ErrModifierGroupUnavailable),
+			wantIs:   sales.ErrModifierGroupUnavailable,
+			status:   http.StatusConflict,
+			code:     "MODIFIER_GROUP_UNAVAILABLE",
+		},
+		{
 			name:     "unmapped errors keep their cause",
 			salesErr: unmapped,
 			wantIs:   unmapped,

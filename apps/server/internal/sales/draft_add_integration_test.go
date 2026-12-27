@@ -3,6 +3,7 @@
 package sales_test
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -304,4 +305,231 @@ func TestReplayReturnsTheCommittedSnapshotNotFreshState(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, fresh.Draft.Items[0].Available,
 		"a fresh read reports current availability")
+}
+
+func TestAddDraftItemModifierGroupOrderability(t *testing.T) {
+	env := newSalesEnv(t)
+	ctx := context.Background()
+
+	t.Run("retired required group refuses nil empty and selected option and does not increment existing line", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		itemID := seedMenuItem(t, env.DB, "AddReqRet "+uuid.NewString()[:8], 25_000)
+		groupID := seedRequiredModifierGroup(t, env.DB, "AddReqRetG "+uuid.NewString()[:8], 1, 1)
+		optID := seedModifierOption(t, env.DB, groupID, "Opt "+uuid.NewString()[:8])
+		attachGroupToItem(t, env.DB, itemID, groupID)
+
+		// Add once while active so we can prove a stale terminal cannot increment it after retirement.
+		_, _, err := sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:         uuid.New(),
+				ServiceSessionID:  session.ID,
+				MenuItemID:        itemID,
+				ModifierOptionIDs: &[]uuid.UUID{optID},
+			})
+		require.NoError(t, err)
+
+		_, err = env.DB.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+		require.NoError(t, err)
+
+		empty := []uuid.UUID{}
+		for name, opts := range map[string]*[]uuid.UUID{
+			"nil defaults":    nil,
+			"empty selection": &empty,
+			"selected option": {optID},
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, _, err := sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+					sales.AddDraftItemCommand{
+						RequestID:         uuid.New(),
+						ServiceSessionID:  session.ID,
+						MenuItemID:        itemID,
+						ModifierOptionIDs: opts,
+					})
+				require.ErrorIs(t, err, sales.ErrModifierGroupRetired)
+			})
+		}
+
+		after := env.GetSessionOK(t, session.ID)
+		require.Len(t, after.Draft.Items, 1)
+		assert.Equal(t, int32(1), after.Draft.Items[0].Quantity)
+
+		// Shallow edits and removals stay unblocked so staff can inspect or clean up the broken line.
+		draftItemID := after.Draft.Items[0].ID
+		qty := int32(2)
+		_, _, err = sales.NewSetDraftItemQuantityHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.SetDraftItemQuantityCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				DraftItemID:      draftItemID,
+				Quantity:         &qty,
+			})
+		require.NoError(t, err)
+
+		note := "ghi chú"
+		_, _, err = sales.NewSetDraftItemNoteHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.SetDraftItemNoteCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				DraftItemID:      draftItemID,
+				PreparationNote:  &note,
+			})
+		require.NoError(t, err)
+
+		_, _, err = sales.NewSetDraftItemModifiersHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.SetDraftItemModifiersCommand{
+				RequestID:         uuid.New(),
+				ServiceSessionID:  session.ID,
+				DraftItemID:       draftItemID,
+				ModifierOptionIDs: []uuid.UUID{},
+			})
+		require.NoError(t, err)
+
+		_, _, err = sales.NewRemoveDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.RemoveDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				DraftItemID:      draftItemID,
+			})
+		require.NoError(t, err)
+
+		// ClearOrderDraft also always succeeds on a broken line.
+		_, err = env.DB.Exec(`
+			INSERT INTO order_draft_items (order_draft_id, menu_item_id, modifier_key)
+			VALUES ($1, $2, '')`, after.Draft.ID, itemID)
+		require.NoError(t, err)
+		_, _, err = sales.NewClearOrderDraftHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.ClearOrderDraftCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+			})
+		require.NoError(t, err)
+	})
+
+	t.Run("unsatisfiable active required group returns ErrModifierGroupUnavailable", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		itemID := seedMenuItem(t, env.DB, "AddReqShort "+uuid.NewString()[:8], 25_000)
+		groupID := seedRequiredModifierGroup(t, env.DB, "AddReqShortG "+uuid.NewString()[:8], 2, 2)
+		opt1 := seedModifierOption(t, env.DB, groupID, "Opt1 "+uuid.NewString()[:8])
+		opt2 := seedModifierOption(t, env.DB, groupID, "Opt2 "+uuid.NewString()[:8])
+		attachGroupToItem(t, env.DB, itemID, groupID)
+
+		_, err := env.DB.Exec(`UPDATE modifier_options SET available = false WHERE id = $1`, opt2)
+		require.NoError(t, err)
+
+		_, _, err = sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:         uuid.New(),
+				ServiceSessionID:  session.ID,
+				MenuItemID:        itemID,
+				ModifierOptionIDs: &[]uuid.UUID{opt1},
+			})
+		require.ErrorIs(t, err, sales.ErrModifierGroupUnavailable)
+
+		// All options unavailable as well.
+		_, err = env.DB.Exec(`UPDATE modifier_options SET available = false WHERE id = $1`, opt1)
+		require.NoError(t, err)
+		_, _, err = sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				MenuItemID:       itemID,
+			})
+		require.ErrorIs(t, err, sales.ErrModifierGroupUnavailable)
+	})
+
+	t.Run("retired required group outranks one short of options", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		itemID := seedMenuItem(t, env.DB, "AddReqBoth "+uuid.NewString()[:8], 25_000)
+		short := seedRequiredModifierGroup(t, env.DB, "AddReqBothA "+uuid.NewString()[:8], 1, 1)
+		retired := seedRequiredModifierGroup(t, env.DB, "AddReqBothB "+uuid.NewString()[:8], 1, 1)
+		// Groups are read in ID order, so give the short one the earlier ID.
+		if bytes.Compare(short[:], retired[:]) > 0 {
+			short, retired = retired, short
+		}
+		attachGroupToItem(t, env.DB, itemID, short)
+		attachGroupToItem(t, env.DB, itemID, retired)
+		_, err := env.DB.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, retired)
+		require.NoError(t, err)
+
+		_, _, err = sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				MenuItemID:       itemID,
+			})
+		require.ErrorIs(t, err, sales.ErrModifierGroupRetired)
+	})
+
+	t.Run("unfinished selection on active satisfiable required group still succeeds", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		itemID := seedMenuItem(t, env.DB, "AddReqIncomplete "+uuid.NewString()[:8], 25_000)
+		groupID := seedRequiredModifierGroup(t, env.DB, "AddReqIncG "+uuid.NewString()[:8], 1, 1)
+		seedModifierOption(t, env.DB, groupID, "Opt "+uuid.NewString()[:8])
+		attachGroupToItem(t, env.DB, itemID, groupID)
+
+		empty := []uuid.UUID{}
+		_, got, err := sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:         uuid.New(),
+				ServiceSessionID:  session.ID,
+				MenuItemID:        itemID,
+				ModifierOptionIDs: &empty,
+			})
+		require.NoError(t, err)
+		require.Len(t, got.Draft.Items, 1)
+		assert.True(t, got.Draft.Items[0].Available)
+		assert.Nil(t, got.Draft.Items[0].UnavailableReason)
+
+		// Nil with no defaults also succeeds.
+		_, _, err = sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				MenuItemID:       itemID,
+			})
+		require.NoError(t, err)
+	})
+
+	t.Run("retired optional group with empty selection succeeds", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		itemID := seedMenuItem(t, env.DB, "AddOptRet "+uuid.NewString()[:8], 25_000)
+		groupID := seedModifierGroup(t, env.DB, "AddOptRetG "+uuid.NewString()[:8])
+		seedModifierOption(t, env.DB, groupID, "Opt "+uuid.NewString()[:8])
+		attachGroupToItem(t, env.DB, itemID, groupID)
+
+		_, err := env.DB.Exec(`UPDATE modifier_groups SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, groupID)
+		require.NoError(t, err)
+
+		empty := []uuid.UUID{}
+		_, got, err := sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:         uuid.New(),
+				ServiceSessionID:  session.ID,
+				MenuItemID:        itemID,
+				ModifierOptionIDs: &empty,
+			})
+		require.NoError(t, err)
+		require.Len(t, got.Draft.Items, 1)
+		assert.True(t, got.Draft.Items[0].Available)
+	})
+
+	t.Run("item in retired category still succeeds (ADR-096)", func(t *testing.T) {
+		session := env.StartTakeaway(t)
+		catID := seedMenuCategory(t, env.DB, "AddRetCat "+uuid.NewString()[:8])
+		itemID := seedMenuItemInCategory(t, env.DB, catID, "AddRetCatItem "+uuid.NewString()[:8], 25_000)
+
+		_, err := env.DB.Exec(`UPDATE menu_categories SET retired_at = now(), retirement_reason = 'test' WHERE id = $1`, catID)
+		require.NoError(t, err)
+
+		_, got, err := sales.NewAddDraftItemHandler(env.Runner).Handle(ctx, env.Actor,
+			sales.AddDraftItemCommand{
+				RequestID:        uuid.New(),
+				ServiceSessionID: session.ID,
+				MenuItemID:       itemID,
+			})
+		require.NoError(t, err)
+		require.Len(t, got.Draft.Items, 1)
+		assert.True(t, got.Draft.Items[0].Available)
+		assert.Nil(t, got.Draft.Items[0].UnavailableReason)
+	})
 }

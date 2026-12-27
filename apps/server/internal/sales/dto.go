@@ -183,19 +183,43 @@ type SessionTableResponse struct {
 }
 
 // SelectedModifierOptionResponse is one chosen Modifier Option on a draft item.
+//
+// TemporarilyUnavailable is true while the option is switched off but still
+// sold; a retired option, or one whose group is retired, is not temporary.
 type SelectedModifierOptionResponse struct {
 	ID           uuid.UUID `json:"id"`
 	GroupID      uuid.UUID `json:"group_id"`
 	GroupName    string    `json:"group_name"`
 	Name         string    `json:"name"`
 	SurchargeVND int64     `json:"surcharge_vnd"`
+
+	TemporarilyUnavailable bool `json:"temporarily_unavailable"`
 }
+
+// Draft line unavailability reasons exposed on DraftItemResponse.
+// Sales translates internal/orderability.Reason into these wire codes so the
+// leaf module's vocabulary never leaks onto the HTTP contract (ADR-096, ADR-098).
+const (
+	DraftItemUnavailableMenuItemRetired           = "MENU_ITEM_RETIRED"
+	DraftItemUnavailableMenuItemUnavailable       = "MENU_ITEM_UNAVAILABLE"
+	DraftItemUnavailableSizeRetired               = "SIZE_RETIRED"
+	DraftItemUnavailableSizeUnavailable           = "SIZE_UNAVAILABLE"
+	DraftItemUnavailableModifierGroupRetired      = "MODIFIER_GROUP_RETIRED"
+	DraftItemUnavailableModifierGroupUnavailable  = "MODIFIER_GROUP_UNAVAILABLE"
+	DraftItemUnavailableModifierOptionInvalid     = "MODIFIER_OPTION_INVALID"
+	DraftItemUnavailableModifierOptionRetired     = "MODIFIER_OPTION_RETIRED"
+	DraftItemUnavailableModifierOptionUnavailable = "MODIFIER_OPTION_UNAVAILABLE"
+)
 
 // DraftItemResponse is one line of the Order Draft.
 //
 // PriceVND is nil when the Menu Item is priced through a required Size that
 // has not been chosen yet. A draft tolerates that incompleteness; Commit does
 // not.
+//
+// Available is true if and only if UnavailableReason is null. It reports
+// whether live catalog dependencies still allow ordering the line, not whether
+// the line is complete for Commit.
 type DraftItemResponse struct {
 	ID                      uuid.UUID                        `json:"id"`
 	MenuItemID              uuid.UUID                        `json:"menu_item_id"`
@@ -205,8 +229,13 @@ type DraftItemResponse struct {
 	SizeName                *string                          `json:"size_name"`
 	Quantity                int32                            `json:"quantity"`
 	Available               bool                             `json:"available"`
+	UnavailableReason       *string                          `json:"unavailable_reason" enums:"MENU_ITEM_RETIRED,MENU_ITEM_UNAVAILABLE,SIZE_RETIRED,SIZE_UNAVAILABLE,MODIFIER_GROUP_RETIRED,MODIFIER_GROUP_UNAVAILABLE,MODIFIER_OPTION_INVALID,MODIFIER_OPTION_RETIRED,MODIFIER_OPTION_UNAVAILABLE" extensions:"x-nullable"`
 	PreparationNote         *string                          `json:"preparation_note"`
 	SelectedModifierOptions []SelectedModifierOptionResponse `json:"selected_modifier_options"`
+
+	// SizeTemporarilyUnavailable is the chosen Size's counterpart of
+	// SelectedModifierOptionResponse.TemporarilyUnavailable.
+	SizeTemporarilyUnavailable bool `json:"size_temporarily_unavailable"`
 
 	// categoryID is what Category-targeted Promotions judge the estimate by.
 	categoryID uuid.UUID

@@ -1,9 +1,15 @@
 import { Minus, Plus, Trash2, AlertCircle } from "lucide-react";
 import type { SalesDraftEstimateItem, SalesDraftItemResponse } from "@/api/generated/models";
+import { getDraftItemWarning } from "../lib/draft-item-status";
 import { calculateItemUnitPrice, calculateLineTotal } from "../lib/pricing";
-import { formatVND } from "@/lib/utils";
+import { cn, formatVND } from "@/lib/utils";
 import { LinePrice } from "./line-price";
 import { playTapChirp } from "@/lib/sound";
+
+const WARNING_TONES = {
+  destructive: { badge: "bg-destructive-soft text-destructive border-destructive/30", hint: "text-destructive" },
+  warning: { badge: "bg-warning-soft text-warning border-warning/30", hint: "text-warning" },
+} as const;
 
 interface DraftItemRowProps {
   item: SalesDraftItemResponse;
@@ -36,7 +42,14 @@ export function DraftItemRow({
     estimated && (estimated.net_vnd ?? 0) + (estimated.discount_vnd ?? 0) === lineTotal
       ? (estimated.discount_vnd ?? 0)
       : 0;
-  const isAvailable = item.available ?? true;
+  const warning = getDraftItemWarning(item);
+  // The sellable menu no longer lists the item, so there is nothing to edit it against.
+  const mustRemove = warning?.mustRemove ?? false;
+  const edit = () => {
+    if (disabled) return;
+    playTapChirp();
+    onEdit(item);
+  };
 
   const optionSummary = [item.size_name, ...(item.selected_modifier_options ?? []).map((opt) => opt.name)]
     .filter(Boolean)
@@ -44,34 +57,40 @@ export function DraftItemRow({
 
   return (
     <div className="flex flex-col rounded-xl border border-border bg-card p-2.5 shadow-2xs gap-2 transition-all">
-      {/* Top Row: name and options (tap to edit), line total */}
+      {/* Top Row: name and options (tap to edit unless only removal is left), line total */}
       <div className="flex items-start justify-between gap-2">
         <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (!disabled) {
-              playTapChirp();
-              onEdit(item);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (!disabled && (e.key === "Enter" || e.key === " ")) {
-              e.preventDefault();
-              playTapChirp();
-              onEdit(item);
-            }
-          }}
-          className="min-w-0 flex-1 cursor-pointer select-none space-y-0.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          {...(!mustRemove && {
+            role: "button",
+            tabIndex: 0,
+            onClick: edit,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (!disabled && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                edit();
+              }
+            },
+          })}
+          className={cn(
+            "min-w-0 flex-1 select-none space-y-0.5 rounded-lg outline-none",
+            !mustRemove && "cursor-pointer focus-visible:ring-2 focus-visible:ring-ring",
+          )}
         >
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-sm font-bold text-foreground hover:text-primary transition-colors">
+            <span
+              className={cn("text-sm font-bold text-foreground transition-colors", !mustRemove && "hover:text-primary")}
+            >
               {item.name}
             </span>
-            {!isAvailable && (
-              <span className="inline-flex items-center gap-1 rounded-xs bg-warning-soft text-warning border border-warning/30 px-1.5 py-0.5 text-2xs font-bold">
+            {warning && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-xs border px-1.5 py-0.5 text-2xs font-bold",
+                  WARNING_TONES[warning.tone].badge,
+                )}
+              >
                 <AlertCircle className="h-3 w-3" />
-                Tạm hết hàng
+                {warning.badge}
               </span>
             )}
           </div>
@@ -92,6 +111,13 @@ export function DraftItemRow({
               </span>
             </div>
           )}
+
+          {/* Why the line cannot be ordered, and what to do about it */}
+          {warning?.hint && (
+            <p role="status" className={cn("text-2xs font-medium leading-tight", WARNING_TONES[warning.tone].hint)}>
+              {warning.hint}
+            </p>
+          )}
         </div>
 
         <LinePrice menuVnd={lineTotal} discountVnd={discountVnd} className="text-sm font-bold text-foreground" />
@@ -110,17 +136,23 @@ export function DraftItemRow({
               playTapChirp();
               if (item.id) onRemove(item.id);
             }}
-            className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive-soft flex items-center justify-center select-none active:scale-95 transition shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              "h-11 min-h-[44px] rounded-xl flex items-center justify-center select-none active:scale-95 transition shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              mustRemove
+                ? "gap-1.5 px-3 text-xs font-bold bg-destructive-soft text-destructive border border-destructive/30 hover:bg-destructive/20 disabled:opacity-50"
+                : "w-11 min-w-[44px] text-muted-foreground hover:text-destructive hover:bg-destructive-soft",
+            )}
             aria-label="Xóa món"
           >
             <Trash2 className="h-4 w-4" />
+            {mustRemove && "Xóa món"}
           </button>
 
           {/* Stepper */}
           <div className="flex items-center rounded-xl border border-border bg-muted/40 p-0.5">
             <button
               type="button"
-              disabled={disabled || quantity <= 1}
+              disabled={disabled || mustRemove || quantity <= 1}
               onClick={() => {
                 playTapChirp();
                 if (item.id) onQuantityChange(item.id, Math.max(1, quantity - 1));
@@ -135,7 +167,7 @@ export function DraftItemRow({
             </span>
             <button
               type="button"
-              disabled={disabled || quantity >= 9999}
+              disabled={disabled || mustRemove || quantity >= 9999}
               onClick={() => {
                 playTapChirp();
                 if (item.id) onQuantityChange(item.id, Math.min(9999, quantity + 1));

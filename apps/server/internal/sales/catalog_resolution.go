@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -21,29 +22,83 @@ func effectiveGroupIDs(ctx context.Context, q *sqlc.Queries, menuItemID uuid.UUI
 	return ids, nil
 }
 
-// defaultOptionIDs returns the declared default options of a Menu Item's
-// effective Groups, filtered to those currently selectable, along with those
-// effective Group ids themselves so a caller that must also validate the
-// result (AddDraftItemHandler) does not resolve them a second time.
-//
-// These apply only when an add request omits modifier_option_ids entirely. An
-// explicitly empty list means the customer declined every option and is taken
-// literally.
-func defaultOptionIDs(ctx context.Context, q *sqlc.Queries, menuItemID uuid.UUID) (
-	ids []uuid.UUID, groups []uuid.UUID, err error,
+// loadAndRequireOrderableGroups loads the Menu Item's effective Modifier
+// Groups and checks every required group through orderability.CheckDraftGroups.
+// It returns all effective group IDs (for defaults and option validation) or
+// refuses retired/unsatisfiable required groups with ErrModifierGroupRetired /
+// ErrModifierGroupUnavailable. Unfinished selections stay allowed.
+func loadAndRequireOrderableGroups(ctx context.Context, q *sqlc.Queries,
+	menuItemID uuid.UUID, itemName string,
+) ([]uuid.UUID, error) {
+	effRows, err := q.ListEffectiveModifierGroupsForCommit(ctx, []uuid.UUID{menuItemID})
+	if err != nil {
+		return nil, fmt.Errorf("resolve effective modifier groups: %w", err)
+	}
+
+	groupIDs := make([]uuid.UUID, 0, len(effRows))
+	groups := make([]orderability.Group, 0, len(effRows))
+	var activeRequiredGroupIDs []uuid.UUID
+	for _, row := range effRows {
+		groupRetired, err := sqlBool(row.GroupRetired, "effective modifier group retirement")
+		if err != nil {
+			return nil, err
+		}
+		groupIDs = append(groupIDs, row.ModifierGroupID)
+		groups = append(groups, orderability.Group{
+			ID:            row.ModifierGroupID,
+			MinSelections: row.MinSelections,
+			MaxSelections: row.MaxSelections,
+			Retired:       groupRetired,
+		})
+		if !groupRetired && row.MinSelections > 0 {
+			activeRequiredGroupIDs = append(activeRequiredGroupIDs, row.ModifierGroupID)
+		}
+	}
+
+	optionsByGroup, err := loadModifierOptionsByGroup(ctx, q, activeRequiredGroupIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	switch reason := orderability.CheckDraftGroups(groups, optionsByGroup); reason {
+	case orderability.OK:
+		return groupIDs, nil
+	case orderability.ReasonGroupRetired:
+		return nil, fmt.Errorf("%w: %s", ErrModifierGroupRetired, itemName)
+	case orderability.ReasonGroupUnsatisfiable:
+		return nil, fmt.Errorf("%w: %s", ErrModifierGroupUnavailable, itemName)
+	default:
+		return nil, fmt.Errorf("unexpected modifier group orderability reason %q on %s", reason, itemName)
+	}
+}
+
+// loadModifierOptionsByGroup loads raw Modifier Option flags for the given
+// group IDs, returning nil without hitting the database when groupIDs is empty.
+func loadModifierOptionsByGroup(ctx context.Context, q *sqlc.Queries, groupIDs []uuid.UUID) (
+	map[uuid.UUID][]orderability.Option, error,
 ) {
-	groups, err = effectiveGroupIDs(ctx, q, menuItemID)
+	if len(groupIDs) == 0 {
+		return nil, nil
+	}
+	groupOptRows, err := q.ListModifierOptionsByGroupIDs(ctx, groupIDs)
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("load modifier options for required groups: %w", err)
 	}
-	if len(groups) == 0 {
-		return []uuid.UUID{}, groups, nil
+	optionsByGroup := make(map[uuid.UUID][]orderability.Option, len(groupIDs))
+	for _, row := range groupOptRows {
+		optRetired, err := sqlBool(row.OptionRetired, "modifier group option retirement")
+		if err != nil {
+			return nil, err
+		}
+		optionsByGroup[row.ModifierGroupID] = append(optionsByGroup[row.ModifierGroupID],
+			orderability.Option{
+				ID:        row.ID,
+				GroupID:   row.ModifierGroupID,
+				Available: row.Available,
+				Retired:   optRetired,
+			})
 	}
-	ids, err = q.ListDefaultModifierOptionIDs(ctx, groups)
-	if err != nil {
-		return nil, nil, fmt.Errorf("resolve default modifier options: %w", err)
-	}
-	return ids, groups, nil
+	return optionsByGroup, nil
 }
 
 // validateModifierOptions rejects any option that is not currently selectable

@@ -5,6 +5,7 @@
  * Backend API for Cafe Point of Sale System built with Vertical Slice Architecture and Idiomatic Go.
  * OpenAPI spec version: 1.0
  */
+import type { SalesDraftItemResponseUnavailableReason } from './salesDraftItemResponseUnavailableReason';
 import type { SalesSelectedModifierOptionResponse } from './salesSelectedModifierOptionResponse';
 
 export interface SalesDraftItemResponse {
@@ -18,4 +19,11 @@ export interface SalesDraftItemResponse {
   selected_modifier_options?: SalesSelectedModifierOptionResponse[];
   size_id?: string;
   size_name?: string;
+  /**
+     * SizeTemporarilyUnavailable is the chosen Size's counterpart of
+     * SelectedModifierOptionResponse.TemporarilyUnavailable.
+     */
+  size_temporarily_unavailable?: boolean;
+  /** @nullable */
+  unavailable_reason?: SalesDraftItemResponseUnavailableReason;
 }

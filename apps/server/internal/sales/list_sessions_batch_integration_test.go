@@ -254,12 +254,19 @@ func seedVariedSessions(t *testing.T, env *voidEnv) {
 		return session
 	}
 
-	// Dine-in over several Tables with a draft holding options and a Size.
+	// Dine-in over several Tables with a draft holding options, a Size, and
+	// a fresh item with an active required Modifier Group so the batch read
+	// exercises ListModifierOptionsByGroupIDs without mutating shared fixtures.
 	drafting := dineIn(newTable(), newTable(), newTable())
 	env.AddDraftItem(t, drafting.ID, env.CoffeeID, nil)
 	env.AddDraftItemWithOptions(t, drafting.ID, env.CoffeeID, env.ToppingOptionID)
 	env.AddDraftItem(t, drafting.ID, env.SizedItemID, &env.LargeSizeID)
 	env.AddDraftItem(t, drafting.ID, env.TeaID, nil)
+	reqItemID := seedMenuItem(t, env.DB, "BatchReq "+uuid.NewString()[:8], 30_000)
+	reqGroupID := seedRequiredModifierGroup(t, env.DB, "BatchReqG "+uuid.NewString()[:8], 1, 1)
+	reqOptID := seedModifierOption(t, env.DB, reqGroupID, "BatchReqOpt "+uuid.NewString()[:8])
+	attachGroupToItem(t, env.DB, reqItemID, reqGroupID)
+	env.AddDraftItemWithOptions(t, drafting.ID, reqItemID, reqOptID)
 
 	// No Checks, no draft items.
 	env.StartTakeaway(t)

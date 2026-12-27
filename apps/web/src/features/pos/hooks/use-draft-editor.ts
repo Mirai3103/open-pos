@@ -16,8 +16,8 @@ import {
   useUpdateDraftItemSize,
 } from "../api/use-pos";
 import type { ItemPickerConfig, ItemPickerDialogProps } from "../components/item-picker-dialog";
+import { applyDraftEdits, openDraftLine, type DraftLineEdit } from "../lib/draft-edit";
 import {
-  diffDraftItemEdits,
   findCatalogItem,
   matchesDraftItemConfig,
   resolvePickerItem,
@@ -75,9 +75,7 @@ export function useDraftEditor({
 
   const [pickerItem, setPickerItem] = React.useState<CatalogSellableItemResponse | null>(null);
   const [editingDraftItemId, setEditingDraftItemId] = React.useState<string | null>(null);
-  const [pickerInitialValues, setPickerInitialValues] = React.useState<
-    Partial<ItemPickerConfig> | undefined
-  >(undefined);
+  const [lineEdit, setLineEdit] = React.useState<DraftLineEdit | undefined>(undefined);
   const [isPickerOpen, setIsPickerOpen] = React.useState(false);
   const [isSubmittingPicker, setIsSubmittingPicker] = React.useState(false);
 
@@ -122,7 +120,7 @@ export function useDraftEditor({
     // Configurable item: open modal
     setPickerItem(item);
     setEditingDraftItemId(null);
-    setPickerInitialValues(undefined);
+    setLineEdit(undefined);
     setIsPickerOpen(true);
   };
 
@@ -135,34 +133,23 @@ export function useDraftEditor({
 
     setPickerItem(catalogItem);
     setEditingDraftItemId(draftItem.id ?? null);
-    setPickerInitialValues({
-      sizeId: draftItem.size_id,
-      selectedOptionIds: (draftItem.selected_modifier_options ?? [])
-        .map((opt) => opt.id)
-        .filter(Boolean) as string[],
-      preparationNote: draftItem.preparation_note ?? "",
-      quantity: draftItem.quantity ?? 1,
-    });
+    setLineEdit(openDraftLine(catalogItem, draftItem));
     setIsPickerOpen(true);
   };
 
   /** Applies only the attributes that changed on an existing draft line. */
   const applyEdits = async (draftItemId: string, config: ItemPickerConfig) => {
-    const diff = diffDraftItemEdits(pickerInitialValues, config);
-
-    if (diff.quantityChanged && config.quantity !== undefined) {
-      await updateQuantity(draftItemId, { quantity: config.quantity });
-    }
-    if (diff.modifiersChanged) {
-      await updateModifiers(draftItemId, { modifier_option_ids: config.selectedOptionIds });
-    }
-    if (diff.noteChanged) {
-      await updatePreparationNote(draftItemId, { preparation_note: config.preparationNote });
-    }
-    // Size goes last to avoid the backend merge-deletion race.
-    if (diff.sizeChanged && config.sizeId) {
-      await updateSize(draftItemId, { size_id: config.sizeId });
-    }
+    if (!lineEdit) return;
+    await applyDraftEdits(
+      {
+        updateQuantity: (quantity) => updateQuantity(draftItemId, { quantity }),
+        updateModifiers: (ids) => updateModifiers(draftItemId, { modifier_option_ids: ids }),
+        updateNote: (note) => updatePreparationNote(draftItemId, { preparation_note: note }),
+        updateSize: (sizeId) => updateSize(draftItemId, { size_id: sizeId }),
+      },
+      lineEdit.stored,
+      config,
+    );
   };
 
   const addConfiguredItem = async (menuItemId: string, config: ItemPickerConfig) => {
@@ -237,7 +224,8 @@ export function useDraftEditor({
     pickerProps: {
       item: picker.item,
       soldOut: picker.soldOut,
-      initialValues: pickerInitialValues,
+      initialValues: lineEdit?.prefill,
+      dropped: lineEdit?.dropped,
       isOpen: isPickerOpen,
       onClose: () => setIsPickerOpen(false),
       onConfirm: confirmPicker,
