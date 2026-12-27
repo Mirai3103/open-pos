@@ -1,11 +1,15 @@
-import { keepPreviousData } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
+  getGetReportsShiftsShiftIdDetailQueryKey,
   getReportsExportXlsx,
   useGetReportsOperations,
   useGetReportsOverview,
   useGetReportsProducts,
   useGetReportsPromotions,
   useGetReportsShifts,
+  useGetReportsShiftsShiftIdDetail,
   useGetReportsShiftsShiftIdHandover,
 } from "@/api/generated/endpoints/reports/reports";
 import type {
@@ -15,17 +19,20 @@ import type {
   GetReportsProducts200,
   GetReportsPromotions200,
   GetReportsShifts200,
+  GetReportsShiftsShiftIdDetail200,
   GetReportsShiftsShiftIdHandover200,
   ReportsOperationsReportResponse,
   ReportsOverviewReportResponse,
   ReportsProductsReportResponse,
   ReportsPromotionsReportResponse,
+  ReportsShiftDetailResponse,
   ReportsShiftHandoverResponse,
   ReportsShiftsReportResponse,
 } from "@/api/generated/models";
 import { messageForError } from "@/lib/error-messages";
 import { resolveForbidden } from "@/lib/query-client";
 import { ApiError, unwrap } from "@/lib/unwrap";
+import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import { toReportApiParams, type ResolvedReportRange } from "../lib/period";
 
 export type ReportExportSection = GetReportsExportXlsxSection;
@@ -41,6 +48,7 @@ const selectShifts = (res: GetReportsShifts200): ReportsShiftsReportResponse => 
 const selectOperations = (res: GetReportsOperations200): ReportsOperationsReportResponse => unwrap(res);
 const selectPromotions = (res: GetReportsPromotions200): ReportsPromotionsReportResponse => unwrap(res);
 const selectHandover = (res: GetReportsShiftsShiftIdHandover200): ReportsShiftHandoverResponse => unwrap(res);
+const selectShiftDetail = (res: GetReportsShiftsShiftIdDetail200): ReportsShiftDetailResponse => unwrap(res);
 
 export function reportErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -178,6 +186,47 @@ export function useShiftHandover(shiftId: string | null, enabled = true) {
   );
   return {
     handover: query.data ?? null,
+    isPending: query.isPending,
+    isFetching: query.isFetching,
+    error: query.error ?? null,
+    refetch: () => query.refetch(),
+  };
+}
+
+export function useShiftDetail(
+  shiftId: string | null,
+  options?: { enabled?: boolean; live?: boolean },
+) {
+  const queryClient = useQueryClient();
+  const healthy = useRealtimeStore((s) => s.healthy);
+  const live = options?.live ?? false;
+  const enabled = Boolean(shiftId) && (options?.enabled ?? true);
+
+  const query = useGetReportsShiftsShiftIdDetail<ReportsShiftDetailResponse, ApiError>(
+    shiftId ?? "",
+    {
+      query: {
+        refetchOnWindowFocus: REPORT_QUERY_OPTIONS.refetchOnWindowFocus,
+        staleTime: live ? 15_000 : REPORT_QUERY_OPTIONS.staleTime,
+        refetchInterval: live ? signalInterval(healthy, false) : false,
+        enabled,
+        select: selectShiftDetail,
+        retry: (count, err) => (err?.status === 403 ? false : count < 1),
+      },
+    },
+  );
+
+  // If blind_shift_count is turned on mid-shift while SSE is dropped, purge
+  // cached financial figures immediately and refresh /features.
+  useEffect(() => {
+    if (shiftId && query.error?.status === 403) {
+      void queryClient.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
+      queryClient.removeQueries({ queryKey: getGetReportsShiftsShiftIdDetailQueryKey(shiftId) });
+    }
+  }, [query.error, shiftId, queryClient]);
+
+  return {
+    detail: query.data ?? null,
     isPending: query.isPending,
     isFetching: query.isFetching,
     error: query.error ?? null,

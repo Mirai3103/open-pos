@@ -1,6 +1,13 @@
 import type { Query, QueryClient } from "@tanstack/react-query";
 
-export type ChangeTopic = "sales" | "preparation" | "guest_orders" | "tables" | "shift" | "catalog";
+export type ChangeTopic =
+  | "sales"
+  | "preparation"
+  | "guest_orders"
+  | "tables"
+  | "shift"
+  | "catalog"
+  | "features";
 
 export const ALL_TOPICS: readonly ChangeTopic[] = [
   "sales",
@@ -9,6 +16,7 @@ export const ALL_TOPICS: readonly ChangeTopic[] = [
   "tables",
   "shift",
   "catalog",
+  "features",
 ];
 
 // Session list and detail only: a Completed Sale is immutable, so no deeper
@@ -21,6 +29,8 @@ const TABLE_MAP = /^\/tables\/overview$/;
 const GUEST_INBOX = /^\/guest-orders\/inbox$/;
 const KDS_QUEUE = /^\/preparation\/queue$/;
 const CURRENT_SHIFT = /^\/shifts\/current$/;
+const SHIFT_DETAIL = /^\/reports\/shifts\/[^/]+\/detail$/;
+const FEATURES = /^\/features$/;
 // Not the management reads (/catalog/menu/manage, /catalog/modifier-groups): the
 // edit forms save the difference from them, so a refetch under an open form would
 // write its old values back over another terminal's change.
@@ -28,14 +38,15 @@ const SELLABLE_MENU = /^\/catalog\/menu\/sellable$/;
 const AVAILABILITY = /^\/catalog\/menu\/availability$/;
 
 const TOPIC_QUERIES: Record<ChangeTopic, readonly RegExp[]> = {
-  sales: [SESSIONS, TABLE_MAP, GUEST_INBOX],
+  sales: [SESSIONS, TABLE_MAP, GUEST_INBOX, SHIFT_DETAIL],
   preparation: [KDS_QUEUE, SESSIONS, TABLE_MAP],
   guest_orders: [GUEST_INBOX, TABLE_MAP],
   // The KDS queue and the guest inbox name the Table.
   tables: [TABLE_MAP, SESSIONS, KDS_QUEUE, GUEST_INBOX],
-  shift: [CURRENT_SHIFT],
+  shift: [CURRENT_SHIFT, SHIFT_DETAIL],
   // A Session's draft shows its items' current name, price and availability.
   catalog: [SELLABLE_MENU, AVAILABILITY, SESSIONS],
+  features: [FEATURES],
 };
 
 /** Whether a change on `topic` makes the query under `queryKey` stale. */

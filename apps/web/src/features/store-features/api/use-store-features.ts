@@ -13,7 +13,7 @@ import { messageForError } from "@/lib/error-messages";
 import { queryClient } from "@/lib/query-client";
 import { unwrapNullable, type ApiError } from "@/lib/unwrap";
 import { useSessionStore } from "@/stores/use-session-store";
-import { isFeatureOn, type FeatureMap } from "../lib/store-features";
+import { isBlindShiftCountOn, isFeatureOn, type FeatureMap } from "../lib/store-features";
 
 const FEATURES_STALE_MS = 30_000;
 
@@ -36,6 +36,11 @@ export function useStoreFeatures(): { map: FeatureMap | undefined; isPending: bo
 
 export function useFeatureEnabled(key: string): boolean {
   return isFeatureOn(useStoreFeatures().map, key);
+}
+
+/** Fail-closed: returns true until /features explicitly resolves blind_shift_count to false. */
+export function useBlindShiftCountEnabled(): boolean {
+  return isBlindShiftCountOn(useStoreFeatures().map);
 }
 
 /** For route guards: the cached map, fetched when stale. */

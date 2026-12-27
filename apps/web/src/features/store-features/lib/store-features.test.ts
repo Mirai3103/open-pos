@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "@/lib/unwrap";
 import {
+  BLIND_SHIFT_COUNT_FEATURE,
   CUP_LABEL_PRINTING_FEATURE,
   GUEST_QR_ORDER_FEATURE,
   INVENTORY_FEATURE,
@@ -10,6 +11,7 @@ import {
   canAdministerFeatures,
   enabledFeatureKeys,
   gateDecision,
+  isBlindShiftCountOn,
   isFeatureDisabledError,
   isFeatureOn,
 } from "./store-features";
@@ -83,5 +85,25 @@ describe("store features", () => {
       expect(def!.offWarning.trim().length).toBeGreaterThan(0);
       expect(def!.hint).toContain("toàn cửa hàng");
     }
+  });
+
+  it("treats blind_shift_count as fail-closed (on) unless explicitly false", () => {
+    expect(BLIND_SHIFT_COUNT_FEATURE).toBe("blind_shift_count");
+    expect(isBlindShiftCountOn(undefined)).toBe(true);
+    expect(isBlindShiftCountOn({})).toBe(true);
+    expect(isBlindShiftCountOn({ blind_shift_count: true })).toBe(true);
+    expect(isBlindShiftCountOn({ blind_shift_count: false })).toBe(false);
+  });
+
+  it("describes the blind_shift_count switch with the exact spec copy", () => {
+    const def = STORE_FEATURES.find((f) => f.key === BLIND_SHIFT_COUNT_FEATURE);
+    expect(def).toBeDefined();
+    expect(def?.label).toBe("Kiểm đếm mù trong ca");
+    expect(def?.hint).toBe(
+      "Áp dụng cho toàn cửa hàng. Khi bật: ẩn doanh thu, tiền trong két và danh sách đơn trên màn hình ca đang mở cho tới khi nhân viên kiểm đếm tiền mặt kết ca. Khi tắt: hiển thị chi tiết ca trực tiếp và gợi ý số dự kiến khi đóng ca.",
+    );
+    expect(def?.offWarning).toBe(
+      "Khi tắt, thu ngân sẽ thấy trực tiếp doanh thu, tiền trong két dự kiến, thu/chi và danh sách đơn ngay trong ca đang mở, cũng như số dự kiến lúc kiểm tiền đóng ca. Quản lý vẫn luôn xem được chi tiết ca trong Báo cáo.",
+    );
   });
 });

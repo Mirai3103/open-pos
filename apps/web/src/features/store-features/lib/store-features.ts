@@ -15,6 +15,9 @@ export const KITCHEN_TICKET_PRINTING_FEATURE = "kitchen_ticket_printing";
 /** The Store Feature key for per-cup thermal sticker label printing. */
 export const CUP_LABEL_PRINTING_FEATURE = "cup_label_printing";
 
+/** The Store Feature key for blind cash count during an open shift. */
+export const BLIND_SHIFT_COUNT_FEATURE = "blind_shift_count";
+
 /** Required by PUT /features/:key (spec §6.1). Manager only. */
 export const FEATURES_ADMIN_CAPABILITY = "features.administer";
 
@@ -23,6 +26,11 @@ export type FeatureMap = Readonly<Record<string, boolean>>;
 /** An unknown key is off, as on the server (spec §4.6). */
 export function isFeatureOn(map: FeatureMap | undefined, key: string): boolean {
   return map?.[key] === true;
+}
+
+/** Fail-closed: unloaded, missing, or errored maps keep blind count enabled. */
+export function isBlindShiftCountOn(map: FeatureMap | undefined): boolean {
+  return map?.[BLIND_SHIFT_COUNT_FEATURE] !== false;
 }
 
 export function enabledFeatureKeys(map: FeatureMap | undefined): string[] {
@@ -86,5 +94,12 @@ export const STORE_FEATURES: readonly StoreFeatureDef[] = [
     hint: "Áp dụng cho toàn cửa hàng. Khi bật: cho phép in tem dán từng ly (50×30mm / 40×30mm) hiển thị số thứ tự, kích cỡ, tùy chọn và ghi chú của từng món.",
     offWarning:
       "Các tùy chọn tự động in tem dán ly và nút in tem trên toàn bộ thiết bị sẽ bị ẩn. Thiết lập khổ tem trên từng thiết bị vẫn được giữ lại.",
+  },
+  {
+    key: BLIND_SHIFT_COUNT_FEATURE,
+    label: "Kiểm đếm mù trong ca",
+    hint: "Áp dụng cho toàn cửa hàng. Khi bật: ẩn doanh thu, tiền trong két và danh sách đơn trên màn hình ca đang mở cho tới khi nhân viên kiểm đếm tiền mặt kết ca. Khi tắt: hiển thị chi tiết ca trực tiếp và gợi ý số dự kiến khi đóng ca.",
+    offWarning:
+      "Khi tắt, thu ngân sẽ thấy trực tiếp doanh thu, tiền trong két dự kiến, thu/chi và danh sách đơn ngay trong ca đang mở, cũng như số dự kiến lúc kiểm tiền đóng ca. Quản lý vẫn luôn xem được chi tiết ca trong Báo cáo.",
   },
 ];
