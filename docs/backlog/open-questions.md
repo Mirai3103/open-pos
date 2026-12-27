@@ -16,25 +16,33 @@ and what it blocks. None of them blocks Phase 07 or Phase 08.
 
 ## Receipt and PDF boundary
 
-**Source:** `opening-day-pos/issues/10-define-receipt-and-pdf-boundary.md` (grilling,
-blocked by the fiscal-invoice path)
+**Source:** `opening-day-pos/issues/10-define-receipt-and-pdf-boundary.md` (partially
+resolved by ADR-091; registered fiscal e-invoice boundary still blocked by the
+fiscal-invoice path)
 
 What information and lifecycle make a customer receipt correct; when may it be
 generated or regenerated; how does an opening-day PDF relate to fiscal documents; and
 what stable boundary should later receipt-printer adapters consume without putting
 device concepts inside the Order or Payment model?
 
-**Why it still matters.** No Go slice produces a customer receipt. Phase 6C lists
-receipt generation as an explicit non-goal, and the Phase 5 architecture mapping in
-`docs/history/MIGRATE_PLAN.md` named "Receipt" as in-scope for Sales without it ever being
-designed. The cafe currently has no defined answer to what it hands a customer.
+**Current status (ADR-091):** **Non-fiscal customer slips** (*Phiếu tạm tính* and
+*Phiếu thanh toán*, with `[IN LẠI]` reprints on POS and `/history`) are specified and
+shipped by [ADR-091](../../spec/decisions.md#adr-091-customer-pre-check-and-payment-receipts-ship-as-non-fiscal-client-derived-printdocument-views-spec-2)
+as pure client-derived `PrintDocument` AST views (`ADR-088`) over `ServiceSession`,
+`CompletedSale`, and `StoreProfile`. They carry the explicit disclaimer
+*"Phiếu nội bộ — Không có giá trị thay thế hóa đơn GTGT"*, prohibit VAT/fiscal titles
+or tax IDs, and introduce no server receipt table, sequential receipt numbering, or
+print Audit Events.
 
-**Who answers:** design question, resolvable here — but it depends on the fiscal
-invoice path below, because a receipt that is not a fiscal document must not look
-like one.
+**What remains open:** **Registered fiscal e-invoices** remain unbuilt and gated by
+cafe fiscal identity (`issues/13`) and provider selection (`issues/14`). When the cafe
+selects a registered e-invoice provider, its durable submission and lifecycle will be
+added as a separate fiscal subsystem without altering the non-fiscal receipt boundary.
 
-**Blocks:** Phase 10 (a recovered paper sale may need the same document), Phase 11
-(whether the cashier station renders or prints anything).
+**Who answers:** the remaining fiscal-invoice boundary depends on the owner and
+accountant confirming fiscal identity and choosing a provider.
+
+**Blocks:** registered fiscal e-invoice issuance (future phase, if required at opening).
 
 ---
 

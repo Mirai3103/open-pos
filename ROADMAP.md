@@ -65,7 +65,9 @@ Supporting: [PostgreSQL template integration tests](docs/superpowers/specs/2026-
 
 Backend alignment BA-2, Store Profile and VietQR (delivered in `d26821c`, UAT passed 2026-12-11): [spec](docs/superpowers/specs/2026-12-08-ba-2-store-profile-vietqr-design.md).
 
-Backend alignment BA-3, Preparation Stations, and Operational Printing Spec 1 (Kitchen Ticket Printing & Cup Label Printing, ADR-090): `preparation_stations` and category print routing inside `internal/catalog`, immutable operational snapshots across `Commit` → `Submit` → `Remake` (preserving ADR-024), `GET /preparation/queue?station=` and KDS station filtering, three independent Store Features (`preparation_stations`, `kitchen_ticket_printing`, `cup_label_printing`), per-device print preferences under `/settings`, and `ADR-088` batch printing extension (`PrintTransport.printBatch`, `58mm`, `label_50x30`, `label_40x30`, pure kitchen ticket & cup label builders): [spec](docs/superpowers/specs/2026-12-27-preparation-stations-and-kitchen-label-printing-design.md). Customer Bills / Receipts (pre-check & payment receipt) follow as Operational Printing Spec 2.
+Backend alignment BA-3, Preparation Stations, and Operational Printing Spec 1 (Kitchen Ticket Printing & Cup Label Printing, ADR-090): `preparation_stations` and category print routing inside `internal/catalog`, immutable operational snapshots across `Commit` → `Submit` → `Remake` (preserving ADR-024), `GET /preparation/queue?station=` and KDS station filtering, three independent Store Features (`preparation_stations`, `kitchen_ticket_printing`, `cup_label_printing`), per-device print preferences under `/settings`, and `ADR-088` batch printing extension (`PrintTransport.printBatch`, `58mm`, `label_50x30`, `label_40x30`, pure kitchen ticket & cup label builders): [spec](docs/superpowers/specs/2026-12-27-preparation-stations-and-kitchen-label-printing-design.md).
+
+Operational Printing Spec 2 (Customer Bills & Payment Receipts, ADR-091): non-fiscal client-derived Pre-check (*Phiếu tạm tính*, optional offline VietQR via `qrcode.react`) and Payment Receipt (*Phiếu thanh toán*, with `[IN LẠI]` reprints on POS and `/history`) over `ADR-088` (`80mm`/`58mm`, `receipt-items` and `qr` AST blocks), Takeaway single-batch coordination alongside Spec 1 kitchen tickets, per-device receipt preferences under `/settings`, and `StoreProfile` `wifi_info` & `receipt_footer` customization (migration `000033`, excluded from `GET /store/public-profile`): [spec](docs/superpowers/specs/2026-12-27-customer-bills-and-receipt-printing-design.md).
 
 Backend alignment BA-5, Service Session operations (delivered in `aa2355f`, UAT passed 2026-12-12): [spec](docs/superpowers/specs/2026-12-12-ba-5-service-session-operations-design.md).
 
@@ -96,13 +98,12 @@ Staff Identity's name, login code, and roles atomically (ADR-063). It records th
 missing staff Audit Events as backlog BA-6.
 The admin area those three slices built is now "Quản lý" at `/manage`; `/settings`
 ("Cài đặt") holds per-device preferences (theme, zoom, sound, the KDS new-order
-chime, operational kitchen-ticket and cup-label print settings, build and server
-status) kept in localStorage. Customer bill and receipt print settings will join
-it in Operational Printing Spec 2 once the receipt boundary is finalized.
+chime, operational kitchen-ticket, cup-label, and customer receipt print settings,
+build and server status) kept in localStorage.
 
 Ten vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
 `preparation`, `staff`, `store`, `audit` and `reports`, plus the `inventory` extension.
-Ninety architecture decisions are recorded.
+Ninety-one architecture decisions are recorded.
 
 ---
 
