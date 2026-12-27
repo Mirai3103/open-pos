@@ -4840,6 +4840,8 @@ definitions:
         type: string
       hotline:
         type: string
+      receipt_footer:
+        type: string
       store_name:
         type: string
       transfer_prefix:
@@ -4850,6 +4852,8 @@ definitions:
         allOf:
         - $ref: '#/definitions/store.VietQRBeneficiary'
         x-nullable: true
+      wifi_info:
+        type: string
     type: object
   store.PublicProfileResponse:
     properties:
@@ -4862,6 +4866,8 @@ definitions:
         type: string
       hotline:
         type: string
+      receipt_footer:
+        type: string
       request_id:
         type: string
       store_name:
@@ -4872,6 +4878,8 @@ definitions:
         allOf:
         - $ref: '#/definitions/store.VietQRInput'
         x-nullable: true
+      wifi_info:
+        type: string
     type: object
   store.VietQRBeneficiary:
     properties:

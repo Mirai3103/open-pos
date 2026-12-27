@@ -840,6 +840,8 @@ type StoreProfile struct {
 	VietqrAccountName        sql.NullString `json:"vietqr_account_name"`
 	UpdatedAt                time.Time      `json:"updated_at"`
 	UpdatedByStaffIdentityID uuid.NullUUID  `json:"updated_by_staff_identity_id"`
+	WifiInfo                 string         `json:"wifi_info"`
+	ReceiptFooter            string         `json:"receipt_footer"`
 }
 
 type Table struct {

@@ -58,6 +58,8 @@ func updateParams(p Profile, actor command.Actor) sqlc.UpdateStoreProfileParams 
 		Address:        p.Address,
 		Hotline:        p.Hotline,
 		TransferPrefix: p.TransferPrefix,
+		WifiInfo:       p.WifiInfo,
+		ReceiptFooter:  p.ReceiptFooter,
 		ActorID:        actor.StaffID,
 	}
 	if p.VietQR != nil {

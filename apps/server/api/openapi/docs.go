@@ -20422,6 +20422,9 @@ const docTemplate = `{
                 "hotline": {
                     "type": "string"
                 },
+                "receipt_footer": {
+                    "type": "string"
+                },
                 "store_name": {
                     "type": "string"
                 },
@@ -20438,6 +20441,9 @@ const docTemplate = `{
                         }
                     ],
                     "x-nullable": true
+                },
+                "wifi_info": {
+                    "type": "string"
                 }
             }
         },
@@ -20458,6 +20464,9 @@ const docTemplate = `{
                 "hotline": {
                     "type": "string"
                 },
+                "receipt_footer": {
+                    "type": "string"
+                },
                 "request_id": {
                     "type": "string"
                 },
@@ -20474,6 +20483,9 @@ const docTemplate = `{
                         }
                     ],
                     "x-nullable": true
+                },
+                "wifi_info": {
+                    "type": "string"
                 }
             }
         },

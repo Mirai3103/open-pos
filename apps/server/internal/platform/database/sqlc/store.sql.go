@@ -25,7 +25,7 @@ func (q *Queries) GetStoreName(ctx context.Context) (string, error) {
 
 const getStoreProfile = `-- name: GetStoreProfile :one
 
-SELECT id, store_name, address, hotline, transfer_prefix, vietqr_bank_bin, vietqr_account_number, vietqr_account_name, updated_at, updated_by_staff_identity_id FROM store_profile WHERE id = 1
+SELECT id, store_name, address, hotline, transfer_prefix, vietqr_bank_bin, vietqr_account_number, vietqr_account_name, updated_at, updated_by_staff_identity_id, wifi_info, receipt_footer FROM store_profile WHERE id = 1
 `
 
 // Store Profile (BA-2). One row, id = 1, seeded by migration 000021.
@@ -43,12 +43,14 @@ func (q *Queries) GetStoreProfile(ctx context.Context) (StoreProfile, error) {
 		&i.VietqrAccountName,
 		&i.UpdatedAt,
 		&i.UpdatedByStaffIdentityID,
+		&i.WifiInfo,
+		&i.ReceiptFooter,
 	)
 	return i, err
 }
 
 const lockStoreProfile = `-- name: LockStoreProfile :one
-SELECT id, store_name, address, hotline, transfer_prefix, vietqr_bank_bin, vietqr_account_number, vietqr_account_name, updated_at, updated_by_staff_identity_id FROM store_profile WHERE id = 1 FOR UPDATE
+SELECT id, store_name, address, hotline, transfer_prefix, vietqr_bank_bin, vietqr_account_number, vietqr_account_name, updated_at, updated_by_staff_identity_id, wifi_info, receipt_footer FROM store_profile WHERE id = 1 FOR UPDATE
 `
 
 func (q *Queries) LockStoreProfile(ctx context.Context) (StoreProfile, error) {
@@ -65,6 +67,8 @@ func (q *Queries) LockStoreProfile(ctx context.Context) (StoreProfile, error) {
 		&i.VietqrAccountName,
 		&i.UpdatedAt,
 		&i.UpdatedByStaffIdentityID,
+		&i.WifiInfo,
+		&i.ReceiptFooter,
 	)
 	return i, err
 }
@@ -78,10 +82,12 @@ SET store_name = $1,
     vietqr_bank_bin = $5,
     vietqr_account_number = $6,
     vietqr_account_name = $7,
+    wifi_info = $8,
+    receipt_footer = $9,
     updated_at = now(),
-    updated_by_staff_identity_id = $8::uuid
+    updated_by_staff_identity_id = $10::uuid
 WHERE id = 1
-RETURNING id, store_name, address, hotline, transfer_prefix, vietqr_bank_bin, vietqr_account_number, vietqr_account_name, updated_at, updated_by_staff_identity_id
+RETURNING id, store_name, address, hotline, transfer_prefix, vietqr_bank_bin, vietqr_account_number, vietqr_account_name, updated_at, updated_by_staff_identity_id, wifi_info, receipt_footer
 `
 
 type UpdateStoreProfileParams struct {
@@ -92,6 +98,8 @@ type UpdateStoreProfileParams struct {
 	VietqrBankBin       sql.NullString `json:"vietqr_bank_bin"`
 	VietqrAccountNumber sql.NullString `json:"vietqr_account_number"`
 	VietqrAccountName   sql.NullString `json:"vietqr_account_name"`
+	WifiInfo            string         `json:"wifi_info"`
+	ReceiptFooter       string         `json:"receipt_footer"`
 	ActorID             uuid.UUID      `json:"actor_id"`
 }
 
@@ -104,6 +112,8 @@ func (q *Queries) UpdateStoreProfile(ctx context.Context, arg UpdateStoreProfile
 		arg.VietqrBankBin,
 		arg.VietqrAccountNumber,
 		arg.VietqrAccountName,
+		arg.WifiInfo,
+		arg.ReceiptFooter,
 		arg.ActorID,
 	)
 	var i StoreProfile
@@ -118,6 +128,8 @@ func (q *Queries) UpdateStoreProfile(ctx context.Context, arg UpdateStoreProfile
 		&i.VietqrAccountName,
 		&i.UpdatedAt,
 		&i.UpdatedByStaffIdentityID,
+		&i.WifiInfo,
+		&i.ReceiptFooter,
 	)
 	return i, err
 }

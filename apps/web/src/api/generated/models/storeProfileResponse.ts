@@ -10,8 +10,10 @@ import type { StoreVietQRBeneficiary } from './storeVietQRBeneficiary';
 export interface StoreProfileResponse {
   address?: string;
   hotline?: string;
+  receipt_footer?: string;
   store_name?: string;
   transfer_prefix?: string;
   updated_at?: string;
   vietqr?: StoreVietQRBeneficiary | null;
+  wifi_info?: string;
 }

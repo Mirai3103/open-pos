@@ -20,6 +20,8 @@ var httpErrors = response.ErrorMapper{
 	badRequest(ErrBankUnknown, "VIETQR_BANK_UNKNOWN"),
 	badRequest(ErrAccountNumberInvalid, "VIETQR_ACCOUNT_NUMBER_INVALID"),
 	badRequest(ErrAccountNameInvalid, "VIETQR_ACCOUNT_NAME_INVALID"),
+	badRequest(ErrWifiInfoInvalid, "STORE_WIFI_INFO_INVALID"),
+	badRequest(ErrReceiptFooterInvalid, "STORE_RECEIPT_FOOTER_INVALID"),
 	{Target: response.ErrInvalid, Spec: response.ErrorSpec{Status: http.StatusBadRequest, Code: "INVALID_INPUT"}},
 }
 
