@@ -159,16 +159,16 @@ type Querier interface {
 	GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error)
 	// Every closure blocker for the whole cafe in one row (spec 8), so Go chooses
 	// the first public error by precedence without a race between separate reads.
-	// Deliberately distinct from GetShiftReconciliationTotals: no Shift filter.
-	// The unresolved-correction amount is defined independently of Shift
+	// This query is the only owner of outstanding obligations, so it has no Shift
+	// filter. The unresolved-correction amount is defined independently of Shift
 	// attribution: for every Check carrying any LIVE_CHECK Charge Adjustment it
 	// sums greatest(valid non-voided Payments - completed live Refunds
-	// - (base Charge Allocations - all LIVE_CHECK adjustments on that Check), 0),
-	// plus, for every POST_SALE Charge Adjustment, greatest(its amount - its
-	// completed Refund allocations, 0). It reuses GetShiftReconciliationTotals'
-	// conventions: valid Payments exclude voided ones, completed live Refunds are
-	// completed Refunds without a Completed Sale, and base charge comes from the
-	// Charge Allocations' frozen unit prices.
+	// - (base Charge Allocations - discount allocations - all LIVE_CHECK
+	// adjustments on that Check), 0), plus, for every POST_SALE Charge Adjustment,
+	// greatest(its amount - its completed Refund allocations, 0). Valid Payments
+	// exclude voided ones, completed live Refunds are completed Refunds without a
+	// Completed Sale, and base charge comes from the Charge Allocations' frozen
+	// unit prices.
 	// Phase 08 adds awaiting_submission_count: ACTIVE Sessions whose committed, orderless draft sits on a Check holding net money.
 	GetGlobalShiftClosureBlockers(ctx context.Context) (GetGlobalShiftClosureBlockersRow, error)
 	GetGuestBillRequestForUpdate(ctx context.Context, id uuid.UUID) (GuestBillRequest, error)
@@ -256,26 +256,12 @@ type Querier interface {
 	GetSessionHeldMoney(ctx context.Context, serviceSessionID uuid.UUID) (GetSessionHeldMoneyRow, error)
 	GetSessionRoles(ctx context.Context, staffIdentityID uuid.UUID) ([]string, error)
 	// -- Phase 6C: Payment Void, Refund & correction reconciliation --
-	// Every Phase 6C reconciliation term for one Shift in one read (ADR-046).
-	// Cash and Manual QR Payment terms count original applied amounts; a Payment
-	// Void removes its source's whole amount; completed Refunds count money out;
-	// a pending Manual QR Refund has not moved money yet.
-	//
-	// pending_refund_vnd is money owed back, matching the Check equation in spec
-	// 6.1. For every distinct Check carrying a LIVE_CHECK Charge Adjustment
-	// attributed to this Shift it sums
-	//     greatest(valid_payments - completed_live_refunds - corrected_charge, 0)
-	// where corrected_charge = base allocations - all LIVE_CHECK adjustments on
-	// that Check (from every shift, because they all shape its current charge),
-	// valid_payments excludes voided Payments, and completed_live_refunds counts
-	// only completed Refunds without a Completed Sale. A Check touched by more
-	// than one shift reports its whole live obligation in each affected shift's
-	// read; a single shift read is the authoritative view of its own obligations
-	// and never over-reports from adjustment capacity. unresolved_post_sale_
-	// adjustment_vnd keeps its capacity-based meaning (the POST_SALE adjustment
-	// amount not yet covered by completed Refunds) and is included in
-	// pending_refund_vnd. internal/shift owns this SQL and imports neither sales
-	// nor preparation.
+	// The Cash and Manual QR source terms of one Shift in one read (ADR-046).
+	// Payment terms count original applied amounts; a Payment Void removes its
+	// source's whole amount; completed Refunds count money out; a pending Manual QR
+	// Refund has not moved money yet and so appears in no term. Outstanding
+	// obligations are not Shift terms: GetGlobalShiftClosureBlockers owns them.
+	// internal/shift owns this SQL and imports neither sales nor preparation.
 	GetShiftReconciliationTotals(ctx context.Context, salesShiftID uuid.UUID) (GetShiftReconciliationTotalsRow, error)
 	GetStaffByID(ctx context.Context, id uuid.UUID) (StaffIdentity, error)
 	// Locks the actor's own identity row so State Correction's self-PIN
@@ -650,7 +636,8 @@ type Querier interface {
 	// closing identity. Keyset pagination compares the (completed_at, id) tuple
 	// against the cursor exactly as the descending ORDER BY sorts.
 	//
-	// Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
+	// Money mirrors the Shift queries, per sale: paid and refunded follow
+	// GetShiftReconciliationTotals, charge follows GetGlobalShiftClosureBlockers.
 	// charge_vnd is the sum over its Checks of base allocations minus every
 	// discount allocation and LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
 	// derives from its Checks (a POST_SALE correction never rewrites the closed

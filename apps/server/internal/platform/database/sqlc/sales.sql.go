@@ -2688,7 +2688,8 @@ type ListCompletedSaleSummariesRow struct {
 // closing identity. Keyset pagination compares the (completed_at, id) tuple
 // against the cursor exactly as the descending ORDER BY sorts.
 //
-// Money mirrors GetShiftReconciliationTotals, per sale instead of per Shift:
+// Money mirrors the Shift queries, per sale: paid and refunded follow
+// GetShiftReconciliationTotals, charge follows GetGlobalShiftClosureBlockers.
 // charge_vnd is the sum over its Checks of base allocations minus every
 // discount allocation and LIVE_CHECK Charge Adjustment, exactly the corrected charge LoadCompletedSale
 // derives from its Checks (a POST_SALE correction never rewrites the closed
