@@ -64,4 +64,116 @@ describe("ItemFormPanel", () => {
     expect(html).toContain("Xóa món ăn");
     expect(html).toContain("LƯU MÓN ĂN (Ctrl+S)");
   });
+
+  it("renders GROUP_RETIRED remediation banners for direct, inherited, and both attachments", () => {
+    const retiredGrp = { id: "g-old", name: "Topping cũ", min: 1, max: 1 };
+    const directHtml = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          categoryName: "Trà",
+          unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
+          retiredDirectGroups: [retiredGrp],
+          onDetachRetiredGroup: () => {},
+        })}
+      />,
+    );
+    expect(directHtml).toContain("nhóm tùy chọn bắt buộc “Topping cũ” đã ngừng bán. Nhóm này đang được gán trực tiếp cho món.");
+    expect(directHtml).toContain("Gỡ “Topping cũ” khỏi món");
+
+    const inhHtml = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          categoryName: "Trà",
+          unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
+          retiredInheritedGroups: [retiredGrp],
+          onDetachRetiredGroup: () => {},
+        })}
+      />,
+    );
+    expect(inhHtml).toContain("Nhóm này đang được kế thừa từ danh mục “Trà”.");
+    expect(inhHtml).toContain("Gỡ “Topping cũ” khỏi danh mục “Trà”");
+
+    const bothHtml = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          categoryName: "Trà",
+          unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
+          retiredDirectGroups: [retiredGrp],
+          retiredInheritedGroups: [retiredGrp],
+          onDetachRetiredGroup: () => {},
+        })}
+      />,
+    );
+    expect(bothHtml).toContain("Nhóm này đang được gán cho cả món và danh mục “Trà”.");
+    expect(bothHtml).toContain("Gỡ “Topping cũ” khỏi món và danh mục");
+  });
+
+  it("renders GROUP_UNSATISFIABLE, NO_SIZE_AVAILABLE, PRICING_INVALID, and ITEM_UNAVAILABLE with retired groups still visible", () => {
+    const unsatOff = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          unorderable: { reason: "GROUP_UNSATISFIABLE", groupId: "g-ice", groupName: "Mức đá" },
+          groupHasOffOption: true,
+          onOpenAvailability: () => {},
+        })}
+      />,
+    );
+    expect(unsatOff).toContain("Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “Mức đá” không đủ lựa chọn đang còn hàng.");
+    expect(unsatOff).toContain("Mở Món tạm hết để bật lại");
+
+    const unsatRetiredOpt = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          unorderable: { reason: "GROUP_UNSATISFIABLE", groupId: "g-ice", groupName: "Mức đá" },
+          groupHasOffOption: false,
+          onOpenGroup: () => {},
+        })}
+      />,
+    );
+    expect(unsatRetiredOpt).toContain("Chỉnh nhóm “Mức đá”");
+
+    const pricingHtml = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          unorderable: { reason: "PRICING_INVALID", groupId: null, groupName: null },
+        })}
+      />,
+    );
+    expect(pricingHtml).toContain("chưa có kích cỡ nào còn hoạt động");
+
+    const noSizeHtml = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          unorderable: { reason: "NO_SIZE_AVAILABLE", groupId: null, groupName: null },
+          onOpenAvailability: () => {},
+        })}
+      />,
+    );
+    expect(noSizeHtml).toContain("tất cả kích cỡ đều đang tạm hết hàng");
+
+    const maskedHtml = renderToString(
+      <ItemFormPanel
+        {...props({
+          isEdit: true,
+          unorderable: { reason: "ITEM_UNAVAILABLE", groupId: null, groupName: null },
+          retiredDirectGroups: [{ id: "g-old", name: "Nhóm cũ", min: 1, max: 1 }],
+          retiredInheritedGroups: [{ id: "g-old-opt", name: "Tùy chọn cũ", min: 0, max: 1 }],
+          onOpenAvailability: () => {},
+          onDetachRetiredGroup: () => {},
+        })}
+      />,
+    );
+    expect(maskedHtml).toContain("Món đang tạm tắt hết hàng nên không hiển thị trên thực đơn bán hàng.");
+    expect(maskedHtml).toContain("Nhóm cũ");
+    expect(maskedHtml).toContain("Tùy chọn cũ");
+    expect(maskedHtml).toContain("Đã ngừng bán");
+    expect(maskedHtml).toContain("Gỡ khỏi danh mục");
+  });
 });

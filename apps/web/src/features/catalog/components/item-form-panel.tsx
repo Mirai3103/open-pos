@@ -1,15 +1,30 @@
 // apps/web/src/features/catalog/components/item-form-panel.tsx
 import type { ReactElement } from "react";
-import { Coffee, ImagePlus, Plus, Trash2, Utensils } from "lucide-react";
+import { AlertTriangle, Coffee, ImagePlus, Plus, Trash2, Utensils } from "lucide-react";
 import { getAcronym } from "@/lib/search";
 import { cn } from "@/lib/utils";
-import { BADGE_LABELS, BADGES, type CatCategory, type CatGroup } from "../lib/catalog-model";
+import {
+  BADGE_LABELS,
+  BADGES,
+  type CatCategory,
+  type CatGroup,
+  type CatItemUnorderable,
+  type CatRetiredGroup,
+} from "../lib/catalog-model";
 import { blankSizeRow, type ItemForm, type SizeRow } from "../lib/forms";
 import { changeCategory, inheritedGroupIds, toggleDirect, toggleExcluded } from "../lib/item-inheritance";
 import type { StepResult } from "../lib/run-plan";
 import { MAX_DESCRIPTION, type FieldErrors } from "../lib/validation";
 import { Chip, Field, FormFooter, INPUT_CLASS, ModalFrame, MONEY_INPUT_CLASS, readNumber } from "./form-bits";
 import { SaveProgress } from "./save-progress";
+
+export type DetachScope = "item" | "category" | "auto";
+
+export interface AvailabilityDeepLinkTarget {
+  q?: string;
+  scope?: string;
+  onlyUnavailable?: boolean;
+}
 
 export interface ItemFormPanelProps {
   form: ItemForm;
@@ -20,6 +35,14 @@ export interface ItemFormPanelProps {
   categories: CatCategory[];
   groups: CatGroup[];
   storedImageUrl: string | null;
+  unorderable?: CatItemUnorderable | null;
+  categoryName?: string | null;
+  retiredDirectGroups?: readonly CatRetiredGroup[];
+  retiredInheritedGroups?: readonly CatRetiredGroup[];
+  groupHasOffOption?: boolean;
+  onDetachRetiredGroup?: (groupId: string, groupName: string, scope: DetachScope) => void;
+  onOpenAvailability?: (target: AvailabilityDeepLinkTarget) => void;
+  onOpenGroup?: (groupId: string) => void;
   onChange: (next: ItemForm) => void;
   onPickImage: (file: File) => void;
   onRemoveSize: (key: string) => void;
@@ -29,9 +52,158 @@ export interface ItemFormPanelProps {
 }
 
 const ERROR_TEXT = "text-2xs font-semibold text-destructive";
+const WARNING_ACTION_CLASS =
+  "inline-flex w-fit cursor-pointer items-center rounded-lg border border-warning/40 bg-card px-3 py-1.5 text-2xs font-bold text-warning transition hover:bg-warning/10 disabled:opacity-50";
+const DESTRUCTIVE_ACTION_CLASS =
+  "inline-flex w-fit cursor-pointer items-center rounded-lg border border-destructive/40 bg-card px-3 py-1.5 text-2xs font-bold text-destructive transition hover:bg-destructive/10 disabled:opacity-50";
 
 function groupSummary(g: CatGroup): string {
   return `${g.options.length} lựa chọn · ${g.max === 1 ? "chọn 1" : `tối đa ${g.max}`}`;
+}
+
+function renderUnorderableBanner(p: ItemFormPanelProps): ReactElement | null {
+  const u = p.unorderable;
+  if (!p.isEdit || !u) return null;
+
+  const groupName = u.groupName?.trim() || "nhóm tùy chọn bắt buộc";
+  const categoryName = p.categoryName?.trim() || "danh mục";
+  const isItemUnavailable = u.reason === "ITEM_UNAVAILABLE";
+  let message: string | null = null;
+  let action: ReactElement | null = null;
+
+  switch (u.reason) {
+    case "GROUP_RETIRED": {
+      const gId = u.groupId;
+      const isDirect = Boolean(gId && p.retiredDirectGroups?.some((g) => g.id === gId));
+      const isInherited = Boolean(gId && p.retiredInheritedGroups?.some((g) => g.id === gId));
+      if (isDirect && isInherited) {
+        message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” đã ngừng bán. Nhóm này đang được gán cho cả món và danh mục “${categoryName}”.`;
+        if (gId && p.onDetachRetiredGroup) {
+          action = (
+            <button
+              type="button"
+              disabled={p.busy}
+              className={WARNING_ACTION_CLASS}
+              onClick={() => p.onDetachRetiredGroup?.(gId, groupName, "auto")}
+            >
+              {`Gỡ “${groupName}” khỏi món và danh mục`}
+            </button>
+          );
+        }
+      } else if (isInherited) {
+        message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” đã ngừng bán. Nhóm này đang được kế thừa từ danh mục “${categoryName}”.`;
+        if (gId && p.onDetachRetiredGroup) {
+          action = (
+            <button
+              type="button"
+              disabled={p.busy}
+              className={WARNING_ACTION_CLASS}
+              onClick={() => p.onDetachRetiredGroup?.(gId, groupName, "auto")}
+            >
+              {`Gỡ “${groupName}” khỏi danh mục “${categoryName}”`}
+            </button>
+          );
+        }
+      } else {
+        message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” đã ngừng bán. Nhóm này đang được gán trực tiếp cho món.`;
+        if (gId && p.onDetachRetiredGroup) {
+          action = (
+            <button
+              type="button"
+              disabled={p.busy}
+              className={WARNING_ACTION_CLASS}
+              onClick={() => p.onDetachRetiredGroup?.(gId, groupName, "auto")}
+            >
+              {`Gỡ “${groupName}” khỏi món`}
+            </button>
+          );
+        }
+      }
+      break;
+    }
+    case "GROUP_UNSATISFIABLE":
+      message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” không đủ lựa chọn đang còn hàng.`;
+      if (p.groupHasOffOption && p.onOpenAvailability) {
+        action = (
+          <button
+            type="button"
+            disabled={p.busy}
+            className={WARNING_ACTION_CLASS}
+            onClick={() => p.onOpenAvailability?.({ scope: "toppings", q: groupName, onlyUnavailable: true })}
+          >
+            Mở Món tạm hết để bật lại
+          </button>
+        );
+      } else if (u.groupId && p.onOpenGroup) {
+        const gId = u.groupId;
+        action = (
+          <button
+            type="button"
+            disabled={p.busy}
+            className={WARNING_ACTION_CLASS}
+            onClick={() => p.onOpenGroup?.(gId)}
+          >
+            {`Chỉnh nhóm “${groupName}”`}
+          </button>
+        );
+      }
+      break;
+    case "ITEM_UNAVAILABLE":
+      message = "Món đang tạm tắt hết hàng nên không hiển thị trên thực đơn bán hàng.";
+      if (p.onOpenAvailability) {
+        action = (
+          <button
+            type="button"
+            disabled={p.busy}
+            className={DESTRUCTIVE_ACTION_CLASS}
+            onClick={() => p.onOpenAvailability?.({ q: p.form.name })}
+          >
+            Mở Món tạm hết để bật lại
+          </button>
+        );
+      }
+      break;
+    case "NO_SIZE_AVAILABLE":
+      message = "Món đang ẩn khỏi thực đơn bán hàng vì tất cả kích cỡ đều đang tạm hết hàng.";
+      if (p.onOpenAvailability) {
+        action = (
+          <button
+            type="button"
+            disabled={p.busy}
+            className={WARNING_ACTION_CLASS}
+            onClick={() => p.onOpenAvailability?.({ q: p.form.name })}
+          >
+            Mở Món tạm hết để bật lại
+          </button>
+        );
+      }
+      break;
+    case "PRICING_INVALID":
+      message =
+        "Món đang ẩn khỏi thực đơn bán hàng vì chưa có kích cỡ nào còn hoạt động. Thêm ít nhất một kích cỡ ở bên dưới rồi lưu món, hoặc ngừng bán món này.";
+      break;
+    case "ITEM_RETIRED":
+    case "CATEGORY_RETIRED":
+      return null;
+  }
+
+  return (
+    <div
+      role="status"
+      className={cn(
+        "mb-5 flex flex-col gap-2.5 rounded-xl border p-3.5 text-xs",
+        isItemUnavailable
+          ? "border-destructive/30 bg-destructive-soft text-destructive"
+          : "border-warning/30 bg-warning-soft text-warning",
+      )}
+    >
+      <p className="flex items-start gap-2 font-semibold leading-relaxed">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>{message}</span>
+      </p>
+      {action}
+    </div>
+  );
 }
 
 export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
@@ -39,6 +211,8 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
   const inherited = inheritedGroupIds(p.categories, form.categoryId);
   const byId = new Map(p.groups.map((g) => [g.id, g]));
   const extra = p.groups.filter((g) => !inherited.includes(g.id));
+  const retiredInherited = p.retiredInheritedGroups ?? [];
+  const retiredDirect = p.retiredDirectGroups ?? [];
   const imageUrl =
     form.image.kind === "upload" ? form.image.previewUrl : form.image.kind === "clear" ? null : p.storedImageUrl;
   const setSize = (key: string, patch: Partial<SizeRow>) =>
@@ -69,6 +243,7 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
         />
       }
     >
+      {renderUnorderableBanner(p)}
       <div className="grid grid-cols-1 gap-6 @5xl/manage:grid-cols-2">
         <div className="space-y-4">
           <Field label="Tên món ăn / đồ uống" htmlFor="item-name" required error={errors.name}>
@@ -253,27 +428,63 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
         <div className="space-y-5">
           <section className="space-y-2">
             <p className="text-xs font-bold text-foreground">Nhóm tùy chọn Kế thừa từ Danh mục</p>
-            {inherited.length === 0 ? (
+            {inherited.length === 0 && retiredInherited.length === 0 ? (
               <p className="text-2xs text-muted-foreground">Danh mục này chưa có nhóm mặc định.</p>
             ) : (
-              inherited.map((id) => {
-                const g = byId.get(id);
-                if (!g) return null;
-                const excluded = form.excludedGroupIds.includes(id);
-                return (
-                  <div key={id} className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
-                    <div>
-                      <p className={cn("text-xs font-bold", excluded ? "text-muted-foreground line-through" : "text-foreground")}>
-                        {g.name}
-                      </p>
-                      <p className="text-2xs text-muted-foreground">{groupSummary(g)}</p>
+              <>
+                {inherited.map((id) => {
+                  const g = byId.get(id);
+                  if (!g) return null;
+                  const excluded = form.excludedGroupIds.includes(id);
+                  return (
+                    <div key={id} className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
+                      <div>
+                        <p className={cn("text-xs font-bold", excluded ? "text-muted-foreground line-through" : "text-foreground")}>
+                          {g.name}
+                        </p>
+                        <p className="text-2xs text-muted-foreground">{groupSummary(g)}</p>
+                      </div>
+                      <Chip active={!excluded} onClick={() => onChange(toggleExcluded(form, id))}>
+                        {excluded ? "Đã loại trừ" : "Đang áp dụng"}
+                      </Chip>
                     </div>
-                    <Chip active={!excluded} onClick={() => onChange(toggleExcluded(form, id))}>
-                      {excluded ? "Đã loại trừ" : "Đang áp dụng"}
-                    </Chip>
+                  );
+                })}
+                {retiredInherited.map((g) => (
+                  <div
+                    key={g.id}
+                    className={cn(
+                      "flex items-center justify-between gap-3 rounded-xl border p-3",
+                      g.min > 0 ? "border-warning/30 bg-warning-soft/70" : "border-border bg-muted/60",
+                    )}
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-foreground">
+                        {g.name}
+                        <span
+                          className={cn(
+                            "ml-1.5 rounded-md px-1.5 py-0.5 text-3xs font-bold",
+                            g.min > 0 ? "bg-warning-soft text-warning" : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          Đã ngừng bán
+                        </span>
+                      </p>
+                      {g.min > 0 && <p className="text-2xs text-warning">bắt buộc</p>}
+                    </div>
+                    {p.onDetachRetiredGroup && (
+                      <button
+                        type="button"
+                        disabled={p.busy}
+                        className={WARNING_ACTION_CLASS}
+                        onClick={() => p.onDetachRetiredGroup?.(g.id, g.name, "category")}
+                      >
+                        Gỡ khỏi danh mục
+                      </button>
+                    )}
                   </div>
-                );
-              })
+                ))}
+              </>
             )}
           </section>
           <section className="space-y-2">
@@ -289,6 +500,44 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
                 </Chip>
               ))}
             </div>
+            {retiredDirect.length > 0 && (
+              <div className="space-y-2 pt-1">
+                {retiredDirect.map((g) => (
+                  <div
+                    key={g.id}
+                    className={cn(
+                      "flex items-center justify-between gap-3 rounded-xl border p-3",
+                      g.min > 0 ? "border-warning/30 bg-warning-soft/70" : "border-border bg-muted/60",
+                    )}
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-foreground">
+                        {g.name}
+                        <span
+                          className={cn(
+                            "ml-1.5 rounded-md px-1.5 py-0.5 text-3xs font-bold",
+                            g.min > 0 ? "bg-warning-soft text-warning" : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          Đã ngừng bán
+                        </span>
+                      </p>
+                      {g.min > 0 && <p className="text-2xs text-warning">bắt buộc</p>}
+                    </div>
+                    {p.onDetachRetiredGroup && (
+                      <button
+                        type="button"
+                        disabled={p.busy}
+                        className={WARNING_ACTION_CLASS}
+                        onClick={() => p.onDetachRetiredGroup?.(g.id, g.name, "item")}
+                      >
+                        Gỡ
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
           <SaveProgress results={p.results} />
         </div>

@@ -1,9 +1,9 @@
 // apps/web/src/features/catalog/components/category-form-panel.tsx
 import type { ReactElement } from "react";
-import { LayoutGrid } from "lucide-react";
+import { AlertTriangle, LayoutGrid } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import type { PreparationStation } from "../api/use-stations";
-import type { CatGroup } from "../lib/catalog-model";
+import type { CatGroup, CatRetiredGroup } from "../lib/catalog-model";
 import { CATEGORY_ICON_NAMES, CATEGORY_ICONS } from "../lib/category-icons";
 import type { CategoryForm } from "../lib/forms";
 import type { StepResult } from "../lib/run-plan";
@@ -30,6 +30,8 @@ export interface CategoryFormPanelProps {
   busy: boolean;
   results: StepResult[] | null;
   groups: CatGroup[];
+  retiredGroups?: readonly CatRetiredGroup[];
+  onDetachRetiredGroup?: (groupId: string, groupName: string) => void;
   stations?: readonly PreparationStation[];
   currentStationName?: string | null;
   features?: CategoryRoutingFeatures;
@@ -42,6 +44,7 @@ export interface CategoryFormPanelProps {
 export function CategoryFormPanel(p: CategoryFormPanelProps): ReactElement {
   const { form, errors, onChange } = p;
   const stations = p.stations ?? [];
+  const retiredGroups = p.retiredGroups ?? [];
   const features = p.features ?? DEFAULT_FEATURES;
   const showRoutingSection =
     features.preparationStations || features.kitchenTicketPrinting || features.cupLabelPrinting;
@@ -121,6 +124,41 @@ export function CategoryFormPanel(p: CategoryFormPanelProps): ReactElement {
             ))}
           </div>
         </div>
+        {p.isEdit && retiredGroups.length > 0 && (
+          <div className="space-y-2.5 rounded-xl border border-warning/30 bg-warning-soft p-3.5">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-warning">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>Nhóm đã ngừng bán vẫn đang gắn với danh mục</span>
+            </p>
+            <div className="space-y-2">
+              {retiredGroups.map((g) => (
+                <div
+                  key={g.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-warning/25 bg-card px-3 py-2"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-bold text-foreground">{g.name}</span>
+                    {g.min > 0 && (
+                      <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-3xs font-bold text-warning">
+                        bắt buộc
+                      </span>
+                    )}
+                  </div>
+                  {p.onDetachRetiredGroup && (
+                    <button
+                      type="button"
+                      disabled={p.busy}
+                      onClick={() => p.onDetachRetiredGroup?.(g.id, g.name)}
+                      className="inline-flex cursor-pointer items-center rounded-lg border border-warning/40 bg-card px-2.5 py-1 text-2xs font-bold text-warning transition hover:bg-warning/10 disabled:opacity-50"
+                    >
+                      Gỡ khỏi danh mục
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {showRoutingSection && (
           <div className="space-y-3.5 rounded-xl border border-border bg-muted/25 p-3.5">
             <div>

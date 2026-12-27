@@ -18,10 +18,23 @@ import { StationManagerModal } from "./station-manager-modal";
 export interface CatalogViewProps {
   view: CatalogViewKey;
   onViewChange: (view: CatalogViewKey) => void;
+  initialItemId?: string;
+  initialGroupId?: string;
+  onClearItem?: () => void;
+  onClearGroup?: () => void;
+  onOpenGroup?: (groupId: string) => void;
 }
 
 /** The "Quản lý Thực đơn & Topping" tab. It hosts the item modal so the hero button and Ctrl+N reach it from any view. */
-export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElement {
+export function CatalogView({
+  view,
+  onViewChange,
+  initialItemId,
+  initialGroupId,
+  onClearItem,
+  onClearGroup,
+  onOpenGroup,
+}: CatalogViewProps): ReactElement {
   const { model, isPending, error, refetch } = useCatalogModel();
   const preparationStationsOn = useFeatureEnabled(PREPARATION_STATIONS_FEATURE);
   const [toast, setToast] = useState<StockToastMessage | null>(null);
@@ -30,6 +43,24 @@ export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElem
   const sessions = useRef(0);
   const dismissToast = useCallback(() => setToast(null), []);
   const openItem = useCallback((id: string | null) => setItemEditor({ id, session: ++sessions.current }), []);
+  const activeItemEditor =
+    itemEditor ??
+    (initialItemId && model.items.some((i) => i.id === initialItemId)
+      ? { id: initialItemId, session: 0 }
+      : null);
+  const closeItemEditor = useCallback(() => {
+    setItemEditor(null);
+    onClearItem?.();
+  }, [onClearItem]);
+  const handleOpenGroup = useCallback(
+    (groupId: string) => {
+      setItemEditor(null);
+      onClearItem?.();
+      if (onOpenGroup) onOpenGroup(groupId);
+      else onViewChange("groups");
+    },
+    [onClearItem, onOpenGroup, onViewChange],
+  );
   const canAdd = model.categories.length > 0;
   const newItem = () => {
     onViewChange("items");
@@ -42,7 +73,7 @@ export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElem
       event.preventDefault();
       if (canAdd) newItem();
     },
-    { enabled: itemEditor === null && !stationManagerOpen && !isPending },
+    { enabled: activeItemEditor === null && !stationManagerOpen && !isPending },
   );
 
   if (isPending) {
@@ -86,17 +117,25 @@ export function CatalogView({ view, onViewChange }: CatalogViewProps): ReactElem
       />
       {view === "items" && <ItemsView model={model} onOpenItem={openItem} />}
       {view === "categories" && <CategoriesView model={model} onToast={setToast} />}
-      {view === "groups" && <GroupsView model={model} onToast={setToast} />}
+      {view === "groups" && (
+        <GroupsView
+          model={model}
+          onToast={setToast}
+          initialGroupId={initialGroupId}
+          onClearGroup={onClearGroup}
+        />
+      )}
       {view === "linker" && <LinkerView model={model} onToast={setToast} />}
-      {itemEditor && (
+      {activeItemEditor && (
         <ItemFormModal
-          key={itemEditor.session}
-          snapshot={model.items.find((i) => i.id === itemEditor.id) ?? null}
+          key={`${activeItemEditor.session}:${activeItemEditor.id ?? "new"}`}
+          snapshot={model.items.find((i) => i.id === activeItemEditor.id) ?? null}
           model={model}
           defaultCategoryId={model.categories[0]?.id ?? ""}
-          onClose={() => setItemEditor(null)}
+          onClose={closeItemEditor}
           onCreated={(id) => setItemEditor((e) => (e ? { ...e, id } : e))}
           onSaved={(text) => setToast({ text, tone: "success" })}
+          onOpenGroup={handleOpenGroup}
         />
       )}
       {stationManagerOpen && preparationStationsOn && (

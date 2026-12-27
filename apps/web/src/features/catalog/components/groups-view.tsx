@@ -11,14 +11,25 @@ import { RetireDialog } from "./retire-dialog";
 export interface GroupsViewProps {
   model: CatalogModel;
   onToast: (toast: StockToastMessage) => void;
+  initialGroupId?: string;
+  onClearGroup?: () => void;
 }
 
-export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
+export function GroupsView({ model, onToast, initialGroupId, onClearGroup }: GroupsViewProps): ReactElement {
   const [editing, setEditing] = useState<{ id: string | null; session: number } | null>(null);
   const [retiring, setRetiring] = useState<CatGroup | null>(null);
   const sessions = useRef(0);
   const retireEntity = useRetireEntity();
   const open = (id: string | null) => setEditing({ id, session: ++sessions.current });
+  const activeEditing =
+    editing ??
+    (initialGroupId && model.groups.some((g) => g.id === initialGroupId)
+      ? { id: initialGroupId, session: 0 }
+      : null);
+  const closeEditor = () => {
+    setEditing(null);
+    onClearGroup?.();
+  };
 
   return (
     <div className="space-y-5">
@@ -89,11 +100,11 @@ export function GroupsView({ model, onToast }: GroupsViewProps): ReactElement {
         })}
       </div>
 
-      {editing && (
+      {activeEditing && (
         <GroupFormModal
-          key={editing.session}
-          snapshot={model.groups.find((g) => g.id === editing.id) ?? null}
-          onClose={() => setEditing(null)}
+          key={`${activeEditing.session}:${activeEditing.id ?? "new"}`}
+          snapshot={model.groups.find((g) => g.id === activeEditing.id) ?? null}
+          onClose={closeEditor}
           onSaved={(text) => onToast({ text, tone: "success" })}
         />
       )}

@@ -1,6 +1,7 @@
 // apps/web/src/features/catalog/components/items-view.tsx
 import { useState, type ReactElement } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { AlertTriangle, Plus, Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { filterItems, type CatalogModel } from "../lib/catalog-model";
 import { effectiveGroupIds, inheritedGroupIds } from "../lib/item-inheritance";
 import { INPUT_CLASS } from "./form-bits";
@@ -15,7 +16,11 @@ export interface ItemsViewProps {
 export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState("all");
-  const visible = filterItems(model, query, categoryId);
+  const [onlyUnorderable, setOnlyUnorderable] = useState(false);
+  const unorderableCount = model.items.filter((i) => i.unorderable !== null).length;
+  const activeFilter = onlyUnorderable && unorderableCount > 0;
+  const baseVisible = filterItems(model, query, categoryId);
+  const visible = activeFilter ? baseVisible.filter((i) => i.unorderable !== null) : baseVisible;
   const categoryName = new Map(model.categories.map((c) => [c.id, c.name]));
   const canAdd = model.categories.length > 0;
 
@@ -68,9 +73,31 @@ export function ItemsView({ model, onOpenItem }: ItemsViewProps): ReactElement {
         </button>
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        Hiển thị: <span className="font-mono font-bold text-foreground">{visible.length} món</span>
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-xs text-muted-foreground">
+          Hiển thị: <span className="font-mono font-bold text-foreground">{visible.length} món</span>
+        </p>
+        {unorderableCount > 0 && (
+          <button
+            type="button"
+            aria-pressed={activeFilter}
+            onClick={() => setOnlyUnorderable((v) => !v)}
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-2xs font-bold transition select-none",
+              activeFilter
+                ? "border-warning bg-warning-soft text-warning shadow-2xs"
+                : "border-warning/40 bg-card text-warning hover:bg-warning-soft/60",
+            )}
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {activeFilter
+                ? `Đang lọc: Món đang ẩn (${unorderableCount})`
+                : `Đang ẩn trên POS (${unorderableCount})`}
+            </span>
+          </button>
+        )}
+      </div>
 
       {model.items.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
