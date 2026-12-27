@@ -461,6 +461,13 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 		})
 		require.ErrorIs(t, err, guestorder.ErrItemUnavailable)
 
+		sizedItem, err := q.GetMenuItemByID(ctx, cat.sizedItemID)
+		require.NoError(t, err)
+		directItem, err := q.GetMenuItemByID(ctx, cat.directItemID)
+		require.NoError(t, err)
+		reqGrp, err := q.GetModifierGroupByID(ctx, cat.reqGroupID)
+		require.NoError(t, err)
+
 		// Missing required Size on sized item.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
 			ClientRequestID: "val-no-size",
@@ -473,6 +480,7 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 			},
 		})
 		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
+		require.EqualError(t, err, guestorder.ErrInvalidSelection.Error()+": "+sizedItem.Name+" requires a size")
 
 		// Unavailable Size.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
@@ -497,6 +505,17 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 		})
 		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
 
+		// Direct-priced item supplied with an unknown Size id.
+		unknownSizeID := uuid.New()
+		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
+			ClientRequestID: "val-direct-unknown-size",
+			Items: []guestorder.SubmitGuestOrderItemInput{
+				{MenuItemID: cat.directItemID, SizeID: &unknownSizeID, Quantity: 1},
+			},
+		})
+		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
+		require.EqualError(t, err, guestorder.ErrInvalidSelection.Error()+": "+directItem.Name+" does not accept a size")
+
 		// Missing required Modifier Group.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
 			ClientRequestID: "val-no-req-mod",
@@ -519,6 +538,7 @@ func TestSubmitGuestOrderMultiRoundAndValidation(t *testing.T) {
 			},
 		})
 		require.ErrorIs(t, err, guestorder.ErrInvalidSelection)
+		require.EqualError(t, err, guestorder.ErrInvalidSelection.Error()+": modifier group "+reqGrp.Name+" requires 1..1 selections on "+sizedItem.Name+" (got 2)")
 
 		// Excluded modifier option on directItem.
 		_, _, err = svc.SubmitGuestOrder(ctx, tok, guestorder.SubmitGuestOrderInput{
@@ -1078,6 +1098,110 @@ func TestRetiredRequiredModifierGroupMarksItemUnavailable(t *testing.T) {
 		},
 	})
 	require.ErrorIs(t, err, guestorder.ErrItemUnavailable)
+}
+
+func TestGuestMenuListsSoldOutButOmitsUnsellableItems(t *testing.T) {
+	ctx := context.Background()
+	q := sqlc.New(guestorderTestDB)
+	svc := guestorder.NewGuestService(guestorderTestDB, q, nil)
+
+	_, tok := createTableWithToken(t, q, "Guest Menu Filter Table "+uuid.NewString()[:6])
+	setGuestFeature(t, true)
+
+	suffix := uuid.NewString()[:8]
+	activeCat, err := q.CreateMenuCategory(ctx, sqlc.CreateMenuCategoryParams{
+		Name:           "Active Cat " + suffix,
+		NormalizedName: "active cat " + suffix,
+	})
+	require.NoError(t, err)
+
+	retiredCat, err := q.CreateMenuCategory(ctx, sqlc.CreateMenuCategoryParams{
+		Name:           "Retired Cat " + suffix,
+		NormalizedName: "retired cat " + suffix,
+	})
+	require.NoError(t, err)
+	_, err = q.RetireMenuCategory(ctx, sqlc.RetireMenuCategoryParams{
+		ID:               retiredCat.ID,
+		RetiredAt:        sql.NullTime{Time: time.Now(), Valid: true},
+		RetirementReason: sql.NullString{String: "NO_LONGER_OFFERED", Valid: true},
+	})
+	require.NoError(t, err)
+
+	soldOutSizedItem, err := q.CreateMenuItem(ctx, sqlc.CreateMenuItemParams{
+		CategoryID:     activeCat.ID,
+		Name:           "Sold Out Sized " + suffix,
+		NormalizedName: "sold out sized " + suffix,
+		Available:      true,
+	})
+	require.NoError(t, err)
+	unavailSize, err := q.CreateMenuItemSize(ctx, sqlc.CreateMenuItemSizeParams{
+		MenuItemID:     soldOutSizedItem.ID,
+		Name:           "M",
+		NormalizedName: "m " + suffix,
+		PriceVnd:       30000,
+		Available:      false,
+	})
+	require.NoError(t, err)
+
+	retiredSizeItem, err := q.CreateMenuItem(ctx, sqlc.CreateMenuItemParams{
+		CategoryID:     activeCat.ID,
+		Name:           "Retired Size Only " + suffix,
+		NormalizedName: "retired size only " + suffix,
+		Available:      true,
+	})
+	require.NoError(t, err)
+	retiredSize, err := q.CreateMenuItemSize(ctx, sqlc.CreateMenuItemSizeParams{
+		MenuItemID:     retiredSizeItem.ID,
+		Name:           "L",
+		NormalizedName: "l " + suffix,
+		PriceVnd:       35000,
+		Available:      true,
+	})
+	require.NoError(t, err)
+	_, err = q.RetireMenuItemSize(ctx, sqlc.RetireMenuItemSizeParams{
+		ID:               retiredSize.ID,
+		RetiredAt:        sql.NullTime{Time: time.Now(), Valid: true},
+		RetirementReason: sql.NullString{String: "NO_LONGER_OFFERED", Valid: true},
+	})
+	require.NoError(t, err)
+
+	retiredCatItem, err := q.CreateMenuItem(ctx, sqlc.CreateMenuItemParams{
+		CategoryID:     retiredCat.ID,
+		Name:           "In Retired Cat " + suffix,
+		NormalizedName: "in retired cat " + suffix,
+		PriceVnd:       sql.NullInt64{Int64: 25000, Valid: true},
+		Available:      true,
+	})
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM menu_item_sizes WHERE id = ANY($1)`, []uuid.UUID{unavailSize.ID, retiredSize.ID})
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM menu_items WHERE id = ANY($1)`, []uuid.UUID{soldOutSizedItem.ID, retiredSizeItem.ID, retiredCatItem.ID})
+		_, _ = guestorderTestDB.ExecContext(ctx, `DELETE FROM menu_categories WHERE id = ANY($1)`, []uuid.UUID{activeCat.ID, retiredCat.ID})
+	})
+
+	menu, err := svc.GetGuestMenu(ctx, tok)
+	require.NoError(t, err)
+
+	foundItems := make(map[uuid.UUID]guestorder.GuestMenuItemResponse)
+	for _, cat := range menu.Categories {
+		for _, item := range cat.Items {
+			foundItems[item.ID] = item
+		}
+	}
+
+	soldOut, ok := foundItems[soldOutSizedItem.ID]
+	require.True(t, ok, "sized item whose only size is unavailable must still be listed")
+	require.False(t, soldOut.Available, "sized item with no available size must be marked unavailable")
+	require.Len(t, soldOut.Sizes, 1)
+	require.Equal(t, unavailSize.ID, soldOut.Sizes[0].ID)
+	require.False(t, soldOut.Sizes[0].Available, "unavailable size must be shown with Available == false")
+
+	_, ok = foundItems[retiredSizeItem.ID]
+	require.False(t, ok, "sized item whose only size is retired must be absent")
+
+	_, ok = foundItems[retiredCatItem.ID]
+	require.False(t, ok, "item in a retired category must be absent")
 }
 
 func TestGuestWritesPublishChanges(t *testing.T) {

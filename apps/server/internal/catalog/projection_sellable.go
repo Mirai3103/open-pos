@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -29,22 +30,41 @@ func (h *SellableMenuHandler) Handle(ctx context.Context, actor Actor) (Sellable
 }
 
 // sellableProjection builds the Sellable Menu: only the items, sizes, and
-// options that can be ordered right now, and only items that pass IsSellable.
+// options that can be ordered right now, and only items that pass
+// orderability.Check.
 type sellableProjection struct {
-	assignments     assignmentIndex
-	optionsByGroup  map[uuid.UUID][]sqlc.ModifierOption
-	defaultsByGroup map[uuid.UUID][]uuid.UUID
-	sizesByItem     map[uuid.UUID][]sqlc.MenuItemSize
+	assignments         assignmentIndex
+	optionsByGroup      map[uuid.UUID][]sqlc.ModifierOption
+	orderabilityOptions map[uuid.UUID][]orderability.Option
+	defaultsByGroup     map[uuid.UUID][]uuid.UUID
+	sizesByItem         map[uuid.UUID][]sqlc.MenuItemSize
+	retiredCategories   map[uuid.UUID]bool
 }
 
 func newSellableProjection(snap *catalogSnapshot) sellableProjection {
+	retiredCategories := make(map[uuid.UUID]bool, len(snap.categories))
+	for _, cat := range snap.categories {
+		if cat.RetiredAt.Valid {
+			retiredCategories[cat.ID] = true
+		}
+	}
 	return sellableProjection{
-		assignments:     newAssignmentIndex(snap),
-		optionsByGroup:  groupBy(snap.options, modifierOptionGroupID, func(o sqlc.ModifierOption) sqlc.ModifierOption { return o }),
+		assignments:    newAssignmentIndex(snap),
+		optionsByGroup: groupBy(snap.options, modifierOptionGroupID, func(o sqlc.ModifierOption) sqlc.ModifierOption { return o }),
+		orderabilityOptions: groupBy(snap.options, modifierOptionGroupID, func(o sqlc.ModifierOption) orderability.Option {
+			return orderability.Option{
+				ID:           o.ID,
+				GroupID:      o.ModifierGroupID,
+				SurchargeVND: o.SurchargeVnd,
+				Available:    o.Available,
+				Retired:      o.RetiredAt.Valid,
+			}
+		}),
 		defaultsByGroup: defaultOptionsByGroup(snap.defaults),
 		sizesByItem: groupBy(snap.sizes,
 			func(s sqlc.MenuItemSize) uuid.UUID { return s.MenuItemID },
 			func(s sqlc.MenuItemSize) sqlc.MenuItemSize { return s }),
+		retiredCategories: retiredCategories,
 	}
 }
 
@@ -60,7 +80,7 @@ func (p sellableProjection) menu(snap *catalogSnapshot) SellableMenuResponse {
 	var categories []SellableCategoryResponse
 	for _, cat := range snap.categories {
 		catItems := itemsByCategory[cat.ID]
-		if cat.RetiredAt.Valid || len(catItems) == 0 {
+		if len(catItems) == 0 {
 			continue
 		}
 		categories = append(categories, SellableCategoryResponse{
@@ -75,31 +95,59 @@ func (p sellableProjection) menu(snap *catalogSnapshot) SellableMenuResponse {
 
 // item projects one menu item, reporting false when it cannot be sold.
 func (p sellableProjection) item(item sqlc.MenuItem) (SellableItemResponse, bool) {
-	if item.RetiredAt.Valid || !item.Available {
+	var price *int64
+	if item.PriceVnd.Valid && item.PriceVnd.Int64 > 0 {
+		price = nullInt64Ptr(item.PriceVnd)
+	}
+
+	rawSizes := p.sizesByItem[item.ID]
+	sizes := make([]orderability.Size, 0, len(rawSizes))
+	for _, s := range rawSizes {
+		sizes = append(sizes, orderability.Size{
+			ID:        s.ID,
+			ItemID:    s.MenuItemID,
+			PriceVND:  s.PriceVnd,
+			Available: s.Available,
+			Retired:   s.RetiredAt.Valid,
+		})
+	}
+
+	effIDs := p.assignments.effectiveGroups(item)
+	effGroups := make([]orderability.Group, 0, len(effIDs))
+	for _, gID := range effIDs {
+		grp, ok := p.assignments.groupByID[gID]
+		if !ok {
+			continue
+		}
+		effGroups = append(effGroups, orderability.Group{
+			ID:            grp.ID,
+			MinSelections: grp.MinSelections,
+			MaxSelections: grp.MaxSelections,
+			Retired:       grp.RetiredAt.Valid,
+		})
+	}
+
+	reason := orderability.Check(orderability.Menu{
+		Item: orderability.Item{
+			ID:              item.ID,
+			CategoryRetired: p.retiredCategories[item.CategoryID],
+			Retired:         item.RetiredAt.Valid,
+			Available:       item.Available,
+			PriceVND:        price,
+		},
+		Sizes:   sizes,
+		Groups:  effGroups,
+		Options: p.orderabilityOptions,
+	})
+	if reason != orderability.OK {
 		return SellableItemResponse{}, false
 	}
 
-	sizes := p.availableSizes(item.ID)
-	hasDirectPrice := item.PriceVnd.Valid && item.PriceVnd.Int64 > 0
-	groups, effective, availableOptions := p.modifierGroups(item)
-	if !IsSellable(ItemState{
-		Available:             true,
-		HasDirectPrice:        hasDirectPrice,
-		AvailableSizeCount:    len(sizes),
-		EffectiveGroups:       effective,
-		AvailableOptionCounts: availableOptions,
-	}) {
-		return SellableItemResponse{}, false
-	}
-
+	groups := p.modifierGroups(item)
 	sortByNormalizedNameThenID(groups,
 		func(g SellableModifierGroupResponse) string { return g.Name },
 		func(g SellableModifierGroupResponse) uuid.UUID { return g.ID })
 
-	var price *int64
-	if hasDirectPrice {
-		price = nullInt64Ptr(item.PriceVnd)
-	}
 	return SellableItemResponse{
 		ID:             item.ID,
 		CategoryID:     item.CategoryID,
@@ -108,7 +156,7 @@ func (p sellableProjection) item(item sqlc.MenuItem) (SellableItemResponse, bool
 		Badge:          nullStringPtr(item.Badge),
 		ImageURL:       ImageURL(item.ImageKey),
 		PriceVND:       price,
-		Sizes:          sizes,
+		Sizes:          p.availableSizes(item.ID),
 		ModifierGroups: groups,
 	}, true
 }
@@ -118,7 +166,7 @@ func (p sellableProjection) item(item sqlc.MenuItem) (SellableItemResponse, bool
 func (p sellableProjection) availableSizes(itemID uuid.UUID) []SellableSizeResponse {
 	var sizes []SellableSizeResponse
 	for _, s := range p.sizesByItem[itemID] {
-		if s.Available && !s.RetiredAt.Valid {
+		if (orderability.Size{Available: s.Available, Retired: s.RetiredAt.Valid}).Orderable() {
 			sizes = append(sizes, SellableSizeResponse{
 				ID:       s.ID,
 				Name:     s.Name,
@@ -129,58 +177,32 @@ func (p sellableProjection) availableSizes(itemID uuid.UUID) []SellableSizeRespo
 	return sizes
 }
 
-// modifierGroups projects the item's active effective groups, and returns
-// alongside them what IsSellable needs: each effective group's minimum,
-// retired ones included, and its count of orderable options.
-func (p sellableProjection) modifierGroups(item sqlc.MenuItem) ([]SellableModifierGroupResponse, []EffectiveGroup, map[uuid.UUID]int) {
+// modifierGroups projects the item's active effective groups.
+func (p sellableProjection) modifierGroups(item sqlc.MenuItem) []SellableModifierGroupResponse {
 	var groups []SellableModifierGroupResponse
-	var effective []EffectiveGroup
-	availableOptions := make(map[uuid.UUID]int)
 	for _, gID := range p.assignments.effectiveGroups(item) {
 		grp, ok := p.assignments.groupByID[gID]
-		if !ok {
+		if !ok || grp.RetiredAt.Valid {
 			continue
 		}
-		effective = append(effective, EffectiveGroup{
-			ID:            grp.ID,
-			MinSelections: grp.MinSelections,
-		})
-		// A retired group offers nothing to pick. Counting no orderable options
-		// for it makes a required one block the item, as on the guest menu and
-		// at Commit, while an optional one is simply skipped.
-		if grp.RetiredAt.Valid {
-			continue
-		}
-		resp := p.modifierGroup(grp)
-		availableOptions[grp.ID] = len(resp.Options)
-		groups = append(groups, resp)
+		groups = append(groups, p.modifierGroup(grp))
 	}
-	return groups, effective, availableOptions
+	return groups
 }
 
 // modifierGroup projects a group with its orderable options. Defaults that
 // are not orderable are dropped.
 func (p sellableProjection) modifierGroup(grp sqlc.ModifierGroup) SellableModifierGroupResponse {
 	var options []SellableModifierOptionResponse
-	orderable := make(map[uuid.UUID]bool)
 	for _, opt := range p.optionsByGroup[grp.ID] {
-		if opt.Available && !opt.RetiredAt.Valid {
+		if (orderability.Option{Available: opt.Available, Retired: opt.RetiredAt.Valid}).Orderable() {
 			options = append(options, SellableModifierOptionResponse{
 				ID:           opt.ID,
 				Name:         opt.Name,
 				SurchargeVND: opt.SurchargeVnd,
 			})
-			orderable[opt.ID] = true
 		}
 	}
-
-	var defaults []uuid.UUID
-	for _, id := range p.defaultsByGroup[grp.ID] {
-		if orderable[id] {
-			defaults = append(defaults, id)
-		}
-	}
-	sortUUIDs(defaults)
 
 	return SellableModifierGroupResponse{
 		ID:               grp.ID,
@@ -188,6 +210,6 @@ func (p sellableProjection) modifierGroup(grp sqlc.ModifierGroup) SellableModifi
 		MinSelections:    grp.MinSelections,
 		MaxSelections:    grp.MaxSelections,
 		Options:          nonNil(options),
-		DefaultOptionIDs: nonNil(defaults),
+		DefaultOptionIDs: orderability.OrderableDefaults(p.defaultsByGroup[grp.ID], p.orderabilityOptions[grp.ID]),
 	}
 }

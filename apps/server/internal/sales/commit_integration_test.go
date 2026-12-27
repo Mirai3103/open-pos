@@ -241,3 +241,22 @@ func TestCommitRequiresAnOpenShift(t *testing.T) {
 
 	require.ErrorIs(t, err, sales.ErrEditableDraftNotFound)
 }
+
+// Owner decision (2026-12-27, ADR-096): retiring a Category stops new orders
+// from menus and guest submits, but an item already on an open draft still
+// commits.
+func TestCommitAcceptsItemInRetiredCategory(t *testing.T) {
+	env := newSalesEnv(t)
+	session := env.StartTakeaway(t)
+	env.AddDraftItem(t, session.ID, env.CoffeeID, nil)
+
+	_, err := env.DB.Exec(`UPDATE menu_categories
+		SET retired_at = now(), retirement_reason = 'NO_LONGER_OFFERED'
+		WHERE id = (SELECT category_id FROM menu_items WHERE id = $1)`, env.CoffeeID)
+	require.NoError(t, err)
+
+	got := env.Commit(t, session.ID)
+	require.Len(t, got.Checks, 1)
+	require.Len(t, got.Checks[0].Allocations, 1)
+	require.Equal(t, int64(25_000), got.Checks[0].ChargeVND)
+}

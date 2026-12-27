@@ -13,6 +13,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/catalog"
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
@@ -2739,7 +2740,7 @@ func TestExcludeInheritedModifierGroup(t *testing.T) {
 		require.NoError(t, err)
 
 		// Assert deduplication before exclusion: (inherited + direct) -> 1 instance
-		effectiveBefore := catalog.EffectiveGroupIDs([]uuid.UUID{groupID}, nil, []uuid.UUID{groupID})
+		effectiveBefore := orderability.EffectiveGroupIDs([]uuid.UUID{groupID}, nil, []uuid.UUID{groupID})
 		assert.Equal(t, []uuid.UUID{groupID}, effectiveBefore, "inherited and direct group should deduplicate to 1")
 
 		// 3. Exclude inherited group from item
@@ -2763,7 +2764,7 @@ func TestExcludeInheritedModifierGroup(t *testing.T) {
 		assert.Equal(t, 1, exclusionCount, "exclusion must be recorded")
 
 		// Assert direct assignment survives exclusion in EffectiveGroupIDs computation
-		effectiveAfter := catalog.EffectiveGroupIDs([]uuid.UUID{groupID}, []uuid.UUID{groupID}, []uuid.UUID{groupID})
+		effectiveAfter := orderability.EffectiveGroupIDs([]uuid.UUID{groupID}, []uuid.UUID{groupID}, []uuid.UUID{groupID})
 		assert.Equal(t, []uuid.UUID{groupID}, effectiveAfter, "direct assignment must survive category exclusion in effective groups")
 	})
 

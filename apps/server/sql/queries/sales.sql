@@ -179,12 +179,11 @@ SELECT state FROM sales_shifts WHERE id = $1;
 -- name: ListEffectiveModifierGroupIDs :many
 -- (inherited - exclusions) + direct, for one Menu Item.
 --
--- internal/catalog computes the same set in the exported pure function
--- EffectiveGroupIDs. Sales does not import it: MIGRATE_PLAN section 4.1
--- forbids importing another slice, and ADR-006 established reading another
--- slice's tables through one's own query. Expressing the algebra once in SQL
--- keeps the duplication to one function against one query, which
--- TestSalesResolutionMatchesCatalog pins together. See ADR-012.
+-- internal/orderability computes the same set in the exported pure function
+-- EffectiveGroupIDs. Sales expresses the algebra once in SQL so loading stays
+-- under ADR-015's locks in a single query, which
+-- TestSalesResolutionMatchesCatalog pins to orderability.EffectiveGroupIDs.
+-- See ADR-012 and ADR-096.
 WITH target AS (
     SELECT id, category_id FROM menu_items WHERE id = $1
 ),
@@ -387,9 +386,9 @@ FOR SHARE OF o;
 --
 -- This is the second expression of the algebra ListEffectiveModifierGroupIDs
 -- already encodes. TestSalesResolutionMatchesCatalog pins both to
--- catalog.EffectiveGroupIDs over shared fixtures so they cannot drift. The
+-- orderability.EffectiveGroupIDs over shared fixtures so they cannot drift. The
 -- single-item query is left alone: the draft path does not need min/max and
--- should not pay for them. See ADR-012.
+-- should not pay for them. See ADR-012 and ADR-096.
 WITH targets AS (
     SELECT id, category_id FROM menu_items
     WHERE id = ANY(sqlc.arg(menu_item_ids)::uuid[])

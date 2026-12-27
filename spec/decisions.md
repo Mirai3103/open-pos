@@ -179,7 +179,7 @@ CREATE TABLE idempotency_keys (
 ## ADR-012: Sales Resolves Catalog Through Its Own SQL
 
 * **Decision Date:** 2026-09-13
-* **Status:** Accepted
+* **Status:** Accepted. Amended by ADR-096
 * **Context:** Draft item validation needs each Menu Item's effective Modifier Groups, which `internal/catalog` already computes in the exported pure function `EffectiveGroupIDs`; `docs/history/MIGRATE_PLAN.md` §4.1 forbids importing another slice, and ADR-006 established reading another slice's tables through one's own sqlc query.
 * **Decision:**
 * `internal/sales` expresses the resolution once, in SQL, in `sql/queries/sales.sql`, rather than importing the function or reimplementing it in Go; an integration test importing both packages pins the SQL result to `catalog.EffectiveGroupIDs` over shared fixtures including the inherited-and-excluded and excluded-and-direct cases.
@@ -1237,6 +1237,26 @@ CREATE TABLE idempotency_keys (
   * *Live-joining `menu_items.category_id` during recalculation:* lets later menu reorganizations retroactively change open Checks.
   * *Recalculating open Checks on Promotion edit or at Payment time:* causes the collected amount to diverge from the amount shown.
 * **Consequences:** Menu prices, kitchen tickets, and cup labels stay unchanged. Every charge-changing path, report, `.xlsx` export, handover slip, and Inventory gross-profit calculation reconciles to `net_revenue = gross − discount − comp`. Single-unit refunds on unevenly discounted lines can still differ by 1đ across units, summing exactly to the line's net charge. Customer Pre-checks and Payment Receipts (`ADR-091`) print the stored discount lines under each item and in the totals.
+
+---
+
+## ADR-096: One pure leaf decides whether an item can be ordered
+
+* **Decision Date:** 2026-12-27
+* **Status:** Accepted. Amends ADR-012.
+* **Context:** Catalog, guest ordering and Sales each interpreted Availability, Retirement and Modifier Group rules. The copies drifted: the staff menu offered items whose required Modifier Group was retired while the guest menu hid them and Commit refused them (#63). ADR-012 avoided importing another slice by expressing group resolution in SQL, but the rules applied to the resolved groups were still written by hand in each slice.
+* **Decision:**
+* `internal/orderability` is a leaf importing only the standard library and `uuid`. It resolves effective groups, reports whether an item can be ordered and why not, and validates and prices one selection. It reads no database and takes no locks.
+* The staff menu, guest menu, guest submission and Commit use it. Each caller loads and locks its own facts and translates the module's reasons into its own error codes; reasons never appear in a response.
+* ADR-012 stands for loading: Sales resolves effective groups in its own SQL, under ADR-015's locks, and a test pins that SQL to `orderability.EffectiveGroupIDs`. What changes is that Commit's validation and unit price come from the leaf.
+* Draft edits keep their own shallower checks, because a draft may be incomplete.
+* **Retired Category rule (owner decision, 2026-12-27):** When a Category is retired, items already on open drafts and pending guest rounds may still go through (Commit and draft acceptance continue to accept them). Staff and guest menus and new guest submits keep refusing them.
+* **Rejected:**
+  * *Sales or guest ordering importing `internal/catalog`:* breaks slice isolation.
+  * *Moving Sales' group resolution to Go:* more queries on the Commit path for no gain.
+  * *Leaving Commit out:* keeps two copies of the rule that fixes money.
+  * *A module that loads its own facts:* callers need different locks and row sets.
+* **Consequences:** A rule change is made once and tested without a database. Two menus may still present the same refusal differently (absent, or shown as sold out). The SQL group resolution remains a second expression of one function, held by its test. Commit does not load Category retirement; `TestCommitAcceptsItemInRetiredCategory` pins that behaviour.
 
 ---
 

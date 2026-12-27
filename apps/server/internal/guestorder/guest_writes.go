@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
@@ -325,24 +326,108 @@ func validateItemsAgainstCatalog(
 		if err != nil {
 			return nil, 0, fmt.Errorf("load menu category %s: %w", mi.CategoryID, err)
 		}
-		if cat.RetiredAt.Valid || mi.RetiredAt.Valid || !mi.Available {
-			return nil, 0, fmt.Errorf("%w: %s", ErrItemUnavailable, mi.Name)
+
+		var directPrice *int64
+		if mi.PriceVnd.Valid && mi.PriceVnd.Int64 > 0 {
+			v := mi.PriceVnd.Int64
+			directPrice = &v
 		}
 
-		unitPriceVND, sizeID, sizeName, err := resolveGuestItemBasePrice(ctx, q, mi, it.SizeID)
-		if err != nil {
-			return nil, 0, err
+		var sizeRow *sqlc.MenuItemSize
+		var selSize *orderability.Size
+		if directPrice == nil && it.SizeID != nil {
+			sz, err := q.GetMenuItemSizeByID(ctx, *it.SizeID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, 0, fmt.Errorf("load size %s: %w", *it.SizeID, err)
+			}
+			if err == nil {
+				sizeRow = &sz
+				selSize = &orderability.Size{
+					ID:        sz.ID,
+					ItemID:    sz.MenuItemID,
+					PriceVND:  sz.PriceVnd,
+					Available: sz.Available,
+					Retired:   sz.RetiredAt.Valid,
+				}
+			}
+		}
+
+		var optRows []sqlc.ListGuestModifierOptionsByIDsRow
+		if len(it.ModifierOptionIDs) > 0 {
+			optRows, err = q.ListGuestModifierOptionsByIDs(ctx, it.ModifierOptionIDs)
+			if err != nil {
+				return nil, 0, fmt.Errorf("load modifier options: %w", err)
+			}
 		}
 
 		effGroups := effGroupsByItem[mi.ID]
-		optIDs, snapshots, surchargeVND, err := resolveGuestItemModifiers(ctx, q, mi.Name, effGroups, it.ModifierOptionIDs)
-		if err != nil {
-			return nil, 0, err
+		groups := make([]orderability.Group, 0, len(effGroups))
+		for _, g := range effGroups {
+			retired, err := sqlBool(g.GroupRetired, "group_retired")
+			if err != nil {
+				return nil, 0, err
+			}
+			groups = append(groups, orderability.Group{
+				ID:            g.ModifierGroupID,
+				MinSelections: g.MinSelections,
+				MaxSelections: g.MaxSelections,
+				Retired:       retired,
+			})
 		}
 
-		unitPriceVND, err = addWholeVND(unitPriceVND, surchargeVND)
-		if err != nil {
-			return nil, 0, err
+		selOptions := make([]orderability.Option, 0, len(optRows))
+		for _, opt := range optRows {
+			selOptions = append(selOptions, orderability.Option{
+				ID:           opt.ID,
+				GroupID:      opt.ModifierGroupID,
+				SurchargeVND: opt.SurchargeVnd,
+				Available:    opt.Available,
+				Retired:      opt.OptionRetired || opt.GroupRetired,
+			})
+		}
+
+		unitPriceVND, refusal := orderability.Select(
+			orderability.Item{
+				ID:              mi.ID,
+				CategoryRetired: cat.RetiredAt.Valid,
+				Retired:         mi.RetiredAt.Valid,
+				Available:       mi.Available,
+				PriceVND:        directPrice,
+			},
+			groups,
+			orderability.Selection{
+				SizeID:    it.SizeID,
+				Size:      selSize,
+				OptionIDs: it.ModifierOptionIDs,
+				Options:   selOptions,
+			},
+		)
+		if refusal != nil {
+			rows := guestSelectionRows{
+				itemName: mi.Name,
+				size:     sizeRow,
+				groups:   effGroups,
+				options:  optRows,
+			}
+			return nil, 0, rows.selectionError(*refusal)
+		}
+
+		var sizeID uuid.NullUUID
+		var sizeName sql.NullString
+		if directPrice == nil && sizeRow != nil {
+			sizeID = uuid.NullUUID{UUID: sizeRow.ID, Valid: true}
+			sizeName = sql.NullString{String: sizeRow.Name, Valid: true}
+		}
+
+		optIDs := make([]uuid.UUID, 0, len(optRows))
+		snapshots := make([]GuestModifierSnapshot, 0, len(optRows))
+		for _, opt := range optRows {
+			optIDs = append(optIDs, opt.ID)
+			snapshots = append(snapshots, GuestModifierSnapshot{
+				OptionID:     opt.ID,
+				Name:         opt.Name,
+				SurchargeVND: opt.SurchargeVnd,
+			})
 		}
 
 		lineTotalVND, err := multiplyWholeVND(unitPriceVND, it.Quantity)
@@ -375,119 +460,6 @@ func validateItemsAgainstCatalog(
 	}
 
 	return out, estimatedTotalVND, nil
-}
-
-func resolveGuestItemBasePrice(
-	ctx context.Context,
-	q *sqlc.Queries,
-	mi sqlc.MenuItem,
-	reqSizeID *uuid.UUID,
-) (int64, uuid.NullUUID, sql.NullString, error) {
-	hasDirectPrice := mi.PriceVnd.Valid && mi.PriceVnd.Int64 > 0
-	if hasDirectPrice {
-		if reqSizeID != nil {
-			return 0, uuid.NullUUID{}, sql.NullString{}, fmt.Errorf("%w: %s does not accept a size",
-				ErrInvalidSelection, mi.Name)
-		}
-		return mi.PriceVnd.Int64, uuid.NullUUID{}, sql.NullString{}, nil
-	}
-
-	if reqSizeID == nil {
-		return 0, uuid.NullUUID{}, sql.NullString{}, fmt.Errorf("%w: %s requires a size",
-			ErrInvalidSelection, mi.Name)
-	}
-
-	sz, err := q.GetMenuItemSizeByID(ctx, *reqSizeID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return 0, uuid.NullUUID{}, sql.NullString{}, fmt.Errorf("%w: size not found for %s",
-				ErrInvalidSelection, mi.Name)
-		}
-		return 0, uuid.NullUUID{}, sql.NullString{}, fmt.Errorf("load size %s: %w", *reqSizeID, err)
-	}
-	if sz.MenuItemID != mi.ID {
-		return 0, uuid.NullUUID{}, sql.NullString{}, fmt.Errorf("%w: size does not belong to %s",
-			ErrInvalidSelection, mi.Name)
-	}
-	if sz.RetiredAt.Valid || !sz.Available {
-		return 0, uuid.NullUUID{}, sql.NullString{}, fmt.Errorf("%w: size %s for %s",
-			ErrItemUnavailable, sz.Name, mi.Name)
-	}
-	return sz.PriceVnd,
-		uuid.NullUUID{UUID: sz.ID, Valid: true},
-		sql.NullString{String: sz.Name, Valid: true},
-		nil
-}
-
-func resolveGuestItemModifiers(
-	ctx context.Context,
-	q *sqlc.Queries,
-	itemName string,
-	effGroups []sqlc.ListEffectiveModifierGroupsForCommitRow,
-	requestedOptionIDs []uuid.UUID,
-) ([]uuid.UUID, []GuestModifierSnapshot, int64, error) {
-	effByID := make(map[uuid.UUID]sqlc.ListEffectiveModifierGroupsForCommitRow, len(effGroups))
-	for _, g := range effGroups {
-		effByID[g.ModifierGroupID] = g
-	}
-
-	countsByGroup := make(map[uuid.UUID]int32, len(effGroups))
-	optionIDs := make([]uuid.UUID, 0, len(requestedOptionIDs))
-	snapshots := make([]GuestModifierSnapshot, 0, len(requestedOptionIDs))
-	var surchargeTotal int64
-
-	if len(requestedOptionIDs) > 0 {
-		optRows, err := q.ListGuestModifierOptionsByIDs(ctx, requestedOptionIDs)
-		if err != nil {
-			return nil, nil, 0, fmt.Errorf("load modifier options: %w", err)
-		}
-		if len(optRows) != len(requestedOptionIDs) {
-			return nil, nil, 0, fmt.Errorf("%w: unknown modifier option on %s", ErrInvalidSelection, itemName)
-		}
-
-		for _, opt := range optRows {
-			if _, ok := effByID[opt.ModifierGroupID]; !ok {
-				return nil, nil, 0, fmt.Errorf("%w: modifier option %s not offered for %s",
-					ErrInvalidSelection, opt.Name, itemName)
-			}
-			if opt.OptionRetired || opt.GroupRetired || !opt.Available {
-				return nil, nil, 0, fmt.Errorf("%w: modifier option %s on %s",
-					ErrItemUnavailable, opt.Name, itemName)
-			}
-			countsByGroup[opt.ModifierGroupID]++
-			surchargeTotal, err = addWholeVND(surchargeTotal, opt.SurchargeVnd)
-			if err != nil {
-				return nil, nil, 0, err
-			}
-			optionIDs = append(optionIDs, opt.ID)
-			snapshots = append(snapshots, GuestModifierSnapshot{
-				OptionID:     opt.ID,
-				Name:         opt.Name,
-				SurchargeVND: opt.SurchargeVnd,
-			})
-		}
-	}
-
-	for _, g := range effGroups {
-		retired, err := sqlBool(g.GroupRetired, "group_retired")
-		if err != nil {
-			return nil, nil, 0, err
-		}
-		if retired {
-			if g.MinSelections > 0 {
-				return nil, nil, 0, fmt.Errorf("%w: required modifier group %s retired on %s",
-					ErrItemUnavailable, g.GroupName, itemName)
-			}
-			continue
-		}
-		count := countsByGroup[g.ModifierGroupID]
-		if count < g.MinSelections || count > g.MaxSelections {
-			return nil, nil, 0, fmt.Errorf("%w: modifier group %s requires %d..%d selections on %s (got %d)",
-				ErrInvalidSelection, g.GroupName, g.MinSelections, g.MaxSelections, itemName, count)
-		}
-	}
-
-	return optionIDs, snapshots, surchargeTotal, nil
 }
 
 func hasDuplicateUUIDs(ids []uuid.UUID) bool {
