@@ -26,6 +26,7 @@ import { Route as AppManageIndexRouteImport } from './routes/_app/manage/index'
 import { Route as AppManageAvailabilityRouteImport } from './routes/_app/manage/availability'
 import { Route as AppManageCatalogRouteImport } from './routes/_app/manage/catalog'
 import { Route as AppManageIngredientsRouteImport } from './routes/_app/manage/ingredients'
+import { Route as AppManagePromotionsRouteImport } from './routes/_app/manage/promotions'
 import { Route as AppManageRecipesRouteImport } from './routes/_app/manage/recipes'
 import { Route as AppManageReportsRouteImport } from './routes/_app/manage/reports'
 import { Route as AppManageSettingsRouteImport } from './routes/_app/manage/settings'
@@ -125,6 +126,11 @@ const AppManageIngredientsRoute = AppManageIngredientsRouteImport.update({
   path: '/ingredients',
   getParentRoute: () => AppManageRoute,
 } as any)
+const AppManagePromotionsRoute = AppManagePromotionsRouteImport.update({
+  id: '/promotions',
+  path: '/promotions',
+  getParentRoute: () => AppManageRoute,
+} as any)
 const AppManageRecipesRoute = AppManageRecipesRouteImport.update({
   id: '/recipes',
   path: '/recipes',
@@ -217,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/manage/availability': typeof AppManageAvailabilityRoute
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
+  '/manage/promotions': typeof AppManagePromotionsRoute
   '/manage/recipes': typeof AppManageRecipesRoute
   '/manage/reports': typeof AppManageReportsRouteWithChildren
   '/manage/settings': typeof AppManageSettingsRoute
@@ -247,6 +254,7 @@ export interface FileRoutesByTo {
   '/manage/availability': typeof AppManageAvailabilityRoute
   '/manage/catalog': typeof AppManageCatalogRoute
   '/manage/ingredients': typeof AppManageIngredientsRoute
+  '/manage/promotions': typeof AppManagePromotionsRoute
   '/manage/recipes': typeof AppManageRecipesRoute
   '/manage/settings': typeof AppManageSettingsRoute
   '/manage/staff': typeof AppManageStaffRoute
@@ -280,6 +288,7 @@ export interface FileRoutesById {
   '/_app/manage/availability': typeof AppManageAvailabilityRoute
   '/_app/manage/catalog': typeof AppManageCatalogRoute
   '/_app/manage/ingredients': typeof AppManageIngredientsRoute
+  '/_app/manage/promotions': typeof AppManagePromotionsRoute
   '/_app/manage/recipes': typeof AppManageRecipesRoute
   '/_app/manage/reports': typeof AppManageReportsRouteWithChildren
   '/_app/manage/settings': typeof AppManageSettingsRoute
@@ -314,6 +323,7 @@ export interface FileRouteTypes {
     | '/manage/availability'
     | '/manage/catalog'
     | '/manage/ingredients'
+    | '/manage/promotions'
     | '/manage/recipes'
     | '/manage/reports'
     | '/manage/settings'
@@ -344,6 +354,7 @@ export interface FileRouteTypes {
     | '/manage/availability'
     | '/manage/catalog'
     | '/manage/ingredients'
+    | '/manage/promotions'
     | '/manage/recipes'
     | '/manage/settings'
     | '/manage/staff'
@@ -376,6 +387,7 @@ export interface FileRouteTypes {
     | '/_app/manage/availability'
     | '/_app/manage/catalog'
     | '/_app/manage/ingredients'
+    | '/_app/manage/promotions'
     | '/_app/manage/recipes'
     | '/_app/manage/reports'
     | '/_app/manage/settings'
@@ -519,6 +531,13 @@ declare module '@tanstack/react-router' {
       path: '/ingredients'
       fullPath: '/manage/ingredients'
       preLoaderRoute: typeof AppManageIngredientsRouteImport
+      parentRoute: typeof AppManageRoute
+    }
+    '/_app/manage/promotions': {
+      id: '/_app/manage/promotions'
+      path: '/promotions'
+      fullPath: '/manage/promotions'
+      preLoaderRoute: typeof AppManagePromotionsRouteImport
       parentRoute: typeof AppManageRoute
     }
     '/_app/manage/recipes': {
@@ -665,6 +684,7 @@ interface AppManageRouteChildren {
   AppManageAvailabilityRoute: typeof AppManageAvailabilityRoute
   AppManageCatalogRoute: typeof AppManageCatalogRoute
   AppManageIngredientsRoute: typeof AppManageIngredientsRoute
+  AppManagePromotionsRoute: typeof AppManagePromotionsRoute
   AppManageRecipesRoute: typeof AppManageRecipesRoute
   AppManageReportsRoute: typeof AppManageReportsRouteWithChildren
   AppManageSettingsRoute: typeof AppManageSettingsRoute
@@ -678,6 +698,7 @@ const AppManageRouteChildren: AppManageRouteChildren = {
   AppManageAvailabilityRoute: AppManageAvailabilityRoute,
   AppManageCatalogRoute: AppManageCatalogRoute,
   AppManageIngredientsRoute: AppManageIngredientsRoute,
+  AppManagePromotionsRoute: AppManagePromotionsRoute,
   AppManageRecipesRoute: AppManageRecipesRoute,
   AppManageReportsRoute: AppManageReportsRouteWithChildren,
   AppManageSettingsRoute: AppManageSettingsRoute,
