@@ -1,6 +1,6 @@
 # Promotion campaigns — design
 
-Status: draft, awaiting approval. Date: 2026-12-27.
+Status: approved 2026-12-27. Date: 2026-12-27.
 
 "Decided" marks what the owner chose. "Call" marks a proposal made while designing, open to correction.
 
@@ -72,7 +72,7 @@ A **Promotion** belongs to one Campaign and has:
 
 Bill-total conditions always test Subtotal, before any discount, so the result is not circular. Comped units receive no discount.
 
-Percent discounts round **up to the next 1.000đ** (proposed; see section 7): per unit for `ITEM`, once on the total for `BILL`. The maximum discount, the unit price and Net still cap the result after rounding. Fixed amounts are not rounded. Bill discounts are allocated to lines in proportion to their net amounts, using largest remainder with a stable tie-break, so allocations sum exactly.
+Percent discounts round **up to the next 1.000đ** (decided): per unit for `ITEM`, once on the total for `BILL`. The maximum discount, the unit price and Net still cap the result after rounding. Fixed amounts are not rounded. Bill discounts are allocated to lines in proportion to their net amounts, using largest remainder with a stable tie-break, so allocations sum exactly.
 
 ### 3.3 Which moment counts
 
@@ -172,9 +172,9 @@ Tests must cover: window and date boundaries at UTC+7; best-of selection and tie
 
 Regression example: 2 × 50.000 at -20% plus 1 × 100.000, then -10% on the bill. Charge 162.000; allocated bill discount 8.000 and 10.000. After full payment, cancelling the 100.000 item yields a refund of 90.000.
 
-## 7. Open for the owner
+## 7. Rounding (decided)
 
-- Rounding: percent discounts can produce totals that cash cannot pay, such as 24.650. Proposed: round each percent discount up to the next 1.000đ, so the customer never gets less than the advertised percentage. Refunds of single items may still be uneven, because a bill discount is divided across lines.
+Percent discounts round up to the next 1.000đ, so the customer never gets less than the advertised percentage and totals stay payable in cash. Rejected: rounding down (cheap items could get no discount) and exact amounts (totals such as 24.650). Refunds of single items may still be uneven, because a bill discount is divided across lines.
 
 ## 8. Left to the builder
 
