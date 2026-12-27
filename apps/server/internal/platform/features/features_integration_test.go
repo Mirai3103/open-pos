@@ -136,3 +136,37 @@ func TestOffIntervalsReadsChanges(t *testing.T) {
 		"the last off interval ends when the feature was turned on")
 	require.NoError(t, setInventory(t, s, manager, false))
 }
+
+func TestBlindShiftCountSeededAndEnabledOrDefault(t *testing.T) {
+	ctx := context.Background()
+	q := sqlc.New(featuresTestDB)
+	s := features.NewSlices(featuresTestDB, q)
+	manager := seedActor(t, q, auth.RoleManager)
+
+	on, err := features.EnabledOrDefault(ctx, q, features.KeyBlindShiftCount, true)
+	require.NoError(t, err)
+	assert.True(t, on, "blind_shift_count should be seeded on")
+
+	missingTrue, err := features.EnabledOrDefault(ctx, q, "missing_key_xyz", true)
+	require.NoError(t, err)
+	assert.True(t, missingTrue)
+
+	missingFalse, err := features.EnabledOrDefault(ctx, q, "missing_key_xyz", false)
+	require.NoError(t, err)
+	assert.False(t, missingFalse)
+
+	t.Cleanup(func() {
+		_, _, _ = s.Set.Handle(ctx, manager, features.SetFeatureCommand{
+			RequestID: uuid.New(), Key: features.KeyBlindShiftCount, Enabled: boolPtr(true),
+		})
+	})
+
+	_, _, err = s.Set.Handle(ctx, manager, features.SetFeatureCommand{
+		RequestID: uuid.New(), Key: features.KeyBlindShiftCount, Enabled: boolPtr(false),
+	})
+	require.NoError(t, err)
+
+	on, err = features.EnabledOrDefault(ctx, q, features.KeyBlindShiftCount, true)
+	require.NoError(t, err)
+	assert.False(t, on)
+}

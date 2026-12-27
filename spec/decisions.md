@@ -698,6 +698,7 @@ CREATE TABLE idempotency_keys (
 * Current-Shift money visibility is an intentional breaking API change. Blind counting is enforced by the service rather than entrusted to a client.
 * An interrupted close does not strand ownership with one login, but normal sales remain suspended until an authorized staff member completes the durable workflow.
 * The earlier normal path in which a Service Session outlived its Shift is superseded for new closures; historical cross-Shift attribution remains valid.
+* **Amendment (2026-12-28):** Store feature `blind_shift_count` (`store_features`, default `TRUE`, fail-closed when missing) makes open-shift financial detail configurable via `GET /reports/shifts/:shiftId/detail` while keeping `GET /shifts/current` redacted.
 
 ---
 

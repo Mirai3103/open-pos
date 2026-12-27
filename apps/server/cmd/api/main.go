@@ -250,7 +250,7 @@ func run(ctx context.Context) error {
 	guestOrderSlices.RegisterRoutes(v1, authSlices.Middleware)
 	guestorder.Subscribe(bus)
 
-	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices, catalogSlices)
+	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices, catalogSlices, featuresSlices)
 
 	// 6. Register Embedded Guest & Web SPAs & Static Assets
 	// guestui must be registered before webui's catch-all /* fallback.
@@ -303,6 +303,7 @@ func wireChanges(
 	tablesSlices *tables.Slices,
 	guestOrderSlices *guestorder.Slices,
 	catalogSlices *catalog.Slices,
+	featuresSlices *features.Slices,
 ) {
 	salesSlices.Runner.SetChanges(hub, changes.TopicSales, changes.TopicPreparation)
 	preparationSlices.Runner.SetChanges(hub, changes.TopicPreparation, changes.TopicSales)
@@ -310,6 +311,7 @@ func wireChanges(
 	tablesSlices.Runner.SetChanges(hub, changes.TopicTables)
 	guestOrderSlices.SetChanges(hub)
 	catalogSlices.Runner.SetChanges(hub, changes.TopicCatalog)
+	featuresSlices.Runner.SetChanges(hub, changes.TopicFeatures)
 }
 
 func configureCORS(e *echo.Echo, allowedOrigins []string) {
