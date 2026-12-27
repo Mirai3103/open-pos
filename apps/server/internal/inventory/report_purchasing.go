@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
@@ -163,7 +164,7 @@ func loadPurchasing(ctx context.Context, q *sqlc.Queries, query ReportPeriodQuer
 		return PurchasingReportResponse{}, fmt.Errorf("purchasing voided: %w", err)
 	}
 	dailyRows, err := q.InventoryReportPurchasingDaily(ctx, sqlc.InventoryReportPurchasingDailyParams{
-		//nolint:gosec // G115: validatePeriod bounds the offset to -720..840 minutes
+		//nolint:gosec // G115: Raw.Parse bounds the offset to -720..840 minutes
 		TzOffsetMinutes: int32(query.TZOffsetMinutes),
 		FromAt:          query.From,
 		ToAt:            query.To,
@@ -208,11 +209,8 @@ func loadPurchasing(ctx context.Context, q *sqlc.Queries, query ReportPeriodQuer
 }
 
 // Purchasing returns ingredient purchasing spend and unit-cost movement over [From, To).
-func (r *Reads) Purchasing(ctx context.Context, actor Actor, query ReportPeriodQuery) (PurchasingReportResponse, error) {
-	return executeReadOp(ctx, r.runner, actor, opReportPurchasing, CapViewCosts, func(rc ReadContext) (PurchasingReportResponse, error) {
-		if err := ValidateReportPeriodQuery(query); err != nil {
-			return PurchasingReportResponse{}, err
-		}
+func (r *Reads) Purchasing(ctx context.Context, actor Actor, raw period.Raw) (PurchasingReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, opReportPurchasing, CapViewCosts, raw, func(rc ReadContext, query ReportPeriodQuery) (PurchasingReportResponse, error) {
 		return loadPurchasing(ctx, rc.Queries, query)
 	})
 }

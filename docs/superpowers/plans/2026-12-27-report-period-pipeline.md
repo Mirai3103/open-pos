@@ -1287,7 +1287,7 @@ git commit -m "refactor(reports): parse the period inside the authorized read"
 
 `validatePeriod` stays for now, delegating to the shared validator, because the ledger reads still use it. Task 6 deletes it.
 
-- [ ] **Step 1: Tighten the contract test to the shared wording.** In `http_period_contract_integration_test.go`:
+- [x] **Step 1: Tighten the contract test to the shared wording.** In `http_period_contract_integration_test.go`:
 
 ```diff
 --- a/apps/server/internal/inventory/http_period_contract_integration_test.go
@@ -1323,13 +1323,13 @@ git commit -m "refactor(reports): parse the period inside the authorized read"
  				before := denials(ep.operation)
 ```
 
-- [ ] **Step 2: Run it; expect FAIL** on the 366-day and 841-minute cases only (old wording)
+- [x] **Step 2: Run it; expect FAIL** on the 366-day and 841-minute cases only (old wording)
 
 ```bash
 go test -count=1 -tags=integration -run Contract ./internal/inventory/
 ```
 
-- [ ] **Step 3: Change the sentinel, wrappers and reads**
+- [x] **Step 3: Change the sentinel, wrappers and reads**
 
 ```diff
 --- a/apps/server/internal/inventory/errors.go
@@ -1634,7 +1634,7 @@ go test -count=1 -tags=integration -run Contract ./internal/inventory/
  	reportAuth := []echo.MiddlewareFunc{authn.RequireAuth(), gate}
 ```
 
-- [ ] **Step 4: Change the handlers.** `reportPeriodFromQuery`, the inline gross-profit parse and all seven pre-checks are deleted.
+- [x] **Step 4: Change the handlers.** `reportPeriodFromQuery`, the inline gross-profit parse and all seven pre-checks are deleted.
 
 ```diff
 --- a/apps/server/internal/inventory/http.go
@@ -1761,7 +1761,7 @@ go test -count=1 -tags=integration -run Contract ./internal/inventory/
  	if err != nil {
 ```
 
-- [ ] **Step 5: Update the tests**
+- [x] **Step 5: Update the tests**
 
 ```diff
 --- a/apps/server/internal/inventory/env_integration_test.go
@@ -1842,14 +1842,14 @@ go test -count=1 -tags=integration -run Contract ./internal/inventory/
  	require.NoError(t, err)
 ```
 
-- [ ] **Step 6: Run; expect PASS**
+- [x] **Step 6: Run; expect PASS**
 
 ```bash
 go vet -tags=integration ./internal/inventory ./cmd/...
 go test -count=1 -tags=integration ./internal/inventory/
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/server/internal/inventory

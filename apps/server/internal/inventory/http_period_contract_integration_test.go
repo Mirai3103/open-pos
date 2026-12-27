@@ -41,9 +41,9 @@ func TestInventoryMalformedPeriodContract(t *testing.T) {
 		notRFC3339 = "invalid report period: from and to must be RFC 3339"
 		notInteger = "invalid report period: tz_offset_minutes must be an integer"
 		reversed   = "invalid report period: from must be before to"
+		tooLong    = "invalid report period: period must not exceed 366 days"
+		badOffset  = "invalid report period: tz_offset_minutes must be between -720 and 840"
 	)
-	// An empty message is asserted by code only: Inventory's wording for these
-	// two faults is replaced by the shared validator's (spec section 6).
 	badPeriods := []struct {
 		query, message string
 		tz             bool
@@ -51,9 +51,9 @@ func TestInventoryMalformedPeriodContract(t *testing.T) {
 		{query: "", message: notRFC3339},
 		{query: period("nope", to, ""), message: notRFC3339},
 		{query: period(to, from, ""), message: reversed},
-		{query: period("2025-01-01T00:00:00Z", to, "")},
+		{query: period("2025-01-01T00:00:00Z", to, ""), message: tooLong},
 		{query: period(from, to, "abc"), message: notInteger, tz: true},
-		{query: period(from, to, "841"), tz: true},
+		{query: period(from, to, "841"), message: badOffset, tz: true},
 	}
 
 	get := func(path, token string) (*httptest.ResponseRecorder, string, string) {
@@ -98,9 +98,7 @@ func TestInventoryMalformedPeriodContract(t *testing.T) {
 				}
 				require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 				assert.Equal(t, "INVALID_PERIOD", code)
-				if bad.message != "" {
-					assert.Equal(t, bad.message, message)
-				}
+				assert.Equal(t, bad.message, message)
 
 				before := denials(ep.operation)
 				rec, code, _ = get(ep.path+bad.query, barista)

@@ -9,24 +9,12 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
-// MaxReportDays bounds one report's period.
-const MaxReportDays = 366
-
-// ReportPeriodQuery is the report period [From, To) and client UTC offset
-// shared across Inventory report endpoints.
-type ReportPeriodQuery struct {
-	From            time.Time
-	To              time.Time
-	TZOffsetMinutes int
-}
-
-// ValidateReportPeriodQuery checks the period and offset.
-func ValidateReportPeriodQuery(q ReportPeriodQuery) error {
-	return validatePeriod(q.From, q.To, q.TZOffsetMinutes)
-}
+// ReportPeriodQuery is the parsed, validated period an Inventory read receives.
+type ReportPeriodQuery = period.Period
 
 func round1(v float64) float64 {
 	return cleanZero(math.Round(v*10) / 10)
@@ -37,14 +25,6 @@ func nonNilIntervals(off []features.Interval) []features.Interval {
 		return []features.Interval{}
 	}
 	return off
-}
-
-// GrossProfitQuery is the report period [From, To) and the client's UTC
-// offset, used only to bucket days.
-type GrossProfitQuery struct {
-	From            time.Time
-	To              time.Time
-	TZOffsetMinutes int
 }
 
 // GrossProfitFigures are the report's measures (spec §7.2).
@@ -195,30 +175,16 @@ func aggregateGrossProfit(units []reportUnit, loc *time.Location) (GrossProfitFi
 	return totals, outItems, outDays
 }
 
-// ValidateGrossProfitQuery checks the period and offset.
-func ValidateGrossProfitQuery(q GrossProfitQuery) error {
-	return validatePeriod(q.From, q.To, q.TZOffsetMinutes)
-}
-
 // validatePeriod checks a report period [from, to) and the client's UTC offset.
 func validatePeriod(from, to time.Time, tzOffsetMinutes int) error {
-	if !from.Before(to) {
-		return fmt.Errorf("%w: from must be before to", ErrInvalidPeriod)
-	}
-	if to.Sub(from) > MaxReportDays*24*time.Hour {
-		return fmt.Errorf("%w: at most %d days", ErrInvalidPeriod, MaxReportDays)
-	}
-	if tzOffsetMinutes < -720 || tzOffsetMinutes > 840 {
-		return fmt.Errorf("%w: tz_offset_minutes out of range", ErrInvalidPeriod)
-	}
-	return nil
+	return period.Period{From: from, To: to, TZOffsetMinutes: tzOffsetMinutes}.Validate()
 }
 
-func sqlcGrossProfitParams(q GrossProfitQuery) sqlc.InventoryListGrossProfitUnitsParams {
+func sqlcGrossProfitParams(q ReportPeriodQuery) sqlc.InventoryListGrossProfitUnitsParams {
 	return sqlc.InventoryListGrossProfitUnitsParams{FromAt: q.From, ToAt: q.To}
 }
 
-func loadGrossProfit(ctx context.Context, q *sqlc.Queries, query GrossProfitQuery) (GrossProfitResponse, error) {
+func loadGrossProfit(ctx context.Context, q *sqlc.Queries, query ReportPeriodQuery) (GrossProfitResponse, error) {
 	rows, err := q.InventoryListGrossProfitUnits(ctx, sqlcGrossProfitParams(query))
 	if err != nil {
 		return GrossProfitResponse{}, fmt.Errorf("list gross profit units: %w", err)
@@ -251,7 +217,7 @@ func loadGrossProfit(ctx context.Context, q *sqlc.Queries, query GrossProfitQuer
 		}
 		units = append(units, u)
 	}
-	loc := time.FixedZone("client", query.TZOffsetMinutes*60)
+	loc := query.Location()
 	totals, items, days := aggregateGrossProfit(units, loc)
 	off, err := features.OffIntervals(ctx, q, FeatureKey, query.From, query.To)
 	if err != nil {
@@ -264,11 +230,8 @@ func loadGrossProfit(ctx context.Context, q *sqlc.Queries, query GrossProfitQuer
 }
 
 // GrossProfit returns spec §7.2 for the period.
-func (r *Reads) GrossProfit(ctx context.Context, actor Actor, query GrossProfitQuery) (GrossProfitResponse, error) {
-	return executeReadOp(ctx, r.runner, actor, opReportGrossProfit, CapViewCosts, func(rc ReadContext) (GrossProfitResponse, error) {
-		if err := ValidateGrossProfitQuery(query); err != nil {
-			return GrossProfitResponse{}, err
-		}
+func (r *Reads) GrossProfit(ctx context.Context, actor Actor, raw period.Raw) (GrossProfitResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, opReportGrossProfit, CapViewCosts, raw, func(rc ReadContext, query ReportPeriodQuery) (GrossProfitResponse, error) {
 		return loadGrossProfit(ctx, rc.Queries, query)
 	})
 }

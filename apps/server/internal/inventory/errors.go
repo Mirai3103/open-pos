@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -27,7 +28,7 @@ var (
 	ErrInvalidYield              = errors.New("yield must be positive")
 	ErrInvalidQuantity           = errors.New("invalid quantity")
 	ErrInvalidAmount             = errors.New("amount must be a positive whole VND")
-	ErrInvalidPeriod             = errors.New("invalid report period")
+	ErrInvalidPeriod             = period.ErrInvalid
 	ErrInvalidSection            = errors.New("invalid report section")
 	ErrTooManyLines              = errors.New("too many recipe lines")
 	ErrDuplicateRecipeIngredient = errors.New("ingredient appears twice in one recipe")

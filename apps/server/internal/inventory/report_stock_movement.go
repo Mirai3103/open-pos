@@ -7,6 +7,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
@@ -300,11 +301,8 @@ func loadStockMovement(ctx context.Context, q *sqlc.Queries, query ReportPeriodQ
 
 // StockMovement returns opening, period movements, closing stock, and
 // current-cost valuation for all ingredients over [From, To).
-func (r *Reads) StockMovement(ctx context.Context, actor Actor, query ReportPeriodQuery) (StockMovementReportResponse, error) {
-	return executeReadOp(ctx, r.runner, actor, opReportStockMovement, CapViewCosts, func(rc ReadContext) (StockMovementReportResponse, error) {
-		if err := ValidateReportPeriodQuery(query); err != nil {
-			return StockMovementReportResponse{}, err
-		}
+func (r *Reads) StockMovement(ctx context.Context, actor Actor, raw period.Raw) (StockMovementReportResponse, error) {
+	return executePeriodRead(ctx, r.runner, actor, opReportStockMovement, CapViewCosts, raw, func(rc ReadContext, query ReportPeriodQuery) (StockMovementReportResponse, error) {
 		return loadStockMovement(ctx, rc.Queries, query, time.Now())
 	})
 }

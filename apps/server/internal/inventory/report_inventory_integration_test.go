@@ -143,7 +143,7 @@ func TestInventoryReports_FullLifecycle(t *testing.T) {
 
 	to := time.Now().UTC().Truncate(time.Microsecond).Add(time.Second)
 	tzOffset := 420
-	period := inventory.ReportPeriodQuery{From: from, To: to, TZOffsetMinutes: tzOffset}
+	period := rawPeriod(from, to, tzOffset)
 
 	// 1. Stock Movement
 	sm, err := reads.StockMovement(ctx, env.Manager, period)
@@ -370,7 +370,7 @@ func TestInventoryReports_FullLifecycle(t *testing.T) {
 	endStr := to.Add(-time.Nanosecond).In(loc).Format("2006-01-02")
 	dateSpan := fmt.Sprintf("%s_%s", startStr, endStr)
 
-	allName, allData, err := reads.ExportXLSX(ctx, env.Manager, period, inventory.ExportSectionAll)
+	allName, allData, err := reads.ExportXLSX(ctx, env.Manager, period, string(inventory.ExportSectionAll))
 	require.NoError(t, err)
 	assert.Equal(t, fmt.Sprintf("bao-cao-kho-%s.xlsx", dateSpan), allName)
 	assert.Equal(t, []string{
@@ -391,7 +391,7 @@ func TestInventoryReports_FullLifecycle(t *testing.T) {
 		{section: inventory.ExportSectionShrinkage, sheets: []string{"Hao_Hut_Kiem_Ke"}},
 	}
 	for _, tc := range sections {
-		name, data, exportErr := reads.ExportXLSX(ctx, env.Manager, period, tc.section)
+		name, data, exportErr := reads.ExportXLSX(ctx, env.Manager, period, string(tc.section))
 		require.NoError(t, exportErr)
 		assert.Equal(t, fmt.Sprintf("bao-cao-kho-%s-%s.xlsx", tc.section, dateSpan), name)
 		assert.Equal(t, tc.sheets, zipSheetNames(t, data))
@@ -526,9 +526,7 @@ func TestInventoryReports_StockMovementReconciliationDelta(t *testing.T) {
 	adjust(t, env.Commands, env.Manager, env.Ing.Condensed.ID, inventory.ModeSet, 500, "g", inventory.ReasonOpening)
 
 	to := time.Now().UTC().Truncate(time.Microsecond).Add(time.Second)
-	sm, err := reads.StockMovement(ctx, env.Manager, inventory.ReportPeriodQuery{
-		From: from, To: to, TZOffsetMinutes: 420,
-	})
+	sm, err := reads.StockMovement(ctx, env.Manager, rawPeriod(from, to, 420))
 	require.NoError(t, err)
 
 	var condensedRow *inventory.StockMovementRow

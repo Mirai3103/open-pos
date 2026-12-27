@@ -6,6 +6,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/google/uuid"
 )
 
@@ -56,25 +57,17 @@ func executeMutationWith[T any](ctx context.Context, r *Runner, actor Actor, req
 func executeRead[T any](ctx context.Context, r *Runner, actor Actor, required string,
 	fn func(ReadContext) (T, error),
 ) (T, error) {
-	return executeReadOp(ctx, r, actor, "", required, fn)
+	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{Required: []string{required}}, fn)
 }
 
-// executeReadOp runs an Inventory read requiring one capability and records
-// operation on any authorization denial audit row.
-func executeReadOp[T any](ctx context.Context, r *Runner, actor Actor, operation, required string,
-	fn func(ReadContext) (T, error),
+// executePeriodRead runs an Inventory read over the requested period,
+// requiring one capability. The period is parsed after the capability check
+// (ADR-097), and operation is recorded on a denial's audit row.
+func executePeriodRead[T any](ctx context.Context, r *Runner, actor Actor, operation, required string,
+	raw period.Raw, fn func(ReadContext, ReportPeriodQuery) (T, error),
 ) (T, error) {
-	return command.ExecuteRead(ctx, r, actor, command.ReadSpec{
+	return period.ExecuteRead(ctx, r, actor, command.ReadSpec{
 		Operation: operation,
 		Required:  []string{required},
-	}, fn)
-}
-
-// CheckReportAccess verifies CapViewCosts inside a read snapshot so malformed
-// query parameters from unauthorized callers are still audited as 403 denials.
-func (r *Reads) CheckReportAccess(ctx context.Context, actor Actor, operation string) error {
-	_, err := executeReadOp(ctx, r.runner, actor, operation, CapViewCosts, func(ReadContext) (struct{}, error) {
-		return struct{}{}, nil
-	})
-	return err
+	}, raw, fn)
 }

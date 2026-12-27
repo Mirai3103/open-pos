@@ -3,10 +3,9 @@ package inventory
 import (
 	"fmt"
 	"net/http"
-	"strconv"
-	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/labstack/echo/v4"
 )
@@ -20,27 +19,6 @@ const (
 	opReportShrinkage     = "inventory.report.shrinkage"
 	opReportExportXLSX    = "inventory.report.export_xlsx"
 )
-
-func reportPeriodFromQuery(c echo.Context) (ReportPeriodQuery, error) {
-	from, errFrom := time.Parse(time.RFC3339, c.QueryParam("from"))
-	to, errTo := time.Parse(time.RFC3339, c.QueryParam("to"))
-	if errFrom != nil || errTo != nil {
-		return ReportPeriodQuery{}, fmt.Errorf("%w: from and to must be RFC 3339", ErrInvalidPeriod)
-	}
-	offset := 0
-	if raw := c.QueryParam("tz_offset_minutes"); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil {
-			return ReportPeriodQuery{}, fmt.Errorf("%w: tz_offset_minutes must be an integer", ErrInvalidPeriod)
-		}
-		offset = parsed
-	}
-	return ReportPeriodQuery{
-		From:            from,
-		To:              to,
-		TZOffsetMinutes: offset,
-	}, nil
-}
 
 // handleStockMovementReport returns the stock movement report for [from, to).
 //
@@ -62,14 +40,7 @@ func (s *Slices) handleStockMovementReport(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := reportPeriodFromQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportStockMovement); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.StockMovement(c.Request().Context(), actor, q)
+	out, err := s.Reads.StockMovement(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -96,14 +67,7 @@ func (s *Slices) handlePurchasingReport(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := reportPeriodFromQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportPurchasing); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Purchasing(c.Request().Context(), actor, q)
+	out, err := s.Reads.Purchasing(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -130,14 +94,7 @@ func (s *Slices) handleShrinkageReport(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := reportPeriodFromQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportShrinkage); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	out, err := s.Reads.Shrinkage(c.Request().Context(), actor, q)
+	out, err := s.Reads.Shrinkage(c.Request().Context(), actor, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -165,21 +122,8 @@ func (s *Slices) handleExportInventoryReportsXLSX(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	q, err := reportPeriodFromQuery(c)
-	if err != nil {
-		if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportExportXLSX); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	section, err := ParseExportSection(c.QueryParam("section"))
-	if err != nil {
-		if authErr := s.Reads.CheckReportAccess(c.Request().Context(), actor, opReportExportXLSX); authErr != nil {
-			return sendError(c, authErr)
-		}
-		return sendError(c, err)
-	}
-	filename, data, err := s.Reads.ExportXLSX(c.Request().Context(), actor, q, section)
+	filename, data, err := s.Reads.ExportXLSX(c.Request().Context(), actor,
+		period.FromValues(c.QueryParams()), c.QueryParam("section"))
 	if err != nil {
 		return sendError(c, err)
 	}
