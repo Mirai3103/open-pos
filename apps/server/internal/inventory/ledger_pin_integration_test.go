@@ -108,7 +108,7 @@ func pinSale(t *testing.T, env *invEnv, ing uuid.UUID, at time.Time, qty float64
 func pinCardClosing(t *testing.T, id uuid.UUID, actor command.Actor, from, to time.Time) *float64 {
 	t.Helper()
 	card, err := newReads().StockCard(context.Background(), actor, id,
-		inventory.StockCardQuery{From: from, To: to, TZOffsetMinutes: pinTZMinutes})
+		rawPeriod(from, to, pinTZMinutes))
 	require.NoError(t, err)
 	require.NotEmpty(t, card.Entries)
 	return card.Entries[len(card.Entries)-1].Balance

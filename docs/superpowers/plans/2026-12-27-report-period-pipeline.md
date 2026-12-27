@@ -1862,7 +1862,7 @@ git commit -m "refactor(inventory): parse the report period inside the authorize
 
 **Files (modify, under `apps/server/internal/inventory/`):** `stockreads.go`, `http_stock.go`, `dto.go`, `report.go`; tests `stockreads_integration_test.go`, `ledger_pin_integration_test.go`
 
-- [ ] **Step 1: Update the tests.** In both test files:
+- [x] **Step 1: Update the tests.** In both test files:
   - `inventory.StockCardQuery{From: a, To: b, TZOffsetMinutes: z}` becomes `rawPeriod(a, b, z)`
   - `inventory.StockCardQuery{From: a, To: b}` and `inventory.ListQuery{From: a, To: b}` become `rawPeriod(a, b, 0)`
 
@@ -1875,9 +1875,9 @@ git commit -m "refactor(inventory): parse the report period inside the authorize
 	require.ErrorIs(t, err, inventory.ErrInvalidPeriod)
 ```
 
-- [ ] **Step 2: Run `go vet -tags=integration ./internal/inventory`; expect a build failure** (the reads still take the old types)
+- [x] **Step 2: Run `go vet -tags=integration ./internal/inventory`; expect a build failure** (the reads still take the old types)
 
-- [ ] **Step 3: Change the reads and handlers.** The body lines of `stockreads.go` do not change.
+- [x] **Step 3: Change the reads and handlers.** The body lines of `stockreads.go` do not change.
 
 ```diff
 --- a/apps/server/internal/inventory/dto.go
@@ -2047,14 +2047,14 @@ git commit -m "refactor(inventory): parse the report period inside the authorize
  		rows, err := q.InventoryListProductions(ctx, sqlc.InventoryListProductionsParams{FromAt: query.From, ToAt: query.To})
 ```
 
-- [ ] **Step 4: Run; expect PASS.** The contract test proves the lists still ignore `tz_offset_minutes`.
+- [x] **Step 4: Run; expect PASS.** The contract test proves the lists still ignore `tz_offset_minutes`.
 
 ```bash
 go vet -tags=integration ./internal/inventory ./cmd/...
 go test -count=1 -tags=integration ./internal/inventory/
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/server/internal/inventory

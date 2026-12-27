@@ -1,23 +1,18 @@
 package inventory
 
 import (
-	"fmt"
-	"strconv"
-	"time"
-
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/httpx"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/period"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/labstack/echo/v4"
 )
 
-// periodFromQuery parses the required RFC 3339 from and to query parameters.
-func periodFromQuery(c echo.Context) (from, to time.Time, err error) {
-	from, errFrom := time.Parse(time.RFC3339, c.QueryParam("from"))
-	to, errTo := time.Parse(time.RFC3339, c.QueryParam("to"))
-	if errFrom != nil || errTo != nil {
-		return time.Time{}, time.Time{}, fmt.Errorf("%w: from and to must be RFC 3339", ErrInvalidPeriod)
-	}
-	return from, to, nil
+// listPeriodFromQuery reads the from and to parameters. The lists have no local
+// day buckets, so tz_offset_minutes is ignored rather than validated.
+func listPeriodFromQuery(c echo.Context) period.Raw {
+	raw := period.FromValues(c.QueryParams())
+	raw.TZOffsetMinutes = ""
+	return raw
 }
 
 // handleRecordReceipt records a Stock Receipt.
@@ -85,11 +80,7 @@ func (s *Slices) handleListReceipts(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	from, to, err := periodFromQuery(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Reads.ListReceipts(c.Request().Context(), actor, ListQuery{From: from, To: to})
+	out, err := s.Reads.ListReceipts(c.Request().Context(), actor, listPeriodFromQuery(c))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -161,11 +152,7 @@ func (s *Slices) handleListProductions(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	from, to, err := periodFromQuery(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	out, err := s.Reads.ListProductions(c.Request().Context(), actor, ListQuery{From: from, To: to})
+	out, err := s.Reads.ListProductions(c.Request().Context(), actor, listPeriodFromQuery(c))
 	if err != nil {
 		return sendError(c, err)
 	}
@@ -249,17 +236,7 @@ func (s *Slices) handleStockCard(c echo.Context) error {
 	if err != nil {
 		return sendError(c, err)
 	}
-	from, to, err := periodFromQuery(c)
-	if err != nil {
-		return sendError(c, err)
-	}
-	offset := 0
-	if raw := c.QueryParam("tz_offset_minutes"); raw != "" {
-		if offset, err = strconv.Atoi(raw); err != nil {
-			return sendError(c, fmt.Errorf("%w: tz_offset_minutes must be an integer", ErrInvalidPeriod))
-		}
-	}
-	out, err := s.Reads.StockCard(c.Request().Context(), actor, id, StockCardQuery{From: from, To: to, TZOffsetMinutes: offset})
+	out, err := s.Reads.StockCard(c.Request().Context(), actor, id, period.FromValues(c.QueryParams()))
 	if err != nil {
 		return sendError(c, err)
 	}

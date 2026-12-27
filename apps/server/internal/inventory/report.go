@@ -175,11 +175,6 @@ func aggregateGrossProfit(units []reportUnit, loc *time.Location) (GrossProfitFi
 	return totals, outItems, outDays
 }
 
-// validatePeriod checks a report period [from, to) and the client's UTC offset.
-func validatePeriod(from, to time.Time, tzOffsetMinutes int) error {
-	return period.Period{From: from, To: to, TZOffsetMinutes: tzOffsetMinutes}.Validate()
-}
-
 func sqlcGrossProfitParams(q ReportPeriodQuery) sqlc.InventoryListGrossProfitUnitsParams {
 	return sqlc.InventoryListGrossProfitUnitsParams{FromAt: q.From, ToAt: q.To}
 }
