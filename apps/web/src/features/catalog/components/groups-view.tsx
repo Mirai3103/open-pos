@@ -4,7 +4,14 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { StockToastMessage } from "@/components/feedback/stock-toast";
 import { formatVND } from "@/lib/utils";
 import { useRetireEntity } from "../api/use-catalog-admin";
-import { currentAssignment, ruleLabel, type CatalogModel, type CatGroup } from "../lib/catalog-model";
+import {
+  currentAssignment,
+  formatGroupRetireWarning,
+  requiredItemsAffectedByRetiringGroup,
+  ruleLabel,
+  type CatalogModel,
+  type CatGroup,
+} from "../lib/catalog-model";
 import { GroupFormModal } from "./group-form-modal";
 import { RetireDialog } from "./retire-dialog";
 
@@ -104,6 +111,7 @@ export function GroupsView({ model, onToast, initialGroupId, onClearGroup }: Gro
         <GroupFormModal
           key={`${activeEditing.session}:${activeEditing.id ?? "new"}`}
           snapshot={model.groups.find((g) => g.id === activeEditing.id) ?? null}
+          model={model}
           onClose={closeEditor}
           onSaved={(text) => onToast({ text, tone: "success" })}
         />
@@ -111,6 +119,7 @@ export function GroupsView({ model, onToast, initialGroupId, onClearGroup }: Gro
       <RetireDialog
         open={retiring !== null}
         name={retiring?.name ?? ""}
+        warning={retiring ? formatGroupRetireWarning(requiredItemsAffectedByRetiringGroup(model, retiring)) : null}
         onClose={() => setRetiring(null)}
         onConfirm={async (retirement) => {
           if (!retiring) return null;
