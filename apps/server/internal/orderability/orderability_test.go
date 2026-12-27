@@ -383,3 +383,147 @@ func TestCheckGroups(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckDetail(t *testing.T) {
+	t.Parallel()
+
+	itemID := uuid.New()
+	g0 := uuid.New()
+	g1 := uuid.New()
+	g2 := uuid.New()
+
+	baseItem := func() orderability.Item {
+		return orderability.Item{
+			ID:        itemID,
+			Available: true,
+			PriceVND:  int64Ptr(25000),
+		}
+	}
+
+	sizedItem := func() orderability.Item {
+		return orderability.Item{
+			ID:        itemID,
+			Available: true,
+		}
+	}
+
+	tests := []struct {
+		name string
+		menu orderability.Menu
+		want orderability.CheckResult
+	}{
+		{
+			name: "orderable item",
+			menu: orderability.Menu{Item: baseItem()},
+			want: orderability.CheckResult{Reason: orderability.OK},
+		},
+		{
+			name: "category retired",
+			menu: orderability.Menu{
+				Item: orderability.Item{
+					ID:              itemID,
+					CategoryRetired: true,
+					Available:       true,
+					PriceVND:        int64Ptr(25000),
+				},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonCategoryRetired},
+		},
+		{
+			name: "item retired",
+			menu: orderability.Menu{
+				Item: orderability.Item{
+					ID:        itemID,
+					Retired:   true,
+					Available: true,
+					PriceVND:  int64Ptr(25000),
+				},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonItemRetired},
+		},
+		{
+			name: "pricing invalid",
+			menu: orderability.Menu{Item: sizedItem()},
+			want: orderability.CheckResult{Reason: orderability.ReasonPricingInvalid},
+		},
+		{
+			name: "item unavailable",
+			menu: orderability.Menu{
+				Item: orderability.Item{ID: itemID, Available: false, PriceVND: int64Ptr(25000)},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonItemUnavailable},
+		},
+		{
+			name: "no size available",
+			menu: orderability.Menu{
+				Item:  sizedItem(),
+				Sizes: []orderability.Size{{ID: uuid.New(), ItemID: itemID, PriceVND: 30000, Available: false}},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonNoSizeAvailable},
+		},
+		{
+			name: "required group retired returns group id",
+			menu: orderability.Menu{
+				Item:   baseItem(),
+				Groups: []orderability.Group{{ID: g1, MinSelections: 1, MaxSelections: 1, Retired: true}},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonGroupRetired, GroupID: g1},
+		},
+		{
+			name: "required group unsatisfiable returns group id",
+			menu: orderability.Menu{
+				Item:   baseItem(),
+				Groups: []orderability.Group{{ID: g2, MinSelections: 2, MaxSelections: 3}},
+				Options: map[uuid.UUID][]orderability.Option{
+					g2: {{ID: uuid.New(), GroupID: g2, Available: true}},
+				},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonGroupUnsatisfiable, GroupID: g2},
+		},
+		{
+			name: "optional retired group skipped before required unsatisfiable group",
+			menu: orderability.Menu{
+				Item: baseItem(),
+				Groups: []orderability.Group{
+					{ID: g0, MinSelections: 0, MaxSelections: 1, Retired: true},
+					{ID: g2, MinSelections: 2, MaxSelections: 3},
+				},
+				Options: map[uuid.UUID][]orderability.Option{
+					g2: {{ID: uuid.New(), GroupID: g2, Available: true}},
+				},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonGroupUnsatisfiable, GroupID: g2},
+		},
+		{
+			name: "two broken required groups returns first in caller order",
+			menu: orderability.Menu{
+				Item: baseItem(),
+				Groups: []orderability.Group{
+					{ID: g1, MinSelections: 1, MaxSelections: 1},
+					{ID: g2, MinSelections: 1, MaxSelections: 1, Retired: true},
+				},
+				Options: map[uuid.UUID][]orderability.Option{
+					g1: {{ID: uuid.New(), GroupID: g1, Available: false}},
+				},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonGroupUnsatisfiable, GroupID: g1},
+		},
+		{
+			name: "item unavailable precedes retired required group",
+			menu: orderability.Menu{
+				Item:   orderability.Item{ID: itemID, Available: false, PriceVND: int64Ptr(25000)},
+				Groups: []orderability.Group{{ID: g1, MinSelections: 1, MaxSelections: 1, Retired: true}},
+			},
+			want: orderability.CheckResult{Reason: orderability.ReasonItemUnavailable, GroupID: uuid.Nil},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := orderability.CheckDetail(tt.menu)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, got.Reason, orderability.Check(tt.menu))
+		})
+	}
+}
