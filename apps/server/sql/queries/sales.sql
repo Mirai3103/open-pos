@@ -38,38 +38,31 @@ FROM order_drafts
 WHERE service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
   AND state = 'EDITABLE';
 
--- name: ListDraftItems :many
--- price_vnd is the Size price when a Size is chosen and the Item price
--- otherwise, matching the canonical Menu Price rule. available is read live
--- rather than snapshotted: a draft is a live proposal, and an item that became
--- unavailable while the customer was deciding must show as such.
---
+-- name: HasDraftItems :one
+-- Reports whether an Order Draft already holds at least one line.
+SELECT EXISTS (
+    SELECT 1 FROM order_draft_items WHERE order_draft_id = $1
+) AS has_items;
+
+-- name: ListDraftItemsByDraftIDs :many
+-- Draft lines across several drafts, for the Service Session projection.
 -- price_vnd reads the Size price through a correlated scalar subquery rather
 -- than the column directly. The subquery returns the same value (it references
 -- the already-joined row), but sqlc infers scalar subqueries as nullable, so
 -- COALESCE yields sql.NullInt64 instead of a bare int64 that cannot scan the
 -- NULL price of a required-Size Item whose Size has not been chosen yet.
-SELECT di.id, di.menu_item_id, mi.name AS menu_item_name,
-       di.size_id, s.name AS size_name,
-       COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
-       di.quantity, di.preparation_note, di.modifier_key, di.created_at,
-       (mi.available AND mi.retired_at IS NULL
-        AND (di.size_id IS NULL OR (s.available AND s.retired_at IS NULL))) AS available
-FROM order_draft_items di
-JOIN menu_items mi ON mi.id = di.menu_item_id
-LEFT JOIN menu_item_sizes s ON s.id = di.size_id
-WHERE di.order_draft_id = $1
-ORDER BY di.created_at ASC, di.id ASC;
-
--- name: ListDraftItemsByDraftIDs :many
--- ListDraftItems across several drafts, for the Service Session projection.
+--
+-- Live catalog flags come back raw so internal/orderability.CheckDraftLine
+-- evaluates availability and its reason in Go (ADR-098).
 SELECT di.order_draft_id, di.id, di.menu_item_id, mi.name AS menu_item_name,
        mi.category_id,
        di.size_id, s.name AS size_name,
        COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
        di.quantity, di.preparation_note,
-       (mi.available AND mi.retired_at IS NULL
-        AND (di.size_id IS NULL OR (s.available AND s.retired_at IS NULL))) AS available
+       mi.available AS item_available,
+       (mi.retired_at IS NOT NULL) AS item_retired,
+       s.available AS size_available,
+       (s.retired_at IS NOT NULL) AS size_retired
 FROM order_draft_items di
 JOIN menu_items mi ON mi.id = di.menu_item_id
 LEFT JOIN menu_item_sizes s ON s.id = di.size_id
@@ -78,14 +71,28 @@ ORDER BY di.order_draft_id ASC, di.created_at ASC, di.id ASC;
 
 -- name: ListDraftItemModifierOptionsByDraftIDs :many
 -- Ordered by Group then Option name, which is the order the projection emits.
+-- Live option and group flags come back raw for internal/orderability.CheckDraftLine.
 SELECT m.order_draft_item_id, o.id AS option_id, o.name AS option_name,
-       o.surcharge_vnd, g.id AS group_id, g.name AS group_name
+       o.surcharge_vnd, o.available AS option_available,
+       (o.retired_at IS NOT NULL) AS option_retired,
+       g.id AS group_id, g.name AS group_name,
+       (g.retired_at IS NOT NULL) AS group_retired
 FROM order_draft_item_modifier_options m
 JOIN modifier_options o ON o.id = m.modifier_option_id
 JOIN modifier_groups g ON g.id = o.modifier_group_id
 JOIN order_draft_items di ON di.id = m.order_draft_item_id
 WHERE di.order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[])
 ORDER BY g.name ASC, o.name ASC, o.id ASC;
+
+-- name: ListModifierOptionsByGroupIDs :many
+-- Live option flags for a set of Modifier Groups so internal/orderability
+-- can decide whether active required groups still have enough orderable
+-- options. Deliberately unfiltered so the orderability rule stays in Go.
+SELECT id, modifier_group_id, available,
+       (retired_at IS NOT NULL) AS option_retired
+FROM modifier_options
+WHERE modifier_group_id = ANY(sqlc.arg(group_ids)::uuid[])
+ORDER BY modifier_group_id ASC, id ASC;
 
 -- name: ListActiveServiceSessions :many
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
@@ -382,13 +389,13 @@ FOR SHARE OF o;
 
 -- name: ListEffectiveModifierGroupsForCommit :many
 -- (inherited - exclusions) + direct, for a SET of Menu Items, returning the
--- selection rules Commit enforces.
+-- selection rules Commit, draft-line reads, AddDraftItem, and AcceptGuestOrderRound enforce.
 --
 -- This is the second expression of the algebra ListEffectiveModifierGroupIDs
 -- already encodes. TestSalesResolutionMatchesCatalog pins both to
 -- orderability.EffectiveGroupIDs over shared fixtures so they cannot drift. The
--- single-item query is left alone: the draft path does not need min/max and
--- should not pay for them. See ADR-012 and ADR-096.
+-- single-item query is left alone for draft edits that do not need min/max.
+-- See ADR-012, ADR-096, and ADR-098.
 WITH targets AS (
     SELECT id, category_id FROM menu_items
     WHERE id = ANY(sqlc.arg(menu_item_ids)::uuid[])

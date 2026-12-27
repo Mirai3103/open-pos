@@ -211,11 +211,11 @@ func ensureEmptyEditableDraft(ctx context.Context, q *sqlc.Queries, shiftID uuid
 	editable, err := q.LockEditableDraft(ctx, sessionID)
 	switch {
 	case err == nil:
-		existingItems, err := q.ListDraftItems(ctx, editable.OrderDraftID)
+		hasItems, err := q.HasDraftItems(ctx, editable.OrderDraftID)
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("list draft items: %w", err)
+			return uuid.Nil, fmt.Errorf("check draft items: %w", err)
 		}
-		if len(existingItems) > 0 {
+		if hasItems {
 			return uuid.Nil, fmt.Errorf("%w: editable draft already has items", ErrNewOrderDraftNotAvailable)
 		}
 		return editable.OrderDraftID, nil

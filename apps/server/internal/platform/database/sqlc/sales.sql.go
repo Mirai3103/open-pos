@@ -545,6 +545,20 @@ func (q *Queries) GetSessionHeldMoney(ctx context.Context, serviceSessionID uuid
 	return i, err
 }
 
+const hasDraftItems = `-- name: HasDraftItems :one
+SELECT EXISTS (
+    SELECT 1 FROM order_draft_items WHERE order_draft_id = $1
+) AS has_items
+`
+
+// Reports whether an Order Draft already holds at least one line.
+func (q *Queries) HasDraftItems(ctx context.Context, orderDraftID uuid.UUID) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasDraftItems, orderDraftID)
+	var has_items bool
+	err := row.Scan(&has_items)
+	return has_items, err
+}
+
 const insertAbandonedCheckout = `-- name: InsertAbandonedCheckout :one
 INSERT INTO abandoned_checkouts (
     service_session_id, sales_shift_id, reason, note,
@@ -2749,7 +2763,10 @@ func (q *Queries) ListDefaultModifierOptionIDs(ctx context.Context, groupIds []u
 
 const listDraftItemModifierOptionsByDraftIDs = `-- name: ListDraftItemModifierOptionsByDraftIDs :many
 SELECT m.order_draft_item_id, o.id AS option_id, o.name AS option_name,
-       o.surcharge_vnd, g.id AS group_id, g.name AS group_name
+       o.surcharge_vnd, o.available AS option_available,
+       (o.retired_at IS NOT NULL) AS option_retired,
+       g.id AS group_id, g.name AS group_name,
+       (g.retired_at IS NOT NULL) AS group_retired
 FROM order_draft_item_modifier_options m
 JOIN modifier_options o ON o.id = m.modifier_option_id
 JOIN modifier_groups g ON g.id = o.modifier_group_id
@@ -2759,15 +2776,19 @@ ORDER BY g.name ASC, o.name ASC, o.id ASC
 `
 
 type ListDraftItemModifierOptionsByDraftIDsRow struct {
-	OrderDraftItemID uuid.UUID `json:"order_draft_item_id"`
-	OptionID         uuid.UUID `json:"option_id"`
-	OptionName       string    `json:"option_name"`
-	SurchargeVnd     int64     `json:"surcharge_vnd"`
-	GroupID          uuid.UUID `json:"group_id"`
-	GroupName        string    `json:"group_name"`
+	OrderDraftItemID uuid.UUID   `json:"order_draft_item_id"`
+	OptionID         uuid.UUID   `json:"option_id"`
+	OptionName       string      `json:"option_name"`
+	SurchargeVnd     int64       `json:"surcharge_vnd"`
+	OptionAvailable  bool        `json:"option_available"`
+	OptionRetired    interface{} `json:"option_retired"`
+	GroupID          uuid.UUID   `json:"group_id"`
+	GroupName        string      `json:"group_name"`
+	GroupRetired     interface{} `json:"group_retired"`
 }
 
 // Ordered by Group then Option name, which is the order the projection emits.
+// Live option and group flags come back raw for internal/orderability.CheckDraftLine.
 func (q *Queries) ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDraftItemModifierOptionsByDraftIDs, pq.Array(orderDraftIds))
 	if err != nil {
@@ -2782,8 +2803,11 @@ func (q *Queries) ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, or
 			&i.OptionID,
 			&i.OptionName,
 			&i.SurchargeVnd,
+			&i.OptionAvailable,
+			&i.OptionRetired,
 			&i.GroupID,
 			&i.GroupName,
+			&i.GroupRetired,
 		); err != nil {
 			return nil, err
 		}
@@ -2891,87 +2915,16 @@ func (q *Queries) ListDraftItemOptionsForCommit(ctx context.Context, draftItemId
 	return items, nil
 }
 
-const listDraftItems = `-- name: ListDraftItems :many
-SELECT di.id, di.menu_item_id, mi.name AS menu_item_name,
-       di.size_id, s.name AS size_name,
-       COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
-       di.quantity, di.preparation_note, di.modifier_key, di.created_at,
-       (mi.available AND mi.retired_at IS NULL
-        AND (di.size_id IS NULL OR (s.available AND s.retired_at IS NULL))) AS available
-FROM order_draft_items di
-JOIN menu_items mi ON mi.id = di.menu_item_id
-LEFT JOIN menu_item_sizes s ON s.id = di.size_id
-WHERE di.order_draft_id = $1
-ORDER BY di.created_at ASC, di.id ASC
-`
-
-type ListDraftItemsRow struct {
-	ID              uuid.UUID      `json:"id"`
-	MenuItemID      uuid.UUID      `json:"menu_item_id"`
-	MenuItemName    string         `json:"menu_item_name"`
-	SizeID          uuid.NullUUID  `json:"size_id"`
-	SizeName        sql.NullString `json:"size_name"`
-	PriceVnd        sql.NullInt64  `json:"price_vnd"`
-	Quantity        int32          `json:"quantity"`
-	PreparationNote sql.NullString `json:"preparation_note"`
-	ModifierKey     string         `json:"modifier_key"`
-	CreatedAt       time.Time      `json:"created_at"`
-	Available       sql.NullBool   `json:"available"`
-}
-
-// price_vnd is the Size price when a Size is chosen and the Item price
-// otherwise, matching the canonical Menu Price rule. available is read live
-// rather than snapshotted: a draft is a live proposal, and an item that became
-// unavailable while the customer was deciding must show as such.
-//
-// price_vnd reads the Size price through a correlated scalar subquery rather
-// than the column directly. The subquery returns the same value (it references
-// the already-joined row), but sqlc infers scalar subqueries as nullable, so
-// COALESCE yields sql.NullInt64 instead of a bare int64 that cannot scan the
-// NULL price of a required-Size Item whose Size has not been chosen yet.
-func (q *Queries) ListDraftItems(ctx context.Context, orderDraftID uuid.UUID) ([]ListDraftItemsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listDraftItems, orderDraftID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListDraftItemsRow{}
-	for rows.Next() {
-		var i ListDraftItemsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.MenuItemID,
-			&i.MenuItemName,
-			&i.SizeID,
-			&i.SizeName,
-			&i.PriceVnd,
-			&i.Quantity,
-			&i.PreparationNote,
-			&i.ModifierKey,
-			&i.CreatedAt,
-			&i.Available,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDraftItemsByDraftIDs = `-- name: ListDraftItemsByDraftIDs :many
 SELECT di.order_draft_id, di.id, di.menu_item_id, mi.name AS menu_item_name,
        mi.category_id,
        di.size_id, s.name AS size_name,
        COALESCE((SELECT s.price_vnd), mi.price_vnd) AS price_vnd,
        di.quantity, di.preparation_note,
-       (mi.available AND mi.retired_at IS NULL
-        AND (di.size_id IS NULL OR (s.available AND s.retired_at IS NULL))) AS available
+       mi.available AS item_available,
+       (mi.retired_at IS NOT NULL) AS item_retired,
+       s.available AS size_available,
+       (s.retired_at IS NOT NULL) AS size_retired
 FROM order_draft_items di
 JOIN menu_items mi ON mi.id = di.menu_item_id
 LEFT JOIN menu_item_sizes s ON s.id = di.size_id
@@ -2990,10 +2943,21 @@ type ListDraftItemsByDraftIDsRow struct {
 	PriceVnd        sql.NullInt64  `json:"price_vnd"`
 	Quantity        int32          `json:"quantity"`
 	PreparationNote sql.NullString `json:"preparation_note"`
-	Available       sql.NullBool   `json:"available"`
+	ItemAvailable   bool           `json:"item_available"`
+	ItemRetired     interface{}    `json:"item_retired"`
+	SizeAvailable   sql.NullBool   `json:"size_available"`
+	SizeRetired     interface{}    `json:"size_retired"`
 }
 
-// ListDraftItems across several drafts, for the Service Session projection.
+// Draft lines across several drafts, for the Service Session projection.
+// price_vnd reads the Size price through a correlated scalar subquery rather
+// than the column directly. The subquery returns the same value (it references
+// the already-joined row), but sqlc infers scalar subqueries as nullable, so
+// COALESCE yields sql.NullInt64 instead of a bare int64 that cannot scan the
+// NULL price of a required-Size Item whose Size has not been chosen yet.
+//
+// Live catalog flags come back raw so internal/orderability.CheckDraftLine
+// evaluates availability and its reason in Go (ADR-098).
 func (q *Queries) ListDraftItemsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemsByDraftIDsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDraftItemsByDraftIDs, pq.Array(orderDraftIds))
 	if err != nil {
@@ -3014,7 +2978,10 @@ func (q *Queries) ListDraftItemsByDraftIDs(ctx context.Context, orderDraftIds []
 			&i.PriceVnd,
 			&i.Quantity,
 			&i.PreparationNote,
-			&i.Available,
+			&i.ItemAvailable,
+			&i.ItemRetired,
+			&i.SizeAvailable,
+			&i.SizeRetired,
 		); err != nil {
 			return nil, err
 		}
@@ -3174,13 +3141,13 @@ type ListEffectiveModifierGroupsForCommitRow struct {
 }
 
 // (inherited - exclusions) + direct, for a SET of Menu Items, returning the
-// selection rules Commit enforces.
+// selection rules Commit, draft-line reads, AddDraftItem, and AcceptGuestOrderRound enforce.
 //
 // This is the second expression of the algebra ListEffectiveModifierGroupIDs
 // already encodes. TestSalesResolutionMatchesCatalog pins both to
 // orderability.EffectiveGroupIDs over shared fixtures so they cannot drift. The
-// single-item query is left alone: the draft path does not need min/max and
-// should not pay for them. See ADR-012 and ADR-096.
+// single-item query is left alone for draft edits that do not need min/max.
+// See ADR-012, ADR-096, and ADR-098.
 func (q *Queries) ListEffectiveModifierGroupsForCommit(ctx context.Context, menuItemIds []uuid.UUID) ([]ListEffectiveModifierGroupsForCommitRow, error) {
 	rows, err := q.db.QueryContext(ctx, listEffectiveModifierGroupsForCommit, pq.Array(menuItemIds))
 	if err != nil {
@@ -3233,6 +3200,52 @@ func (q *Queries) ListHeldTableAssignments(ctx context.Context, serviceSessionID
 	for rows.Next() {
 		var i ListHeldTableAssignmentsRow
 		if err := rows.Scan(&i.ID, &i.TableID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listModifierOptionsByGroupIDs = `-- name: ListModifierOptionsByGroupIDs :many
+SELECT id, modifier_group_id, available,
+       (retired_at IS NOT NULL) AS option_retired
+FROM modifier_options
+WHERE modifier_group_id = ANY($1::uuid[])
+ORDER BY modifier_group_id ASC, id ASC
+`
+
+type ListModifierOptionsByGroupIDsRow struct {
+	ID              uuid.UUID   `json:"id"`
+	ModifierGroupID uuid.UUID   `json:"modifier_group_id"`
+	Available       bool        `json:"available"`
+	OptionRetired   interface{} `json:"option_retired"`
+}
+
+// Live option flags for a set of Modifier Groups so internal/orderability
+// can decide whether active required groups still have enough orderable
+// options. Deliberately unfiltered so the orderability rule stays in Go.
+func (q *Queries) ListModifierOptionsByGroupIDs(ctx context.Context, groupIds []uuid.UUID) ([]ListModifierOptionsByGroupIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listModifierOptionsByGroupIDs, pq.Array(groupIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListModifierOptionsByGroupIDsRow{}
+	for rows.Next() {
+		var i ListModifierOptionsByGroupIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ModifierGroupID,
+			&i.Available,
+			&i.OptionRetired,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

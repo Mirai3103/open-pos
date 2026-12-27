@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
+	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
@@ -232,14 +233,19 @@ func loadEditableDrafts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.
 	return out, nil
 }
 
-// loadDraftItems reads the drafts' items and their selected options in two
-// queries rather than one per draft or item, grouped by draft.
+// loadDraftItems reads the drafts' items, selected options, and live
+// effective-group orderability facts in a fixed number of batched queries
+// (never per line or per session), grouped by draft.
 func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) (
 	map[uuid.UUID][]DraftItemResponse, error,
 ) {
 	itemRows, err := q.ListDraftItemsByDraftIDs(ctx, draftIDs)
 	if err != nil {
 		return nil, fmt.Errorf("load draft items: %w", err)
+	}
+	out := make(map[uuid.UUID][]DraftItemResponse, len(draftIDs))
+	if len(itemRows) == 0 {
+		return out, nil
 	}
 
 	optionRows, err := q.ListDraftItemModifierOptionsByDraftIDs(ctx, draftIDs)
@@ -250,7 +256,16 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 	// The query already orders by group name then option name, so appending in
 	// scan order preserves the projection's ordering per item.
 	byItem := make(map[uuid.UUID][]SelectedModifierOptionResponse, len(itemRows))
+	selectedByItem := make(map[uuid.UUID][]orderability.Option, len(itemRows))
 	for _, row := range optionRows {
+		optionRetired, err := sqlBool(row.OptionRetired, "draft modifier option retirement")
+		if err != nil {
+			return nil, err
+		}
+		groupRetired, err := sqlBool(row.GroupRetired, "draft modifier group retirement")
+		if err != nil {
+			return nil, err
+		}
 		byItem[row.OrderDraftItemID] = append(byItem[row.OrderDraftItemID],
 			SelectedModifierOptionResponse{
 				ID:           row.OptionID,
@@ -259,24 +274,70 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 				Name:         row.OptionName,
 				SurchargeVND: row.SurchargeVnd,
 			})
+		selectedByItem[row.OrderDraftItemID] = append(selectedByItem[row.OrderDraftItemID],
+			orderability.Option{
+				ID:        row.OptionID,
+				GroupID:   row.GroupID,
+				Available: row.OptionAvailable,
+				Retired:   optionRetired || groupRetired,
+			})
 	}
 
-	out := make(map[uuid.UUID][]DraftItemResponse, len(draftIDs))
+	groupsByMenuItem, optionsByGroup, err := loadDraftOrderabilityGroups(ctx, q, itemRows)
+	if err != nil {
+		return nil, err
+	}
+
 	for _, row := range itemRows {
 		options := byItem[row.ID]
 		if options == nil {
 			options = make([]SelectedModifierOptionResponse, 0)
 		}
+
+		itemRetired, err := sqlBool(row.ItemRetired, "draft menu item retirement")
+		if err != nil {
+			return nil, err
+		}
+		var chosenSize *orderability.Size
+		if row.SizeID.Valid {
+			sizeRetired, err := sqlBool(row.SizeRetired, "draft size retirement")
+			if err != nil {
+				return nil, err
+			}
+			chosenSize = &orderability.Size{
+				ID:        row.SizeID.UUID,
+				ItemID:    row.MenuItemID,
+				Available: row.SizeAvailable.Bool,
+				Retired:   sizeRetired,
+			}
+		}
+
+		reason := orderability.CheckDraftLine(orderability.DraftLine{
+			Item: orderability.Item{
+				ID: row.MenuItemID,
+				// Items of a retired Category keep ADR-096's no-blocking rule.
+				CategoryRetired: false,
+				Retired:         itemRetired,
+				Available:       row.ItemAvailable,
+			},
+			Size:         chosenSize,
+			Selected:     selectedByItem[row.ID],
+			Groups:       groupsByMenuItem[row.MenuItemID],
+			GroupOptions: optionsByGroup,
+		})
+		wireReason, err := draftLineUnavailableReason(reason)
+		if err != nil {
+			return nil, fmt.Errorf("draft item %s: %w", row.ID, err)
+		}
+
 		item := DraftItemResponse{
-			ID:         row.ID,
-			MenuItemID: row.MenuItemID,
-			Name:       row.MenuItemName,
-			categoryID: row.CategoryID,
-			Quantity:   row.Quantity,
-			// The availability expression is never SQL NULL: mi.available is
-			// NOT NULL, IS NULL predicates never yield NULL, and s.available is
-			// NULL only when di.size_id IS NULL has already made the OR true.
-			Available:               row.Available.Bool,
+			ID:                      row.ID,
+			MenuItemID:              row.MenuItemID,
+			Name:                    row.MenuItemName,
+			categoryID:              row.CategoryID,
+			Quantity:                row.Quantity,
+			Available:               reason == orderability.OK,
+			UnavailableReason:       wireReason,
 			SelectedModifierOptions: options,
 		}
 		if row.PriceVnd.Valid {
@@ -298,6 +359,106 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 		out[row.OrderDraftID] = append(out[row.OrderDraftID], item)
 	}
 	return out, nil
+}
+
+// loadDraftOrderabilityGroups loads effective Modifier Groups for all distinct
+// Menu Items across itemRows, plus raw options for any active required group.
+func loadDraftOrderabilityGroups(ctx context.Context, q *sqlc.Queries,
+	itemRows []sqlc.ListDraftItemsByDraftIDsRow,
+) (map[uuid.UUID][]orderability.Group, map[uuid.UUID][]orderability.Option, error) {
+	seenItems := make(map[uuid.UUID]struct{}, len(itemRows))
+	menuItemIDs := make([]uuid.UUID, 0, len(itemRows))
+	for _, row := range itemRows {
+		if _, ok := seenItems[row.MenuItemID]; ok {
+			continue
+		}
+		seenItems[row.MenuItemID] = struct{}{}
+		menuItemIDs = append(menuItemIDs, row.MenuItemID)
+	}
+
+	effRows, err := q.ListEffectiveModifierGroupsForCommit(ctx, menuItemIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load effective modifier groups for draft items: %w", err)
+	}
+
+	groupsByMenuItem := make(map[uuid.UUID][]orderability.Group, len(menuItemIDs))
+	seenReqGroups := make(map[uuid.UUID]struct{})
+	var activeRequiredGroupIDs []uuid.UUID
+	for _, row := range effRows {
+		groupRetired, err := sqlBool(row.GroupRetired, "draft effective modifier group retirement")
+		if err != nil {
+			return nil, nil, err
+		}
+		g := orderability.Group{
+			ID:            row.ModifierGroupID,
+			MinSelections: row.MinSelections,
+			MaxSelections: row.MaxSelections,
+			Retired:       groupRetired,
+		}
+		groupsByMenuItem[row.MenuItemID] = append(groupsByMenuItem[row.MenuItemID], g)
+		if !groupRetired && row.MinSelections > 0 {
+			if _, ok := seenReqGroups[row.ModifierGroupID]; !ok {
+				seenReqGroups[row.ModifierGroupID] = struct{}{}
+				activeRequiredGroupIDs = append(activeRequiredGroupIDs, row.ModifierGroupID)
+			}
+		}
+	}
+
+	if len(activeRequiredGroupIDs) == 0 {
+		return groupsByMenuItem, nil, nil
+	}
+
+	groupOptRows, err := q.ListModifierOptionsByGroupIDs(ctx, activeRequiredGroupIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load modifier options for required groups: %w", err)
+	}
+	optionsByGroup := make(map[uuid.UUID][]orderability.Option, len(activeRequiredGroupIDs))
+	for _, row := range groupOptRows {
+		optRetired, err := sqlBool(row.OptionRetired, "modifier group option retirement")
+		if err != nil {
+			return nil, nil, err
+		}
+		optionsByGroup[row.ModifierGroupID] = append(optionsByGroup[row.ModifierGroupID],
+			orderability.Option{
+				ID:        row.ID,
+				GroupID:   row.ModifierGroupID,
+				Available: row.Available,
+				Retired:   optRetired,
+			})
+	}
+	return groupsByMenuItem, optionsByGroup, nil
+}
+
+// draftLineUnavailableReason translates an orderability.Reason into Sales' wire
+// code, returning an error for any reason CheckDraftLine is not expected to
+// emit for a draft line (ADR-096, ADR-098).
+func draftLineUnavailableReason(reason orderability.Reason) (*string, error) {
+	var code string
+	switch reason {
+	case orderability.OK:
+		return nil, nil
+	case orderability.ReasonItemRetired:
+		code = DraftItemUnavailableMenuItemRetired
+	case orderability.ReasonItemUnavailable:
+		code = DraftItemUnavailableMenuItemUnavailable
+	case orderability.ReasonSizeRetired:
+		code = DraftItemUnavailableSizeRetired
+	case orderability.ReasonSizeUnavailable:
+		code = DraftItemUnavailableSizeUnavailable
+	case orderability.ReasonGroupRetired:
+		code = DraftItemUnavailableModifierGroupRetired
+	case orderability.ReasonGroupUnsatisfiable:
+		code = DraftItemUnavailableModifierGroupUnavailable
+	case orderability.ReasonOptionNotOffered:
+		code = DraftItemUnavailableModifierOptionInvalid
+	case orderability.ReasonOptionRetired:
+		code = DraftItemUnavailableModifierOptionRetired
+	case orderability.ReasonOptionUnavailable:
+		code = DraftItemUnavailableModifierOptionUnavailable
+	default:
+		return nil, fmt.Errorf("unmapped draft line orderability reason %q", reason)
+	}
+	return &code, nil
 }
 
 // loadChecksForSnapshot assembles every Check of a Service Session with its
