@@ -1235,12 +1235,12 @@ func TestRepriceItem(t *testing.T) {
 		assert.Equal(t, float64(newPrice), details["new_price_vnd"])
 
 		// Secret exclusion: PIN must never appear in audit details or mutation record
-		assert.False(t, strings.Contains(string(detailsJSON), "1234"), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, "1234", "audit details must never record manager PIN")
 
 		var responseBody []byte
 		err = db.QueryRowContext(ctx, `SELECT response_body FROM catalog_mutation_requests WHERE request_id = $1`, reqID).Scan(&responseBody)
 		require.NoError(t, err)
-		assert.False(t, strings.Contains(string(responseBody), "1234"), "idempotent response must never record manager PIN")
+		assertNoPIN(t, responseBody, "1234", "idempotent response must never record manager PIN")
 	})
 
 	t.Run("DirectItemOnly_RejectsSizedItem", func(t *testing.T) {
@@ -1576,7 +1576,7 @@ func TestRepriceSize(t *testing.T) {
 		assert.Equal(t, itemID.String(), details["menu_item_id"])
 		assert.Equal(t, float64(oldPrice), details["old_price_vnd"])
 		assert.Equal(t, float64(newPrice), details["new_price_vnd"])
-		assert.False(t, strings.Contains(string(detailsJSON), "1234"), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, "1234", "audit details must never record manager PIN")
 	})
 
 	t.Run("PriceBounds", func(t *testing.T) {
@@ -1897,7 +1897,7 @@ func TestRepriceModifierOption(t *testing.T) {
 		assert.Equal(t, groupID.String(), details["modifier_group_id"])
 		assert.Equal(t, float64(oldSurcharge), details["old_surcharge_vnd"])
 		assert.Equal(t, float64(newSurcharge), details["new_surcharge_vnd"])
-		assert.False(t, strings.Contains(string(detailsJSON), "1234"), "audit details must never record manager PIN")
+		assertNoPIN(t, detailsJSON, "1234", "audit details must never record manager PIN")
 	})
 
 	t.Run("SurchargeBounds", func(t *testing.T) {
