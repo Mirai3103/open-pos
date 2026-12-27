@@ -16,4 +16,5 @@ export const ChangesTopic = {
   TopicTables: 'tables',
   TopicShift: 'shift',
   TopicCatalog: 'catalog',
+  TopicFeatures: 'features',
 } as const;

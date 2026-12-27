@@ -11,12 +11,20 @@ import type { ReportsHandoverReconciliation } from './reportsHandoverReconciliat
 import type { ReportsHandoverSalesSummary } from './reportsHandoverSalesSummary';
 import type { ReportsHandoverShiftInfo } from './reportsHandoverShiftInfo';
 import type { ReportsHandoverStoreInfo } from './reportsHandoverStoreInfo';
+import type { ReportsPaymentMethodBreakdown } from './reportsPaymentMethodBreakdown';
+import type { ReportsServiceModeBreakdown } from './reportsServiceModeBreakdown';
+import type { ReportsShiftCategoryBreakdown } from './reportsShiftCategoryBreakdown';
+import type { ReportsShiftPromotionsSummary } from './reportsShiftPromotionsSummary';
 
 export interface ReportsShiftHandoverResponse {
   cash_movements?: ReportsHandoverCashMovement[];
+  categories?: ReportsShiftCategoryBreakdown[];
   discrepancies?: ReportsHandoverDiscrepancy[];
+  payment_methods?: ReportsPaymentMethodBreakdown[];
+  promotions?: ReportsShiftPromotionsSummary;
   reconciliation?: ReportsHandoverReconciliation;
   sales_summary?: ReportsHandoverSalesSummary;
+  service_modes?: ReportsServiceModeBreakdown[];
   shift?: ReportsHandoverShiftInfo;
   store?: ReportsHandoverStoreInfo;
 }

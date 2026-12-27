@@ -9120,6 +9120,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/reports/shifts/{shiftId}/detail": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns shift info, sales summary, live or frozen drawer totals, payment methods, service modes, category/item breakdowns, promotions, cash movements, completed orders, and (for OPEN shifts only) unpaid active sessions. Managers may read any shift regardless of blind_shift_count; Cashiers may read an OPEN shift only when blind_shift_count is disabled, and a CLOSING or CLOSED shift only if they participated in it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Shift detail report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shift ID (UUID)",
+                        "name": "shiftId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.ShiftDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/reports/shifts/{shiftId}/handover": {
             "get": {
                 "security": [
@@ -9127,7 +9197,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns store, shift, sales summary, reconciliation, cash movements, and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.",
+                "description": "Returns store, shift, sales summary, reconciliation, cash movements, discrepancies, and sales breakdowns (payment methods, service modes, categories, promotions) for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.",
                 "produces": [
                     "application/json"
                 ],
@@ -15611,7 +15681,8 @@ const docTemplate = `{
                 "guest_orders",
                 "tables",
                 "shift",
-                "catalog"
+                "catalog",
+                "features"
             ],
             "x-enum-varnames": [
                 "TopicSales",
@@ -15619,7 +15690,8 @@ const docTemplate = `{
                 "TopicGuestOrders",
                 "TopicTables",
                 "TopicShift",
-                "TopicCatalog"
+                "TopicCatalog",
+                "TopicFeatures"
             ]
         },
         "features.FeatureResponse": {
@@ -18847,6 +18919,9 @@ const docTemplate = `{
         "reports.HandoverSalesSummary": {
             "type": "object",
             "properties": {
+                "average_order_value_vnd": {
+                    "type": "integer"
+                },
                 "cancelled_units": {
                     "type": "integer"
                 },
@@ -19402,6 +19477,155 @@ const docTemplate = `{
                 }
             }
         },
+        "reports.ShiftCategoryBreakdown": {
+            "type": "object",
+            "properties": {
+                "category_name": {
+                    "type": "string"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "gross_revenue_vnd": {
+                    "type": "integer"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftCategoryItemRow"
+                    }
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "share_pct": {
+                    "type": "number"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftCategoryItemRow": {
+            "type": "object",
+            "properties": {
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "gross_revenue_vnd": {
+                    "type": "integer"
+                },
+                "item_name": {
+                    "type": "string"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftDetailResponse": {
+            "type": "object",
+            "properties": {
+                "cash_movements": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.HandoverCashMovement"
+                    }
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftCategoryBreakdown"
+                    }
+                },
+                "drawer": {
+                    "$ref": "#/definitions/reports.HandoverReconciliation"
+                },
+                "orders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftOrderRow"
+                    }
+                },
+                "payment_methods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.PaymentMethodBreakdown"
+                    }
+                },
+                "promotions": {
+                    "$ref": "#/definitions/reports.ShiftPromotionsSummary"
+                },
+                "sales_summary": {
+                    "$ref": "#/definitions/reports.ShiftDetailSalesSummary"
+                },
+                "service_modes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ServiceModeBreakdown"
+                    }
+                },
+                "shift": {
+                    "$ref": "#/definitions/reports.HandoverShiftInfo"
+                },
+                "unpaid": {
+                    "$ref": "#/definitions/reports.ShiftUnpaidSummary"
+                }
+            }
+        },
+        "reports.ShiftDetailSalesSummary": {
+            "type": "object",
+            "properties": {
+                "average_order_value_vnd": {
+                    "type": "integer"
+                },
+                "cancelled_units": {
+                    "type": "integer"
+                },
+                "cancelled_vnd": {
+                    "type": "integer"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "completed_sales_count": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "gross_sales_vnd": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "prior_shift_comp_vnd": {
+                    "type": "integer"
+                },
+                "refunded_vnd": {
+                    "type": "integer"
+                },
+                "remake_units": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                },
+                "wasted_units": {
+                    "type": "integer"
+                }
+            }
+        },
         "reports.ShiftHandoverResponse": {
             "type": "object",
             "properties": {
@@ -19411,11 +19635,26 @@ const docTemplate = `{
                         "$ref": "#/definitions/reports.HandoverCashMovement"
                     }
                 },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftCategoryBreakdown"
+                    }
+                },
                 "discrepancies": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/reports.HandoverDiscrepancy"
                     }
+                },
+                "payment_methods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.PaymentMethodBreakdown"
+                    }
+                },
+                "promotions": {
+                    "$ref": "#/definitions/reports.ShiftPromotionsSummary"
                 },
                 "reconciliation": {
                     "$ref": "#/definitions/reports.HandoverReconciliation"
@@ -19423,11 +19662,161 @@ const docTemplate = `{
                 "sales_summary": {
                     "$ref": "#/definitions/reports.HandoverSalesSummary"
                 },
+                "service_modes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ServiceModeBreakdown"
+                    }
+                },
                 "shift": {
                     "$ref": "#/definitions/reports.HandoverShiftInfo"
                 },
                 "store": {
                     "$ref": "#/definitions/reports.HandoverStoreInfo"
+                }
+            }
+        },
+        "reports.ShiftOrderRow": {
+            "type": "object",
+            "properties": {
+                "completed_at": {
+                    "type": "string"
+                },
+                "completed_sale_id": {
+                    "type": "string"
+                },
+                "net_total_vnd": {
+                    "type": "integer"
+                },
+                "payment_methods": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "post_sale_comp_vnd": {
+                    "type": "integer"
+                },
+                "service_mode": {
+                    "type": "string"
+                },
+                "service_number": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "reports.ShiftPromotionRow": {
+            "type": "object",
+            "properties": {
+                "bill_count": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "promotion_id": {
+                    "type": "string"
+                },
+                "promotion_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.ShiftPromotionsSummary": {
+            "type": "object",
+            "properties": {
+                "no_promotion_net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "no_promotion_sales_count": {
+                    "type": "integer"
+                },
+                "promotions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftPromotionRow"
+                    }
+                }
+            }
+        },
+        "reports.ShiftUnpaidItemRow": {
+            "type": "object",
+            "properties": {
+                "item_name": {
+                    "type": "string"
+                },
+                "line_total_vnd": {
+                    "type": "integer"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "size_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.ShiftUnpaidSessionRow": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftUnpaidItemRow"
+                    }
+                },
+                "items_count": {
+                    "type": "integer"
+                },
+                "opened_at": {
+                    "type": "string"
+                },
+                "service_mode": {
+                    "type": "string"
+                },
+                "service_number": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "unpaid_total_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftUnpaidSummary": {
+            "type": "object",
+            "properties": {
+                "items_count": {
+                    "type": "integer"
+                },
+                "sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftUnpaidSessionRow"
+                    }
+                },
+                "sessions_count": {
+                    "type": "integer"
+                },
+                "unpaid_total_vnd": {
+                    "type": "integer"
                 }
             }
         },

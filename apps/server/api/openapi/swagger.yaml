@@ -1060,6 +1060,7 @@ definitions:
     - tables
     - shift
     - catalog
+    - features
     type: string
     x-enum-varnames:
     - TopicSales
@@ -1068,6 +1069,7 @@ definitions:
     - TopicTables
     - TopicShift
     - TopicCatalog
+    - TopicFeatures
   features.FeatureResponse:
     properties:
       enabled:
@@ -3192,6 +3194,8 @@ definitions:
     type: object
   reports.HandoverSalesSummary:
     properties:
+      average_order_value_vnd:
+        type: integer
       cancelled_units:
         type: integer
       cancelled_vnd:
@@ -3555,24 +3559,230 @@ definitions:
       units_sold:
         type: integer
     type: object
+  reports.ShiftCategoryBreakdown:
+    properties:
+      category_name:
+        type: string
+      comp_vnd:
+        type: integer
+      discount_vnd:
+        type: integer
+      gross_revenue_vnd:
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/reports.ShiftCategoryItemRow'
+        type: array
+      net_revenue_vnd:
+        type: integer
+      share_pct:
+        type: number
+      units_sold:
+        type: integer
+    type: object
+  reports.ShiftCategoryItemRow:
+    properties:
+      comp_vnd:
+        type: integer
+      discount_vnd:
+        type: integer
+      gross_revenue_vnd:
+        type: integer
+      item_name:
+        type: string
+      net_revenue_vnd:
+        type: integer
+      units_sold:
+        type: integer
+    type: object
+  reports.ShiftDetailResponse:
+    properties:
+      cash_movements:
+        items:
+          $ref: '#/definitions/reports.HandoverCashMovement'
+        type: array
+      categories:
+        items:
+          $ref: '#/definitions/reports.ShiftCategoryBreakdown'
+        type: array
+      drawer:
+        $ref: '#/definitions/reports.HandoverReconciliation'
+      orders:
+        items:
+          $ref: '#/definitions/reports.ShiftOrderRow'
+        type: array
+      payment_methods:
+        items:
+          $ref: '#/definitions/reports.PaymentMethodBreakdown'
+        type: array
+      promotions:
+        $ref: '#/definitions/reports.ShiftPromotionsSummary'
+      sales_summary:
+        $ref: '#/definitions/reports.ShiftDetailSalesSummary'
+      service_modes:
+        items:
+          $ref: '#/definitions/reports.ServiceModeBreakdown'
+        type: array
+      shift:
+        $ref: '#/definitions/reports.HandoverShiftInfo'
+      unpaid:
+        $ref: '#/definitions/reports.ShiftUnpaidSummary'
+    type: object
+  reports.ShiftDetailSalesSummary:
+    properties:
+      average_order_value_vnd:
+        type: integer
+      cancelled_units:
+        type: integer
+      cancelled_vnd:
+        type: integer
+      comp_vnd:
+        type: integer
+      completed_sales_count:
+        type: integer
+      discount_vnd:
+        type: integer
+      gross_sales_vnd:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      prior_shift_comp_vnd:
+        type: integer
+      refunded_vnd:
+        type: integer
+      remake_units:
+        type: integer
+      units_sold:
+        type: integer
+      wasted_units:
+        type: integer
+    type: object
   reports.ShiftHandoverResponse:
     properties:
       cash_movements:
         items:
           $ref: '#/definitions/reports.HandoverCashMovement'
         type: array
+      categories:
+        items:
+          $ref: '#/definitions/reports.ShiftCategoryBreakdown'
+        type: array
       discrepancies:
         items:
           $ref: '#/definitions/reports.HandoverDiscrepancy'
         type: array
+      payment_methods:
+        items:
+          $ref: '#/definitions/reports.PaymentMethodBreakdown'
+        type: array
+      promotions:
+        $ref: '#/definitions/reports.ShiftPromotionsSummary'
       reconciliation:
         $ref: '#/definitions/reports.HandoverReconciliation'
       sales_summary:
         $ref: '#/definitions/reports.HandoverSalesSummary'
+      service_modes:
+        items:
+          $ref: '#/definitions/reports.ServiceModeBreakdown'
+        type: array
       shift:
         $ref: '#/definitions/reports.HandoverShiftInfo'
       store:
         $ref: '#/definitions/reports.HandoverStoreInfo'
+    type: object
+  reports.ShiftOrderRow:
+    properties:
+      completed_at:
+        type: string
+      completed_sale_id:
+        type: string
+      net_total_vnd:
+        type: integer
+      payment_methods:
+        items:
+          type: string
+        type: array
+      post_sale_comp_vnd:
+        type: integer
+      service_mode:
+        type: string
+      service_number:
+        type: string
+      service_session_id:
+        type: string
+      table_names:
+        items:
+          type: string
+        type: array
+    type: object
+  reports.ShiftPromotionRow:
+    properties:
+      bill_count:
+        type: integer
+      discount_vnd:
+        type: integer
+      promotion_id:
+        type: string
+      promotion_name:
+        type: string
+    type: object
+  reports.ShiftPromotionsSummary:
+    properties:
+      no_promotion_net_revenue_vnd:
+        type: integer
+      no_promotion_sales_count:
+        type: integer
+      promotions:
+        items:
+          $ref: '#/definitions/reports.ShiftPromotionRow'
+        type: array
+    type: object
+  reports.ShiftUnpaidItemRow:
+    properties:
+      item_name:
+        type: string
+      line_total_vnd:
+        type: integer
+      quantity:
+        type: integer
+      size_name:
+        type: string
+    type: object
+  reports.ShiftUnpaidSessionRow:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/reports.ShiftUnpaidItemRow'
+        type: array
+      items_count:
+        type: integer
+      opened_at:
+        type: string
+      service_mode:
+        type: string
+      service_number:
+        type: string
+      service_session_id:
+        type: string
+      table_names:
+        items:
+          type: string
+        type: array
+      unpaid_total_vnd:
+        type: integer
+    type: object
+  reports.ShiftUnpaidSummary:
+    properties:
+      items_count:
+        type: integer
+      sessions:
+        items:
+          $ref: '#/definitions/reports.ShiftUnpaidSessionRow'
+        type: array
+      sessions_count:
+        type: integer
+      unpaid_total_vnd:
+        type: integer
     type: object
   reports.ShiftsPeriodSummary:
     properties:
@@ -10985,11 +11195,59 @@ paths:
       summary: Shifts & reconciliation report
       tags:
       - reports
+  /reports/shifts/{shiftId}/detail:
+    get:
+      description: Returns shift info, sales summary, live or frozen drawer totals,
+        payment methods, service modes, category/item breakdowns, promotions, cash
+        movements, completed orders, and (for OPEN shifts only) unpaid active sessions.
+        Managers may read any shift regardless of blind_shift_count; Cashiers may
+        read an OPEN shift only when blind_shift_count is disabled, and a CLOSING
+        or CLOSED shift only if they participated in it.
+      parameters:
+      - description: Shift ID (UUID)
+        in: path
+        name: shiftId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.ShiftDetailResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Shift detail report
+      tags:
+      - reports
   /reports/shifts/{shiftId}/handover:
     get:
       description: Returns store, shift, sales summary, reconciliation, cash movements,
-        and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift;
-        Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling,
+        discrepancies, and sales breakdowns (payment methods, service modes, categories,
+        promotions) for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers
+        may read only a CLOSING or CLOSED shift they opened, started reconciling,
         or closed.
       parameters:
       - description: Shift ID (UUID)

@@ -57,6 +57,8 @@ func TestReportsMalformedInputContract(t *testing.T) {
 			code: "INVALID_INPUT", message: `invalid input data: unsupported export section "nope"`}},
 		request{"shifts/not-a-uuid/handover", "reports.shift_handover", badQuery{
 			code: "INVALID_INPUT", message: "invalid input data: invalid shiftId UUID: not-a-uuid"}},
+		request{"shifts/not-a-uuid/detail", "reports.shift_detail", badQuery{
+			code: "INVALID_INPUT", message: "invalid input data: invalid shiftId UUID: not-a-uuid"}},
 	)
 
 	for _, r := range requests {

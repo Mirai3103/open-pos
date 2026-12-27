@@ -37,6 +37,7 @@ const (
 	OpProducts      = "reports.products"
 	OpShifts        = "reports.shifts"
 	OpShiftHandover = "reports.shift_handover"
+	OpShiftDetail   = "reports.shift_detail"
 	OpOperations    = "reports.operations"
 	OpExportXLSX    = "reports.export_xlsx"
 	OpPromotions    = "reports.promotions"

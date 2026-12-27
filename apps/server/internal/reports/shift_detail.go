@@ -3,12 +3,132 @@ package reports
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
+	"github.com/Mirai3103/open-pos/apps/server/internal/response"
 	"github.com/google/uuid"
 )
+
+// ShiftDetail returns the full sales, drawer, breakdown, order, and (for OPEN
+// shifts) unpaid-check snapshot for one shift. Managers (reports.view) may view
+// any OPEN, CLOSING, or CLOSED shift regardless of blind_shift_count. Cashiers
+// (sales_shift.operate) may view an OPEN shift only when blind_shift_count is
+// disabled, and may view a CLOSING or CLOSED shift only if they opened, started
+// reconciling, or closed it. Non-existent shift IDs return ErrForbidden for
+// non-Managers so shift existence is never disclosed (ADR-097).
+func (r *Reads) ShiftDetail(ctx context.Context, actor Actor, rawShiftID string) (ShiftDetailResponse, error) {
+	return command.ExecuteRead(ctx, r.runner, actor, command.ReadSpec{Operation: OpShiftDetail}, func(rc command.ReadContext) (ShiftDetailResponse, error) {
+		isManager := hasCapability(rc.Capabilities, CapReportsView)
+		canOperateShift := hasCapability(rc.Capabilities, CapSalesShiftOperate)
+		if !isManager && !canOperateShift {
+			return ShiftDetailResponse{}, ErrForbidden
+		}
+		shiftID, err := uuid.Parse(rawShiftID)
+		if err != nil {
+			return ShiftDetailResponse{}, fmt.Errorf("%w: invalid shiftId UUID: %s", response.ErrInvalid, rawShiftID)
+		}
+
+		row, err := rc.Queries.ReportsGetShiftForHandover(ctx, shiftID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				if isManager {
+					return ShiftDetailResponse{}, response.ErrNotFound
+				}
+				return ShiftDetailResponse{}, ErrForbidden
+			}
+			return ShiftDetailResponse{}, fmt.Errorf("shift detail load shift: %w", err)
+		}
+
+		if !isManager {
+			if row.State == "OPEN" {
+				blindOn, err := features.EnabledOrDefault(ctx, rc.Queries, features.KeyBlindShiftCount, true)
+				if err != nil {
+					return ShiftDetailResponse{}, fmt.Errorf("shift detail read blind_shift_count: %w", err)
+				}
+				if blindOn {
+					return ShiftDetailResponse{}, ErrForbidden
+				}
+			} else if !canViewHandover(false, true, actor.StaffID, row) {
+				return ShiftDetailResponse{}, ErrForbidden
+			}
+		}
+
+		sales, err := rc.Queries.ReportsGetShiftSalesSummary(ctx, shiftID)
+		if err != nil {
+			return ShiftDetailResponse{}, fmt.Errorf("shift detail load sales summary: %w", err)
+		}
+
+		movements, err := rc.Queries.ReportsListShiftCashMovements(ctx, shiftID)
+		if err != nil {
+			return ShiftDetailResponse{}, fmt.Errorf("shift detail load cash movements: %w", err)
+		}
+
+		breakdowns, err := loadShiftBreakdowns(ctx, rc.Queries, shiftID)
+		if err != nil {
+			return ShiftDetailResponse{}, fmt.Errorf("shift detail load breakdowns: %w", err)
+		}
+
+		orders, err := rc.Queries.ReportsListShiftOrders(ctx, shiftID)
+		if err != nil {
+			return ShiftDetailResponse{}, fmt.Errorf("shift detail load orders: %w", err)
+		}
+
+		var drawer HandoverReconciliation
+		unpaid := ShiftUnpaidSummary{Sessions: []ShiftUnpaidSessionRow{}}
+
+		switch row.State {
+		case "CLOSED":
+			if !row.ClosureID.Valid {
+				return ShiftDetailResponse{}, fmt.Errorf("shift detail %s closed without closure record", shiftID)
+			}
+			drawer = buildReconciliation(row, sqlc.ReportsGetLatestShiftEvidenceRow{})
+		case "CLOSING":
+			if !row.ReconciliationID.Valid {
+				return ShiftDetailResponse{}, fmt.Errorf("shift detail %s closing without reconciliation record", shiftID)
+			}
+			evidence, err := rc.Queries.ReportsGetLatestShiftEvidence(ctx, row.ReconciliationID.UUID)
+			if err != nil {
+				return ShiftDetailResponse{}, fmt.Errorf("shift detail load latest evidence: %w", err)
+			}
+			drawer = buildReconciliation(row, evidence)
+		default: // OPEN
+			liveTotals, err := rc.Queries.ReportsGetShiftLiveDrawerTotals(ctx, shiftID)
+			if err != nil {
+				return ShiftDetailResponse{}, fmt.Errorf("shift detail load live drawer totals: %w", err)
+			}
+			drawer = buildOpenDrawerReconciliation(row.OpeningFloatVnd, liveTotals)
+
+			unpaidSessions, err := rc.Queries.ReportsListShiftUnpaidSessions(ctx)
+			if err != nil {
+				return ShiftDetailResponse{}, fmt.Errorf("shift detail load unpaid sessions: %w", err)
+			}
+			unpaidItems, err := rc.Queries.ReportsListShiftUnpaidItems(ctx)
+			if err != nil {
+				return ShiftDetailResponse{}, fmt.Errorf("shift detail load unpaid items: %w", err)
+			}
+			unpaid = buildShiftUnpaid(unpaidSessions, unpaidItems)
+		}
+
+		return ShiftDetailResponse{
+			Shift:          buildShiftInfo(row),
+			SalesSummary:   ShiftDetailSalesSummary{HandoverSalesSummary: buildSalesSummary(sales)},
+			Drawer:         drawer,
+			PaymentMethods: breakdowns.PaymentMethods,
+			ServiceModes:   breakdowns.ServiceModes,
+			Categories:     breakdowns.Categories,
+			Promotions:     breakdowns.Promotions,
+			CashMovements:  buildCashMovements(movements),
+			Orders:         buildShiftOrders(orders),
+			Unpaid:         unpaid,
+		}, nil
+	})
+}
 
 // shiftBreakdowns holds the four shift-scoped breakdown sections shared by
 // ShiftHandover and ShiftDetail.
