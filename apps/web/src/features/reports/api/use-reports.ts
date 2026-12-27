@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
@@ -198,9 +198,26 @@ export function useShiftDetail(
   options?: { enabled?: boolean; live?: boolean },
 ) {
   const queryClient = useQueryClient();
-  const healthy = useRealtimeStore((s) => s.healthy);
   const live = options?.live ?? false;
-  const enabled = Boolean(shiftId) && (options?.enabled ?? true);
+  const requestedEnabled = options?.enabled ?? true;
+  const healthy = useRealtimeStore((s) => (live ? s.healthy : false));
+
+  const [prevShiftId, setPrevShiftId] = useState(shiftId);
+  const [prevRequestedEnabled, setPrevRequestedEnabled] = useState(requestedEnabled);
+  const [forbidden, setForbidden] = useState<{ shiftId: string; error: ApiError } | null>(null);
+
+  if (shiftId !== prevShiftId) {
+    setPrevShiftId(shiftId);
+    if (forbidden !== null) setForbidden(null);
+  }
+  if (requestedEnabled !== prevRequestedEnabled) {
+    setPrevRequestedEnabled(requestedEnabled);
+    if (requestedEnabled && forbidden !== null) setForbidden(null);
+  }
+
+  const activeForbiddenError =
+    shiftId !== null && forbidden?.shiftId === shiftId ? forbidden.error : null;
+  const enabled = Boolean(shiftId) && requestedEnabled && activeForbiddenError === null;
 
   const query = useGetReportsShiftsShiftIdDetail<ReportsShiftDetailResponse, ApiError>(
     shiftId ?? "",
@@ -216,6 +233,16 @@ export function useShiftDetail(
     },
   );
 
+  // Latch a 403 before commit so the observer sees enabled: false before
+  // removeQueries clears the cache entry (preventing an infinite refetch loop).
+  const forbiddenError = query.error?.status === 403 ? query.error : null;
+  if (shiftId !== null && forbiddenError !== null && activeForbiddenError === null) {
+    setForbidden({ shiftId, error: forbiddenError });
+  }
+
+  const effectiveError = activeForbiddenError ?? query.error ?? null;
+  const isForbidden = effectiveError?.status === 403;
+
   // If blind_shift_count is turned on mid-shift while SSE is dropped, purge
   // cached financial figures immediately and refresh /features.
   useEffect(() => {
@@ -226,11 +253,14 @@ export function useShiftDetail(
   }, [query.error, shiftId, queryClient]);
 
   return {
-    detail: query.data ?? null,
-    isPending: query.isPending,
+    detail: isForbidden ? null : (query.data ?? null),
+    isPending: isForbidden ? false : query.isPending,
     isFetching: query.isFetching,
-    error: query.error ?? null,
-    refetch: () => query.refetch(),
+    error: effectiveError,
+    refetch: () => {
+      if (forbidden !== null) setForbidden(null);
+      return query.refetch();
+    },
   };
 }
 
