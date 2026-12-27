@@ -292,8 +292,9 @@ func TestPreparationCorrectionsSchemaBackfillsStandardPriority(t *testing.T) {
 	// The emulation drops 6B objects with CASCADE, which also removes any
 	// later migration's object that references them, and rerunning 000013
 	// rebuilds the transition constraint without 000014's pair. Cleanup
-	// therefore replays them in order, then 000034 for what it hangs on them, leaving the package clone in
-	// its fully migrated state for the tests that follow.
+	// therefore replays them in order, then 000034 for what it hangs on them,
+	// leaving the package clone in its fully migrated state for the tests that
+	// follow.
 	laterMigration, err := os.ReadFile(filepath.Join(
 		"..", "platform", "database", "migrations", "000014_add_preparation_financial_corrections.sql",
 	))

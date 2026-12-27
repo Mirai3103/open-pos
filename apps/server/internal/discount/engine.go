@@ -113,9 +113,10 @@ func Evaluate(lines []Line, promotions []Promotion, billAt time.Time) (Result, e
 		return result, nil
 	}
 	applied := Applied{Promotion: bill, AmountVND: amount}
-	for i, share := range allocate(amount, net, nets) {
-		if share > 0 {
-			applied.Shares = append(applied.Shares, Share{lines[i].AllocationID, share})
+	shares := allocate(amount, net, nets)
+	for i, line := range lines {
+		if shares[i] > 0 {
+			applied.Shares = append(applied.Shares, Share{line.AllocationID, shares[i]})
 		}
 	}
 	result.DiscountVND += amount

@@ -177,8 +177,9 @@ JOIN check_discounts AS d ON d.id = a.check_discount_id
 JOIN charge_allocations AS ca ON ca.id = a.charge_allocation_id;
 
 -- The discount on each charged Preparation Unit. A corrected unit holds what its
--- adjustment released. The others share what remains on their allocation, the
--- last one by unit_number taking the rest.
+-- adjustment released. The others share what remains on their allocation: the
+-- division's remainder goes one VND each to the last of them by unit_number,
+-- which is what correcting them one at a time releases.
 CREATE OR REPLACE VIEW preparation_unit_discounts AS
 WITH ranges AS (
     SELECT id AS charge_allocation_id, committed_item_id,
@@ -226,7 +227,7 @@ UNION ALL
 SELECT u.id AS preparation_unit_id,
        COALESCE(sum(
            div(d.amount_vnd, u.unit_count)
-           + CASE WHEN u.from_last = 1 THEN mod(d.amount_vnd, u.unit_count) ELSE 0 END
+           + CASE WHEN u.from_last <= mod(d.amount_vnd, u.unit_count) THEN 1 ELSE 0 END
        ), 0)::BIGINT AS amount_vnd
 FROM remaining_units AS u
 LEFT JOIN remaining_discounts AS d ON d.charge_allocation_id = u.charge_allocation_id

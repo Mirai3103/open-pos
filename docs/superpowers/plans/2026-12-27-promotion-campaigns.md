@@ -162,7 +162,7 @@ func TestActiveAt(t *testing.T) {
 
 Views:
 - `effective_check_discounts(check_discount_id, check_id, charge_allocation_id, committed_item_id, amount_vnd)`: allocation amount minus releases whose adjustment kind is `CANCELLATION` or `WITHDRAWAL`. Comp releases stay counted.
-- `preparation_unit_discounts(preparation_unit_id, amount_vnd)`: for `STANDARD` units, mapped to allocations with the same cumulative range as `ResolveCompSource`. A corrected unit gets the sum of its adjustment's releases. The remaining units, by `unit_number`, get `floor(remaining / n)` of each discount allocation, with the last taking the rest.
+- `preparation_unit_discounts(preparation_unit_id, amount_vnd)`: for `STANDARD` units, mapped to allocations with the same cumulative range as `ResolveCompSource`. A corrected unit gets the sum of its adjustment's releases. The remaining units, by `unit_number`, get `floor(remaining / n)` of each discount allocation, and the remainder goes one VND each to the last `remaining mod n` of them, matching successive `PlanUnit` calls.
 
 **Interfaces (produces):**
 

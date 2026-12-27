@@ -14,6 +14,10 @@ import (
 // ErrLocked reports an attempt to recalculate a Check whose discounts are fixed.
 var ErrLocked = errors.New("check discounts are locked")
 
+// ErrNotLocked reports an attempt to add to a Check that must be recalculated
+// instead.
+var ErrNotLocked = errors.New("check discounts are not locked")
+
 // Every function here that takes a Check or a Charge Allocation requires the
 // caller to hold that Check's lock.
 
@@ -50,8 +54,16 @@ func Recalculate(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) (int64
 
 // AddToLocked gives ITEM discounts to new allocations of a locked Check, stores
 // and returns its charge. Existing discounts do not change. Bill bounds are
-// tested on the Subtotal including the new lines.
+// tested on the Subtotal including the new lines. The allocations must have no
+// discounts yet. An unlocked Check returns ErrNotLocked.
 func AddToLocked(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID, allocationIDs []uuid.UUID) (int64, error) {
+	locked, err := IsLocked(ctx, q, checkID)
+	if err != nil {
+		return 0, err
+	}
+	if !locked {
+		return 0, ErrNotLocked
+	}
 	lines, err := CheckLines(ctx, q, checkID)
 	if err != nil {
 		return 0, err

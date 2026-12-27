@@ -2,6 +2,7 @@ package discount
 
 import (
 	"cmp"
+	"math"
 	"math/bits"
 	"slices"
 )
@@ -31,10 +32,19 @@ func allocate(amount, total int64, nets []int64) []int64 {
 	remainders := make([]uint64, len(nets))
 	order := make([]int, len(nets))
 	left := amount
+	if amount <= 0 || total <= 0 || amount > total {
+		return shares
+	}
 	for i, net := range nets {
+		if net < 0 || net > total {
+			return shares
+		}
 		// amount × net can exceed int64, so the product is 128 bits wide.
 		high, low := bits.Mul64(uint64(amount), uint64(net))
 		quotient, remainder := bits.Div64(high, low, uint64(total))
+		if quotient > math.MaxInt64 {
+			return shares
+		}
 		shares[i], remainders[i], order[i] = int64(quotient), remainder, i
 		left -= shares[i]
 	}

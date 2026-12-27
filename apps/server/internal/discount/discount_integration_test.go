@@ -439,6 +439,46 @@ func TestUnitDiscountView_SumsToAllocations(t *testing.T) {
 	assert.Equal(t, []int64{3_333, 3_333, 3_334, 0, 10_000}, unitDiscounts())
 }
 
+func TestUnitDiscountView_MatchesSuccessivePlanUnit(t *testing.T) {
+	w := newWorld(t)
+	w.promotion(w.campaign(), "-11", "BILL", "FIXED", 11)
+	checkID := w.check()
+	l := w.line(checkID, w.coffee, w.coffeeCategory, 4, 50_000)
+	units := w.units(l.committedID, 4)
+	w.recalculate(checkID)
+	w.lock(checkID)
+
+	unitDiscount := func(unit uuid.UUID) int64 {
+		return w.int(`SELECT amount_vnd FROM preparation_unit_discounts WHERE preparation_unit_id = $1`, unit)
+	}
+	var before []int64
+	for _, unit := range units {
+		before = append(before, unitDiscount(unit))
+	}
+	assert.Equal(t, []int64{2, 3, 3, 3}, before)
+
+	for i, unit := range units {
+		correction := w.correct("CANCELLATION", unit, l.allocationID)
+		require.Len(t, correction.Releases, 1)
+		assert.Equal(t, before[i], correction.Releases[0].AmountVND, "unit %d", i+1)
+		for j, other := range units {
+			assert.Equal(t, before[j], unitDiscount(other), "unit %d after correcting %d", j+1, i+1)
+		}
+	}
+}
+
+func TestAddToLocked_UnlockedReturnsErrNotLocked(t *testing.T) {
+	w := newWorld(t)
+	checkID, _, _ := w.specCheck()
+	added := w.line(checkID, w.coffee, w.coffeeCategory, 1, 50_000)
+	before := w.rows(checkID)
+
+	_, err := discount.AddToLocked(context.Background(), w.q, checkID, []uuid.UUID{added.allocationID})
+
+	require.ErrorIs(t, err, discount.ErrNotLocked)
+	assert.Equal(t, before, w.rows(checkID))
+}
+
 func TestEffectiveDiscountView_KeepsCompReleases(t *testing.T) {
 	w := newWorld(t)
 	w.promotion(w.campaign(), "-10000", "BILL", "FIXED", 10_000)
