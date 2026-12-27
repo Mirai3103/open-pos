@@ -975,6 +975,20 @@ func TestAvailabilityMenu(t *testing.T) {
 		require.NotNil(t, byName["Inherited Retired Item"].Unorderable.GroupName)
 		assert.Equal(t, "Cat Retired Req", *byName["Inherited Retired Item"].Unorderable.GroupName)
 
+		// The management projection reports the same reason and group for every item.
+		mgmt, err := catalog.NewManagementMenuHandler(catalog.NewRunner(db, q)).Handle(ctx, managerActor(t, db, q))
+		require.NoError(t, err)
+		compared := 0
+		for _, c := range mgmt.Categories {
+			for _, it := range c.Items {
+				if avail, ok := byName[it.Name]; ok {
+					assert.Equal(t, avail.Unorderable, it.Unorderable, "management and availability disagree on %s", it.Name)
+					compared++
+				}
+			}
+		}
+		assert.Equal(t, len(byName), compared)
+
 		// Deterministic tie-break by normalized name.
 		require.NotNil(t, byName["Two Broken Groups"].Unorderable)
 		assert.Equal(t, catalog.UnorderableReasonGroupRetired, byName["Two Broken Groups"].Unorderable.Reason)
