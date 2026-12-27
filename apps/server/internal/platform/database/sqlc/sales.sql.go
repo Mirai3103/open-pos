@@ -3984,8 +3984,7 @@ func (q *Queries) ListSubmittedCommittedItems(ctx context.Context, committedItem
 }
 
 const listWithdrawableAllocations = `-- name: ListWithdrawableAllocations :many
-SELECT ca.id, ca.check_id,
-       (ca.quantity::BIGINT * ci.unit_price_vnd)::BIGINT AS amount_vnd
+SELECT ca.id, ca.check_id
 FROM charge_allocations AS ca
 JOIN committed_items AS ci ON ci.id = ca.committed_item_id
 WHERE ci.order_draft_id = $1
@@ -3993,13 +3992,12 @@ ORDER BY ca.check_id, ca.id
 `
 
 type ListWithdrawableAllocationsRow struct {
-	ID        uuid.UUID `json:"id"`
-	CheckID   uuid.UUID `json:"check_id"`
-	AmountVnd int64     `json:"amount_vnd"`
+	ID      uuid.UUID `json:"id"`
+	CheckID uuid.UUID `json:"check_id"`
 }
 
-// Phase 08: the committed draft's Charge Allocations with their frozen charge,
-// computed the way GetGlobalShiftClosureBlockers computes base charge.
+// Phase 08: the committed draft's Charge Allocations. Their withdrawal amounts
+// come from internal/discount.
 func (q *Queries) ListWithdrawableAllocations(ctx context.Context, orderDraftID uuid.UUID) ([]ListWithdrawableAllocationsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listWithdrawableAllocations, orderDraftID)
 	if err != nil {
@@ -4009,7 +4007,7 @@ func (q *Queries) ListWithdrawableAllocations(ctx context.Context, orderDraftID 
 	items := []ListWithdrawableAllocationsRow{}
 	for rows.Next() {
 		var i ListWithdrawableAllocationsRow
-		if err := rows.Scan(&i.ID, &i.CheckID, &i.AmountVnd); err != nil {
+		if err := rows.Scan(&i.ID, &i.CheckID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -1666,9 +1666,9 @@ type UpdateAdjustedCheckChargeParams struct {
 	ID        uuid.UUID `json:"id"`
 }
 
-// Writes the denormalized live charge after one Cancellation batch plans all
-// of its adjustments. The invariant is stored charge = base charge - live
-// adjustments; POST_SALE adjustments are excluded.
+// Writes the denormalized live charge after a correction. The invariant is
+// stored charge = base charge - discounts - live adjustments; POST_SALE
+// adjustments are excluded.
 func (q *Queries) UpdateAdjustedCheckCharge(ctx context.Context, arg UpdateAdjustedCheckChargeParams) error {
 	_, err := q.db.ExecContext(ctx, updateAdjustedCheckCharge, arg.ChargeVnd, arg.ID)
 	return err

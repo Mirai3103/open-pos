@@ -1555,10 +1555,9 @@ ORDER BY created_at ASC, id ASC
 FOR UPDATE;
 
 -- name: ListWithdrawableAllocations :many
--- Phase 08: the committed draft's Charge Allocations with their frozen charge,
--- computed the way GetGlobalShiftClosureBlockers computes base charge.
-SELECT ca.id, ca.check_id,
-       (ca.quantity::BIGINT * ci.unit_price_vnd)::BIGINT AS amount_vnd
+-- Phase 08: the committed draft's Charge Allocations. Their withdrawal amounts
+-- come from internal/discount.
+SELECT ca.id, ca.check_id
 FROM charge_allocations AS ca
 JOIN committed_items AS ci ON ci.id = ca.committed_item_id
 WHERE ci.order_draft_id = $1

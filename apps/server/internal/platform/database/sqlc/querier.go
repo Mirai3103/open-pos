@@ -838,8 +838,8 @@ type Querier interface {
 	// fall out of step with the Order that defines it.
 	ListSubmittedCommittedItems(ctx context.Context, committedItemIds []uuid.UUID) ([]uuid.UUID, error)
 	ListTables(ctx context.Context) ([]Table, error)
-	// Phase 08: the committed draft's Charge Allocations with their frozen charge,
-	// computed the way GetGlobalShiftClosureBlockers computes base charge.
+	// Phase 08: the committed draft's Charge Allocations. Their withdrawal amounts
+	// come from internal/discount.
 	ListWithdrawableAllocations(ctx context.Context, orderDraftID uuid.UUID) ([]ListWithdrawableAllocationsRow, error)
 	// Step 4: the selected Charge Adjustments FOR UPDATE, each ascending UUID,
 	// after the Payments so both refundable capacities are held in one order.
@@ -1247,9 +1247,9 @@ type Querier interface {
 	// The caller locks the Shift with LockSalesShiftForReconciliation and verifies
 	// the OPEN state first, so no guard is repeated here.
 	TransitionSalesShiftToClosing(ctx context.Context, id uuid.UUID) error
-	// Writes the denormalized live charge after one Cancellation batch plans all
-	// of its adjustments. The invariant is stored charge = base charge - live
-	// adjustments; POST_SALE adjustments are excluded.
+	// Writes the denormalized live charge after a correction. The invariant is
+	// stored charge = base charge - discounts - live adjustments; POST_SALE
+	// adjustments are excluded.
 	UpdateAdjustedCheckCharge(ctx context.Context, arg UpdateAdjustedCheckChargeParams) error
 	// size_key and note_key are generated columns, so they follow the write.
 	UpdateDraftItemComposition(ctx context.Context, arg UpdateDraftItemCompositionParams) error

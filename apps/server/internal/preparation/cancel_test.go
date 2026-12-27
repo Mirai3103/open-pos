@@ -9,7 +9,6 @@ package preparation
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"strings"
 	"testing"
 
@@ -323,21 +322,6 @@ func TestCancelUnitsBoundary(t *testing.T) {
 }
 
 func TestCancelChargeArithmetic(t *testing.T) {
-	t.Run("an adjustment sum that overflows is a request range failure", func(t *testing.T) {
-		total, err := sumCancellationAmounts([]int64{math.MaxInt64, 1})
-		require.ErrorIs(t, err, ErrCancellationChargeOutOfRange)
-		require.Zero(t, total)
-
-		total, err = sumCancellationAmounts([]int64{25000, 25000, 25000})
-		require.NoError(t, err)
-		require.EqualValues(t, 75000, total)
-	})
-
-	t.Run("a non-positive unit price is an invariant", func(t *testing.T) {
-		_, err := sumCancellationAmounts([]int64{25000, 0})
-		require.ErrorIs(t, err, ErrChargeInvariantViolated)
-	})
-
 	t.Run("removing more than the stored charge is an invariant", func(t *testing.T) {
 		newCharge, err := cancellationNewCharge(25000, 50000)
 		require.ErrorIs(t, err, ErrChargeInvariantViolated)

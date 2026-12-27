@@ -505,9 +505,9 @@ RETURNING id, kind, scope, preparation_unit_id, preparation_waste_id,
           amount_vnd, created_at;
 
 -- name: UpdateAdjustedCheckCharge :exec
--- Writes the denormalized live charge after one Cancellation batch plans all
--- of its adjustments. The invariant is stored charge = base charge - live
--- adjustments; POST_SALE adjustments are excluded.
+-- Writes the denormalized live charge after a correction. The invariant is
+-- stored charge = base charge - discounts - live adjustments; POST_SALE
+-- adjustments are excluded.
 UPDATE checks
 SET charge_vnd = sqlc.arg(charge_vnd)
 WHERE id = sqlc.arg(id);
