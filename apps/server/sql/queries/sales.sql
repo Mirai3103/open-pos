@@ -8,7 +8,8 @@ SELECT clock_timestamp()::timestamptz AS occurred_at;
 
 -- name: GetServiceSession :one
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE id = $1;
 
@@ -96,7 +97,8 @@ ORDER BY modifier_group_id ASC, id ASC;
 
 -- name: ListActiveServiceSessions :many
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE state = 'ACTIVE'
 ORDER BY created_at ASC, id ASC;
@@ -160,7 +162,7 @@ WHERE service_session_id = $1;
 -- audit_events.service_session_id reference), which FOR UPDATE would block
 -- against a Sales mutation holding the Session. The exclusion between Sales
 -- mutations is unchanged; only FK reference creation is admitted.
-SELECT id, service_mode, state, sales_shift_id
+SELECT id, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = $1
 FOR NO KEY UPDATE;
@@ -930,6 +932,7 @@ SELECT cs.id, cs.service_session_id, cs.completed_by_staff_identity_id,
        cs.completed_staff_access_session_id, cs.completed_at,
        ss.service_number, ss.service_mode, ss.state AS service_session_state,
        ss.created_at AS service_session_created_at,
+       ss.order_note,
        si.display_name AS completed_by_display_name
 FROM completed_sales cs
 JOIN service_sessions ss ON ss.id = cs.service_session_id
@@ -1563,7 +1566,7 @@ UPDATE service_sessions SET state = 'ABANDONED' WHERE id = $1;
 -- locking, so the locks are taken in that order. The state is returned rather
 -- than filtered so a missing, closed and takeaway Session each get their own
 -- error.
-SELECT id, service_number, service_mode, state, sales_shift_id
+SELECT id, service_number, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY id ASC
@@ -1647,6 +1650,9 @@ SELECT EXISTS (SELECT 1 FROM checks WHERE service_session_id = $1) AS has_check;
 
 -- name: UpdateServiceSessionMode :exec
 UPDATE service_sessions SET service_mode = $2 WHERE id = $1;
+
+-- name: UpdateServiceSessionOrderNote :exec
+UPDATE service_sessions SET order_note = $2 WHERE id = $1;
 
 -- name: SetDraftItemDiscountKey :exec
 UPDATE order_draft_items

@@ -54,6 +54,7 @@ type QueueUnitResponse struct {
 	State              string                 `json:"state"`
 	ServiceNumber      string                 `json:"service_number"`
 	ServiceMode        string                 `json:"service_mode"`
+	OrderNote          *string                `json:"order_note"`
 	TableNames         []string               `json:"table_names"`
 	CategoryName       string                 `json:"category_name"`
 	ItemName           string                 `json:"item_name"`

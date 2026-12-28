@@ -186,6 +186,44 @@ func (s *Slices) handleSetServiceMode(c echo.Context) error {
 	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetServiceMode.Handle, cmd)
 }
 
+// handleSetOrderNote sets or clears the single order note of an active Service Session.
+//
+//	@Summary		Set a Service Session's order note
+//	@Description	Sets or clears the Service Session's single order note. Trimmed and capped at 200 characters; blank clears to null. Editable until the Session is closed, including after full payment. Editing the note does not reprint kitchen tickets.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string				true	"Service Session ID"
+//	@Param			request	body		SetOrderNoteCommand	true	"Request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/note [put]
+func (s *Slices) handleSetOrderNote(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[SetOrderNoteCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	// ServiceSessionID is json:"-": it comes from the path, never the body.
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetOrderNote.Handle, cmd)
+}
+
 // handleAddDraftItem adds one unit of a configured Menu Item to the draft.
 //
 //	@Summary		Add an Order Draft item

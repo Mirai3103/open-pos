@@ -105,6 +105,16 @@ func applySessionMerge(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, err
 	}
 
+	mergedNote := MergeOrderNotes(plan.survivor.OrderNote, plan.absorbed.OrderNote)
+	if mergedNote != plan.survivor.OrderNote {
+		if err := q.UpdateServiceSessionOrderNote(ctx, sqlc.UpdateServiceSessionOrderNoteParams{
+			ID:        survivingID,
+			OrderNote: mergedNote,
+		}); err != nil {
+			return zero, AuditRecord{}, fmt.Errorf("update surviving service session order note: %w", err)
+		}
+	}
+
 	if err := q.MarkServiceSessionMerged(ctx, sqlc.MarkServiceSessionMergedParams{
 		ID:            absorbedID,
 		IntoSessionID: uuid.NullUUID{UUID: survivingID, Valid: true},

@@ -385,6 +385,7 @@ SELECT cs.id, cs.service_session_id, cs.completed_by_staff_identity_id,
        cs.completed_staff_access_session_id, cs.completed_at,
        ss.service_number, ss.service_mode, ss.state AS service_session_state,
        ss.created_at AS service_session_created_at,
+       ss.order_note,
        si.display_name AS completed_by_display_name
 FROM completed_sales cs
 JOIN service_sessions ss ON ss.id = cs.service_session_id
@@ -393,16 +394,17 @@ WHERE cs.id = $1
 `
 
 type GetCompletedSaleRow struct {
-	ID                            uuid.UUID `json:"id"`
-	ServiceSessionID              uuid.UUID `json:"service_session_id"`
-	CompletedByStaffIdentityID    uuid.UUID `json:"completed_by_staff_identity_id"`
-	CompletedStaffAccessSessionID uuid.UUID `json:"completed_staff_access_session_id"`
-	CompletedAt                   time.Time `json:"completed_at"`
-	ServiceNumber                 string    `json:"service_number"`
-	ServiceMode                   string    `json:"service_mode"`
-	ServiceSessionState           string    `json:"service_session_state"`
-	ServiceSessionCreatedAt       time.Time `json:"service_session_created_at"`
-	CompletedByDisplayName        string    `json:"completed_by_display_name"`
+	ID                            uuid.UUID      `json:"id"`
+	ServiceSessionID              uuid.UUID      `json:"service_session_id"`
+	CompletedByStaffIdentityID    uuid.UUID      `json:"completed_by_staff_identity_id"`
+	CompletedStaffAccessSessionID uuid.UUID      `json:"completed_staff_access_session_id"`
+	CompletedAt                   time.Time      `json:"completed_at"`
+	ServiceNumber                 string         `json:"service_number"`
+	ServiceMode                   string         `json:"service_mode"`
+	ServiceSessionState           string         `json:"service_session_state"`
+	ServiceSessionCreatedAt       time.Time      `json:"service_session_created_at"`
+	OrderNote                     sql.NullString `json:"order_note"`
+	CompletedByDisplayName        string         `json:"completed_by_display_name"`
 }
 
 func (q *Queries) GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error) {
@@ -418,6 +420,7 @@ func (q *Queries) GetCompletedSale(ctx context.Context, id uuid.UUID) (GetComple
 		&i.ServiceMode,
 		&i.ServiceSessionState,
 		&i.ServiceSessionCreatedAt,
+		&i.OrderNote,
 		&i.CompletedByDisplayName,
 	)
 	return i, err
@@ -573,21 +576,23 @@ func (q *Queries) GetSalesShiftStateByID(ctx context.Context, id uuid.UUID) (str
 
 const getServiceSession = `-- name: GetServiceSession :one
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE id = $1
 `
 
 type GetServiceSessionRow struct {
-	ID                         uuid.UUID     `json:"id"`
-	ServiceNumber              string        `json:"service_number"`
-	Sequence                   int32         `json:"sequence"`
-	ServiceMode                string        `json:"service_mode"`
-	State                      string        `json:"state"`
-	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
-	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
-	CreatedAt                  time.Time     `json:"created_at"`
-	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
+	ID                         uuid.UUID      `json:"id"`
+	ServiceNumber              string         `json:"service_number"`
+	Sequence                   int32          `json:"sequence"`
+	ServiceMode                string         `json:"service_mode"`
+	State                      string         `json:"state"`
+	SalesShiftID               uuid.UUID      `json:"sales_shift_id"`
+	CreatedByStaffIdentityID   uuid.UUID      `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time      `json:"created_at"`
+	MergedIntoServiceSessionID uuid.NullUUID  `json:"merged_into_service_session_id"`
+	OrderNote                  sql.NullString `json:"order_note"`
 }
 
 func (q *Queries) GetServiceSession(ctx context.Context, id uuid.UUID) (GetServiceSessionRow, error) {
@@ -603,6 +608,7 @@ func (q *Queries) GetServiceSession(ctx context.Context, id uuid.UUID) (GetServi
 		&i.CreatedByStaffIdentityID,
 		&i.CreatedAt,
 		&i.MergedIntoServiceSessionID,
+		&i.OrderNote,
 	)
 	return i, err
 }
@@ -1556,22 +1562,24 @@ func (q *Queries) ListAbandonedCheckoutsBySessionIDs(ctx context.Context, servic
 
 const listActiveServiceSessions = `-- name: ListActiveServiceSessions :many
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE state = 'ACTIVE'
 ORDER BY created_at ASC, id ASC
 `
 
 type ListActiveServiceSessionsRow struct {
-	ID                         uuid.UUID     `json:"id"`
-	ServiceNumber              string        `json:"service_number"`
-	Sequence                   int32         `json:"sequence"`
-	ServiceMode                string        `json:"service_mode"`
-	State                      string        `json:"state"`
-	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
-	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
-	CreatedAt                  time.Time     `json:"created_at"`
-	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
+	ID                         uuid.UUID      `json:"id"`
+	ServiceNumber              string         `json:"service_number"`
+	Sequence                   int32          `json:"sequence"`
+	ServiceMode                string         `json:"service_mode"`
+	State                      string         `json:"state"`
+	SalesShiftID               uuid.UUID      `json:"sales_shift_id"`
+	CreatedByStaffIdentityID   uuid.UUID      `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time      `json:"created_at"`
+	MergedIntoServiceSessionID uuid.NullUUID  `json:"merged_into_service_session_id"`
+	OrderNote                  sql.NullString `json:"order_note"`
 }
 
 func (q *Queries) ListActiveServiceSessions(ctx context.Context) ([]ListActiveServiceSessionsRow, error) {
@@ -1593,6 +1601,7 @@ func (q *Queries) ListActiveServiceSessions(ctx context.Context) ([]ListActiveSe
 			&i.CreatedByStaffIdentityID,
 			&i.CreatedAt,
 			&i.MergedIntoServiceSessionID,
+			&i.OrderNote,
 		); err != nil {
 			return nil, err
 		}
@@ -5030,17 +5039,18 @@ func (q *Queries) LockServiceSessionForSubmission(ctx context.Context, id uuid.U
 }
 
 const lockServiceSessionForUpdate = `-- name: LockServiceSessionForUpdate :one
-SELECT id, service_mode, state, sales_shift_id
+SELECT id, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = $1
 FOR NO KEY UPDATE
 `
 
 type LockServiceSessionForUpdateRow struct {
-	ID           uuid.UUID `json:"id"`
-	ServiceMode  string    `json:"service_mode"`
-	State        string    `json:"state"`
-	SalesShiftID uuid.UUID `json:"sales_shift_id"`
+	ID           uuid.UUID      `json:"id"`
+	ServiceMode  string         `json:"service_mode"`
+	State        string         `json:"state"`
+	SalesShiftID uuid.UUID      `json:"sales_shift_id"`
+	OrderNote    sql.NullString `json:"order_note"`
 }
 
 // FOR NO KEY UPDATE, not FOR UPDATE: every Audit Event insert whose details
@@ -5056,12 +5066,13 @@ func (q *Queries) LockServiceSessionForUpdate(ctx context.Context, id uuid.UUID)
 		&i.ServiceMode,
 		&i.State,
 		&i.SalesShiftID,
+		&i.OrderNote,
 	)
 	return i, err
 }
 
 const lockServiceSessionsForMerge = `-- name: LockServiceSessionsForMerge :many
-SELECT id, service_number, service_mode, state, sales_shift_id
+SELECT id, service_number, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = ANY($1::uuid[])
 ORDER BY id ASC
@@ -5069,11 +5080,12 @@ FOR NO KEY UPDATE
 `
 
 type LockServiceSessionsForMergeRow struct {
-	ID            uuid.UUID `json:"id"`
-	ServiceNumber string    `json:"service_number"`
-	ServiceMode   string    `json:"service_mode"`
-	State         string    `json:"state"`
-	SalesShiftID  uuid.UUID `json:"sales_shift_id"`
+	ID            uuid.UUID      `json:"id"`
+	ServiceNumber string         `json:"service_number"`
+	ServiceMode   string         `json:"service_mode"`
+	State         string         `json:"state"`
+	SalesShiftID  uuid.UUID      `json:"sales_shift_id"`
+	OrderNote     sql.NullString `json:"order_note"`
 }
 
 // Session Merge's first lock, taken after the open Sales Shift: both Sessions
@@ -5097,6 +5109,7 @@ func (q *Queries) LockServiceSessionsForMerge(ctx context.Context, ids []uuid.UU
 			&i.ServiceMode,
 			&i.State,
 			&i.SalesShiftID,
+			&i.OrderNote,
 		); err != nil {
 			return nil, err
 		}
@@ -5761,6 +5774,20 @@ type UpdateServiceSessionModeParams struct {
 
 func (q *Queries) UpdateServiceSessionMode(ctx context.Context, arg UpdateServiceSessionModeParams) error {
 	_, err := q.db.ExecContext(ctx, updateServiceSessionMode, arg.ID, arg.ServiceMode)
+	return err
+}
+
+const updateServiceSessionOrderNote = `-- name: UpdateServiceSessionOrderNote :exec
+UPDATE service_sessions SET order_note = $2 WHERE id = $1
+`
+
+type UpdateServiceSessionOrderNoteParams struct {
+	ID        uuid.UUID      `json:"id"`
+	OrderNote sql.NullString `json:"order_note"`
+}
+
+func (q *Queries) UpdateServiceSessionOrderNote(ctx context.Context, arg UpdateServiceSessionOrderNoteParams) error {
+	_, err := q.db.ExecContext(ctx, updateServiceSessionOrderNote, arg.ID, arg.OrderNote)
 	return err
 }
 

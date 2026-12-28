@@ -80,6 +80,7 @@ SELECT pu.id,
        pu.print_label,
        o.service_session_id,
        ss.service_mode,
+       ss.order_note,
        (SELECT count(*)::integer
         FROM preparation_units AS pu2
         WHERE pu2.order_item_id = pu.order_item_id) AS order_item_unit_count

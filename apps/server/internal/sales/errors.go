@@ -34,6 +34,7 @@ var (
 	ErrModifierGroupUnavailable  = errors.New("a required modifier group has no valid available selection")
 
 	ErrInvalidPreparationNote = errors.New("invalid preparation note")
+	ErrInvalidOrderNote       = errors.New("invalid order note")
 	ErrInvalidQuantity        = errors.New("invalid quantity")
 
 	ErrLineTotalOutOfRange      = errors.New("line total out of range")
@@ -248,6 +249,7 @@ var httpErrors = response.ErrorMapper{
 	sentinelMessage(ErrModifierGroupUnavailable, http.StatusConflict, "MODIFIER_GROUP_UNAVAILABLE"),
 
 	errorMessage(ErrInvalidPreparationNote, http.StatusBadRequest, "INVALID_PREPARATION_NOTE"),
+	errorMessage(ErrInvalidOrderNote, http.StatusBadRequest, "INVALID_ORDER_NOTE"),
 
 	sentinelMessage(ErrTableSelectionDuplicate, http.StatusBadRequest, "DINE_IN_TABLE_SELECTION_DUPLICATE"),
 	sentinelMessage(ErrTableNotFound, http.StatusNotFound, "DINE_IN_TABLE_NOT_FOUND"),

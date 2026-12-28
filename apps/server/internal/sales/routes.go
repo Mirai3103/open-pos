@@ -18,6 +18,7 @@ type Slices struct {
 	StartDineIn               *StartDineInSessionHandler
 	SetSessionTables          *SetSessionTablesHandler
 	SetServiceMode            *SetServiceModeHandler
+	SetOrderNote              *SetOrderNoteHandler
 	AddDraftItem              *AddDraftItemHandler
 	SetItemQuantity           *SetDraftItemQuantityHandler
 	SetItemSize               *SetDraftItemSizeHandler
@@ -66,6 +67,7 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		StartDineIn:               NewStartDineInSessionHandler(runner),
 		SetSessionTables:          NewSetSessionTablesHandler(runner),
 		SetServiceMode:            NewSetServiceModeHandler(runner),
+		SetOrderNote:              NewSetOrderNoteHandler(runner),
 		AddDraftItem:              NewAddDraftItemHandler(runner),
 		SetItemQuantity:           NewSetDraftItemQuantityHandler(runner),
 		SetItemSize:               NewSetDraftItemSizeHandler(runner),
@@ -123,6 +125,8 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.PUT("/sales/service-sessions/:id/tables", s.handleSetSessionTables,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.PUT("/sales/service-sessions/:id/service-mode", s.handleSetServiceMode,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/note", s.handleSetOrderNote,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/draft/items", s.handleAddDraftItem,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))

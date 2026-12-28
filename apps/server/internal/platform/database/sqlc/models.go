@@ -841,15 +841,16 @@ type SalesShift struct {
 
 // Owned by internal/sales (Phase 5A).
 type ServiceSession struct {
-	ID                         uuid.UUID     `json:"id"`
-	ServiceNumber              string        `json:"service_number"`
-	ServiceMode                string        `json:"service_mode"`
-	State                      string        `json:"state"`
-	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
-	CreatedAt                  time.Time     `json:"created_at"`
-	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
-	Sequence                   int32         `json:"sequence"`
-	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
+	ID                         uuid.UUID      `json:"id"`
+	ServiceNumber              string         `json:"service_number"`
+	ServiceMode                string         `json:"service_mode"`
+	State                      string         `json:"state"`
+	CreatedByStaffIdentityID   uuid.UUID      `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time      `json:"created_at"`
+	SalesShiftID               uuid.UUID      `json:"sales_shift_id"`
+	Sequence                   int32          `json:"sequence"`
+	MergedIntoServiceSessionID uuid.NullUUID  `json:"merged_into_service_session_id"`
+	OrderNote                  sql.NullString `json:"order_note"`
 }
 
 // Owned by internal/sales (BA-5). The append-only record of a Session Merge: what the absorbed Service Session handed to the surviving one.

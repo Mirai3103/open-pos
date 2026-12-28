@@ -364,7 +364,7 @@ func TestPreparationHTTPQueuePrivacyContract(t *testing.T) {
 
 	assert.ElementsMatch(t, []string{
 		"id", "order_item_id", "order_item_unit_count", "unit_number",
-		"state", "service_number", "service_mode", "table_names", "category_name", "item_name",
+		"state", "service_number", "service_mode", "order_note", "table_names", "category_name", "item_name",
 		"size_name", "modifiers", "preparation_note", "queued_at", "in_preparation_at",
 		// Phase 6B (spec §6.1): unit responses gain Remake priority metadata.
 		"priority", "remake_of_preparation_unit_id",

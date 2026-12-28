@@ -1319,6 +1319,7 @@ type Querier interface {
 	UpdatePromotion(ctx context.Context, arg UpdatePromotionParams) error
 	UpdatePromotionCampaign(ctx context.Context, arg UpdatePromotionCampaignParams) (PromotionCampaign, error)
 	UpdateServiceSessionMode(ctx context.Context, arg UpdateServiceSessionModeParams) error
+	UpdateServiceSessionOrderNote(ctx context.Context, arg UpdateServiceSessionOrderNoteParams) error
 	UpdateSessionActivity(ctx context.Context, arg UpdateSessionActivityParams) error
 	UpdateSessionState(ctx context.Context, arg UpdateSessionStateParams) error
 	UpdateSessionWorkspace(ctx context.Context, arg UpdateSessionWorkspaceParams) error

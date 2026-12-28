@@ -48,6 +48,7 @@ var eventAreas = map[string]Area{
 	"TABLE_ASSIGNMENT_RELEASED":         AreaSales,
 	"SERVICE_MODE_CHANGED":              AreaSales,
 	"ORDER_DRAFT_STARTED":               AreaSales,
+	"ORDER_NOTE_SET":                    AreaSales,
 	"ORDER_DRAFT_COMMITTED":             AreaSales,
 	"ORDER_DRAFT_CLEARED":               AreaSales,
 	"ORDER_DRAFT_CHECK_TARGET_SET":      AreaSales,

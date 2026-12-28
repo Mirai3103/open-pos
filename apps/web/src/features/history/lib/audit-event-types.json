@@ -148,6 +148,10 @@
     "area": "sales"
   },
   {
+    "type": "ORDER_NOTE_SET",
+    "area": "sales"
+  },
+  {
     "type": "ORDER_SUBMITTED",
     "area": "sales"
   },

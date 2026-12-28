@@ -45,6 +45,14 @@ type SetServiceModeCommand struct {
 	ServiceMode      string    `json:"service_mode"`
 }
 
+// SetOrderNoteCommand sets or clears the single order note of an active Service
+// Session.
+type SetOrderNoteCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	Note             string    `json:"note"`
+}
+
 // AddDraftItemCommand adds one unit of a configured Menu Item to the draft.
 //
 // ModifierOptionIDs is a pointer because absent and empty mean different
@@ -396,6 +404,7 @@ type ServiceSessionResponse struct {
 	CustomerIdentityID *uuid.UUID             `json:"customer_identity_id"`
 	SalesShiftID       uuid.UUID              `json:"sales_shift_id"`
 	Tables             []SessionTableResponse `json:"tables"`
+	OrderNote          *string                `json:"order_note"`
 	CreatedAt          time.Time              `json:"created_at"`
 	Draft              *OrderDraftResponse    `json:"draft"`
 
@@ -720,6 +729,7 @@ type CompletedSaleResponse struct {
 	ServiceMode            string                          `json:"service_mode"`
 	ServiceSessionState    string                          `json:"service_session_state"`
 	ServiceSessionOpenedAt time.Time                       `json:"service_session_opened_at"`
+	OrderNote              *string                         `json:"order_note"`
 	TableNames             []string                        `json:"table_names"`
 	CompletedByStaffID     uuid.UUID                       `json:"completed_by_staff_identity_id"`
 	CompletedBySessionID   uuid.UUID                       `json:"completed_staff_access_session_id"`
@@ -893,6 +903,7 @@ type MergeServiceSessionsCommand struct {
 func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
 func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
 func (b SetServiceModeCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
+func (b SetOrderNoteCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
 func (b CommitOrderDraftCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
 func (b SetDraftItemDiscountCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
 func (b RemoveDraftItemDiscountCommand) IdempotencyKey() uuid.UUID { return b.RequestID }

@@ -128,6 +128,7 @@ func (f sessionFacts) response(session sqlc.GetServiceSessionRow) (
 	out.ServiceMode = session.ServiceMode
 	out.State = session.State
 	out.SalesShiftID = session.SalesShiftID
+	out.OrderNote = nullStringPtr(session.OrderNote)
 	out.CreatedAt = session.CreatedAt
 	out.MergedIntoServiceSessionID = nullUUIDPtr(session.MergedIntoServiceSessionID)
 	out.Tables = append(out.Tables, f.tables[session.ID]...)

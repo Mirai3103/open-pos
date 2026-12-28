@@ -632,6 +632,7 @@ SELECT pu.id,
        pu.print_label,
        o.service_session_id,
        ss.service_mode,
+       ss.order_note,
        (SELECT count(*)::integer
         FROM preparation_units AS pu2
         WHERE pu2.order_item_id = pu.order_item_id) AS order_item_unit_count
@@ -679,6 +680,7 @@ type ListActivePreparationUnitsRow struct {
 	PrintLabel                bool            `json:"print_label"`
 	ServiceSessionID          uuid.UUID       `json:"service_session_id"`
 	ServiceMode               string          `json:"service_mode"`
+	OrderNote                 sql.NullString  `json:"order_note"`
 	OrderItemUnitCount        int32           `json:"order_item_unit_count"`
 }
 
@@ -720,6 +722,7 @@ func (q *Queries) ListActivePreparationUnits(ctx context.Context) ([]ListActiveP
 			&i.PrintLabel,
 			&i.ServiceSessionID,
 			&i.ServiceMode,
+			&i.OrderNote,
 			&i.OrderItemUnitCount,
 		); err != nil {
 			return nil, err

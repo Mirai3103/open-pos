@@ -46,6 +46,7 @@ const (
 	OpStartDineInSession        = "sales.start_dine_in_session"
 	OpSetSessionTables          = "sales.set_session_tables"
 	OpSetServiceMode            = "sales.set_service_mode"
+	OpSetOrderNote              = "sales.set_order_note"
 	OpAddDraftItem              = "sales.add_draft_item"
 	OpSetDraftItemQuantity      = "sales.set_draft_item_quantity"
 	OpSetDraftItemSize          = "sales.set_draft_item_size"
@@ -80,6 +81,7 @@ const (
 	EventTableAssignmentCreated      = "TABLE_ASSIGNMENT_CREATED"
 	EventTableAssignmentReleased     = "TABLE_ASSIGNMENT_RELEASED"
 	EventServiceModeChanged          = "SERVICE_MODE_CHANGED"
+	EventOrderNoteSet                = "ORDER_NOTE_SET"
 	EventDraftItemAdded              = "ORDER_DRAFT_ITEM_ADDED"
 	EventDraftItemQuantitySet        = "ORDER_DRAFT_ITEM_QUANTITY_SET"
 	EventDraftItemSizeSet            = "ORDER_DRAFT_ITEM_SIZE_SET"
@@ -160,9 +162,51 @@ const (
 // the database char_length check.
 const MaxPreparationNoteLength = 200
 
+// MaxOrderNoteLength is counted in Unicode code points so Go agrees with the
+// database char_length check.
+const MaxOrderNoteLength = 200
+
+// OrderNoteMergeSeparator joins survivor and absorbed order notes on merge.
+const OrderNoteMergeSeparator = " · "
+
 // MaxManualDiscountReasonLength is counted in Unicode code points so Go agrees
 // with the database char_length check.
 const MaxManualDiscountReasonLength = 200
+
+// NormalizeOrderNote trims a Session order note, collapses a blank result to
+// SQL NULL, and rejects anything longer than MaxOrderNoteLength runes.
+func NormalizeOrderNote(raw string) (sql.NullString, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return sql.NullString{}, nil
+	}
+	if utf8.RuneCountInString(trimmed) > MaxOrderNoteLength {
+		return sql.NullString{}, fmt.Errorf("%w: order_note exceeds %d characters",
+			ErrInvalidOrderNote, MaxOrderNoteLength)
+	}
+	return sql.NullString{String: trimmed, Valid: true}, nil
+}
+
+// MergeOrderNotes combines survivor and absorbed Session order notes with
+// survivor first, separated by OrderNoteMergeSeparator, truncated to
+// MaxOrderNoteLength runes and trimmed so the DB CHECK always holds.
+func MergeOrderNotes(survivor, absorbed sql.NullString) sql.NullString {
+	switch {
+	case !survivor.Valid && !absorbed.Valid:
+		return sql.NullString{}
+	case survivor.Valid && !absorbed.Valid:
+		return survivor
+	case !survivor.Valid && absorbed.Valid:
+		return absorbed
+	default:
+		joined := survivor.String + OrderNoteMergeSeparator + absorbed.String
+		if utf8.RuneCountInString(joined) > MaxOrderNoteLength {
+			runes := []rune(joined)
+			joined = strings.TrimSpace(string(runes[:MaxOrderNoteLength]))
+		}
+		return sql.NullString{String: joined, Valid: true}
+	}
+}
 
 // MaxServiceSequence keeps a formatted Service Number at six characters, which
 // the service_session_number_valid check constraint requires.
