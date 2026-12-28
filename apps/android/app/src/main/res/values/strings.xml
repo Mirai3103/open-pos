@@ -90,4 +90,27 @@
     <string name="auth_pin_clear">Xóa hết</string>
     <string name="auth_pin_key">Số %1$d</string>
     <string name="auth_active_placeholder_title">Đã đăng nhập</string>
+    <string name="line_warning_badge_modifier_group_retired">Nhóm tùy chọn ngừng bán</string>
+    <string name="line_warning_hint_modifier_group_retired">Nhóm tùy chọn bắt buộc đã ngừng bán. Xóa món khỏi đơn.</string>
+    <string name="line_warning_badge_modifier_group_unavailable">Hết tùy chọn bắt buộc</string>
+    <string name="line_warning_hint_modifier_group_unavailable">Không đủ tùy chọn bắt buộc còn hàng. Xóa món hoặc chờ mở bán lại.</string>
+    <string name="line_warning_badge_menu_item_retired">Món đã ngừng bán</string>
+    <string name="line_warning_hint_menu_item_retired">Món này đã ngừng bán. Xóa món khỏi đơn.</string>
+    <string name="line_warning_badge_menu_item_unavailable">Tạm hết hàng</string>
+    <string name="line_warning_hint_closed_menu_item_unavailable">Món đang tạm hết. Xóa món hoặc chờ mở bán lại.</string>
+    <string name="line_warning_badge_size_retired">Kích cỡ ngừng bán</string>
+    <string name="line_warning_hint_size_retired">Kích cỡ đã chọn đã ngừng bán. Chọn kích cỡ khác hoặc xóa món.</string>
+    <string name="line_warning_hint_closed_size_retired">Kích cỡ đã chọn đã ngừng bán. Xóa món khỏi đơn.</string>
+    <string name="line_warning_badge_size_unavailable">Kích cỡ tạm hết</string>
+    <string name="line_warning_hint_size_unavailable">Kích cỡ đã chọn đang tạm hết. Chọn kích cỡ khác hoặc xóa món.</string>
+    <string name="line_warning_hint_closed_size_unavailable">Kích cỡ đã chọn đang tạm hết. Xóa món hoặc chờ mở bán lại.</string>
+    <string name="line_warning_badge_modifier_option_retired">Tùy chọn ngừng bán</string>
+    <string name="line_warning_hint_modifier_option_retired">Tùy chọn đã chọn đã ngừng bán. Chạm vào món để sửa hoặc xóa món.</string>
+    <string name="line_warning_hint_closed_modifier_option_retired">Tùy chọn đã chọn đã ngừng bán. Xóa món khỏi đơn.</string>
+    <string name="line_warning_badge_modifier_option_unavailable">Tùy chọn tạm hết</string>
+    <string name="line_warning_hint_modifier_option_unavailable">Tùy chọn đã chọn đang tạm hết. Chạm vào món để sửa hoặc xóa món.</string>
+    <string name="line_warning_hint_closed_modifier_option_unavailable">Tùy chọn đã chọn đang tạm hết. Xóa món hoặc chờ mở bán lại.</string>
+    <string name="line_warning_badge_modifier_option_invalid">Tùy chọn không còn áp dụng</string>
+    <string name="line_warning_hint_modifier_option_invalid">Tùy chọn đã chọn không còn áp dụng cho món này. Chạm vào món để sửa hoặc xóa món.</string>
+    <string name="line_warning_hint_closed_modifier_option_invalid">Tùy chọn đã chọn không còn áp dụng cho món này. Xóa món khỏi đơn.</string>
 </resources>
