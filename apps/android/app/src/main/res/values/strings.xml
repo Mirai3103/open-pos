@@ -245,6 +245,10 @@
     <string name="pending_phase_awaiting_submit">Chờ gửi bếp</string>
     <string name="pending_phase_in_preparation">Đang pha chế</string>
     <string name="pending_phase_ready_to_close">Sẵn sàng hoàn tất</string>
+    <string name="pending_fulfill_failed">Không thể cập nhật trạng thái món. Vui lòng thử lại.</string>
+    <string name="pending_fulfill_partial">Đã giao %1$d món. %2$d món đã đổi trạng thái trước đó.</string>
+    <string name="pending_close_success">Đã hoàn thành đơn #%1$s.</string>
+    <string name="pending_close_success_plain">Đã hoàn thành đơn.</string>
     <string name="completed_sale_title">Đã hoàn tất đơn #%1$s</string>
     <string name="completed_sale_title_plain">Đã hoàn tất đơn</string>
     <string name="completed_sale_total_label">Tổng cộng</string>
