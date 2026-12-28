@@ -498,9 +498,76 @@ describe("buildPendingOrderCards, badges, counts, and orthogonal filters", () =>
       },
     });
 
-    const cards = buildPendingOrderCards([unsubmittedSession, draftingSession]);
-    expect(countByStatusFilter(cards).other).toBe(2);
+    const emptyNewSession = makeSession({
+      id: "s-empty-draft",
+      service_mode: "DINE_IN",
+      tables: [{ id: "t-9", name: "Bàn 9" }],
+      checks: [],
+      orders: [],
+      preparation_units: [],
+      draft: {
+        id: "d-empty",
+        state: "EDITABLE",
+        items: [],
+      },
+    });
+
+    const readyWithRound2Draft = makeSession({
+      id: "s-ready-r2-draft",
+      service_mode: "DINE_IN",
+      tables: [{ id: "t-10", name: "Bàn 10" }],
+      checks: [
+        {
+          id: "c-r1",
+          state: "SETTLED",
+          charge_vnd: 30_000,
+          balance_vnd: 0,
+          allocations: [{ id: "a-r1", name: "Cà phê đen", submitted: true, withdrawn: false }],
+        },
+      ],
+      orders: [{ id: "o-r1", submitted_at: "2026-12-28T03:00:00Z", items: [{ id: "oi-r1" }] }],
+      preparation_units: [
+        { id: "u-r1", order_item_id: "oi-r1", state: "FULFILLED", item_name: "Cà phê đen" },
+      ],
+      draft: {
+        id: "d-r2",
+        state: "EDITABLE",
+        items: [{ id: "di-r2", name: "Trà đào", quantity: 1 }],
+      },
+    });
+
+    const cards = buildPendingOrderCards([
+      unsubmittedSession,
+      draftingSession,
+      emptyNewSession,
+      readyWithRound2Draft,
+    ]);
+
     expect(cards.find((c) => c.sessionId === "s-unsub")?.badges).toEqual(["AWAITING_SUBMIT"]);
     expect(cards.find((c) => c.sessionId === "s-draft")?.badges).toEqual(["DRAFTING"]);
+    expect(cards.find((c) => c.sessionId === "s-empty-draft")?.badges).toEqual(["DRAFTING"]);
+    expect(cards.find((c) => c.sessionId === "s-ready-r2-draft")?.badges).toEqual([
+      "READY_TO_CLOSE",
+    ]);
+
+    expect(
+      filterPendingOrderCards(cards, { mode: "all", status: "other", query: "" }).map(
+        (c) => c.sessionId,
+      ),
+    ).toEqual(["s-unsub", "s-draft", "s-empty-draft"]);
+
+    expect(
+      filterPendingOrderCards(cards, { mode: "all", status: "ready_to_close", query: "" }).map(
+        (c) => c.sessionId,
+      ),
+    ).toEqual(["s-ready-r2-draft"]);
+
+    expect(countByStatusFilter(cards)).toEqual({
+      all: 4,
+      in_preparation: 0,
+      ready_to_close: 1,
+      awaiting_payment: 0,
+      other: 3,
+    });
   });
 });

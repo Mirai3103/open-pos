@@ -389,7 +389,7 @@ function matchesStatusFilter(
     case "awaiting_payment":
       return card.hasOpenCheck;
     case "other":
-      return card.hasUnsubmittedWork || (card.hasEditableDraft && card.draftItemCount > 0);
+      return card.badges.includes("AWAITING_SUBMIT") || card.badges.includes("DRAFTING");
   }
 }
 
