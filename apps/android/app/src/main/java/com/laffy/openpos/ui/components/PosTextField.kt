@@ -1,7 +1,10 @@
 package com.laffy.openpos.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -21,8 +24,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
+import com.laffy.openpos.ui.theme.OpenPosTheme
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.PosTheme
 
 /**
  * Standard form text field on cards and dialogs. Uses a crisp `surfaceContainerLowest`
@@ -60,7 +67,7 @@ fun PosOutlinedTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = surface,
             unfocusedContainerColor = surface,
-            disabledContainerColor = surface.copy(alpha = 0.6f),
+            disabledContainerColor = PosTheme.state.disabledContainer,
             errorContainerColor = surface,
             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
         ),
@@ -113,7 +120,10 @@ fun PosSearchField(
             {
                 IconButton(
                     onClick = { onValueChange("") },
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    modifier = Modifier.sizeIn(
+                        minWidth = PosSpacing.touchTarget,
+                        minHeight = PosSpacing.touchTarget,
+                    ),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
@@ -126,6 +136,29 @@ fun PosSearchField(
         },
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
+            .heightIn(min = PosSpacing.touchTarget),
     )
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun PosTextFieldPreview() {
+    OpenPosTheme {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = Modifier.padding(PosSpacing.lg),
+        ) {
+            PosOutlinedTextField(
+                value = "TH01",
+                onValueChange = {},
+                label = { Text("Mã nhân viên") },
+            )
+            PosSearchField(
+                value = "cà phê",
+                onValueChange = {},
+                placeholder = "Tìm món",
+                clearContentDescription = "Xóa tìm kiếm",
+            )
+        }
+    }
 }

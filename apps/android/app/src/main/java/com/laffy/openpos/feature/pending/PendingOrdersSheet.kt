@@ -3,10 +3,7 @@ package com.laffy.openpos.feature.pending
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,9 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +52,11 @@ import com.laffy.openpos.feature.sales.rules.countReadyToClose
 import com.laffy.openpos.feature.sales.rules.minutesSince
 import com.laffy.openpos.feature.sales.ui.ORDER_PANEL_WIDTH
 import com.laffy.openpos.ui.components.PosDialogHeader
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.components.PosScrim
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.PosTheme
+import com.laffy.openpos.ui.theme.monoTitleMedium
+import com.laffy.openpos.ui.theme.monoTitleSmall
 import kotlinx.coroutines.delay
 
 private const val AGE_TICK_MILLIS = 60_000L
@@ -85,17 +85,7 @@ fun PendingOrdersSheet(
     val readyCount = remember(orders) { countReadyToClose(orders) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-                .semantics { contentDescription = scrimLabel }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-        )
+        PosScrim(onDismiss = onDismiss, contentDescription = scrimLabel)
 
         Row(
             modifier = Modifier
@@ -103,7 +93,7 @@ fun PendingOrdersSheet(
                 .width(ORDER_PANEL_WIDTH)
                 .fillMaxHeight(),
         ) {
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            VerticalDivider()
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shadowElevation = 6.dp,
@@ -132,7 +122,7 @@ fun PendingOrdersSheet(
                         closeContentDescription = stringResource(R.string.pending_close),
                     )
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider()
 
                     if (orders.isEmpty()) {
                         Box(
@@ -140,7 +130,7 @@ fun PendingOrdersSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .padding(24.dp),
+                                .padding(PosSpacing.xl),
                         ) {
                             Text(
                                 text = stringResource(R.string.pending_empty),
@@ -151,8 +141,8 @@ fun PendingOrdersSheet(
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(PosSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
@@ -204,11 +194,11 @@ private fun PendingOrderRow(
     val itemSummary = pendingItemSummary(order.itemNames)
     val (chipBg, chipFg) = when (order.phase) {
         PosPhase.READY_TO_CLOSE ->
-            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+            PosTheme.status.successContainer to PosTheme.status.onSuccessContainer
         PosPhase.AWAITING_SUBMIT, PosPhase.AWAITING_PAYMENT ->
-            MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+            PosTheme.status.warningContainer to PosTheme.status.onWarningContainer
         PosPhase.IN_PREPARATION ->
-            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+            PosTheme.status.infoContainer to PosTheme.status.onInfoContainer
         PosPhase.DRAFTING, PosPhase.NO_SESSION ->
             MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -217,9 +207,14 @@ private fun PendingOrderRow(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = if (isActive) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        contentColor = if (isActive) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
         },
         border = BorderStroke(
             width = if (isActive) 1.5.dp else 1.dp,
@@ -231,22 +226,22 @@ private fun PendingOrderRow(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
+            .heightIn(min = PosSpacing.touchTarget)
+            .semantics { selected = isActive },
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = PosSpacing.md),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = numberText,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
+                    style = MaterialTheme.typography.monoTitleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
                 if (isActive) {
@@ -267,7 +262,7 @@ private fun PendingOrderRow(
                         text = stringResource(phaseLabelRes(order.phase)),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
                     )
                 }
             }
@@ -282,7 +277,7 @@ private fun PendingOrderRow(
 
             if (order.progress.total > 0) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -311,9 +306,8 @@ private fun PendingOrderRow(
             ) {
                 Text(
                     text = totalText,
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                    style = MaterialTheme.typography.monoTitleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
                 Text(

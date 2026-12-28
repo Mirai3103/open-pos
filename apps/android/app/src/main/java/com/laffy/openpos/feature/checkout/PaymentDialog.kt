@@ -12,19 +12,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
@@ -34,13 +29,20 @@ import com.laffy.openpos.feature.sales.rules.changeDue
 import com.laffy.openpos.feature.sales.rules.isTenderSufficient
 import com.laffy.openpos.feature.sales.rules.suggestTenders
 import com.laffy.openpos.ui.components.PosChoiceTile
+import com.laffy.openpos.ui.components.PosDialogFooter
 import com.laffy.openpos.ui.components.PosDialogHeader
 import com.laffy.openpos.ui.components.PosModalDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosNumericKeypad
 import com.laffy.openpos.ui.components.PosPrimaryButton
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.components.PosSummaryRow
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.PosTheme
+import com.laffy.openpos.ui.theme.monoDisplayLarge
+import com.laffy.openpos.ui.theme.monoHeadlineLarge
+import com.laffy.openpos.ui.theme.monoHeadlineSmall
+import com.laffy.openpos.ui.theme.monoTitleSmall
 
 @Composable
 fun PaymentDialog(
@@ -116,15 +118,15 @@ private fun CollectingContent(
             closeEnabled = editable,
             closeContentDescription = stringResource(R.string.picker_close),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider()
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
             modifier = Modifier
                 .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
         ) {
             if (isZeroBill) {
                 Text(
@@ -134,38 +136,40 @@ private fun CollectingContent(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 24.dp),
+                        .padding(vertical = PosSpacing.xl),
                 )
             } else {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.xl),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
                         modifier = Modifier.weight(1f),
                     ) {
-                        AmountRow(
+                        PosSummaryRow(
                             label = stringResource(R.string.checkout_total_label),
                             value = formatVnd(state.totalVnd),
-                            valueStyle = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
-                            emphasize = false,
+                            labelStyle = MaterialTheme.typography.titleMedium,
+                            valueStyle = MaterialTheme.typography.monoHeadlineSmall,
                         )
-                        AmountRow(
+                        PosSummaryRow(
                             label = stringResource(R.string.checkout_tendered_label),
                             value = formatVnd(state.tenderedVnd),
-                            valueStyle = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
-                            emphasize = false,
+                            labelStyle = MaterialTheme.typography.titleMedium,
+                            valueStyle = MaterialTheme.typography.monoHeadlineSmall,
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        AmountRow(
+                        HorizontalDivider()
+                        PosSummaryRow(
                             label = stringResource(R.string.checkout_change_label),
                             value = formatVnd(changeVnd),
-                            valueStyle = MaterialTheme.typography.headlineLarge.copy(fontFamily = JetBrainsMono),
-                            emphasize = true,
+                            labelStyle = MaterialTheme.typography.titleMedium,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            valueStyle = MaterialTheme.typography.monoHeadlineLarge,
+                            valueColor = PosTheme.status.onSuccessContainer,
                         )
 
-                        Spacer(modifier = Modifier.heightIn(min = 4.dp))
+                        Spacer(modifier = Modifier.heightIn(min = PosSpacing.xs))
                         Text(
                             text = stringResource(R.string.checkout_quick_tenders),
                             style = MaterialTheme.typography.titleSmall,
@@ -187,7 +191,7 @@ private fun CollectingContent(
                         backspaceContentDescription = stringResource(R.string.checkout_key_backspace),
                         digitsEnabled = editable,
                         keyHeight = 68.dp,
-                        keySpacing = 8.dp,
+                        keySpacing = PosSpacing.sm,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -208,13 +212,7 @@ private fun CollectingContent(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-        ) {
+        PosDialogFooter(divider = true) {
             PosPrimaryButton(
                 text = confirmLabel,
                 loadingText = stringResource(R.string.checkout_working),
@@ -246,16 +244,15 @@ private fun PaidContent(
             closeEnabled = !isSending,
             closeContentDescription = stringResource(R.string.picker_close),
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
+        HorizontalDivider()
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
             modifier = Modifier
                 .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.xl),
         ) {
             Text(
                 text = stringResource(R.string.checkout_change_label),
@@ -264,8 +261,8 @@ private fun PaidContent(
             )
             Text(
                 text = formatVnd(state.changeVnd),
-                style = MaterialTheme.typography.displayLarge.copy(fontFamily = JetBrainsMono),
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.monoDisplayLarge,
+                color = PosTheme.status.onSuccessContainer,
                 textAlign = TextAlign.Center,
             )
             Text(
@@ -278,13 +275,13 @@ private fun PaidContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Spacer(modifier = Modifier.heightIn(min = 4.dp))
+            Spacer(modifier = Modifier.heightIn(min = PosSpacing.xs))
 
             when (state.submit) {
                 SubmitStatus.SENDING -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
@@ -299,70 +296,31 @@ private fun PaidContent(
                 }
 
                 SubmitStatus.SENT -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.checkout_submitted),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        )
-                    }
+                    PosNoticeBanner(
+                        text = stringResource(R.string.checkout_submitted),
+                        tone = PosNoticeTone.Success,
+                    )
                 }
 
                 SubmitStatus.FAILED -> {
-                    PosNoticeBanner(tone = PosNoticeTone.Error) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_warning),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.checkout_submit_failed),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            if (state.submitError != null) {
-                                Text(
-                                    text = stringResource(state.submitError),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
+                    PosNoticeBanner(
+                        title = stringResource(R.string.checkout_submit_failed),
+                        body = state.submitError?.let { stringResource(it) },
+                        tone = PosNoticeTone.Error,
+                        action = {
                             OutlinedButton(
                                 onClick = onResubmit,
-                                modifier = Modifier.heightIn(min = 48.dp),
+                                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
                             ) {
                                 Text(stringResource(R.string.checkout_resubmit))
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-        ) {
+        PosDialogFooter(divider = true) {
             PosPrimaryButton(
                 text = stringResource(R.string.checkout_next_customer),
                 onClick = onNextCustomer,
@@ -374,51 +332,16 @@ private fun PaidContent(
 }
 
 @Composable
-private fun AmountRow(
-    label: String,
-    value: String,
-    valueStyle: TextStyle,
-    emphasize: Boolean,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (emphasize) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-        Text(
-            text = value,
-            style = valueStyle,
-            color = if (emphasize) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 private fun QuickTenderGrid(
     suggestions: List<Long>,
     selectedVnd: Long,
     enabled: Boolean,
     onSelect: (Long) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
         suggestions.chunked(2).forEach { rowAmounts ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 rowAmounts.forEach { amount ->
@@ -432,8 +355,7 @@ private fun QuickTenderGrid(
                     ) {
                         Text(
                             text = formatVnd(amount),
-                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.monoTitleSmall,
                             maxLines = 1,
                         )
                     }

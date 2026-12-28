@@ -128,6 +128,8 @@
     <string name="sales_order_item_count">%1$d món</string>
     <string name="sales_line_note">Ghi chú: %1$s</string>
     <string name="sales_line_discount">Giảm %1$s</string>
+    <string name="sales_discount_amount">-%1$s</string>
+    <string name="sales_allocation_line">%1$d× %2$s</string>
     <string name="sales_line_remove">Xóa món</string>
     <string name="sales_discount_default">Khuyến mãi</string>
     <string name="sales_total_label">Tổng cộng</string>

@@ -3,19 +3,15 @@ package com.laffy.openpos.feature.connect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -27,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -38,12 +33,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.laffy.openpos.R
-import com.laffy.openpos.ui.components.PosCenteredCard
+import com.laffy.openpos.ui.components.PosBrandHeading
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosOutlinedTextField
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.components.PosSetupScreen
 import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.monoBodyLarge
 import kotlinx.coroutines.launch
 
 @Composable
@@ -97,95 +95,80 @@ fun ConnectScreen(
     }
 
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
+        PosSetupScreen(
+            modifier = Modifier.padding(innerPadding),
+            maxWidth = 520.dp,
         ) {
-            PosCenteredCard(maxWidth = 520.dp) {
-                Column(
-                    modifier = Modifier.padding(28.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = stringResource(R.string.connect_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            text = stringResource(R.string.connect_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    if (needsPermission && !permissionGranted) {
-                        Text(
-                            text = stringResource(R.string.connect_permission_rationale),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    PosOutlinedTextField(
-                        value = state.address,
-                        onValueChange = controller::onAddressChange,
-                        enabled = !state.checking,
-                        isError = state.problem != null,
-                        label = { Text(stringResource(R.string.connect_address_label)) },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.connect_address_placeholder),
-                                fontFamily = JetBrainsMono,
-                            )
-                        },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMono),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { submit() }),
+            Column(
+                modifier = Modifier.padding(PosSpacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PosBrandHeading(title = stringResource(R.string.connect_title))
+                    Text(
+                        text = stringResource(R.string.connect_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
 
-                    val problem = state.problem
-                    if (problem != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PosNoticeBanner(
-                                text = stringResource(problemMessageRes(problem)),
-                                tone = PosNoticeTone.Error,
-                            )
-                            if (problem == ConnectProblem.PERMISSION_DENIED) {
-                                OutlinedButton(
-                                    onClick = { openAppSettings(context) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Text(stringResource(R.string.connect_open_settings))
-                                }
+                if (needsPermission && !permissionGranted) {
+                    Text(
+                        text = stringResource(R.string.connect_permission_rationale),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                PosOutlinedTextField(
+                    value = state.address,
+                    onValueChange = controller::onAddressChange,
+                    enabled = !state.checking,
+                    isError = state.problem != null,
+                    label = { Text(stringResource(R.string.connect_address_label)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.connect_address_placeholder),
+                            fontFamily = JetBrainsMono,
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.monoBodyLarge,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                )
+
+                val problem = state.problem
+                if (problem != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.md)) {
+                        PosNoticeBanner(
+                            text = stringResource(problemMessageRes(problem)),
+                            tone = PosNoticeTone.Error,
+                        )
+                        if (problem == ConnectProblem.PERMISSION_DENIED) {
+                            OutlinedButton(
+                                onClick = { openAppSettings(context) },
+                                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                            ) {
+                                Text(stringResource(R.string.connect_open_settings))
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    PosPrimaryButton(
-                        text = stringResource(R.string.connect_button),
-                        loadingText = stringResource(R.string.connect_checking),
-                        onClick = { submit() },
-                        enabled = !state.checking,
-                        loading = state.checking,
-                        minHeight = 52.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
+
+                Spacer(modifier = Modifier.height(PosSpacing.xs))
+
+                PosPrimaryButton(
+                    text = stringResource(R.string.connect_button),
+                    loadingText = stringResource(R.string.connect_checking),
+                    onClick = { submit() },
+                    enabled = !state.checking,
+                    loading = state.checking,
+                    minHeight = 52.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

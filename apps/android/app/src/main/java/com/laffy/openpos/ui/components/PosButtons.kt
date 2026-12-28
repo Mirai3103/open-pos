@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
@@ -15,8 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.laffy.openpos.ui.theme.OpenPosTheme
+import com.laffy.openpos.ui.theme.PosSpacing
 
 /**
  * Primary POS action button with built-in loading indicator tinted with [LocalContentColor].
@@ -73,9 +77,32 @@ fun PosPrimaryButton(
                     strokeWidth = 2.dp,
                     color = LocalContentColor.current,
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(PosSpacing.sm))
             }
             content()
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320)
+@Composable
+private fun PosPrimaryButtonPreview() {
+    OpenPosTheme {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            modifier = Modifier.padding(PosSpacing.lg),
+        ) {
+            PosPrimaryButton(
+                text = "Thu tiền",
+                onClick = {},
+                modifier = Modifier.weight(1f),
+            )
+            PosPrimaryButton(
+                text = "Thu tiền",
+                onClick = {},
+                loading = true,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

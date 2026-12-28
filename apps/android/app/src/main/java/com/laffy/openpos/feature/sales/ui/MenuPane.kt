@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -42,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -61,7 +59,10 @@ import com.laffy.openpos.feature.sales.rules.normalizeVietnamese
 import com.laffy.openpos.feature.sales.rules.startingPrice
 import com.laffy.openpos.feature.sales.rules.visibleItems
 import com.laffy.openpos.ui.components.PosSearchField
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.PosTheme
+import com.laffy.openpos.ui.theme.monoBodyMedium
+import com.laffy.openpos.ui.theme.monoLabelLarge
 
 private val CATEGORY_COLUMN_WIDTH = 176.dp
 private val THUMBNAIL_SIZE = 96.dp
@@ -112,7 +113,11 @@ fun MenuPane(
                 onValueChange = onSearchChange,
                 placeholder = stringResource(R.string.sales_search_placeholder),
                 clearContentDescription = stringResource(R.string.sales_search_clear),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                modifier = Modifier.padding(
+                    start = PosSpacing.lg,
+                    end = PosSpacing.lg,
+                    top = PosSpacing.md,
+                ),
             )
 
             when {
@@ -124,7 +129,7 @@ fun MenuPane(
                         if (connected) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
                             ) {
                                 CircularProgressIndicator()
                                 Text(
@@ -141,7 +146,7 @@ fun MenuPane(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(24.dp),
+                            .padding(PosSpacing.xl),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -157,9 +162,14 @@ fun MenuPane(
                 else -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(
+                            start = PosSpacing.lg,
+                            end = PosSpacing.lg,
+                            top = PosSpacing.md,
+                            bottom = PosSpacing.lg,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(items = items, key = { it.id }) { item ->
@@ -191,8 +201,8 @@ private fun CategoryColumn(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(horizontal = PosSpacing.sm, vertical = PosSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(items = categories, key = { it.id }) { category ->
@@ -225,7 +235,6 @@ private fun CategoryColumn(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -245,6 +254,16 @@ private fun MenuItemCard(
     serverUrl: String?,
     onClick: () -> Unit,
 ) {
+    val contentColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        PosTheme.state.disabledContent
+    }
+    val supportingColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        PosTheme.state.disabledContent
+    }
     val priceFormatted = formatVnd(startingPrice(item))
     val priceText = if (item.sizes.isNotEmpty()) {
         stringResource(R.string.sales_price_from, priceFormatted)
@@ -259,7 +278,6 @@ private fun MenuItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = THUMBNAIL_SIZE)
-            .alpha(if (enabled) 1f else 0.7f)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -282,27 +300,27 @@ private fun MenuItemCard(
                 }
 
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
                     modifier = Modifier
                         .weight(1f)
                         .padding(
                             start = 14.dp,
-                            end = if (quantityInDraft > 0) 44.dp else 12.dp,
-                            top = 8.dp,
-                            bottom = 8.dp,
+                            end = if (quantityInDraft > 0) 44.dp else PosSpacing.md,
+                            top = PosSpacing.sm,
+                            bottom = PosSpacing.sm,
                         ),
                 ) {
                     Text(
                         text = item.name,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = contentColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = priceText,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.monoBodyMedium,
+                        color = supportingColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -316,13 +334,13 @@ private fun MenuItemCard(
                     shape = CircleShape,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp)
+                        .padding(PosSpacing.sm)
                         .semantics { contentDescription = badgeDesc },
                 ) {
                     Text(
                         text = quantityInDraft.toString(),
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMono),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.monoLabelLarge,
+                        modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = 2.dp),
                     )
                 }
             }

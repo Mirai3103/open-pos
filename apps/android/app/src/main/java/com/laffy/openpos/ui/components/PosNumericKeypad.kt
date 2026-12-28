@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
@@ -17,10 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.theme.OpenPosTheme
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.PosTheme
+import com.laffy.openpos.ui.theme.monoHeadlineSmall
 
 private val DIGIT_ROWS = listOf(
     listOf(1, 2, 3),
@@ -47,13 +52,13 @@ fun PosNumericKeypad(
     bottomLeftContentDescription: String? = null,
     digitContentDescription: ((Int) -> String)? = null,
     keyHeight: Dp = 64.dp,
-    keySpacing: Dp = 8.dp,
+    keySpacing: Dp = PosSpacing.sm,
 ) {
     val keyColors = ButtonDefaults.filledTonalButtonColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
-        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        disabledContainerColor = PosTheme.state.disabledContainer,
+        disabledContentColor = PosTheme.state.disabledContent,
     )
 
     Column(
@@ -102,7 +107,7 @@ fun PosNumericKeypad(
             ) {
                 Text(
                     text = bottomLeftLabel,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
+                    style = MaterialTheme.typography.monoHeadlineSmall,
                     maxLines = 1,
                 )
             }
@@ -167,10 +172,25 @@ private fun KeypadDigitButton(
     ) {
         Text(
             text = digit.toString(),
-            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
+            style = MaterialTheme.typography.monoHeadlineSmall,
             maxLines = 1,
         )
     }
 }
 
 private val MIN_KEY_WIDTH = 64.dp
+
+@Preview(showBackground = true, widthDp = 280)
+@Composable
+private fun PosNumericKeypadPreview() {
+    OpenPosTheme {
+        PosNumericKeypad(
+            onDigit = {},
+            onBottomLeft = {},
+            onBackspace = {},
+            bottomLeftLabel = "000",
+            backspaceContentDescription = "Xóa một số",
+            modifier = Modifier.padding(PosSpacing.lg),
+        )
+    }
+}

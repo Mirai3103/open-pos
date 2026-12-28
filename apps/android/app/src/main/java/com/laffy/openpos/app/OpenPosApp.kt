@@ -67,10 +67,11 @@ import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
 import com.laffy.openpos.ui.components.LocalUserActivity
-import com.laffy.openpos.ui.components.PosCenteredCard
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.components.PosSetupScreen
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.monoBodySmall
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -428,56 +429,51 @@ private fun CheckingScreen(
     modifier: Modifier = Modifier,
 ) {
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
+        PosSetupScreen(
+            modifier = Modifier.padding(innerPadding),
+            maxWidth = 520.dp,
         ) {
-            PosCenteredCard(maxWidth = 520.dp) {
-                Column(
-                    modifier = Modifier.padding(28.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (errorRes == null) {
-                        CircularProgressIndicator()
-                        Text(
-                            text = stringResource(R.string.auth_checking),
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    } else {
-                        PosNoticeBanner(
-                            text = stringResource(errorRes),
-                            tone = PosNoticeTone.Error,
-                        )
-                    }
+            Column(
+                modifier = Modifier.padding(PosSpacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (errorRes == null) {
+                    CircularProgressIndicator()
                     Text(
-                        text = serverUrl,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(R.string.auth_checking),
+                        style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center,
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (errorRes != null) {
-                            Button(
-                                onClick = onRetry,
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.auth_retry))
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = onChangeServer,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                } else {
+                    PosNoticeBanner(
+                        text = stringResource(errorRes),
+                        tone = PosNoticeTone.Error,
+                    )
+                }
+                Text(
+                    text = serverUrl,
+                    style = MaterialTheme.typography.monoBodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (errorRes != null) {
+                        Button(
+                            onClick = onRetry,
+                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
                         ) {
-                            Text(stringResource(R.string.change_server))
+                            Text(stringResource(R.string.auth_retry))
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onChangeServer,
+                        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                    ) {
+                        Text(stringResource(R.string.change_server))
                     }
                 }
             }

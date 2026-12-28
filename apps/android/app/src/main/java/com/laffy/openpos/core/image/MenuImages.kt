@@ -6,6 +6,7 @@ import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.network.ConnectivityChecker
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
 import coil3.request.crossfade
@@ -26,7 +27,15 @@ fun menuImageLoader(context: Context, httpClient: OkHttpClient): ImageLoader {
     val appContext = context.applicationContext
     return ImageLoader.Builder(appContext)
         .components {
-            add(OkHttpNetworkFetcherFactory(callFactory = { httpClient }))
+            add(
+                OkHttpNetworkFetcherFactory(
+                    callFactory = { httpClient },
+                    // The POS runs on a staff LAN with no Internet: Coil's default checker
+                    // asks whether the network is validated online, treats the LAN as offline
+                    // and answers every image request with a synthetic "only-if-cached" 504.
+                    connectivityChecker = { ConnectivityChecker.ONLINE },
+                ),
+            )
         }
         .memoryCache {
             MemoryCache.Builder()

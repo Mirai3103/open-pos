@@ -53,9 +53,12 @@ Hard constraints:
   `MotionScheme.expressive()`. Both are stable in material3 1.5.0.
 - Colors are the Material default schemes: light leaves `colorScheme = null`
   (`MaterialExpressiveTheme` defaults to `expressiveLightColorScheme()`); dark
-  passes the default `darkColorScheme()`. Shared POS primitives in
-  `ui/components/` read tokens from `MaterialTheme`; no project design-system
-  tokens are applied yet.
+  passes the default `darkColorScheme()`. The app does not follow the web
+  design system.
+- `ui/theme/PosColors.kt` adds the roles Material 3 does not name: `PosTheme.status`
+  (success, warning, info containers, light and dark) and `PosTheme.state`
+  (disabled content/container, scrim). `PosSpacing` is the spacing scale and
+  `PosTypography.kt` holds the `mono*` money/code styles.
 - Stable Expressive APIs: `MaterialExpressiveTheme`, `MotionScheme`, toggle buttons,
   `ButtonGroup`, `SplitButton`, `FloatingToolbar`, `FlexibleBottomAppBar`, wavy
   progress indicators, expressive list items.
@@ -132,9 +135,12 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections, command serialization, staleness guard), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DraftEdit`, `DraftItemWarning`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `ItemPickerDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/checkout/` | `CheckoutController` (commit → pay → submit with preserved `request_id`s) and `PaymentDialog` (cash tender pad, change, resubmit). |
 | `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersSheet` (takeaway sessions sorted like web) and `CompletedSaleDialog`. |
-| `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosDialog`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner`, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. |
-| `app/src/main/java/com/laffy/openpos/ui/theme/Theme.kt` | `MaterialExpressiveTheme` wrapper using Material default color schemes (`MotionScheme.expressive()`) and `OpenPosTypography`. |
-| `app/src/main/java/com/laffy/openpos/ui/theme/Fonts.kt` | Bundled `BeVietnamPro` (UI) and `JetBrainsMono` (money/codes) families, `OpenPosTypography`. |
+| `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosDialog` with `PosScrim`/`PosDialogSurface`/`PosDialogFooter`/`PosConfirmDialog`, `PosSetupScreen`, `PosSummaryRow`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner`, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. Each has a `@Preview`. |
+| `app/src/main/java/com/laffy/openpos/ui/theme/Theme.kt` | `MaterialExpressiveTheme` wrapper using Material default color schemes (`MotionScheme.expressive()`), `OpenPosTypography`, and the `PosTheme` composition locals. |
+| `app/src/main/java/com/laffy/openpos/ui/theme/Fonts.kt` | Bundled `BeVietnamPro` (UI) and `JetBrainsMono` (money/codes) families, `OpenPosTypography` (SemiBold titles). |
+| `app/src/main/java/com/laffy/openpos/ui/theme/PosColors.kt` | `PosStatusColors`/`PosStateColors` plus the `PosTheme` accessors for roles M3 does not name. |
+| `app/src/main/java/com/laffy/openpos/ui/theme/PosSpacing.kt` | Spacing scale (`xs` 4 → `xxl` 28, `touchTarget` 48) for padding, gaps and touch targets. |
+| `app/src/main/java/com/laffy/openpos/ui/theme/PosTypography.kt` | `Typography.mono*` styles (M3 scale with `JetBrainsMono`) for money and codes. |
 | `app/src/main/res/font/` | Bundled TTFs (Be Vietnam Pro 400/500/600/700, JetBrains Mono 400/500/600/700); licenses in `apps/android/licenses/`. |
 | `app/src/main/res/values/strings.xml` | Vietnamese UI copy with full diacritics. |
 | `app/src/main/res/values/brand.xml` | **Generated** by brand sync: `app_name` + `ic_launcher_background`. Do not edit by hand. |
@@ -241,13 +247,18 @@ hiding both the status bar and system navigation bar like a fullscreen game/kios
 
 - **Compose only.** Use `androidx.compose.material3` components; no XML layouts, no
   Views, no AppCompat. Use `ComponentActivity` with `enableEdgeToEdge()`.
-- **Theme only through `MaterialTheme` tokens.** Screens read colors
-  (`MaterialTheme.colorScheme`), text styles (`MaterialTheme.typography`), shapes
-  (`MaterialTheme.shapes`), and motion (`MaterialTheme.motionScheme`), and build
-  from Material 3 components. Keep literal `Color(...)`, `TextStyle`/`fontSize`
-  overrides, `RoundedCornerShape`, and `MotionScheme` values inside `ui/theme/`, so
-  a later brand theme is a change to `OpenPosTheme` alone. Exception:
-  `JetBrainsMono` for VND amounts and codes.
+- **Theme only through tokens.** Screens read colors
+  (`MaterialTheme.colorScheme` and `PosTheme.status`/`PosTheme.state`), text styles
+  (`MaterialTheme.typography`, plus the `mono*` money/code styles), shapes
+  (`MaterialTheme.shapes`), motion (`MaterialTheme.motionScheme`), and spacing
+  (`PosSpacing`). They build from the `ui/components/` primitives and Material 3
+  components. Keep literal `Color(...)`, `TextStyle`/`fontSize`/`fontWeight`
+  overrides, `copy(alpha = …)`, `RoundedCornerShape`, and `MotionScheme` values
+  inside `ui/theme/`. Status colours mean what they say: errors use
+  `errorContainer`, warnings `PosTheme.status.warning*`, success and positive
+  money `PosTheme.status.success*`/`onSuccessContainer`, in-progress
+  `PosTheme.status.info*`.
+- **Every shared component in `ui/components/` keeps a `@Preview`.**
 - **Vietnamese UI copy.** User-facing strings go in `res/values/strings.xml`
   (default Vietnamese) with full diacritics; `app_name` lives in the generated
   `values/brand.xml`. Money is whole VND via `formatVnd` with dot thousands

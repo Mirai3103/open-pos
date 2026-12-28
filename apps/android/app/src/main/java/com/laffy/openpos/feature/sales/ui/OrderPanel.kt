@@ -2,7 +2,6 @@ package com.laffy.openpos.feature.sales.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
@@ -52,7 +50,13 @@ import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.components.PosQuantityStepper
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.components.PosSummaryRow
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.PosTheme
+import com.laffy.openpos.ui.theme.monoBodySmall
+import com.laffy.openpos.ui.theme.monoHeadlineSmall
+import com.laffy.openpos.ui.theme.monoLabelSmall
+import com.laffy.openpos.ui.theme.monoTitleSmall
 
 val ORDER_PANEL_WIDTH = 372.dp
 
@@ -105,7 +109,7 @@ fun OrderPanel(
     }
 
     Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
-        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        VerticalDivider()
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -118,7 +122,12 @@ fun OrderPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
-                        .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(
+                            start = PosSpacing.lg,
+                            end = PosSpacing.sm,
+                            top = PosSpacing.xs,
+                            bottom = PosSpacing.xs,
+                        ),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -143,14 +152,14 @@ fun OrderPanel(
                             colors = ButtonDefaults.textButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error,
                             ),
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
                         ) {
                             Text(stringResource(R.string.sales_action_abandon))
                         }
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider()
 
                 // No-shift banner when a session is still visible
                 if (state.shiftOpen == false && session != null) {
@@ -174,7 +183,7 @@ fun OrderPanel(
 
                 // Scrolling body — ALWAYS weight(1f) so the footer stays visible
                 LazyColumn(
-                    contentPadding = PaddingValues(vertical = 4.dp),
+                    contentPadding = PaddingValues(vertical = PosSpacing.xs),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
@@ -202,7 +211,7 @@ fun OrderPanel(
                                         onSetQuantity = { qty -> onSetQuantity(line, qty) },
                                         onRemove = { onRemoveLine(line) },
                                     )
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    HorizontalDivider()
                                 }
                             }
                         }
@@ -217,7 +226,7 @@ fun OrderPanel(
                                 key = { (index, alloc) -> alloc.id ?: "alloc-$index" },
                             ) { (_, allocation) ->
                                 AllocationLineRow(allocation = allocation)
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                HorizontalDivider()
                             }
                         }
                     }
@@ -251,39 +260,18 @@ fun OrderPanel(
 @Composable
 private fun EmptyOrderState(shiftOpen: Boolean?) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
         modifier = Modifier
             .fillMaxWidth()
             .padding(20.dp),
     ) {
         when (shiftOpen) {
             false -> {
-                PosNoticeBanner(tone = PosNoticeTone.Error) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(16.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_warning),
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.sales_no_shift_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.sales_no_shift_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
+                PosNoticeBanner(
+                    title = stringResource(R.string.sales_no_shift_title),
+                    body = stringResource(R.string.sales_no_shift_body),
+                    tone = PosNoticeTone.Error,
+                )
             }
 
             null -> {
@@ -327,14 +315,14 @@ private fun DraftOrderLineRow(
     val canOpenPicker = canSell && (warning == null || !warning.mustRemove)
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = canOpenPicker, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = PosSpacing.lg, vertical = 10.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
             verticalAlignment = Alignment.Top,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -346,7 +334,7 @@ private fun DraftOrderLineRow(
             )
             Text(
                 text = formatVnd(lineNetPrice),
-                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                style = MaterialTheme.typography.monoTitleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -371,8 +359,8 @@ private fun DraftOrderLineRow(
         if (estimateItem != null && estimateItem.discountVnd > 0L) {
             Text(
                 text = stringResource(R.string.sales_line_discount, formatVnd(estimateItem.discountVnd)),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.monoLabelSmall,
+                color = PosTheme.status.onSuccessContainer,
             )
         }
 
@@ -383,12 +371,11 @@ private fun DraftOrderLineRow(
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
                 ) {
                     Text(
                         text = stringResource(warning.badge),
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
                     )
                     if (warning.hint != null) {
                         Text(
@@ -405,7 +392,7 @@ private fun DraftOrderLineRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp),
+                .padding(top = PosSpacing.xs),
         ) {
             PosQuantityStepper(
                 quantity = maxOf(1, line.quantity),
@@ -417,7 +404,10 @@ private fun DraftOrderLineRow(
             IconButton(
                 onClick = onRemove,
                 enabled = canMutate,
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                modifier = Modifier.sizeIn(
+                    minWidth = PosSpacing.touchTarget,
+                    minHeight = PosSpacing.touchTarget,
+                ),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_delete),
@@ -436,22 +426,22 @@ private fun AllocationLineRow(allocation: Allocation) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = PosSpacing.lg, vertical = 10.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
             verticalAlignment = Alignment.Top,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "${qty}× ${allocation.name}",
+                text = stringResource(R.string.sales_allocation_line, qty, allocation.name),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = formatVnd(allocation.amountVnd),
-                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                style = MaterialTheme.typography.monoTitleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -490,72 +480,47 @@ private fun OrderPanelFooter(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
         ) {
             for (discount in discounts) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = discount.promotionName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.sales_discount_default),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "-${formatVnd(discount.amountVnd)}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                PosSummaryRow(
+                    label = discount.promotionName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.sales_discount_default),
+                    value = stringResource(
+                        R.string.sales_discount_amount,
+                        formatVnd(discount.amountVnd),
+                    ),
+                    valueStyle = MaterialTheme.typography.monoBodySmall,
+                    valueColor = PosTheme.status.onSuccessContainer,
+                )
             }
             if (checkDiscountVnd > 0L) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sales_discount_default),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "-${formatVnd(checkDiscountVnd)}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                PosSummaryRow(
+                    label = stringResource(R.string.sales_discount_default),
+                    value = stringResource(
+                        R.string.sales_discount_amount,
+                        formatVnd(checkDiscountVnd),
+                    ),
+                    valueStyle = MaterialTheme.typography.monoBodySmall,
+                    valueColor = PosTheme.status.onSuccessContainer,
+                )
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.sales_total_label),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = formatVnd(totalVnd),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            PosSummaryRow(
+                label = stringResource(R.string.sales_total_label),
+                value = formatVnd(totalVnd),
+                labelStyle = MaterialTheme.typography.titleMedium,
+                labelColor = MaterialTheme.colorScheme.onSurface,
+                valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+            )
 
             when (phase) {
                 PosPhase.DRAFTING -> {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         OutlinedButton(

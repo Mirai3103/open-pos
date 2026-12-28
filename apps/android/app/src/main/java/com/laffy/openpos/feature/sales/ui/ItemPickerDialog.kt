@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -44,6 +43,7 @@ import com.laffy.openpos.feature.sales.rules.normalizeNote
 import com.laffy.openpos.feature.sales.rules.toggleOption
 import com.laffy.openpos.feature.sales.rules.unitPrice
 import com.laffy.openpos.ui.components.PosChoiceTile
+import com.laffy.openpos.ui.components.PosDialogFooter
 import com.laffy.openpos.ui.components.PosDialogHeader
 import com.laffy.openpos.ui.components.PosInTreeDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
@@ -51,7 +51,9 @@ import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosOutlinedTextField
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.components.PosQuantityStepper
+import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.theme.monoLabelMedium
 
 @Composable
 fun ItemPickerDialog(
@@ -105,15 +107,15 @@ fun ItemPickerDialog(
 
             // Scrollable options body
             Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.sm),
             ) {
                 if (displayItem.sizes.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
                         SectionHeader(
                             title = stringResource(R.string.picker_size_label),
                             ruleText = stringResource(R.string.picker_required_one),
@@ -121,7 +123,7 @@ fun ItemPickerDialog(
                         val sizeColumns = minOf(3, maxOf(1, displayItem.sizes.size))
                         displayItem.sizes.chunked(sizeColumns).forEach { rowSizes ->
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 rowSizes.forEach { size ->
@@ -140,18 +142,15 @@ fun ItemPickerDialog(
                                             Text(
                                                 text = size.name,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Medium,
                                                 textAlign = TextAlign.Center,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                 text = formatVnd(size.priceVnd),
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontFamily = JetBrainsMono,
-                                                ),
+                                                style = MaterialTheme.typography.monoLabelMedium,
                                                 color = if (isSelected) {
-                                                    MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                                    MaterialTheme.colorScheme.onPrimary
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurfaceVariant
                                                 },
@@ -200,7 +199,7 @@ fun ItemPickerDialog(
                                 codePoints,
                                 MAX_PREPARATION_NOTE_LENGTH,
                             ),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
+                            style = MaterialTheme.typography.monoLabelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -235,53 +234,53 @@ fun ItemPickerDialog(
                 PosNoticeBanner(
                     text = stringResource(errorMessageRes),
                     tone = PosNoticeTone.Error,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = PosSpacing.xl, vertical = PosSpacing.xs),
                 )
             }
 
             // Fixed footer: quantity stepper + confirm button
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-            ) {
-                PosQuantityStepper(
-                    quantity = config.quantity,
-                    onDecrease = {
-                        config = config.copy(quantity = maxOf(1, config.quantity - 1))
-                    },
-                    onIncrease = {
-                        config = config.copy(quantity = minOf(9999, config.quantity + 1))
-                    },
-                    enabled = enabled && !submitting && !isItemGone,
-                    minQuantity = 1,
-                    maxQuantity = 9999,
-                    buttonContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                )
-
-                PosPrimaryButton(
-                    onClick = {
-                        if (canConfirm) {
-                            onConfirm(config.copy(note = normalizeNote(config.note)))
-                        }
-                    },
-                    enabled = canConfirm,
-                    loading = submitting,
-                    modifier = Modifier.weight(1f),
+            PosDialogFooter {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = buildAnnotatedString {
-                            append("$actionLabel, ")
-                            withStyle(SpanStyle(fontFamily = JetBrainsMono)) {
-                                append(totalFormatted)
+                    PosQuantityStepper(
+                        quantity = config.quantity,
+                        onDecrease = {
+                            config = config.copy(quantity = maxOf(1, config.quantity - 1))
+                        },
+                        onIncrease = {
+                            config = config.copy(quantity = minOf(9999, config.quantity + 1))
+                        },
+                        enabled = enabled && !submitting && !isItemGone,
+                        minQuantity = 1,
+                        maxQuantity = 9999,
+                        buttonContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    )
+
+                    PosPrimaryButton(
+                        onClick = {
+                            if (canConfirm) {
+                                onConfirm(config.copy(note = normalizeNote(config.note)))
                             }
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        enabled = canConfirm,
+                        loading = submitting,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = buildAnnotatedString {
+                                append("$actionLabel, ")
+                                withStyle(SpanStyle(fontFamily = JetBrainsMono)) {
+                                    append(totalFormatted)
+                                }
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -301,7 +300,6 @@ private fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
@@ -334,14 +332,14 @@ private fun ModifierGroupSection(
     }
     val chipRole = if (group.maxSelections == 1) Role.RadioButton else Role.Checkbox
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
         SectionHeader(
             title = group.name,
             ruleText = ruleText,
         )
         group.options.chunked(columns).forEach { rowOptions ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 rowOptions.forEach { option ->
@@ -360,7 +358,6 @@ private fun ModifierGroupSection(
                             Text(
                                 text = option.name,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -371,11 +368,9 @@ private fun ModifierGroupSection(
                                         R.string.picker_surcharge_plus,
                                         formatVnd(option.surchargeVnd),
                                     ),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = JetBrainsMono,
-                                    ),
+                                    style = MaterialTheme.typography.monoLabelMedium,
                                     color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                        MaterialTheme.colorScheme.onPrimary
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
@@ -403,30 +398,28 @@ private fun PickerStockNotice(
 
     PosNoticeBanner(
         tone = PosNoticeTone.Error,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = PosSpacing.xl, vertical = PosSpacing.xs),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             if (soldOut) {
                 Text(
                     text = stringResource(R.string.picker_stock_item_gone),
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
             } else {
                 lost.sizeName?.let { sizeName ->
                     Text(
                         text = stringResource(R.string.picker_stock_size_gone, sizeName),
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 if (lost.options.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -435,12 +428,11 @@ private fun PickerStockNotice(
                                 lost.options.joinToString(", ") { it.name },
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
                         OutlinedButton(
                             onClick = onDropOptions,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
                         ) {
                             Text(stringResource(R.string.picker_drop_options))
                         }
@@ -457,17 +449,16 @@ private fun DroppedSelectionNotice(edit: DraftLineEdit) {
 
     PosNoticeBanner(
         tone = PosNoticeTone.Warning,
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+        modifier = Modifier.padding(horizontal = PosSpacing.xl, vertical = PosSpacing.xs),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             if (edit.gone.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.picker_dropped_gone, quoteNames(edit.gone)),
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
             if (edit.temporary.isNotEmpty()) {
@@ -477,7 +468,6 @@ private fun DroppedSelectionNotice(edit: DraftLineEdit) {
                         quoteNames(edit.temporary),
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }

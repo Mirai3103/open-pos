@@ -1,6 +1,5 @@
 package com.laffy.openpos.feature.sales.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -32,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
@@ -48,9 +44,10 @@ import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.initialConfig
 import com.laffy.openpos.feature.sales.rules.needsPicker
 import com.laffy.openpos.feature.sales.rules.openDraftLine
-import com.laffy.openpos.ui.components.PosInTreeDialog
+import com.laffy.openpos.ui.components.PosConfirmDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
+import com.laffy.openpos.ui.theme.PosSpacing
 import kotlinx.coroutines.launch
 
 @Immutable
@@ -134,13 +131,13 @@ fun SalesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = PosSpacing.lg),
                     ) {
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             shape = CircleShape,
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier.height(PosSpacing.touchTarget),
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -149,7 +146,6 @@ fun SalesScreen(
                                 Text(
                                     text = stringResource(R.string.sales_tab_sell),
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                 )
                             }
@@ -157,14 +153,14 @@ fun SalesScreen(
                         Spacer(modifier = Modifier.weight(1f))
                         OutlinedButton(
                             onClick = actions.onOpenPending,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
                         ) {
                             Text(
                                 text = stringResource(R.string.sales_pending_button, state.pending.size),
                                 maxLines = 1,
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(PosSpacing.md))
                         Text(
                             text = staffName,
                             style = MaterialTheme.typography.bodyMedium,
@@ -173,10 +169,10 @@ fun SalesScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 220.dp),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(PosSpacing.sm))
                         TextButton(
                             onClick = actions.onLock,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
                         ) {
                             Text(
                                 text = stringResource(R.string.auth_lock_button),
@@ -321,45 +317,18 @@ fun SalesScreen(
             } else {
                 stringResource(R.string.sales_abandon_confirm_title_plain)
             }
-            PosInTreeDialog(
+            PosConfirmDialog(
+                title = titleText,
+                confirmText = stringResource(R.string.sales_action_abandon),
+                dismissText = stringResource(R.string.sales_abandon_keep),
+                destructive = true,
                 onDismiss = { confirmAbandonOpen = false },
+                onConfirm = {
+                    confirmAbandonOpen = false
+                    actions.onAbandon()
+                },
                 maxWidth = 420.dp,
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                    modifier = Modifier.padding(24.dp),
-                ) {
-                    Text(
-                        text = titleText,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        TextButton(
-                            onClick = { confirmAbandonOpen = false },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.sales_abandon_keep))
-                        }
-                        Button(
-                            onClick = {
-                                confirmAbandonOpen = false
-                                actions.onAbandon()
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
-                            ),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.sales_action_abandon))
-                        }
-                    }
-                }
-            }
+            )
         }
     }
 }

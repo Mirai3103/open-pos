@@ -16,11 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.theme.OpenPosTheme
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.PosTheme
+import com.laffy.openpos.ui.theme.monoTitleMedium
 
 /**
  * Circular +/- quantity stepper with 48dp touch targets and tabular monospace count.
@@ -39,13 +42,13 @@ fun PosQuantityStepper(
     val buttonColors = IconButtonDefaults.filledIconButtonColors(
         containerColor = buttonContainerColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        disabledContainerColor = buttonContainerColor.copy(alpha = 0.6f),
-        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        disabledContainerColor = PosTheme.state.disabledContainerOf(buttonContainerColor),
+        disabledContentColor = PosTheme.state.disabledContent,
     )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
         modifier = modifier,
     ) {
         FilledIconButton(
@@ -53,7 +56,10 @@ fun PosQuantityStepper(
             enabled = enabled && quantity > minQuantity,
             shape = CircleShape,
             colors = buttonColors,
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            modifier = Modifier.sizeIn(
+                minWidth = PosSpacing.touchTarget,
+                minHeight = PosSpacing.touchTarget,
+            ),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_remove),
@@ -62,8 +68,7 @@ fun PosQuantityStepper(
         }
         Text(
             text = quantity.toString(),
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono),
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.monoTitleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(min = 36.dp),
@@ -73,12 +78,23 @@ fun PosQuantityStepper(
             enabled = enabled && quantity < maxQuantity,
             shape = CircleShape,
             colors = buttonColors,
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            modifier = Modifier.sizeIn(
+                minWidth = PosSpacing.touchTarget,
+                minHeight = PosSpacing.touchTarget,
+            ),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_add),
                 contentDescription = stringResource(R.string.sales_stepper_increase),
             )
         }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 200)
+@Composable
+private fun PosQuantityStepperPreview() {
+    OpenPosTheme {
+        PosQuantityStepper(quantity = 2, onDecrease = {}, onIncrease = {})
     }
 }

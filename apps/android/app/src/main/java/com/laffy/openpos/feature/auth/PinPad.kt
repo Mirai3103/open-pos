@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.ui.components.PosNumericKeypad
+import com.laffy.openpos.ui.theme.PosSpacing
 
 /**
  * On-screen numeric PIN pad. Always shows dots only (never entered digits),
@@ -43,15 +44,15 @@ fun PinPad(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp)
+                .padding(vertical = PosSpacing.sm)
                 .semantics { contentDescription = dotDescription },
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             repeat(maxLength) { index ->
@@ -90,4 +91,33 @@ fun PinPad(
             keySpacing = 10.dp,
         )
     }
+}
+
+/**
+ * Editable PIN entry: fixed dot row plus the shared numeric keypad. Callers own the
+ * [pin] text and clear it on error; digits never leave the device.
+ */
+@Composable
+fun PinEntryPad(
+    pin: String,
+    onPinChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    PinPad(
+        length = pin.length,
+        onDigit = { digit ->
+            if (pin.length < SessionManager.MAX_PIN_LENGTH) {
+                onPinChange(pin + digit.toString())
+            }
+        },
+        onBackspace = {
+            if (pin.isNotEmpty()) {
+                onPinChange(pin.dropLast(1))
+            }
+        },
+        onClear = { onPinChange("") },
+        enabled = enabled,
+        modifier = modifier,
+    )
 }

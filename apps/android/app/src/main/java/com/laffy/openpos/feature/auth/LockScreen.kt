@@ -4,16 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -31,11 +27,13 @@ import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
-import com.laffy.openpos.ui.components.PosCenteredCard
+import com.laffy.openpos.ui.components.PosBrandHeading
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
-import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.components.PosSetupScreen
+import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.monoBodyLarge
 import kotlinx.coroutines.launch
 
 /**
@@ -102,103 +100,78 @@ fun LockScreen(
             ),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            PosCenteredCard(maxWidth = 860.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(28.dp),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        PosSetupScreen(maxWidth = 860.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(PosSpacing.xxl),
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = stringResource(R.string.auth_lock_title),
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                        }
+                    PosBrandHeading(title = stringResource(R.string.auth_lock_title))
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = displayName,
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            if (loginCode.isNotBlank()) {
-                                Text(
-                                    text = loginCode,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMono),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = stringResource(R.string.auth_pin_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = displayName,
+                            style = MaterialTheme.typography.titleLarge,
                         )
-
-                        val currentError = errorRes
-                        if (currentError != null) {
-                            PosNoticeBanner(
-                                text = stringResource(currentError),
-                                tone = PosNoticeTone.Error,
+                        if (loginCode.isNotBlank()) {
+                            Text(
+                                text = loginCode,
+                                style = MaterialTheme.typography.monoBodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-
-                        PosPrimaryButton(
-                            text = stringResource(R.string.auth_unlock_button),
-                            loadingText = stringResource(R.string.auth_unlocking),
-                            onClick = { submitUnlock() },
-                            enabled = canUnlock,
-                            loading = unlocking,
-                            minHeight = 52.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        OutlinedButton(
-                            onClick = { submitSignOut() },
-                            enabled = !busy,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.auth_sign_out_button))
                         }
                     }
 
-                    PinPad(
-                        length = pin.length,
-                        onDigit = { digit ->
-                            if (pin.length < SessionManager.MAX_PIN_LENGTH) {
-                                pin += digit.toString()
-                                errorRes = null
-                            }
-                        },
-                        onBackspace = {
-                            if (pin.isNotEmpty()) {
-                                pin = pin.dropLast(1)
-                            }
-                        },
-                        onClear = {
-                            pin = ""
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
+                    Text(
+                        text = stringResource(R.string.auth_pin_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+
+                    val currentError = errorRes
+                    if (currentError != null) {
+                        PosNoticeBanner(
+                            text = stringResource(currentError),
+                            tone = PosNoticeTone.Error,
+                        )
+                    }
+
+                    PosPrimaryButton(
+                        text = stringResource(R.string.auth_unlock_button),
+                        loadingText = stringResource(R.string.auth_unlocking),
+                        onClick = { submitUnlock() },
+                        enabled = canUnlock,
+                        loading = unlocking,
+                        minHeight = 52.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    OutlinedButton(
+                        onClick = { submitSignOut() },
+                        enabled = !busy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PosSpacing.touchTarget),
+                    ) {
+                        Text(stringResource(R.string.auth_sign_out_button))
+                    }
                 }
+
+                PinEntryPad(
+                    pin = pin,
+                    onPinChange = { next ->
+                        pin = next
+                        errorRes = null
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

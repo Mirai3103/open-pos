@@ -22,5 +22,10 @@ val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_bold, FontWeight.W700),
 )
 
-/** Material 3 type scale with the UI family set to [BeVietnamPro]. */
-val OpenPosTypography = Typography(fontFamily = BeVietnamPro)
+/** Material 3 type scale with the UI family set to [BeVietnamPro] and POS title weights. */
+val OpenPosTypography = Typography(fontFamily = BeVietnamPro).let { base ->
+    base.copy(
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
