@@ -21,10 +21,11 @@ describe("theme presets", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("lists The May Rounded and The May Sharp", () => {
+  it("lists every preset with its label", () => {
     expect(THEME_PRESETS.map((p) => [p.id, p.label])).toEqual([
       ["the-may-rounded", "The May Rounded"],
       ["the-may-sharp", "The May Sharp"],
+      ["catppuccin", "Catppuccin"],
     ]);
   });
 
