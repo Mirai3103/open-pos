@@ -8,17 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -28,21 +22,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.feature.sales.rules.appendTenderKey
 import com.laffy.openpos.feature.sales.rules.changeDue
 import com.laffy.openpos.feature.sales.rules.isTenderSufficient
 import com.laffy.openpos.feature.sales.rules.suggestTenders
+import com.laffy.openpos.ui.components.PosChoiceTile
+import com.laffy.openpos.ui.components.PosDialogHeader
+import com.laffy.openpos.ui.components.PosModalDialog
+import com.laffy.openpos.ui.components.PosNoticeBanner
+import com.laffy.openpos.ui.components.PosNoticeTone
+import com.laffy.openpos.ui.components.PosNumericKeypad
+import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.theme.JetBrainsMono
 
 @Composable
@@ -63,40 +60,29 @@ fun PaymentDialog(
     }
     val dismissOnOutsideClick = state is CheckoutState.Collecting && canDismiss
 
-    Dialog(
-        onDismissRequest = { if (canDismiss) onClose() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = canDismiss,
-            dismissOnClickOutside = dismissOnOutsideClick,
-        ),
+    PosModalDialog(
+        onDismiss = { if (canDismiss) onClose() },
+        dismissOnBackPress = canDismiss,
+        dismissOnClickOutside = dismissOnOutsideClick,
+        maxWidth = if (state is CheckoutState.Collecting && state.totalVnd > 0L) 820.dp else 560.dp,
+        maxHeight = 720.dp,
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .widthIn(max = if (state is CheckoutState.Collecting && state.totalVnd > 0L) 820.dp else 560.dp)
-                .heightIn(max = 720.dp),
-        ) {
-            when (state) {
-                is CheckoutState.Collecting -> CollectingContent(
-                    state = state,
-                    onSetTender = onSetTender,
-                    onConfirm = onConfirm,
-                    onClose = onClose,
-                )
+        when (state) {
+            is CheckoutState.Collecting -> CollectingContent(
+                state = state,
+                onSetTender = onSetTender,
+                onConfirm = onConfirm,
+                onClose = onClose,
+            )
 
-                is CheckoutState.Paid -> PaidContent(
-                    state = state,
-                    onResubmit = onResubmit,
-                    onClose = onClose,
-                    onNextCustomer = onNextCustomer,
-                )
+            is CheckoutState.Paid -> PaidContent(
+                state = state,
+                onResubmit = onResubmit,
+                onClose = onClose,
+                onNextCustomer = onNextCustomer,
+            )
 
-                CheckoutState.Closed -> Unit
-            }
+            CheckoutState.Closed -> Unit
         }
     }
 }
@@ -117,12 +103,18 @@ private fun CollectingContent(
         isZeroBill -> true
         else -> isTenderSufficient(state.tenderedVnd, state.totalVnd)
     }
+    val confirmLabel = when {
+        state.outcomeUnknown -> stringResource(R.string.checkout_retry)
+        isZeroBill -> stringResource(R.string.checkout_confirm_zero)
+        else -> stringResource(R.string.checkout_confirm_paid, formatVnd(state.totalVnd))
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        DialogHeader(
+        PosDialogHeader(
             title = stringResource(R.string.checkout_title),
-            closeEnabled = editable,
             onClose = onClose,
+            closeEnabled = editable,
+            closeContentDescription = stringResource(R.string.picker_close),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -169,7 +161,7 @@ private fun CollectingContent(
                         AmountRow(
                             label = stringResource(R.string.checkout_change_label),
                             value = formatVnd(changeVnd),
-                            valueStyle = MaterialTheme.typography.headlineMedium.copy(fontFamily = JetBrainsMono),
+                            valueStyle = MaterialTheme.typography.headlineLarge.copy(fontFamily = JetBrainsMono),
                             emphasize = true,
                         )
 
@@ -187,18 +179,32 @@ private fun CollectingContent(
                         )
                     }
 
-                    CashKeypad(
-                        enabled = editable,
-                        onKey = { key -> onSetTender(appendTenderKey(state.tenderedVnd, key)) },
+                    PosNumericKeypad(
+                        onDigit = { digit -> onSetTender(appendTenderKey(state.tenderedVnd, digit.toString())) },
+                        onBottomLeft = { onSetTender(appendTenderKey(state.tenderedVnd, "000")) },
+                        onBackspace = { onSetTender(appendTenderKey(state.tenderedVnd, "back")) },
+                        bottomLeftLabel = "000",
+                        backspaceContentDescription = stringResource(R.string.checkout_key_backspace),
+                        digitsEnabled = editable,
+                        keyHeight = 68.dp,
+                        keySpacing = 8.dp,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
 
             if (state.outcomeUnknown) {
-                CheckoutNoticeBanner(text = stringResource(R.string.checkout_unknown_outcome))
+                PosNoticeBanner(
+                    text = stringResource(R.string.checkout_unknown_outcome),
+                    tone = PosNoticeTone.Error,
+                    showWarningIcon = true,
+                )
             } else if (state.message != null) {
-                CheckoutNoticeBanner(text = stringResource(state.message))
+                PosNoticeBanner(
+                    text = stringResource(state.message),
+                    tone = PosNoticeTone.Error,
+                    showWarningIcon = true,
+                )
             }
         }
 
@@ -209,48 +215,14 @@ private fun CollectingContent(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
-            Button(
+            PosPrimaryButton(
+                text = confirmLabel,
+                loadingText = stringResource(R.string.checkout_working),
                 onClick = onConfirm,
                 enabled = confirmEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-            ) {
-                when {
-                    state.working -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.checkout_working),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-
-                    state.outcomeUnknown -> {
-                        Text(
-                            text = stringResource(R.string.checkout_retry),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-
-                    isZeroBill -> {
-                        Text(
-                            text = stringResource(R.string.checkout_confirm_zero),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-
-                    else -> {
-                        Text(
-                            text = stringResource(R.string.checkout_confirm_paid, formatVnd(state.totalVnd)),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                }
-            }
+                loading = state.working,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -266,12 +238,13 @@ private fun PaidContent(
     val isSending = state.submit == SubmitStatus.SENDING
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        DialogHeader(
+        PosDialogHeader(
             title = stringResource(
                 if (isZeroBill) R.string.checkout_paid_zero_title else R.string.checkout_paid_title,
             ),
-            closeEnabled = !isSending,
             onClose = onClose,
+            closeEnabled = !isSending,
+            closeContentDescription = stringResource(R.string.picker_close),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -341,16 +314,13 @@ private fun PaidContent(
                 }
 
                 SubmitStatus.FAILED -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    PosNoticeBanner(tone = PosNoticeTone.Error) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -393,50 +363,11 @@ private fun PaidContent(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
-            Button(
+            PosPrimaryButton(
+                text = stringResource(R.string.checkout_next_customer),
                 onClick = onNextCustomer,
                 enabled = !isSending,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.checkout_next_customer),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DialogHeader(
-    title: String,
-    closeEnabled: Boolean,
-    onClose: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(
-            onClick = onClose,
-            enabled = closeEnabled,
-            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.picker_close),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -491,161 +422,26 @@ private fun QuickTenderGrid(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 rowAmounts.forEach { amount ->
-                    val label = formatVnd(amount)
-                    val selected = selectedVnd == amount
-                    if (selected) {
-                        Button(
-                            onClick = { onSelect(amount) },
-                            enabled = enabled,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
-                                maxLines = 1,
-                            )
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onSelect(amount) },
-                            enabled = enabled,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
-                                maxLines = 1,
-                            )
-                        }
+                    PosChoiceTile(
+                        selected = selectedVnd == amount,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        minHeight = 52.dp,
+                        onClick = { onSelect(amount) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = formatVnd(amount),
+                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
                     }
                 }
                 if (rowAmounts.size == 1) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CashKeypad(
-    enabled: Boolean,
-    onKey: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val rows = listOf(
-        listOf("1", "2", "3"),
-        listOf("4", "5", "6"),
-        listOf("7", "8", "9"),
-    )
-    val backspaceDesc = stringResource(R.string.checkout_key_backspace)
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier,
-    ) {
-        rows.forEach { row ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                row.forEach { key ->
-                    FilledTonalButton(
-                        onClick = { onKey(key) },
-                        enabled = enabled,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp),
-                    ) {
-                        Text(
-                            text = key,
-                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            FilledTonalButton(
-                onClick = { onKey("000") },
-                enabled = enabled,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp),
-            ) {
-                Text(
-                    text = "000",
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
-                    maxLines = 1,
-                )
-            }
-            FilledTonalButton(
-                onClick = { onKey("0") },
-                enabled = enabled,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp),
-            ) {
-                Text(
-                    text = "0",
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
-                    maxLines = 1,
-                )
-            }
-            OutlinedButton(
-                onClick = { onKey("back") },
-                enabled = enabled,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp)
-                    .semantics { contentDescription = backspaceDesc },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_backspace),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CheckoutNoticeBanner(text: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_warning),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-            )
         }
     }
 }

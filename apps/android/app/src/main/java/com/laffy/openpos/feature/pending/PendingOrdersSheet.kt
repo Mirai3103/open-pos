@@ -20,16 +20,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +55,7 @@ import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.countReadyToClose
 import com.laffy.openpos.feature.sales.rules.formatAge
 import com.laffy.openpos.feature.sales.ui.ORDER_PANEL_WIDTH
+import com.laffy.openpos.ui.components.PosDialogHeader
 import com.laffy.openpos.ui.theme.JetBrainsMono
 import kotlinx.coroutines.delay
 
@@ -110,7 +106,6 @@ fun PendingOrdersSheet(
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 3.dp,
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .weight(1f)
@@ -126,43 +121,16 @@ fun PendingOrdersSheet(
                             ),
                         ),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.pending_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (readyCount > 0) {
-                                Text(
-                                    text = stringResource(R.string.pending_ready_count, readyCount),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = stringResource(R.string.pending_close),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
+                    PosDialogHeader(
+                        title = stringResource(R.string.pending_title),
+                        subtitle = if (readyCount > 0) {
+                            stringResource(R.string.pending_ready_count, readyCount)
+                        } else {
+                            null
+                        },
+                        onClose = onDismiss,
+                        closeContentDescription = stringResource(R.string.pending_close),
+                    )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -245,7 +213,7 @@ private fun PendingOrderRow(
         color = if (isActive) {
             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
         } else {
-            MaterialTheme.colorScheme.surface
+            MaterialTheme.colorScheme.surfaceContainerLowest
         },
         border = BorderStroke(
             width = if (isActive) 1.5.dp else 1.dp,

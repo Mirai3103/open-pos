@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -21,11 +20,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +60,7 @@ import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.feature.sales.rules.normalizeVietnamese
 import com.laffy.openpos.feature.sales.rules.startingPrice
 import com.laffy.openpos.feature.sales.rules.visibleItems
+import com.laffy.openpos.ui.components.PosSearchField
 import com.laffy.openpos.ui.theme.JetBrainsMono
 
 private val CATEGORY_COLUMN_WIDTH = 176.dp
@@ -108,43 +107,12 @@ fun MenuPane(
                 .weight(1f)
                 .fillMaxHeight(),
         ) {
-            OutlinedTextField(
+            PosSearchField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.sales_search_placeholder),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_search),
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(
-                            onClick = { onSearchChange("") },
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_close),
-                                contentDescription = stringResource(R.string.sales_search_clear),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp)
-                    .heightIn(min = 48.dp),
+                placeholder = stringResource(R.string.sales_search_placeholder),
+                clearContentDescription = stringResource(R.string.sales_search_clear),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
             )
 
             when {
@@ -189,9 +157,9 @@ fun MenuPane(
                 else -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(items = items, key = { it.id }) { item ->
@@ -294,61 +262,69 @@ private fun MenuItemCard(
             .alpha(if (enabled) 1f else 0.7f)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(THUMBNAIL_SIZE)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                MenuItemThumbnail(
-                    itemName = item.name,
-                    imageUrl = item.imageUrl,
-                    imageLoader = imageLoader,
-                    serverUrl = serverUrl,
-                )
-                if (quantityInDraft > 0) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = MaterialTheme.shapes.extraLarge,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .semantics { contentDescription = badgeDesc },
-                    ) {
-                        Text(
-                            text = quantityInDraft.toString(),
-                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMono),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .size(THUMBNAIL_SIZE)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MenuItemThumbnail(
+                        itemName = item.name,
+                        imageUrl = item.imageUrl,
+                        imageLoader = imageLoader,
+                        serverUrl = serverUrl,
+                    )
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            start = 14.dp,
+                            end = if (quantityInDraft > 0) 44.dp else 12.dp,
+                            top = 8.dp,
+                            bottom = 8.dp,
+                        ),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = priceText,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = priceText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (quantityInDraft > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .semantics { contentDescription = badgeDesc },
+                ) {
+                    Text(
+                        text = quantityInDraft.toString(),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMono),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
     }

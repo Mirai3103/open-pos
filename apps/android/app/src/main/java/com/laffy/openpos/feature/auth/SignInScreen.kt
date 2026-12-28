@@ -5,27 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +33,11 @@ import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.ui.components.PosCenteredCard
+import com.laffy.openpos.ui.components.PosNoticeBanner
+import com.laffy.openpos.ui.components.PosNoticeTone
+import com.laffy.openpos.ui.components.PosOutlinedTextField
+import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.theme.JetBrainsMono
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -94,11 +90,7 @@ fun SignInScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                modifier = Modifier.widthIn(max = 860.dp).fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                tonalElevation = 1.dp,
-            ) {
+            PosCenteredCard(maxWidth = 860.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(28.dp),
                     horizontalArrangement = Arrangement.spacedBy(32.dp),
@@ -120,15 +112,13 @@ fun SignInScreen(
                             )
                         }
 
-                        OutlinedTextField(
+                        PosOutlinedTextField(
                             value = loginCode,
                             onValueChange = { value ->
                                 loginCode = value.uppercase(Locale.ROOT)
                                 errorRes = null
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                             enabled = !submitting,
-                            singleLine = true,
                             label = { Text(stringResource(R.string.auth_login_code_label)) },
                             placeholder = {
                                 Text(
@@ -152,37 +142,23 @@ fun SignInScreen(
 
                         val message = notice ?: errorRes
                         if (message != null) {
-                            Text(
+                            PosNoticeBanner(
                                 text = stringResource(message),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
+                                tone = PosNoticeTone.Error,
                             )
                         }
 
-                        Button(
+                        PosPrimaryButton(
+                            text = stringResource(R.string.auth_sign_in_button),
+                            loadingText = stringResource(R.string.auth_signing_in),
                             onClick = { submit() },
                             enabled = canSubmit,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            if (submitting) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = LocalContentColor.current,
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(stringResource(R.string.auth_signing_in))
-                                }
-                            } else {
-                                Text(stringResource(R.string.auth_sign_in_button))
-                            }
-                        }
+                            loading = submitting,
+                            minHeight = 52.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
 
-                        HorizontalDivider()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),

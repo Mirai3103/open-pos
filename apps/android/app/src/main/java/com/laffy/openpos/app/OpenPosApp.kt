@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +65,9 @@ import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
+import com.laffy.openpos.ui.components.PosCenteredCard
+import com.laffy.openpos.ui.components.PosNoticeBanner
+import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.theme.JetBrainsMono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -198,45 +199,6 @@ fun OpenPosApp(
         onCheckoutClose = container.checkoutController::close,
         onCheckoutNextCustomer = container.checkoutController::nextCustomer,
         imageLoader = container.imageLoader,
-        modifier = modifier,
-    )
-}
-
-/** Overload kept for orientation and connect-only Compose tests. */
-@Composable
-fun OpenPosApp(
-    serverUrl: String?,
-    connectController: ConnectController,
-    onConnected: () -> Unit,
-    onChangeServer: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OpenPosApp(
-        serverUrl = serverUrl,
-        connectController = connectController,
-        onConnected = onConnected,
-        onChangeServer = onChangeServer,
-        authState = AuthState.SignedOut(),
-        refreshError = null,
-        lastLoginCode = "",
-        onRetryRefresh = {},
-        onSignIn = { _, _ -> null },
-        onUnlock = { _ -> null },
-        onSignOut = {},
-        saleState = SaleState(),
-        salesActions = SalesActions(),
-        pendingOpen = false,
-        onPendingSelect = {},
-        onPendingDismiss = {},
-        completedSale = null,
-        onCompletedSaleDismiss = {},
-        checkoutState = CheckoutState.Closed,
-        onCheckoutSetTender = {},
-        onCheckoutConfirm = {},
-        onCheckoutResubmit = {},
-        onCheckoutClose = {},
-        onCheckoutNextCustomer = {},
-        imageLoader = null,
         modifier = modifier,
     )
 }
@@ -449,11 +411,7 @@ private fun CheckingScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                tonalElevation = 1.dp,
-            ) {
+            PosCenteredCard(maxWidth = 520.dp) {
                 Column(
                     modifier = Modifier.padding(28.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -467,11 +425,9 @@ private fun CheckingScreen(
                             textAlign = TextAlign.Center,
                         )
                     } else {
-                        Text(
+                        PosNoticeBanner(
                             text = stringResource(errorRes),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
+                            tone = PosNoticeTone.Error,
                         )
                     }
                     Text(

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,6 +48,10 @@ import com.laffy.openpos.feature.sales.rules.isPostPaymentPhase
 import com.laffy.openpos.feature.sales.rules.lineWarning
 import com.laffy.openpos.feature.sales.rules.listLiveChecks
 import com.laffy.openpos.feature.sales.rules.preparationProgress
+import com.laffy.openpos.ui.components.PosNoticeBanner
+import com.laffy.openpos.ui.components.PosNoticeTone
+import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.components.PosQuantityStepper
 import com.laffy.openpos.ui.theme.JetBrainsMono
 
 val ORDER_PANEL_WIDTH = 372.dp
@@ -104,7 +107,7 @@ fun OrderPanel(
     Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Surface(
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
             modifier = Modifier.weight(1f).fillMaxHeight(),
         ) {
             Column(modifier = Modifier.fillMaxHeight()) {
@@ -151,47 +154,22 @@ fun OrderPanel(
 
                 // No-shift banner when a session is still visible
                 if (state.shiftOpen == false && session != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sales_no_shift_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
+                    PosNoticeBanner(
+                        text = stringResource(R.string.sales_no_shift_title),
+                        tone = PosNoticeTone.Error,
+                        fullBleed = true,
+                    )
                 }
 
                 // Inline command notice (hidden while the picker dialog shows it)
                 if (showInlineNotice && state.notice != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(state.notice),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-                            )
-                            IconButton(
-                                onClick = onDismissNotice,
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = stringResource(R.string.sales_dismiss_notice),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
+                    PosNoticeBanner(
+                        text = stringResource(state.notice),
+                        tone = PosNoticeTone.Error,
+                        fullBleed = true,
+                        onDismiss = onDismissNotice,
+                        dismissContentDescription = stringResource(R.string.sales_dismiss_notice),
+                    )
                 }
 
                 // Scrolling body — ALWAYS weight(1f) so the footer stays visible
@@ -280,12 +258,7 @@ private fun EmptyOrderState(shiftOpen: Boolean?) {
     ) {
         when (shiftOpen) {
             false -> {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                PosNoticeBanner(tone = PosNoticeTone.Error) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(16.dp),
@@ -404,11 +377,9 @@ private fun DraftOrderLineRow(
         }
 
         if (warning != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            PosNoticeBanner(
+                tone = PosNoticeTone.Error,
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -436,7 +407,7 @@ private fun DraftOrderLineRow(
                 .fillMaxWidth()
                 .padding(top = 4.dp),
         ) {
-            QuantityStepper(
+            PosQuantityStepper(
                 quantity = maxOf(1, line.quantity),
                 onDecrease = { onSetQuantity(line.quantity - 1) },
                 onIncrease = { onSetQuantity(line.quantity + 1) },
@@ -575,7 +546,7 @@ private fun OrderPanelFooter(
                 )
                 Text(
                     text = formatVnd(totalVnd),
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMono),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMono),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -590,50 +561,39 @@ private fun OrderPanelFooter(
                         OutlinedButton(
                             onClick = onHold,
                             enabled = !state.busy,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.heightIn(min = 56.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.sales_action_hold),
+                                style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                             )
                         }
-                        Button(
+                        PosPrimaryButton(
+                            text = stringResource(R.string.sales_action_checkout),
                             onClick = onCheckout,
                             enabled = canCheckout,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.sales_action_checkout),
-                                maxLines = 1,
-                            )
-                        }
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
 
                 PosPhase.AWAITING_PAYMENT -> {
-                    Button(
+                    PosPrimaryButton(
+                        text = stringResource(R.string.sales_action_checkout),
                         onClick = onCheckout,
                         enabled = state.canSell,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.sales_action_checkout))
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 PosPhase.AWAITING_SUBMIT -> {
-                    Button(
+                    PosPrimaryButton(
+                        text = stringResource(R.string.sales_action_submit),
                         onClick = onSubmit,
                         enabled = state.canSell,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.sales_action_submit))
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 PosPhase.IN_PREPARATION -> {
@@ -664,15 +624,12 @@ private fun OrderPanelFooter(
                 }
 
                 PosPhase.READY_TO_CLOSE -> {
-                    Button(
+                    PosPrimaryButton(
+                        text = stringResource(R.string.sales_action_close),
                         onClick = onClose,
                         enabled = state.connected && !state.busy,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.sales_action_close))
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 PosPhase.NO_SESSION -> Unit
