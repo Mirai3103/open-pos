@@ -1,6 +1,6 @@
 # Giảm giá tay và ghi chú đơn ở màn bán hàng
 
-Ngày 2026-12-28. Trạng thái: chờ duyệt.
+Ngày 2026-12-28. Trạng thái: đã duyệt.
 
 ## 1. Mục đích
 
@@ -36,7 +36,7 @@ Người chủ dự án giao phần kỹ thuật, nên cách 1 là quyết đị
 
 - Mỗi dòng món có tối đa một giảm tay, mỗi Check có tối đa một chiết khấu tay. Nhập lại là thay thế.
 - Loại: phần trăm (số nguyên 1–100) hoặc số tiền (đồng nguyên, lớn hơn 0).
-- Lý do: tuỳ chọn, tối đa 200 ký tự.
+- Lý do: **bắt buộc**, cắt khoảng trắng, từ 1 đến 200 ký tự; server từ chối nếu thiếu. Bỏ giảm tay không cần lý do.
 - Quyền: `sales.operate`.
 
 ### 3.2 Thứ tự tính
@@ -96,7 +96,7 @@ Ghi chú đơn          [+ Thêm]
 Phải trả                           49.000
 ```
 
-- Nút giảm giá ở dòng món và ở phần tổng mở cùng một hộp thoại: chọn % hoặc đ, nhập số, lý do tuỳ chọn.
+- Nút giảm giá ở dòng món và ở phần tổng mở cùng một hộp thoại: chọn % hoặc đ, nhập số và lý do (bắt buộc; chưa có lý do thì không áp được).
 - Áp cho cả đơn mang đi và tại bàn, cả món nháp và món đã gửi chưa thu tiền.
 - Đơn khách gọi QR giảm được sau khi nhân viên nhận đơn.
 
