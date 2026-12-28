@@ -593,4 +593,127 @@ class CheckoutControllerTest {
         val newPayId = ids.payId(PayPayload("c-1", 166_000L, 200_000L))
         assertNotEquals(oldPayId, newPayId)
     }
+
+    @Test
+    fun resetClosesPaidAndClearsIds() = runTest {
+        val (api, store, controller) = setupReadyStore(backgroundScope, awaitingPaymentSession(balanceVnd = 166_000L))
+        api.onPayCash = { _, applied, tendered, _ ->
+            settledAwaitingSubmitSession(appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 34_000L)
+        }
+        api.onSubmit = { _, _ -> submittedSession() }
+
+        controller.open()
+        controller.setTender(200_000L)
+        controller.confirm()
+        assertTrue(controller.state.value is CheckoutState.Paid)
+
+        store.clearInMemoryState()
+        controller.reset()
+
+        assertEquals(CheckoutState.Closed, controller.state.value)
+        controller.resubmit()
+        assertEquals(1, api.calls.count { it.startsWith("submit ") })
+    }
+
+    @Test
+    fun sessionChangeClosesPaidAndBlocksResubmitForOtherSession() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val initial = awaitingPaymentSession(id = "s-1", balanceVnd = 166_000L)
+        api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
+        api.onSessions = { listOf(initial) }
+        api.onSession = { initial }
+        val mint = idSequence()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
+        store.refresh()
+        api.calls.clear()
+        val ids = CheckoutIds(mint)
+        val controller = CheckoutController(store = store, ids = ids, scope = backgroundScope)
+
+        api.onPayCash = { _, applied, tendered, _ ->
+            settledAwaitingSubmitSession(id = "s-1", appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 34_000L)
+        }
+        api.onSubmit = { _, _ ->
+            throw PosApiException(statusCode = 500, code = "INTERNAL_ERROR", message = "boom")
+        }
+
+        controller.open()
+        controller.setTender(200_000L)
+        controller.confirm()
+        assertEquals(SubmitStatus.FAILED, (controller.state.value as CheckoutState.Paid).submit)
+
+        // Switching active session closes the Paid dialog and must not allow resubmit on s-2
+        val s2 = settledAwaitingSubmitSession(id = "s-2", appliedVnd = 50_000L, tenderedVnd = 50_000L, changeDueVnd = 0L)
+        prefs.activeSessionId = "s-2"
+        store.applySession(s2)
+        runCurrent()
+
+        assertEquals(CheckoutState.Closed, controller.state.value)
+        controller.resubmit()
+        assertEquals(0, api.calls.count { it.startsWith("submit s-2") })
+    }
+
+    @Test
+    fun unknownOutcomeRetryWhenStoreBusyPreservesUnknownAndPayId() = runTest {
+        val (api, store, controller) = setupReadyStore(backgroundScope, awaitingPaymentSession(balanceVnd = 166_000L))
+        val payIds = mutableListOf<String>()
+        val busyGate = CompletableDeferred<Unit>()
+        api.onSession = { awaitingPaymentSession(balanceVnd = 166_000L) }
+        api.onPayCash = { _, applied, tendered, reqId ->
+            payIds += reqId
+            if (payIds.size == 1) {
+                throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+            }
+            settledAwaitingSubmitSession(appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 34_000L)
+        }
+        api.onSubmit = { _, _ -> submittedSession() }
+
+        controller.open()
+        controller.setTender(200_000L)
+        controller.confirm()
+        assertTrue((controller.state.value as CheckoutState.Collecting).outcomeUnknown)
+
+        // Occupy SaleStore.command so retry's store.command returns null
+        val blocker = async { store.command { busyGate.await() } }
+        runCurrent()
+
+        controller.confirm()
+        val stillUnknown = controller.state.value as CheckoutState.Collecting
+        assertTrue(stillUnknown.outcomeUnknown)
+        assertFalse(stillUnknown.working)
+        assertEquals(200_000L, stillUnknown.tenderedVnd)
+        assertEquals(R.string.checkout_unknown_outcome, stillUnknown.message)
+
+        // Tender editing and close remain frozen
+        controller.setTender(500_000L)
+        controller.close()
+        assertEquals(200_000L, (controller.state.value as CheckoutState.Collecting).tenderedVnd)
+
+        // Release blocker and retry -> sends the exact same payId
+        busyGate.complete(Unit)
+        blocker.await()
+        controller.confirm()
+
+        assertEquals(2, payIds.size)
+        assertEquals(payIds[0], payIds[1])
+        assertEquals(
+            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun externallySettledSessionWhileCollectingClosesDialog() = runTest {
+        val (_, store, controller) = setupReadyStore(backgroundScope, awaitingPaymentSession(balanceVnd = 166_000L))
+
+        controller.open()
+        controller.setTender(200_000L)
+        assertTrue(controller.state.value is CheckoutState.Collecting)
+
+        // Another terminal settles the Check
+        store.applySession(settledAwaitingSubmitSession(appliedVnd = 166_000L, tenderedVnd = 200_000L, changeDueVnd = 34_000L))
+        runCurrent()
+
+        assertEquals(CheckoutState.Closed, controller.state.value)
+    }
 }

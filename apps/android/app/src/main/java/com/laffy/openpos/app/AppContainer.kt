@@ -57,6 +57,7 @@ class AppContainer(context: Context) {
             sessionManager.state.collect { auth ->
                 if (auth is AuthState.SignedOut) {
                     saleStore.clearInMemoryState()
+                    checkoutController.reset()
                 }
             }
         }

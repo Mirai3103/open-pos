@@ -66,6 +66,9 @@ class CheckoutController(
     private var lastPayPayload: PayPayload? = null
 
     @Volatile
+    private var paidSessionId: String? = null
+
+    @Volatile
     private var lastSessionId: String? = store.state.value.session?.id
 
     init {
@@ -84,6 +87,7 @@ class CheckoutController(
         if (phase == PosPhase.AWAITING_PAYMENT && hasMultipleOpenChecks(session)) return
 
         lastPayPayload = null
+        paidSessionId = null
         lastSessionId = session.id
         _state.value = CheckoutState.Collecting(
             totalVnd = amountDue(session),
@@ -121,13 +125,14 @@ class CheckoutController(
     suspend fun resubmit() {
         val current = _state.value as? CheckoutState.Paid ?: return
         if (current.submit == SubmitStatus.SENDING) return
-        val sessionId = store.state.value.session?.id ?: return
+        val targetSessionId = paidSessionId ?: return
+        if (store.state.value.session?.id != targetSessionId) return
         if (!inFlight.compareAndSet(false, true)) return
 
         val job = scope.launch {
             try {
                 _state.value = current.copy(submit = SubmitStatus.SENDING, submitError = null)
-                runSubmit(sessionId)
+                runSubmit(targetSessionId)
             } finally {
                 inFlight.set(false)
             }
@@ -176,6 +181,7 @@ class CheckoutController(
         }
         if (inFlight.get()) return
         lastPayPayload = null
+        paidSessionId = null
         _state.value = CheckoutState.Closed
     }
 
@@ -185,9 +191,19 @@ class CheckoutController(
         if (current is CheckoutState.Paid && current.submit == SubmitStatus.SENDING) return
         if (inFlight.get()) return
         lastPayPayload = null
+        paidSessionId = null
         ids.reset()
         _state.value = CheckoutState.Closed
         store.hold()
+    }
+
+    /** Clears checkout state, retry payload, and request ids (e.g. on sign-out). */
+    fun reset() {
+        lastPayPayload = null
+        paidSessionId = null
+        lastSessionId = store.state.value.session?.id
+        ids.reset()
+        _state.value = CheckoutState.Closed
     }
 
     private fun onSaleStateChanged(sale: SaleState) {
@@ -197,8 +213,11 @@ class CheckoutController(
             ids.reset()
             if (!inFlight.get()) {
                 val current = _state.value
-                if (current is CheckoutState.Collecting && !current.working) {
+                val isWorkingCollecting = current is CheckoutState.Collecting && current.working
+                val isSendingPaid = current is CheckoutState.Paid && current.submit == SubmitStatus.SENDING
+                if (current !is CheckoutState.Closed && !isWorkingCollecting && !isSendingPaid) {
                     lastPayPayload = null
+                    paidSessionId = null
                     _state.value = CheckoutState.Closed
                 }
             }
@@ -225,6 +244,15 @@ class CheckoutController(
         val session = sale.session
         if (session == null) {
             lastPayPayload = null
+            paidSessionId = null
+            _state.value = CheckoutState.Closed
+            return
+        }
+
+        val phase = derivePosPhase(session)
+        if (phase != PosPhase.DRAFTING && phase != PosPhase.AWAITING_PAYMENT) {
+            lastPayPayload = null
+            paidSessionId = null
             _state.value = CheckoutState.Closed
             return
         }
@@ -246,7 +274,7 @@ class CheckoutController(
             if (session != null && isSettledWithPayment(session)) {
                 recoverSettledPayment(session)
             } else {
-                executePay(retryPayload, shownTotalVnd = initial.totalVnd)
+                executePay(retryPayload, shownTotalVnd = initial.totalVnd, wasOutcomeUnknown = true)
             }
             return
         }
@@ -293,6 +321,7 @@ class CheckoutController(
         if (openCheck == null) {
             if (didCommit && hasUnsubmittedWork(projection)) {
                 ids.paymentDone()
+                paidSessionId = projection.id
                 _state.value = CheckoutState.Paid(
                     appliedVnd = 0L,
                     changeVnd = 0L,
@@ -361,7 +390,11 @@ class CheckoutController(
         )
     }
 
-    private suspend fun executePay(payload: PayPayload, shownTotalVnd: Long) {
+    private suspend fun executePay(
+        payload: PayPayload,
+        shownTotalVnd: Long,
+        wasOutcomeUnknown: Boolean = false,
+    ) {
         lastPayPayload = payload
         val payReqId = ids.payId(payload)
         _state.value = CheckoutState.Collecting(
@@ -381,14 +414,24 @@ class CheckoutController(
             )
         }
         if (payResult == null) {
-            lastPayPayload = null
-            _state.value = CheckoutState.Collecting(
-                totalVnd = shownTotalVnd,
-                tenderedVnd = payload.tenderedVnd,
-                working = false,
-                outcomeUnknown = false,
-                message = R.string.error_generic,
-            )
+            if (wasOutcomeUnknown) {
+                _state.value = CheckoutState.Collecting(
+                    totalVnd = shownTotalVnd,
+                    tenderedVnd = payload.tenderedVnd,
+                    working = false,
+                    outcomeUnknown = true,
+                    message = R.string.checkout_unknown_outcome,
+                )
+            } else {
+                lastPayPayload = null
+                _state.value = CheckoutState.Collecting(
+                    totalVnd = shownTotalVnd,
+                    tenderedVnd = payload.tenderedVnd,
+                    working = false,
+                    outcomeUnknown = false,
+                    message = R.string.error_generic,
+                )
+            }
             return
         }
 
@@ -422,6 +465,7 @@ class CheckoutController(
 
         store.applySession(paidSession)
         lastPayPayload = null
+        paidSessionId = paidSession.id
         ids.paymentDone()
 
         val serverPayment = findCheckById(paidSession, payload.checkId)
@@ -441,6 +485,7 @@ class CheckoutController(
 
     private suspend fun recoverSettledPayment(session: ServiceSession) {
         lastPayPayload = null
+        paidSessionId = session.id
         ids.paymentDone()
         val payment = latestPayment(session)
         _state.value = CheckoutState.Paid(
