@@ -5,10 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.CompletedSaleCheck
 import com.laffy.openpos.feature.sales.rules.PendingOrder
@@ -220,5 +223,31 @@ class PendingOrdersTest {
         composeRule.onNodeWithText("100.000 đ").assertIsDisplayed()
         composeRule.onNodeWithText("Đóng").performClick()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun completedSaleDialogWidthIsCappedAt420dp() {
+        val sale = CompletedSale(
+            id = "sale-10",
+            serviceSessionId = "sess-10",
+            serviceNumber = "010",
+            checks = listOf(CompletedSaleCheck(id = "chk-1", chargeVnd = 100_000L)),
+        )
+
+        composeRule.setContent {
+            OpenPosTheme {
+                CompletedSaleDialog(
+                    sale = sale,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val buttonWidth = composeRule.onNodeWithText("Đóng").getUnclippedBoundsInRoot().width
+        val dialogSurfaceWidth = buttonWidth + 48.dp
+        assertTrue(
+            "Expected CompletedSaleDialog width <= 420.dp, got $dialogSurfaceWidth",
+            dialogSurfaceWidth <= 421.dp,
+        )
     }
 }

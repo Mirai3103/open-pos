@@ -49,9 +49,9 @@ fun CompletedSaleDialog(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 16.dp)
-                .widthIn(max = 420.dp),
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
         ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
