@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type {
+  ReportsKDSSpeedSummary,
   ReportsShiftDetailResponse,
   ShiftClosedShiftDetailResponse,
 } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { formatDurationSeconds, resolveReportRange } from "../lib/period";
 import { OverviewPanel } from "./overview-view";
-import { OperationsPanel } from "./operations-view";
 import { PrintHandoverButton } from "./print-handover-button";
 import { ProductsPanel } from "./products-view";
 import { ReportsToolbar } from "./reports-toolbar";
@@ -17,8 +17,10 @@ import { ReportsToolbar } from "./reports-toolbar";
 const realShiftsApi = { ...(await import("@/api/generated/endpoints/shifts/shifts")) };
 const realUseReports = { ...(await import("@/features/reports/api/use-reports")) };
 const realSheet = { ...(await import("@/components/ui/sheet")) };
+const realStoreFeatures = { ...(await import("@/features/store-features/api/use-store-features")) };
 
 let isolated = true;
+let mockKdsEnabled = true;
 let mockClosedShiftQuery: {
   data: ShiftClosedShiftDetailResponse | undefined;
   isPending: boolean;
@@ -38,9 +40,22 @@ let mockShiftDetailState: ReturnType<typeof realUseReports.useShiftDetail> = {
   refetch: async () => ({} as never),
 };
 
+afterEach(() => {
+  mockKdsEnabled = true;
+});
+
 afterAll(() => {
   isolated = false;
+  mockKdsEnabled = true;
 });
+
+mock.module("@/features/store-features/api/use-store-features", () => ({
+  ...realStoreFeatures,
+  useKdsEnabled: () => {
+    if (!isolated) return realStoreFeatures.useKdsEnabled();
+    return mockKdsEnabled;
+  },
+}));
 
 mock.module("@/api/generated/endpoints/shifts/shifts", () => ({
   ...realShiftsApi,
@@ -72,6 +87,7 @@ mock.module("@/components/ui/sheet", () => ({
     isolated ? <p data-slot="sheet-description">{props.children}</p> : <realSheet.SheetDescription {...props} />,
 }));
 
+const { OperationsPanel } = await import("./operations-view");
 const { ShiftDetailDrawer, ShiftSalesSummarySection } = await import("./shift-detail-drawer");
 const { ShiftsPanel } = await import("./shifts-view");
 
@@ -859,6 +875,95 @@ describe("OperationsPanel", () => {
     expect(html).toContain("Chưa có hoạt động nhân viên trong kỳ.");
     expect(html).not.toContain("NaN%");
     expect(html).not.toContain("NaN");
+  });
+
+  it("renders direct-fulfillment totals and em-dash stage timings with hidden stacked bar when stages are null", () => {
+    const directKds = {
+      total_units: 5,
+      fulfilled_units: 5,
+      avg_total_seconds: 105,
+      p90_total_seconds: 130,
+      avg_wait_seconds: null,
+      avg_prep_seconds: null,
+      avg_handoff_seconds: null,
+    } as unknown as ReportsKDSSpeedSummary;
+
+    const chartHtml = renderToStaticMarkup(
+      <OperationsPanel view="chart" report={{ losses: {}, by_reason: [], kds: directKds, staff: [], recent_incidents: [] }} />,
+    );
+    expect(chartHtml).toContain("Tổng thời gian ra món TB");
+    expect(chartHtml).toContain("01:45");
+    expect(chartHtml).toContain("P90");
+    expect(chartHtml).toContain("02:10");
+    expect(chartHtml).not.toContain("Chưa có dữ liệu tốc độ pha chế trong kỳ.");
+    expect(chartHtml).not.toContain('aria-label="Phân rã thời gian pha chế theo chặng"');
+    expect(chartHtml).not.toContain("0s");
+    expect(chartHtml).not.toContain("0 giây");
+    expect(chartHtml).toContain("—");
+    // All 3 stage cards should show "—" instead of "0 giây" / "0s".
+    const stageLabels = ["Chờ bắt đầu", "Pha chế", "Chờ giao"];
+    for (const label of stageLabels) {
+      const idx = chartHtml.indexOf(`<span>${label}</span>`);
+      expect(idx).toBeGreaterThan(-1);
+      const cardSlice = chartHtml.slice(idx, idx + 220);
+      expect(cardSlice).toContain(">—</div>");
+      expect(cardSlice).not.toContain("0 giây");
+      expect(cardSlice).not.toContain("0s");
+    }
+
+    const tableHtml = renderToStaticMarkup(
+      <OperationsPanel view="table" report={{ losses: {}, by_reason: [], kds: directKds, staff: [], recent_incidents: [] }} />,
+    );
+    expect(tableHtml).toContain("Tổng thời gian ra món TB");
+    expect(tableHtml).toContain("01:45");
+    expect(tableHtml).toContain("P90 ra món");
+    expect(tableHtml).toContain("02:10");
+    expect(tableHtml).not.toContain("0s");
+    expect(tableHtml).not.toContain("0 giây");
+    for (const label of ["Chờ bắt đầu TB", "Pha chế TB", "Chờ giao TB"]) {
+      const idx = tableHtml.indexOf(`>${label}</div>`);
+      expect(idx).toBeGreaterThan(-1);
+      const cardSlice = tableHtml.slice(idx, idx + 220);
+      expect(cardSlice).toContain(">—</div>");
+      expect(cardSlice).not.toContain("0 giây");
+      expect(cardSlice).not.toContain("0s");
+    }
+  });
+
+  it("adapts KDS section headings when the kds store feature is OFF and keeps (KDS) labels when ON", () => {
+    mockKdsEnabled = false;
+    const directKds = {
+      total_units: 5,
+      fulfilled_units: 5,
+      avg_total_seconds: 105,
+      p90_total_seconds: 130,
+      avg_wait_seconds: null,
+      avg_prep_seconds: null,
+      avg_handoff_seconds: null,
+    } as unknown as ReportsKDSSpeedSummary;
+
+    const chartOffHtml = renderToStaticMarkup(
+      <OperationsPanel view="chart" report={{ losses: {}, by_reason: [], kds: directKds, staff: [], recent_incidents: [] }} />,
+    );
+    expect(chartOffHtml).toContain("Cấu trúc thời gian ra món");
+    expect(chartOffHtml).not.toContain("(KDS)");
+
+    const tableOffHtml = renderToStaticMarkup(
+      <OperationsPanel view="table" report={{ losses: {}, by_reason: [], kds: directKds, staff: [], recent_incidents: [] }} />,
+    );
+    expect(tableOffHtml).toContain("Tốc độ ra món");
+    expect(tableOffHtml).not.toContain("(KDS)");
+
+    mockKdsEnabled = true;
+    const chartOnHtml = renderToStaticMarkup(
+      <OperationsPanel view="chart" report={{ losses: {}, by_reason: [], kds: directKds, staff: [], recent_incidents: [] }} />,
+    );
+    expect(chartOnHtml).toContain("Cấu trúc thời gian pha chế (KDS)");
+
+    const tableOnHtml = renderToStaticMarkup(
+      <OperationsPanel view="table" report={{ losses: {}, by_reason: [], kds: directKds, staff: [], recent_incidents: [] }} />,
+    );
+    expect(tableOnHtml).toContain("Tốc độ pha chế (KDS)");
   });
 });
 

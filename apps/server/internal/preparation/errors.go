@@ -47,6 +47,7 @@ var (
 	ErrCancellationSessionMismatch  = errors.New("cancellation units belong to different service sessions")
 	ErrChargeAdjustmentConflict     = errors.New("charge adjustment conflicts with an existing correction")
 	ErrOpenShiftRequired            = errors.New("an open sales shift is required")
+	ErrKDSModeActive                = errors.New("kds is enabled; advance units through the preparation queue")
 	// ErrChargeInvariantViolated reports that a Check's stored charge_vnd
 	// disagrees with base allocations less live adjustments. That is a
 	// defect, not a business state, so it is deliberately absent from
@@ -100,6 +101,7 @@ var httpErrors = response.ErrorMapper{
 	fixed(ErrCancellationSessionMismatch, http.StatusConflict, "CANCELLATION_SESSION_MISMATCH"),
 	fixed(ErrChargeAdjustmentConflict, http.StatusConflict, "CHARGE_ADJUSTMENT_CONFLICT"),
 	fixed(ErrOpenShiftRequired, http.StatusConflict, "OPEN_SALES_SHIFT_REQUIRED"),
+	fixed(ErrKDSModeActive, http.StatusConflict, "KDS_MODE_ACTIVE"),
 	denied(ErrUnauthorized, http.StatusUnauthorized),
 	denied(ErrSessionExpired, http.StatusUnauthorized),
 	denied(ErrSessionRevoked, http.StatusUnauthorized),

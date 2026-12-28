@@ -15,6 +15,7 @@ import {
   voidReasonLabel,
 } from "@/features/history/lib/correction-reasons";
 import { ROLE_LABELS, type Role } from "@/features/staff/lib/staff";
+import { useKdsEnabled } from "@/features/store-features/api/use-store-features";
 import { cn, formatVND } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
 import { reportErrorMessage, useOperationsReport } from "../api/use-reports";
@@ -104,7 +105,13 @@ function LossKpiCard({ label, figure, informational = false }: LossCardProps): R
   );
 }
 
-function KdsSummarySection({ kds }: { kds: ReportsKDSSpeedSummary }): ReactElement {
+function KdsSummarySection({
+  kds,
+  kdsEnabled,
+}: {
+  kds: ReportsKDSSpeedSummary;
+  kdsEnabled: boolean;
+}): ReactElement {
   const stats = [
     { label: "Tổng ly", value: String(kds.total_units ?? 0) },
     { label: "Hoàn thành", value: String(kds.fulfilled_units ?? 0) },
@@ -119,7 +126,9 @@ function KdsSummarySection({ kds }: { kds: ReportsKDSSpeedSummary }): ReactEleme
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-foreground">Tốc độ pha chế (KDS)</h3>
+        <h3 className="text-sm font-bold text-foreground">
+          {kdsEnabled ? "Tốc độ pha chế (KDS)" : "Tốc độ ra món"}
+        </h3>
         <span className="text-2xs text-muted-foreground">
           Hủy {kds.cancelled_units ?? 0} · Hỏng {kds.wasted_units ?? 0} · Làm lại{" "}
           {kds.remake_units ?? 0}
@@ -348,6 +357,7 @@ export function OperationsPanel({
   canInspectAudit = false,
   onOpenAudit,
 }: OperationsPanelProps): ReactElement {
+  const kdsEnabled = useKdsEnabled();
   const losses = report.losses ?? {};
   const byReason = report.by_reason ?? [];
   const kds = report.kds ?? {};
@@ -485,7 +495,11 @@ export function OperationsPanel({
 
           <div className="grid grid-cols-1 gap-4 @4xl/manage:grid-cols-2">
             <KdsStageChart
-              title="Cấu trúc thời gian pha chế (KDS)"
+              title={
+                kdsEnabled
+                  ? "Cấu trúc thời gian pha chế (KDS)"
+                  : "Cấu trúc thời gian ra món"
+              }
               subtitle={`Hủy ${kds.cancelled_units ?? 0} · Hỏng ${kds.wasted_units ?? 0} · Làm lại ${kds.remake_units ?? 0}`}
               waitSeconds={kds.avg_wait_seconds}
               prepSeconds={kds.avg_prep_seconds}
@@ -533,7 +547,7 @@ export function OperationsPanel({
       ) : (
         <>
           <ByReasonTable rows={byReason} />
-          <KdsSummarySection kds={kds} />
+          <KdsSummarySection kds={kds} kdsEnabled={kdsEnabled} />
           <StaffActivityTable rows={staff} />
           <RecentIncidentsList
             rows={incidents}

@@ -12,14 +12,41 @@ const labels = (held: string[]) => visibleNavItems(held).map((i) => i.label);
 
 describe("visibleNavItems", () => {
   it("shows everything to a manager", () => {
-    expect(labels(MANAGER)).toEqual(["Bán hàng", "Sơ đồ bàn", "Bếp KDS", "Ca làm việc", "Lịch sử", "Quản lý", "Cài đặt"]);
+    expect(labels(MANAGER)).toEqual([
+      "Bán hàng",
+      "Sơ đồ bàn",
+      "Đơn đang chờ",
+      "Bếp KDS",
+      "Ca làm việc",
+      "Lịch sử",
+      "Quản lý",
+      "Cài đặt",
+    ]);
   });
 
   it("hides the kitchen from a cashier", () => {
-    expect(labels(CASHIER)).toEqual(["Bán hàng", "Sơ đồ bàn", "Ca làm việc", "Lịch sử", "Quản lý", "Cài đặt"]);
+    expect(labels(CASHIER)).toEqual([
+      "Bán hàng",
+      "Sơ đồ bàn",
+      "Đơn đang chờ",
+      "Ca làm việc",
+      "Lịch sử",
+      "Quản lý",
+      "Cài đặt",
+    ]);
   });
 
   it("gives a barista the kitchen, manage, and settings, and no history", () => {
     expect(labels(BARISTA)).toEqual(["Bếp KDS", "Quản lý", "Cài đặt"]);
+  });
+
+  it("includes both /orders and /kds when kds is true or undefined, and hides /kds when kds is false", () => {
+    const both = ["sales.operate", "preparation.operate"];
+    expect(visibleNavItems(both, { kds: true }).map((i) => i.to)).toContain("/orders");
+    expect(visibleNavItems(both, { kds: true }).map((i) => i.to)).toContain("/kds");
+    expect(visibleNavItems(both, { kds: false }).map((i) => i.to)).toContain("/orders");
+    expect(visibleNavItems(both, { kds: false }).map((i) => i.to)).not.toContain("/kds");
+    expect(visibleNavItems(both, undefined).map((i) => i.to)).toContain("/orders");
+    expect(visibleNavItems(both, undefined).map((i) => i.to)).toContain("/kds");
   });
 });

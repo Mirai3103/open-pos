@@ -293,3 +293,32 @@ func (s *Slices) handleCancelUnits(c echo.Context) error {
 
 	return httpx.SendCommand(c, httpErrors.Map, actor, s.CancelUnits.Handle, body)
 }
+
+// handleFulfillUnits godoc
+//
+//	@Summary		Directly fulfill active Preparation Units
+//	@Description	Directly transitions 1 through 50 active Preparation Units (QUEUED, IN_PREPARATION, READY) to FULFILLED in one step when Store Feature kds is OFF. Rejected with 409 KDS_MODE_ACTIVE when kds is ON. Missing or terminal units are reported as per-unit failures; unexpected failures roll back the request. Requires sales.operate.
+//	@Tags			preparation
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		FulfillUnitsCommand	true	"Direct fulfillment request"
+//	@Success		200		{object}	response.APIResponse{data=FulfillUnitsResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Failure		500		{object}	response.APIResponse
+//	@Router			/preparation/units/fulfill [post]
+func (s *Slices) handleFulfillUnits(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	body, err := httpx.BindBody[FulfillUnitsCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.FulfillUnits.Handle, body)
+}

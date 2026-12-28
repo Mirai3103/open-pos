@@ -18,6 +18,7 @@ const (
 	CapAdminister            = "features.administer"
 	OpSetFeature             = "features.set_feature"
 	KeyBlindShiftCount       = "blind_shift_count"
+	KeyKDS                   = "kds"
 	EventFeatureEnabled      = "STORE_FEATURE_ENABLED"
 	EventFeatureDisabled     = "STORE_FEATURE_DISABLED"
 	EventAuthorizationDenied = "features.authorization_denied"

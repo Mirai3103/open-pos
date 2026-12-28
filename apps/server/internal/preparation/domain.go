@@ -303,6 +303,32 @@ const CapSalesOperate = "sales.operate"
 // idempotency_keys.action (VARCHAR(50)).
 const OpCancelUnits = "preparation.cancel_units"
 
+// OpFulfillUnits is the idempotency action name for direct counter fulfillment
+// when Store Feature kds is OFF, stored in idempotency_keys.action (VARCHAR(50)).
+const OpFulfillUnits = "preparation.fulfill_units"
+
+// EventPreparationUnitFulfilled is the audit event type recorded for each unit
+// fulfilled directly from the counter when kds is OFF.
+const EventPreparationUnitFulfilled = "PREPARATION_UNIT_FULFILLED"
+
+// Direct fulfillment outcome statuses.
+const (
+	FulfillStatusFulfilled = "FULFILLED"
+	FulfillStatusFailed    = "FAILED"
+)
+
+// IsDirectFulfillSource reports whether a unit in state may be fulfilled
+// directly in one step when Store Feature kds is OFF. Terminal states
+// (FULFILLED, CANCELLED, WASTED) are rejected.
+func IsDirectFulfillSource(state string) bool {
+	switch state {
+	case StateQueued, StateInPreparation, StateReady:
+		return true
+	default:
+		return false
+	}
+}
+
 // Phase 6C business audit event types (spec §15). CHECK_SETTLED is shared
 // with internal/sales: the settlement fact is the same event whichever
 // command produced it, and each slice names the literal independently.

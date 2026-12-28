@@ -177,11 +177,11 @@ prep_stats AS (
     HAVING COUNT(*) > 0
 ),
 total_stats AS (
-    SELECT AVG(EXTRACT(EPOCH FROM (ready_at - queued_at)))::float8 AS avg_total_seconds,
-           (PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (ready_at - queued_at))))::float8 AS p90_total_seconds
+    SELECT AVG(EXTRACT(EPOCH FROM (COALESCE(ready_at, fulfilled_at) - queued_at)))::float8 AS avg_total_seconds,
+           (PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (COALESCE(ready_at, fulfilled_at) - queued_at))))::float8 AS p90_total_seconds
     FROM timed
-    WHERE ready_at IS NOT NULL
-      AND ready_at >= queued_at
+    WHERE COALESCE(ready_at, fulfilled_at) IS NOT NULL
+      AND COALESCE(ready_at, fulfilled_at) >= queued_at
     HAVING COUNT(*) > 0
 ),
 handoff_stats AS (
@@ -2060,8 +2060,10 @@ prepared_by_staff AS (
     SELECT actor_staff_identity_id AS staff_id,
            COUNT(DISTINCT preparation_unit_id)::bigint AS units_prepared_count
     FROM preparation_unit_transitions
-    WHERE prior_state = 'IN_PREPARATION'
-      AND resulting_state = 'READY'
+    WHERE (
+        (prior_state = 'IN_PREPARATION' AND resulting_state = 'READY')
+        OR (prior_state IN ('QUEUED', 'IN_PREPARATION') AND resulting_state = 'FULFILLED')
+    )
       AND occurred_at >= $1::timestamptz
       AND occurred_at < $2::timestamptz
     GROUP BY actor_staff_identity_id

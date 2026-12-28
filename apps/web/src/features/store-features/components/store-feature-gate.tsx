@@ -21,10 +21,20 @@ export function FeaturesLoadError({ onRetry }: { onRetry: () => void }): ReactEl
  * covers navigation; this covers a switch-off noticed mid-session, when a
  * FEATURE_DISABLED response invalidates GET /features.
  */
-export function StoreFeatureGate({ featureKey, children }: { featureKey: string; children: ReactNode }): ReactElement | null {
+export function StoreFeatureGate({
+  featureKey,
+  defaultEnabled = false,
+  redirectTo = "/manage",
+  children,
+}: {
+  featureKey: string;
+  defaultEnabled?: boolean;
+  redirectTo?: string;
+  children: ReactNode;
+}): ReactElement | null {
   const { map, loadFailed, refetch } = useStoreFeatures();
-  const decision = gateDecision(map, featureKey);
-  if (decision === "redirect") return <Navigate to="/manage" />;
+  const decision = gateDecision(map, featureKey, defaultEnabled);
+  if (decision === "redirect") return <Navigate to={redirectTo} />;
   if (decision === "wait") return loadFailed ? <FeaturesLoadError onRetry={refetch} /> : null;
   return <>{children}</>;
 }

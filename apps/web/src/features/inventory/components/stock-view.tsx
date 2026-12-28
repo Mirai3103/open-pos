@@ -9,6 +9,7 @@ import { inventoryErrorMessage } from "../lib/errors";
 import { KIND_FILTERS, filterStock, hasFeatureGap, indexStock, type KindFilter, type StockItem } from "../lib/stock";
 import { STOCK_VIEWS, STOCK_VIEW_LABEL, type StockViewKey } from "../lib/stock-view";
 import { AdjustmentDialog, type AdjustmentTarget } from "./adjustment-dialog";
+import { BatchProductionButton } from "./batch-production-dialog";
 import { ProductionsSegment, ReceiptsSegment } from "./ledger-lists";
 import { ReceiptDialog } from "./receipt-dialog";
 import { StockCardSheet } from "./stock-card-sheet";
@@ -119,6 +120,7 @@ export function StockView({ view, onViewChange }: { view: StockViewKey; onViewCh
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
+          <BatchProductionButton />
           <button
             type="button"
             onClick={() => setReceiptKey(Date.now())}

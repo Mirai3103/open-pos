@@ -31,6 +31,7 @@ import type {
   PostPreparationUnitsAdvanceMany200,
   PostPreparationUnitsCancel200,
   PostPreparationUnitsCorrectState200,
+  PostPreparationUnitsFulfill200,
   PostPreparationUnitsUnitIdAdvance200,
   PostPreparationUnitsUnitIdWaste201,
   PostPreparationWastesWasteIdRemake201,
@@ -39,6 +40,7 @@ import type {
   PreparationBulkAdvanceCommand,
   PreparationCancelUnitsCommand,
   PreparationCorrectStateCommand,
+  PreparationFulfillUnitsCommand,
   PreparationRemakeUnitCommand,
   PreparationWasteUnitCommand,
   ResponseAPIResponse
@@ -570,6 +572,74 @@ export const usePostPreparationUnitsCorrectState = <TError = ResponseAPIResponse
         TContext
       > => {
       return useMutation(getPostPreparationUnitsCorrectStateMutationOptions(options), queryClient);
+    }
+    /**
+ * Directly transitions 1 through 50 active Preparation Units (QUEUED, IN_PREPARATION, READY) to FULFILLED in one step when Store Feature kds is OFF. Rejected with 409 KDS_MODE_ACTIVE when kds is ON. Missing or terminal units are reported as per-unit failures; unexpected failures roll back the request. Requires sales.operate.
+ * @summary Directly fulfill active Preparation Units
+ */
+export const postPreparationUnitsFulfill = (
+    preparationFulfillUnitsCommand: PreparationFulfillUnitsCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PostPreparationUnitsFulfill200>(
+      {url: `/preparation/units/fulfill`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: preparationFulfillUnitsCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPostPreparationUnitsFulfillMutationKey = () => ['postPreparationUnitsFulfill'] as const;
+
+export const getPostPreparationUnitsFulfillMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPreparationUnitsFulfill>>, TError,PostPreparationUnitsFulfillMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPreparationUnitsFulfill>>, TError,PostPreparationUnitsFulfillMutationVariables, TContext> => {
+
+const mutationKey = getPostPreparationUnitsFulfillMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPreparationUnitsFulfill>>, PostPreparationUnitsFulfillMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postPreparationUnitsFulfill(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPreparationUnitsFulfillMutationResult = NonNullable<Awaited<ReturnType<typeof postPreparationUnitsFulfill>>>
+    export type PostPreparationUnitsFulfillMutationBody = PreparationFulfillUnitsCommand
+    export type PostPreparationUnitsFulfillMutationError = ResponseAPIResponse
+    export type PostPreparationUnitsFulfillMutationVariables = {data: PreparationFulfillUnitsCommand}
+
+    /**
+ * @summary Directly fulfill active Preparation Units
+ */
+export const usePostPreparationUnitsFulfill = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPreparationUnitsFulfill>>, TError,PostPreparationUnitsFulfillMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPreparationUnitsFulfill>>,
+        TError,
+        PostPreparationUnitsFulfillMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPreparationUnitsFulfillMutationOptions(options), queryClient);
     }
     /**
  * Creates the linked replacement Preparation Unit — a fresh QUEUED unit with the next unit number of the same Order Item, the source's immutable preparation snapshot, and REMAKE priority — plus the Remake fact, in one transaction. The reason must be in the Remake catalog and the optional note is normalized before validation. Requires no Manager PIN.

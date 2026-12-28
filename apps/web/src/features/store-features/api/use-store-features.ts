@@ -13,7 +13,13 @@ import { messageForError } from "@/lib/error-messages";
 import { queryClient } from "@/lib/query-client";
 import { unwrapNullable, type ApiError } from "@/lib/unwrap";
 import { useSessionStore } from "@/stores/use-session-store";
-import { isBlindShiftCountOn, isFeatureOn, type FeatureMap } from "../lib/store-features";
+import {
+  isBlindShiftCountOn,
+  isFeatureOn,
+  isKdsEnabled,
+  kdsDisabledRedirectTarget,
+  type FeatureMap,
+} from "../lib/store-features";
 
 const FEATURES_STALE_MS = 30_000;
 
@@ -41,6 +47,30 @@ export function useFeatureEnabled(key: string): boolean {
 /** Fail-closed: returns true until /features explicitly resolves blind_shift_count to false. */
 export function useBlindShiftCountEnabled(): boolean {
   return isBlindShiftCountOn(useStoreFeatures().map);
+}
+
+/** Default-true: returns true until /features explicitly resolves kds to false. */
+export function useKdsEnabled(): boolean {
+  return isKdsEnabled(useStoreFeatures().map);
+}
+
+/**
+ * beforeLoad guard for /kds: defaults to enabled on missing key or load error.
+ * When explicitly disabled, sends sellers to /orders and barista-only staff
+ * to /no-access to avoid redirect loops.
+ */
+export async function requireKdsFeature(): Promise<void> {
+  const session = useSessionStore.getState();
+  if (session.state !== "authenticated") return;
+  let map: FeatureMap = {};
+  try {
+    map = await loadStoreFeatures();
+  } catch {
+    return;
+  }
+  if (!isKdsEnabled(map)) {
+    throw redirect({ to: kdsDisabledRedirectTarget(session.capabilities) });
+  }
 }
 
 /** For route guards: the cached map, fetched when stale. */

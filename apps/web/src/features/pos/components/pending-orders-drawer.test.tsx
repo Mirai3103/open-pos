@@ -1,7 +1,30 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, mock } from "bun:test";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import { PendingOrdersList, PendingOrdersButton } from "./pending-orders-drawer";
 import type { PendingOrder } from "../lib/pending-orders";
+
+const realRouter = { ...(await import("@tanstack/react-router")) };
+let isolated = true;
+afterAll(() => {
+  isolated = false;
+});
+
+const navigateMock = mock((opts: { to: string }) => {
+  void opts;
+});
+
+mock.module("@tanstack/react-router", () => ({
+  ...realRouter,
+  useNavigate: (...args: Parameters<typeof realRouter.useNavigate>) =>
+    isolated ? navigateMock : realRouter.useNavigate(...args),
+}));
+
+const {
+  PendingOrdersList,
+  PendingOrdersButton,
+  PendingOrdersDrawer,
+  PendingOrdersDrawerHeader,
+} = await import("./pending-orders-drawer");
 
 // The Sheet shell renders through a portal, which renderToString leaves empty,
 // so these tests cover the list body the Sheet wraps.
@@ -220,5 +243,54 @@ describe("PendingOrdersButton", () => {
   it("hides the ready badge at zero", () => {
     const html = renderToString(<PendingOrdersButton count={1} readyCount={0} onClick={() => {}} />);
     expect(html).not.toContain("sẵn sàng hoàn tất");
+  });
+});
+
+function findHeaderElement(node: ReactNode): ReactElement<{ count: number; onOpenFullScreen: () => void }> | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findHeaderElement(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement(node)) return null;
+  const el = node as ReactElement<{ children?: ReactNode; count?: number; onOpenFullScreen?: () => void }>;
+  if (el.type === PendingOrdersDrawerHeader) {
+    return el as ReactElement<{ count: number; onOpenFullScreen: () => void }>;
+  }
+  return findHeaderElement(el.props.children);
+}
+
+function findButton(node: ReactNode): ReactElement<{ onClick?: () => void }> | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findButton(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement(node)) return null;
+  const el = node as ReactElement<{ children?: ReactNode; onClick?: () => void }>;
+  if (el.type === "button") return el;
+  return findButton(el.props.children);
+}
+
+describe("PendingOrdersDrawer fullscreen shortcut", () => {
+  it("renders Xem toàn màn hình, closes the drawer, and navigates to /orders", () => {
+    navigateMock.mockClear();
+    const onClose = mock(() => {});
+    const tree = PendingOrdersDrawer({ ...base, isOpen: true, onClose, orders: [order({})] });
+    const headerEl = findHeaderElement(tree);
+    expect(headerEl).not.toBeNull();
+
+    const headerTree = PendingOrdersDrawerHeader(headerEl!.props);
+    const button = findButton(headerTree);
+    expect(button).not.toBeNull();
+    expect(renderToString(button!)).toContain("Xem toàn màn hình");
+
+    button!.props.onClick?.();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/orders" });
   });
 });

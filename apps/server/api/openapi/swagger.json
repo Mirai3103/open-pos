@@ -7616,6 +7616,87 @@
                 }
             }
         },
+        "/preparation/units/fulfill": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Directly transitions 1 through 50 active Preparation Units (QUEUED, IN_PREPARATION, READY) to FULFILLED in one step when Store Feature kds is OFF. Rejected with 409 KDS_MODE_ACTIVE when kds is ON. Missing or terminal units are reported as per-unit failures; unexpected failures roll back the request. Requires sales.operate.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "preparation"
+                ],
+                "summary": "Directly fulfill active Preparation Units",
+                "parameters": [
+                    {
+                        "description": "Direct fulfillment request",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/preparation.FulfillUnitsCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/preparation.FulfillUnitsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/preparation/units/{unit_id}/advance": {
             "post": {
                 "security": [
@@ -18035,6 +18116,56 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/preparation.CorrectStateOutcome"
+                    }
+                }
+            }
+        },
+        "preparation.FulfillUnitOutcome": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "\"UNIT_NOT_FOUND\" or \"INVALID_TRANSITION\"",
+                    "type": "string"
+                },
+                "preparation_unit_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "\"FULFILLED\" or \"FAILED\"",
+                    "type": "string"
+                },
+                "unit": {
+                    "$ref": "#/definitions/preparation.UnitResponse"
+                }
+            }
+        },
+        "preparation.FulfillUnitsCommand": {
+            "type": "object",
+            "required": [
+                "preparation_unit_ids",
+                "request_id"
+            ],
+            "properties": {
+                "preparation_unit_ids": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "preparation.FulfillUnitsResponse": {
+            "type": "object",
+            "properties": {
+                "outcomes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/preparation.FulfillUnitOutcome"
                     }
                 }
             }

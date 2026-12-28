@@ -172,6 +172,10 @@
     "area": "preparation"
   },
   {
+    "type": "PREPARATION_UNIT_FULFILLED",
+    "area": "preparation"
+  },
+  {
     "type": "PREPARATION_UNIT_WASTED",
     "area": "preparation"
   },
