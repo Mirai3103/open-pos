@@ -2610,6 +2610,40 @@ definitions:
           $ref: '#/definitions/preparation.CorrectStateOutcome'
         type: array
     type: object
+  preparation.FulfillUnitOutcome:
+    properties:
+      code:
+        description: '"UNIT_NOT_FOUND" or "INVALID_TRANSITION"'
+        type: string
+      preparation_unit_id:
+        type: string
+      status:
+        description: '"FULFILLED" or "FAILED"'
+        type: string
+      unit:
+        $ref: '#/definitions/preparation.UnitResponse'
+    type: object
+  preparation.FulfillUnitsCommand:
+    properties:
+      preparation_unit_ids:
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+      request_id:
+        type: string
+    required:
+    - preparation_unit_ids
+    - request_id
+    type: object
+  preparation.FulfillUnitsResponse:
+    properties:
+      outcomes:
+        items:
+          $ref: '#/definitions/preparation.FulfillUnitOutcome'
+        type: array
+    type: object
   preparation.QueueAlertResponse:
     properties:
       acknowledged_at:
@@ -10373,6 +10407,59 @@ paths:
       security:
       - BearerAuth: []
       summary: Correct Preparation Unit states
+      tags:
+      - preparation
+  /preparation/units/fulfill:
+    post:
+      consumes:
+      - application/json
+      description: Directly transitions 1 through 50 active Preparation Units (QUEUED,
+        IN_PREPARATION, READY) to FULFILLED in one step when Store Feature kds is
+        OFF. Rejected with 409 KDS_MODE_ACTIVE when kds is ON. Missing or terminal
+        units are reported as per-unit failures; unexpected failures roll back the
+        request. Requires sales.operate.
+      parameters:
+      - description: Direct fulfillment request
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/preparation.FulfillUnitsCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/preparation.FulfillUnitsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Directly fulfill active Preparation Units
       tags:
       - preparation
   /preparation/wastes/{waste_id}/remake:
