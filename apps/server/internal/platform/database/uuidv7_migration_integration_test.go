@@ -39,7 +39,7 @@ func TestMigration000028UsesUUIDv7Defaults(t *testing.T) {
 		assert.Contains(t, colDefault, "uuidv7()", "table %s.id should default to uuidv7()", tableName)
 	}
 	require.NoError(t, rows.Err())
-	require.Equal(t, 65, checked, "expected all 65 UUID id tables to be verified")
+	require.Equal(t, 66, checked, "expected all 66 UUID id tables to be verified")
 
 	var insertedID uuid.UUID
 	code := "V7" + strings.ReplaceAll(uuid.NewString(), "-", "")[:20]

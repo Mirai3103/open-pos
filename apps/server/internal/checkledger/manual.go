@@ -3,6 +3,7 @@ package checkledger
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/bits"
 	"slices"
 	"strings"
@@ -352,5 +353,8 @@ func shareAmount(amount, movedVND, totalVND int64) int64 {
 	}
 	high, low := bits.Mul64(uint64(amount), uint64(movedVND))
 	quotient, _ := bits.Div64(high, low, uint64(totalVND))
+	if quotient > math.MaxInt64 {
+		return amount
+	}
 	return int64(quotient)
 }

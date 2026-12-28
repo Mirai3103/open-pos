@@ -20,7 +20,7 @@ There is no discount capability today. `docs/domain-rationale/02` excluded one f
 ### Non-goals
 
 - Decided: voucher codes.
-- Combos, buy-X-get-Y, manual cashier discounts, loyalty benefits.
+- Combos, buy-X-get-Y, loyalty benefits. (Manual cashier discounts were originally a non-goal here and were superseded by [2026-12-28-manual-discount-and-order-note-design.md](./2026-12-28-manual-discount-and-order-note-design.md) and ADR-102.)
 - Struck-through prices or promotion badges on the POS menu or guest menu.
 - Building the printed customer receipt (delivered separately, ADR-091). This work only adds the discount lines to the pre-check, payment receipt and reprint: item discounts under their line, then subtotal, reductions and amount due, as in 5.2.
 - Kitchen tickets do not change, and cup labels keep showing the menu price.

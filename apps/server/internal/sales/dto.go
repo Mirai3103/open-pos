@@ -452,11 +452,11 @@ type ChargeAllocationResponse struct {
 	Modifiers         []CommittedModifierResponse `json:"modifiers"`
 	CommittedQuantity int32                       `json:"committed_quantity"`
 	CommittedTotalVND int64                       `json:"committed_total_vnd"`
-	AllocatedQuantity int32                   `json:"allocated_quantity"`
-	AmountVND         int64                   `json:"amount_vnd"`
-	CreatedAt         time.Time               `json:"created_at"`
-	Submitted         bool                    `json:"submitted"`
-	ManualDiscount    *ManualDiscountResponse `json:"manual_discount,omitempty"`
+	AllocatedQuantity int32                       `json:"allocated_quantity"`
+	AmountVND         int64                       `json:"amount_vnd"`
+	CreatedAt         time.Time                   `json:"created_at"`
+	Submitted         bool                        `json:"submitted"`
+	ManualDiscount    *ManualDiscountResponse     `json:"manual_discount,omitempty"`
 	// Withdrawn is true once a WITHDRAWAL Charge Adjustment removed this
 	// allocation's charge (Phase 08).
 	Withdrawn bool `json:"withdrawn"`
@@ -900,30 +900,30 @@ type MergeServiceSessionsCommand struct {
 
 // IdempotencyKey is the request id the command pipeline keys on; it makes each
 // JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
-func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
-func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
-func (b SetServiceModeCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
-func (b SetOrderNoteCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b SetServiceModeCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b SetOrderNoteCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }
 func (b CommitOrderDraftCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
 func (b SetDraftItemDiscountCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
 func (b RemoveDraftItemDiscountCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
 func (b SetDraftBillDiscountCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
 func (b RemoveDraftBillDiscountCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
-func (b StartNewOrderDraftCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
-func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
-func (b SubmitOrderCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
-func (b CloseServiceSessionCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
-func (b CheckoutRecoveryCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
-func (b ClearOrderDraftCommand) IdempotencyKey() uuid.UUID       { return b.RequestID }
-func (b MergeServiceSessionsCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
-func (b PayCashCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
-func (b PayManualQRCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
-func (b SplitCheckCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }
-func (b MergeChecksCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
-func (b CompWasteCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
-func (b RecordRefundCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
-func (b ConfirmManualQRRefundCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
-func (b VoidPaymentCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
+func (b StartNewOrderDraftCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b SubmitOrderCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
+func (b CloseServiceSessionCommand) IdempotencyKey() uuid.UUID     { return b.RequestID }
+func (b CheckoutRecoveryCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
+func (b ClearOrderDraftCommand) IdempotencyKey() uuid.UUID         { return b.RequestID }
+func (b MergeServiceSessionsCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b PayCashCommand) IdempotencyKey() uuid.UUID                 { return b.RequestID }
+func (b PayManualQRCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
+func (b SplitCheckCommand) IdempotencyKey() uuid.UUID              { return b.RequestID }
+func (b MergeChecksCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
+func (b CompWasteCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
+func (b RecordRefundCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }
+func (b ConfirmManualQRRefundCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
+func (b VoidPaymentCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
 
 // StaffRef identifies one staff member in a projection that needs only the
 // name, such as the identity that completed a sale.

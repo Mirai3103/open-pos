@@ -12,97 +12,97 @@ import (
 type Slices struct {
 	Runner *Runner
 
-	GetServiceSession         *GetServiceSessionHandler
-	ListActiveSessions        *ListActiveSessionsHandler
-	StartTakeaway             *StartTakeawaySessionHandler
-	StartDineIn               *StartDineInSessionHandler
-	SetSessionTables          *SetSessionTablesHandler
-	SetServiceMode            *SetServiceModeHandler
-	SetOrderNote              *SetOrderNoteHandler
-	AddDraftItem              *AddDraftItemHandler
-	SetItemQuantity           *SetDraftItemQuantityHandler
-	SetItemSize               *SetDraftItemSizeHandler
-	SetItemNote               *SetDraftItemNoteHandler
-	SetItemModifiers          *SetDraftItemModifiersHandler
-	RemoveDraftItem           *RemoveDraftItemHandler
-	SetItemDiscount           *SetDraftItemDiscountHandler
-	RemoveItemDiscount        *RemoveDraftItemDiscountHandler
+	GetServiceSession           *GetServiceSessionHandler
+	ListActiveSessions          *ListActiveSessionsHandler
+	StartTakeaway               *StartTakeawaySessionHandler
+	StartDineIn                 *StartDineInSessionHandler
+	SetSessionTables            *SetSessionTablesHandler
+	SetServiceMode              *SetServiceModeHandler
+	SetOrderNote                *SetOrderNoteHandler
+	AddDraftItem                *AddDraftItemHandler
+	SetItemQuantity             *SetDraftItemQuantityHandler
+	SetItemSize                 *SetDraftItemSizeHandler
+	SetItemNote                 *SetDraftItemNoteHandler
+	SetItemModifiers            *SetDraftItemModifiersHandler
+	RemoveDraftItem             *RemoveDraftItemHandler
+	SetItemDiscount             *SetDraftItemDiscountHandler
+	RemoveItemDiscount          *RemoveDraftItemDiscountHandler
 	SetDraftBillDiscount        *SetDraftBillDiscountHandler
 	RemoveDraftBillDiscount     *RemoveDraftBillDiscountHandler
 	SetCheckDiscount            *SetCheckDiscountHandler
 	RemoveCheckDiscount         *RemoveCheckDiscountHandler
 	SetCommittedItemDiscount    *SetCommittedItemDiscountHandler
 	RemoveCommittedItemDiscount *RemoveCommittedItemDiscountHandler
-	CommitDraft               *CommitOrderDraftHandler
-	StartNewDraft             *StartNewOrderDraftHandler
-	SetCheckTarget            *SetCheckTargetHandler
-	SubmitOrder               *SubmitOrderHandler
-	CloseSession              *CloseServiceSessionHandler
-	CancelAwaitingSubmission  *CancelAwaitingSubmissionHandler
-	AbandonCheckout           *AbandonCheckoutHandler
-	WithdrawRound             *WithdrawRoundHandler
-	ClearDraft                *ClearOrderDraftHandler
-	MergeSessions             *MergeServiceSessionsHandler
-	ListCompletedSales        *ListCompletedSalesHandler
-	GetCompletedSale          *GetCompletedSaleHandler
-	GetCompletedSaleBySession *GetCompletedSaleBySessionHandler
-	PayCash                   *PayCashHandler
-	PayManualQR               *PayManualQRHandler
-	SplitCheck                *SplitCheckHandler
-	MergeChecks               *MergeChecksHandler
-	CompWaste                 *CompWasteHandler
-	RecordRefund              *RecordRefundHandler
-	ConfirmManualQRRefund     *ConfirmManualQRRefundHandler
-	VoidPayment               *VoidPaymentHandler
+	CommitDraft                 *CommitOrderDraftHandler
+	StartNewDraft               *StartNewOrderDraftHandler
+	SetCheckTarget              *SetCheckTargetHandler
+	SubmitOrder                 *SubmitOrderHandler
+	CloseSession                *CloseServiceSessionHandler
+	CancelAwaitingSubmission    *CancelAwaitingSubmissionHandler
+	AbandonCheckout             *AbandonCheckoutHandler
+	WithdrawRound               *WithdrawRoundHandler
+	ClearDraft                  *ClearOrderDraftHandler
+	MergeSessions               *MergeServiceSessionsHandler
+	ListCompletedSales          *ListCompletedSalesHandler
+	GetCompletedSale            *GetCompletedSaleHandler
+	GetCompletedSaleBySession   *GetCompletedSaleBySessionHandler
+	PayCash                     *PayCashHandler
+	PayManualQR                 *PayManualQRHandler
+	SplitCheck                  *SplitCheckHandler
+	MergeChecks                 *MergeChecksHandler
+	CompWaste                   *CompWasteHandler
+	RecordRefund                *RecordRefundHandler
+	ConfirmManualQRRefund       *ConfirmManualQRRefundHandler
+	VoidPayment                 *VoidPaymentHandler
 }
 
 // NewSlices wires every Sales handler onto a shared Runner.
 func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 	runner := NewRunner(db, queries)
 	return &Slices{
-		Runner:                    runner,
-		GetServiceSession:         NewGetServiceSessionHandler(runner),
-		ListActiveSessions:        NewListActiveSessionsHandler(runner),
-		StartTakeaway:             NewStartTakeawaySessionHandler(runner),
-		StartDineIn:               NewStartDineInSessionHandler(runner),
-		SetSessionTables:          NewSetSessionTablesHandler(runner),
-		SetServiceMode:            NewSetServiceModeHandler(runner),
-		SetOrderNote:              NewSetOrderNoteHandler(runner),
-		AddDraftItem:              NewAddDraftItemHandler(runner),
-		SetItemQuantity:           NewSetDraftItemQuantityHandler(runner),
-		SetItemSize:               NewSetDraftItemSizeHandler(runner),
-		SetItemNote:               NewSetDraftItemNoteHandler(runner),
-		SetItemModifiers:          NewSetDraftItemModifiersHandler(runner),
-		RemoveDraftItem:           NewRemoveDraftItemHandler(runner),
-		SetItemDiscount:           NewSetDraftItemDiscountHandler(runner),
-		RemoveItemDiscount:        NewRemoveDraftItemDiscountHandler(runner),
+		Runner:                      runner,
+		GetServiceSession:           NewGetServiceSessionHandler(runner),
+		ListActiveSessions:          NewListActiveSessionsHandler(runner),
+		StartTakeaway:               NewStartTakeawaySessionHandler(runner),
+		StartDineIn:                 NewStartDineInSessionHandler(runner),
+		SetSessionTables:            NewSetSessionTablesHandler(runner),
+		SetServiceMode:              NewSetServiceModeHandler(runner),
+		SetOrderNote:                NewSetOrderNoteHandler(runner),
+		AddDraftItem:                NewAddDraftItemHandler(runner),
+		SetItemQuantity:             NewSetDraftItemQuantityHandler(runner),
+		SetItemSize:                 NewSetDraftItemSizeHandler(runner),
+		SetItemNote:                 NewSetDraftItemNoteHandler(runner),
+		SetItemModifiers:            NewSetDraftItemModifiersHandler(runner),
+		RemoveDraftItem:             NewRemoveDraftItemHandler(runner),
+		SetItemDiscount:             NewSetDraftItemDiscountHandler(runner),
+		RemoveItemDiscount:          NewRemoveDraftItemDiscountHandler(runner),
 		SetDraftBillDiscount:        NewSetDraftBillDiscountHandler(runner),
 		RemoveDraftBillDiscount:     NewRemoveDraftBillDiscountHandler(runner),
 		SetCheckDiscount:            NewSetCheckDiscountHandler(runner),
 		RemoveCheckDiscount:         NewRemoveCheckDiscountHandler(runner),
 		SetCommittedItemDiscount:    NewSetCommittedItemDiscountHandler(runner),
 		RemoveCommittedItemDiscount: NewRemoveCommittedItemDiscountHandler(runner),
-		CommitDraft:               NewCommitOrderDraftHandler(runner),
-		StartNewDraft:             NewStartNewOrderDraftHandler(runner),
-		SetCheckTarget:            NewSetCheckTargetHandler(runner),
-		SubmitOrder:               NewSubmitOrderHandler(runner),
-		CloseSession:              NewCloseServiceSessionHandler(runner),
-		CancelAwaitingSubmission:  NewCancelAwaitingSubmissionHandler(runner),
-		AbandonCheckout:           NewAbandonCheckoutHandler(runner),
-		WithdrawRound:             NewWithdrawRoundHandler(runner),
-		ClearDraft:                NewClearOrderDraftHandler(runner),
-		MergeSessions:             NewMergeServiceSessionsHandler(runner),
-		ListCompletedSales:        NewListCompletedSalesHandler(runner),
-		GetCompletedSale:          NewGetCompletedSaleHandler(runner),
-		GetCompletedSaleBySession: NewGetCompletedSaleBySessionHandler(runner),
-		PayCash:                   NewPayCashHandler(runner),
-		PayManualQR:               NewPayManualQRHandler(runner),
-		SplitCheck:                NewSplitCheckHandler(runner),
-		MergeChecks:               NewMergeChecksHandler(runner),
-		CompWaste:                 NewCompWasteHandler(runner),
-		RecordRefund:              NewRecordRefundHandler(runner),
-		ConfirmManualQRRefund:     NewConfirmManualQRRefundHandler(runner),
-		VoidPayment:               NewVoidPaymentHandler(runner),
+		CommitDraft:                 NewCommitOrderDraftHandler(runner),
+		StartNewDraft:               NewStartNewOrderDraftHandler(runner),
+		SetCheckTarget:              NewSetCheckTargetHandler(runner),
+		SubmitOrder:                 NewSubmitOrderHandler(runner),
+		CloseSession:                NewCloseServiceSessionHandler(runner),
+		CancelAwaitingSubmission:    NewCancelAwaitingSubmissionHandler(runner),
+		AbandonCheckout:             NewAbandonCheckoutHandler(runner),
+		WithdrawRound:               NewWithdrawRoundHandler(runner),
+		ClearDraft:                  NewClearOrderDraftHandler(runner),
+		MergeSessions:               NewMergeServiceSessionsHandler(runner),
+		ListCompletedSales:          NewListCompletedSalesHandler(runner),
+		GetCompletedSale:            NewGetCompletedSaleHandler(runner),
+		GetCompletedSaleBySession:   NewGetCompletedSaleBySessionHandler(runner),
+		PayCash:                     NewPayCashHandler(runner),
+		PayManualQR:                 NewPayManualQRHandler(runner),
+		SplitCheck:                  NewSplitCheckHandler(runner),
+		MergeChecks:                 NewMergeChecksHandler(runner),
+		CompWaste:                   NewCompWasteHandler(runner),
+		RecordRefund:                NewRecordRefundHandler(runner),
+		ConfirmManualQRRefund:       NewConfirmManualQRRefundHandler(runner),
+		VoidPayment:                 NewVoidPaymentHandler(runner),
 	}
 }
 

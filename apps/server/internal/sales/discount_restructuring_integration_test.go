@@ -500,10 +500,10 @@ func TestSplitIntoDiscountedCheckKeepsTotal(t *testing.T) {
 		initial := env.takeaway(t, item, item, item)
 		splitResp, _, err := env.splitToNewCheck(t, initial.ID, splitOff(t, initial, item, 1))
 		require.NoError(t, err)
-		checkA := initial.ID                       // 200,000
+		checkA := initial.ID                             // 200,000
 		checkB := env.otherCheckID(t, splitResp, checkA) // 100,000
 
-		env.setCheckDiscountAs(t, env.Actor, checkA, "PERCENT", 20, "Giảm A") // 40,000 off -> 160,000
+		env.setCheckDiscountAs(t, env.Actor, checkA, "PERCENT", 20, "Giảm A")                // 40,000 off -> 160,000
 		sessionBefore := env.setCheckDiscountAs(t, cashier, checkB, "PERCENT", 10, "Giảm B") // 10,000 off -> 90,000
 		totalBefore := env.findCheck(t, sessionBefore, checkA).ChargeVND +
 			env.findCheck(t, sessionBefore, checkB).ChargeVND
@@ -540,7 +540,7 @@ func TestSplitIntoDiscountedCheckKeepsTotal(t *testing.T) {
 		initial := env.takeaway(t, item, item, item)
 		splitResp, _, err := env.splitToNewCheck(t, initial.ID, splitOff(t, initial, item, 1))
 		require.NoError(t, err)
-		checkA := initial.ID                       // 200,000 (no discount)
+		checkA := initial.ID                             // 200,000 (no discount)
 		checkB := env.otherCheckID(t, splitResp, checkA) // 100,000
 
 		sessionBefore := env.setCheckDiscountAs(t, env.Actor, checkB, "PERCENT", 20, "Giảm B") // 20,000 off -> 80,000
@@ -573,7 +573,7 @@ func TestMergeKeepsAmounts(t *testing.T) {
 		initial := env.takeaway(t, big, small)
 		splitResp, _, err := env.splitToNewCheck(t, initial.ID, splitOff(t, initial, small, 1))
 		require.NoError(t, err)
-		survivorID := initial.ID                       // 500k
+		survivorID := initial.ID                                 // 500k
 		absorbedID := env.otherCheckID(t, splitResp, survivorID) // 100k
 
 		env.setCheckDiscountAs(t, env.Actor, absorbedID, "PERCENT", 50, "Ưu đãi nửa giá")
@@ -649,7 +649,7 @@ func TestSessionMergeFoldsBillDiscounts(t *testing.T) {
 		require.NoError(t, err)
 		absorbedCheck2 := env.otherCheckID(t, splitResp, absorbedCheck1)
 
-		env.setCheckDiscountAs(t, cashier, absorbedCheck1, "PERCENT", 50, "Giảm A1")    // 50k off -> 50k
+		env.setCheckDiscountAs(t, cashier, absorbedCheck1, "PERCENT", 50, "Giảm A1")     // 50k off -> 50k
 		env.setCheckDiscountAs(t, env.Actor, absorbedCheck2, "FIXED", 15_000, "Giảm A2") // 15k off -> 85k
 
 		got, _, err := env.mergeSessions(t, absorbedSession.ID, survivorSession.ID)
