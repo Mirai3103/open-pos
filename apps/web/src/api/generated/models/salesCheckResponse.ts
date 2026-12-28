@@ -21,6 +21,7 @@ export interface SalesCheckResponse {
   created_at?: string;
   discount_vnd?: number;
   discounts?: SalesCheckDiscountResponse[];
+  discounts_locked?: boolean;
   effective_received_vnd?: number;
   id?: string;
   manual_discount?: SalesManualDiscountResponse;

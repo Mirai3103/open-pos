@@ -591,6 +591,7 @@ type CheckResponse struct {
 	State                string                  `json:"state"`
 	BaseChargeVND        int64                   `json:"base_charge_vnd"`
 	DiscountVND          int64                   `json:"discount_vnd"`
+	DiscountsLocked      bool                    `json:"discounts_locked"`
 	ManualDiscount       *ManualDiscountResponse `json:"manual_discount,omitempty"`
 	Discounts            []CheckDiscountResponse `json:"discounts"`
 	ChargeVND            int64                   `json:"charge_vnd"`

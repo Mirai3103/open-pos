@@ -75,14 +75,16 @@ export function formatManualDiscountSummary(
 }
 
 /**
- * True once a Check's discounts can no longer be edited: non-OPEN state,
- * effective money received, or any payment record (a void never unlocks).
+ * True once a Check's discounts can no longer be edited: locked by the server,
+ * non-OPEN state, effective money received, or any payment record (a void never
+ * unlocks).
  */
 export function isCheckDiscountsLocked(
   check: SalesCheckResponse | null | undefined,
 ): boolean {
   if (!check) return true;
   if (check.state !== "OPEN") return true;
+  if (check.discounts_locked) return true;
   if ((check.effective_received_vnd ?? 0) > 0) return true;
   if ((check.payments?.length ?? 0) > 0) return true;
   return false;
@@ -150,6 +152,23 @@ export function resolveBillDiscountTarget(
   }
 
   return { kind: "NONE" };
+}
+
+/**
+ * The Check a line discount would bring to zero, among those holding the item:
+ * only one with nothing else on it can get there.
+ */
+export function zeroConfirmCheckForItem(
+  session: SalesServiceSessionResponse | null | undefined,
+  committedItemId: string,
+): SalesCheckResponse | null {
+  const holding = listLiveChecks(session).filter((check) =>
+    (check.allocations ?? []).some((a) => a.committed_item_id === committedItemId),
+  );
+  const alone = holding.find((check) =>
+    (check.allocations ?? []).every((a) => a.withdrawn || a.committed_item_id === committedItemId),
+  );
+  return alone ?? holding[0] ?? null;
 }
 
 /**

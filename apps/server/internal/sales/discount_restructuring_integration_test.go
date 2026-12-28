@@ -247,6 +247,7 @@ func TestSessionMerge_LockedCheckMovesDiscountsUnchanged(t *testing.T) {
 	require.Len(t, survivor.Discounts, 1)
 	assert.Equal(t, int64(10_000), discountOf(t, survivor, "ITEM").AmountVND)
 	env.requireDiscounted(t, env.findCheck(t, got, absorbedID), 0)
+	assert.True(t, survivor.DiscountsLocked, "a lock with no Payment of its own reaches the client")
 	assert.True(t, isLocked(t, env, survivorID))
 }
 

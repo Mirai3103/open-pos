@@ -764,6 +764,7 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 		State:                row.State,
 		BaseChargeVND:        baseChargeVND,
 		DiscountVND:          discountVND,
+		DiscountsLocked:      row.DiscountsLocked,
 		ManualDiscount:       manualBillDiscountResponse(f.manualBillDiscounts[row.ID]),
 		Discounts:            discounts,
 		ChargeVND:            financials.ChargeVND,

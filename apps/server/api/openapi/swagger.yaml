@@ -4075,6 +4075,8 @@ definitions:
         items:
           $ref: '#/definitions/sales.CheckDiscountResponse'
         type: array
+      discounts_locked:
+        type: boolean
       effective_received_vnd:
         type: integer
       id:

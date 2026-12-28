@@ -6,6 +6,7 @@ import {
   resolveBillDiscountTarget,
   strandedDraftDiscount,
   validateManualDiscount,
+  zeroConfirmCheckForItem,
   zeroConfirmDiscountAmountVnd,
 } from "./manual-discount";
 
@@ -225,5 +226,22 @@ describe("strandedDraftDiscount", () => {
   it("is nothing when the bill control already edits the draft, or the draft is gone", () => {
     expect(strandedDraftDiscount(sessionWith(null))).toBeNull();
     expect(strandedDraftDiscount(sessionWith({}, "COMMITTED"))).toBeNull();
+  });
+});
+
+describe("locked and split Checks", () => {
+  it("treats a Check the server locked as locked even with no payment of its own", () => {
+    expect(isCheckDiscountsLocked({ state: "OPEN", discounts_locked: true })).toBe(true);
+  });
+
+  it("picks the Check a split line can bring to zero", () => {
+    const session = {
+      checks: [
+        { id: "mixed", state: "OPEN", allocations: [{ committed_item_id: "ci1" }, { committed_item_id: "ci2" }] },
+        { id: "alone", state: "OPEN", allocations: [{ committed_item_id: "ci1" }] },
+      ],
+    } as SalesServiceSessionResponse;
+    expect(zeroConfirmCheckForItem(session, "ci1")?.id).toBe("alone");
+    expect(zeroConfirmCheckForItem(session, "ci2")?.id).toBe("mixed");
   });
 });

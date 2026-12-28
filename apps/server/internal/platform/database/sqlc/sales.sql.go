@@ -2335,7 +2335,8 @@ func (q *Queries) ListCheckRefundsByCheckIDs(ctx context.Context, checkIds []uui
 
 const listChecksBySessionIDs = `-- name: ListChecksBySessionIDs :many
 SELECT id, service_session_id, state, charge_vnd, merged_into_check_id,
-       created_at, transfer_reference
+       created_at, transfer_reference,
+       (discounts_locked_at IS NOT NULL)::boolean AS discounts_locked
 FROM checks
 WHERE service_session_id = ANY($1::uuid[])
 ORDER BY service_session_id ASC, created_at ASC, id ASC
@@ -2349,6 +2350,7 @@ type ListChecksBySessionIDsRow struct {
 	MergedIntoCheckID uuid.NullUUID `json:"merged_into_check_id"`
 	CreatedAt         time.Time     `json:"created_at"`
 	TransferReference string        `json:"transfer_reference"`
+	DiscountsLocked   bool          `json:"discounts_locked"`
 }
 
 func (q *Queries) ListChecksBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListChecksBySessionIDsRow, error) {
@@ -2368,6 +2370,7 @@ func (q *Queries) ListChecksBySessionIDs(ctx context.Context, serviceSessionIds 
 			&i.MergedIntoCheckID,
 			&i.CreatedAt,
 			&i.TransferReference,
+			&i.DiscountsLocked,
 		); err != nil {
 			return nil, err
 		}

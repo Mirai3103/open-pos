@@ -21171,6 +21171,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/sales.CheckDiscountResponse"
                     }
                 },
+                "discounts_locked": {
+                    "type": "boolean"
+                },
                 "effective_received_vnd": {
                     "type": "integer"
                 },

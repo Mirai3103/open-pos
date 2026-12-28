@@ -14,10 +14,11 @@ import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { newRequestId } from "@/lib/command";
 import { unwrap } from "@/lib/unwrap";
 import {
+  zeroConfirmCheckForItem,
   zeroConfirmDiscountAmountVnd,
   type ManualDiscountKind,
 } from "../lib/manual-discount";
-import { findCheckById, listLiveChecks } from "../lib/phase";
+import { findCheckById } from "../lib/phase";
 import { isZeroDiscountUnconfirmedError } from "./use-checkout";
 
 export interface SetManualDiscountInput {
@@ -92,9 +93,7 @@ export async function executeManualDiscountSubmit(
         target.kind === "CHECK"
           ? findCheckById(deps.session, target.targetId)
           : target.kind === "COMMITTED_ITEM"
-            ? (listLiveChecks(deps.session).find((c) =>
-                (c.allocations ?? []).some((a) => a.committed_item_id === target.targetId),
-              ) ?? null)
+            ? zeroConfirmCheckForItem(deps.session, target.targetId)
             : null;
       const discountAmountVnd = zeroConfirmDiscountAmountVnd(deps.session, targetCheck);
       deps.onZeroConfirm({

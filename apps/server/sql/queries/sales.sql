@@ -540,7 +540,8 @@ RETURNING id, state, check_target;
 
 -- name: ListChecksBySessionIDs :many
 SELECT id, service_session_id, state, charge_vnd, merged_into_check_id,
-       created_at, transfer_reference
+       created_at, transfer_reference,
+       (discounts_locked_at IS NOT NULL)::boolean AS discounts_locked
 FROM checks
 WHERE service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
 ORDER BY service_session_id ASC, created_at ASC, id ASC;
