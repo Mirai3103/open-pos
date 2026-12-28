@@ -3,9 +3,11 @@ package sales
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -105,4 +107,25 @@ func (h *SetOrderNoteHandler) Handle(ctx context.Context, actor Actor,
 				},
 			}, nil
 		})
+}
+
+// writeOrderNoteAudit records a note changed by something other than the note
+// command, so that text cut by a merge can still be traced.
+func writeOrderNoteAudit(ctx context.Context, q *sqlc.Queries, actor Actor,
+	details orderNoteSetAudit, occurredAt time.Time,
+) error {
+	raw, err := json.Marshal(details)
+	if err != nil {
+		return fmt.Errorf("marshal order note audit: %w", err)
+	}
+	if _, err := q.InsertAuditEvent(ctx, sqlc.InsertAuditEventParams{
+		EventType:  EventOrderNoteSet,
+		ActorID:    uuid.NullUUID{UUID: actor.StaffID, Valid: true},
+		SessionID:  uuid.NullUUID{UUID: actor.SessionID, Valid: true},
+		Details:    raw,
+		OccurredAt: occurredAt,
+	}); err != nil {
+		return fmt.Errorf("insert order note audit event: %w", err)
+	}
+	return nil
 }

@@ -113,6 +113,13 @@ func applySessionMerge(ctx context.Context, q *sqlc.Queries, actor Actor,
 		}); err != nil {
 			return zero, AuditRecord{}, fmt.Errorf("update surviving service session order note: %w", err)
 		}
+		if err := writeOrderNoteAudit(ctx, q, actor, orderNoteSetAudit{
+			ServiceSessionID: survivingID,
+			Note:             nullStringPtr(mergedNote),
+			Previous:         nullStringPtr(plan.survivor.OrderNote),
+		}, occurredAt); err != nil {
+			return zero, AuditRecord{}, err
+		}
 	}
 
 	if err := q.MarkServiceSessionMerged(ctx, sqlc.MarkServiceSessionMergedParams{

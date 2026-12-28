@@ -203,6 +203,10 @@ func TestOrderNoteSessionMerge(t *testing.T) {
 		require.Equal(t, http.StatusOK, status)
 		require.NotNil(t, merged.OrderNote)
 		require.Equal(t, "B · A", *merged.OrderNote)
+
+		_, note, previous := latestOrderNoteAudit(t, env, b.ID)
+		require.Equal(t, "B · A", *note)
+		require.Equal(t, "B", *previous)
 	})
 
 	t.Run("only survivor has note", func(t *testing.T) {
@@ -326,4 +330,19 @@ func TestOrderNoteHTTPPUT(t *testing.T) {
 		`{"request_id":"`+uuid.NewString()+`","note":"`+strings.Repeat("x", 201)+`"}`)
 	require.Equal(t, http.StatusBadRequest, badRec.Code, badRec.Body.String())
 	require.Contains(t, badRec.Body.String(), `"INVALID_ORDER_NOTE"`)
+}
+
+func TestOrderNoteSameValueAndUnknownSession(t *testing.T) {
+	env := newSalesEnv(t)
+	session := env.StartTakeaway(t)
+	for range 2 {
+		status, _, err := setOrderNote(t, env.Runner, env.Actor, session.ID, uuid.New(), "Ít đá")
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, status)
+	}
+	require.Equal(t, 1, env.countAuditEvents(t, sales.EventOrderNoteSet))
+
+	status, _, err := setOrderNote(t, env.Runner, env.Actor, uuid.New(), uuid.New(), "x")
+	require.ErrorIs(t, err, sales.ErrServiceSessionNotFound)
+	require.Equal(t, http.StatusNotFound, status)
 }

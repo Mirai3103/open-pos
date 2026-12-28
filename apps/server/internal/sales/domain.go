@@ -203,6 +203,8 @@ func MergeOrderNotes(survivor, absorbed sql.NullString) sql.NullString {
 		if utf8.RuneCountInString(joined) > MaxOrderNoteLength {
 			runes := []rune(joined)
 			joined = strings.TrimSpace(string(runes[:MaxOrderNoteLength]))
+			// A cut inside the separator would leave it dangling.
+			joined = strings.TrimSuffix(joined, " "+strings.TrimSpace(OrderNoteMergeSeparator))
 		}
 		return sql.NullString{String: joined, Valid: true}
 	}
