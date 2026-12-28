@@ -79,18 +79,27 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: PendingOrderStatusFilter; label: st
 export interface PendingOrdersViewProps {
   /** Optional header controls injected by the route (e.g. BatchProductionButton when KDS is OFF). */
   headerActions?: ReactNode;
+  /** Optional initial filter values (defaults to unfiltered view). */
+  defaultModeFilter?: PendingOrderModeFilter;
+  defaultStatusFilter?: PendingOrderStatusFilter;
+  defaultQuery?: string;
 }
 
-export function PendingOrdersView({ headerActions }: PendingOrdersViewProps = {}) {
+export function PendingOrdersView({
+  headerActions,
+  defaultModeFilter = "all",
+  defaultStatusFilter = "all",
+  defaultQuery = "",
+}: PendingOrdersViewProps = {}) {
   const navigate = useNavigate();
   const kdsEnabled = useKdsEnabled();
   const activeSessions = useActiveSessions(true);
   const { fulfillUnits, pendingUnitIds } = useFulfillUnits();
   const { closeSession, closingSessionId } = useQuickCloseSession();
 
-  const [modeFilter, setModeFilter] = useState<PendingOrderModeFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<PendingOrderStatusFilter>("all");
-  const [query, setQuery] = useState("");
+  const [modeFilter, setModeFilter] = useState<PendingOrderModeFilter>(defaultModeFilter);
+  const [statusFilter, setStatusFilter] = useState<PendingOrderStatusFilter>(defaultStatusFilter);
+  const [query, setQuery] = useState(defaultQuery);
   const [notice, setNotice] = useState<PendingOrdersNotice | null>(null);
 
   const handlePrintNotify = useCallback(

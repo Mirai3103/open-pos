@@ -14,11 +14,16 @@ const realRouter = { ...(await import("@tanstack/react-router")) };
 const realPos = { ...(await import("@/features/pos")) };
 const realFulfill = { ...(await import("../api/use-fulfill-units")) };
 const realClose = { ...(await import("../api/use-quick-close-session")) };
+const realCardModule = { ...(await import("./pending-order-card")) };
+import type { PendingOrderCardProps } from "./pending-order-card";
+import type { PendingOrdersViewProps } from "./pending-orders-view";
 
 let isolated = true;
 afterAll(() => {
   isolated = false;
 });
+
+const capturedCardProps: PendingOrderCardProps[] = [];
 
 const navigateMock = mock((opts: { to: string }) => {
   void opts;
@@ -89,8 +94,18 @@ mock.module("../api/use-quick-close-session", () => ({
       : realClose.useQuickCloseSession(...args),
 }));
 
+mock.module("./pending-order-card", () => ({
+  ...realCardModule,
+  PendingOrderCard: (props: PendingOrderCardProps) => {
+    if (isolated) {
+      capturedCardProps.push(props);
+    }
+    return realCardModule.PendingOrderCard(props);
+  },
+}));
+
 import { Button } from "@/components/ui/button";
-const { PendingOrderCard } = await import("./pending-order-card");
+const { PendingOrderCard } = realCardModule;
 const { PendingOrdersView, resolveFulfillNotice } = await import("./pending-orders-view");
 
 function textContentOf(node: ReactNode): string {
@@ -202,18 +217,23 @@ function makeSession(
   };
 }
 
-function renderView(features: FeatureMap, headerActions?: ReactNode): string {
+function renderView(
+  features: FeatureMap,
+  props: PendingOrdersViewProps = {},
+): string {
+  capturedCardProps.length = 0;
   const client = new QueryClient();
   client.setQueryData(getGetFeaturesQueryKey(), { success: true, data: features });
   return renderToString(
     <QueryClientProvider client={client}>
-      <PendingOrdersView headerActions={headerActions} />
+      <PendingOrdersView {...props} />
     </QueryClientProvider>,
   );
 }
 
 describe("PendingOrdersView & PendingOrderCard", () => {
   beforeEach(() => {
+    capturedCardProps.length = 0;
     navigateMock.mockClear();
     selectPosSessionMock.mockClear();
     fulfillUnitsMock.mockClear();
@@ -229,6 +249,7 @@ describe("PendingOrdersView & PendingOrderCard", () => {
   });
 
   afterEach(() => {
+    capturedCardProps.length = 0;
     mockSessionsState = {
       data: [],
       isLoading: false,
@@ -240,7 +261,7 @@ describe("PendingOrdersView & PendingOrderCard", () => {
   });
 
   it("renders full line items (name, qty, size, modifiers, note) and direct-fulfill pill when KDS is OFF", () => {
-    const html = renderView({ kds: false }, <span>Nấu mẻ</span>);
+    const html = renderView({ kds: false }, { headerActions: <span>Nấu mẻ</span> });
 
     expect(html).toContain("Đơn đang chờ");
     expect(html).toContain("Chế độ giao món trực tiếp");
@@ -489,5 +510,133 @@ describe("PendingOrdersView & PendingOrderCard", () => {
 
     mockSessionsState = { ...mockSessionsState, data: [], isLoading: false, isError: false };
     expect(renderView({ kds: false })).toContain("Không có đơn nào đang chờ");
+  });
+
+  it("wires PendingOrdersView callbacks directly to selectPosSession, navigate, fulfillUnits, and closeSession", async () => {
+    const activeTakeaway = makeSession({
+      id: "sess-wire-1",
+      service_number: "051",
+    });
+    const readyTakeaway = makeSession({
+      id: "sess-wire-2",
+      service_number: "052",
+      preparation_units: [
+        { id: "u-done", order_item_id: "oi-1", state: "FULFILLED", item_name: "Cà phê sữa" },
+      ],
+    });
+    mockSessionsState.data = [activeTakeaway, readyTakeaway];
+
+    renderView({ kds: false });
+    expect(capturedCardProps).toHaveLength(2);
+
+    const readyProps = capturedCardProps.find((p) => p.card.sessionId === "sess-wire-2")!;
+    const activeProps = capturedCardProps.find((p) => p.card.sessionId === "sess-wire-1")!;
+
+    activeProps.onFulfillUnits(["u-1", "u-3"], "sess-wire-1");
+    await Promise.resolve();
+    expect(fulfillUnitsMock).toHaveBeenCalledTimes(1);
+    expect(fulfillUnitsMock).toHaveBeenCalledWith(["u-1", "u-3"], "sess-wire-1");
+
+    readyProps.onCloseSession("sess-wire-2");
+    await Promise.resolve();
+    expect(closeSessionMock).toHaveBeenCalledTimes(1);
+    expect(closeSessionMock).toHaveBeenCalledWith("sess-wire-2");
+
+    activeProps.onOpenPos("sess-wire-1");
+    expect(selectPosSessionMock).toHaveBeenCalledTimes(1);
+    expect(selectPosSessionMock).toHaveBeenCalledWith("sess-wire-1");
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    expect(navigateMock).toHaveBeenCalledWith({ to: "/" });
+  });
+
+  it("narrows rendered cards by mode, orthogonal status filter (including unpaid dine-in), and search query", () => {
+    const unpaidDineInActive = makeSession({
+      id: "dine-active",
+      service_number: "101",
+      service_mode: "DINE_IN",
+      tables: [{ id: "t-1", name: "Bàn 5" }],
+      checks: [
+        {
+          id: "chk-d1",
+          state: "OPEN",
+          charge_vnd: 50_000,
+          balance_vnd: 50_000,
+          allocations: [{ id: "a-d1", name: "Trà sen vàng", submitted: true, withdrawn: false }],
+        },
+      ],
+      orders: [{ id: "o-d1", submitted_at: "2026-12-28T03:00:00Z", items: [{ id: "oi-d1" }] }],
+      preparation_units: [{ id: "u-d1", order_item_id: "oi-d1", state: "QUEUED", item_name: "Trà sen vàng" }],
+    });
+    const unpaidDineInFulfilled = makeSession({
+      id: "dine-served",
+      service_number: "102",
+      service_mode: "DINE_IN",
+      tables: [{ id: "t-2", name: "Bàn 8" }],
+      checks: [
+        {
+          id: "chk-d2",
+          state: "OPEN",
+          charge_vnd: 45_000,
+          balance_vnd: 45_000,
+          allocations: [{ id: "a-d2", name: "Matcha đá xay", submitted: true, withdrawn: false }],
+        },
+      ],
+      orders: [{ id: "o-d2", submitted_at: "2026-12-28T03:01:00Z", items: [{ id: "oi-d2" }] }],
+      preparation_units: [{ id: "u-d2", order_item_id: "oi-d2", state: "FULFILLED", item_name: "Matcha đá xay" }],
+    });
+    const readyTakeaway = makeSession({
+      id: "take-ready",
+      service_number: "103",
+      service_mode: "TAKEAWAY",
+      preparation_units: [{ id: "u-t1", order_item_id: "oi-1", state: "FULFILLED", item_name: "Cà phê đen" }],
+    });
+
+    mockSessionsState.data = [unpaidDineInActive, unpaidDineInFulfilled, readyTakeaway];
+
+    // Mode filter: TAKEAWAY only
+    const takeawayHtml = renderView({ kds: false }, { defaultModeFilter: "TAKEAWAY" });
+    expect(takeawayHtml).toContain("#103");
+    expect(takeawayHtml).not.toContain("#101");
+    expect(takeawayHtml).not.toContain("#102");
+
+    // Mode filter: DINE_IN only
+    const dineInHtml = renderView({ kds: false }, { defaultModeFilter: "DINE_IN" });
+    expect(dineInHtml).toContain("Bàn 5 · #101");
+    expect(dineInHtml).toContain("Bàn 8 · #102");
+    expect(dineInHtml).not.toContain("#103");
+
+    // Status filter: in_preparation matches active unpaid dine-in ONLY
+    const inPrepHtml = renderView({ kds: false }, { defaultStatusFilter: "in_preparation" });
+    expect(inPrepHtml).toContain("Bàn 5 · #101");
+    expect(inPrepHtml).not.toContain("Bàn 8 · #102");
+    expect(inPrepHtml).not.toContain("#103");
+
+    // Status filter: awaiting_payment matches BOTH unpaid dine-in sessions
+    const unpaidHtml = renderView({ kds: false }, { defaultStatusFilter: "awaiting_payment" });
+    expect(unpaidHtml).toContain("Bàn 5 · #101");
+    expect(unpaidHtml).toContain("Bàn 8 · #102");
+    expect(unpaidHtml).not.toContain("#103");
+
+    // Status filter: ready_to_close matches settled+fulfilled takeaway only
+    const readyHtml = renderView({ kds: false }, { defaultStatusFilter: "ready_to_close" });
+    expect(readyHtml).toContain("#103");
+    expect(readyHtml).not.toContain("#101");
+    expect(readyHtml).not.toContain("#102");
+
+    // Search query narrows by table label or item name
+    const searchTableHtml = renderView({ kds: false }, { defaultQuery: "bàn 8" });
+    expect(searchTableHtml).toContain("Bàn 8 · #102");
+    expect(searchTableHtml).not.toContain("#101");
+    expect(searchTableHtml).not.toContain("#103");
+
+    const searchItemHtml = renderView({ kds: false }, { defaultQuery: "trà sen" });
+    expect(searchItemHtml).toContain("Bàn 5 · #101");
+    expect(searchItemHtml).not.toContain("#102");
+    expect(searchItemHtml).not.toContain("#103");
+
+    // Unmatched search shows empty-filter message with clear action
+    const noMatchHtml = renderView({ kds: false }, { defaultQuery: "không tồn tại" });
+    expect(noMatchHtml).toContain("Không tìm thấy đơn phù hợp bộ lọc");
+    expect(noMatchHtml).toContain("Xóa bộ lọc");
   });
 });
