@@ -124,6 +124,9 @@ export function DineInPanel(props: DineInPanelProps) {
   const hasExistingCheckCharge = draftEstimate != null && checkChargeVnd !== addedChargeVnd;
   const showDraftEstimate = draftEstimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
   const estimateDimClass = props.isEstimatePending ? " opacity-50" : "";
+  // Before the first round there is no bill yet, so a zero balance would read
+  // as "nothing to pay"; show what the draft is expected to cost instead.
+  const nothingBilledYet = draftItems.length > 0 && totalBaseCharge === 0 && totalApplied === 0;
   const billTarget = resolveBillDiscountTarget(session);
   const strandedDiscount = strandedDraftDiscount(session);
   const showBillDiscountControl =
@@ -457,6 +460,11 @@ export function DineInPanel(props: DineInPanelProps) {
               </div>
             )}
           </>
+        ) : nothingBilledYet ? (
+          <div className={`flex items-baseline justify-between transition-opacity${estimateDimClass}`}>
+            <span className="text-sm font-bold">Dự kiến phải trả</span>
+            <span className="font-mono text-2xl font-bold tabular-nums text-success">{formatVND(addedChargeVnd)}</span>
+          </div>
         ) : (
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-bold">Còn phải thu</span>

@@ -386,6 +386,44 @@ describe("DineInPanel", () => {
     });
   });
 
+  describe("amount before anything is sent", () => {
+    const unsent = {
+      ...session,
+      checks: [],
+      orders: [],
+      preparation_units: [],
+      draft: {
+        state: "EDITABLE",
+        items: [{ id: "i1", name: "Bánh", price_vnd: 66_000, quantity: 1, available: true }],
+        estimate: { draft_subtotal_vnd: 66_000, added_charge_vnd: 60_000, check_charge_vnd: 60_000 },
+      },
+    } as SalesServiceSessionResponse;
+
+    const render = (s: SalesServiceSessionResponse) =>
+      renderToString(
+        <DineInPanel
+          session={s} status={deriveDineInStatus(s)} isShiftOpen sendError={null}
+          isSending={false} isClosing={false} onEditItem={noop} onQuantityChange={noop}
+          onRemoveItem={noop} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop}
+          onChangeTables={noop} onMerge={noop} mode="DINE_IN" onModeChange={noop}
+          modeLocked={false} onNewOrder={noop}
+        />,
+      );
+
+    it("shows the draft's expected charge instead of a zero balance", () => {
+      const html = render(unsent);
+      expect(html).toContain("Dự kiến phải trả");
+      expect(html).toContain("60.000");
+      expect(html).not.toContain("Còn phải thu");
+    });
+
+    it("keeps the balance owed once a round is on a check", () => {
+      const html = render({ ...unsent, checks: session.checks, orders: session.orders });
+      expect(html).toContain("Còn phải thu");
+      expect(html).not.toContain("Dự kiến phải trả");
+    });
+  });
+
   describe("promotions and draft estimate", () => {
     it("shows draft server estimate with Bill sau khi thêm món when adding to an existing check", () => {
       const s = {
