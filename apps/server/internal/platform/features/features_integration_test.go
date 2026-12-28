@@ -170,3 +170,57 @@ func TestBlindShiftCountSeededAndEnabledOrDefault(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, on)
 }
+
+func TestKDSFeatureSeededOn(t *testing.T) {
+	q := sqlc.New(featuresTestDB)
+	on, err := features.Enabled(context.Background(), q, features.KeyKDS)
+	require.NoError(t, err)
+	assert.True(t, on, "kds should be seeded on")
+}
+
+func TestRequireEnabledOrDefault(t *testing.T) {
+	ctx := context.Background()
+	q := sqlc.New(featuresTestDB)
+	s := features.NewSlices(featuresTestDB, q)
+	manager := seedActor(t, q, auth.RoleManager)
+
+	e := echo.New()
+	e.GET("/kds", func(c echo.Context) error { return c.String(http.StatusOK, "ok") },
+		features.RequireEnabledOrDefault(q, features.KeyKDS, true))
+	e.GET("/missing-on", func(c echo.Context) error { return c.String(http.StatusOK, "ok") },
+		features.RequireEnabledOrDefault(q, "missing_default_on", true))
+	e.GET("/missing-off", func(c echo.Context) error { return c.String(http.StatusOK, "ok") },
+		features.RequireEnabledOrDefault(q, "missing_default_on", false))
+
+	call := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+
+	t.Cleanup(func() {
+		_, _, _ = s.Set.Handle(ctx, manager, features.SetFeatureCommand{
+			RequestID: uuid.New(), Key: features.KeyKDS, Enabled: boolPtr(true),
+		})
+	})
+
+	// Seeded on -> 200
+	assert.Equal(t, http.StatusOK, call("/kds").Code)
+
+	// Turned off -> 403 FEATURE_DISABLED
+	_, _, err := s.Set.Handle(ctx, manager, features.SetFeatureCommand{
+		RequestID: uuid.New(), Key: features.KeyKDS, Enabled: boolPtr(false),
+	})
+	require.NoError(t, err)
+	off := call("/kds")
+	assert.Equal(t, http.StatusForbidden, off.Code)
+	assert.Contains(t, off.Body.String(), `"FEATURE_DISABLED"`)
+
+	// Unseeded key with defaultVal = true -> 200
+	assert.Equal(t, http.StatusOK, call("/missing-on").Code)
+
+	// Unseeded key with defaultVal = false -> 403 FEATURE_DISABLED
+	missingOff := call("/missing-off")
+	assert.Equal(t, http.StatusForbidden, missingOff.Code)
+	assert.Contains(t, missingOff.Body.String(), `"FEATURE_DISABLED"`)
+}
