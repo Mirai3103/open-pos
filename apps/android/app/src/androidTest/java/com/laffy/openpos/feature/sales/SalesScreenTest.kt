@@ -8,11 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -323,31 +325,110 @@ class SalesScreenTest {
         // AWAITING_PAYMENT: Thu tiền only
         composeRule.runOnIdle { currentSession = awaitingPayment }
         composeRule.onNodeWithText("Thu tiền").assertIsDisplayed()
+        composeRule.onAllNodesWithText("50.000 đ").assertCountEquals(2)
+        composeRule.onNodeWithText("0 đ").assertDoesNotExist()
         composeRule.onNodeWithText("Lưu chờ").assertDoesNotExist()
         composeRule.onNodeWithText("Gửi bếp").assertDoesNotExist()
         composeRule.onNodeWithText("Hoàn tất").assertDoesNotExist()
 
-        // AWAITING_SUBMIT: Gửi bếp only
+        // AWAITING_SUBMIT: Gửi bếp only, footer shows settled check charge (50.000 đ, not 0 đ)
         composeRule.runOnIdle { currentSession = awaitingSubmit }
         composeRule.onNodeWithText("Gửi bếp").assertIsDisplayed()
+        composeRule.onAllNodesWithText("50.000 đ").assertCountEquals(2)
+        composeRule.onNodeWithText("0 đ").assertDoesNotExist()
         composeRule.onNodeWithText("Lưu chờ").assertDoesNotExist()
         composeRule.onNodeWithText("Thu tiền").assertDoesNotExist()
         composeRule.onNodeWithText("Hoàn tất").assertDoesNotExist()
 
-        // IN_PREPARATION: progress only
+        // IN_PREPARATION: progress only, footer shows settled check charge (50.000 đ, not 0 đ)
         composeRule.runOnIdle { currentSession = inPreparation }
         composeRule.onNodeWithText("1/2", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithText("50.000 đ").assertCountEquals(2)
+        composeRule.onNodeWithText("0 đ").assertDoesNotExist()
         composeRule.onNodeWithText("Lưu chờ").assertDoesNotExist()
         composeRule.onNodeWithText("Thu tiền").assertDoesNotExist()
         composeRule.onNodeWithText("Gửi bếp").assertDoesNotExist()
         composeRule.onNodeWithText("Hoàn tất").assertDoesNotExist()
 
-        // READY_TO_CLOSE: Hoàn tất only
+        // READY_TO_CLOSE: Hoàn tất only, footer shows settled check charge (50.000 đ, not 0 đ)
         composeRule.runOnIdle { currentSession = readyToClose }
         composeRule.onNodeWithText("Hoàn tất").assertIsDisplayed()
+        composeRule.onAllNodesWithText("50.000 đ").assertCountEquals(2)
+        composeRule.onNodeWithText("0 đ").assertDoesNotExist()
         composeRule.onNodeWithText("Lưu chờ").assertDoesNotExist()
         composeRule.onNodeWithText("Thu tiền").assertDoesNotExist()
         composeRule.onNodeWithText("Gửi bếp").assertDoesNotExist()
+    }
+
+    @Test
+    fun menuDisabledAndBadgesHiddenOutsideDrafting() {
+        var addedCalls = 0
+        val committedSession = ServiceSession(
+            id = "s-committed",
+            serviceNumber = "017",
+            serviceMode = "TAKEAWAY",
+            state = "ACTIVE",
+            // Stale non-editable draft attached to a committed session must not populate badges
+            draft = Draft(
+                id = "draft-stale",
+                state = "COMMITTED",
+                items = listOf(
+                    DraftItem(
+                        id = "line-stale",
+                        menuItemId = "item-den-da",
+                        name = "Cà phê đen đá",
+                        sizeId = "size-s",
+                        sizeName = "Size S",
+                        priceVnd = 25_000,
+                        quantity = 2,
+                    ),
+                ),
+            ),
+            checks = listOf(
+                Check(
+                    id = "chk-1",
+                    state = "OPEN",
+                    chargeVnd = 50_000,
+                    balanceVnd = 50_000,
+                    allocations = listOf(
+                        Allocation(
+                            id = "a1",
+                            name = "Cà phê đen đá",
+                            allocatedQuantity = 2,
+                            amountVnd = 50_000,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            OpenPosTheme {
+                SalesScreen(
+                    state = SaleState(
+                        menu = sampleMenu(),
+                        shiftOpen = true,
+                        connected = true,
+                        session = committedSession,
+                    ),
+                    staffName = "Thu ngân 01",
+                    actions = SalesActions(
+                        onAddItem = { _, _ ->
+                            addedCalls += 1
+                            true
+                        },
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("2 trong đơn").assertDoesNotExist()
+        composeRule.onNodeWithText("Trà nóng").performClick()
+        composeRule.onNodeWithText("Cà phê đen đá").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(0, addedCalls)
+        composeRule.onNodeWithText("Thêm vào đơn", substring = true).assertDoesNotExist()
     }
 
     @Test

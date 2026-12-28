@@ -43,6 +43,7 @@ import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.rules.DraftLineEdit
 import com.laffy.openpos.feature.sales.rules.PickerConfig
+import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.initialConfig
 import com.laffy.openpos.feature.sales.rules.needsPicker
 import com.laffy.openpos.feature.sales.rules.openDraftLine
@@ -92,10 +93,15 @@ fun SalesScreen(
     val imageLoader = LocalMenuImageLoader.current
     val serverUrl = LocalMenuServerUrl.current
 
-    val quantitiesByItemId = remember(state.session?.draft?.items) {
+    val canPickFromMenu = state.canSell &&
+        (state.phase == PosPhase.NO_SESSION || state.phase == PosPhase.DRAFTING)
+
+    val quantitiesByItemId = remember(state.phase, state.session?.draft?.items) {
         val counts = HashMap<String, Int>()
-        state.session?.draft?.items.orEmpty().forEach { line ->
-            counts[line.menuItemId] = (counts[line.menuItemId] ?: 0) + maxOf(1, line.quantity)
+        if (state.phase == PosPhase.DRAFTING) {
+            state.session?.draft?.items.orEmpty().forEach { line ->
+                counts[line.menuItemId] = (counts[line.menuItemId] ?: 0) + maxOf(1, line.quantity)
+            }
         }
         counts
     }
@@ -194,7 +200,7 @@ fun SalesScreen(
                     selectedCategoryId = selectedCategoryId,
                     searchQuery = searchQuery,
                     quantitiesByItemId = quantitiesByItemId,
-                    canSell = state.canSell,
+                    canSell = canPickFromMenu,
                     connected = state.connected,
                     onSelectCategory = { categoryId ->
                         selectedCategoryId = categoryId
@@ -204,7 +210,7 @@ fun SalesScreen(
                         searchQuery = query
                     },
                     onItemClick = { item ->
-                        if (!state.canSell) return@MenuPane
+                        if (!canPickFromMenu) return@MenuPane
                         actions.onDismissNotice()
                         if (needsPicker(item)) {
                             pickerTarget = PickerTarget.Add(opened = item)

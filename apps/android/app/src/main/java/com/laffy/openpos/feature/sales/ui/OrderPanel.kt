@@ -45,6 +45,7 @@ import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.amountDue
 import com.laffy.openpos.feature.sales.rules.canAbandon
+import com.laffy.openpos.feature.sales.rules.isPostPaymentPhase
 import com.laffy.openpos.feature.sales.rules.lineWarning
 import com.laffy.openpos.feature.sales.rules.listLiveChecks
 import com.laffy.openpos.feature.sales.rules.preparationProgress
@@ -246,10 +247,15 @@ fun OrderPanel(
 
                 // Fixed footer
                 if (phase != PosPhase.NO_SESSION) {
+                    val footerTotalVnd = if (isPostPaymentPhase(phase)) {
+                        liveChecks.sumOf { it.chargeVnd }
+                    } else {
+                        amountDue(session)
+                    }
                     OrderPanelFooter(
                         state = state,
                         phase = phase,
-                        totalVnd = amountDue(session),
+                        totalVnd = footerTotalVnd,
                         discounts = draftDiscounts,
                         checkDiscountVnd = checkDiscountsTotal,
                         canCheckout = state.canSell && draftItems.isNotEmpty() && !hasWarningLine,
