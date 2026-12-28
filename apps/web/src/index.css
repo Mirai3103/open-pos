@@ -112,7 +112,7 @@
   --primary-soft: color-mix(in oklab, var(--primary) 12%, var(--background));
   --selected: var(--primary);
   --selected-foreground: var(--primary-foreground);
-  --brand: var(--primary);
+  --brand: #4a2310;
   --scrim: #0a0a0a;
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
@@ -142,7 +142,7 @@
 
 .dark {
   --primary-hover: color-mix(in oklab, var(--primary) 85%, white);
-  --brand: var(--foreground);
+  --brand: #f3e9dc;
   --destructive: #f07167;
   --destructive-foreground: #0a0a0a;
   --destructive-soft: #3a1714;

@@ -207,6 +207,7 @@ The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `a
 | `mark` | Ring and "MAY" (no small lettering) | Headers, favicon, anything under ~48px |
 
 - Always single colour via `currentColor`; the default colour is `text-brand`.
+- `--brand` is fixed to The MAY's logo colours in `apps/web/src/index.css` (`#4a2310` light, `#f3e9dc` dark); presets never override it, so the logo keeps the same colour in every theme.
 - Never textured: no mask, filter, gradient, pattern, `<text>` element or remote font.
 - Never recoloured outside `brand`, `foreground` or `primary-foreground` (the last only when the logo sits on a `primary` fill).
 - The lucide `Coffee` icon is content (menu item placeholder, catalog nav, category icons), never a stand-in for the logo.
@@ -276,7 +277,7 @@ Staff pick a preset per terminal in Cài đặt → Giao diện. To add one:
 
 Tokens a shadcn block does not have get defaults in `index.css`. A preset may set any of them, in both blocks when the colour differs between light and dark:
 
-- `--primary-hover`, `--primary-soft`, `--selected`, `--selected-foreground`, `--brand` (derived from the preset's colours), `--scrim`
+- `--primary-hover`, `--primary-soft`, `--selected`, `--selected-foreground`, `--scrim` — never `--brand`: the logo keeps The MAY's colours
 - `--success`, `--warning`, `--info`, each with `-foreground` and `-soft`; `--destructive-foreground`, `--destructive-soft`
 - `--shadow-ink`, `--shadow-ink-surface` (cards and modals): shadow tint; `transparent` removes shadows
 - `--preset-font-sans`, `--preset-font-heading`, `--preset-font-display`, `--preset-font-mono` (import the font files in `index.css`)
