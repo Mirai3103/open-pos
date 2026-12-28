@@ -42,6 +42,7 @@ var moneyViewGuardAllowlist = map[string]string{
 	"ReportsGetLossesByKindAndReason":      "aggregates loss events from preparation_cancellations and payment_voids by reason",
 	"ReportsListRecentIncidents":           "lists incident rows from preparation_cancellations and payment_voids",
 	"ReportsGetStaffActivity":              "counts preparation_cancellations and payment_voids per staff identity",
+	"ListCheckBillDiscountBase":            "per-allocation menu value less other discounts, to share a bill discount on Split; no view is per allocation and Split refuses adjusted Checks",
 }
 
 type namedSQLQuery struct {
