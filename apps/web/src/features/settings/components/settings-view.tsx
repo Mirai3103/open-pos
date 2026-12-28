@@ -1,7 +1,20 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { AlertTriangle, Info, Monitor, Moon, Palette, Printer, QrCode, Receipt, Store, Sun, Volume2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  Info,
+  Monitor,
+  Moon,
+  Palette,
+  Printer,
+  QrCode,
+  Receipt,
+  Store,
+  Sun,
+  Volume2,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { StoreProfileResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
@@ -501,25 +514,31 @@ export function SettingsView({ storeWide = false }: { storeWide?: boolean }): Re
     }
   };
 
+  const presetSwatch = THEME_PRESETS.find((p) => p.id === themePreset)?.swatch;
   const sections = (
     <>
       <Section icon={<Palette className="h-4 w-4" />} title="Giao diện" scope="device">
         <Row label="Bộ giao diện">
-          <Segmented
-            options={THEME_PRESETS.map((p) => ({
-              value: p.id,
-              label: p.label,
-              icon: (
-                <span
-                  aria-hidden
-                  className="h-4 w-4 rounded-full border border-border"
-                  style={{ backgroundColor: p.swatch }}
-                />
-              ),
-            }))}
-            value={themePreset}
-            onChange={(id) => setThemePreset(resolveThemePreset(id))}
-          />
+          <div className="relative flex w-full items-center sm:w-auto">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute left-3 size-4 rounded-full border border-border"
+              style={{ backgroundColor: presetSwatch }}
+            />
+            <select
+              aria-label="Bộ giao diện"
+              value={themePreset}
+              onChange={(e) => setThemePreset(resolveThemePreset(e.target.value))}
+              className="h-12 min-h-[48px] w-full min-w-56 cursor-pointer appearance-none rounded-xl border border-input bg-card pl-10 pr-9 text-sm font-semibold text-foreground outline-none transition hover:bg-muted focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring sm:w-auto"
+            >
+              {THEME_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute right-3 size-4 text-muted-foreground" />
+          </div>
         </Row>
         <Row label="Chế độ màu">
           <Segmented
