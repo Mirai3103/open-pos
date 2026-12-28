@@ -146,6 +146,14 @@ class SaleStore(
         }
     }
 
+    /** Clears the active session cleanly when closed from another workspace tab (e.g. Pending Orders). */
+    fun markSessionClosed(sessionId: String) {
+        selfClosedSessionId = sessionId
+        if (currentActiveSessionId() == sessionId) {
+            dropActivePointer(showGoneNotice = false, clearNotice = true)
+        }
+    }
+
     suspend fun refresh(topics: Set<String> = ALL_TOPICS, includeShift: Boolean = true) {
         val readSessions = TOPIC_SALES in topics || TOPIC_PREPARATION in topics
         val readShift = includeShift && TOPIC_SHIFT in topics
@@ -1185,6 +1193,7 @@ class SaleStore(
 
     companion object {
         const val TOPIC_SHIFT = "shift"
+        const val TOPIC_FEATURES = "features"
         private const val TOPIC_SALES = "sales"
         private const val TOPIC_PREPARATION = "preparation"
         private const val TOPIC_TABLES = "tables"

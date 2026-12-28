@@ -14,6 +14,7 @@ val ALL_TOPICS: Set<String> = setOf(
     "tables",
     "shift",
     "catalog",
+    "features",
 )
 
 private const val PAUSE_MS = 200L

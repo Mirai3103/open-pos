@@ -1498,4 +1498,38 @@ class SaleStoreTest {
         assertNull(store.state.value.shiftState)
         assertFalse(store.state.value.shiftClosing)
     }
+
+    @Test
+    fun markSessionClosedClearsActiveSessionWithoutGoneNotice() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val activeSession = ServiceSession(
+            id = "sess-1",
+            serviceNumber = "101",
+            serviceMode = "TAKEAWAY",
+            state = "ACTIVE",
+        )
+        api.onSessions = { listOf(activeSession) }
+        api.onSession = { activeSession }
+        val store = SaleStore(
+            api = { api },
+            prefs = prefs,
+            scope = this,
+            newId = { "req-1" },
+        )
+
+        store.open("sess-1")
+        advanceUntilIdle()
+        assertEquals("sess-1", store.state.value.session?.id)
+
+        store.markSessionClosed("sess-1")
+        assertNull(store.state.value.session)
+        assertNull(prefs.activeSessionId)
+        assertNull(store.state.value.notice)
+
+        api.onSessions = { emptyList() }
+        api.onSession = { throw PosApiException(404, "SERVICE_SESSION_NOT_FOUND", "gone") }
+        store.refresh()
+        assertNull(store.state.value.notice)
+    }
 }
