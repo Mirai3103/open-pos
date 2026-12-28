@@ -363,3 +363,25 @@ func TestExportInputValidation(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, response.ErrInvalid))
 }
+
+func TestExportPromotionsSheetListsManualDiscounts(t *testing.T) {
+	period := PeriodQuery{
+		From:            time.Date(2026, 12, 25, 17, 0, 0, 0, time.UTC),
+		To:              time.Date(2026, 12, 27, 17, 0, 0, 0, time.UTC),
+		TZOffsetMinutes: 420,
+	}
+	payload := sampleExportPayload(period)
+	payload.promotions.ManualDiscounts = []ManualDiscountStaffRow{
+		{DisplayName: "Chủ quán", BillCount: 2, DiscountVND: 13_000},
+		{DisplayName: "Thu ngân", BillCount: 1, DiscountVND: 7_000},
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, buildExportWorkbook(period, ExportPromotions, "Quản lý A", time.Now(), payload).Encode(&buf))
+	_, files := readWorkbookSheets(t, buf.Bytes())
+	sheet := files["xl/worksheets/sheet1.xml"]
+	require.NoError(t, xml.Unmarshal([]byte(sheet), new(any)))
+	for _, want := range []string{"Giảm tay", "Chủ quán", "13000", "Thu ngân", "7000", "Tổng giảm tay", "20000"} {
+		assert.Contains(t, sheet, want)
+	}
+}
