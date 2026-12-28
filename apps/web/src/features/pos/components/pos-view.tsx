@@ -1174,8 +1174,11 @@ export function PosView() {
         isPending={manualDiscount.isPending}
         onConfirm={() => {
           const pending = zeroDiscountConfirm;
-          setZeroDiscountConfirm(null);
-          if (pending) void pending.retry();
+          if (!pending) return;
+          // Stays open, and busy, until the retry settles.
+          void pending
+            .retry()
+            .finally(() => setZeroDiscountConfirm((current) => (current === pending ? null : current)));
         }}
         onClose={() => setZeroDiscountConfirm(null)}
       />

@@ -54,12 +54,15 @@ export function OrderNoteField({
   const [editing, setEditing] = React.useState(defaultEditing);
   const [draft, setDraft] = React.useState(currentNote);
   const [validationError, setValidationError] = React.useState<string | null>(null);
+  // The parent's error stays until the next save; Hủy hides it here.
+  const [dismissedError, setDismissedError] = React.useState<string | null>(null);
+  const inputId = React.useId();
 
   const isDisabled = disabled || isPending;
   const draftCodePointLength = Array.from(draft).length;
   const trimmedLength = Array.from(draft.trim()).length;
   const isOverLimit = trimmedLength > MAX_ORDER_NOTE_LENGTH;
-  const shownError = validationError ?? error ?? null;
+  const shownError = validationError ?? (error === dismissedError ? null : (error ?? null));
 
   const startEditing = () => {
     if (isDisabled) return;
@@ -71,6 +74,7 @@ export function OrderNoteField({
   const cancelEditing = () => {
     setDraft(currentNote);
     setValidationError(null);
+    setDismissedError(error ?? null);
     setEditing(false);
   };
 
@@ -83,6 +87,7 @@ export function OrderNoteField({
       return;
     }
     setValidationError(null);
+    setDismissedError(null);
     if (result.note === currentNote) {
       setEditing(false);
       return;
@@ -106,7 +111,7 @@ export function OrderNoteField({
       >
         <div className="flex items-center justify-between gap-2 text-2xs">
           <label
-            htmlFor="pos-order-note-input"
+            htmlFor={inputId}
             className="inline-flex items-center gap-1 font-bold text-foreground"
           >
             <StickyNote aria-hidden className="h-3.5 w-3.5 text-warning shrink-0" />
@@ -122,7 +127,7 @@ export function OrderNoteField({
           </span>
         </div>
         <input
-          id="pos-order-note-input"
+          id={inputId}
           type="text"
           value={draft}
           onChange={(event) => {

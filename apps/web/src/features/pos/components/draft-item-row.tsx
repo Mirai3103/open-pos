@@ -143,7 +143,7 @@ export function DraftItemRow({
       </div>
 
       {/* Automatic promotion and manual discount lines (server-calculated) */}
-      {(promoDiscountVnd > 0 || (onEditDiscount && (!mustRemove || item.manual_discount))) && (
+      {(promoDiscountVnd > 0 || item.manual_discount || (onEditDiscount && !mustRemove)) && (
         <div className="space-y-0.5 pl-1 text-2xs">
           {promoDiscountVnd > 0 && (
             <div className="flex items-baseline justify-between gap-2 text-success">
@@ -151,18 +151,20 @@ export function DraftItemRow({
               <span className="font-mono tabular-nums shrink-0">{`-${formatVND(promoDiscountVnd)}`}</span>
             </div>
           )}
-          {onEditDiscount && item.manual_discount && (
+          {item.manual_discount && (
             <div className="flex items-center justify-between gap-2 text-success">
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate">{`Giảm tay ${formatManualDiscountSummary(item.manual_discount)}`}</span>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onEditDiscount(item)}
-                  className="shrink-0 font-semibold text-primary hover:underline disabled:opacity-50"
-                >
-                  sửa
-                </button>
+                {onEditDiscount && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onEditDiscount(item)}
+                    className="shrink-0 font-semibold text-primary hover:underline disabled:opacity-50"
+                  >
+                    sửa
+                  </button>
+                )}
                 {onRemoveDiscount && item.id && (
                   <button
                     type="button"

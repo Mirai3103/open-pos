@@ -807,3 +807,18 @@ describe("DraftPanel bill discount held by unsent items", () => {
     expect(html).not.toContain("sửa");
   });
 });
+
+describe("DraftItemRow manual discount without edit controls", () => {
+  it("still shows the discount while the shift is closed", () => {
+    const html = renderToString(
+      <DraftItemRow
+        item={{ ...mockItem1, manual_discount: { kind: "PERCENT", value: 10, reason: "Khách quen" } }}
+        onQuantityChange={() => {}}
+        onRemove={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    expect(html).toContain("Giảm tay 10%");
+    expect(html).not.toContain("sửa");
+  });
+});
