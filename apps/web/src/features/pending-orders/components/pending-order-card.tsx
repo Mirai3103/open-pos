@@ -246,10 +246,8 @@ export function PendingOrderCard({
     isClosing ||
     (pendingUnitIds ? card.allActiveUnitIds.some((id) => pendingUnitIds.has(id)) : false);
 
-  const isPrimaryOpenPos =
-    card.phase !== "READY_TO_CLOSE" &&
-    !(!kdsEnabled && card.allActiveUnitIds.length > 0) &&
-    card.phase !== "AWAITING_PAYMENT";
+  const showSecondaryOpenPos =
+    card.phase === "READY_TO_CLOSE" || (!kdsEnabled && card.allActiveUnitIds.length > 0);
 
   const isReadyToClose = card.phase === "READY_TO_CLOSE";
 
@@ -465,7 +463,7 @@ export function PendingOrderCard({
         )}
 
         <div className="flex items-center gap-2">
-          {!isPrimaryOpenPos && (
+          {showSecondaryOpenPos && (
             <Button
               type="button"
               variant="outline"

@@ -302,6 +302,8 @@ describe("PendingOrdersView & PendingOrderCard", () => {
     expect(deliverAllButtons).toHaveLength(1);
     (deliverAllButtons[0]!.props.onClick as () => void)();
     expect(onFulfillUnits).toHaveBeenCalledWith(["u-1", "u-3"], "sess-1");
+
+    expect(findButtonsByText(tree, "Mở POS")).toHaveLength(1);
   });
 
   it("shows live KDS state chips and hides direct-fulfill buttons when KDS is ON", () => {
@@ -353,6 +355,8 @@ describe("PendingOrdersView & PendingOrderCard", () => {
     expect(closeButtons).toHaveLength(1);
     (closeButtons[0]!.props.onClick as () => void)();
     expect(onCloseSession).toHaveBeenCalledWith("sess-ready");
+
+    expect(findButtonsByText(tree, "Mở POS")).toHaveLength(1);
   });
 
   it("handles unpaid dine-in with active units (dual badges, direct fulfill) and after fulfill shows Thu tiền instead of Hoàn thành", () => {
@@ -416,12 +420,14 @@ describe("PendingOrdersView & PendingOrderCard", () => {
     expect(cardHtml).toContain("Chờ thu tiền");
     expect(cardHtml).not.toContain("Đang pha chế");
     expect(cardHtml).toContain("Thu tiền");
+    expect(cardHtml).not.toContain("Mở POS");
     expect(cardHtml).not.toContain("Hoàn thành");
 
     const payButtons = findButtonsByText(tree, "Thu tiền");
     expect(payButtons).toHaveLength(1);
     (payButtons[0]!.props.onClick as () => void)();
     expect(onOpenPos).toHaveBeenCalledWith("dine-2");
+    expect(findButtonsByText(tree, "Mở POS")).toHaveLength(0);
   });
 
   it("renders a muted Đã hủy / Hỏng badge for a mixed CANCELLED + WASTED line item", () => {

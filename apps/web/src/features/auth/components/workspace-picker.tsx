@@ -1,10 +1,10 @@
 import * as React from "react";
-import { ChefHat, ShieldCheck, ShoppingCart } from "lucide-react";
+import { ChefHat, LogOut, ShieldCheck, ShoppingCart } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { AuthHeader } from "./auth-header";
-import { useDeclareWorkspace } from "../api/use-auth";
+import { useDeclareWorkspace, useSignOut } from "../api/use-auth";
 import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
 import { isKdsEnabled } from "@/features/store-features/lib/store-features";
 import { rememberedWorkspace, useSessionStore, type Workspace } from "@/stores/use-session-store";
@@ -47,6 +47,7 @@ const CHOICES: WorkspaceChoice[] = [
 export function WorkspacePicker() {
   const navigate = useNavigate();
   const declare = useDeclareWorkspace();
+  const signOut = useSignOut();
   const displayName = useSessionStore((s) => s.displayName);
   const capabilities = useSessionStore((s) => s.capabilities);
   const roles = useSessionStore((s) => s.roles);
@@ -193,6 +194,21 @@ export function WorkspacePicker() {
             className="h-12 w-full rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98]"
           >
             {declare.isPending ? "Đang lưu cấu hình..." : "Xác nhận vào trạm làm việc"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={signOut.isPending}
+            onClick={() =>
+              signOut.mutate(undefined, {
+                onSettled: () => void navigate({ to: "/auth/login" }),
+              })
+            }
+            className="mt-2 h-10 w-full rounded-xl font-sans text-sm font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <LogOut aria-hidden className="mr-1.5 size-4" />
+            <span>{signOut.isPending ? "Đang đăng xuất..." : "Đăng xuất"}</span>
           </Button>
 
           {declare.isError && (

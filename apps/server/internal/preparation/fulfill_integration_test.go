@@ -470,4 +470,3 @@ func TestFulfillUnitsAuthorizationAndSavepoints(t *testing.T) {
 		})
 	}
 }
-

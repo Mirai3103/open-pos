@@ -92,6 +92,7 @@ var eventAreas = map[string]Area{
 
 	// Preparation.
 	"PREPARATION_UNIT_ADVANCED":        AreaPreparation,
+	"PREPARATION_UNIT_FULFILLED":       AreaPreparation,
 	"PREPARATION_UNIT_CANCELLED":       AreaPreparation,
 	"PREPARATION_UNIT_WASTED":          AreaPreparation,
 	"PREPARATION_ALERT_CREATED":        AreaPreparation,

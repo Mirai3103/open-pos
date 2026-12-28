@@ -19,10 +19,19 @@ afterAll(() => {
   isolated = false;
 });
 
+const navigateMock = mock(async (opts: unknown) => {
+  void opts;
+});
+const signOutMutateMock = mock(
+  (_vars: unknown, options?: { onSettled?: () => void }) => {
+    options?.onSettled?.();
+  },
+);
+
 mock.module("@tanstack/react-router", () => ({
   ...realRouter,
   useNavigate: (...args: Parameters<typeof realRouter.useNavigate>) =>
-    isolated ? (async () => {}) : realRouter.useNavigate(...args),
+    isolated ? navigateMock : realRouter.useNavigate(...args),
 }));
 
 mock.module("../api/use-auth", () => ({
@@ -36,6 +45,15 @@ mock.module("../api/use-auth", () => ({
           error: null,
         }
       : realAuth.useDeclareWorkspace(...args),
+  useSignOut: (...args: Parameters<typeof realAuth.useSignOut>) =>
+    isolated
+      ? {
+          mutate: signOutMutateMock,
+          isPending: false,
+          isError: false,
+          error: null,
+        }
+      : realAuth.useSignOut(...args),
 }));
 
 const { WorkspacePicker } = await import("./workspace-picker");
@@ -45,7 +63,7 @@ const { WorkspacePicker } = await import("./workspace-picker");
 // Update and restore both snapshots so tests stay isolated regardless of prior setState calls.
 const initialSession = useSessionStore.getInitialState();
 const originalInitialSession = { ...initialSession };
-const originalLiveSession = useSessionStore.getState();
+const originalLiveSession = { ...useSessionStore.getState() };
 
 const withSession = (session: Partial<SessionSnapshot>) => {
   Object.assign(initialSession, session);
@@ -81,6 +99,8 @@ function renderPicker(features?: FeatureMap): string {
 
 describe("WorkspacePicker", () => {
   beforeEach(() => {
+    navigateMock.mockClear();
+    signOutMutateMock.mockClear();
     setRememberedWorkspace(null);
     withSession({
       state: "authenticated",
@@ -155,6 +175,7 @@ describe("WorkspacePicker", () => {
     expect(html).toContain("Bếp KDS hiện đang tắt cho toàn cửa hàng.");
     expect(html).toContain('role="alert"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Xác nhận vào trạm làm việc<\/button>/);
+    expect(html).toContain("Đăng xuất");
   });
 
   it("shows a generic no-workspace notice when a user lacks all workspace permissions", () => {

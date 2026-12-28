@@ -53,6 +53,9 @@ export function useQuickCloseSession(): {
         const sale = unwrap(res);
         requestIdsRef.current.delete(sessionId);
         void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
+        void queryClient.invalidateQueries({
+          queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
+        });
         void queryClient.invalidateQueries({ queryKey: getGetSalesCompletedSalesQueryKey() });
         playSuccessChirp();
         return { ok: true, sale };
