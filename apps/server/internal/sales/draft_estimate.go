@@ -31,6 +31,7 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 	}
 
 	var lines []discount.Line
+	var bills []discount.Manual
 	billAt, locked := now, false
 	var currentChargeVND, currentDiscountVND int64
 	if target != nil {
@@ -42,7 +43,18 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 		if lines, err = discount.CheckLines(ctx, q, target.ID); err != nil {
 			return nil, err
 		}
+		if !locked {
+			if bills, err = discount.CheckManual(ctx, q, target.ID); err != nil {
+				return nil, err
+			}
+		}
 		currentChargeVND, currentDiscountVND = target.ChargeVND, target.DiscountVND
+	}
+	if draft.ManualDiscount != nil && !locked {
+		bills = append(bills, discount.Manual{
+			Kind:  discount.Kind(draft.ManualDiscount.Kind),
+			Value: draft.ManualDiscount.Value,
+		})
 	}
 	lines = append(lines, added...)
 
@@ -50,7 +62,7 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 	if err != nil {
 		return nil, err
 	}
-	result, err := discount.Evaluate(lines, promotions, billAt, nil)
+	result, err := discount.Evaluate(lines, promotions, billAt, bills)
 	if err != nil {
 		return nil, err
 	}
@@ -73,6 +85,7 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 		}
 		for _, existing := range target.Discounts {
 			out.Discounts = append(out.Discounts, DraftEstimateDiscount{
+				Source:        existing.Source,
 				PromotionName: existing.PromotionName,
 				Scope:         existing.Scope,
 				AmountVND:     existing.AmountVND,
@@ -83,7 +96,12 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 	}
 	for _, a := range applied {
 		chargeVND -= a.AmountVND
+		source := "PROMOTION"
+		if a.Manual != nil {
+			source = "MANUAL"
+		}
 		out.Discounts = append(out.Discounts, DraftEstimateDiscount{
+			Source:        source,
 			PromotionName: a.Promotion.Name,
 			Scope:         string(a.Promotion.Scope),
 			AmountVND:     a.AmountVND,
@@ -95,25 +113,33 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 	return out, nil
 }
 
-// discountedItems returns the draft lines that applied gives an ITEM discount, in
-// draft order.
+// discountedItems returns the draft lines that applied gives an ITEM discount
+// (Promotion or manual), in draft order.
 func discountedItems(added []discount.Line, applied []discount.Applied) []DraftEstimateItem {
-	shares := make(map[uuid.UUID]int64)
+	promoShares := make(map[uuid.UUID]int64)
+	manualShares := make(map[uuid.UUID]int64)
 	for _, a := range applied {
 		if a.Promotion.Scope != discount.ScopeItem {
 			continue
 		}
 		for _, share := range a.Shares {
-			shares[share.AllocationID] += share.AmountVND
+			if a.Manual != nil {
+				manualShares[share.AllocationID] += share.AmountVND
+			} else {
+				promoShares[share.AllocationID] += share.AmountVND
+			}
 		}
 	}
 	items := make([]DraftEstimateItem, 0)
 	for _, line := range added {
-		if amountVND := shares[line.AllocationID]; amountVND > 0 {
+		promoVND := promoShares[line.AllocationID]
+		manualVND := manualShares[line.AllocationID]
+		if promoVND > 0 || manualVND > 0 {
 			items = append(items, DraftEstimateItem{
-				DraftItemID: line.AllocationID,
-				DiscountVND: amountVND,
-				NetVND:      line.UnitPriceVND*int64(line.Quantity) - amountVND,
+				DraftItemID:       line.AllocationID,
+				DiscountVND:       promoVND,
+				ManualDiscountVND: manualVND,
+				NetVND:            line.UnitPriceVND*int64(line.Quantity) - promoVND - manualVND,
 			})
 		}
 	}
@@ -144,14 +170,21 @@ func draftLines(items []DraftItemResponse, now time.Time) ([]discount.Line, int6
 		if subtotalVND, err = AddCharge(subtotalVND, totalVND); err != nil {
 			return nil, 0, err
 		}
-		lines = append(lines, discount.Line{
+		line := discount.Line{
 			AllocationID: item.ID,
 			MenuItemID:   item.MenuItemID,
 			CategoryID:   uuid.NullUUID{UUID: item.categoryID, Valid: true},
 			UnitPriceVND: unitVND,
 			Quantity:     item.Quantity,
 			EligibleAt:   now,
-		})
+		}
+		if item.ManualDiscount != nil {
+			line.Manual = &discount.Manual{
+				Kind:  discount.Kind(item.ManualDiscount.Kind),
+				Value: item.ManualDiscount.Value,
+			}
+		}
+		lines = append(lines, line)
 	}
 	return lines, subtotalVND, nil
 }

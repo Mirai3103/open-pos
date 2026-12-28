@@ -24,6 +24,10 @@ type Slices struct {
 	SetItemNote               *SetDraftItemNoteHandler
 	SetItemModifiers          *SetDraftItemModifiersHandler
 	RemoveDraftItem           *RemoveDraftItemHandler
+	SetItemDiscount           *SetDraftItemDiscountHandler
+	RemoveItemDiscount        *RemoveDraftItemDiscountHandler
+	SetDraftBillDiscount      *SetDraftBillDiscountHandler
+	RemoveDraftBillDiscount   *RemoveDraftBillDiscountHandler
 	CommitDraft               *CommitOrderDraftHandler
 	StartNewDraft             *StartNewOrderDraftHandler
 	SetCheckTarget            *SetCheckTargetHandler
@@ -64,6 +68,10 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		SetItemNote:               NewSetDraftItemNoteHandler(runner),
 		SetItemModifiers:          NewSetDraftItemModifiersHandler(runner),
 		RemoveDraftItem:           NewRemoveDraftItemHandler(runner),
+		SetItemDiscount:           NewSetDraftItemDiscountHandler(runner),
+		RemoveItemDiscount:        NewRemoveDraftItemDiscountHandler(runner),
+		SetDraftBillDiscount:      NewSetDraftBillDiscountHandler(runner),
+		RemoveDraftBillDiscount:   NewRemoveDraftBillDiscountHandler(runner),
 		CommitDraft:               NewCommitOrderDraftHandler(runner),
 		StartNewDraft:             NewStartNewOrderDraftHandler(runner),
 		SetCheckTarget:            NewSetCheckTargetHandler(runner),
@@ -119,6 +127,14 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.PATCH("/sales/service-sessions/:id/draft/items/:item_id/modifiers", s.handleSetDraftItemModifiers,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.DELETE("/sales/service-sessions/:id/draft/items/:item_id", s.handleRemoveDraftItem,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/draft/items/:item_id/discount", s.handleSetDraftItemDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/service-sessions/:id/draft/items/:item_id/discount", s.handleRemoveDraftItemDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/draft/discount", s.handleSetDraftBillDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/service-sessions/:id/draft/discount", s.handleRemoveDraftBillDiscount,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/draft/commit", s.handleCommitDraft,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))

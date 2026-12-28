@@ -56,6 +56,9 @@ func (h *ClearOrderDraftHandler) Handle(ctx context.Context, actor Actor,
 			if err != nil {
 				return 0, zero, AuditRecord{}, fmt.Errorf("clear order draft items: %w", err)
 			}
+			if err := q.DeleteDraftBillManualDiscount(ctx, draft.OrderDraftID); err != nil {
+				return 0, zero, AuditRecord{}, fmt.Errorf("delete draft bill manual discount: %w", err)
+			}
 
 			result, err := LoadServiceSession(ctx, q, cmd.ServiceSessionID)
 			if err != nil {

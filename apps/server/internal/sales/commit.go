@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/checkledger"
+	"github.com/Mirai3103/open-pos/apps/server/internal/discount"
 	"github.com/Mirai3103/open-pos/apps/server/internal/orderability"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -224,6 +225,7 @@ func commitSelectionError(refusal orderability.Refusal, itemName string) error {
 
 type commitFingerprint struct {
 	ServiceSessionID uuid.UUID `json:"service_session_id"`
+	ConfirmZero      bool      `json:"confirm_zero,omitempty"`
 }
 
 type commitAudit struct {
@@ -253,15 +255,18 @@ func (h *CommitOrderDraftHandler) Handle(ctx context.Context, actor Actor,
 	cmd CommitOrderDraftCommand,
 ) (int, ServiceSessionResponse, error) {
 	spec := MutationSpec{
-		RequestID:   cmd.RequestID,
-		Operation:   OpCommitOrderDraft,
-		Fingerprint: commitFingerprint{ServiceSessionID: cmd.ServiceSessionID},
-		Required:    []string{CapSalesOperate},
+		RequestID: cmd.RequestID,
+		Operation: OpCommitOrderDraft,
+		Fingerprint: commitFingerprint{
+			ServiceSessionID: cmd.ServiceSessionID,
+			ConfirmZero:      cmd.ConfirmZero,
+		},
+		Required: []string{CapSalesOperate},
 	}
 
 	return ExecuteMutation(ctx, h.runner, actor, spec,
 		func(mc MutationContext) (int, ServiceSessionResponse, AuditRecord, error) {
-			result, audit, err := applyCommitOrderDraft(ctx, mc.Queries, actor, cmd.ServiceSessionID)
+			result, audit, err := applyCommitOrderDraft(ctx, mc.Queries, actor, cmd.ServiceSessionID, cmd.ConfirmZero)
 			if err != nil {
 				return 0, ServiceSessionResponse{}, AuditRecord{}, err
 			}
@@ -273,12 +278,12 @@ func (h *CommitOrderDraftHandler) Handle(ctx context.Context, actor Actor,
 // draft, freezes every item into a priced snapshot, and charges the total to
 // the draft's target Check.
 func applyCommitOrderDraft(ctx context.Context, q *sqlc.Queries, actor Actor,
-	sessionID uuid.UUID,
+	sessionID uuid.UUID, confirmZero bool,
 ) (
 	ServiceSessionResponse, AuditRecord, error,
 ) {
 	var zero ServiceSessionResponse
-	details, err := commitOrderDraftCore(ctx, q, actor, sessionID, nil)
+	details, err := commitOrderDraftCore(ctx, q, actor, sessionID, nil, confirmZero)
 	if err != nil {
 		return zero, AuditRecord{}, err
 	}
@@ -294,13 +299,15 @@ func applyCommitOrderDraft(ctx context.Context, q *sqlc.Queries, actor Actor,
 }
 
 // commitOrderDraftCore locks the editable draft, freezes every item into a
-// priced snapshot, charges the target Check after Promotions, and marks the draft
-// COMMITTED. eligibleAt is the moment ITEM Promotions judge the items at, and the
-// opening time of a Check created here; nil means commit time. A Check left with
-// nothing to pay settles here. Both CommitOrderDraftHandler and AcceptGuestOrderRound use it so
-// catalog validation and pricing never drift apart.
+// priced snapshot, charges the target Check after Promotions and manual
+// discounts, and marks the draft COMMITTED. eligibleAt is the moment ITEM
+// Promotions judge the items at, and the opening time of a Check created here;
+// nil means commit time. A Check left with nothing to pay settles here; if a
+// manual discount brought it to zero, confirmZero must be true. Both
+// CommitOrderDraftHandler and AcceptGuestOrderRound use it so catalog
+// validation and pricing never drift apart.
 func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
-	sessionID uuid.UUID, eligibleAt *time.Time,
+	sessionID uuid.UUID, eligibleAt *time.Time, confirmZero bool,
 ) (
 	commitAudit, error,
 ) {
@@ -313,6 +320,17 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
 	candidates, err := loadCommitCandidates(ctx, q, draft.OrderDraftID)
 	if err != nil {
 		return zero, err
+	}
+
+	lineManuals, err := q.ListDraftItemManualDiscountsByDraftIDs(ctx, []uuid.UUID{draft.OrderDraftID})
+	if err != nil {
+		return zero, fmt.Errorf("load draft item manual discounts: %w", err)
+	}
+	var draftBill *sqlc.GetDraftBillManualDiscountRow
+	if row, err := q.GetDraftBillManualDiscount(ctx, draft.OrderDraftID); err == nil {
+		draftBill = &row
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return zero, fmt.Errorf("load draft bill manual discount: %w", err)
 	}
 
 	committedAt := time.Now()
@@ -338,21 +356,84 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
 	if err != nil {
 		return zero, err
 	}
+	if draftBill != nil {
+		if check.DiscountsLocked() {
+			return zero, fmt.Errorf("%w: check %s is locked", ErrDraftDiscountConflict, checkID)
+		}
+		existingBills, err := discount.CheckManual(ctx, q, checkID)
+		if err != nil {
+			return zero, err
+		}
+		if len(existingBills) > 0 {
+			return zero, fmt.Errorf("%w: check %s already has a manual bill discount", ErrDraftDiscountConflict, checkID)
+		}
+	}
 	// Refuses a total that would overflow before anything is written.
 	if _, err := AddCharge(check.Financials().ChargeVND, committedAmountVND); err != nil {
 		return zero, err
 	}
 
-	allocationIDs, err := persistSnapshots(ctx, q, draft.OrderDraftID, checkID,
+	allocationIDs, committedByDraftItem, err := persistSnapshots(ctx, q, draft.OrderDraftID, checkID,
 		snapshots, committedAt, eligible)
 	if err != nil {
 		return zero, err
 	}
+	for _, m := range lineManuals {
+		committedItemID, ok := committedByDraftItem[m.DraftItemID.UUID]
+		if !ok {
+			continue
+		}
+		if err := checkledger.AttachNewLineDiscount(ctx, q, committedItemID,
+			checkledger.ManualInput{
+				Kind:   m.Kind,
+				Value:  m.Value,
+				Reason: m.Reason,
+			},
+			checkledger.Evidence{
+				StaffID:         m.StaffIdentityID,
+				AccessSessionID: m.StaffAccessSessionID,
+				At:              m.CreatedAt,
+			}); err != nil {
+			return zero, err
+		}
+	}
 	if err := check.AddLines(ctx, allocationIDs); err != nil {
 		return zero, err
 	}
+	if draftBill != nil {
+		if err := check.SetBillDiscount(ctx,
+			checkledger.ManualInput{
+				Kind:   draftBill.Kind,
+				Value:  draftBill.Value,
+				Reason: draftBill.Reason,
+			},
+			checkledger.Evidence{
+				StaffID:         draftBill.StaffIdentityID,
+				AccessSessionID: draftBill.StaffAccessSessionID,
+				At:              draftBill.CreatedAt,
+			}); err != nil {
+			return zero, err
+		}
+	}
+	if check.Financials().ChargeVND == 0 && !confirmZero {
+		discRows, err := q.ListCheckDiscountsByCheckIDs(ctx, []uuid.UUID{checkID})
+		if err != nil {
+			return zero, fmt.Errorf("load check discounts for zero confirmation: %w", err)
+		}
+		for _, row := range discRows {
+			if row.Source == "MANUAL" && row.AmountVnd > 0 {
+				return zero, fmt.Errorf("%w: check %s", ErrDiscountZeroUnconfirmed, checkID)
+			}
+		}
+	}
 	if err := settleCommittedCheck(ctx, q, actor, check, committedAt); err != nil {
 		return zero, err
+	}
+	if err := q.DeleteDraftItemManualDiscountsByDraftID(ctx, draft.OrderDraftID); err != nil {
+		return zero, fmt.Errorf("delete draft item manual discounts: %w", err)
+	}
+	if err := q.DeleteDraftBillManualDiscount(ctx, draft.OrderDraftID); err != nil {
+		return zero, fmt.Errorf("delete draft bill manual discount: %w", err)
 	}
 	if err := q.MarkOrderDraftCommitted(ctx, draft.OrderDraftID); err != nil {
 		return zero, fmt.Errorf("mark draft committed: %w", err)
@@ -583,11 +664,13 @@ func loadSelectedOptions(ctx context.Context, q *sqlc.Queries, draftItemIDs []uu
 }
 
 // persistSnapshots writes the Committed Items, their frozen modifiers, and one
-// full-quantity Charge Allocation each. It returns the new allocations' ids.
+// full-quantity Charge Allocation each. It returns the new allocations' ids
+// and the map from source draft item id to inserted committed item id.
 func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uuid.UUID,
 	snapshots []ItemSnapshot, committedAt, eligibleAt time.Time,
-) ([]uuid.UUID, error) {
+) ([]uuid.UUID, map[uuid.UUID]uuid.UUID, error) {
 	allocationIDs := make([]uuid.UUID, 0, len(snapshots))
+	committedByDraftItem := make(map[uuid.UUID]uuid.UUID, len(snapshots))
 	for _, snapshot := range snapshots {
 		itemID, err := q.InsertCommittedItem(ctx, sqlc.InsertCommittedItemParams{
 			OrderDraftID:      draftID,
@@ -610,8 +693,9 @@ func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uui
 			PromotionEligibleAt: eligibleAt,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("insert committed item: %w", err)
+			return nil, nil, fmt.Errorf("insert committed item: %w", err)
 		}
+		committedByDraftItem[snapshot.SourceDraftItemID] = itemID
 
 		for _, modifier := range snapshot.Modifiers {
 			if err := q.InsertCommittedItemModifierOption(ctx,
@@ -623,7 +707,7 @@ func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uui
 					ModifierOptionName: modifier.OptionName,
 					SurchargeVnd:       modifier.SurchargeVND,
 				}); err != nil {
-				return nil, fmt.Errorf("insert committed item modifier option: %w", err)
+				return nil, nil, fmt.Errorf("insert committed item modifier option: %w", err)
 			}
 		}
 
@@ -636,11 +720,11 @@ func persistSnapshots(ctx context.Context, q *sqlc.Queries, draftID, checkID uui
 			CreatedAt:       committedAt,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("insert charge allocation: %w", err)
+			return nil, nil, fmt.Errorf("insert charge allocation: %w", err)
 		}
 		allocationIDs = append(allocationIDs, allocationID)
 	}
-	return allocationIDs, nil
+	return allocationIDs, committedByDraftItem, nil
 }
 
 // sqlBool converts one of sqlc's `(retired_at IS NOT NULL)` expression fields

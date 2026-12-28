@@ -90,6 +90,27 @@ func (c *Check) ClearLineDiscount(ctx context.Context, committedItemID uuid.UUID
 	return c.Reprice(ctx)
 }
 
+// AttachNewLineDiscount copies a manual discount from a draft line onto a
+// newly inserted Committed Item before Check.AddLines prices it. Unlike
+// SetLineDiscount it does not require the Check to be unlocked, because a new
+// line committed onto a locked Check may still carry its own line discount.
+func AttachNewLineDiscount(ctx context.Context, q *sqlc.Queries,
+	committedItemID uuid.UUID, in ManualInput, by Evidence,
+) error {
+	if err := q.UpsertLineManualDiscount(ctx, sqlc.UpsertLineManualDiscountParams{
+		CommittedItemID:      committedItemID,
+		Kind:                 in.Kind,
+		Value:                in.Value,
+		Reason:               strings.TrimSpace(in.Reason),
+		StaffIdentityID:      by.StaffID,
+		StaffAccessSessionID: by.AccessSessionID,
+		CreatedAt:            by.At,
+	}); err != nil {
+		return fmt.Errorf("attach manual line discount to item %s: %w", committedItemID, err)
+	}
+	return nil
+}
+
 func (c *Check) ensureCommittedItem(ctx context.Context, committedItemID uuid.UUID) error {
 	belongs, err := c.q.CheckHasCommittedItem(ctx, sqlc.CheckHasCommittedItemParams{
 		CheckID:         c.id,

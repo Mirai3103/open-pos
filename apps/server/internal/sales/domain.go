@@ -52,6 +52,10 @@ const (
 	OpSetDraftItemNote          = "sales.set_draft_item_note"
 	OpSetDraftItemModifiers     = "sales.set_draft_item_modifiers"
 	OpRemoveDraftItem           = "sales.remove_draft_item"
+	OpSetDraftItemDiscount      = "sales.set_draft_item_discount"
+	OpRemoveDraftItemDiscount   = "sales.remove_draft_item_discount"
+	OpSetDraftBillDiscount      = "sales.set_draft_bill_discount"
+	OpRemoveDraftBillDiscount   = "sales.remove_draft_bill_discount"
 	OpGetServiceSession         = "sales.get_service_session"
 	OpListServiceSessions       = "sales.list_service_sessions"
 	OpCommitOrderDraft          = "sales.commit_order_draft"
@@ -92,8 +96,10 @@ const (
 	EventOrderDraftCheckTargetSet = "ORDER_DRAFT_CHECK_TARGET_SET"
 	// EventOrderSubmitted drops the canonical TAKEAWAY_ORDER_ prefix, for the
 	// same reason EventOrderDraftCommitted did: Submit is mode-agnostic.
-	EventOrderSubmitted       = "ORDER_SUBMITTED"
-	EventServiceSessionClosed = "SERVICE_SESSION_CLOSED"
+	EventOrderSubmitted          = "ORDER_SUBMITTED"
+	EventServiceSessionClosed    = "SERVICE_SESSION_CLOSED"
+	EventManualDiscountSet       = "MANUAL_DISCOUNT_SET"
+	EventManualDiscountRemoved   = "MANUAL_DISCOUNT_REMOVED"
 )
 
 // Service Session states. Opening writes StateActive; closure writes
@@ -149,6 +155,10 @@ const (
 // MaxPreparationNoteLength is counted in Unicode code points so Go agrees with
 // the database char_length check.
 const MaxPreparationNoteLength = 200
+
+// MaxManualDiscountReasonLength is counted in Unicode code points so Go agrees
+// with the database char_length check.
+const MaxManualDiscountReasonLength = 200
 
 // MaxServiceSequence keeps a formatted Service Number at six characters, which
 // the service_session_number_valid check constraint requires.

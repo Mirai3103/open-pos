@@ -132,12 +132,44 @@ func (q *Queries) DeleteAllocations(ctx context.Context, ids []uuid.UUID) error 
 	return err
 }
 
+const deleteDraftBillManualDiscount = `-- name: DeleteDraftBillManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE order_draft_id = $1::uuid
+`
+
+func (q *Queries) DeleteDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteDraftBillManualDiscount, orderDraftID)
+	return err
+}
+
 const deleteDraftItem = `-- name: DeleteDraftItem :exec
 DELETE FROM order_draft_items WHERE id = $1
 `
 
 func (q *Queries) DeleteDraftItem(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, deleteDraftItem, id)
+	return err
+}
+
+const deleteDraftItemManualDiscount = `-- name: DeleteDraftItemManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE draft_item_id = $1::uuid
+`
+
+func (q *Queries) DeleteDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteDraftItemManualDiscount, draftItemID)
+	return err
+}
+
+const deleteDraftItemManualDiscountsByDraftID = `-- name: DeleteDraftItemManualDiscountsByDraftID :exec
+DELETE FROM manual_discounts md
+USING order_draft_items di
+WHERE md.draft_item_id = di.id
+  AND di.order_draft_id = $1::uuid
+`
+
+func (q *Queries) DeleteDraftItemManualDiscountsByDraftID(ctx context.Context, orderDraftID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteDraftItemManualDiscountsByDraftID, orderDraftID)
 	return err
 }
 
@@ -257,6 +289,7 @@ WHERE order_draft_id = $1
   AND size_key = COALESCE($4::uuid::text, '')
   AND note_key = COALESCE($5::text, '')
   AND modifier_key = $3
+  AND discount_key = ''
 `
 
 type FindDraftItemByCompositionParams struct {
@@ -293,6 +326,7 @@ WHERE order_draft_id = $1
   AND size_key = COALESCE($5::uuid::text, '')
   AND note_key = COALESCE($6::text, '')
   AND modifier_key = $3
+  AND discount_key = ''
   AND id <> $4
 `
 
@@ -385,6 +419,72 @@ func (q *Queries) GetCompletedSale(ctx context.Context, id uuid.UUID) (GetComple
 		&i.ServiceSessionState,
 		&i.ServiceSessionCreatedAt,
 		&i.CompletedByDisplayName,
+	)
+	return i, err
+}
+
+const getDraftBillManualDiscount = `-- name: GetDraftBillManualDiscount :one
+SELECT id, order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = $1::uuid
+`
+
+type GetDraftBillManualDiscountRow struct {
+	ID                   uuid.UUID     `json:"id"`
+	OrderDraftID         uuid.NullUUID `json:"order_draft_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) GetDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) (GetDraftBillManualDiscountRow, error) {
+	row := q.db.QueryRowContext(ctx, getDraftBillManualDiscount, orderDraftID)
+	var i GetDraftBillManualDiscountRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrderDraftID,
+		&i.Kind,
+		&i.Value,
+		&i.Reason,
+		&i.StaffIdentityID,
+		&i.StaffAccessSessionID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getDraftItemManualDiscount = `-- name: GetDraftItemManualDiscount :one
+SELECT id, draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE draft_item_id = $1::uuid
+`
+
+type GetDraftItemManualDiscountRow struct {
+	ID                   uuid.UUID     `json:"id"`
+	DraftItemID          uuid.NullUUID `json:"draft_item_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) GetDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) (GetDraftItemManualDiscountRow, error) {
+	row := q.db.QueryRowContext(ctx, getDraftItemManualDiscount, draftItemID)
+	var i GetDraftItemManualDiscountRow
+	err := row.Scan(
+		&i.ID,
+		&i.DraftItemID,
+		&i.Kind,
+		&i.Value,
+		&i.Reason,
+		&i.StaffIdentityID,
+		&i.StaffAccessSessionID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -2763,6 +2863,103 @@ func (q *Queries) ListDefaultModifierOptionIDs(ctx context.Context, groupIds []u
 	return items, nil
 }
 
+const listDraftBillManualDiscountsByDraftIDs = `-- name: ListDraftBillManualDiscountsByDraftIDs :many
+SELECT order_draft_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = ANY($1::uuid[])
+`
+
+type ListDraftBillManualDiscountsByDraftIDsRow struct {
+	OrderDraftID         uuid.NullUUID `json:"order_draft_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListDraftBillManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftBillManualDiscountsByDraftIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraftBillManualDiscountsByDraftIDs, pq.Array(orderDraftIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDraftBillManualDiscountsByDraftIDsRow{}
+	for rows.Next() {
+		var i ListDraftBillManualDiscountsByDraftIDsRow
+		if err := rows.Scan(
+			&i.OrderDraftID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDraftItemManualDiscountsByDraftIDs = `-- name: ListDraftItemManualDiscountsByDraftIDs :many
+SELECT md.draft_item_id, md.kind, md.value, md.reason,
+       md.staff_identity_id, md.staff_access_session_id, md.created_at
+FROM manual_discounts md
+JOIN order_draft_items di ON di.id = md.draft_item_id
+WHERE di.order_draft_id = ANY($1::uuid[])
+`
+
+type ListDraftItemManualDiscountsByDraftIDsRow struct {
+	DraftItemID          uuid.NullUUID `json:"draft_item_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListDraftItemManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemManualDiscountsByDraftIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraftItemManualDiscountsByDraftIDs, pq.Array(orderDraftIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDraftItemManualDiscountsByDraftIDsRow{}
+	for rows.Next() {
+		var i ListDraftItemManualDiscountsByDraftIDsRow
+		if err := rows.Scan(
+			&i.DraftItemID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDraftItemModifierOptionsByDraftIDs = `-- name: ListDraftItemModifierOptionsByDraftIDs :many
 SELECT m.order_draft_item_id, o.id AS option_id, o.name AS option_name,
        o.surcharge_vnd, o.available AS option_available,
@@ -4218,7 +4415,7 @@ func (q *Queries) LockCurrentTableAssignments(ctx context.Context, serviceSessio
 }
 
 const lockDraftItem = `-- name: LockDraftItem :one
-SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key
+SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key, discount_key
 FROM order_draft_items
 WHERE id = $1 AND order_draft_id = $2
 FOR UPDATE
@@ -4237,6 +4434,7 @@ type LockDraftItemRow struct {
 	Quantity        int32          `json:"quantity"`
 	PreparationNote sql.NullString `json:"preparation_note"`
 	ModifierKey     string         `json:"modifier_key"`
+	DiscountKey     string         `json:"discount_key"`
 }
 
 // Scoped to the draft, so a caller cannot reach an item of another Session by
@@ -4252,6 +4450,7 @@ func (q *Queries) LockDraftItem(ctx context.Context, arg LockDraftItemParams) (L
 		&i.Quantity,
 		&i.PreparationNote,
 		&i.ModifierKey,
+		&i.DiscountKey,
 	)
 	return i, err
 }
@@ -5306,6 +5505,22 @@ func (q *Queries) SetAllocationQuantities(ctx context.Context, arg SetAllocation
 	return err
 }
 
+const setDraftItemDiscountKey = `-- name: SetDraftItemDiscountKey :exec
+UPDATE order_draft_items
+SET discount_key = $1
+WHERE id = $2
+`
+
+type SetDraftItemDiscountKeyParams struct {
+	DiscountKey string    `json:"discount_key"`
+	ID          uuid.UUID `json:"id"`
+}
+
+func (q *Queries) SetDraftItemDiscountKey(ctx context.Context, arg SetDraftItemDiscountKeyParams) error {
+	_, err := q.db.ExecContext(ctx, setDraftItemDiscountKey, arg.DiscountKey, arg.ID)
+	return err
+}
+
 const setDraftItemQuantity = `-- name: SetDraftItemQuantity :one
 UPDATE order_draft_items
 SET quantity = $2
@@ -5411,5 +5626,85 @@ type UpdateServiceSessionModeParams struct {
 
 func (q *Queries) UpdateServiceSessionMode(ctx context.Context, arg UpdateServiceSessionModeParams) error {
 	_, err := q.db.ExecContext(ctx, updateServiceSessionMode, arg.ID, arg.ServiceMode)
+	return err
+}
+
+const upsertDraftBillManualDiscount = `-- name: UpsertDraftBillManualDiscount :exec
+INSERT INTO manual_discounts (
+    order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    $1::uuid, $2, $3, $4,
+    $5, $6, $7
+)
+ON CONFLICT (order_draft_id) WHERE order_draft_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at
+`
+
+type UpsertDraftBillManualDiscountParams struct {
+	OrderDraftID         uuid.UUID `json:"order_draft_id"`
+	Kind                 string    `json:"kind"`
+	Value                int64     `json:"value"`
+	Reason               string    `json:"reason"`
+	StaffIdentityID      uuid.UUID `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID `json:"staff_access_session_id"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (q *Queries) UpsertDraftBillManualDiscount(ctx context.Context, arg UpsertDraftBillManualDiscountParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDraftBillManualDiscount,
+		arg.OrderDraftID,
+		arg.Kind,
+		arg.Value,
+		arg.Reason,
+		arg.StaffIdentityID,
+		arg.StaffAccessSessionID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertDraftItemManualDiscount = `-- name: UpsertDraftItemManualDiscount :exec
+INSERT INTO manual_discounts (
+    draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    $1::uuid, $2, $3, $4,
+    $5, $6, $7
+)
+ON CONFLICT (draft_item_id) WHERE draft_item_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at
+`
+
+type UpsertDraftItemManualDiscountParams struct {
+	DraftItemID          uuid.UUID `json:"draft_item_id"`
+	Kind                 string    `json:"kind"`
+	Value                int64     `json:"value"`
+	Reason               string    `json:"reason"`
+	StaffIdentityID      uuid.UUID `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID `json:"staff_access_session_id"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (q *Queries) UpsertDraftItemManualDiscount(ctx context.Context, arg UpsertDraftItemManualDiscountParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDraftItemManualDiscount,
+		arg.DraftItemID,
+		arg.Kind,
+		arg.Value,
+		arg.Reason,
+		arg.StaffIdentityID,
+		arg.StaffAccessSessionID,
+		arg.CreatedAt,
+	)
 	return err
 }

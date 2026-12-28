@@ -66,6 +66,8 @@ var eventAreas = map[string]Area{
 	"CHECK_MERGED":                      AreaSales,
 	"CHECK_SETTLED":                     AreaSales,
 	"CHECK_CHARGE_ADJUSTED":             AreaSales,
+	"MANUAL_DISCOUNT_SET":               AreaSales,
+	"MANUAL_DISCOUNT_REMOVED":           AreaSales,
 	"CASH_PAYMENT_RECORDED":             AreaSales,
 	"MANUAL_QR_PAYMENT_RECORDED":        AreaSales,
 	"PAYMENT_VOIDED":                    AreaSales,

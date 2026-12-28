@@ -79,7 +79,10 @@ type Querier interface {
 	DeleteCategoryModifierGroup(ctx context.Context, arg DeleteCategoryModifierGroupParams) error
 	DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error
 	DeleteCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) error
+	DeleteDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) error
 	DeleteDraftItem(ctx context.Context, id uuid.UUID) error
+	DeleteDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) error
+	DeleteDraftItemManualDiscountsByDraftID(ctx context.Context, orderDraftID uuid.UUID) error
 	DeleteDraftItemModifierOptions(ctx context.Context, orderDraftItemID uuid.UUID) error
 	// The absorbed Session's empty editable draft: it has no Committed Items, and
 	// keeping it would collide with the survivor's one editable draft. The item
@@ -166,6 +169,8 @@ type Querier interface {
 	GetClosedShiftDetail(ctx context.Context, salesShiftID uuid.UUID) (GetClosedShiftDetailRow, error)
 	GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error)
 	GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error)
+	GetDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) (GetDraftBillManualDiscountRow, error)
+	GetDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) (GetDraftItemManualDiscountRow, error)
 	// Every closure blocker for the whole cafe in one row (spec 8), so Go chooses
 	// the first public error by precedence without a race between separate reads.
 	// This query is the only owner of outstanding obligations, so it has no Shift
@@ -681,6 +686,8 @@ type Querier interface {
 	// selectable. A retired Group's defaults never apply.
 	ListDefaultModifierOptionIDs(ctx context.Context, groupIds []uuid.UUID) ([]uuid.UUID, error)
 	ListDiscountLines(ctx context.Context, checkID uuid.UUID) ([]ListDiscountLinesRow, error)
+	ListDraftBillManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftBillManualDiscountsByDraftIDsRow, error)
+	ListDraftItemManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemManualDiscountsByDraftIDsRow, error)
 	// Ordered by Group then Option name, which is the order the projection emits.
 	// Live option and group flags come back raw for internal/orderability.CheckDraftLine.
 	ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error)
@@ -1255,6 +1262,7 @@ type Querier interface {
 	// allocation touched.
 	SetAllocationQuantities(ctx context.Context, arg SetAllocationQuantitiesParams) error
 	SetCheckCharge(ctx context.Context, arg SetCheckChargeParams) error
+	SetDraftItemDiscountKey(ctx context.Context, arg SetDraftItemDiscountKeyParams) error
 	SetDraftItemQuantity(ctx context.Context, arg SetDraftItemQuantityParams) (SetDraftItemQuantityRow, error)
 	SetMenuItemAvailability(ctx context.Context, arg SetMenuItemAvailabilityParams) (MenuItem, error)
 	SetMenuItemImageKey(ctx context.Context, arg SetMenuItemImageKeyParams) (MenuItem, error)
@@ -1301,6 +1309,8 @@ type Querier interface {
 	UpdateStaffPin(ctx context.Context, arg UpdateStaffPinParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) (UpdateStaffProfileRow, error)
 	UpdateStoreProfile(ctx context.Context, arg UpdateStoreProfileParams) (StoreProfile, error)
+	UpsertDraftBillManualDiscount(ctx context.Context, arg UpsertDraftBillManualDiscountParams) error
+	UpsertDraftItemManualDiscount(ctx context.Context, arg UpsertDraftItemManualDiscountParams) error
 	UpsertLineManualDiscount(ctx context.Context, arg UpsertLineManualDiscountParams) error
 	UpsertTableQRToken(ctx context.Context, arg UpsertTableQRTokenParams) (TableQrToken, error)
 }

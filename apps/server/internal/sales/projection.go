@@ -217,6 +217,18 @@ func loadEditableDrafts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.
 	if err != nil {
 		return nil, err
 	}
+	billRows, err := q.ListDraftBillManualDiscountsByDraftIDs(ctx, draftIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load draft bill manual discounts: %w", err)
+	}
+	billByDraft := make(map[uuid.UUID]*ManualDiscountResponse, len(billRows))
+	for _, b := range billRows {
+		billByDraft[b.OrderDraftID.UUID] = &ManualDiscountResponse{
+			Kind:   b.Kind,
+			Value:  b.Value,
+			Reason: b.Reason,
+		}
+	}
 
 	for _, row := range rows {
 		draftItems := items[row.ID]
@@ -224,10 +236,11 @@ func loadEditableDrafts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.
 			draftItems = make([]DraftItemResponse, 0)
 		}
 		out[row.ServiceSessionID] = &OrderDraftResponse{
-			ID:          row.ID,
-			State:       row.State,
-			CheckTarget: row.CheckTarget,
-			Items:       draftItems,
+			ID:             row.ID,
+			State:          row.State,
+			CheckTarget:    row.CheckTarget,
+			Items:          draftItems,
+			ManualDiscount: billByDraft[row.ID],
 		}
 	}
 	return out, nil
@@ -251,6 +264,18 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 	optionRows, err := q.ListDraftItemModifierOptionsByDraftIDs(ctx, draftIDs)
 	if err != nil {
 		return nil, fmt.Errorf("load draft item modifier options: %w", err)
+	}
+	manualRows, err := q.ListDraftItemManualDiscountsByDraftIDs(ctx, draftIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load draft item manual discounts: %w", err)
+	}
+	manualByItem := make(map[uuid.UUID]*ManualDiscountResponse, len(manualRows))
+	for _, m := range manualRows {
+		manualByItem[m.DraftItemID.UUID] = &ManualDiscountResponse{
+			Kind:   m.Kind,
+			Value:  m.Value,
+			Reason: m.Reason,
+		}
 	}
 
 	// The query already orders by group name then option name, so appending in
@@ -341,6 +366,7 @@ func loadDraftItems(ctx context.Context, q *sqlc.Queries, draftIDs []uuid.UUID) 
 			Available:               reason == orderability.OK,
 			UnavailableReason:       wireReason,
 			SelectedModifierOptions: options,
+			ManualDiscount:          manualByItem[row.ID],
 
 			SizeTemporarilyUnavailable: chosenSize != nil && !chosenSize.Retired && !chosenSize.Available,
 		}

@@ -282,7 +282,8 @@ WHERE order_draft_id = $1
   AND menu_item_id = $2
   AND size_key = COALESCE(sqlc.narg(size_id)::uuid::text, '')
   AND note_key = COALESCE(sqlc.narg(preparation_note)::text, '')
-  AND modifier_key = $3;
+  AND modifier_key = $3
+  AND discount_key = '';
 
 -- name: FindDraftItemByCompositionExcluding :one
 -- findDraftItemByComposition plus an id <> $n clause, so the row being edited
@@ -295,6 +296,7 @@ WHERE order_draft_id = $1
   AND size_key = COALESCE(sqlc.narg(size_id)::uuid::text, '')
   AND note_key = COALESCE(sqlc.narg(preparation_note)::text, '')
   AND modifier_key = $3
+  AND discount_key = ''
   AND id <> $4;
 
 -- name: InsertDraftItem :one
@@ -318,7 +320,7 @@ RETURNING id, quantity;
 -- name: LockDraftItem :one
 -- Scoped to the draft, so a caller cannot reach an item of another Session by
 -- guessing its id.
-SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key
+SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key, discount_key
 FROM order_draft_items
 WHERE id = $1 AND order_draft_id = $2
 FOR UPDATE;
@@ -1645,3 +1647,77 @@ SELECT EXISTS (SELECT 1 FROM checks WHERE service_session_id = $1) AS has_check;
 
 -- name: UpdateServiceSessionMode :exec
 UPDATE service_sessions SET service_mode = $2 WHERE id = $1;
+
+-- name: SetDraftItemDiscountKey :exec
+UPDATE order_draft_items
+SET discount_key = sqlc.arg(discount_key)
+WHERE id = sqlc.arg(id);
+
+-- name: GetDraftItemManualDiscount :one
+SELECT id, draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE draft_item_id = sqlc.arg(draft_item_id)::uuid;
+
+-- name: UpsertDraftItemManualDiscount :exec
+INSERT INTO manual_discounts (
+    draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    sqlc.arg(draft_item_id)::uuid, sqlc.arg(kind), sqlc.arg(value), sqlc.arg(reason),
+    sqlc.arg(staff_identity_id), sqlc.arg(staff_access_session_id), sqlc.arg(created_at)
+)
+ON CONFLICT (draft_item_id) WHERE draft_item_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at;
+
+-- name: DeleteDraftItemManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE draft_item_id = sqlc.arg(draft_item_id)::uuid;
+
+-- name: DeleteDraftItemManualDiscountsByDraftID :exec
+DELETE FROM manual_discounts md
+USING order_draft_items di
+WHERE md.draft_item_id = di.id
+  AND di.order_draft_id = sqlc.arg(order_draft_id)::uuid;
+
+-- name: ListDraftItemManualDiscountsByDraftIDs :many
+SELECT md.draft_item_id, md.kind, md.value, md.reason,
+       md.staff_identity_id, md.staff_access_session_id, md.created_at
+FROM manual_discounts md
+JOIN order_draft_items di ON di.id = md.draft_item_id
+WHERE di.order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[]);
+
+-- name: GetDraftBillManualDiscount :one
+SELECT id, order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = sqlc.arg(order_draft_id)::uuid;
+
+-- name: UpsertDraftBillManualDiscount :exec
+INSERT INTO manual_discounts (
+    order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    sqlc.arg(order_draft_id)::uuid, sqlc.arg(kind), sqlc.arg(value), sqlc.arg(reason),
+    sqlc.arg(staff_identity_id), sqlc.arg(staff_access_session_id), sqlc.arg(created_at)
+)
+ON CONFLICT (order_draft_id) WHERE order_draft_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at;
+
+-- name: DeleteDraftBillManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE order_draft_id = sqlc.arg(order_draft_id)::uuid;
+
+-- name: ListDraftBillManualDiscountsByDraftIDs :many
+SELECT order_draft_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[]);
