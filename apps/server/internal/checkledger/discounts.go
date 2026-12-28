@@ -29,7 +29,7 @@ func replaceDiscounts(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) e
 	if err != nil {
 		return err
 	}
-	result, err := discount.Evaluate(lines, promotions, state.DiscountEvaluatedAt)
+	result, err := discount.Evaluate(lines, promotions, state.DiscountEvaluatedAt, nil)
 	if err != nil {
 		return fmt.Errorf("evaluate discounts of check %s: %w", checkID, err)
 	}

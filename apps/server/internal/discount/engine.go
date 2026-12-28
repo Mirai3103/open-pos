@@ -29,6 +29,21 @@ const (
 	KindFixed   Kind = "FIXED"
 )
 
+// ManualItemName and ManualBillName are the stored and displayed names for
+// manual line and bill discounts.
+const (
+	ManualItemName = "Giảm giá"
+	ManualBillName = "Chiết khấu đơn"
+)
+
+// Manual is a staff-applied discount on one line or the whole bill.
+type Manual struct {
+	Kind    Kind
+	Value   int64 // percent 1..100, or whole VND
+	StaffID uuid.UUID
+	Reason  string
+}
+
 // ErrInvalidAmount reports a negative line amount or one that overflows int64.
 var ErrInvalidAmount = errors.New("discount: amount is negative or overflows")
 
@@ -59,6 +74,7 @@ type Line struct {
 	Quantity                 int32 // charged units that may be discounted
 	CompedQuantity           int32 // counts toward Subtotal only
 	EligibleAt               time.Time
+	Manual                   *Manual
 }
 
 // Share is the part of one discount that falls on one Charge Allocation.
@@ -67,22 +83,26 @@ type Share struct {
 	AmountVND    int64
 }
 
-// Applied is one Promotion's discount and its allocation.
+// Applied is one Promotion or manual discount and its allocation. For a manual
+// entry Promotion holds only Scope, Kind, Value and Name.
 type Applied struct {
 	Promotion Promotion
+	Manual    *Manual
 	AmountVND int64
 	Shares    []Share
 }
 
-// Result lists ITEM entries grouped by Promotion, then at most one BILL entry.
+// Result lists ITEM Promotions, manual line discounts (in line order), at most
+// one BILL Promotion, then manual bill discounts in the given order.
 type Result struct {
 	SubtotalVND, DiscountVND int64
 	Applied                  []Applied
 }
 
-// Evaluate picks the best ITEM Promotion for each line at its EligibleAt, then
-// the best BILL Promotion at billAt on what remains.
-func Evaluate(lines []Line, promotions []Promotion, billAt time.Time) (Result, error) {
+// Evaluate picks the best ITEM Promotion for each line at its EligibleAt,
+// applies manual line discounts on what remains per unit, picks the best BILL
+// Promotion at billAt, then applies bills in order on what remains.
+func Evaluate(lines []Line, promotions []Promotion, billAt time.Time, bills []Manual) (Result, error) {
 	subtotal, err := Subtotal(lines)
 	if err != nil {
 		return Result{}, err
@@ -94,7 +114,7 @@ func Evaluate(lines []Line, promotions []Promotion, billAt time.Time) (Result, e
 	for _, applied := range result.Applied {
 		result.DiscountVND += applied.AmountVND
 		for _, share := range applied.Shares {
-			itemShares[share.AllocationID] = share.AmountVND
+			itemShares[share.AllocationID] += share.AmountVND
 		}
 	}
 
@@ -105,29 +125,51 @@ func Evaluate(lines []Line, promotions []Promotion, billAt time.Time) (Result, e
 		net += nets[i]
 	}
 
-	bill, amount, ok := best(promotions, ScopeBill, subtotal, func(p Promotion) int64 {
+	if bill, amount, ok := best(promotions, ScopeBill, subtotal, func(p Promotion) int64 {
 		if !p.ActiveAt(billAt) {
 			return 0
 		}
 		return billAmount(p, net)
-	})
-	if !ok {
-		return result, nil
+	}); ok {
+		applied, nextNet := applyBill(lines, nets, net, bill, nil, amount)
+		net = nextNet
+		result.DiscountVND += amount
+		result.Applied = append(result.Applied, applied)
 	}
-	applied := Applied{Promotion: bill, AmountVND: amount}
-	shares := allocate(amount, net, nets)
-	for i, line := range lines {
-		if shares[i] > 0 {
-			applied.Shares = append(applied.Shares, Share{line.AllocationID, shares[i]})
+
+	for _, b := range bills {
+		if net <= 0 {
+			break
 		}
+		manual := b
+		p := Promotion{Scope: ScopeBill, Kind: manual.Kind, Value: manual.Value, Name: ManualBillName}
+		amount := unitAmount(p, net)
+		if amount <= 0 {
+			continue
+		}
+		applied, nextNet := applyBill(lines, nets, net, p, &manual, amount)
+		net = nextNet
+		result.DiscountVND += amount
+		result.Applied = append(result.Applied, applied)
 	}
-	result.DiscountVND += amount
-	result.Applied = append(result.Applied, applied)
 	return result, nil
 }
 
-// EvaluateItems applies only ITEM Promotions to lines, testing bill bounds on
-// the given Subtotal. It serves lines added to a Check whose discounts are locked.
+func applyBill(lines []Line, nets []int64, net int64, p Promotion, manual *Manual, amount int64) (Applied, int64) {
+	applied := Applied{Promotion: p, Manual: manual, AmountVND: amount}
+	shares := allocate(amount, net, nets)
+	for i, line := range lines {
+		if shares[i] > 0 {
+			nets[i] -= shares[i]
+			applied.Shares = append(applied.Shares, Share{line.AllocationID, shares[i]})
+		}
+	}
+	return applied, net - amount
+}
+
+// EvaluateItems applies ITEM Promotions followed by manual line discounts to
+// lines, testing bill bounds on the given Subtotal. It serves lines added to a
+// Check whose discounts are locked.
 func EvaluateItems(lines []Line, promotions []Promotion, subtotalVND int64) ([]Applied, error) {
 	if _, err := Subtotal(lines); err != nil {
 		return nil, err
@@ -155,7 +197,8 @@ func Subtotal(lines []Line) (int64, error) {
 func itemDiscounts(lines []Line, promotions []Promotion, subtotal int64) []Applied {
 	var result []Applied
 	groups := make(map[uuid.UUID]int)
-	for _, line := range lines {
+	promoAmounts := make([]int64, len(lines))
+	for i, line := range lines {
 		promotion, amount, ok := best(promotions, ScopeItem, subtotal, func(p Promotion) int64 {
 			if !p.targets(line) || !p.ActiveAt(line.EligibleAt) {
 				return 0
@@ -165,6 +208,7 @@ func itemDiscounts(lines []Line, promotions []Promotion, subtotal int64) []Appli
 		if !ok {
 			continue
 		}
+		promoAmounts[i] = amount
 		group, found := groups[promotion.ID]
 		if !found {
 			group = len(result)
@@ -173,6 +217,29 @@ func itemDiscounts(lines []Line, promotions []Promotion, subtotal int64) []Appli
 		}
 		result[group].AmountVND += amount
 		result[group].Shares = append(result[group].Shares, Share{line.AllocationID, amount})
+	}
+	for i, line := range lines {
+		if line.Manual == nil || line.Quantity <= 0 {
+			continue
+		}
+		promoUnit := promoAmounts[i] / int64(line.Quantity)
+		remainingUnit := line.UnitPriceVND - promoUnit
+		remainingLine := line.UnitPriceVND*int64(line.Quantity) - promoAmounts[i]
+		if remainingUnit <= 0 || remainingLine <= 0 {
+			continue
+		}
+		manual := *line.Manual
+		p := Promotion{Scope: ScopeItem, Kind: manual.Kind, Value: manual.Value, Name: ManualItemName}
+		amount := min(unitAmount(p, remainingUnit)*int64(line.Quantity), remainingLine)
+		if amount <= 0 {
+			continue
+		}
+		result = append(result, Applied{
+			Promotion: p,
+			Manual:    &manual,
+			AmountVND: amount,
+			Shares:    []Share{{line.AllocationID, amount}},
+		})
 	}
 	return result
 }

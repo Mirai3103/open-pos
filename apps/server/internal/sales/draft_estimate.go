@@ -50,7 +50,7 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 	if err != nil {
 		return nil, err
 	}
-	result, err := discount.Evaluate(lines, promotions, billAt)
+	result, err := discount.Evaluate(lines, promotions, billAt, nil)
 	if err != nil {
 		return nil, err
 	}
