@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToString } from "react-dom/server";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
@@ -9,24 +9,48 @@ import {
   type SessionSnapshot,
 } from "@/stores/use-session-store";
 
+// Preserve all real exports and scope stubs to this file so other test files
+// loaded later in the same Bun process keep working cleanly.
+const realRouter = { ...(await import("@tanstack/react-router")) };
+const realAuth = { ...(await import("../api/use-auth")) };
+
+let isolated = true;
+afterAll(() => {
+  isolated = false;
+});
+
 mock.module("@tanstack/react-router", () => ({
-  useNavigate: () => async () => {},
+  ...realRouter,
+  useNavigate: (...args: Parameters<typeof realRouter.useNavigate>) =>
+    isolated ? (async () => {}) : realRouter.useNavigate(...args),
 }));
 
 mock.module("../api/use-auth", () => ({
-  useDeclareWorkspace: () => ({
-    mutate: () => {},
-    isPending: false,
-    isError: false,
-    error: null,
-  }),
+  ...realAuth,
+  useDeclareWorkspace: (...args: Parameters<typeof realAuth.useDeclareWorkspace>) =>
+    isolated
+      ? {
+          mutate: () => {},
+          isPending: false,
+          isError: false,
+          error: null,
+        }
+      : realAuth.useDeclareWorkspace(...args),
 }));
 
-import { WorkspacePicker } from "./workspace-picker";
+const { WorkspacePicker } = await import("./workspace-picker");
 
+// Zustand 5 passes getInitialState as getServerSnapshot to useSyncExternalStore,
+// so renderToString reads getInitialState() while live callers read getState().
+// Update and restore both snapshots so tests stay isolated regardless of prior setState calls.
 const initialSession = useSessionStore.getInitialState();
-const originalSession = { ...initialSession };
-const withSession = (session: Partial<SessionSnapshot>) => Object.assign(initialSession, session);
+const originalInitialSession = { ...initialSession };
+const originalLiveSession = useSessionStore.getState();
+
+const withSession = (session: Partial<SessionSnapshot>) => {
+  Object.assign(initialSession, session);
+  useSessionStore.setState(session);
+};
 
 const originalLocalStorage = globalThis.localStorage;
 
@@ -67,16 +91,31 @@ describe("WorkspacePicker", () => {
   });
 
   afterEach(() => {
-    Object.assign(initialSession, originalSession);
+    Object.assign(initialSession, originalInitialSession);
+    useSessionStore.setState(originalLiveSession, true);
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
       value: originalLocalStorage,
     });
   });
 
-  it("shows Pha chế KDS when kds is true or unloaded", () => {
+  it("shows Pha chế KDS when kds is true or unloaded and user holds preparation.operate", () => {
     expect(renderPicker({ kds: true })).toContain("Pha chế KDS");
     expect(renderPicker(undefined)).toContain("Pha chế KDS");
+  });
+
+  it("hides Pha chế KDS from Cashier-only staff even when kds is true", () => {
+    withSession({
+      state: "authenticated",
+      displayName: "Thu ngân C",
+      roles: ["CASHIER"],
+      capabilities: ["sales.operate"],
+    });
+
+    const html = renderPicker({ kds: true });
+    expect(html).toContain("Quầy thu ngân");
+    expect(html).not.toContain("Pha chế KDS");
+    expect(html).not.toContain("Quản lý Ca");
   });
 
   it("hides Pha chế KDS when kds is false", () => {
@@ -100,7 +139,7 @@ describe("WorkspacePicker", () => {
     expect(html).not.toMatch(/disabled=""[^>]*>Xác nhận vào trạm làm việc/);
   });
 
-  it("shows an inline notice and disables submit for Barista-only staff when kds is false", () => {
+  it("shows an inline KDS-off notice and disables submit for Barista-only staff when kds is false", () => {
     setRememberedWorkspace("preparation");
     withSession({
       state: "authenticated",
@@ -113,8 +152,29 @@ describe("WorkspacePicker", () => {
     expect(html).not.toContain("Pha chế KDS");
     expect(html).not.toContain("Quầy thu ngân");
     expect(html).not.toContain("Quản lý Ca");
-    expect(html).toContain("Bếp KDS");
+    expect(html).toContain("Bếp KDS hiện đang tắt cho toàn cửa hàng.");
     expect(html).toContain('role="alert"');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Xác nhận vào trạm làm việc<\/button>/);
+  });
+
+  it("shows a generic no-workspace notice when a user lacks all workspace permissions", () => {
+    withSession({
+      state: "authenticated",
+      displayName: "Tài khoản trống",
+      roles: [],
+      capabilities: [],
+    });
+
+    const htmlOn = renderPicker({ kds: true });
+    expect(htmlOn).not.toContain("Pha chế KDS");
+    expect(htmlOn).not.toContain("Quầy thu ngân");
+    expect(htmlOn).not.toContain("Quản lý Ca");
+    expect(htmlOn).toContain("Chưa có trạm làm việc khả dụng.");
+    expect(htmlOn).toContain('role="alert"');
+    expect(htmlOn).toMatch(/<button[^>]*disabled=""[^>]*>Xác nhận vào trạm làm việc<\/button>/);
+
+    const htmlOff = renderPicker({ kds: false });
+    expect(htmlOff).toContain("Chưa có trạm làm việc khả dụng.");
+    expect(htmlOff).not.toContain("Bếp KDS hiện đang tắt");
   });
 });

@@ -52,8 +52,9 @@ export function WorkspacePicker() {
   const roles = useSessionStore((s) => s.roles);
   const { map: featureMap } = useStoreFeatures();
   const kdsEnabled = isKdsEnabled(featureMap);
+  const canPrepare = capabilities.includes("preparation.operate");
   const visibleChoices = CHOICES.filter((choice) => {
-    if (choice.value === "preparation") return kdsEnabled;
+    if (choice.value === "preparation") return kdsEnabled && canPrepare;
     if (choice.value === "cashier") return capabilities.includes("sales.operate");
     if (choice.value === "manager") return roles.includes("MANAGER");
     return false;
@@ -161,7 +162,7 @@ export function WorkspacePicker() {
                   })}
                 </div>
               </>
-            ) : !kdsEnabled ? (
+            ) : !kdsEnabled && canPrepare ? (
               <div
                 role="alert"
                 className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-center text-sm text-foreground"
@@ -171,7 +172,17 @@ export function WorkspacePicker() {
                   Tài khoản của bạn hiện chỉ có quyền Pha chế nên chưa có trạm làm việc khả dụng. Vui lòng liên hệ Quản lý để bật lại Bếp KDS hoặc cấp thêm quyền.
                 </p>
               </div>
-            ) : null}
+            ) : (
+              <div
+                role="alert"
+                className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-center text-sm text-foreground"
+              >
+                <p className="font-semibold">Chưa có trạm làm việc khả dụng.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Tài khoản của bạn hiện chưa được cấp quyền vào trạm làm việc nào. Vui lòng liên hệ Quản lý để được hỗ trợ.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Confirm Button */}
