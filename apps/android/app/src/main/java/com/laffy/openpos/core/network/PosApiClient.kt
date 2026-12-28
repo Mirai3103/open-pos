@@ -1,71 +1,485 @@
 package com.laffy.openpos.core.network
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-@Serializable
-data class HealthStatus(
-    val status: String,
-    val database: String,
-    val version: String,
-    val time: String,
-)
-
 class PosApiException(
     val statusCode: Int?,
-    message: String,
+    val code: String,
+    override val message: String,
     cause: Throwable? = null,
-) : IOException(message, cause)
+) : IOException(message, cause) {
+    /** No answer, or 502/503/504: the command may or may not have been applied. */
+    val isOutcomeUnknown: Boolean
+        get() = statusCode == null || statusCode in GATEWAY_STATUSES
+
+    companion object {
+        private val GATEWAY_STATUSES = setOf(502, 503, 504)
+    }
+}
 
 /**
- * Minimal Core POS HTTP client. The server is authoritative: this client never queues
+ * Core POS HTTP client. The server is authoritative: this client never queues
  * writes offline (CONTEXT.md: Supported POS Client). [baseUrl] is the staff-LAN server
  * address, e.g. `http://192.168.1.10:8080`.
  */
 class PosApiClient(
     baseUrl: String,
+    private val token: () -> String? = { null },
+    private val onAuthFailure: (PosApiException) -> Unit = {},
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val json: Json = defaultJson,
-) {
+) : PosApi {
     private val baseUrl = baseUrl.trimEnd('/')
+    private val apiRoot: HttpUrl = "${this.baseUrl}/api/v1".toHttpUrl()
+    private val longPollClient: OkHttpClient = httpClient.newBuilder()
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build()
 
     /** `GET /health` readiness probe; unauthenticated on the server. */
-    suspend fun health(): HealthStatus {
+    override suspend fun health(): HealthStatus {
         val request = Request.Builder().url("$baseUrl/health").get().build()
-        return httpClient.newCall(request).await().use { response ->
-            val body = response.body.string()
+        return executeCall(httpClient, request) { response, body ->
             if (!response.isSuccessful) {
                 throw PosApiException(
                     statusCode = response.code,
+                    code = "HTTP_${response.code}",
                     message = "GET /health failed with HTTP ${response.code}",
                 )
             }
-            try {
-                json.decodeFromString(HealthStatus.serializer(), body)
-            } catch (error: SerializationException) {
+            decodeBody(HealthStatus.serializer(), body, response.code, "GET /health")
+        }
+    }
+
+    override suspend fun signIn(loginCode: String, pin: String): SignInResult = post(
+        url = apiUrl("auth", "sign-in"),
+        body = json.encodeToString(SignInBody.serializer(), SignInBody(loginCode, pin)),
+        dataSerializer = SignInResult.serializer(),
+        authenticate = false,
+    )
+
+    override suspend fun declareCashier() {
+        postUnit(
+            url = apiUrl("auth", "workspace"),
+            body = json.encodeToString(DeclareWorkspaceBody.serializer(), DeclareWorkspaceBody("cashier")),
+        )
+    }
+
+    override suspend fun authSession(): AuthSession = get(
+        url = apiUrl("auth", "session"),
+        dataSerializer = AuthSession.serializer(),
+    )
+
+    override suspend fun unlock(pin: String) {
+        postUnit(
+            url = apiUrl("auth", "unlock"),
+            body = json.encodeToString(UnlockBody.serializer(), UnlockBody(pin)),
+        )
+    }
+
+    override suspend fun lock() {
+        postUnit(url = apiUrl("auth", "lock"), body = EMPTY_JSON_BODY)
+    }
+
+    override suspend fun signOut() {
+        postUnit(url = apiUrl("auth", "sign-out"), body = EMPTY_JSON_BODY)
+    }
+
+    override suspend fun activity() {
+        postUnit(url = apiUrl("auth", "activity"), body = EMPTY_JSON_BODY)
+    }
+
+    override suspend fun sellableMenu(): List<MenuCategory> = get(
+        url = apiUrl("catalog", "menu", "sellable"),
+        dataSerializer = SellableMenuResponse.serializer(),
+    ).categories
+
+    override suspend fun currentShift(): CurrentShift? = getNullable(
+        url = apiUrl("shifts", "current"),
+        dataSerializer = CurrentShift.serializer(),
+    )
+
+    override suspend fun sessions(): List<ServiceSession> = get(
+        url = apiUrl("sales", "service-sessions"),
+        dataSerializer = ListSerializer(ServiceSession.serializer()),
+    )
+
+    override suspend fun session(id: String): ServiceSession = get(
+        url = apiUrl("sales", "service-sessions", id),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun startTakeaway(requestId: String): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", "takeaway"),
+        body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun addItem(
+        sessionId: String,
+        item: NewDraftItem,
+        requestId: String,
+    ): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items"),
+        body = json.encodeToString(
+            AddDraftItemBody.serializer(),
+            AddDraftItemBody(
+                requestId = requestId,
+                menuItemId = item.menuItemId,
+                sizeId = item.sizeId,
+                preparationNote = item.note.ifBlank { null },
+                modifierOptionIds = item.optionIds,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setQuantity(
+        sessionId: String,
+        itemId: String,
+        quantity: Int,
+        requestId: String,
+    ): ServiceSession = patch(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId, "quantity"),
+        body = json.encodeToString(
+            SetQuantityBody.serializer(),
+            SetQuantityBody(requestId = requestId, quantity = quantity),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setModifiers(
+        sessionId: String,
+        itemId: String,
+        optionIds: List<String>,
+        requestId: String,
+    ): ServiceSession = patch(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId, "modifiers"),
+        body = json.encodeToString(
+            SetModifiersBody.serializer(),
+            SetModifiersBody(requestId = requestId, modifierOptionIds = optionIds),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setNote(
+        sessionId: String,
+        itemId: String,
+        note: String,
+        requestId: String,
+    ): ServiceSession = patch(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId, "preparation-note"),
+        body = json.encodeToString(
+            SetNoteBody.serializer(),
+            SetNoteBody(requestId = requestId, preparationNote = note.ifBlank { null }),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setSize(
+        sessionId: String,
+        itemId: String,
+        sizeId: String?,
+        requestId: String,
+    ): ServiceSession = patch(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId, "size"),
+        body = json.encodeToString(
+            SetSizeBody.serializer(),
+            SetSizeBody(requestId = requestId, sizeId = sizeId),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun removeItem(
+        sessionId: String,
+        itemId: String,
+        requestId: String,
+    ): ServiceSession {
+        val url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId)
+            .newBuilder()
+            .addQueryParameter("request_id", requestId)
+            .build()
+        val request = requestBuilder(url, authenticate = true).delete().build()
+        return executeEnvelope(httpClient, request, ServiceSession.serializer())
+    }
+
+    override suspend fun commit(sessionId: String, requestId: String): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "commit"),
+        body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun payCash(
+        checkId: String,
+        appliedVnd: Long,
+        tenderedVnd: Long,
+        requestId: String,
+    ): ServiceSession = post(
+        url = apiUrl("sales", "checks", checkId, "payments", "cash"),
+        body = json.encodeToString(
+            PayCashBody.serializer(),
+            PayCashBody(
+                requestId = requestId,
+                appliedAmountVnd = appliedVnd,
+                cashTenderedVnd = tenderedVnd,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun submit(sessionId: String, requestId: String): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "submit"),
+        body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun abandon(sessionId: String, requestId: String): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "abandon"),
+        body = json.encodeToString(
+            AbandonBody.serializer(),
+            AbandonBody(requestId = requestId, reason = "CUSTOMER_REQUEST"),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun close(sessionId: String, requestId: String): CompletedSale = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "close"),
+        body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        dataSerializer = CompletedSale.serializer(),
+    )
+
+    override suspend fun changes(since: String?): ChangeSignal {
+        val url = apiUrl("changes").newBuilder().apply {
+            if (!since.isNullOrBlank()) {
+                addQueryParameter("since", since)
+            }
+        }.build()
+        val request = requestBuilder(url, authenticate = true).get().build()
+        return executeEnvelope(longPollClient, request, ChangeSignal.serializer())
+    }
+
+    private fun apiUrl(vararg segments: String): HttpUrl =
+        apiRoot.newBuilder().apply {
+            for (segment in segments) {
+                addPathSegment(segment)
+            }
+        }.build()
+
+    private fun requestBuilder(url: HttpUrl, authenticate: Boolean): Request.Builder {
+        val builder = Request.Builder().url(url)
+        if (authenticate) {
+            token()?.takeIf { it.isNotBlank() }?.let { bearer ->
+                builder.header("Authorization", "Bearer $bearer")
+            }
+        }
+        return builder
+    }
+
+    private fun jsonBody(raw: String): RequestBody = raw.toRequestBody(JSON_MEDIA_TYPE)
+
+    private suspend fun <T> get(
+        url: HttpUrl,
+        dataSerializer: KSerializer<T>,
+        authenticate: Boolean = true,
+    ): T {
+        val request = requestBuilder(url, authenticate).get().build()
+        return executeEnvelope(httpClient, request, dataSerializer)
+    }
+
+    private suspend fun <T> getNullable(
+        url: HttpUrl,
+        dataSerializer: KSerializer<T>,
+        authenticate: Boolean = true,
+    ): T? {
+        val request = requestBuilder(url, authenticate).get().build()
+        return executeNullableEnvelope(httpClient, request, dataSerializer)
+    }
+
+    private suspend fun <T> post(
+        url: HttpUrl,
+        body: String,
+        dataSerializer: KSerializer<T>,
+        authenticate: Boolean = true,
+    ): T {
+        val request = requestBuilder(url, authenticate).post(jsonBody(body)).build()
+        return executeEnvelope(httpClient, request, dataSerializer)
+    }
+
+    private suspend fun postUnit(
+        url: HttpUrl,
+        body: String,
+        authenticate: Boolean = true,
+    ) {
+        val request = requestBuilder(url, authenticate).post(jsonBody(body)).build()
+        executeCall(httpClient, request) { response, rawBody ->
+            if (!response.isSuccessful) {
+                throw apiError(response.code, rawBody, request.url.encodedPath)
+            }
+            if (rawBody.isNotBlank()) {
+                val envelope = decodeOptionalEnvelope<JsonElement>(rawBody, JsonElement.serializer())
+                if (envelope != null && !envelope.success && envelope.error != null) {
+                    throw PosApiException(
+                        statusCode = response.code,
+                        code = envelope.error.code,
+                        message = envelope.error.message,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun <T> patch(
+        url: HttpUrl,
+        body: String,
+        dataSerializer: KSerializer<T>,
+        authenticate: Boolean = true,
+    ): T {
+        val request = requestBuilder(url, authenticate).patch(jsonBody(body)).build()
+        return executeEnvelope(httpClient, request, dataSerializer)
+    }
+
+    private suspend fun <T> executeEnvelope(
+        client: OkHttpClient,
+        request: Request,
+        dataSerializer: KSerializer<T>,
+    ): T = executeCall(client, request) { response, body ->
+        decodeEnvelopeData(response.code, body, request, dataSerializer)
+            ?: throw PosApiException(
+                statusCode = response.code,
+                code = "EMPTY_RESPONSE",
+                message = "${request.method} ${request.url.encodedPath} returned empty data",
+            )
+    }
+
+    private suspend fun <T> executeNullableEnvelope(
+        client: OkHttpClient,
+        request: Request,
+        dataSerializer: KSerializer<T>,
+    ): T? = executeCall(client, request) { response, body ->
+        decodeEnvelopeData(response.code, body, request, dataSerializer)
+    }
+
+    private fun <T> decodeEnvelopeData(
+        statusCode: Int,
+        body: String,
+        request: Request,
+        dataSerializer: KSerializer<T>,
+    ): T? {
+        if (statusCode !in 200..299) {
+            throw apiError(statusCode, body, request.url.encodedPath)
+        }
+        val envelope = decodeBody(
+            ApiEnvelope.serializer(dataSerializer),
+            body,
+            statusCode,
+            "${request.method} ${request.url.encodedPath}",
+        )
+        if (!envelope.success && envelope.error != null) {
+            throw PosApiException(
+                statusCode = statusCode,
+                code = envelope.error.code,
+                message = envelope.error.message,
+            )
+        }
+        return envelope.data
+    }
+
+    private fun apiError(statusCode: Int, rawBody: String, path: String): PosApiException {
+        val envelope = decodeOptionalEnvelope(rawBody, JsonElement.serializer())
+        val code = envelope?.error?.code?.takeIf { it.isNotBlank() } ?: "HTTP_$statusCode"
+        val message = envelope?.error?.message?.takeIf { it.isNotBlank() } ?: "HTTP $statusCode"
+        val error = PosApiException(statusCode = statusCode, code = code, message = message)
+        if ((statusCode == 401 || statusCode == 403) && path !in SKIP_AUTH_FAILURE_PATHS) {
+            onAuthFailure(error)
+        }
+        return error
+    }
+
+    private fun <T> decodeOptionalEnvelope(
+        rawBody: String,
+        dataSerializer: KSerializer<T>,
+    ): ApiEnvelope<T>? {
+        if (rawBody.isBlank()) return null
+        return try {
+            json.decodeFromString(ApiEnvelope.serializer(dataSerializer), rawBody)
+        } catch (_: SerializationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun <T> decodeBody(
+        serializer: KSerializer<T>,
+        body: String,
+        statusCode: Int,
+        label: String,
+    ): T = try {
+        json.decodeFromString(serializer, body)
+    } catch (error: SerializationException) {
+        throw PosApiException(
+            statusCode = statusCode,
+            code = "INVALID_RESPONSE",
+            message = "$label returned an unexpected response body",
+            cause = error,
+        )
+    } catch (error: IllegalArgumentException) {
+        throw PosApiException(
+            statusCode = statusCode,
+            code = "INVALID_RESPONSE",
+            message = "$label returned an unexpected response body",
+            cause = error,
+        )
+    }
+
+    private suspend fun <T> executeCall(
+        client: OkHttpClient,
+        request: Request,
+        block: (Response, String) -> T,
+    ): T {
+        val response = try {
+            client.newCall(request).await()
+        } catch (error: IOException) {
+            throw PosApiException(
+                statusCode = null,
+                code = "NETWORK_ERROR",
+                message = error.message ?: "Network error",
+                cause = error,
+            )
+        }
+        return response.use { res ->
+            val body = try {
+                res.body.string()
+            } catch (error: IOException) {
                 throw PosApiException(
-                    statusCode = response.code,
-                    message = "GET /health returned an unexpected response body",
-                    cause = error,
-                )
-            } catch (error: IllegalArgumentException) {
-                throw PosApiException(
-                    statusCode = response.code,
-                    message = "GET /health returned an unexpected response body",
+                    statusCode = null,
+                    code = "NETWORK_ERROR",
+                    message = error.message ?: "Network error",
                     cause = error,
                 )
             }
+            block(res, body)
         }
     }
 
@@ -86,9 +500,84 @@ class PosApiClient(
         })
     }
 
+    @Serializable
+    private data class SignInBody(
+        @SerialName("login_code") val loginCode: String,
+        val pin: String,
+    )
+
+    @Serializable
+    private data class DeclareWorkspaceBody(
+        val workspace: String,
+    )
+
+    @Serializable
+    private data class UnlockBody(
+        val pin: String,
+    )
+
+    @Serializable
+    private data class RequestIdBody(
+        @SerialName("request_id") val requestId: String,
+    )
+
+    @Serializable
+    private data class AddDraftItemBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("menu_item_id") val menuItemId: String,
+        @SerialName("size_id") val sizeId: String? = null,
+        @SerialName("preparation_note") val preparationNote: String? = null,
+        @SerialName("modifier_option_ids") val modifierOptionIds: List<String>,
+    )
+
+    @Serializable
+    private data class SetQuantityBody(
+        @SerialName("request_id") val requestId: String,
+        val quantity: Int,
+    )
+
+    @Serializable
+    private data class SetModifiersBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("modifier_option_ids") val modifierOptionIds: List<String>,
+    )
+
+    @Serializable
+    private data class SetNoteBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("preparation_note") val preparationNote: String? = null,
+    )
+
+    @Serializable
+    private data class SetSizeBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("size_id") val sizeId: String? = null,
+    )
+
+    @Serializable
+    private data class PayCashBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("applied_amount_vnd") val appliedAmountVnd: Long,
+        @SerialName("cash_tendered_vnd") val cashTenderedVnd: Long,
+    )
+
+    @Serializable
+    private data class AbandonBody(
+        @SerialName("request_id") val requestId: String,
+        val reason: String,
+    )
+
     companion object {
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private const val EMPTY_JSON_BODY = "{}"
+        private val SKIP_AUTH_FAILURE_PATHS = setOf(
+            "/api/v1/auth/unlock",
+            "/api/v1/auth/sign-in",
+        )
+
         private val defaultJson = Json {
             ignoreUnknownKeys = true
+            coerceInputValues = true
             explicitNulls = false
         }
 
