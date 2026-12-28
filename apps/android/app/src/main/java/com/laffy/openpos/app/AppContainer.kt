@@ -2,7 +2,9 @@ package com.laffy.openpos.app
 
 import android.content.Context
 import android.os.SystemClock
+import coil3.ImageLoader
 import com.laffy.openpos.core.command.newRequestId
+import com.laffy.openpos.core.image.menuImageLoader
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiClient
@@ -25,6 +27,8 @@ class AppContainer(context: Context) {
 
     /** Shared OkHttpClient so later tasks (e.g. Coil image loading) reuse the connection pool. */
     val httpClient: OkHttpClient = PosApiClient.defaultHttpClient()
+
+    val imageLoader: ImageLoader = menuImageLoader(appContext, httpClient)
 
     val sessionManager: SessionManager = SessionManager(
         api = ::api,

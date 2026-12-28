@@ -25,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,14 +47,20 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import coil3.ImageLoader
 import com.laffy.openpos.R
+import com.laffy.openpos.core.image.LocalMenuImageLoader
+import com.laffy.openpos.core.image.LocalMenuServerUrl
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.LockScreen
 import com.laffy.openpos.feature.auth.SignInScreen
 import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
+import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.runChangeLoop
+import com.laffy.openpos.feature.sales.ui.SalesActions
+import com.laffy.openpos.feature.sales.ui.SalesScreen
 import com.laffy.openpos.ui.theme.JetBrainsMono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,7 +74,34 @@ fun OpenPosApp(
     var connectionEpoch by remember(container) { mutableIntStateOf(0) }
     val authState by container.sessionManager.state.collectAsStateWithLifecycle()
     val refreshError by container.sessionManager.refreshError.collectAsStateWithLifecycle()
+    val saleState by container.saleStore.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val salesActions = remember(container, scope) {
+        SalesActions(
+            onAddItem = container.saleStore::addItem,
+            onEditLine = container.saleStore::editLine,
+            onSetQuantity = { line, qty ->
+                scope.launch { container.saleStore.setQuantity(line, qty) }
+            },
+            onRemoveLine = { line ->
+                scope.launch { container.saleStore.removeLine(line) }
+            },
+            onHold = container.saleStore::hold,
+            onAbandon = {
+                scope.launch { container.saleStore.abandon() }
+            },
+            onCheckout = {},
+            onOpenPending = {},
+            onSubmit = {},
+            onClose = {
+                scope.launch { container.saleStore.close() }
+            },
+            onLock = {
+                scope.launch { container.sessionManager.lock() }
+            },
+            onDismissNotice = container.saleStore::dismissNotice,
+        )
+    }
     val connectController = remember(container) {
         ConnectController(
             prefs = container.prefs,
@@ -123,8 +157,10 @@ fun OpenPosApp(
         onRetryRefresh = { scope.launch { container.sessionManager.refresh() } },
         onSignIn = container.sessionManager::signIn,
         onUnlock = container.sessionManager::unlock,
-        onLock = { scope.launch { container.sessionManager.lock() } },
         onSignOut = container.sessionManager::signOut,
+        saleState = saleState,
+        salesActions = salesActions,
+        imageLoader = container.imageLoader,
         modifier = modifier,
     )
 }
@@ -149,8 +185,10 @@ fun OpenPosApp(
         onRetryRefresh = {},
         onSignIn = { _, _ -> null },
         onUnlock = { _ -> null },
-        onLock = {},
         onSignOut = {},
+        saleState = SaleState(),
+        salesActions = SalesActions(),
+        imageLoader = null,
         modifier = modifier,
     )
 }
@@ -167,8 +205,10 @@ private fun OpenPosApp(
     onRetryRefresh: () -> Unit,
     onSignIn: suspend (code: String, pin: String) -> PosApiException?,
     onUnlock: suspend (pin: String) -> PosApiException?,
-    onLock: () -> Unit,
     onSignOut: suspend () -> Unit,
+    saleState: SaleState,
+    salesActions: SalesActions,
+    imageLoader: ImageLoader?,
     modifier: Modifier = Modifier,
 ) {
     var lastActive by remember(serverUrl) { mutableStateOf<AuthState.Active?>(null) }
@@ -213,12 +253,16 @@ private fun OpenPosApp(
                                     .fillMaxSize()
                                     .then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier),
                             ) {
-                                ActivePlaceholderScreen(
-                                    displayName = activeIdentity.displayName,
-                                    loginCode = activeIdentity.loginCode,
-                                    onLock = onLock,
-                                    onSignOut = onSignOut,
-                                )
+                                CompositionLocalProvider(
+                                    LocalMenuImageLoader provides imageLoader,
+                                    LocalMenuServerUrl provides serverUrl,
+                                ) {
+                                    SalesScreen(
+                                        state = saleState,
+                                        staffName = activeIdentity.displayName,
+                                        actions = salesActions,
+                                    )
+                                }
                             }
                         }
                         if (authState is AuthState.Locked) {
@@ -370,62 +414,6 @@ private fun CheckingScreen(
                             Text(stringResource(R.string.change_server))
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActivePlaceholderScreen(
-    displayName: String,
-    loginCode: String,
-    onLock: () -> Unit,
-    onSignOut: suspend () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scope = rememberCoroutineScope()
-    Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.auth_active_placeholder_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = displayName,
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-            )
-            if (loginCode.isNotBlank()) {
-                Text(
-                    text = loginCode,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMono),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = onLock,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.auth_lock_button))
-                }
-                OutlinedButton(
-                    onClick = { scope.launch { onSignOut() } },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.auth_sign_out_button))
                 }
             }
         }
