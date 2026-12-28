@@ -470,11 +470,13 @@ type CheckDiscountShareResponse struct {
 	AmountVND          int64     `json:"amount_vnd"`
 }
 
-// CheckDiscountResponse is one Promotion applied to a Check, with the names it
-// had when it was applied. Corrections after lock do not change it.
+// CheckDiscountResponse is one Promotion or manual discount applied to a Check,
+// with the names it had when it was applied. Corrections after lock do not
+// change it.
 type CheckDiscountResponse struct {
 	ID            uuid.UUID                    `json:"id"`
-	PromotionID   uuid.UUID                    `json:"promotion_id"`
+	Source        string                       `json:"source"`
+	PromotionID   *uuid.UUID                   `json:"promotion_id,omitempty"`
 	CampaignName  string                       `json:"campaign_name"`
 	PromotionName string                       `json:"promotion_name"`
 	Scope         string                       `json:"scope"`

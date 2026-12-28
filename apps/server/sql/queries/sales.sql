@@ -586,7 +586,7 @@ ORDER BY ca.check_id ASC, ci.committed_at ASC, ci.id ASC;
 
 -- name: ListCheckDiscountsByCheckIDs :many
 -- One row per discount allocation: ITEM discounts first, then the BILL one.
-SELECT d.check_id, d.id, d.promotion_id, d.campaign_name, d.promotion_name,
+SELECT d.check_id, d.id, d.source, d.promotion_id, d.campaign_name, d.promotion_name,
        d.scope, a.charge_allocation_id, a.amount_vnd
 FROM check_discounts AS d
 JOIN check_discount_allocations AS a ON a.check_discount_id = d.id

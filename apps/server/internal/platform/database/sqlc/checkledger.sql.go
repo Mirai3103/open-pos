@@ -14,12 +14,50 @@ import (
 	"github.com/lib/pq"
 )
 
+const checkHasCommittedItem = `-- name: CheckHasCommittedItem :one
+SELECT EXISTS (
+    SELECT 1 FROM charge_allocations
+    WHERE check_id = $1::uuid
+      AND committed_item_id = $2::uuid
+)::boolean
+`
+
+type CheckHasCommittedItemParams struct {
+	CheckID         uuid.UUID `json:"check_id"`
+	CommittedItemID uuid.UUID `json:"committed_item_id"`
+}
+
+func (q *Queries) CheckHasCommittedItem(ctx context.Context, arg CheckHasCommittedItemParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkHasCommittedItem, arg.CheckID, arg.CommittedItemID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteCheckDiscounts = `-- name: DeleteCheckDiscounts :exec
 DELETE FROM check_discounts WHERE check_id = $1
 `
 
 func (q *Queries) DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, deleteCheckDiscounts, checkID)
+	return err
+}
+
+const deleteCheckManualDiscounts = `-- name: DeleteCheckManualDiscounts :exec
+DELETE FROM manual_discounts WHERE check_id = $1::uuid
+`
+
+func (q *Queries) DeleteCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteCheckManualDiscounts, checkID)
+	return err
+}
+
+const deleteLineManualDiscount = `-- name: DeleteLineManualDiscount :exec
+DELETE FROM manual_discounts WHERE committed_item_id = $1::uuid
+`
+
+func (q *Queries) DeleteLineManualDiscount(ctx context.Context, committedItemID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteLineManualDiscount, committedItemID)
 	return err
 }
 
@@ -133,27 +171,32 @@ func (q *Queries) InsertChargeAdjustment(ctx context.Context, arg InsertChargeAd
 
 const insertCheckDiscount = `-- name: InsertCheckDiscount :one
 INSERT INTO check_discounts (
-    check_id, promotion_id, campaign_id, campaign_name, promotion_name,
-    scope, kind, value, max_discount_vnd
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    check_id, source, promotion_id, campaign_id, campaign_name, promotion_name,
+    scope, kind, value, max_discount_vnd, reason, staff_identity_id, entered_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING id
 `
 
 type InsertCheckDiscountParams struct {
-	CheckID        uuid.UUID     `json:"check_id"`
-	PromotionID    uuid.UUID     `json:"promotion_id"`
-	CampaignID     uuid.UUID     `json:"campaign_id"`
-	CampaignName   string        `json:"campaign_name"`
-	PromotionName  string        `json:"promotion_name"`
-	Scope          string        `json:"scope"`
-	Kind           string        `json:"kind"`
-	Value          int64         `json:"value"`
-	MaxDiscountVnd sql.NullInt64 `json:"max_discount_vnd"`
+	CheckID         uuid.UUID      `json:"check_id"`
+	Source          string         `json:"source"`
+	PromotionID     uuid.NullUUID  `json:"promotion_id"`
+	CampaignID      uuid.NullUUID  `json:"campaign_id"`
+	CampaignName    string         `json:"campaign_name"`
+	PromotionName   string         `json:"promotion_name"`
+	Scope           string         `json:"scope"`
+	Kind            string         `json:"kind"`
+	Value           int64          `json:"value"`
+	MaxDiscountVnd  sql.NullInt64  `json:"max_discount_vnd"`
+	Reason          sql.NullString `json:"reason"`
+	StaffIdentityID uuid.NullUUID  `json:"staff_identity_id"`
+	EnteredAt       sql.NullTime   `json:"entered_at"`
 }
 
 func (q *Queries) InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscountParams) (uuid.UUID, error) {
 	row := q.db.QueryRowContext(ctx, insertCheckDiscount,
 		arg.CheckID,
+		arg.Source,
 		arg.PromotionID,
 		arg.CampaignID,
 		arg.CampaignName,
@@ -162,6 +205,9 @@ func (q *Queries) InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscou
 		arg.Kind,
 		arg.Value,
 		arg.MaxDiscountVnd,
+		arg.Reason,
+		arg.StaffIdentityID,
+		arg.EnteredAt,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -185,6 +231,38 @@ type InsertCheckDiscountAllocationsParams struct {
 
 func (q *Queries) InsertCheckDiscountAllocations(ctx context.Context, arg InsertCheckDiscountAllocationsParams) error {
 	_, err := q.db.ExecContext(ctx, insertCheckDiscountAllocations, arg.CheckDiscountID, pq.Array(arg.ChargeAllocationIds), pq.Array(arg.Amounts))
+	return err
+}
+
+const insertCheckManualDiscount = `-- name: InsertCheckManualDiscount :exec
+INSERT INTO manual_discounts (
+    check_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    $1::uuid, $2, $3, $4,
+    $5, $6, $7
+)
+`
+
+type InsertCheckManualDiscountParams struct {
+	CheckID              uuid.UUID `json:"check_id"`
+	Kind                 string    `json:"kind"`
+	Value                int64     `json:"value"`
+	Reason               string    `json:"reason"`
+	StaffIdentityID      uuid.UUID `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID `json:"staff_access_session_id"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (q *Queries) InsertCheckManualDiscount(ctx context.Context, arg InsertCheckManualDiscountParams) error {
+	_, err := q.db.ExecContext(ctx, insertCheckManualDiscount,
+		arg.CheckID,
+		arg.Kind,
+		arg.Value,
+		arg.Reason,
+		arg.StaffIdentityID,
+		arg.StaffAccessSessionID,
+		arg.CreatedAt,
+	)
 	return err
 }
 
@@ -297,6 +375,46 @@ func (q *Queries) SettleCheck(ctx context.Context, arg SettleCheckParams) error 
 		arg.SettledByStaffIdentityID,
 		arg.SettledDuringSalesShiftID,
 		arg.SettledStaffAccessSessionID,
+	)
+	return err
+}
+
+const upsertLineManualDiscount = `-- name: UpsertLineManualDiscount :exec
+INSERT INTO manual_discounts (
+    committed_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    $1::uuid, $2, $3, $4,
+    $5, $6, $7
+)
+ON CONFLICT (committed_item_id) WHERE committed_item_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at
+`
+
+type UpsertLineManualDiscountParams struct {
+	CommittedItemID      uuid.UUID `json:"committed_item_id"`
+	Kind                 string    `json:"kind"`
+	Value                int64     `json:"value"`
+	Reason               string    `json:"reason"`
+	StaffIdentityID      uuid.UUID `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID `json:"staff_access_session_id"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (q *Queries) UpsertLineManualDiscount(ctx context.Context, arg UpsertLineManualDiscountParams) error {
+	_, err := q.db.ExecContext(ctx, upsertLineManualDiscount,
+		arg.CommittedItemID,
+		arg.Kind,
+		arg.Value,
+		arg.Reason,
+		arg.StaffIdentityID,
+		arg.StaffAccessSessionID,
+		arg.CreatedAt,
 	)
 	return err
 }

@@ -38,10 +38,11 @@ const (
 
 // Manual is a staff-applied discount on one line or the whole bill.
 type Manual struct {
-	Kind    Kind
-	Value   int64 // percent 1..100, or whole VND
-	StaffID uuid.UUID
-	Reason  string
+	Kind      Kind
+	Value     int64 // percent 1..100, or whole VND
+	StaffID   uuid.UUID
+	Reason    string
+	EnteredAt time.Time
 }
 
 // ErrInvalidAmount reports a negative line amount or one that overflows int64.

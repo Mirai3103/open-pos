@@ -1207,7 +1207,7 @@ WHERE e.amount_vnd > 0
 -- name: ReportsGetCampaignDiscountTotals :many
 -- Per Campaign, largest first; a Check counts once however many of its
 -- Promotions it used. The name is the current one.
-SELECT d.campaign_id, pc.name AS campaign_name,
+SELECT pc.id AS campaign_id, pc.name AS campaign_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -1216,14 +1216,15 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotion_campaigns AS pc ON pc.id = d.campaign_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-GROUP BY d.campaign_id, pc.name
-ORDER BY discount_vnd DESC, pc.name ASC, d.campaign_id ASC;
+GROUP BY pc.id, pc.name
+ORDER BY discount_vnd DESC, pc.name ASC, pc.id ASC;
 
 -- name: ReportsGetPromotionDiscountTotals :many
 -- Per Promotion, largest first. The name is the current one.
-SELECT d.campaign_id, d.promotion_id, p.name AS promotion_name,
+SELECT p.campaign_id, p.id AS promotion_id, p.name AS promotion_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -1232,10 +1233,11 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotions AS p ON p.id = d.promotion_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-GROUP BY d.campaign_id, d.promotion_id, p.name
-ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC;
+GROUP BY p.campaign_id, p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC;
 
 -- name: ReportsGetShiftLiveDrawerTotals :one
 -- Live cash and manual QR drawer totals for one shift, matching
@@ -1422,7 +1424,7 @@ ORDER BY u.category_name ASC, u.item_name ASC;
 
 -- name: ReportsGetShiftPromotions :many
 -- Per-promotion discount totals for completed sales in one shift, largest first.
-SELECT d.promotion_id,
+SELECT p.id AS promotion_id,
        p.name AS promotion_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
@@ -1433,9 +1435,10 @@ JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN service_sessions AS ss ON ss.id = cs.service_session_id
 JOIN promotions AS p ON p.id = d.promotion_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
-GROUP BY d.promotion_id, p.name
-ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC;
+GROUP BY p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC;
 
 -- name: ReportsGetShiftNoPromotionSummary :one
 -- Completed sales in one shift that carry no effective promotion discount.

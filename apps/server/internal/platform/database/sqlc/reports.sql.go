@@ -57,7 +57,7 @@ func (q *Queries) ReportsGetActiveShift(ctx context.Context) (ReportsGetActiveSh
 }
 
 const reportsGetCampaignDiscountTotals = `-- name: ReportsGetCampaignDiscountTotals :many
-SELECT d.campaign_id, pc.name AS campaign_name,
+SELECT pc.id AS campaign_id, pc.name AS campaign_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -66,10 +66,11 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotion_campaigns AS pc ON pc.id = d.campaign_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= $1::timestamptz
   AND cs.completed_at < $2::timestamptz
-GROUP BY d.campaign_id, pc.name
-ORDER BY discount_vnd DESC, pc.name ASC, d.campaign_id ASC
+GROUP BY pc.id, pc.name
+ORDER BY discount_vnd DESC, pc.name ASC, pc.id ASC
 `
 
 type ReportsGetCampaignDiscountTotalsParams struct {
@@ -1128,7 +1129,7 @@ func (q *Queries) ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsG
 }
 
 const reportsGetPromotionDiscountTotals = `-- name: ReportsGetPromotionDiscountTotals :many
-SELECT d.campaign_id, d.promotion_id, p.name AS promotion_name,
+SELECT p.campaign_id, p.id AS promotion_id, p.name AS promotion_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -1137,10 +1138,11 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotions AS p ON p.id = d.promotion_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= $1::timestamptz
   AND cs.completed_at < $2::timestamptz
-GROUP BY d.campaign_id, d.promotion_id, p.name
-ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC
+GROUP BY p.campaign_id, p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC
 `
 
 type ReportsGetPromotionDiscountTotalsParams struct {
@@ -1778,7 +1780,7 @@ func (q *Queries) ReportsGetShiftPaymentMethods(ctx context.Context, salesShiftI
 }
 
 const reportsGetShiftPromotions = `-- name: ReportsGetShiftPromotions :many
-SELECT d.promotion_id,
+SELECT p.id AS promotion_id,
        p.name AS promotion_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
@@ -1789,9 +1791,10 @@ JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN service_sessions AS ss ON ss.id = cs.service_session_id
 JOIN promotions AS p ON p.id = d.promotion_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND ss.sales_shift_id = $1::uuid
-GROUP BY d.promotion_id, p.name
-ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC
+GROUP BY p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC
 `
 
 type ReportsGetShiftPromotionsRow struct {

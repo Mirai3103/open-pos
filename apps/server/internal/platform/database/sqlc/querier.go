@@ -27,6 +27,7 @@ type Querier interface {
 	// Only a Session with no Order is abandoned, so every COMMITTED draft here is
 	// unsubmitted.
 	CancelSessionDrafts(ctx context.Context, serviceSessionID uuid.UUID) error
+	CheckHasCommittedItem(ctx context.Context, arg CheckHasCommittedItemParams) (bool, error)
 	// Catalog sqlc queries
 	// Idempotency, audit, and entity CRUD primitives.
 	ClaimCatalogRequest(ctx context.Context, arg ClaimCatalogRequestParams) (CatalogMutationRequest, error)
@@ -77,6 +78,7 @@ type Querier interface {
 	DeleteCategoryGroupExclusions(ctx context.Context, arg DeleteCategoryGroupExclusionsParams) ([]uuid.UUID, error)
 	DeleteCategoryModifierGroup(ctx context.Context, arg DeleteCategoryModifierGroupParams) error
 	DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error
+	DeleteCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) error
 	DeleteDraftItem(ctx context.Context, id uuid.UUID) error
 	DeleteDraftItemModifierOptions(ctx context.Context, orderDraftItemID uuid.UUID) error
 	// The absorbed Session's empty editable draft: it has no Committed Items, and
@@ -92,6 +94,7 @@ type Querier interface {
 	DeleteItemExclusionsOutsideCategory(ctx context.Context, arg DeleteItemExclusionsOutsideCategoryParams) ([]uuid.UUID, error)
 	DeleteItemModifierGroup(ctx context.Context, arg DeleteItemModifierGroupParams) error
 	DeleteItemModifierGroupExclusion(ctx context.Context, arg DeleteItemModifierGroupExclusionParams) error
+	DeleteLineManualDiscount(ctx context.Context, committedItemID uuid.UUID) error
 	DeleteModifierGroupDefaultOptions(ctx context.Context, modifierGroupID uuid.UUID) error
 	// Empties one Order Draft in a single statement. The option rows go with their
 	// items through the foreign key cascade; the ids come back for the audit event.
@@ -311,6 +314,7 @@ type Querier interface {
 	InsertCheck(ctx context.Context, arg InsertCheckParams) (InsertCheckRow, error)
 	InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscountParams) (uuid.UUID, error)
 	InsertCheckDiscountAllocations(ctx context.Context, arg InsertCheckDiscountAllocationsParams) error
+	InsertCheckManualDiscount(ctx context.Context, arg InsertCheckManualDiscountParams) error
 	InsertCommittedItem(ctx context.Context, arg InsertCommittedItemParams) (uuid.UUID, error)
 	InsertCommittedItemModifierOption(ctx context.Context, arg InsertCommittedItemModifierOptionParams) error
 	InsertCompletedSale(ctx context.Context, arg InsertCompletedSaleParams) (uuid.UUID, error)
@@ -597,6 +601,7 @@ type Querier interface {
 	ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error)
 	// One row per discount allocation: ITEM discounts first, then the BILL one.
 	ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error)
+	ListCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualDiscountsRow, error)
 	// Ordered by (received_at, id), served directly by payment_check_index. The
 	// LEFT JOIN carries Phase 6C Payment Void evidence so the Check projection can
 	// present and subtract a voided Payment without a second read; void_id is null
@@ -1296,6 +1301,7 @@ type Querier interface {
 	UpdateStaffPin(ctx context.Context, arg UpdateStaffPinParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) (UpdateStaffProfileRow, error)
 	UpdateStoreProfile(ctx context.Context, arg UpdateStoreProfileParams) (StoreProfile, error)
+	UpsertLineManualDiscount(ctx context.Context, arg UpsertLineManualDiscountParams) error
 	UpsertTableQRToken(ctx context.Context, arg UpsertTableQRTokenParams) (TableQrToken, error)
 }
 

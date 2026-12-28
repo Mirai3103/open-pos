@@ -44,9 +44,15 @@ func checkDiscountResponses(rows []sqlc.ListCheckDiscountsByCheckIDsRow) (
 	var totalVND int64
 	for _, row := range rows {
 		if len(out) == 0 || out[len(out)-1].ID != row.ID {
+			var promotionID *uuid.UUID
+			if row.PromotionID.Valid {
+				id := row.PromotionID.UUID
+				promotionID = &id
+			}
 			out = append(out, CheckDiscountResponse{
 				ID:            row.ID,
-				PromotionID:   row.PromotionID,
+				Source:        row.Source,
+				PromotionID:   promotionID,
 				CampaignName:  row.CampaignName,
 				PromotionName: row.PromotionName,
 				Scope:         row.Scope,

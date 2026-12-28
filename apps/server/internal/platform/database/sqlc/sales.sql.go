@@ -1787,7 +1787,7 @@ func (q *Queries) ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, chec
 }
 
 const listCheckDiscountsByCheckIDs = `-- name: ListCheckDiscountsByCheckIDs :many
-SELECT d.check_id, d.id, d.promotion_id, d.campaign_name, d.promotion_name,
+SELECT d.check_id, d.id, d.source, d.promotion_id, d.campaign_name, d.promotion_name,
        d.scope, a.charge_allocation_id, a.amount_vnd
 FROM check_discounts AS d
 JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
@@ -1796,14 +1796,15 @@ ORDER BY d.check_id, d.scope DESC, d.id, a.id
 `
 
 type ListCheckDiscountsByCheckIDsRow struct {
-	CheckID            uuid.UUID `json:"check_id"`
-	ID                 uuid.UUID `json:"id"`
-	PromotionID        uuid.UUID `json:"promotion_id"`
-	CampaignName       string    `json:"campaign_name"`
-	PromotionName      string    `json:"promotion_name"`
-	Scope              string    `json:"scope"`
-	ChargeAllocationID uuid.UUID `json:"charge_allocation_id"`
-	AmountVnd          int64     `json:"amount_vnd"`
+	CheckID            uuid.UUID     `json:"check_id"`
+	ID                 uuid.UUID     `json:"id"`
+	Source             string        `json:"source"`
+	PromotionID        uuid.NullUUID `json:"promotion_id"`
+	CampaignName       string        `json:"campaign_name"`
+	PromotionName      string        `json:"promotion_name"`
+	Scope              string        `json:"scope"`
+	ChargeAllocationID uuid.UUID     `json:"charge_allocation_id"`
+	AmountVnd          int64         `json:"amount_vnd"`
 }
 
 // One row per discount allocation: ITEM discounts first, then the BILL one.
@@ -1819,6 +1820,7 @@ func (q *Queries) ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []u
 		if err := rows.Scan(
 			&i.CheckID,
 			&i.ID,
+			&i.Source,
 			&i.PromotionID,
 			&i.CampaignName,
 			&i.PromotionName,
