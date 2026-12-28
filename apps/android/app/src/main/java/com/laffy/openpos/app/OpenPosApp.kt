@@ -45,6 +45,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.laffy.openpos.R
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.feature.auth.AuthState
@@ -52,7 +53,9 @@ import com.laffy.openpos.feature.auth.LockScreen
 import com.laffy.openpos.feature.auth.SignInScreen
 import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
+import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.ui.theme.JetBrainsMono
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -85,6 +88,20 @@ fun OpenPosApp(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val isActiveCashier = serverUrl != null && authState is AuthState.Active
+    LaunchedEffect(lifecycleOwner, isActiveCashier, serverUrl, connectionEpoch) {
+        if (!isActiveCashier) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { container.saleStore.refresh() }
+            runChangeLoop(
+                fetch = { cursor -> container.api().changes(cursor) },
+                onTopics = { topics -> container.saleStore.refresh(topics) },
+                setConnected = container.saleStore::setConnected,
+                pause = { ms -> delay(ms) },
+            )
         }
     }
 

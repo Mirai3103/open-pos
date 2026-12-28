@@ -2,16 +2,20 @@ package com.laffy.openpos.app
 
 import android.content.Context
 import android.os.SystemClock
+import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiClient
 import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.core.storage.SharedAppPrefs
+import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.SessionManager
+import com.laffy.openpos.feature.sales.SaleStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 class AppContainer(context: Context) {
@@ -28,6 +32,23 @@ class AppContainer(context: Context) {
         nowMs = SystemClock::elapsedRealtime,
         scope = scope,
     )
+
+    val saleStore: SaleStore = SaleStore(
+        api = ::api,
+        prefs = prefs,
+        scope = scope,
+        newId = ::newRequestId,
+    )
+
+    init {
+        scope.launch {
+            sessionManager.state.collect { auth ->
+                if (auth is AuthState.SignedOut) {
+                    saleStore.clearInMemoryState()
+                }
+            }
+        }
+    }
 
     private var cachedBaseUrl: String? = null
     private var cachedApi: PosApi? = null
