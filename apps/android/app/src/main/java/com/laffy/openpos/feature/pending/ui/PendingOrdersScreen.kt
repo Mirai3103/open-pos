@@ -4,6 +4,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.network.ServiceSession
@@ -55,6 +58,7 @@ private const val AGE_TICK_MILLIS = 60_000L
 private const val NOTICE_DISMISS_SUCCESS_MS = 5_000L
 private const val NOTICE_DISMISS_ERROR_MS = 6_000L
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PendingOrdersScreen(
     sessions: List<ServiceSession>,
@@ -130,15 +134,18 @@ fun PendingOrdersScreen(
                     horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
                             text = stringResource(R.string.pending_title),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         if (allCards.isNotEmpty()) {
                             Surface(
@@ -149,6 +156,8 @@ fun PendingOrdersScreen(
                                 Text(
                                     text = allCards.size.toString(),
                                     style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
                                 )
                             }
@@ -162,6 +171,8 @@ fun PendingOrdersScreen(
                                 Text(
                                     text = stringResource(R.string.pending_ready_count, readyCount),
                                     style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
                                 )
                             }
@@ -175,6 +186,8 @@ fun PendingOrdersScreen(
                                 Text(
                                     text = stringResource(R.string.pending_direct_mode_chip),
                                     style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
                                 )
                             }
@@ -186,7 +199,7 @@ fun PendingOrdersScreen(
                         onValueChange = { searchQuery = it },
                         placeholder = stringResource(R.string.pending_search_placeholder),
                         clearContentDescription = stringResource(R.string.pending_search_clear),
-                        modifier = Modifier.widthIn(min = 240.dp, max = 340.dp),
+                        modifier = Modifier.widthIn(min = 220.dp, max = 280.dp),
                     )
                 }
 

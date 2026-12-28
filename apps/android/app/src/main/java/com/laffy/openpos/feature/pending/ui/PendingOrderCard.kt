@@ -377,7 +377,11 @@ private fun PendingLineItemRow(
     cardClosing: Boolean,
     onFulfillLine: () -> Unit,
 ) {
-    val isRemoved = line.allCancelled || line.allWasted
+    val isRemoved = line.allCancelled ||
+        line.allWasted ||
+        (line.kind == PendingOrderLineItemKind.SUBMITTED &&
+            line.totalUnitCount > 0 &&
+            line.cancelledCount + line.wastedCount == line.totalUnitCount)
     val detailText = buildList {
         line.sizeName?.let(::add)
         addAll(line.modifiers)
@@ -563,6 +567,10 @@ private fun LineStatusOrAction(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         )
+                    }
+
+                    line.cancelledCount > 0 || line.wastedCount > 0 -> {
+                        KdsLineStatusChips(line = line)
                     }
                 }
             } else {
