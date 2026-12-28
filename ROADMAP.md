@@ -103,7 +103,20 @@ build and server status) kept in localStorage.
 
 Ten vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
 `preparation`, `staff`, `store`, `audit` and `reports`, plus the `inventory` extension.
-Ninety-one architecture decisions are recorded.
+One hundred and two architecture decisions are recorded.
+
+### Native Android POS Client (`apps/android`)
+
+Cashier-only native Android client (Kotlin, Compose, Material 3, `minSdk 24`, `targetSdk 37`,
+no Google Play Services; ADR-102). The web app permanently keeps admin, inventory, reports,
+KDS, sales history, and audit.
+
+| Part | Scope | Status | Design |
+| :--- | :--- | :--- | :--- |
+| **1** | Server connection, PIN sign-in and lock, takeaway orders, cash payment, pending takeaway orders | Delivered | [spec](docs/superpowers/specs/2026-12-28-android-pos-part-1-takeaway-design.md) |
+| **2** | Dine-in: floor, extra rounds, table changes, merge, check split; VietQR | Remaining | not yet designed |
+| **3** | Sales Shift: open, close, cash count, cash movements | Remaining | not yet designed |
+| **4** | Peripherals: receipts, kitchen tickets, cup labels, cash drawer | Remaining | not yet designed |
 
 ---
 

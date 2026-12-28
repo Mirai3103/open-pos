@@ -7,9 +7,13 @@ dependencies, or UI here.
 
 Kotlin + Jetpack Compose + Material 3 Expressive client for Android POS terminals,
 talking to the authoritative Core POS server over the staff LAN. Current state:
-project init only - default Material theme, app shell, bundled fonts, brand sync,
-VND money formatter, and a minimal `PosApiClient` (`GET /health`). Business screens
-belong to later tasks.
+**Part 1 takeaway cash sales implemented** — server connection (`GET /health`
+and `ACCESS_LOCAL_NETWORK` on Android 17+), PIN sign-in/lock (`cashier` workspace),
+menu browsing and search, takeaway order building with modifiers/notes, cash
+checkout with idempotent `request_id` retries, pending takeaway orders, live
+updates via `GET /changes` long-poll, and landscape orientation guard. Dine-in
+& VietQR (Part 2), Sales Shift management (Part 3), and peripherals (Part 4)
+follow in separate specs.
 
 Application id is fixed at `com.laffy.openpos` (Android ids cannot contain `-`, so
 `com.laffy.open-pos` is not valid) and is never driven by brand config.
@@ -39,6 +43,7 @@ Hard constraints:
 | Core library desugaring | `desugar_jdk_libs 2.1.5` | Enabled in `compileOptions` |
 | Release R8 | `isMinifyEnabled = true`, `isShrinkResources = true` | Never disable to chase a build failure; add a keep rule |
 | OkHttp | `5.5.1` | Resolves `okhttp-android` (minSdk 21, minCompileSdk 37) + `androidx.startup` |
+| Coil | `3.7.0` | `coil-compose` + `coil-network-okhttp` (minSdk 24); shares unauthenticated `OkHttpClient` |
 | kotlinx.serialization | `1.13.0` | JSON; plugin `org.jetbrains.kotlin.plugin.serialization` 2.5.0 |
 | kotlinx.coroutines | `1.11.0` | Android dispatcher |
 
@@ -111,19 +116,30 @@ Keep it lean:
 
 | Path | What |
 | --- | --- |
-| `app/build.gradle.kts` | Single `:app` module: SDK levels, desugaring, release R8, Compose deps. |
+| `app/build.gradle.kts` | Single `:app` module: SDK levels, desugaring, release R8, Compose/Coil/OkHttp deps. |
 | `gradle/libs.versions.toml` | Version catalog; bump versions here only. |
-| `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Entry activity and app shell. |
+| `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Single entry activity: `enableEdgeToEdge()`, touch-activity forwarding, hosts `OpenPosApp`. |
+| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`) and `OpenPosApp` (top-level routing, `OrientationGuard`, `SecureWindowEffect`, foreground `GET /changes` loop). |
+| `app/src/main/java/com/laffy/openpos/core/command/` | `RequestId.kt` — UUIDv7 generator for idempotent command `request_id`s. |
+| `app/src/main/java/com/laffy/openpos/core/error/` | `ErrorMessages.kt` — maps known server error codes to Vietnamese copy (matching the web app). |
+| `app/src/main/java/com/laffy/openpos/core/format/` | `Money.kt` — pure `formatVnd(Long)` -> `35.000 đ` (unit-tested). |
+| `app/src/main/java/com/laffy/openpos/core/image/` | `MenuImages.kt` — Coil 3.7.0 `menuImageLoader` (24 MB memory / 50 MB disk cache, `RGB_565`, no crossfade, shared unauthenticated `OkHttpClient`) and URL resolution. |
+| `app/src/main/java/com/laffy/openpos/core/network/` | `PosApi` interface, `PosApiClient` (OkHttp + kotlinx.serialization for `/health`, `/api/v1/*`, and `/changes` long-poll), and `ApiModels.kt`. |
+| `app/src/main/java/com/laffy/openpos/core/storage/` | `AppPrefs.kt` — app-private `SharedPreferences` for server URL, bearer token, last login code, and active Service Session id (never PIN). |
+| `app/src/main/java/com/laffy/openpos/feature/connect/` | `ConnectScreen`, `ConnectController`, `ServerAddress` normalization, and `LocalNetworkPermission` (`ACCESS_LOCAL_NETWORK` on API 37+). |
+| `app/src/main/java/com/laffy/openpos/feature/auth/` | `SessionManager` (sign-in, `cashier` workspace, lock/unlock without clearing session on wrong PIN `401`, throttled `/auth/activity`), `SignInScreen`, `LockScreen`, `PinPad`. |
+| `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections, command serialization, staleness guard), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DraftEdit`, `DraftItemWarning`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `ItemPickerDialog`, `QuantityStepper`). |
+| `app/src/main/java/com/laffy/openpos/feature/checkout/` | `CheckoutController` (commit → pay → submit with preserved `request_id`s) and `PaymentDialog` (cash tender pad, change, resubmit). |
+| `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersSheet` (takeaway sessions sorted like web) and `CompletedSaleDialog`. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Theme.kt` | `MaterialExpressiveTheme` wrapper using Material default color schemes (`MotionScheme.expressive()`) and `OpenPosTypography`. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Fonts.kt` | Bundled `BeVietnamPro` (UI) and `JetBrainsMono` (money/codes) families, `OpenPosTypography`. |
-| `app/src/main/java/com/laffy/openpos/core/format/Money.kt` | Pure `formatVnd(Long)` -> `35.000 đ` (unit-tested). |
-| `app/src/main/java/com/laffy/openpos/core/network/PosApiClient.kt` | OkHttp + kotlinx.serialization Core POS client; currently `GET /health`. |
 | `app/src/main/res/font/` | Bundled TTFs (Be Vietnam Pro 400/500/600/700, JetBrains Mono 400/500/600/700); licenses in `apps/android/licenses/`. |
+| `app/src/main/res/values/strings.xml` | Vietnamese UI copy with full diacritics. |
 | `app/src/main/res/values/brand.xml` | **Generated** by brand sync: `app_name` + `ic_launcher_background`. Do not edit by hand. |
 | `app/src/main/res/drawable/ic_launcher_foreground.xml` | **Generated** vector mark from `assets.logoMark` (SVG) for the adaptive icon. |
 | `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` | **Generated** adaptive launcher icon (API 26+). |
 | `app/src/main/res/mipmap-anydpi/ic_launcher.xml` | **Generated** vector launcher icon for API 24–25. |
-| `app/src/main/AndroidManifest.xml` | Launcher activity; cleartext HTTP enabled for the staff-LAN server. |
+| `app/src/main/AndroidManifest.xml` | Launcher activity (`sensorLandscape`, `configChanges`), `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_LOCAL_NETWORK`, cleartext HTTP enabled for staff LAN. |
 | `Taskfile.yml` | Tasks exposed as `android:*` from the repo root. |
 
 ## Commands
@@ -159,11 +175,48 @@ variable fonts need API 26+. Keep `apps/android/licenses/*-OFL.txt` with the fon
 ## Networking
 
 `PosApiClient(baseUrl)` targets the staff-LAN Core POS server (e.g.
-`http://192.168.1.10:8080`) using OkHttp + kotlinx.serialization. Only `GET /health`
-exists so far; failures surface as `PosApiException` (HTTP status) or `IOException`.
-Timeouts: connect 3s, read 5s, call 10s. The client never queues writes offline;
-retries are only for idempotent requests. Add an auth/session layer only with the
-PIN sign-in feature, keeping tokens in memory or app-private storage.
+`http://192.168.1.10:8080`) using OkHttp + kotlinx.serialization, covering
+`GET /health` and the Part 1 endpoints under `/api/v1`. Failures surface as
+`PosApiException` (HTTP status, error code, `isOutcomeUnknown`) or `IOException`.
+Default timeouts: connect 3s, read 5s, call 10s. The `GET /changes` long-poll
+derives a client via `httpClient.newBuilder()` with **15s read / 20s call**
+timeouts so the server's 10s hold never trips the default read limit.
+
+The client never queues writes offline; retries only cover idempotent requests
+carrying a preserved UUIDv7 `request_id`. Bearer tokens live in app-private
+`SharedPreferences` (`AppPrefs`); PINs are never persisted. On `401` from
+`/auth/unlock`, `PosApiClient` skips the global auth-failure hook so
+`SessionManager` can re-read `GET /auth/session` and keep the lock screen open
+on a wrong PIN.
+
+## Images (Coil 3.7.0)
+
+`menuImageLoader(context, httpClient)` in `core/image/MenuImages.kt` uses Coil
+3.7.0 (`coil-compose` + `coil-network-okhttp`, `minSdkVersion="24"`) and shares
+the app's unauthenticated `OkHttpClient` connection pool. Low-RAM settings:
+- Memory cache capped at **24 MB** (`MENU_IMAGE_MEMORY_CACHE_BYTES`).
+- Disk cache capped at **50 MB** (`MENU_IMAGE_DISK_CACHE_BYTES`, `cacheDir/menu_images`).
+- `allowRgb565(true)` and `crossfade(false)` to keep decoding and allocations light.
+- Server-relative `/media/catalog/...` paths resolve against the saved server URL.
+
+## Local network permission (Android 17 / API 37+)
+
+`AndroidManifest.xml` declares `android.permission.ACCESS_LOCAL_NETWORK`.
+`LocalNetworkPermission.kt` gates LAN requests on `Build.VERSION.SDK_INT >= 37`:
+the connect screen explains why and requests it when tapping "Kết nối", surfaces
+a missing-permission message with a link to app settings if denied, and re-checks
+on every start. Older Android versions skip the prompt.
+
+## Orientation
+
+`MainActivity` requests `android:screenOrientation="sensorLandscape"` and handles
+`configChanges` including `orientation|screenSize|screenLayout|smallestScreenSize`
+so rotations do not recreate the activity or drop state. Because newer Android
+versions ignore orientation locks on large screens, `OrientationGuard` in
+`OpenPosApp.kt` inspects `LocalConfiguration.current.orientation` and shows a
+full-screen portrait cover ("Xoay ngang máy để bán hàng") while keeping the
+entire sales and payment state alive underneath (and hiding overlay dialogs
+until rotated back to landscape).
 
 ## Rules
 
