@@ -637,4 +637,121 @@ class SaleStoreTest {
         assertEquals(abandonIds[0], abandonIds[1])
         assertNull(store.state.value.notice)
     }
+
+    @Test
+    fun cancellationDuringRereadUnwedgesStore() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
+        val rereadStarted = CompletableDeferred<Unit>()
+        val allowReread = CompletableDeferred<Unit>()
+        api.onSetQuantity = { _, _, _, _ -> throw PosApiException(409, "CONFLICT", "conflict") }
+        api.onSession = {
+            rereadStarted.complete(Unit)
+            allowReread.await()
+            takeawaySession(id = "s-1", items = listOf(line))
+        }
+
+        val firstJob = launch { store.setQuantity(line, 2) }
+        rereadStarted.await()
+        assertTrue(store.state.value.busy)
+
+        firstJob.cancel()
+        firstJob.join()
+
+        assertFalse(store.state.value.busy)
+
+        api.onSetQuantity = { _, _, qty, _ -> takeawaySession(id = "s-1", items = listOf(line.copy(quantity = qty))) }
+        val secondOk = store.setQuantity(line, 3)
+        assertTrue(secondOk)
+        assertEquals(3, store.state.value.session?.draft?.items?.single()?.quantity)
+    }
+
+    @Test
+    fun nonSession404KeepsActiveOrderAndShowsSpecificNotice() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
+        val session = takeawaySession(id = "s-1", items = listOf(line))
+        store.applySession(session)
+
+        api.onSetQuantity = { _, _, _, _ ->
+            throw PosApiException(404, "DRAFT_ITEM_NOT_FOUND", "draft item missing")
+        }
+        assertFalse(store.setQuantity(line, 2))
+        assertEquals("s-1", prefs.activeSessionId)
+        assertEquals(session, store.state.value.session)
+        assertEquals(R.string.error_draft_item_not_found, store.state.value.notice)
+
+        api.onAddItem = { _, _, _ ->
+            throw PosApiException(404, "MENU_ITEM_NOT_FOUND", "menu item missing")
+        }
+        assertFalse(store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1)))
+        assertEquals("s-1", prefs.activeSessionId)
+        assertEquals(session, store.state.value.session)
+        assertEquals(R.string.error_menu_item_not_found, store.state.value.notice)
+    }
+
+    @Test
+    fun doubleTapCloseDoesNotShowOrderGoneNoticeOnOwnClose() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        store.applySession(takeawaySession(id = "s-1", draftState = null))
+        val closeStarted = CompletableDeferred<Unit>()
+        val allowClose = CompletableDeferred<Unit>()
+        val rereadStarted = CompletableDeferred<Unit>()
+        val allowReread = CompletableDeferred<Unit>()
+
+        api.onClose = { _, _ ->
+            closeStarted.complete(Unit)
+            allowClose.await()
+            throw PosApiException(null, "NETWORK_ERROR", "lost response after commit")
+        }
+        api.onSession = {
+            rereadStarted.complete(Unit)
+            allowReread.await()
+            takeawaySession(id = "s-1", state = "CLOSED", draftState = null)
+        }
+
+        val firstClose = async { store.close() }
+        closeStarted.await()
+
+        // Second tap arrives while the first close is in flight and must not clear selfClosedSessionId.
+        val secondClose = store.close()
+        assertNull(secondClose)
+
+        allowClose.complete(Unit)
+        rereadStarted.await()
+        allowReread.complete(Unit)
+        assertNull(firstClose.await())
+
+        assertNull(prefs.activeSessionId)
+        assertNull(store.state.value.session)
+        assertNull(store.state.value.notice)
+    }
+
+    @Test
+    fun signOutDuringCommandDoesNotLeakUnauthorizedNotice() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
+        store.applySession(takeawaySession(id = "s-1", items = listOf(line)))
+
+        api.onSetQuantity = { _, _, _, _ ->
+            // Simulate PosApiClient -> sessionManager.onAuthFailure(401) -> AppContainer collector.
+            store.clearInMemoryState()
+            throw PosApiException(401, "UNAUTHORIZED", "expired")
+        }
+
+        val ok = store.setQuantity(line, 2)
+
+        assertFalse(ok)
+        assertNull(store.state.value.notice)
+        assertNull(store.state.value.session)
+        assertEquals("s-1", prefs.activeSessionId)
+    }
 }

@@ -232,48 +232,63 @@ class SaleStore(
      * Runs one command at a time. Returns `null` immediately when another command
      * is already running so impatient double taps never send duplicate commands.
      */
-    suspend fun <T> command(block: suspend (PosApi) -> T): Result<T>? {
+    suspend fun <T> command(block: suspend (PosApi) -> T): Result<T>? =
+        runCommandWithEpoch { client, _ -> block(client) }?.first
+
+    private suspend fun <T> runCommandWithEpoch(
+        selfClosingSessionId: String? = null,
+        block: suspend (PosApi, Long) -> T,
+    ): Pair<Result<T>, Long>? {
         if (!commandInFlight.compareAndSet(false, true)) {
             return null
         }
         val epochAtStart = epoch.get()
         commandVersion.incrementAndGet()
+        if (selfClosingSessionId != null) {
+            selfClosedSessionId = selfClosingSessionId
+        }
         _state.update { it.copy(busy = true) }
 
-        val result = try {
-            Result.success(block(api()))
-        } catch (e: CancellationException) {
-            commandVersion.incrementAndGet()
-            commandInFlight.set(false)
-            _state.update { it.copy(busy = false) }
-            throw e
-        } catch (e: Throwable) {
-            Result.failure(e)
-        }
+        val result: Result<T>
+        try {
+            try {
+                result = try {
+                    Result.success(block(api(), epochAtStart))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Result.failure(e)
+                }
 
-        val error = result.exceptionOrNull()
-        if (epoch.get() == epochAtStart && error != null && shouldRereadAfterError(error)) {
-            val activeId = currentActiveSessionId()
-            if (activeId != null) {
-                rereadActiveSessionAfterError(activeId, epochAtStart)
-            } else if (isOutcomeUnknown(error)) {
-                _state.update { it.copy(connected = false) }
+                val error = result.exceptionOrNull()
+                if (epoch.get() == epochAtStart && error != null && shouldRereadAfterError(error)) {
+                    val activeId = currentActiveSessionId()
+                    if (activeId != null) {
+                        rereadActiveSessionAfterError(activeId, epochAtStart)
+                    } else if (isOutcomeUnknown(error)) {
+                        _state.update { it.copy(connected = false) }
+                    }
+                }
+            } finally {
+                commandVersion.incrementAndGet()
+                commandInFlight.set(false)
+                _state.update { it.copy(busy = false) }
+            }
+
+            if (epoch.get() == epochAtStart) {
+                val (toRepeat, repeatActiveOnly) = drainDeferred()
+                if (toRepeat.isNotEmpty()) {
+                    refresh(toRepeat)
+                } else if (repeatActiveOnly) {
+                    refreshActiveSession()
+                }
+            }
+            return result to epochAtStart
+        } finally {
+            if (selfClosingSessionId != null && selfClosedSessionId == selfClosingSessionId) {
+                selfClosedSessionId = null
             }
         }
-
-        commandVersion.incrementAndGet()
-        commandInFlight.set(false)
-        _state.update { it.copy(busy = false) }
-
-        if (epoch.get() == epochAtStart) {
-            val (toRepeat, repeatActiveOnly) = drainDeferred()
-            if (toRepeat.isNotEmpty()) {
-                refresh(toRepeat)
-            } else if (repeatActiveOnly) {
-                refreshActiveSession()
-            }
-        }
-        return result
     }
 
     fun applySession(session: ServiceSession) {
@@ -295,10 +310,11 @@ class SaleStore(
             matchesDraftItem(line, item.id, normalized)
         }
         var hadActiveSession = currentActiveSessionId() != null
-        val result = command { client ->
+        val outcome = runCommandWithEpoch { client, epochAtStart ->
             val sessionId = currentActiveSessionId() ?: run {
                 val reqId = pendingStartRequestId ?: newId().also { pendingStartRequestId = it }
                 val started = client.startTakeaway(reqId)
+                if (epoch.get() != epochAtStart) return@runCommandWithEpoch
                 pendingStartRequestId = null
                 prefs.activeSessionId = started.id
                 hadActiveSession = true
@@ -315,7 +331,7 @@ class SaleStore(
                 ),
                 requestId = newId(),
             )
-            applyActiveIfMatches(sessionId, addedSession)
+            applyActiveIfMatches(sessionId, addedSession, epochAtStart)
 
             if (normalized.quantity > 1) {
                 val draftItems = addedSession.draft?.items.orEmpty()
@@ -331,10 +347,12 @@ class SaleStore(
                         quantity = targetQty,
                         requestId = newId(),
                     )
-                    applyActiveIfMatches(sessionId, updated)
+                    applyActiveIfMatches(sessionId, updated, epochAtStart)
                 }
             }
         } ?: return false
+        val (result, epochAtStart) = outcome
+        if (epoch.get() != epochAtStart) return false
 
         return if (result.isSuccess) {
             if (currentActiveSessionId() != null) {
@@ -356,7 +374,7 @@ class SaleStore(
         val changes = lineChanges(edit.stored, normalized)
         if (changes.isEmpty()) return true
 
-        return runSessionMutation(sessionId) { client ->
+        return runSessionMutation(sessionId) { client, epochAtStart ->
             for (change in changes) {
                 val updated = when (change) {
                     is LineChange.Quantity -> client.setQuantity(sessionId, line.id, change.value, newId())
@@ -364,28 +382,28 @@ class SaleStore(
                     is LineChange.Note -> client.setNote(sessionId, line.id, change.text, newId())
                     is LineChange.Size -> client.setSize(sessionId, line.id, change.id, newId())
                 }
-                applyActiveIfMatches(sessionId, updated)
+                applyActiveIfMatches(sessionId, updated, epochAtStart)
             }
         }
     }
 
     suspend fun setQuantity(line: DraftItem, quantity: Int): Boolean {
         val sessionId = currentActiveSessionId() ?: return false
-        return runSessionMutation(sessionId) { client ->
+        return runSessionMutation(sessionId) { client, epochAtStart ->
             val updated = if (quantity <= 0) {
                 client.removeItem(sessionId, line.id, newId())
             } else {
                 client.setQuantity(sessionId, line.id, quantity, newId())
             }
-            applyActiveIfMatches(sessionId, updated)
+            applyActiveIfMatches(sessionId, updated, epochAtStart)
         }
     }
 
     suspend fun removeLine(line: DraftItem): Boolean {
         val sessionId = currentActiveSessionId() ?: return false
-        return runSessionMutation(sessionId) { client ->
+        return runSessionMutation(sessionId) { client, epochAtStart ->
             val updated = client.removeItem(sessionId, line.id, newId())
-            applyActiveIfMatches(sessionId, updated)
+            applyActiveIfMatches(sessionId, updated, epochAtStart)
         }
     }
 
@@ -416,48 +434,58 @@ class SaleStore(
 
     suspend fun abandon(): Boolean {
         val sessionId = currentActiveSessionId() ?: return false
-        val reqId = pendingAbandonRequestId?.takeIf { pendingAbandonSessionId == sessionId }
-            ?: newId().also {
-                pendingAbandonSessionId = sessionId
-                pendingAbandonRequestId = it
-            }
-        selfClosedSessionId = sessionId
-        val result = command { client -> client.abandon(sessionId, reqId) }
-        val succeeded = result?.isSuccess == true
-        if (succeeded) {
+        val outcome = runCommandWithEpoch(selfClosingSessionId = sessionId) { client, _ ->
+            val reqId = pendingAbandonRequestId?.takeIf { pendingAbandonSessionId == sessionId }
+                ?: newId().also {
+                    pendingAbandonSessionId = sessionId
+                    pendingAbandonRequestId = it
+                }
+            client.abandon(sessionId, reqId)
+        } ?: return false
+        val (result, epochAtStart) = outcome
+        if (epoch.get() != epochAtStart) return false
+
+        return if (result.isSuccess) {
             clearPendingOrderIdsFor(sessionId)
             if (currentActiveSessionId() == sessionId) {
                 dropActivePointer(showGoneNotice = false, clearNotice = true)
             }
-        } else if (result != null) {
-            reportCommandError(result.exceptionOrNull()!!, hadActiveSessionBefore = true)
+            true
+        } else {
+            reportCommandError(
+                result.exceptionOrNull()!!,
+                hadActiveSessionBefore = true,
+                isSelfClose = true,
+            )
+            false
         }
-        if (selfClosedSessionId == sessionId) {
-            selfClosedSessionId = null
-        }
-        return succeeded
     }
 
     suspend fun close(): CompletedSale? {
         val sessionId = currentActiveSessionId() ?: return null
-        val reqId = pendingCloseRequestId?.takeIf { pendingCloseSessionId == sessionId }
-            ?: newId().also {
-                pendingCloseSessionId = sessionId
-                pendingCloseRequestId = it
-            }
-        selfClosedSessionId = sessionId
-        val result = command { client -> client.close(sessionId, reqId) }
-        val sale = result?.getOrNull()
+        val outcome = runCommandWithEpoch(selfClosingSessionId = sessionId) { client, _ ->
+            val reqId = pendingCloseRequestId?.takeIf { pendingCloseSessionId == sessionId }
+                ?: newId().also {
+                    pendingCloseSessionId = sessionId
+                    pendingCloseRequestId = it
+                }
+            client.close(sessionId, reqId)
+        } ?: return null
+        val (result, epochAtStart) = outcome
+        if (epoch.get() != epochAtStart) return null
+
+        val sale = result.getOrNull()
         if (sale != null) {
             clearPendingOrderIdsFor(sessionId)
             if (currentActiveSessionId() == sessionId) {
                 dropActivePointer(showGoneNotice = false, clearNotice = true)
             }
-        } else if (result != null) {
-            reportCommandError(result.exceptionOrNull()!!, hadActiveSessionBefore = true)
-        }
-        if (selfClosedSessionId == sessionId) {
-            selfClosedSessionId = null
+        } else {
+            reportCommandError(
+                result.exceptionOrNull()!!,
+                hadActiveSessionBefore = true,
+                isSelfClose = true,
+            )
         }
         return sale
     }
@@ -488,9 +516,10 @@ class SaleStore(
 
     private suspend fun runSessionMutation(
         sessionId: String,
-        block: suspend (PosApi) -> Unit,
+        block: suspend (PosApi, Long) -> Unit,
     ): Boolean {
-        val result = command(block) ?: return false
+        val (result, epochAtStart) = runCommandWithEpoch(block = block) ?: return false
+        if (epoch.get() != epochAtStart) return false
         return if (result.isSuccess) {
             if (currentActiveSessionId() == sessionId) {
                 _state.update { it.copy(notice = null) }
@@ -502,7 +531,8 @@ class SaleStore(
         }
     }
 
-    private fun applyActiveIfMatches(sessionId: String, session: ServiceSession) {
+    private fun applyActiveIfMatches(sessionId: String, session: ServiceSession, epochAtStart: Long) {
+        if (epoch.get() != epochAtStart) return
         if (currentActiveSessionId() != sessionId) return
         if (isSessionGone(session)) {
             dropActivePointer(showGoneNotice = selfClosedSessionId != sessionId)
@@ -537,11 +567,15 @@ class SaleStore(
         }
     }
 
-    private fun reportCommandError(error: Throwable, hadActiveSessionBefore: Boolean) {
-        if (isNotFoundError(error) && hadActiveSessionBefore) {
+    private fun reportCommandError(
+        error: Throwable,
+        hadActiveSessionBefore: Boolean,
+        isSelfClose: Boolean = false,
+    ) {
+        if (isSessionNotFoundError(error) && hadActiveSessionBefore) {
             val activeId = currentActiveSessionId()
             if (activeId != null) {
-                dropActivePointer(showGoneNotice = selfClosedSessionId != activeId)
+                dropActivePointer(showGoneNotice = !isSelfClose && selfClosedSessionId != activeId)
             }
             return
         }
@@ -586,6 +620,11 @@ class SaleStore(
 
     private fun isNotFoundError(error: Throwable?): Boolean =
         error is PosApiException && error.statusCode == HTTP_NOT_FOUND
+
+    private fun isSessionNotFoundError(error: Throwable?): Boolean =
+        error is PosApiException &&
+            error.statusCode == HTTP_NOT_FOUND &&
+            error.code == ERROR_SERVICE_SESSION_NOT_FOUND
 
     private fun recordDeferred(topics: Set<String>, activeOnly: Boolean) {
         synchronized(deferredLock) {
@@ -650,5 +689,6 @@ class SaleStore(
         private const val SERVICE_MODE_TAKEAWAY = "TAKEAWAY"
         private const val HTTP_NOT_FOUND = 404
         private const val HTTP_CONFLICT = 409
+        private const val ERROR_SERVICE_SESSION_NOT_FOUND = "SERVICE_SESSION_NOT_FOUND"
     }
 }
