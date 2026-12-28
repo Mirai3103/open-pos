@@ -26,10 +26,10 @@ describe("usePreferencesStore", () => {
     expect(usePreferencesStore.getState()).toMatchObject({ zoom: 125, newOrderChime: false, soundEnabled: true });
   });
 
-  it("starts in The MAY and changes the theme preset", () => {
-    expect(usePreferencesStore.getInitialState().themePreset).toBe("the-may");
-    usePreferencesStore.getState().setThemePreset("indigo");
-    expect(usePreferencesStore.getState().themePreset).toBe("indigo");
+  it("starts in The May Rounded and changes the theme preset", () => {
+    expect(usePreferencesStore.getInitialState().themePreset).toBe("the-may-rounded");
+    usePreferencesStore.getState().setThemePreset("the-may-sharp");
+    expect(usePreferencesStore.getState().themePreset).toBe("the-may-sharp");
   });
 
   it("defaults per-device print preferences safely to off so staff phones never auto-print", () => {
@@ -190,7 +190,7 @@ describe("mergePreferences", () => {
     expect(mergePreferences({ zoom: 125, soundEnabled: false }, current)).toMatchObject({
       zoom: 125,
       soundEnabled: false,
-      themePreset: "the-may",
+      themePreset: "the-may-rounded",
       kitchenAutoPrint: "off",
       kitchenPaper: "80mm",
       labelPaper: "label_50x30",
@@ -199,7 +199,12 @@ describe("mergePreferences", () => {
   });
 
   it("restores a saved preset", () => {
-    expect(mergePreferences({ themePreset: "indigo" }, current).themePreset).toBe("indigo");
+    expect(mergePreferences({ themePreset: "the-may-sharp" }, current).themePreset).toBe("the-may-sharp");
+  });
+
+  it("keeps a preset saved under an old id", () => {
+    expect(mergePreferences({ themePreset: "indigo" }, current).themePreset).toBe("the-may-sharp");
+    expect(mergePreferences({ themePreset: "the-may" }, current).themePreset).toBe("the-may-rounded");
   });
 
   it("restores valid saved kitchen and cup label print preferences", () => {
@@ -244,7 +249,7 @@ describe("mergePreferences", () => {
 
   it("handles non-object corrupt persisted data safely", () => {
     expect(mergePreferences("corrupt-string", current)).toMatchObject({
-      themePreset: "the-may",
+      themePreset: "the-may-rounded",
       kitchenAutoPrint: "off",
       kitchenPaper: "80mm",
       labelPaper: "label_50x30",
@@ -252,15 +257,15 @@ describe("mergePreferences", () => {
     });
   });
 
-  it("falls back to The MAY when the saved preset is gone, keeping the rest", () => {
+  it("falls back to The May Rounded when the saved preset is gone, keeping the rest", () => {
     expect(mergePreferences({ zoom: 125, themePreset: "gone" }, current)).toMatchObject({
       zoom: 125,
-      themePreset: "the-may",
+      themePreset: "the-may-rounded",
     });
   });
 
   it("starts from the defaults when nothing is saved", () => {
-    expect(mergePreferences(undefined, current).themePreset).toBe("the-may");
+    expect(mergePreferences(undefined, current).themePreset).toBe("the-may-rounded");
   });
 
   it("restores valid receipt preferences and falls back on corrupt receipt values", () => {

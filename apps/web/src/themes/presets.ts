@@ -4,17 +4,25 @@
  * lib/theme-contrast.test.ts check every entry.
  */
 export const THEME_PRESETS = [
-  { id: "the-may", label: "The MAY", swatch: "#6b3a1e" },
-  { id: "indigo", label: "Indigo", swatch: "oklch(0.457 0.24 277.023)" },
+  { id: "the-may-rounded", label: "The May Rounded", swatch: "#6b3a1e" },
+  { id: "the-may-sharp", label: "The May Sharp", swatch: "#6b3a1e" },
 ] as const;
 
 export type ThemePresetId = (typeof THEME_PRESETS)[number]["id"];
 
-export const DEFAULT_THEME_PRESET: ThemePresetId = "the-may";
+export const DEFAULT_THEME_PRESET: ThemePresetId = "the-may-rounded";
+
+/** Preset ids saved before the presets were renamed, so a terminal keeps its look. */
+const LEGACY_PRESET_IDS: Record<string, ThemePresetId> = {
+  "the-may": "the-may-rounded",
+  indigo: "the-may-sharp",
+};
 
 /** Falls back to the default when a stored preset no longer exists. */
 export function resolveThemePreset(id: unknown): ThemePresetId {
-  return THEME_PRESETS.find((p) => p.id === id)?.id ?? DEFAULT_THEME_PRESET;
+  const known = THEME_PRESETS.find((p) => p.id === id)?.id;
+  if (known) return known;
+  return (typeof id === "string" && LEGACY_PRESET_IDS[id]) || DEFAULT_THEME_PRESET;
 }
 
 /** Selects the preset's token file, whose rules are scoped by `data-preset`. */

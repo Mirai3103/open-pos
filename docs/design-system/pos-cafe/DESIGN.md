@@ -164,7 +164,7 @@ spacing:
 > Supersedes the "Crisp Emerald" edition. The HTML mockups in `pages/` and `index.html` still show the emerald palette and are kept as historical layout references only.
 
 **Skill:** stitch-design-taste  
-**Source of truth for tokens:** `apps/web/src/themes/the-may.css` (`:root` for light, `.dark` for dark); shared defaults and the Tailwind mapping are in `apps/web/src/index.css`  
+**Source of truth for tokens:** `apps/web/src/themes/the-may-rounded.css` (`:root` for light, `.dark` for dark); shared defaults and the Tailwind mapping are in `apps/web/src/index.css`  
 **Reference Architecture:** Light and dark POS touchscreen terminal  
 
 ---
@@ -215,7 +215,7 @@ The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `a
 
 ## Colour roles
 
-Every colour in the app comes from a semantic token. Values below are The MAY preset, the default: the light / dark pairs from `apps/web/src/themes/the-may.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour.)
+Every colour in the app comes from a semantic token. Values below are the default preset, The May Rounded: the light / dark pairs from `apps/web/src/themes/the-may-rounded.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour. The May Sharp uses the same colours with `0rem` corners and the sans display face.)
 
 | Token | Light | Dark |
 |---|---|---|
@@ -245,7 +245,7 @@ Map by **role**, never by colour name. When to use each:
 - **Surface:** `bg-card` for cards, bill paper and dialogs; `bg-background` for the page.
 - **Secondary surface:** `bg-muted` (hover `hover:bg-muted`) for inactive pills, image wells and table card headers.
 - **Border:** `border-border`; inputs use `border-input`.
-- **Selected:** the active state of back-office tabs, segmented controls and filter chips is `bg-selected text-selected-foreground` (a counter inside it: `bg-selected-foreground/15 text-selected-foreground`). The MAY sets it to its ink colour; other presets default to `primary`. Used by manage tabs, catalog nav, the recipes segment, the gross-profit range chip, the POS mode switch and the KDS category filter. The POS top nav and the POS category rail are the exception: their active state is Brand, `bg-primary text-primary-foreground`.
+- **Selected:** the active state of back-office tabs, segmented controls and filter chips is `bg-selected text-selected-foreground` (a counter inside it: `bg-selected-foreground/15 text-selected-foreground`). Both The May presets set it to their ink colour; other presets default to `primary`. Used by manage tabs, catalog nav, the recipes segment, the gross-profit range chip, the POS mode switch and the KDS category filter. The POS top nav and the POS category rail are the exception: their active state is Brand, `bg-primary text-primary-foreground`.
 - **Scrim:** modal overlays are `bg-scrim/40..60` or `bg-scrim/80`. `scrim` is espresso in both themes, so overlays never turn cream in dark mode.
 - **Text on fill:** text on any coloured fill uses that fill's `*-foreground`.
 - **Dark mode:** tokens switch themselves. Do not add `dark:` variants that restate the light mapping; keep a `dark:` variant only where the role genuinely changes, and then only with tokens. This rule applies to feature code: the shadcn primitives in `apps/web/src/components/ui` keep their own token-based `dark:` variants.
@@ -294,7 +294,7 @@ The typographic hierarchy strictly segregates operational text from financial/nu
   - All currency values formatted in whole Vietnamese Dong with dot thousand-separators (e.g., `35.000 đ`, `105.000 đ`).
   - Real-time digital clock (`HH:mm:ss`), table session timers (`01:24:10`), order and item codes, keyboard shortcuts (`[F1]`, `[Enter]`).
   - Strict tabular figures prevent visual jitter when totals update during multi-item ordering.
-- **Display:** `Cormorant Garamond` in The MAY; other presets default to the sans face (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
+- **Display:** `Cormorant Garamond` in The May Rounded; The May Sharp and other presets use the sans face (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
   - the store name and greeting on sign-in, lock and workspace picker;
   - the page-level title, where a page has one (catalog, settings).
   - Never in POS order panes, KDS tickets, dialogs, cards or buttons.

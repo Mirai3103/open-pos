@@ -1,5 +1,5 @@
-/* The MAY Coffee: cream and roast. */
-:root[data-preset="the-may"] {
+/* The MAY Coffee: cream and roast, square corners, sans display face. */
+:root[data-preset="the-may-sharp"] {
   --background: #f7f2ea;
   --foreground: #2b1810;
   --card: #fffdf9;
@@ -35,9 +35,8 @@
   --ring: #8c4f24;
   --brand: #4a2310;
   --scrim: #1a110c;
-  --radius: 0.75rem;
+  --radius: 0rem;
   --shadow-ink-surface: #2b1810;
-  --preset-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
 
   --sidebar: #f7f2ea;
   --sidebar-foreground: #2b1810;
@@ -49,8 +48,8 @@
   --sidebar-ring: #8c4f24;
 }
 
-/* The MAY Coffee: espresso. */
-.dark[data-preset="the-may"] {
+/* The MAY Coffee: espresso, square corners. */
+.dark[data-preset="the-may-sharp"] {
   --background: #1a110c;
   --foreground: #f3e9dc;
   --card: #241811;
