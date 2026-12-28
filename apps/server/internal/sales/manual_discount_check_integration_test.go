@@ -176,7 +176,13 @@ func TestCheckDiscountReplayIsIdempotent(t *testing.T) {
 	second, err := env.setCheckDiscountWithRequestID(t, reqID, check.ID, "FIXED", 10_000, "Tri ân", false)
 	require.NoError(t, err)
 
-	assert.Equal(t, first, second)
+	// As JSON: a replay is decoded from storage, so its times carry another
+	// *Location than the live ones when the server runs in UTC.
+	firstJSON, err := json.Marshal(first)
+	require.NoError(t, err)
+	secondJSON, err := json.Marshal(second)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(firstJSON), string(secondJSON))
 	assert.Equal(t, int64(40_000), findCheck(t, second, check.ID).ChargeVND)
 
 	var rowCount int
