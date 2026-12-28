@@ -15,7 +15,8 @@ func TestOnlyTheLedgerWritesCheckMoney(t *testing.T) {
 	writes := regexp.MustCompile(`\.(SettleCheck|SetCheckCharge|ReopenCheckAfterPaymentVoid|` +
 		`InsertChargeAdjustment|InsertDiscountRelease|InsertCheckDiscount|` +
 		`InsertCheckDiscountAllocations|DeleteCheckDiscounts|MoveCheckDiscounts|LockCheckDiscounts|` +
-		`InsertCheckManualDiscount|DeleteCheckManualDiscounts|UpsertLineManualDiscount|DeleteLineManualDiscount)\(`)
+		`InsertCheckManualDiscount|DeleteCheckManualDiscounts|MoveCheckManualDiscounts|` +
+		`UpsertLineManualDiscount|DeleteLineManualDiscount)\(`)
 	imports := regexp.MustCompile(`"github\.com/Mirai3103/open-pos/apps/server/internal/([^"]+)"`)
 	allowed := map[string]bool{"discount": true, "platform/database/sqlc": true}
 

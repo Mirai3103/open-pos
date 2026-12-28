@@ -599,6 +599,7 @@ type Querier interface {
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
 	ListCheckAllocationQuantities(ctx context.Context, checkID uuid.UUID) ([]ListCheckAllocationQuantitiesRow, error)
 	ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckAllocationsByCheckIDsRow, error)
+	ListCheckAppliedManualBillDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckAppliedManualBillDiscountsRow, error)
 	// The live Check projection's append-only charge reductions across several
 	// Checks, for the Service Session projection, ordered by occurrence then id.
 	// POST_SALE adjustments are excluded: they correct a closed sale and are read
@@ -606,6 +607,7 @@ type Querier interface {
 	ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error)
 	// One row per discount allocation: ITEM discounts first, then the BILL one.
 	ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error)
+	ListCheckManualBillRows(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualBillRowsRow, error)
 	ListCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualDiscountsRow, error)
 	ListCheckManualDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckManualDiscountsByCheckIDsRow, error)
 	// Ordered by (received_at, id), served directly by payment_check_index. The
@@ -1088,6 +1090,7 @@ type Querier interface {
 	MarkServiceSessionMerged(ctx context.Context, arg MarkServiceSessionMergedParams) error
 	MoveAllocationsToCheck(ctx context.Context, arg MoveAllocationsToCheckParams) error
 	MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error
+	MoveCheckManualDiscounts(ctx context.Context, arg MoveCheckManualDiscountsParams) error
 	// -- Structure (BA-1) --
 	MoveMenuItemToCategory(ctx context.Context, arg MoveMenuItemToCategoryParams) (MenuItem, error)
 	// Names are prefixed because sqlc query names are global across the package.

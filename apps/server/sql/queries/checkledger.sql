@@ -124,3 +124,24 @@ VALUES ($1, $2, $3);
 -- name: MoveCheckDiscounts :exec
 UPDATE check_discounts SET check_id = sqlc.arg(to_check_id)
 WHERE check_id = sqlc.arg(from_check_id);
+
+-- name: MoveCheckManualDiscounts :exec
+UPDATE manual_discounts SET check_id = sqlc.arg(to_check_id)::uuid
+WHERE check_id = sqlc.arg(from_check_id)::uuid;
+
+-- name: ListCheckManualBillRows :many
+SELECT id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE check_id = sqlc.arg(check_id)::uuid
+ORDER BY created_at, id;
+
+-- name: ListCheckAppliedManualBillDiscounts :many
+SELECT d.id, d.kind, d.value, d.reason, d.staff_identity_id, d.entered_at,
+       COALESCE(sum(a.amount_vnd), 0)::bigint AS amount_vnd
+FROM check_discounts AS d
+LEFT JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
+WHERE d.check_id = sqlc.arg(check_id)::uuid
+  AND d.source = 'MANUAL'
+  AND d.scope = 'BILL'
+GROUP BY d.id
+ORDER BY d.entered_at, d.id;

@@ -446,6 +446,9 @@ func foldOpenChecks(ctx context.Context, q *sqlc.Queries, actor Actor, plan sess
 	locked := target.DiscountsLocked() ||
 		slices.ContainsFunc(sources, (*checkledger.Check).DiscountsLocked)
 	if !locked {
+		if err := target.AbsorbBillDiscounts(ctx, sources...); err != nil {
+			return checkFold{}, err
+		}
 		for _, check := range append([]*checkledger.Check{target}, sources...) {
 			if err := check.Unprice(ctx); err != nil {
 				return checkFold{}, err

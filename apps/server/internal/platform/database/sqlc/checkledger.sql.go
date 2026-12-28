@@ -282,6 +282,107 @@ func (q *Queries) InsertDiscountRelease(ctx context.Context, arg InsertDiscountR
 	return err
 }
 
+const listCheckAppliedManualBillDiscounts = `-- name: ListCheckAppliedManualBillDiscounts :many
+SELECT d.id, d.kind, d.value, d.reason, d.staff_identity_id, d.entered_at,
+       COALESCE(sum(a.amount_vnd), 0)::bigint AS amount_vnd
+FROM check_discounts AS d
+LEFT JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
+WHERE d.check_id = $1::uuid
+  AND d.source = 'MANUAL'
+  AND d.scope = 'BILL'
+GROUP BY d.id
+ORDER BY d.entered_at, d.id
+`
+
+type ListCheckAppliedManualBillDiscountsRow struct {
+	ID              uuid.UUID      `json:"id"`
+	Kind            string         `json:"kind"`
+	Value           int64          `json:"value"`
+	Reason          sql.NullString `json:"reason"`
+	StaffIdentityID uuid.NullUUID  `json:"staff_identity_id"`
+	EnteredAt       sql.NullTime   `json:"entered_at"`
+	AmountVnd       int64          `json:"amount_vnd"`
+}
+
+func (q *Queries) ListCheckAppliedManualBillDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckAppliedManualBillDiscountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckAppliedManualBillDiscounts, checkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckAppliedManualBillDiscountsRow{}
+	for rows.Next() {
+		var i ListCheckAppliedManualBillDiscountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.EnteredAt,
+			&i.AmountVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCheckManualBillRows = `-- name: ListCheckManualBillRows :many
+SELECT id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE check_id = $1::uuid
+ORDER BY created_at, id
+`
+
+type ListCheckManualBillRowsRow struct {
+	ID                   uuid.UUID `json:"id"`
+	Kind                 string    `json:"kind"`
+	Value                int64     `json:"value"`
+	Reason               string    `json:"reason"`
+	StaffIdentityID      uuid.UUID `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID `json:"staff_access_session_id"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (q *Queries) ListCheckManualBillRows(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualBillRowsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckManualBillRows, checkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckManualBillRowsRow{}
+	for rows.Next() {
+		var i ListCheckManualBillRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCheckDiscounts = `-- name: LockCheckDiscounts :exec
 UPDATE checks SET discounts_locked_at = $1::timestamptz
 WHERE id = $2 AND discounts_locked_at IS NULL
@@ -309,6 +410,21 @@ type MoveCheckDiscountsParams struct {
 
 func (q *Queries) MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error {
 	_, err := q.db.ExecContext(ctx, moveCheckDiscounts, arg.ToCheckID, arg.FromCheckID)
+	return err
+}
+
+const moveCheckManualDiscounts = `-- name: MoveCheckManualDiscounts :exec
+UPDATE manual_discounts SET check_id = $1::uuid
+WHERE check_id = $2::uuid
+`
+
+type MoveCheckManualDiscountsParams struct {
+	ToCheckID   uuid.UUID `json:"to_check_id"`
+	FromCheckID uuid.UUID `json:"from_check_id"`
+}
+
+func (q *Queries) MoveCheckManualDiscounts(ctx context.Context, arg MoveCheckManualDiscountsParams) error {
+	_, err := q.db.ExecContext(ctx, moveCheckManualDiscounts, arg.ToCheckID, arg.FromCheckID)
 	return err
 }
 
