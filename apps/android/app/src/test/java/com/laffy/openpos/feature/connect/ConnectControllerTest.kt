@@ -3,6 +3,10 @@ package com.laffy.openpos.feature.connect
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.storage.AppPrefs
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -148,5 +152,60 @@ class ConnectControllerTest {
         assertEquals("http://192.168.1.20:8080", prefs.serverUrl)
         assertNull(prefs.token)
         assertNull(prefs.activeSessionId)
+    }
+
+    @Test
+    fun cancellationClearsChecking() = runTest {
+        val prefs = FakeAppPrefs()
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<HealthStatus>()
+        val controller = ConnectController(prefs) {
+            started.complete(Unit)
+            gate.await()
+        }
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.connect("192.168.1.10:8080", permissionGranted = true)
+        }
+        started.await()
+        assertTrue(controller.state.value.checking)
+
+        job.cancel()
+        job.join()
+
+        assertFalse(controller.state.value.checking)
+        controller.onAddressChange("192.168.1.20:8080")
+        assertEquals("192.168.1.20:8080", controller.state.value.address)
+    }
+
+    @Test
+    fun concurrentConnectIgnoresSecondCall() = runTest {
+        val prefs = FakeAppPrefs()
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<HealthStatus>()
+        var probeCalls = 0
+        val controller = ConnectController(prefs) {
+            probeCalls += 1
+            started.complete(Unit)
+            gate.await()
+        }
+
+        val first = async(start = CoroutineStart.UNDISPATCHED) {
+            controller.connect("192.168.1.10:8080", permissionGranted = true)
+        }
+        started.await()
+        assertTrue(controller.state.value.checking)
+        assertEquals(1, probeCalls)
+
+        val secondResult = controller.connect("192.168.1.20:8080", permissionGranted = true)
+        assertFalse(secondResult)
+        assertEquals(1, probeCalls)
+        assertTrue(controller.state.value.checking)
+        assertEquals("192.168.1.10:8080", controller.state.value.address)
+
+        gate.complete(healthy())
+        assertTrue(first.await())
+        assertEquals("http://192.168.1.10:8080", prefs.serverUrl)
+        assertFalse(controller.state.value.checking)
     }
 }

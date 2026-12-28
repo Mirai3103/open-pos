@@ -44,29 +44,42 @@ class ConnectController(
 
     suspend fun connect(input: String, permissionGranted: Boolean): Boolean {
         val normalized = normalizeServerAddress(input)
-        if (normalized == null) {
-            _state.value = ConnectState(
-                address = input,
-                checking = false,
-                problem = ConnectProblem.INVALID_ADDRESS,
-            )
-            return false
+        while (true) {
+            val current = _state.value
+            if (current.checking) return false
+
+            if (normalized == null) {
+                val next = ConnectState(
+                    address = input,
+                    checking = false,
+                    problem = ConnectProblem.INVALID_ADDRESS,
+                )
+                if (_state.compareAndSet(current, next)) return false
+                continue
+            }
+
+            if (!permissionGranted) {
+                val next = ConnectState(
+                    address = input,
+                    checking = false,
+                    problem = ConnectProblem.PERMISSION_DENIED,
+                )
+                if (_state.compareAndSet(current, next)) return false
+                continue
+            }
+
+            val checkingState = ConnectState(address = input, checking = true, problem = null)
+            if (_state.compareAndSet(current, checkingState)) {
+                return probeAndSave(input, normalized)
+            }
         }
+    }
 
-        if (!permissionGranted) {
-            _state.value = ConnectState(
-                address = input,
-                checking = false,
-                problem = ConnectProblem.PERMISSION_DENIED,
-            )
-            return false
-        }
-
-        _state.value = ConnectState(address = input, checking = true, problem = null)
-
+    private suspend fun probeAndSave(input: String, normalized: String): Boolean {
         val health = try {
             probe(normalized)
         } catch (error: CancellationException) {
+            _state.update { it.copy(checking = false) }
             throw error
         } catch (error: PosApiException) {
             val problem = when {

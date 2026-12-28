@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -86,8 +87,8 @@ fun ConnectScreen(
     }
 
     fun submit() {
-        if (state.checking) return
-        val address = state.address
+        if (controller.state.value.checking) return
+        val address = controller.state.value.address
         if (needsPermission && !permissionGranted && normalizeServerAddress(address) != null) {
             permissionLauncher.launch(LOCAL_NETWORK_PERMISSION)
             return
@@ -199,7 +200,7 @@ fun ConnectScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = LocalContentColor.current,
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(stringResource(R.string.connect_checking))

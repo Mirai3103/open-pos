@@ -4,9 +4,12 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -102,5 +105,41 @@ class OrientationTest {
 
         composeRule.onNodeWithText("Xoay ngang máy để bán hàng").assertDoesNotExist()
         composeRule.onNodeWithText("Địa chỉ máy chủ").assertIsDisplayed()
+    }
+
+    @Test
+    fun portraitCoverPreservesComposeLocalState() {
+        var config by mutableStateOf(testConfig(Configuration.ORIENTATION_LANDSCAPE))
+
+        composeRule.setContent {
+            OpenPosTheme {
+                CompositionLocalProvider(LocalConfiguration provides config) {
+                    OrientationGuard {
+                        var typed by remember { mutableStateOf("") }
+                        OutlinedTextField(
+                            value = typed,
+                            onValueChange = { typed = it },
+                            label = { Text("Ghi chú tạm") },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Xoay ngang máy để bán hàng").assertDoesNotExist()
+        composeRule.onNodeWithText("Ghi chú tạm").performTextInput("Ít đường")
+        composeRule.onNodeWithText("Ít đường").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            config = testConfig(Configuration.ORIENTATION_PORTRAIT)
+        }
+        composeRule.onNodeWithText("Xoay ngang máy để bán hàng").assertIsDisplayed()
+        composeRule.onNodeWithText("Ghi chú tạm").assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            config = testConfig(Configuration.ORIENTATION_LANDSCAPE)
+        }
+        composeRule.onNodeWithText("Xoay ngang máy để bán hàng").assertDoesNotExist()
+        composeRule.onNodeWithText("Ít đường").assertIsDisplayed()
     }
 }
