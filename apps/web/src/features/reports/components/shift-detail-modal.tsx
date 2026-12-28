@@ -157,7 +157,7 @@ export function ShiftDetailModalContent({
           <p className="py-12 text-center text-sm text-muted-foreground">
             Đang tải chi tiết ca…
           </p>
-        ) : error ? (
+        ) : error && !detail ? (
           <div
             role="alert"
             className="rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
@@ -168,104 +168,116 @@ export function ShiftDetailModalContent({
           <p className="py-12 text-center text-sm text-muted-foreground">
             Không có dữ liệu chi tiết ca.
           </p>
-        ) : activeView !== "overview" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onViewChange?.("overview")}
-                className="min-h-[44px] rounded-xl text-xs font-bold"
-              >
-                <ArrowLeft aria-hidden className="mr-1.5 h-4 w-4" />
-                Quay lại tổng quan
-              </Button>
-              <h3 className="text-sm font-bold text-foreground">
-                {drillDownTitle(activeView)}
-              </h3>
-            </div>
-
-            {activeView === "pay_in" ? (
-              <ShiftCashMovementsList
-                movements={detail.cash_movements ?? []}
-                filter="PAY_IN"
-              />
-            ) : activeView === "pay_out" ? (
-              <ShiftCashMovementsList
-                movements={detail.cash_movements ?? []}
-                filter="PAY_OUT"
-              />
-            ) : (
-              <ShiftUnpaidPanel
-                unpaid={detail.unpaid}
-                onNavigateSession={onNavigateSession}
-              />
-            )}
-          </div>
         ) : (
           <div className="space-y-4">
-            <ShiftDetailKpiGrid
-              detail={detail}
-              onSelectPayIn={
-                onViewChange ? () => onViewChange("pay_in") : undefined
-              }
-              onSelectPayOut={
-                onViewChange ? () => onViewChange("pay_out") : undefined
-              }
-            />
+            {error ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-2.5 text-xs text-destructive"
+              >
+                {`Không thể làm mới dữ liệu: ${reportErrorMessage(error)}`}
+              </div>
+            ) : null}
+            {activeView !== "overview" ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onViewChange?.("overview")}
+                    className="min-h-[44px] rounded-xl text-xs font-bold"
+                  >
+                    <ArrowLeft aria-hidden className="mr-1.5 h-4 w-4" />
+                    Quay lại tổng quan
+                  </Button>
+                  <h3 className="text-sm font-bold text-foreground">
+                    {drillDownTitle(activeView)}
+                  </h3>
+                </div>
 
-            <div
-              className={cn(
-                "grid grid-cols-1 gap-4",
-                isOpen && "lg:grid-cols-2",
-              )}
-            >
-              {isOpen && (
-                <button
-                  type="button"
-                  onClick={() => onViewChange?.("unpaid")}
-                  className="flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left shadow-2xs transition hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="text-sm font-bold text-foreground">
-                      Món chưa thanh toán
-                    </div>
-                    <div className="font-mono text-sm font-semibold tabular-nums text-foreground">
-                      {unpaidSessionsCount === 0
-                        ? "Không có"
-                        : `${unpaidItemsCount} món · ${formatVND(unpaidTotal)}`}
-                    </div>
-                  </div>
-                  <ChevronRight
-                    aria-hidden
-                    className="h-5 w-5 shrink-0 text-muted-foreground"
+                {activeView === "pay_in" ? (
+                  <ShiftCashMovementsList
+                    movements={detail.cash_movements ?? []}
+                    filter="PAY_IN"
                   />
-                </button>
-              )}
-
-              <ShiftPaymentMethodsCard paymentMethods={detail.payment_methods} />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="lg:col-span-7">
-                <ShiftCategoriesTable categories={detail.categories} />
+                ) : activeView === "pay_out" ? (
+                  <ShiftCashMovementsList
+                    movements={detail.cash_movements ?? []}
+                    filter="PAY_OUT"
+                  />
+                ) : (
+                  <ShiftUnpaidPanel
+                    unpaid={detail.unpaid}
+                    onNavigateSession={onNavigateSession}
+                  />
+                )}
               </div>
-              <div className="space-y-4 lg:col-span-5">
-                <ShiftServiceModesCard serviceModes={detail.service_modes} />
-                <ShiftPromotionsCard promotions={detail.promotions} />
-              </div>
-            </div>
-
-            {(detail.orders?.length ?? 0) > 0 && onSelectSale && (
-              <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-                <h3 className="text-sm font-bold text-foreground">
-                  Hóa đơn trong ca
-                </h3>
-                <ShiftOrdersList
-                  orders={detail.orders}
-                  onSelectSale={onSelectSale}
+            ) : (
+              <div className="space-y-4">
+                <ShiftDetailKpiGrid
+                  detail={detail}
+                  onSelectPayIn={
+                    onViewChange ? () => onViewChange("pay_in") : undefined
+                  }
+                  onSelectPayOut={
+                    onViewChange ? () => onViewChange("pay_out") : undefined
+                  }
                 />
-              </section>
+
+                <div
+                  className={cn(
+                    "grid grid-cols-1 gap-4",
+                    isOpen && "lg:grid-cols-2",
+                  )}
+                >
+                  {isOpen && (
+                    <button
+                      type="button"
+                      onClick={() => onViewChange?.("unpaid")}
+                      className="flex min-h-[48px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 text-left shadow-2xs transition hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-sm font-bold text-foreground">
+                          Món chưa thanh toán
+                        </div>
+                        <div className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                          {unpaidSessionsCount === 0
+                            ? "Không có"
+                            : `${unpaidItemsCount} món · ${formatVND(unpaidTotal)}`}
+                        </div>
+                      </div>
+                      <ChevronRight
+                        aria-hidden
+                        className="h-5 w-5 shrink-0 text-muted-foreground"
+                      />
+                    </button>
+                  )}
+
+                  <ShiftPaymentMethodsCard paymentMethods={detail.payment_methods} />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className="lg:col-span-7">
+                    <ShiftCategoriesTable categories={detail.categories} />
+                  </div>
+                  <div className="space-y-4 lg:col-span-5">
+                    <ShiftServiceModesCard serviceModes={detail.service_modes} />
+                    <ShiftPromotionsCard promotions={detail.promotions} />
+                  </div>
+                </div>
+
+                {(detail.orders?.length ?? 0) > 0 && onSelectSale && (
+                  <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+                    <h3 className="text-sm font-bold text-foreground">
+                      Hóa đơn trong ca
+                    </h3>
+                    <ShiftOrdersList
+                      orders={detail.orders}
+                      onSelectSale={onSelectSale}
+                    />
+                  </section>
+                )}
+              </div>
             )}
           </div>
         )}

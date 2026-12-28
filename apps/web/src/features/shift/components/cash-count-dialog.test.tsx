@@ -87,6 +87,20 @@ describe("cash count entry state transitions", () => {
     expect(backSynced.quickTotalInput).toBe("1000000");
     expect(backSynced.countsDirty).toBe(false);
   });
+
+  it("clamps negative, non-finite, and fractional quick-fill expected cash values without sign-flipping", () => {
+    const base = createCashCountFormState(true);
+
+    const negFilled = applyCashCountQuickFill(base, -50_000);
+    expect(negFilled.quickTotalInput).toBe("0");
+    expect(computeCountedCash(negFilled, true).countedCash).toBe(0);
+
+    expect(applyCashCountQuickFill(base, Number.NaN).quickTotalInput).toBe("0");
+    expect(applyCashCountQuickFill(base, Number.POSITIVE_INFINITY).quickTotalInput).toBe("0");
+    expect(applyCashCountQuickFill(base, Number.NEGATIVE_INFINITY).quickTotalInput).toBe("0");
+    expect(applyCashCountQuickFill(base, -0).quickTotalInput).toBe("0");
+    expect(applyCashCountQuickFill(base, 123_456.9).quickTotalInput).toBe("123456");
+  });
 });
 
 describe("cash count dialog invariants and scroll safety", () => {

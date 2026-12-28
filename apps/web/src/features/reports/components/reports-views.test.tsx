@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -916,13 +917,15 @@ describe("ReportsToolbar view toggle", () => {
 });
 
 describe("ShiftSalesSummarySection", () => {
-  it("renders Giảm giá beside Miễn tính tiền with order count and AOV", () => {
+  it("renders Giảm giá beside Miễn tính tiền with Hoàn tiền, Hủy món, order count, and AOV", () => {
     const html = renderToStaticMarkup(
       <ShiftSalesSummarySection
         summary={{
           gross_sales_vnd: 500_000,
           discount_vnd: 42_000,
           comp_vnd: 18_000,
+          refunded_vnd: 12_000,
+          cancelled_vnd: 30_000,
           net_revenue_vnd: 440_000,
           completed_sales_count: 11,
           average_order_value_vnd: 40_000,
@@ -934,6 +937,10 @@ describe("ShiftSalesSummarySection", () => {
     expect(html).toContain(formatVND(42_000));
     expect(html).toContain("Miễn tính tiền");
     expect(html).toContain(formatVND(18_000));
+    expect(html).toContain("Hoàn tiền");
+    expect(html).toContain(formatVND(12_000));
+    expect(html).toContain("Hủy món");
+    expect(html).toContain(formatVND(30_000));
     expect(html).toContain(formatVND(500_000));
     expect(html).toContain(formatVND(440_000));
     expect(html).toContain("Số hóa đơn");
@@ -942,7 +949,7 @@ describe("ShiftSalesSummarySection", () => {
     expect(html).toContain(formatVND(40_000));
   });
 
-  it("renders em-dash for null/undefined average_order_value_vnd", () => {
+  it("renders em-dash for null/undefined average_order_value_vnd and 0 for missing refunded/cancelled", () => {
     const html = renderToStaticMarkup(
       <ShiftSalesSummarySection
         summary={{
@@ -956,6 +963,8 @@ describe("ShiftSalesSummarySection", () => {
       />,
     );
 
+    expect(html).toContain("Hoàn tiền");
+    expect(html).toContain("Hủy món");
     expect(html).toContain("Trung bình hóa đơn");
     expect(html).toContain("—");
     expect(html).not.toContain("NaN");
@@ -1185,5 +1194,38 @@ describe("ShiftDetailDrawer", () => {
     expect(html).toContain("Lý do chênh lệch");
     expect(html).toContain("Thiếu 1 tờ 20k");
     expect(html).toContain("In phiếu kết ca");
+  });
+
+  it("renders a fallback alert beneath reconciliation sections when shiftDetailQuery fails while detailQuery succeeds", () => {
+    mockShiftDetailState = {
+      detail: null,
+      isPending: false,
+      isFetching: false,
+      error: new Error("Network down"),
+      refetch: async () => ({} as never),
+    };
+
+    const html = renderToStaticMarkup(
+      <ShiftDetailDrawer shiftId="closed-shift-12345678" onClose={() => {}} />,
+    );
+
+    expect(html).toContain("Bảng đối soát");
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Không thể tải đầy đủ phân tích bán hàng và danh sách đơn hàng");
+    expect(html.indexOf('role="alert"')).toBeGreaterThan(html.indexOf("Lý do chênh lệch"));
+  });
+
+  it("nests SaleDetailSheet inside SheetContent and cancels outer close while a sale is open", () => {
+    const drawerSource = readFileSync(
+      new URL("./shift-detail-drawer.tsx", import.meta.url),
+      "utf8",
+    );
+    const contentOpen = drawerSource.indexOf("<SheetContent");
+    const saleSheet = drawerSource.indexOf("<SaleDetailSheet");
+    const contentClose = drawerSource.indexOf("</SheetContent>");
+    expect(contentOpen).toBeGreaterThan(-1);
+    expect(saleSheet).toBeGreaterThan(contentOpen);
+    expect(contentClose).toBeGreaterThan(saleSheet);
+    expect(drawerSource).toContain("eventDetails?.cancel()");
   });
 });

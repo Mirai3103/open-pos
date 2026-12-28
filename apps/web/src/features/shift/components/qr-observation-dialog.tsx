@@ -9,6 +9,13 @@ import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 
+/** Clamps quick-fill values to non-negative finite whole-VND strings. */
+// oxlint-disable-next-line react/only-export-components
+export function clampQuickFillVnd(value?: number | null): string {
+  const raw = value ?? 0;
+  return String(Math.max(0, Math.trunc(Number.isFinite(raw) ? raw : 0)));
+}
+
 interface QRObservationDialogProps {
   shiftId: string;
   isOpen: boolean;
@@ -46,8 +53,8 @@ export function QRObservationDialog({
   const handleQuickFill = () => {
     if (!guidedMode) return;
     playClick();
-    setReceived(String(Math.trunc(expectedReceivedVnd ?? 0)));
-    setRefunded(String(Math.trunc(expectedRefundedVnd ?? 0)));
+    setReceived(clampQuickFillVnd(expectedReceivedVnd));
+    setRefunded(clampQuickFillVnd(expectedRefundedVnd));
     setError(null);
   };
 

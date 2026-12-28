@@ -26,7 +26,7 @@ import { messageForError } from "@/lib/error-messages";
 import { unwrap, type ApiError } from "@/lib/unwrap";
 import { cn, formatVND } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
-import { useShiftDetail } from "../api/use-reports";
+import { reportErrorMessage, useShiftDetail } from "../api/use-reports";
 import { formatReportTimestamp } from "../lib/period";
 import { PrintHandoverButton } from "./print-handover-button";
 import {
@@ -97,6 +97,18 @@ export function ShiftSalesSummarySection({
           <dt className="text-muted-foreground">Miễn tính tiền</dt>
           <dd className="font-mono font-semibold text-foreground">
             {formatVND(summary.comp_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Hoàn tiền</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.refunded_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Hủy món</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.cancelled_vnd ?? 0)}
           </dd>
         </div>
         <div className="flex justify-between gap-2">
@@ -421,6 +433,15 @@ function ShiftDetailBody({
         )}
       </section>
 
+      {shiftDetailQuery.error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
+        >
+          {`Không thể tải đầy đủ phân tích bán hàng và danh sách đơn hàng: ${reportErrorMessage(shiftDetailQuery.error)}`}
+        </div>
+      )}
+
       {shiftDetail && (
         <div className="space-y-4 border-t border-border pt-4">
           <ShiftPaymentMethodsCard paymentMethods={shiftDetail.payment_methods} />
@@ -452,31 +473,33 @@ export function ShiftDetailDrawer({ shiftId, onClose }: ShiftDetailDrawerProps):
   const shortId = shiftId.slice(0, 8).toUpperCase();
 
   return (
-    <>
-      <Sheet
-        open
-        onOpenChange={(open) => {
-          if (!open) {
-            if (selectedSaleId) setSelectedSaleId(undefined);
-            else onClose();
+    <Sheet
+      open
+      onOpenChange={(open, eventDetails) => {
+        if (!open) {
+          if (selectedSaleId) {
+            eventDetails?.cancel();
+            setSelectedSaleId(undefined);
+          } else {
+            onClose();
           }
-        }}
-      >
-        <SheetContent side="right" className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
-          <SheetHeader>
-            <SheetTitle className="text-lg font-bold">Chi tiết ca {shortId}</SheetTitle>
-            <SheetDescription>Biên bản đối soát và lịch sử kiểm đếm bất biến</SheetDescription>
-          </SheetHeader>
-          <div className="px-6 pb-6">
-            <ShiftDetailBody shiftId={shiftId} onSelectSale={setSelectedSaleId} />
-          </div>
-        </SheetContent>
-      </Sheet>
-      <SaleDetailSheet
-        saleId={selectedSaleId}
-        onClose={() => setSelectedSaleId(undefined)}
-        canInspectAudit={canInspectAudit}
-      />
-    </>
+        }
+      }}
+    >
+      <SheetContent side="right" className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
+        <SheetHeader>
+          <SheetTitle className="text-lg font-bold">Chi tiết ca {shortId}</SheetTitle>
+          <SheetDescription>Biên bản đối soát và lịch sử kiểm đếm bất biến</SheetDescription>
+        </SheetHeader>
+        <div className="px-6 pb-6">
+          <ShiftDetailBody shiftId={shiftId} onSelectSale={setSelectedSaleId} />
+        </div>
+        <SaleDetailSheet
+          saleId={selectedSaleId}
+          onClose={() => setSelectedSaleId(undefined)}
+          canInspectAudit={canInspectAudit}
+        />
+      </SheetContent>
+    </Sheet>
   );
 }

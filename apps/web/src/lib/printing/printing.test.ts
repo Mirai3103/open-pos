@@ -1149,4 +1149,11 @@ describe("receipt-items and qr printing blocks", () => {
     expect(html).toContain('data-kind="payment_receipt"');
     expect(html).toContain('data-kind="kitchen_ticket"');
   });
+
+  it("preserves leading indentation spaces on left-aligned table body cells in print.css", () => {
+    const css = readFileSync(new URL("./print.css", import.meta.url), "utf8");
+    expect(css).toMatch(
+      /#open-pos-print-root\s+\.open-pos-print-table\s+td\[data-align="left"\]\s*\{[^}]*white-space:\s*pre-wrap;/,
+    );
+  });
 });

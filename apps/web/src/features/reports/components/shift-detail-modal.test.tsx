@@ -406,6 +406,38 @@ describe("ShiftDetailModalContent", () => {
     expect(html).toContain("—");
     expect(html).not.toContain("NaN");
   });
+
+  it("preserves loaded detail with inline alert during transient poll error, and replaces body when error has no detail", () => {
+    const detail = makeOpenShiftDetail();
+    const withDetailHtml = renderToStaticMarkup(
+      <ShiftDetailModalContent
+        shiftId={detail.shift!.id!}
+        detail={detail}
+        isPending={false}
+        error={new Error("Transient 500")}
+        onClose={() => {}}
+      />,
+    );
+    expect(withDetailHtml).toContain('role="alert"');
+    expect(withDetailHtml).toContain("Không thể làm mới dữ liệu");
+    expect(withDetailHtml).toContain("Doanh thu thuần (NET)");
+    expect(withDetailHtml).toContain(formatVND(1_050_000));
+    expect(withDetailHtml.indexOf('role="alert"')).toBeLessThan(
+      withDetailHtml.indexOf("Doanh thu thuần (NET)"),
+    );
+
+    const noDetailHtml = renderToStaticMarkup(
+      <ShiftDetailModalContent
+        shiftId={detail.shift!.id!}
+        detail={null}
+        isPending={false}
+        error={new Error("Forbidden")}
+        onClose={() => {}}
+      />,
+    );
+    expect(noDetailHtml).toContain('role="alert"');
+    expect(noDetailHtml).not.toContain("Doanh thu thuần (NET)");
+  });
 });
 
 describe("ShiftDetailModal", () => {

@@ -99,10 +99,11 @@ export function applyCashCountQuickFill(
   state: CashCountFormState,
   expectedCashVnd: number,
 ): CashCountFormState {
+  const clamped = Math.max(0, Math.trunc(Number.isFinite(expectedCashVnd) ? expectedCashVnd : 0));
   return {
     ...state,
     countMode: "quick",
-    quickTotalInput: String(Math.trunc(expectedCashVnd)),
+    quickTotalInput: String(clamped),
     countsDirty: false,
     error: null,
   };

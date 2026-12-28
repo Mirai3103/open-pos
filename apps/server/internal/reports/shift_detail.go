@@ -167,26 +167,12 @@ func loadShiftBreakdowns(ctx context.Context, q *sqlc.Queries, shiftID uuid.UUID
 
 	adaptedPM := make([]sqlc.ReportsGetPaymentMethodTotalsRow, 0, len(pmRows))
 	for _, row := range pmRows {
-		adaptedPM = append(adaptedPM, sqlc.ReportsGetPaymentMethodTotalsRow{
-			Method:          row.Method,
-			ReceivedVnd:     row.ReceivedVnd,
-			ReceivedCount:   row.ReceivedCount,
-			RefundedVnd:     row.RefundedVnd,
-			RefundedCount:   row.RefundedCount,
-			NetCollectedVnd: row.NetCollectedVnd,
-		})
+		adaptedPM = append(adaptedPM, sqlc.ReportsGetPaymentMethodTotalsRow(row))
 	}
 
 	adaptedSM := make([]sqlc.ReportsGetServiceModeTotalsRow, 0, len(smRows))
 	for _, row := range smRows {
-		adaptedSM = append(adaptedSM, sqlc.ReportsGetServiceModeTotalsRow{
-			ServiceMode:   row.ServiceMode,
-			SalesCount:    row.SalesCount,
-			UnitsSold:     row.UnitsSold,
-			GrossSalesVnd: row.GrossSalesVnd,
-			DiscountVnd:   row.DiscountVnd,
-			CompVnd:       row.CompVnd,
-		})
+		adaptedSM = append(adaptedSM, sqlc.ReportsGetServiceModeTotalsRow(row))
 	}
 
 	return shiftBreakdowns{
