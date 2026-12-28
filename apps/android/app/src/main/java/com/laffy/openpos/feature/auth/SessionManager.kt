@@ -21,8 +21,16 @@ import java.util.concurrent.atomic.AtomicInteger
 sealed interface AuthState {
     data object Checking : AuthState                      // token present, server not read yet
     data class SignedOut(@StringRes val notice: Int? = null) : AuthState
-    data class Active(val displayName: String, val loginCode: String) : AuthState
-    data class Locked(val displayName: String, val loginCode: String) : AuthState
+    data class Active(
+        val displayName: String,
+        val loginCode: String,
+        val roles: List<String> = emptyList(),
+    ) : AuthState
+    data class Locked(
+        val displayName: String,
+        val loginCode: String,
+        val roles: List<String> = emptyList(),
+    ) : AuthState
 }
 
 /**
@@ -83,7 +91,12 @@ class SessionManager(
         }
 
         if (!isCurrentToken(token)) return
-        applySession(session, fallbackName = currentName(), fallbackCode = currentCode())
+        applySession(
+            session = session,
+            fallbackName = currentName(),
+            fallbackCode = currentCode(),
+            fallbackRoles = currentRoles(),
+        )
     }
 
     suspend fun signIn(code: String, pin: String): PosApiException? = runAuthOp {
@@ -120,6 +133,7 @@ class SessionManager(
         _state.value = AuthState.Active(
             displayName = result.staff.displayName,
             loginCode = loginCode,
+            roles = result.staff.roles,
         )
         null
     }
@@ -127,6 +141,7 @@ class SessionManager(
     suspend fun unlock(pin: String): PosApiException? = runAuthOp {
         val prevName = currentName()
         val prevCode = currentCode()
+        val prevRoles = currentRoles()
         val token = currentToken()
         try {
             api().unlock(pin)
@@ -134,7 +149,7 @@ class SessionManager(
             throw e
         } catch (e: PosApiException) {
             if (e.statusCode == HTTP_UNAUTHORIZED) {
-                reconcileAfterUnauthorizedUnlock(prevName, prevCode)
+                reconcileAfterUnauthorizedUnlock(prevName, prevCode, prevRoles)
             }
             return@runAuthOp e
         }
@@ -144,9 +159,9 @@ class SessionManager(
         lastPingMs = null
         val current = _state.value
         if (current is AuthState.Locked) {
-            _state.value = AuthState.Active(current.displayName, current.loginCode)
+            _state.value = AuthState.Active(current.displayName, current.loginCode, current.roles)
         } else {
-            refreshSessionInternal(prevName, prevCode)
+            refreshSessionInternal(prevName, prevCode, prevRoles)
         }
         null
     }
@@ -158,7 +173,7 @@ class SessionManager(
         try {
             api().lock()
             if (!isCurrentToken(token)) return@runAuthOp null
-            _state.value = AuthState.Locked(current.displayName, current.loginCode)
+            _state.value = AuthState.Locked(current.displayName, current.loginCode, current.roles)
             null
         } catch (e: CancellationException) {
             throw e
@@ -170,12 +185,12 @@ class SessionManager(
                     null
                 }
                 HTTP_FORBIDDEN -> {
-                    refreshSessionInternal(current.displayName, current.loginCode)
+                    refreshSessionInternal(current.displayName, current.loginCode, current.roles)
                     if (_state.value is AuthState.Active) e else null
                 }
                 else -> {
                     if (e.isOutcomeUnknown) {
-                        refreshSessionInternal(current.displayName, current.loginCode)
+                        refreshSessionInternal(current.displayName, current.loginCode, current.roles)
                     }
                     if (_state.value is AuthState.Active) e else null
                 }
@@ -228,11 +243,19 @@ class SessionManager(
         refreshLocked()
     }
 
-    private suspend fun reconcileAfterUnauthorizedUnlock(prevName: String, prevCode: String) {
-        refreshSessionInternal(prevName, prevCode)
+    private suspend fun reconcileAfterUnauthorizedUnlock(
+        prevName: String,
+        prevCode: String,
+        prevRoles: List<String>,
+    ) {
+        refreshSessionInternal(prevName, prevCode, prevRoles)
     }
 
-    private suspend fun refreshSessionInternal(fallbackName: String, fallbackCode: String) {
+    private suspend fun refreshSessionInternal(
+        fallbackName: String,
+        fallbackCode: String,
+        fallbackRoles: List<String>,
+    ) {
         val token = currentToken() ?: return
         val session = try {
             api().authSession()
@@ -246,13 +269,14 @@ class SessionManager(
             return
         }
         if (!isCurrentToken(token)) return
-        applySession(session, fallbackName, fallbackCode)
+        applySession(session, fallbackName, fallbackCode, fallbackRoles)
     }
 
     private suspend fun applySession(
         session: AuthSession,
         fallbackName: String,
         fallbackCode: String,
+        fallbackRoles: List<String>,
     ) {
         val token = currentToken() ?: return
         when (session.state) {
@@ -286,6 +310,7 @@ class SessionManager(
                 _state.value = AuthState.Active(
                     displayName = session.displayName ?: fallbackName,
                     loginCode = session.loginCode ?: fallbackCode,
+                    roles = session.roles.ifEmpty { fallbackRoles },
                 )
             }
 
@@ -295,6 +320,7 @@ class SessionManager(
                 _state.value = AuthState.Locked(
                     displayName = session.displayName ?: fallbackName,
                     loginCode = session.loginCode ?: fallbackCode,
+                    roles = session.roles.ifEmpty { fallbackRoles },
                 )
             }
 
@@ -343,6 +369,12 @@ class SessionManager(
         is AuthState.Active -> current.loginCode
         is AuthState.Locked -> current.loginCode
         else -> ""
+    }
+
+    private fun currentRoles(): List<String> = when (val current = _state.value) {
+        is AuthState.Active -> current.roles
+        is AuthState.Locked -> current.roles
+        else -> emptyList()
     }
 
     private suspend inline fun <T> runAuthOp(block: () -> T): T = authMutex.withLock {

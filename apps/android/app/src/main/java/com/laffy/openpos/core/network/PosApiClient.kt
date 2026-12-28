@@ -126,6 +126,121 @@ class PosApiClient(
         dataSerializer = CurrentShift.serializer(),
     )
 
+    override suspend fun openShift(
+        openingFloatVnd: Long,
+        requestId: String,
+    ): SalesShiftOpened = post(
+        url = apiUrl("shifts"),
+        body = json.encodeToString(
+            OpenShiftBody.serializer(),
+            OpenShiftBody(
+                requestId = requestId,
+                openingFloatVnd = openingFloatVnd,
+            ),
+        ),
+        dataSerializer = SalesShiftOpened.serializer(),
+    )
+
+    override suspend fun recordCashMovement(
+        shiftId: String,
+        method: String,
+        amountVnd: Long,
+        reason: String,
+        note: String?,
+        approverLoginCode: String,
+        managerPin: String,
+        requestId: String,
+    ): CashMovementResult = post(
+        url = apiUrl("shifts", shiftId, "cash-movements"),
+        body = json.encodeToString(
+            RecordCashMovementBody.serializer(),
+            RecordCashMovementBody(
+                requestId = requestId,
+                method = method,
+                amountVnd = amountVnd,
+                reason = reason,
+                note = note?.ifBlank { null },
+                approverLoginCode = approverLoginCode,
+                managerPin = managerPin,
+            ),
+        ),
+        dataSerializer = CashMovementResult.serializer(),
+    )
+
+    override suspend fun startReconciliation(
+        shiftId: String,
+        countedCashVnd: Long,
+        requestId: String,
+    ): CurrentShift = post(
+        url = apiUrl("shifts", shiftId, "reconciliation"),
+        body = json.encodeToString(
+            CashCountBody.serializer(),
+            CashCountBody(
+                requestId = requestId,
+                countedCashVnd = countedCashVnd,
+            ),
+        ),
+        dataSerializer = CurrentShift.serializer(),
+    )
+
+    override suspend fun recordCashCount(
+        shiftId: String,
+        countedCashVnd: Long,
+        requestId: String,
+    ): CashCountResult = post(
+        url = apiUrl("shifts", shiftId, "reconciliation", "cash-counts"),
+        body = json.encodeToString(
+            CashCountBody.serializer(),
+            CashCountBody(
+                requestId = requestId,
+                countedCashVnd = countedCashVnd,
+            ),
+        ),
+        dataSerializer = CashCountResult.serializer(),
+    )
+
+    override suspend fun recordQrObservation(
+        shiftId: String,
+        observedReceivedVnd: Long,
+        observedRefundedVnd: Long,
+        requestId: String,
+    ): QrObservationResult = post(
+        url = apiUrl("shifts", shiftId, "reconciliation", "qr-observations"),
+        body = json.encodeToString(
+            QrObservationBody.serializer(),
+            QrObservationBody(
+                requestId = requestId,
+                observedReceivedVnd = observedReceivedVnd,
+                observedRefundedVnd = observedRefundedVnd,
+            ),
+        ),
+        dataSerializer = QrObservationResult.serializer(),
+    )
+
+    override suspend fun closeShift(
+        shiftId: String,
+        finalCashCountId: String,
+        finalQrObservationId: String,
+        discrepancies: List<ShiftDiscrepancyInput>,
+        approverLoginCode: String?,
+        managerPin: String?,
+        requestId: String,
+    ): ClosedShiftDetail = post(
+        url = apiUrl("shifts", shiftId, "close"),
+        body = json.encodeToString(
+            CloseShiftBody.serializer(),
+            CloseShiftBody(
+                requestId = requestId,
+                finalCashCountId = finalCashCountId,
+                finalQrObservationId = finalQrObservationId,
+                discrepancies = discrepancies.map { it.copy(note = it.note?.ifBlank { null }) },
+                approverLoginCode = approverLoginCode?.ifBlank { null },
+                managerPin = managerPin?.ifBlank { null },
+            ),
+        ),
+        dataSerializer = ClosedShiftDetail.serializer(),
+    )
+
     override suspend fun tablesOverview(): List<TableOverviewRow> = get(
         url = apiUrl("tables", "overview"),
         dataSerializer = ListSerializer(TableOverviewRow.serializer()),
@@ -580,7 +695,9 @@ class PosApiClient(
         val code = envelope?.error?.code?.takeIf { it.isNotBlank() } ?: "HTTP_$statusCode"
         val message = envelope?.error?.message?.takeIf { it.isNotBlank() } ?: "HTTP $statusCode"
         val error = PosApiException(statusCode = statusCode, code = code, message = message)
-        if ((statusCode == 401 || statusCode == 403) && path !in SKIP_AUTH_FAILURE_PATHS) {
+        val skipAuthFailure = path in SKIP_AUTH_FAILURE_PATHS ||
+            (statusCode == 403 && code == CODE_MANAGER_APPROVAL_UNAVAILABLE)
+        if ((statusCode == 401 || statusCode == 403) && !skipAuthFailure) {
             onAuthFailure(tokenUsed, error)
         }
         return error
@@ -779,9 +896,50 @@ class PosApiClient(
         val reason: String,
     )
 
+    @Serializable
+    private data class OpenShiftBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("opening_float_vnd") val openingFloatVnd: Long,
+    )
+
+    @Serializable
+    private data class RecordCashMovementBody(
+        @SerialName("request_id") val requestId: String,
+        val method: String,
+        @SerialName("amount_vnd") val amountVnd: Long,
+        val reason: String,
+        val note: String? = null,
+        @SerialName("approver_login_code") val approverLoginCode: String,
+        @SerialName("manager_pin") val managerPin: String,
+    )
+
+    @Serializable
+    private data class CashCountBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("counted_cash_vnd") val countedCashVnd: Long,
+    )
+
+    @Serializable
+    private data class QrObservationBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("observed_received_vnd") val observedReceivedVnd: Long,
+        @SerialName("observed_refunded_vnd") val observedRefundedVnd: Long,
+    )
+
+    @Serializable
+    private data class CloseShiftBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("final_cash_count_id") val finalCashCountId: String,
+        @SerialName("final_qr_observation_id") val finalQrObservationId: String,
+        val discrepancies: List<ShiftDiscrepancyInput>,
+        @SerialName("approver_login_code") val approverLoginCode: String? = null,
+        @SerialName("manager_pin") val managerPin: String? = null,
+    )
+
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val EMPTY_JSON_BODY = "{}"
+        private const val CODE_MANAGER_APPROVAL_UNAVAILABLE = "MANAGER_APPROVAL_UNAVAILABLE"
         private val SKIP_AUTH_FAILURE_PATHS = setOf(
             "/api/v1/auth/unlock",
             "/api/v1/auth/sign-in",

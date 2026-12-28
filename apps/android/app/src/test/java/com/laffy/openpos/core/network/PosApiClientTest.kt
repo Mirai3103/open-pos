@@ -539,4 +539,519 @@ class PosApiClientTest {
 
         assertEquals(listOf("Bàn 1", "Bàn 2"), sale.tableNames)
     }
+
+    @Test
+    fun currentShiftParsesClosingReconciliationSnapshot() {
+        val captured = serveCapture(
+            "/api/v1/shifts/current",
+            200,
+            """
+            {
+              "success": true,
+              "data": {
+                "id": "sh-1",
+                "state": "CLOSING",
+                "opened_at": "2026-12-28T07:00:00Z",
+                "opener": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                "reconciliation": {
+                  "id": "rec-1",
+                  "starter": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                  "started_at": "2026-12-28T15:00:00Z",
+                  "opening_float_vnd": 1000000,
+                  "pay_in_vnd": 200000,
+                  "pay_out_vnd": 100000,
+                  "cash_payment_vnd": 500000,
+                  "cash_payment_void_vnd": 50000,
+                  "cash_refund_vnd": 50000,
+                  "expected_cash_vnd": 1500000,
+                  "manual_qr_payment_vnd": 350000,
+                  "manual_qr_payment_void_vnd": 50000,
+                  "expected_manual_qr_received_vnd": 300000,
+                  "manual_qr_refund_vnd": 25000,
+                  "pending_manual_qr_refund_vnd": 0,
+                  "pending_refund_vnd": 0,
+                  "unresolved_post_sale_adjustment_vnd": 0,
+                  "cash_counts": [
+                    {
+                      "id": "cc-1",
+                      "sequence": 1,
+                      "counted_cash_vnd": 1490000,
+                      "counted_by": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                      "counted_at": "2026-12-28T15:00:00Z"
+                    }
+                  ],
+                  "qr_observations": [
+                    {
+                      "id": "qr-1",
+                      "sequence": 1,
+                      "observed_received_vnd": 300000,
+                      "observed_refunded_vnd": 25000,
+                      "observed_by": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                      "observed_at": "2026-12-28T15:02:00Z"
+                    }
+                  ],
+                  "preview": {
+                    "dimensions": [
+                      {
+                        "dimension": "CASH",
+                        "expected_vnd": 1500000,
+                        "observed_vnd": 1490000,
+                        "difference_vnd": -10000,
+                        "recheck_required": true
+                      },
+                      {
+                        "dimension": "MANUAL_QR_RECEIVED",
+                        "expected_vnd": 300000,
+                        "observed_vnd": 300000,
+                        "difference_vnd": 0,
+                        "recheck_required": false
+                      },
+                      {
+                        "dimension": "MANUAL_QR_REFUNDED",
+                        "expected_vnd": 25000,
+                        "observed_vnd": 25000,
+                        "difference_vnd": 0,
+                        "recheck_required": false
+                      }
+                    ],
+                    "can_close": false
+                  }
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val shift = runBlocking { client.currentShift() }
+
+        assertEquals(1, captured.size)
+        assertEquals("GET", captured[0].method)
+        assertEquals("/api/v1/shifts/current", captured[0].path)
+        assertEquals("sh-1", shift?.id)
+        assertEquals("CLOSING", shift?.state)
+        val recon = shift?.reconciliation
+        assertEquals("rec-1", recon?.id)
+        assertEquals(1_000_000L, recon?.openingFloatVnd)
+        assertEquals(1_500_000L, recon?.expectedCashVnd)
+        assertEquals(300_000L, recon?.expectedManualQrReceivedVnd)
+        assertEquals(25_000L, recon?.manualQrRefundVnd)
+        assertEquals(1, recon?.cashCounts?.size)
+        assertEquals("cc-1", recon?.cashCounts?.single()?.id)
+        assertEquals(1, recon?.cashCounts?.single()?.sequence)
+        assertEquals(1_490_000L, recon?.cashCounts?.single()?.countedCashVnd)
+        assertEquals(1, recon?.qrObservations?.size)
+        assertEquals("qr-1", recon?.qrObservations?.single()?.id)
+        assertEquals(300_000L, recon?.qrObservations?.single()?.observedReceivedVnd)
+        assertEquals(25_000L, recon?.qrObservations?.single()?.observedRefundedVnd)
+        assertEquals(3, recon?.preview?.dimensions?.size)
+        assertEquals("CASH", recon?.preview?.dimensions?.get(0)?.dimension)
+        assertEquals(-10_000L, recon?.preview?.dimensions?.get(0)?.differenceVnd)
+        assertTrue(recon?.preview?.dimensions?.get(0)?.recheckRequired == true)
+        assertFalse(recon?.preview?.canClose == true)
+    }
+
+    @Test
+    fun openShiftPostsOpeningFloatIncludingExplicitZero() {
+        val captured = serveCapture(
+            "/api/v1/shifts",
+            201,
+            """
+            {
+              "success": true,
+              "data": {
+                "id": "sh-1",
+                "state": "OPEN",
+                "opened_at": "2026-12-28T07:00:00Z",
+                "opener": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                "opening_float_vnd": 1000000
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val opened = runBlocking { client.openShift(1_000_000L, "req-open") }
+        runBlocking { client.openShift(0L, "req-open-zero") }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/shifts", captured[0].path)
+        assertEquals("""{"request_id":"req-open","opening_float_vnd":1000000}""", captured[0].body)
+        assertEquals("""{"request_id":"req-open-zero","opening_float_vnd":0}""", captured[1].body)
+        assertEquals("sh-1", opened.id)
+        assertEquals("OPEN", opened.state)
+        assertEquals(1_000_000L, opened.openingFloatVnd)
+        assertEquals("Lan", opened.opener?.displayName)
+    }
+
+    @Test
+    fun recordCashMovementPostsExpectedFieldsAndOptionalNote() {
+        val captured = serveCapture(
+            "/api/v1/shifts/sh-1/cash-movements",
+            201,
+            """
+            {
+              "success": true,
+              "data": {
+                "movement": {
+                  "id": "cm-1",
+                  "sales_shift_id": "sh-1",
+                  "method": "PAY_IN",
+                  "amount_vnd": 200000,
+                  "reason": "OTHER",
+                  "note": "Bổ sung tiền lẻ",
+                  "initiator": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                  "approver": {"id": "st-2", "display_name": "Minh", "login_code": "QL01"},
+                  "occurred_at": "2026-12-28T09:00:00Z"
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val result = runBlocking {
+            client.recordCashMovement(
+                shiftId = "sh-1",
+                method = "PAY_IN",
+                amountVnd = 200_000L,
+                reason = "OTHER",
+                note = "Bổ sung tiền lẻ",
+                approverLoginCode = "QL01",
+                managerPin = "1234",
+                requestId = "req-cm-1",
+            )
+        }
+        runBlocking {
+            client.recordCashMovement(
+                shiftId = "sh-1",
+                method = "PAY_OUT",
+                amountVnd = 500_000L,
+                reason = "SAFE_DROP",
+                note = null,
+                approverLoginCode = "QL01",
+                managerPin = "1234",
+                requestId = "req-cm-2",
+            )
+        }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/shifts/sh-1/cash-movements", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-cm-1","method":"PAY_IN","amount_vnd":200000,"reason":"OTHER","note":"Bổ sung tiền lẻ","approver_login_code":"QL01","manager_pin":"1234"}""",
+            captured[0].body,
+        )
+        assertEquals(
+            """{"request_id":"req-cm-2","method":"PAY_OUT","amount_vnd":500000,"reason":"SAFE_DROP","approver_login_code":"QL01","manager_pin":"1234"}""",
+            captured[1].body,
+        )
+        assertEquals("cm-1", result.movement.id)
+        assertEquals("sh-1", result.movement.salesShiftId)
+        assertEquals("PAY_IN", result.movement.method)
+        assertEquals(200_000L, result.movement.amountVnd)
+        assertEquals("OTHER", result.movement.reason)
+        assertEquals("Bổ sung tiền lẻ", result.movement.note)
+        assertEquals("QL01", result.movement.approver?.loginCode)
+    }
+
+    @Test
+    fun startReconciliationPostsCountedCashAndDecodesClosingShift() {
+        val captured = serveCapture(
+            "/api/v1/shifts/sh-1/reconciliation",
+            201,
+            """
+            {
+              "success": true,
+              "data": {
+                "id": "sh-1",
+                "state": "CLOSING",
+                "opened_at": "2026-12-28T07:00:00Z",
+                "reconciliation": {
+                  "id": "rec-1",
+                  "expected_cash_vnd": 1500000,
+                  "cash_counts": [
+                    {"id": "cc-1", "sequence": 1, "counted_cash_vnd": 1500000}
+                  ],
+                  "qr_observations": [],
+                  "preview": {"dimensions": [], "can_close": false}
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val closing = runBlocking { client.startReconciliation("sh-1", 1_500_000L, "req-rec") }
+        runBlocking { client.startReconciliation("sh-1", 0L, "req-rec-zero") }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/shifts/sh-1/reconciliation", captured[0].path)
+        assertEquals("""{"request_id":"req-rec","counted_cash_vnd":1500000}""", captured[0].body)
+        assertEquals("""{"request_id":"req-rec-zero","counted_cash_vnd":0}""", captured[1].body)
+        assertEquals("CLOSING", closing.state)
+        assertEquals("rec-1", closing.reconciliation?.id)
+        assertEquals(1_500_000L, closing.reconciliation?.expectedCashVnd)
+    }
+
+    @Test
+    fun recordCashCountPostsCountedCashAndDecodesCashCountResult() {
+        val captured = serveCapture(
+            "/api/v1/shifts/sh-1/reconciliation/cash-counts",
+            201,
+            """
+            {
+              "success": true,
+              "data": {
+                "cash_count": {
+                  "id": "cc-2",
+                  "sequence": 2,
+                  "counted_cash_vnd": 1500000,
+                  "counted_at": "2026-12-28T15:05:00Z"
+                },
+                "preview": {
+                  "dimensions": [
+                    {
+                      "dimension": "CASH",
+                      "expected_vnd": 1500000,
+                      "observed_vnd": 1500000,
+                      "difference_vnd": 0,
+                      "recheck_required": false
+                    }
+                  ],
+                  "can_close": true
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val result = runBlocking { client.recordCashCount("sh-1", 1_500_000L, "req-cc") }
+        runBlocking { client.recordCashCount("sh-1", 0L, "req-cc-zero") }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/shifts/sh-1/reconciliation/cash-counts", captured[0].path)
+        assertEquals("""{"request_id":"req-cc","counted_cash_vnd":1500000}""", captured[0].body)
+        assertEquals("""{"request_id":"req-cc-zero","counted_cash_vnd":0}""", captured[1].body)
+        assertEquals("cc-2", result.cashCount.id)
+        assertEquals(2, result.cashCount.sequence)
+        assertEquals(1_500_000L, result.cashCount.countedCashVnd)
+        assertTrue(result.preview.canClose)
+    }
+
+    @Test
+    fun recordQrObservationAlwaysSerializesZeroAmountsAndDecodesResult() {
+        val captured = serveCapture(
+            "/api/v1/shifts/sh-1/reconciliation/qr-observations",
+            201,
+            """
+            {
+              "success": true,
+              "data": {
+                "qr_observation": {
+                  "id": "qr-1",
+                  "sequence": 1,
+                  "observed_received_vnd": 300000,
+                  "observed_refunded_vnd": 0,
+                  "observed_at": "2026-12-28T15:06:00Z"
+                },
+                "preview": {
+                  "dimensions": [
+                    {
+                      "dimension": "MANUAL_QR_RECEIVED",
+                      "expected_vnd": 300000,
+                      "observed_vnd": 300000,
+                      "difference_vnd": 0,
+                      "recheck_required": false
+                    },
+                    {
+                      "dimension": "MANUAL_QR_REFUNDED",
+                      "expected_vnd": 0,
+                      "observed_vnd": 0,
+                      "difference_vnd": 0,
+                      "recheck_required": false
+                    }
+                  ],
+                  "can_close": true
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val result = runBlocking { client.recordQrObservation("sh-1", 300_000L, 0L, "req-qr") }
+
+        assertEquals(1, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/shifts/sh-1/reconciliation/qr-observations", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-qr","observed_received_vnd":300000,"observed_refunded_vnd":0}""",
+            captured[0].body,
+        )
+        assertEquals("qr-1", result.qrObservation.id)
+        assertEquals(300_000L, result.qrObservation.observedReceivedVnd)
+        assertEquals(0L, result.qrObservation.observedRefundedVnd)
+        assertTrue(result.preview.canClose)
+    }
+
+    @Test
+    fun closeShiftSerializesEmptyDiscrepanciesForExactCloseAndApprovalForDiscrepantClose() {
+        val captured = serveCapture(
+            "/api/v1/shifts/sh-1/close",
+            200,
+            """
+            {
+              "success": true,
+              "data": {
+                "id": "sh-1",
+                "opener": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                "closer": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                "starter": {"id": "st-1", "display_name": "Lan", "login_code": "TH01"},
+                "approver": {"id": "st-2", "display_name": "Minh", "login_code": "QL01"},
+                "opened_at": "2026-12-28T07:00:00Z",
+                "closed_at": "2026-12-28T15:10:00Z",
+                "opening_float_vnd": 1000000,
+                "pay_in_vnd": 200000,
+                "pay_out_vnd": 100000,
+                "expected_cash_vnd": 1500000,
+                "observed_cash_vnd": 1490000,
+                "cash_difference_vnd": -10000,
+                "expected_manual_qr_received_vnd": 300000,
+                "observed_manual_qr_received_vnd": 300000,
+                "manual_qr_received_difference_vnd": 0,
+                "expected_manual_qr_refunded_vnd": 0,
+                "observed_manual_qr_refunded_vnd": 0,
+                "manual_qr_refunded_difference_vnd": 0,
+                "has_discrepancy": true,
+                "discrepancies": [
+                  {
+                    "dimension": "CASH",
+                    "expected_vnd": 1500000,
+                    "observed_vnd": 1490000,
+                    "difference_vnd": -10000,
+                    "reason": "OTHER",
+                    "note": "Thối nhầm",
+                    "created_at": "2026-12-28T15:10:00Z"
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        runBlocking {
+            client.closeShift(
+                shiftId = "sh-1",
+                finalCashCountId = "cc-1",
+                finalQrObservationId = "qr-1",
+                discrepancies = emptyList(),
+                approverLoginCode = null,
+                managerPin = null,
+                requestId = "req-close-exact",
+            )
+        }
+        val detail = runBlocking {
+            client.closeShift(
+                shiftId = "sh-1",
+                finalCashCountId = "cc-2",
+                finalQrObservationId = "qr-1",
+                discrepancies = listOf(
+                    ShiftDiscrepancyInput(dimension = "CASH", reason = "OTHER", note = "Thối nhầm"),
+                ),
+                approverLoginCode = "QL01",
+                managerPin = "1234",
+                requestId = "req-close-disc",
+            )
+        }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/shifts/sh-1/close", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-close-exact","final_cash_count_id":"cc-1","final_qr_observation_id":"qr-1","discrepancies":[]}""",
+            captured[0].body,
+        )
+        assertEquals(
+            """{"request_id":"req-close-disc","final_cash_count_id":"cc-2","final_qr_observation_id":"qr-1","discrepancies":[{"dimension":"CASH","reason":"OTHER","note":"Thối nhầm"}],"approver_login_code":"QL01","manager_pin":"1234"}""",
+            captured[1].body,
+        )
+        assertEquals("sh-1", detail.id)
+        assertEquals(-10_000L, detail.cashDifferenceVnd)
+        assertTrue(detail.hasDiscrepancy)
+        assertEquals("QL01", detail.approver?.loginCode)
+        assertEquals(1, detail.discrepancies.size)
+        assertEquals("OTHER", detail.discrepancies.single().reason)
+        assertEquals("Thối nhầm", detail.discrepancies.single().note)
+    }
+
+    @Test
+    fun managerApprovalUnavailableDoesNotInvokeOnAuthFailure() {
+        var authFailures = 0
+        server.createContext("/api/v1/shifts/sh-1/cash-movements") { exchange ->
+            val bytes = """{"success":false,"error":{"code":"MANAGER_APPROVAL_UNAVAILABLE","message":"bad pin"}}""".encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(403, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/shifts/sh-1/close") { exchange ->
+            val bytes = """{"success":false,"error":{"code":"MANAGER_APPROVAL_UNAVAILABLE","message":"bad pin"}}""".encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(403, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/shifts/sh-2/cash-movements") { exchange ->
+            val bytes = """{"success":false,"error":{"code":"FORBIDDEN","message":"no cap"}}""".encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(403, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+
+        val client = PosApiClient(
+            baseUrl = baseUrl(),
+            token = { "tok-123" },
+            onAuthFailure = { _, _ -> authFailures++ },
+        )
+
+        val cashErr = assertThrows(PosApiException::class.java) {
+            runBlocking {
+                client.recordCashMovement("sh-1", "PAY_IN", 100_000L, "ADD_CHANGE_FUND", null, "QL01", "0000", "req-1")
+            }
+        }
+        assertEquals(403, cashErr.statusCode)
+        assertEquals("MANAGER_APPROVAL_UNAVAILABLE", cashErr.code)
+        assertEquals(0, authFailures)
+
+        val closeErr = assertThrows(PosApiException::class.java) {
+            runBlocking {
+                client.closeShift(
+                    "sh-1",
+                    "cc-2",
+                    "qr-1",
+                    listOf(ShiftDiscrepancyInput("CASH", "UNEXPLAINED")),
+                    "QL01",
+                    "0000",
+                    "req-2",
+                )
+            }
+        }
+        assertEquals(403, closeErr.statusCode)
+        assertEquals("MANAGER_APPROVAL_UNAVAILABLE", closeErr.code)
+        assertEquals(0, authFailures)
+
+        val forbiddenErr = assertThrows(PosApiException::class.java) {
+            runBlocking {
+                client.recordCashMovement("sh-2", "PAY_IN", 100_000L, "ADD_CHANGE_FUND", null, "QL01", "1234", "req-3")
+            }
+        }
+        assertEquals(403, forbiddenErr.statusCode)
+        assertEquals("FORBIDDEN", forbiddenErr.code)
+        assertEquals(1, authFailures)
+    }
 }

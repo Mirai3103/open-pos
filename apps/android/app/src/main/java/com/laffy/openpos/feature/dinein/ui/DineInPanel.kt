@@ -50,6 +50,7 @@ import com.laffy.openpos.feature.sales.rules.planSendToBar
 import com.laffy.openpos.feature.sales.rules.selectCancellableQueuedUnits
 import com.laffy.openpos.feature.sales.ui.AllocationLineRow
 import com.laffy.openpos.feature.sales.ui.DraftOrderLineRow
+import com.laffy.openpos.feature.sales.ui.ShiftStatusActionBanner
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
@@ -92,6 +93,7 @@ fun DineInPanel(
     onBackToFloor: () -> Unit,
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
+    onGoToShift: () -> Unit = {},
 ) {
     val status = deriveDineInStatus(session)
     val sendPlan = planSendToBar(status)
@@ -141,10 +143,10 @@ fun DineInPanel(
 
         HorizontalDivider()
 
-        if (state.shiftOpen == false) {
-            PosNoticeBanner(
-                text = stringResource(R.string.sales_no_shift_title),
-                tone = PosNoticeTone.Error,
+        if (state.shiftClosing || state.shiftOpen == false) {
+            ShiftStatusActionBanner(
+                shiftClosing = state.shiftClosing,
+                onGoToShift = onGoToShift,
                 fullBleed = true,
             )
         }

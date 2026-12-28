@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.CompletedSale
+import com.laffy.openpos.core.network.CurrentShift
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.MenuCategory
 import com.laffy.openpos.core.network.MenuItem
@@ -54,9 +55,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
+private const val SHIFT_OPEN = "OPEN"
+private const val SHIFT_CLOSING = "CLOSING"
+
 data class SaleState(
     val menu: List<MenuCategory>? = null,
     val shiftOpen: Boolean? = null,
+    val shiftState: String? = null,
     val session: ServiceSession? = null,
     val pending: List<PendingOrder> = emptyList(),
     val connected: Boolean = false,
@@ -72,6 +77,7 @@ data class SaleState(
     val followNotice: FollowNoticeData? = null,
 ) {
     val phase: PosPhase get() = derivePosPhase(session)
+    val shiftClosing: Boolean get() = shiftState == SHIFT_CLOSING
     val canSell: Boolean get() = connected && !busy && shiftOpen == true
     val activeMode: ServiceMode
         get() = if (session != null) {
@@ -102,6 +108,7 @@ class SaleStore(
 
     private val deferredLock = Any()
     private val deferredTopics = LinkedHashSet<String>()
+    private var deferredIncludeShift = false
     private var deferredActiveRefresh = false
 
     private val followLock = Any()
@@ -130,9 +137,18 @@ class SaleStore(
     @Volatile
     private var selfClosedSessionId: String? = null
 
-    suspend fun refresh(topics: Set<String> = ALL_TOPICS) {
+    fun applyShift(shift: CurrentShift?) {
+        _state.update { current ->
+            current.copy(
+                shiftOpen = shift?.state == SHIFT_OPEN,
+                shiftState = shift?.state,
+            )
+        }
+    }
+
+    suspend fun refresh(topics: Set<String> = ALL_TOPICS, includeShift: Boolean = true) {
         val readSessions = TOPIC_SALES in topics || TOPIC_PREPARATION in topics
-        val readShift = TOPIC_SHIFT in topics
+        val readShift = includeShift && TOPIC_SHIFT in topics
         val readMenu = TOPIC_CATALOG in topics
         val readTables = TOPIC_TABLES in topics || TOPIC_SALES in topics
         val readProfile = topics == ALL_TOPICS
@@ -141,6 +157,7 @@ class SaleStore(
 
         executeRefresh(
             topics = topics,
+            includeShift = includeShift,
             readSessions = readSessions,
             readShift = readShift,
             readMenu = readMenu,
@@ -168,6 +185,7 @@ class SaleStore(
     private suspend fun refreshActiveSession() {
         executeRefresh(
             topics = emptySet(),
+            includeShift = false,
             readSessions = false,
             readShift = false,
             readMenu = false,
@@ -180,6 +198,7 @@ class SaleStore(
 
     private suspend fun executeRefresh(
         topics: Set<String>,
+        includeShift: Boolean,
         readSessions: Boolean,
         readShift: Boolean,
         readMenu: Boolean,
@@ -193,7 +212,7 @@ class SaleStore(
             coroutineContext.ensureActive()
             if (refreshGeneration.get() != generation) return
             if (commandInFlight.get()) {
-                recordDeferred(topics, activeOnly)
+                recordDeferred(topics, includeShift, activeOnly)
                 return
             }
 
@@ -247,7 +266,7 @@ class SaleStore(
             if (refreshGeneration.get() != generation) return
             if (commandVersion.get() != versionAtStart) {
                 if (commandInFlight.get()) {
-                    recordDeferred(topics, activeOnly)
+                    recordDeferred(topics, includeShift, activeOnly)
                     return
                 }
                 continue
@@ -294,9 +313,17 @@ class SaleStore(
             val fetchedAtMs = nowMs()
             _state.update { current ->
                 val nextMenu = results.menu?.getOrNull() ?: current.menu
-                val nextShiftOpen = results.shift?.let { r ->
-                    if (r.isSuccess) r.getOrNull()?.state == SHIFT_OPEN else current.shiftOpen
-                } ?: current.shiftOpen
+                val shiftResult = results.shift
+                val nextShiftState = if (shiftResult != null && shiftResult.isSuccess) {
+                    shiftResult.getOrNull()?.state
+                } else {
+                    current.shiftState
+                }
+                val nextShiftOpen = if (shiftResult != null && shiftResult.isSuccess) {
+                    shiftResult.getOrNull()?.state == SHIFT_OPEN
+                } else {
+                    current.shiftOpen
+                }
                 val nextTables = results.tables?.getOrNull()?.let(::toFloorTables) ?: current.tables
                 val nextTablesLoaded = current.tablesLoaded || results.tables?.isSuccess == true
                 val nextStoreProfile = results.profile?.getOrNull() ?: current.storeProfile
@@ -327,6 +354,7 @@ class SaleStore(
                 current.copy(
                     menu = nextMenu,
                     shiftOpen = nextShiftOpen,
+                    shiftState = nextShiftState,
                     tables = nextTables,
                     tablesLoaded = nextTablesLoaded,
                     storeProfile = nextStoreProfile,
@@ -397,10 +425,10 @@ class SaleStore(
             }
 
             if (epoch.get() == epochAtStart) {
-                val (toRepeat, repeatActiveOnly) = drainDeferred()
-                if (toRepeat.isNotEmpty()) {
-                    refresh(toRepeat)
-                } else if (repeatActiveOnly) {
+                val deferred = drainDeferred()
+                if (deferred.topics.isNotEmpty()) {
+                    refresh(deferred.topics, includeShift = deferred.includeShift)
+                } else if (deferred.activeOnly) {
                     refreshActiveSession()
                 }
             }
@@ -802,6 +830,7 @@ class SaleStore(
         refreshGeneration.incrementAndGet()
         synchronized(deferredLock) {
             deferredTopics.clear()
+            deferredIncludeShift = false
             deferredActiveRefresh = false
         }
         clearPendingOrderIds()
@@ -1079,22 +1108,27 @@ class SaleStore(
             error.statusCode == HTTP_NOT_FOUND &&
             error.code == ERROR_SERVICE_SESSION_NOT_FOUND
 
-    private fun recordDeferred(topics: Set<String>, activeOnly: Boolean) {
+    private fun recordDeferred(topics: Set<String>, includeShift: Boolean, activeOnly: Boolean) {
         synchronized(deferredLock) {
             if (topics.isNotEmpty()) {
                 deferredTopics.addAll(topics)
+                if (includeShift && TOPIC_SHIFT in topics) {
+                    deferredIncludeShift = true
+                }
             } else if (activeOnly) {
                 deferredActiveRefresh = true
             }
         }
     }
 
-    private fun drainDeferred(): Pair<Set<String>, Boolean> = synchronized(deferredLock) {
+    private fun drainDeferred(): DeferredRefresh = synchronized(deferredLock) {
         val topics = deferredTopics.toSet()
+        val includeShift = deferredIncludeShift
         val activeOnly = deferredActiveRefresh
         deferredTopics.clear()
+        deferredIncludeShift = false
         deferredActiveRefresh = false
-        topics to activeOnly
+        DeferredRefresh(topics = topics, includeShift = includeShift, activeOnly = activeOnly)
     }
 
     private fun clearPendingOrderIds() {
@@ -1134,9 +1168,15 @@ class SaleStore(
         data object Superseded : FollowOutcome
     }
 
+    private data class DeferredRefresh(
+        val topics: Set<String>,
+        val includeShift: Boolean,
+        val activeOnly: Boolean,
+    )
+
     private data class RefreshResults(
         val menu: Result<List<MenuCategory>>?,
-        val shift: Result<com.laffy.openpos.core.network.CurrentShift?>?,
+        val shift: Result<CurrentShift?>?,
         val tables: Result<List<com.laffy.openpos.core.network.TableOverviewRow>>?,
         val profile: Result<StoreProfile>?,
         val sessions: Result<List<ServiceSession>>?,
@@ -1144,12 +1184,11 @@ class SaleStore(
     )
 
     companion object {
+        const val TOPIC_SHIFT = "shift"
         private const val TOPIC_SALES = "sales"
         private const val TOPIC_PREPARATION = "preparation"
         private const val TOPIC_TABLES = "tables"
-        private const val TOPIC_SHIFT = "shift"
         private const val TOPIC_CATALOG = "catalog"
-        private const val SHIFT_OPEN = "OPEN"
         private const val SESSION_ACTIVE = "ACTIVE"
         private const val DRAFT_EDITABLE = "EDITABLE"
         private const val SERVICE_MODE_TAKEAWAY = "TAKEAWAY"

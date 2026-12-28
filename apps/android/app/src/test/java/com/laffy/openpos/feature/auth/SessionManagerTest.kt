@@ -31,12 +31,14 @@ private fun signInResult(
     token: String = "tok-1",
     displayName: String = "Thu ngân 01",
     loginCode: String = "TH01",
+    roles: List<String> = emptyList(),
 ) = SignInResult(
     token = token,
     staff = StaffProfile(
         id = "staff-1",
         displayName = displayName,
         loginCode = loginCode,
+        roles = roles,
     ),
 )
 
@@ -413,5 +415,70 @@ class SessionManagerTest {
         assertEquals(listOf("signIn TH01", "declareCashier", "authSession"), api.calls)
         assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
         assertEquals("tok-provisional", prefs.token)
+    }
+
+    @Test
+    fun rolesArePreservedAcrossSignInRefreshLockAndUnlock() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeAppPrefs()
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        val managerRoles = listOf("CASHIER", "MANAGER")
+
+        api.onSignIn = { _, _ ->
+            signInResult(
+                token = "tok-mgr",
+                displayName = "Quản lý Lan",
+                loginCode = "QL01",
+                roles = managerRoles,
+            )
+        }
+        assertNull(manager.signIn("ql01", "1234"))
+        assertEquals(AuthState.Active("Quản lý Lan", "QL01", managerRoles), manager.state.value)
+
+        // Lock preserves roles in memory
+        assertNull(manager.lock())
+        assertEquals(AuthState.Locked("Quản lý Lan", "QL01", managerRoles), manager.state.value)
+
+        // Unlock preserves roles in memory
+        assertNull(manager.unlock("1234"))
+        assertEquals(AuthState.Active("Quản lý Lan", "QL01", managerRoles), manager.state.value)
+
+        // Refresh with empty roles falls back to existing roles
+        api.onAuthSession = {
+            AuthSession(
+                state = "authenticated",
+                displayName = "Quản lý Lan",
+                loginCode = "QL01",
+                roles = emptyList(),
+                workspace = "cashier",
+            )
+        }
+        manager.refresh()
+        assertEquals(AuthState.Active("Quản lý Lan", "QL01", managerRoles), manager.state.value)
+
+        // Refresh with explicit roles replaces fallback roles in both locked and active states
+        api.onAuthSession = {
+            AuthSession(
+                state = "locked",
+                displayName = "Quản lý Lan",
+                loginCode = "QL01",
+                roles = listOf("CASHIER"),
+                workspace = "cashier",
+            )
+        }
+        manager.refresh()
+        assertEquals(AuthState.Locked("Quản lý Lan", "QL01", listOf("CASHIER")), manager.state.value)
+
+        api.onAuthSession = {
+            AuthSession(
+                state = "authenticated",
+                displayName = "Quản lý Lan",
+                loginCode = "QL01",
+                roles = listOf("CASHIER", "MANAGER"),
+                workspace = "cashier",
+            )
+        }
+        manager.refresh()
+        assertEquals(AuthState.Active("Quản lý Lan", "QL01", managerRoles), manager.state.value)
     }
 }

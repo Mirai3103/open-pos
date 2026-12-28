@@ -87,6 +87,7 @@ class SalesActions(
     val onCancelUnit: suspend (unitId: String, reason: String, note: String?) -> Result<Unit> =
         { _, _, _ -> Result.failure(IllegalStateException("Not wired")) },
     val onLeaveToFloor: () -> Unit = {},
+    val onGoToShift: () -> Unit = {},
 )
 
 private sealed interface PickerTarget {
@@ -396,6 +397,7 @@ fun SalesScreen(
                         }
                     },
                     onBackToFloor = actions.onLeaveToFloor,
+                    onGoToShift = actions.onGoToShift,
                 )
             }
         }

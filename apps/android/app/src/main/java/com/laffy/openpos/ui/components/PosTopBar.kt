@@ -32,11 +32,13 @@ import com.laffy.openpos.R
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 
-enum class PosTab { SALES, TABLES }
+enum class PosTab { SALES, TABLES, SHIFT }
+
+enum class ShiftTabStatus { UNKNOWN, CLOSED, OPEN, CLOSING }
 
 /**
- * Shared 64dp top navigation bar for the cashier workspace (`Bán hàng` and `Bàn`),
- * pending orders button, active staff name, and lock action.
+ * Shared 64dp top navigation bar for the cashier workspace (`Bán hàng`, `Bàn`, and
+ * `Ca làm việc`), pending orders button, active staff name, and lock action.
  */
 @Composable
 fun PosTopBar(
@@ -48,11 +50,17 @@ fun PosTopBar(
     onOpenPending: () -> Unit,
     onLock: () -> Unit,
     modifier: Modifier = Modifier,
+    shiftStatus: ShiftTabStatus = ShiftTabStatus.UNKNOWN,
 ) {
     val tablesLabel = if (occupiedTableCount > 0) {
         stringResource(R.string.sales_tab_tables_count, occupiedTableCount)
     } else {
         stringResource(R.string.sales_tab_tables)
+    }
+    val shiftLabel = when (shiftStatus) {
+        ShiftTabStatus.CLOSED -> stringResource(R.string.shift_tab_closed)
+        ShiftTabStatus.CLOSING -> stringResource(R.string.shift_tab_closing)
+        ShiftTabStatus.OPEN, ShiftTabStatus.UNKNOWN -> stringResource(R.string.shift_tab_label)
     }
 
     Surface(
@@ -82,26 +90,42 @@ fun PosTopBar(
                     selected = activeTab == PosTab.TABLES,
                     onClick = { onSelectTab(PosTab.TABLES) },
                 )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            OutlinedButton(
-                onClick = onOpenPending,
-                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-            ) {
-                Text(
-                    text = stringResource(R.string.sales_pending_button, pendingCount),
-                    maxLines = 1,
+                TopBarTabPill(
+                    label = shiftLabel,
+                    selected = activeTab == PosTab.SHIFT,
+                    onClick = { onSelectTab(PosTab.SHIFT) },
                 )
             }
             Spacer(modifier = Modifier.width(PosSpacing.md))
-            Text(
-                text = staffName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 220.dp),
-            )
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier.weight(1f),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenPending,
+                        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sales_pending_button, pendingCount),
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        text = staffName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .widthIn(max = 220.dp),
+                    )
+                }
+            }
             Spacer(modifier = Modifier.width(PosSpacing.sm))
             TextButton(
                 onClick = onLock,
@@ -142,12 +166,13 @@ private fun TopBarTabPill(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(horizontal = PosSpacing.lg),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -165,6 +190,41 @@ private fun PosTopBarPreview() {
             onSelectTab = {},
             onOpenPending = {},
             onLock = {},
+            shiftStatus = ShiftTabStatus.OPEN,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 800)
+@Composable
+private fun PosTopBarNarrowLandscapePreview() {
+    OpenPosTheme {
+        PosTopBar(
+            activeTab = PosTab.SHIFT,
+            occupiedTableCount = 12,
+            pendingCount = 12,
+            staffName = "Nguyễn Thị Thu Ngân Quầy Chính",
+            onSelectTab = {},
+            onOpenPending = {},
+            onLock = {},
+            shiftStatus = ShiftTabStatus.CLOSED,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 960)
+@Composable
+private fun PosTopBarShiftClosingPreview() {
+    OpenPosTheme {
+        PosTopBar(
+            activeTab = PosTab.SHIFT,
+            occupiedTableCount = 0,
+            pendingCount = 0,
+            staffName = "Nguyễn Thu Ngân",
+            onSelectTab = {},
+            onOpenPending = {},
+            onLock = {},
+            shiftStatus = ShiftTabStatus.CLOSING,
         )
     }
 }

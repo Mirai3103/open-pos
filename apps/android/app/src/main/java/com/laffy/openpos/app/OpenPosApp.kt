@@ -52,6 +52,7 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.image.LocalMenuImageLoader
 import com.laffy.openpos.core.image.LocalMenuServerUrl
+import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
@@ -66,10 +67,15 @@ import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.pending.CompletedSaleDialog
 import com.laffy.openpos.feature.pending.PendingOrdersSheet
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
+import com.laffy.openpos.feature.shift.ShiftState
+import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.ui.ClosedShiftSummaryDialog
+import com.laffy.openpos.feature.shift.ui.ShiftScreen
 import com.laffy.openpos.feature.tables.rules.TableCardState
 import com.laffy.openpos.feature.tables.ui.TablesScreen
 import com.laffy.openpos.ui.components.LocalUserActivity
@@ -78,6 +84,7 @@ import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosSetupScreen
 import com.laffy.openpos.ui.components.PosTab
 import com.laffy.openpos.ui.components.PosTopBar
+import com.laffy.openpos.ui.components.ShiftTabStatus
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodySmall
 import kotlinx.coroutines.Job
@@ -85,6 +92,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val SERVICE_MODE_DINE_IN = "DINE_IN"
+private const val SHIFT_STATE_CLOSING = "CLOSING"
+private const val ROLE_MANAGER = "MANAGER"
 
 @Composable
 fun OpenPosApp(
@@ -96,6 +105,7 @@ fun OpenPosApp(
     val authState by container.sessionManager.state.collectAsStateWithLifecycle()
     val refreshError by container.sessionManager.refreshError.collectAsStateWithLifecycle()
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
+    val shiftState by container.shiftStore.state.collectAsStateWithLifecycle()
     val dineInState by container.dineInController.state.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -107,6 +117,8 @@ fun OpenPosApp(
     var activeTab by remember(serverUrl) { mutableStateOf(PosTab.SALES) }
     var pendingOpen by remember(serverUrl) { mutableStateOf(false) }
     var completedSale by remember(serverUrl) { mutableStateOf<CompletedSale?>(null) }
+    var closedShiftSummary by remember(serverUrl) { mutableStateOf<ClosedShiftDetail?>(null) }
+    var managerApprovalVisible by remember(serverUrl) { mutableStateOf(false) }
 
     val openTableAndEnter: suspend (List<String>, String) -> Result<ServiceSession> =
         remember(container) {
@@ -175,6 +187,7 @@ fun OpenPosApp(
                 container.saleStore.hold()
                 activeTab = PosTab.TABLES
             },
+            onGoToShift = { activeTab = PosTab.SHIFT },
         )
     }
     val connectController = remember(container) {
@@ -206,10 +219,16 @@ fun OpenPosApp(
     LaunchedEffect(lifecycleOwner, isActiveCashier, serverUrl, connectionEpoch) {
         if (!isActiveCashier) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch { container.saleStore.refresh() }
+            launch { container.saleStore.refresh(includeShift = false) }
+            launch { container.shiftStore.refresh() }
             runChangeLoop(
                 fetch = { cursor -> container.api().changes(cursor) },
-                onTopics = { topics -> container.saleStore.refresh(topics) },
+                onTopics = { topics ->
+                    if (SaleStore.TOPIC_SHIFT in topics) {
+                        launch { container.shiftStore.refresh() }
+                    }
+                    container.saleStore.refresh(topics, includeShift = false)
+                },
                 setConnected = container.saleStore::setConnected,
                 pause = { ms -> delay(ms) },
             )
@@ -217,7 +236,7 @@ fun OpenPosApp(
     }
 
     val isPinScreenVisible = serverUrl != null &&
-        (authState is AuthState.SignedOut || authState is AuthState.Locked)
+        (authState is AuthState.SignedOut || authState is AuthState.Locked || managerApprovalVisible)
     SecureWindowEffect(enabled = isPinScreenVisible)
 
     LaunchedEffect(authState) {
@@ -225,6 +244,8 @@ fun OpenPosApp(
             activeTab = PosTab.SALES
             pendingOpen = false
             completedSale = null
+            closedShiftSummary = null
+            managerApprovalVisible = false
         }
     }
 
@@ -255,6 +276,8 @@ fun OpenPosApp(
             activeTab = activeTab,
             onSelectTab = { activeTab = it },
             saleState = saleState,
+            shiftState = shiftState,
+            shiftStore = container.shiftStore,
             dineInState = dineInState,
             salesActions = salesActions,
             onOpenTable = openTableAndEnter,
@@ -262,6 +285,11 @@ fun OpenPosApp(
                 container.saleStore.open(sessionId)
                 activeTab = PosTab.SALES
             },
+            onGoToShift = { activeTab = PosTab.SHIFT },
+            onManagerApprovalVisibleChanged = { managerApprovalVisible = it },
+            closedShiftSummary = closedShiftSummary,
+            onShowClosedShiftSummary = { closedShiftSummary = it },
+            onClosedShiftSummaryDismiss = { closedShiftSummary = null },
             pendingOpen = pendingOpen,
             onOpenPending = { pendingOpen = true },
             onPendingSelect = { sessionId ->
@@ -309,10 +337,17 @@ private fun OpenPosApp(
     activeTab: PosTab,
     onSelectTab: (PosTab) -> Unit,
     saleState: SaleState,
+    shiftState: ShiftState,
+    shiftStore: ShiftStore,
     dineInState: DineInUiState,
     salesActions: SalesActions,
     onOpenTable: suspend (tableIds: List<String>, requestId: String) -> Result<ServiceSession>,
     onEnterSession: (sessionId: String) -> Unit,
+    onGoToShift: () -> Unit,
+    onManagerApprovalVisibleChanged: (Boolean) -> Unit,
+    closedShiftSummary: ClosedShiftDetail?,
+    onShowClosedShiftSummary: (ClosedShiftDetail) -> Unit,
+    onClosedShiftSummaryDismiss: () -> Unit,
     pendingOpen: Boolean,
     onOpenPending: () -> Unit,
     onPendingSelect: (String) -> Unit,
@@ -366,10 +401,23 @@ private fun OpenPosApp(
                     val isLocked = authState is AuthState.Locked
                     val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
                     val isPendingOpen = !isLocked && isLandscape && pendingOpen
-                    val workspaceDialogsEnabled = !isLocked && isLandscape && !isPendingOpen
+                    val isPaymentOpen = !isLocked && isLandscape && checkoutState !is CheckoutState.Closed
+                    val isCompletedSaleOpen = !isLocked && isLandscape && completedSale != null
+                    val isClosedShiftSummaryOpen = !isLocked && isLandscape && closedShiftSummary != null
+                    val hasTopLevelOverlay = isPendingOpen ||
+                        isPaymentOpen ||
+                        isCompletedSaleOpen ||
+                        isClosedShiftSummaryOpen
+                    val workspaceDialogsEnabled = !isLocked && isLandscape && !hasTopLevelOverlay
                     val activeIdentity = (authState as? AuthState.Active) ?: lastActive
                     val occupiedTableCount = remember(saleState.tables) {
                         saleState.tables.count { it.state == TableCardState.OCCUPIED }
+                    }
+                    val shiftTabStatus = when {
+                        !shiftState.loaded -> ShiftTabStatus.UNKNOWN
+                        shiftState.shift == null -> ShiftTabStatus.CLOSED
+                        shiftState.shift.state == SHIFT_STATE_CLOSING -> ShiftTabStatus.CLOSING
+                        else -> ShiftTabStatus.OPEN
                     }
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (activeIdentity != null) {
@@ -377,7 +425,7 @@ private fun OpenPosApp(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .then(
-                                        if (isLocked || isPendingOpen) {
+                                        if (isLocked || hasTopLevelOverlay) {
                                             Modifier.clearAndSetSemantics {}
                                         } else {
                                             Modifier
@@ -397,6 +445,7 @@ private fun OpenPosApp(
                                         onSelectTab = onSelectTab,
                                         onOpenPending = onOpenPending,
                                         onLock = onLock,
+                                        shiftStatus = shiftTabStatus,
                                     )
                                     if (!saleState.connected) {
                                         PosNoticeBanner(
@@ -437,6 +486,24 @@ private fun OpenPosApp(
                                                     onOpenTable = onOpenTable,
                                                     onEnterSession = onEnterSession,
                                                     dialogsEnabled = workspaceDialogsEnabled,
+                                                    shiftClosing = saleState.shiftClosing,
+                                                    onGoToShift = onGoToShift,
+                                                )
+                                            }
+
+                                            PosTab.SHIFT -> {
+                                                ShiftScreen(
+                                                    state = shiftState,
+                                                    store = shiftStore,
+                                                    connected = saleState.connected,
+                                                    managerPrefillCode = if (ROLE_MANAGER in activeIdentity.roles) {
+                                                        activeIdentity.loginCode
+                                                    } else {
+                                                        ""
+                                                    },
+                                                    dialogsEnabled = workspaceDialogsEnabled,
+                                                    onApprovalVisibleChanged = onManagerApprovalVisibleChanged,
+                                                    onShowClosedSummary = onShowClosedShiftSummary,
                                                 )
                                             }
                                         }
@@ -460,7 +527,7 @@ private fun OpenPosApp(
                                 onSignOut = onSignOut,
                             )
                         }
-                        if (!isLocked && isLandscape && checkoutState !is CheckoutState.Closed) {
+                        if (isPaymentOpen) {
                             PaymentDialog(
                                 state = checkoutState,
                                 onSetTender = onCheckoutSetTender,
@@ -472,10 +539,16 @@ private fun OpenPosApp(
                                 onPrepareQr = onCheckoutPrepareQr,
                             )
                         }
-                        if (!isLocked && isLandscape && completedSale != null) {
+                        if (isCompletedSaleOpen) {
                             CompletedSaleDialog(
                                 sale = completedSale,
                                 onDismiss = onCompletedSaleDismiss,
+                            )
+                        }
+                        if (isClosedShiftSummaryOpen) {
+                            ClosedShiftSummaryDialog(
+                                detail = closedShiftSummary,
+                                onDismiss = onClosedShiftSummaryDismiss,
                             )
                         }
                     }

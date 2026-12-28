@@ -1425,4 +1425,77 @@ class SaleStoreTest {
         store.ensureStoreProfile()
         assertEquals(profile, store.state.value.storeProfile)
     }
+
+    @Test
+    fun applyShiftUpdatesShiftOpenAndShiftClosing() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+
+        store.applyShift(null)
+        assertEquals(false, store.state.value.shiftOpen)
+        assertNull(store.state.value.shiftState)
+        assertFalse(store.state.value.shiftClosing)
+
+        store.applyShift(CurrentShift(id = "sh-1", state = "OPEN"))
+        assertEquals(true, store.state.value.shiftOpen)
+        assertEquals("OPEN", store.state.value.shiftState)
+        assertFalse(store.state.value.shiftClosing)
+
+        store.applyShift(CurrentShift(id = "sh-1", state = "CLOSING"))
+        assertEquals(false, store.state.value.shiftOpen)
+        assertEquals("CLOSING", store.state.value.shiftState)
+        assertTrue(store.state.value.shiftClosing)
+
+        store.applyShift(null)
+        assertEquals(false, store.state.value.shiftOpen)
+        assertNull(store.state.value.shiftState)
+        assertFalse(store.state.value.shiftClosing)
+    }
+
+    @Test
+    fun refreshWithIncludeShiftFalseSkipsCurrentShiftAndStillReadsStoreProfile() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val profile = StoreProfile(storeName = "Quán Mẫu")
+
+        api.onSellableMenu = { listOf(sampleCategory()) }
+        api.onCurrentShift = { throw AssertionError("currentShift must not be called when includeShift = false") }
+        api.onTablesOverview = { listOf(TableOverviewRow(id = "t-1", name = "Bàn 1", available = true)) }
+        api.onSessions = { emptyList() }
+        api.onStoreProfile = { profile }
+
+        store.refresh(ALL_TOPICS, includeShift = false)
+
+        assertEquals(
+            setOf("sellableMenu", "tablesOverview", "storeProfile", "sessions"),
+            api.calls.toSet(),
+        )
+        assertEquals(profile, store.state.value.storeProfile)
+        assertTrue(store.state.value.connected)
+
+        api.calls.clear()
+        store.refresh(setOf(SaleStore.TOPIC_SHIFT), includeShift = false)
+        assertTrue(api.calls.isEmpty())
+    }
+
+    @Test
+    fun refreshShiftTopicUpdatesAndClearsShiftState() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+
+        api.onCurrentShift = { CurrentShift(id = "sh-1", state = "CLOSING") }
+        store.refresh(setOf(SaleStore.TOPIC_SHIFT))
+        assertEquals(false, store.state.value.shiftOpen)
+        assertEquals("CLOSING", store.state.value.shiftState)
+        assertTrue(store.state.value.shiftClosing)
+
+        api.onCurrentShift = { null }
+        store.refresh(setOf(SaleStore.TOPIC_SHIFT))
+        assertEquals(false, store.state.value.shiftOpen)
+        assertNull(store.state.value.shiftState)
+        assertFalse(store.state.value.shiftClosing)
+    }
 }

@@ -1,14 +1,20 @@
 package com.laffy.openpos.testing
 
 import com.laffy.openpos.core.network.AuthSession
+import com.laffy.openpos.core.network.CashCountResult
+import com.laffy.openpos.core.network.CashMovementResult
 import com.laffy.openpos.core.network.ChangeSignal
+import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.CurrentShift
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.MenuCategory
 import com.laffy.openpos.core.network.NewDraftItem
 import com.laffy.openpos.core.network.PosApi
+import com.laffy.openpos.core.network.QrObservationResult
+import com.laffy.openpos.core.network.SalesShiftOpened
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.ShiftDiscrepancyInput
 import com.laffy.openpos.core.network.SignInResult
 import com.laffy.openpos.core.network.StoreProfile
 import com.laffy.openpos.core.network.TableOverviewRow
@@ -32,6 +38,53 @@ class FakePosApi : PosApi {
     var onActivity: suspend () -> Unit = {}
     var onSellableMenu: suspend () -> List<MenuCategory> = { emptyList() }
     var onCurrentShift: suspend () -> CurrentShift? = { null }
+    var onOpenShift: suspend (openingFloatVnd: Long, requestId: String) -> SalesShiftOpened =
+        { amount, reqId -> unscripted("openShift $amount $reqId") }
+    var onRecordCashMovement: suspend (
+        shiftId: String,
+        method: String,
+        amountVnd: Long,
+        reason: String,
+        note: String?,
+        approverLoginCode: String,
+        managerPin: String,
+        requestId: String,
+    ) -> CashMovementResult = { shiftId, method, amount, reason, _, _, _, reqId ->
+        unscripted("recordCashMovement $shiftId $method $amount $reason $reqId")
+    }
+    var onStartReconciliation: suspend (
+        shiftId: String,
+        countedCashVnd: Long,
+        requestId: String,
+    ) -> CurrentShift = { shiftId, counted, reqId ->
+        unscripted("startReconciliation $shiftId $counted $reqId")
+    }
+    var onRecordCashCount: suspend (
+        shiftId: String,
+        countedCashVnd: Long,
+        requestId: String,
+    ) -> CashCountResult = { shiftId, counted, reqId ->
+        unscripted("recordCashCount $shiftId $counted $reqId")
+    }
+    var onRecordQrObservation: suspend (
+        shiftId: String,
+        observedReceivedVnd: Long,
+        observedRefundedVnd: Long,
+        requestId: String,
+    ) -> QrObservationResult = { shiftId, received, refunded, reqId ->
+        unscripted("recordQrObservation $shiftId $received $refunded $reqId")
+    }
+    var onCloseShift: suspend (
+        shiftId: String,
+        finalCashCountId: String,
+        finalQrObservationId: String,
+        discrepancies: List<ShiftDiscrepancyInput>,
+        approverLoginCode: String?,
+        managerPin: String?,
+        requestId: String,
+    ) -> ClosedShiftDetail = { shiftId, cashId, qrId, _, _, _, reqId ->
+        unscripted("closeShift $shiftId $cashId $qrId $reqId")
+    }
     var onTablesOverview: suspend () -> List<TableOverviewRow> = { emptyList() }
     var onStoreProfile: suspend () -> StoreProfile = { StoreProfile(storeName = "") }
     var onSessions: suspend () -> List<ServiceSession> = { emptyList() }
@@ -136,6 +189,83 @@ class FakePosApi : PosApi {
     override suspend fun currentShift(): CurrentShift? {
         calls += "currentShift"
         return onCurrentShift()
+    }
+
+    override suspend fun openShift(openingFloatVnd: Long, requestId: String): SalesShiftOpened {
+        calls += "openShift $openingFloatVnd $requestId"
+        return onOpenShift(openingFloatVnd, requestId)
+    }
+
+    override suspend fun recordCashMovement(
+        shiftId: String,
+        method: String,
+        amountVnd: Long,
+        reason: String,
+        note: String?,
+        approverLoginCode: String,
+        managerPin: String,
+        requestId: String,
+    ): CashMovementResult {
+        calls += "recordCashMovement $shiftId $method $amountVnd $reason $requestId"
+        return onRecordCashMovement(
+            shiftId,
+            method,
+            amountVnd,
+            reason,
+            note,
+            approverLoginCode,
+            managerPin,
+            requestId,
+        )
+    }
+
+    override suspend fun startReconciliation(
+        shiftId: String,
+        countedCashVnd: Long,
+        requestId: String,
+    ): CurrentShift {
+        calls += "startReconciliation $shiftId $countedCashVnd $requestId"
+        return onStartReconciliation(shiftId, countedCashVnd, requestId)
+    }
+
+    override suspend fun recordCashCount(
+        shiftId: String,
+        countedCashVnd: Long,
+        requestId: String,
+    ): CashCountResult {
+        calls += "recordCashCount $shiftId $countedCashVnd $requestId"
+        return onRecordCashCount(shiftId, countedCashVnd, requestId)
+    }
+
+    override suspend fun recordQrObservation(
+        shiftId: String,
+        observedReceivedVnd: Long,
+        observedRefundedVnd: Long,
+        requestId: String,
+    ): QrObservationResult {
+        calls += "recordQrObservation $shiftId $observedReceivedVnd $observedRefundedVnd $requestId"
+        return onRecordQrObservation(shiftId, observedReceivedVnd, observedRefundedVnd, requestId)
+    }
+
+    override suspend fun closeShift(
+        shiftId: String,
+        finalCashCountId: String,
+        finalQrObservationId: String,
+        discrepancies: List<ShiftDiscrepancyInput>,
+        approverLoginCode: String?,
+        managerPin: String?,
+        requestId: String,
+    ): ClosedShiftDetail {
+        calls += "closeShift $shiftId $finalCashCountId $finalQrObservationId $requestId"
+        return onCloseShift(
+            shiftId,
+            finalCashCountId,
+            finalQrObservationId,
+            discrepancies,
+            approverLoginCode,
+            managerPin,
+            requestId,
+        )
     }
 
     override suspend fun tablesOverview(): List<TableOverviewRow> {

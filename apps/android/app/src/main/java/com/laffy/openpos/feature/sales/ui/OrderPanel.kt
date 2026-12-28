@@ -1,5 +1,6 @@
 package com.laffy.openpos.feature.sales.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -98,6 +100,7 @@ fun OrderPanel(
     onCancelUnitClick: (PreparationUnit) -> Unit = {},
     onAbandonTableClick: () -> Unit = onAbandonClick,
     onBackToFloor: () -> Unit = {},
+    onGoToShift: () -> Unit = {},
 ) {
     val session = state.session
     Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
@@ -128,6 +131,7 @@ fun OrderPanel(
                     onAbandonTableClick = onAbandonTableClick,
                     onBackToFloor = onBackToFloor,
                     onDismissNotice = onDismissNotice,
+                    onGoToShift = onGoToShift,
                 )
             } else {
                 TakeawayOrderPanelContent(
@@ -145,6 +149,7 @@ fun OrderPanel(
                     onSubmit = onSubmit,
                     onClose = onClose,
                     onDismissNotice = onDismissNotice,
+                    onGoToShift = onGoToShift,
                 )
             }
         }
@@ -167,6 +172,7 @@ private fun TakeawayOrderPanelContent(
     onSubmit: () -> Unit,
     onClose: () -> Unit,
     onDismissNotice: () -> Unit,
+    onGoToShift: () -> Unit,
 ) {
     val session = state.session
     val phase = state.phase
@@ -285,11 +291,14 @@ private fun TakeawayOrderPanelContent(
 
         HorizontalDivider()
 
-        // No-shift banner when a session is still visible
-        if (state.shiftOpen == false && session != null) {
-            PosNoticeBanner(
-                text = stringResource(R.string.sales_no_shift_title),
-                tone = PosNoticeTone.Error,
+        val showEmptyDraft = phase == PosPhase.DRAFTING && draftItems.isEmpty()
+
+        // Shift-closed or shift-closing banner when a session is still visible
+        // (EmptyOrderState renders the banner for empty drafts so it is never duplicated)
+        if ((state.shiftClosing || state.shiftOpen == false) && session != null && !showEmptyDraft) {
+            ShiftStatusActionBanner(
+                shiftClosing = state.shiftClosing,
+                onGoToShift = onGoToShift,
                 fullBleed = true,
             )
         }
@@ -325,14 +334,22 @@ private fun TakeawayOrderPanelContent(
             when (phase) {
                 PosPhase.NO_SESSION -> {
                     item(key = "no-session") {
-                        EmptyOrderState(shiftOpen = state.shiftOpen)
+                        EmptyOrderState(
+                            shiftOpen = state.shiftOpen,
+                            shiftClosing = state.shiftClosing,
+                            onGoToShift = onGoToShift,
+                        )
                     }
                 }
 
                 PosPhase.DRAFTING -> {
                     if (draftItems.isEmpty()) {
                         item(key = "empty-draft") {
-                            EmptyOrderState(shiftOpen = state.shiftOpen)
+                            EmptyOrderState(
+                                shiftOpen = state.shiftOpen,
+                                shiftClosing = state.shiftClosing,
+                                onGoToShift = onGoToShift,
+                            )
                         }
                     } else {
                         items(items = draftItems, key = { it.id }) { line ->
@@ -391,23 +408,27 @@ private fun TakeawayOrderPanelContent(
 }
 
 @Composable
-private fun EmptyOrderState(shiftOpen: Boolean?) {
+private fun EmptyOrderState(
+    shiftOpen: Boolean?,
+    shiftClosing: Boolean,
+    onGoToShift: () -> Unit,
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
         modifier = Modifier
             .fillMaxWidth()
             .padding(20.dp),
     ) {
-        when (shiftOpen) {
-            false -> {
-                PosNoticeBanner(
-                    title = stringResource(R.string.sales_no_shift_title),
-                    body = stringResource(R.string.sales_no_shift_body),
-                    tone = PosNoticeTone.Error,
+        when {
+            shiftClosing || shiftOpen == false -> {
+                ShiftStatusActionBanner(
+                    shiftClosing = shiftClosing,
+                    onGoToShift = onGoToShift,
+                    fullBleed = false,
                 )
             }
 
-            null -> {
+            shiftOpen == null -> {
                 Text(
                     text = stringResource(R.string.sales_order_loading),
                     style = MaterialTheme.typography.bodyMedium,
@@ -415,7 +436,7 @@ private fun EmptyOrderState(shiftOpen: Boolean?) {
                 )
             }
 
-            true -> {
+            else -> {
                 Text(
                     text = stringResource(R.string.sales_order_empty),
                     style = MaterialTheme.typography.bodyMedium,
@@ -424,6 +445,58 @@ private fun EmptyOrderState(shiftOpen: Boolean?) {
             }
         }
     }
+}
+
+@Composable
+internal fun ShiftStatusActionBanner(
+    shiftClosing: Boolean,
+    onGoToShift: () -> Unit,
+    fullBleed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val titleRes = if (shiftClosing) {
+        R.string.sales_shift_closing_title
+    } else {
+        R.string.sales_no_shift_title
+    }
+    val bodyRes = if (shiftClosing) {
+        R.string.sales_shift_closing_body
+    } else {
+        R.string.sales_no_shift_body
+    }
+    val buttonRes = if (shiftClosing) {
+        R.string.shift_go_to_tab_action
+    } else {
+        R.string.shift_open_action
+    }
+    val tone = if (shiftClosing) PosNoticeTone.Warning else PosNoticeTone.Error
+
+    PosNoticeBanner(
+        title = stringResource(titleRes),
+        body = stringResource(bodyRes),
+        tone = tone,
+        fullBleed = fullBleed,
+        modifier = modifier,
+        action = {
+            val contentColor = LocalContentColor.current
+            OutlinedButton(
+                onClick = onGoToShift,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
+                border = BorderStroke(1.dp, contentColor),
+                modifier = Modifier
+                    .padding(top = PosSpacing.xs)
+                    .fillMaxWidth()
+                    .heightIn(min = PosSpacing.touchTarget),
+            ) {
+                Text(
+                    text = stringResource(buttonRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    )
 }
 
 @Composable

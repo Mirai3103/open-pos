@@ -58,6 +58,147 @@ data class CurrentShift(
     val state: String,
     @SerialName("opened_at") val openedAt: String? = null,
     val opener: ShiftStaffSummary? = null,
+    val reconciliation: ShiftReconciliation? = null,
+)
+
+@Serializable
+data class SalesShiftOpened(
+    val id: String,
+    val state: String,
+    @SerialName("opened_at") val openedAt: String? = null,
+    val opener: ShiftStaffSummary? = null,
+    @SerialName("opening_float_vnd") val openingFloatVnd: Long = 0L,
+)
+
+@Serializable
+data class CashMovement(
+    val id: String,
+    @SerialName("sales_shift_id") val salesShiftId: String,
+    val method: String,
+    @SerialName("amount_vnd") val amountVnd: Long,
+    val reason: String,
+    val note: String? = null,
+    val initiator: ShiftStaffSummary? = null,
+    val approver: ShiftStaffSummary? = null,
+    @SerialName("occurred_at") val occurredAt: String? = null,
+)
+
+@Serializable
+data class CashMovementResult(
+    val movement: CashMovement,
+)
+
+@Serializable
+data class CashCountAttempt(
+    val id: String,
+    val sequence: Int,
+    @SerialName("counted_cash_vnd") val countedCashVnd: Long,
+    @SerialName("counted_by") val countedBy: ShiftStaffSummary? = null,
+    @SerialName("counted_at") val countedAt: String? = null,
+)
+
+@Serializable
+data class CashCountResult(
+    @SerialName("cash_count") val cashCount: CashCountAttempt,
+    val preview: ReconciliationPreview,
+)
+
+@Serializable
+data class QrObservationAttempt(
+    val id: String,
+    val sequence: Int,
+    @SerialName("observed_received_vnd") val observedReceivedVnd: Long,
+    @SerialName("observed_refunded_vnd") val observedRefundedVnd: Long,
+    @SerialName("observed_by") val observedBy: ShiftStaffSummary? = null,
+    @SerialName("observed_at") val observedAt: String? = null,
+)
+
+@Serializable
+data class QrObservationResult(
+    @SerialName("qr_observation") val qrObservation: QrObservationAttempt,
+    val preview: ReconciliationPreview,
+)
+
+@Serializable
+data class ReconciliationDimension(
+    val dimension: String,
+    @SerialName("expected_vnd") val expectedVnd: Long = 0L,
+    @SerialName("observed_vnd") val observedVnd: Long? = null,
+    @SerialName("difference_vnd") val differenceVnd: Long? = null,
+    @SerialName("recheck_required") val recheckRequired: Boolean = false,
+)
+
+@Serializable
+data class ReconciliationPreview(
+    val dimensions: List<ReconciliationDimension> = emptyList(),
+    @SerialName("can_close") val canClose: Boolean = false,
+)
+
+@Serializable
+data class ShiftReconciliation(
+    val id: String,
+    val starter: ShiftStaffSummary? = null,
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("opening_float_vnd") val openingFloatVnd: Long = 0L,
+    @SerialName("pay_in_vnd") val payInVnd: Long = 0L,
+    @SerialName("pay_out_vnd") val payOutVnd: Long = 0L,
+    @SerialName("cash_payment_vnd") val cashPaymentVnd: Long = 0L,
+    @SerialName("cash_payment_void_vnd") val cashPaymentVoidVnd: Long = 0L,
+    @SerialName("cash_refund_vnd") val cashRefundVnd: Long = 0L,
+    @SerialName("expected_cash_vnd") val expectedCashVnd: Long = 0L,
+    @SerialName("manual_qr_payment_vnd") val manualQrPaymentVnd: Long = 0L,
+    @SerialName("manual_qr_payment_void_vnd") val manualQrPaymentVoidVnd: Long = 0L,
+    @SerialName("expected_manual_qr_received_vnd") val expectedManualQrReceivedVnd: Long = 0L,
+    @SerialName("manual_qr_refund_vnd") val manualQrRefundVnd: Long = 0L,
+    @SerialName("pending_manual_qr_refund_vnd") val pendingManualQrRefundVnd: Long = 0L,
+    @SerialName("pending_refund_vnd") val pendingRefundVnd: Long = 0L,
+    @SerialName("unresolved_post_sale_adjustment_vnd") val unresolvedPostSaleAdjustmentVnd: Long = 0L,
+    @SerialName("cash_counts") val cashCounts: List<CashCountAttempt> = emptyList(),
+    @SerialName("qr_observations") val qrObservations: List<QrObservationAttempt> = emptyList(),
+    val preview: ReconciliationPreview = ReconciliationPreview(),
+)
+
+@Serializable
+data class ShiftDiscrepancyInput(
+    val dimension: String,
+    val reason: String,
+    val note: String? = null,
+)
+
+@Serializable
+data class ShiftDiscrepancy(
+    val dimension: String,
+    @SerialName("expected_vnd") val expectedVnd: Long = 0L,
+    @SerialName("observed_vnd") val observedVnd: Long = 0L,
+    @SerialName("difference_vnd") val differenceVnd: Long = 0L,
+    val reason: String,
+    val note: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class ClosedShiftDetail(
+    val id: String,
+    val opener: ShiftStaffSummary? = null,
+    val closer: ShiftStaffSummary? = null,
+    val starter: ShiftStaffSummary? = null,
+    val approver: ShiftStaffSummary? = null,
+    @SerialName("opened_at") val openedAt: String? = null,
+    @SerialName("closed_at") val closedAt: String? = null,
+    @SerialName("opening_float_vnd") val openingFloatVnd: Long = 0L,
+    @SerialName("pay_in_vnd") val payInVnd: Long = 0L,
+    @SerialName("pay_out_vnd") val payOutVnd: Long = 0L,
+    @SerialName("expected_cash_vnd") val expectedCashVnd: Long = 0L,
+    @SerialName("observed_cash_vnd") val observedCashVnd: Long = 0L,
+    @SerialName("cash_difference_vnd") val cashDifferenceVnd: Long = 0L,
+    @SerialName("expected_manual_qr_received_vnd") val expectedManualQrReceivedVnd: Long = 0L,
+    @SerialName("observed_manual_qr_received_vnd") val observedManualQrReceivedVnd: Long = 0L,
+    @SerialName("manual_qr_received_difference_vnd") val manualQrReceivedDifferenceVnd: Long = 0L,
+    @SerialName("expected_manual_qr_refunded_vnd") val expectedManualQrRefundedVnd: Long = 0L,
+    @SerialName("observed_manual_qr_refunded_vnd") val observedManualQrRefundedVnd: Long = 0L,
+    @SerialName("manual_qr_refunded_difference_vnd") val manualQrRefundedDifferenceVnd: Long = 0L,
+    @SerialName("has_discrepancy") val hasDiscrepancy: Boolean = false,
+    val discrepancies: List<ShiftDiscrepancy> = emptyList(),
 )
 
 @Serializable

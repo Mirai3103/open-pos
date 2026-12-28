@@ -68,4 +68,45 @@ class ErrorMessagesTest {
             resolved.toSet().size,
         )
     }
+
+    @Test
+    fun part3ShiftErrorCodesMapToDistinctNonGenericResources() {
+        val expected = mapOf(
+            "SALES_SHIFT_ALREADY_OPEN" to R.string.error_sales_shift_already_open,
+            "SALES_SHIFT_ALREADY_CLOSING" to R.string.error_sales_shift_already_closing,
+            "SALES_SHIFT_ALREADY_CLOSED" to R.string.error_sales_shift_already_closed,
+            "SALES_SHIFT_NOT_FOUND" to R.string.error_sales_shift_not_found,
+            "SHIFT_RECONCILIATION_NOT_STARTED" to R.string.error_shift_reconciliation_not_started,
+            "SHIFT_UNSETTLED_CHECK" to R.string.error_shift_unsettled_check,
+            "SHIFT_PENDING_REFUND" to R.string.error_shift_pending_refund,
+            "SHIFT_UNRESOLVED_CORRECTION" to R.string.error_shift_unresolved_correction,
+            "SHIFT_AWAITING_SUBMISSION" to R.string.error_shift_awaiting_submission,
+            "SHIFT_ACTIVE_SERVICE_SESSION" to R.string.error_shift_active_service_session,
+            "SHIFT_RECONCILIATION_STALE" to R.string.error_shift_reconciliation_stale,
+            "SHIFT_RECONCILIATION_SOURCE_CHANGED" to R.string.error_shift_reconciliation_source_changed,
+            "SHIFT_CASH_RECOUNT_REQUIRED" to R.string.error_shift_cash_recount_required,
+            "SHIFT_QR_RECHECK_REQUIRED" to R.string.error_shift_qr_recheck_required,
+            "SHIFT_DISCREPANCY_REASON_REQUIRED" to R.string.error_shift_discrepancy_reason_required,
+            "SHIFT_DISCREPANCY_REASON_UNEXPECTED" to R.string.error_shift_discrepancy_reason_unexpected,
+            "SHIFT_RECONCILIATION_ATTEMPT_NOT_FOUND" to R.string.error_shift_reconciliation_attempt_not_found,
+            "SHIFT_RECONCILIATION_CALCULATION_FAILED" to R.string.error_shift_reconciliation_calculation_failed,
+            "MANAGER_APPROVAL_UNAVAILABLE" to R.string.error_manager_approval_unavailable,
+            "INVALID_INPUT" to R.string.error_invalid_input,
+        )
+
+        val resolved = expected.map { (code, expectedResId) ->
+            val resId = messageRes(PosApiException(409, code, "raw server text"))
+            assertEquals("Unexpected resource mapping for $code", expectedResId, resId)
+            assertNotEquals("Expected non-generic mapping for $code", R.string.error_generic, resId)
+            assertNotEquals("Expected non-network mapping for $code", R.string.error_network, resId)
+            assertNotEquals("Expected non-server mapping for $code", R.string.error_server, resId)
+            resId
+        }
+
+        assertEquals(
+            "All 20 Part 3 shift error codes should map to distinct string resources",
+            20,
+            resolved.toSet().size,
+        )
+    }
 }

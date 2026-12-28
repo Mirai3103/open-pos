@@ -16,6 +16,7 @@ import com.laffy.openpos.feature.checkout.CheckoutController
 import com.laffy.openpos.feature.dinein.DineInController
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
+import com.laffy.openpos.feature.shift.ShiftStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +48,11 @@ class AppContainer(context: Context) {
         newId = ::newRequestId,
     )
 
+    val shiftStore: ShiftStore = ShiftStore(
+        api = ::api,
+        onShiftChanged = saleStore::applyShift,
+    )
+
     val checkoutController: CheckoutController = CheckoutController(
         store = saleStore,
         ids = CheckoutIds(::newRequestId),
@@ -64,6 +70,7 @@ class AppContainer(context: Context) {
             sessionManager.state.collect { auth ->
                 if (auth is AuthState.SignedOut) {
                     saleStore.clearInMemoryState()
+                    shiftStore.reset()
                     checkoutController.reset()
                     dineInController.reset()
                 }

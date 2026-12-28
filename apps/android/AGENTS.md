@@ -7,15 +7,19 @@ dependencies, or UI here.
 
 Kotlin + Jetpack Compose + Material 3 Expressive client for Android POS terminals,
 talking to the authoritative Core POS server over the staff LAN. Current state:
-**Part 1 takeaway cash sales and Part 2 dine-in & offline VietQR implemented** —
-server connection (`GET /health` and `ACCESS_LOCAL_NETWORK` on Android 17+), PIN
-sign-in/lock (`cashier` workspace), menu browsing and search, takeaway and
-dine-in service modes, floor table map and unassigned orders, multi-round
-ordering (send to bar, draft clear, withdraw round, cancel queued unit), table
-changes and session merge with follow notices, cash and offline VietQR checkout
-with idempotent `request_id` retries, unified pending orders, live updates via
-`GET /changes` long-poll, and landscape orientation guard. Sales Shift
-management (Part 3) and peripherals (Part 4) follow in separate specs.
+**Part 1 takeaway cash sales, Part 2 dine-in & offline VietQR, and Part 3 sales
+shift management implemented** — server connection (`GET /health` and
+`ACCESS_LOCAL_NETWORK` on Android 17+), PIN sign-in/lock (`cashier` workspace),
+menu browsing and search, takeaway and dine-in service modes, floor table map
+and unassigned orders, multi-round ordering (send to bar, draft clear, withdraw
+round, cancel queued unit), table changes and session merge with follow notices,
+cash and offline VietQR checkout with idempotent `request_id` retries, unified
+pending orders, Sales Shift lifecycle (open shift with opening float & blind-count
+boundary, mid-shift cash pay-in/pay-out with Manager PIN approval, closing
+reconciliation with cash counts/recounts, VietQR observation, discrepancy
+explanations + Manager approval, and closed shift handover summary), live updates
+via `GET /changes` long-poll, and landscape orientation guard. Peripherals
+(Part 4) follow in a separate spec.
 
 Application id is fixed at `com.laffy.openpos` (Android ids cannot contain `-`, so
 `com.laffy.open-pos` is not valid) and is never driven by brand config.
@@ -126,7 +130,7 @@ Keep it lean:
 | `app/build.gradle.kts` | Single `:app` module: SDK levels, desugaring, release R8, Compose/Coil/OkHttp deps. |
 | `gradle/libs.versions.toml` | Version catalog; bump versions here only. |
 | `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Single entry activity: `enableEdgeToEdge()`, sticky-immersive fullscreen (`hideSystemBars()`), touch-activity forwarding, hosts `OpenPosApp`. |
-| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`, `SaleStore`, `CheckoutController`, `DineInController`) and `OpenPosApp` (top-level routing, 2-tab `Bán hàng`/`Bàn` shell with shared `PosTopBar`, `OrientationGuard`, `SecureWindowEffect`, foreground `GET /changes` loop). |
+| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`, `SaleStore`, `ShiftStore`, `CheckoutController`, `DineInController`) and `OpenPosApp` (top-level routing, 3-tab `Bán hàng`/`Bàn`/`Ca làm việc` shell with shared `PosTopBar` & shift status cue, `ClosedShiftSummaryDialog`, `OrientationGuard`, `SecureWindowEffect` covering PIN and manager approval screens, foreground `GET /changes` loop routing `shift` to `ShiftStore`). |
 | `app/src/main/java/com/laffy/openpos/core/command/` | `RequestId.kt` — UUIDv7 generator for idempotent command `request_id`s. |
 | `app/src/main/java/com/laffy/openpos/core/error/` | `ErrorMessages.kt` — maps known server error codes to Vietnamese copy (matching the web app). |
 | `app/src/main/java/com/laffy/openpos/core/format/` | `Money.kt` — pure `formatVnd(Long)` -> `35.000 đ` (unit-tested). |
@@ -137,6 +141,7 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/feature/auth/` | `SessionManager` (sign-in, `cashier` workspace, lock/unlock without clearing session on wrong PIN `401`, throttled `/auth/activity`), `SignInScreen`, `LockScreen`, `PinPad`. |
 | `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections for menu/shift/tables/store profile/sessions, command serialization, staleness guard, merge-follow tracking), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DineIn`, `DineInIds`, `SessionActions`, `WithdrawRound`, `CancelUnit`, `DraftEdit`, `DraftItemWarning`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `ItemPickerDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/tables/` | Floor map & unassigned dine-in orders: `rules/` (`Floor`, `Unassigned`) and `ui/` (`TablesScreen`, `TableCard`, `OpenTableDialog`, `SessionPickerDialog`). |
+| `app/src/main/java/com/laffy/openpos/feature/shift/` | `ShiftStore` (single owner of current Sales Shift projection, blind-count redaction, serialized shift commands, staleness guard, pushing shift updates to `SaleStore.applyShift`), `rules/` (`Denomination`, `CashMovementRules`, `ShiftDiscrepancy`, `ShiftCommands`), and `ui/` (`ShiftScreen`, `NoActiveShiftView`, `OpenShiftView`, `ClosingReconciliationView`, `CashAmountEditor`, `DenominationGrid`, `ManagerApprovalDialog`, `OpenShiftDialog`, `CashMovementDialog`, `CashCountDialog`, `QrObservationDialog`, `CloseShiftDialog`, `ClosedShiftSummaryDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/dinein/` | `DineInController` (send to bar, open/change tables, clear draft, abandon, merge, withdraw round, cancel queued unit with preserved `request_id`s) and `ui/` (`DineInPanel`, `DineInHeader`, `ServiceModeSwitch`, `ChangeTablesDialog`, `MergeSessionDialog`, `WithdrawRoundDialog`, `CancelUnitDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/vietqr/` | Offline EMVCo/NAPAS VietQR payload builder (`VietQr`), payment state & confirmation guard (`PaymentQr`, `QrConfirm`), and Compose `Canvas` renderer (`VietQrCode`) backed by `io.nayuki:qrcodegen`. |
 | `app/src/main/java/com/laffy/openpos/feature/checkout/` | Unified `CheckoutController` (takeaway & dine-in, cash & manual VietQR with preserved `request_id`s) and 2-tab `PaymentDialog` (`Tiền mặt` / `VietQR`, 1s confirm guard, change, resubmit). |
@@ -190,21 +195,24 @@ variable fonts need API 26+. Keep `apps/android/licenses/*-OFL.txt` with the fon
 
 `PosApiClient(baseUrl)` targets the staff-LAN Core POS server (e.g.
 `http://192.168.1.10:8080`) using OkHttp + kotlinx.serialization, covering
-`GET /health` and the Part 1 & Part 2 endpoints under `/api/v1` (auth, catalog,
-shifts, `tables/overview`, `store/profile`, service sessions, dine-in open/table
-assignment/mode switch, draft/round mutations, session merge, cash and manual QR
-payments, queued preparation unit cancel, and `/changes` long-poll). Failures surface as
-`PosApiException` (HTTP status, error code, `isOutcomeUnknown`) or `IOException`.
-Default timeouts: connect 3s, read 5s, call 10s. The `GET /changes` long-poll
-derives a client via `httpClient.newBuilder()` with **15s read / 20s call**
-timeouts so the server's 10s hold never trips the default read limit.
+`GET /health` and the Part 1, Part 2, and Part 3 endpoints under `/api/v1` (auth,
+catalog, shifts — current shift, open shift, cash movements, start reconciliation,
+cash count, QR observation, close shift — `tables/overview`, `store/profile`,
+service sessions, dine-in open/table assignment/mode switch, draft/round
+mutations, session merge, cash and manual QR payments, queued preparation unit
+cancel, and `/changes` long-poll). Failures surface as `PosApiException` (HTTP
+status, error code, `isOutcomeUnknown`) or `IOException`. Default timeouts:
+connect 3s, read 5s, call 10s. The `GET /changes` long-poll derives a client via
+`httpClient.newBuilder()` with **15s read / 20s call** timeouts so the server's
+10s hold never trips the default read limit.
 
 The client never queues writes offline; retries only cover idempotent requests
 carrying a preserved UUIDv7 `request_id`. Bearer tokens live in app-private
-`SharedPreferences` (`AppPrefs`); PINs are never persisted. On `401` from
-`/auth/unlock`, `PosApiClient` skips the global auth-failure hook so
-`SessionManager` can re-read `GET /auth/session` and keep the lock screen open
-on a wrong PIN.
+`SharedPreferences` (`AppPrefs`); PINs (both cashier and manager approval) are
+never persisted or logged. `PosApiClient` skips the global auth-failure hook on
+`401` from `/auth/unlock` (so `SessionManager` keeps the lock screen open on a
+wrong PIN) and on `403 MANAGER_APPROVAL_UNAVAILABLE` (so `ManagerApprovalDialog`
+can retry inline without terminating the cashier's session).
 
 ## Images (Coil 3.7.0)
 

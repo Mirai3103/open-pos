@@ -1,6 +1,6 @@
 package com.laffy.openpos.feature.tables.ui
 
-import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +12,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,10 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
@@ -71,10 +78,12 @@ fun TablesScreen(
     onEnterSession: (sessionId: String) -> Unit,
     modifier: Modifier = Modifier,
     dialogsEnabled: Boolean = true,
+    shiftClosing: Boolean = false,
+    onGoToShift: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val stats = remember(tables) { floorStats(tables) }
-    val canOpenNew = shiftOpen == true && connected && !busy
+    val canOpenNew = shiftOpen == true && !shiftClosing && connected && !busy
 
     var openTableTargetId by remember { mutableStateOf<String?>(null) }
     var openErrorRes by remember { mutableStateOf<Int?>(null) }
@@ -99,11 +108,10 @@ fun TablesScreen(
     ) {
         FloorHeader(stats = stats)
 
-        if (shiftOpen == false) {
-            PosNoticeBanner(
-                text = stringResource(R.string.tables_no_shift_banner),
-                tone = PosNoticeTone.Warning,
-                showWarningIcon = true,
+        if (shiftClosing || shiftOpen == false) {
+            TablesShiftBanner(
+                shiftClosing = shiftClosing,
+                onGoToShift = onGoToShift,
             )
         }
 
@@ -257,6 +265,71 @@ fun TablesScreen(
 }
 
 private const val HTTP_CONFLICT = 409
+
+@Composable
+private fun TablesShiftBanner(
+    shiftClosing: Boolean,
+    onGoToShift: () -> Unit,
+) {
+    val titleRes = if (shiftClosing) {
+        R.string.sales_shift_closing_title
+    } else {
+        R.string.sales_no_shift_title
+    }
+    val bodyRes = if (shiftClosing) {
+        R.string.sales_shift_closing_body
+    } else {
+        R.string.tables_no_shift_banner
+    }
+    val buttonRes = if (shiftClosing) {
+        R.string.shift_go_to_tab_action
+    } else {
+        R.string.shift_open_action
+    }
+
+    PosNoticeBanner(tone = PosNoticeTone.Warning) {
+        val contentColor = LocalContentColor.current
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_warning),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = stringResource(titleRes),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = stringResource(bodyRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            OutlinedButton(
+                onClick = onGoToShift,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
+                border = BorderStroke(1.dp, contentColor),
+                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+            ) {
+                Text(
+                    text = stringResource(buttonRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
