@@ -646,4 +646,35 @@ class PendingOrdersControllerTest {
         assertEquals(listOf("s-1"), closedSessions)
         assertEquals(PosNoticeTone.Success, controller.state.value.notice?.tone)
     }
+
+    @Test
+    fun closeSessionKeepsSuccessNoticeWhenRefreshSessionsThrows() = runTest {
+        val api = FakePosApi()
+        api.onClose = { sessionId, _ ->
+            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
+        }
+        val closedSessions = mutableListOf<String>()
+        var sessionRefreshes = 0
+        val controller = PendingOrdersController(
+            api = { api },
+            onRefreshFeatures = {},
+            onRefreshSessions = {
+                sessionRefreshes += 1
+                throw RuntimeException("refresh boom")
+            },
+            onSessionClosed = { closedSessions += it },
+            newId = { "close-1" },
+            scope = backgroundScope,
+        )
+
+        controller.closeSession("s-1", "105")
+
+        assertEquals(1, sessionRefreshes)
+        assertEquals(listOf("s-1"), closedSessions)
+        assertNull(controller.state.value.closingSessionId)
+        val notice = controller.state.value.notice!!
+        assertEquals(PosNoticeTone.Success, notice.tone)
+        assertEquals(R.string.pending_close_success, notice.messageRes)
+        assertEquals(listOf("105"), notice.args)
+    }
 }

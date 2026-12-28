@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -123,40 +122,46 @@ fun PendingOrderCard(
                     horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = numberText,
-                        style = MaterialTheme.typography.monoTitleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                    val isDineIn = card.serviceMode == ServiceMode.DINE_IN
-                    val modeOrTableText = when {
-                        card.tableLabel != null -> card.tableLabel
-                        isDineIn -> stringResource(R.string.dine_in_no_table)
-                        else -> stringResource(R.string.pending_mode_takeaway)
-                    }
-                    StatusChip(
-                        text = modeOrTableText,
-                        containerColor = if (isDineIn) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        },
-                        contentColor = if (isDineIn) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    if (isActiveOnPos) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Text(
-                            text = stringResource(R.string.pending_current_order),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = numberText,
+                            style = MaterialTheme.typography.monoTitleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
+                        val isDineIn = card.serviceMode == ServiceMode.DINE_IN
+                        val modeOrTableText = when {
+                            card.tableLabel != null -> card.tableLabel
+                            isDineIn -> stringResource(R.string.dine_in_no_table)
+                            else -> stringResource(R.string.pending_mode_takeaway)
+                        }
+                        StatusChip(
+                            text = modeOrTableText,
+                            containerColor = if (isDineIn) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            contentColor = if (isDineIn) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isActiveOnPos) {
+                            Text(
+                                text = stringResource(R.string.pending_current_order),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.weight(1f))
                     Text(
                         text = ageText,
                         style = MaterialTheme.typography.bodySmall,
@@ -666,11 +671,13 @@ private fun StatusChip(
     text: String,
     containerColor: Color,
     contentColor: Color,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = containerColor,
         contentColor = contentColor,
+        modifier = modifier,
     ) {
         Text(
             text = text,

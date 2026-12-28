@@ -125,7 +125,7 @@ class PendingOrdersController(
             } finally {
                 removeInFlightUnits(uniqueIds, epochAtStart)
                 if (isCurrentEpoch(epochAtStart)) {
-                    onRefreshSessions()
+                    refreshSessionsSafely()
                 }
             }
         }
@@ -140,10 +140,10 @@ class PendingOrdersController(
         synchronized(lock) {
             if (activeCloseSessionId != null) return
             epochAtStart = epoch
+            requestId = closeRequestIds.getOrPut(sessionId) { newId() }
             closeToken = ++nextCloseToken
             activeCloseSessionId = sessionId
             activeCloseToken = closeToken
-            requestId = closeRequestIds.getOrPut(sessionId) { newId() }
             _state.update { it.copy(closingSessionId = sessionId) }
         }
 
@@ -158,7 +158,6 @@ class PendingOrdersController(
                     }
                     if (!stillCurrent) return@launch
                     onSessionClosed(sessionId)
-                    onRefreshSessions()
                     val trimmedNumber = serviceNumber.trim()
                     val notice = if (trimmedNumber.isNotEmpty()) {
                         PendingOrdersNotice(
@@ -173,6 +172,7 @@ class PendingOrdersController(
                         )
                     }
                     setNotice(epochAtStart, notice)
+                    refreshSessionsSafely()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -189,7 +189,7 @@ class PendingOrdersController(
                                 }
                             }
                             if (isCurrentEpoch(epochAtStart)) {
-                                onRefreshSessions()
+                                refreshSessionsSafely()
                             }
                         }
                         setNotice(
@@ -226,6 +226,16 @@ class PendingOrdersController(
             activeCloseSessionId = null
             activeCloseToken = null
             _state.value = PendingOrdersUiState()
+        }
+    }
+
+    private suspend fun refreshSessionsSafely() {
+        try {
+            onRefreshSessions()
+        } catch (refreshError: CancellationException) {
+            throw refreshError
+        } catch (_: Throwable) {
+            // Keep surfacing the command outcome and releasing state even if refresh fails.
         }
     }
 

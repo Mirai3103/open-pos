@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,6 +87,7 @@ fun PendingOrdersScreen(
         }
     }
 
+    val currentOnDismissNotice by rememberUpdatedState(onDismissNotice)
     val currentNotice = uiState.notice
     LaunchedEffect(currentNotice) {
         if (currentNotice == null) return@LaunchedEffect
@@ -95,7 +97,7 @@ fun PendingOrdersScreen(
             NOTICE_DISMISS_SUCCESS_MS
         }
         delay(timeout)
-        onDismissNotice()
+        currentOnDismissNotice()
     }
 
     val allCards = remember(sessions) { buildPendingOrderCards(sessions) }
@@ -231,7 +233,9 @@ fun PendingOrdersScreen(
                         text = "|",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(horizontal = PosSpacing.xs),
+                        modifier = Modifier
+                            .padding(horizontal = PosSpacing.xs)
+                            .clearAndSetSemantics {},
                     )
 
                     PendingFilterChip(
