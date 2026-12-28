@@ -8,10 +8,17 @@ import { DiscountLines } from "./discount-lines";
 import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { NoShiftNotice } from "./no-shift-notice";
+import { OrderNoteField } from "./order-note-field";
 import { ServiceModeSwitch } from "./service-mode-switch";
 import { TableButton } from "./table-button";
 import type { ServiceMode } from "../lib/dine-in";
 import { estimateDiscounts } from "../lib/discounts";
+import {
+  formatManualDiscountSummary,
+  resolveBillDiscountTarget,
+  strandedDraftDiscount,
+} from "../lib/manual-discount";
+import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import { holdsMoneyWithoutOrder, REFUND_FIRST_HINT, type CancelAction } from "../lib/session-actions";
@@ -27,6 +34,14 @@ interface DraftPanelProps {
   onEditItem: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemoveItem: (itemId: string) => void;
+  onEditItemDiscount?: (item: SalesDraftItemResponse) => void;
+  onRemoveItemDiscount?: (itemId: string) => void;
+  onEditBillDiscount?: () => void;
+  onRemoveBillDiscount?: () => void;
+  onRemoveDraftBillDiscount?: () => void;
+  onSaveOrderNote?: (note: string) => void | Promise<void>;
+  isOrderNotePending?: boolean;
+  orderNoteError?: string | null;
   onCheckout: () => void;
   canCheckout: boolean;
   /** Which Hủy đơn this screen offers (cancelActionFor); null leaves it disabled. */
@@ -51,6 +66,14 @@ export function DraftPanel({
   onEditItem,
   onQuantityChange,
   onRemoveItem,
+  onEditItemDiscount,
+  onRemoveItemDiscount,
+  onEditBillDiscount,
+  onRemoveBillDiscount,
+  onRemoveDraftBillDiscount,
+  onSaveOrderNote,
+  isOrderNotePending = false,
+  orderNoteError = null,
   onCheckout,
   canCheckout,
   cancelAction = null,
@@ -77,6 +100,13 @@ export function DraftPanel({
   }
 
   const draftItems = session?.draft?.items ?? [];
+  const strandedDiscount = strandedDraftDiscount(session);
+  const billTarget = strandedDiscount ? resolveBillDiscountTarget(session) : null;
+  const billManualDiscount = billTarget
+    ? billTarget.kind === "CHECK"
+      ? billTarget.current
+      : null
+    : (session?.draft?.manual_discount ?? null);
   const subtotal = calculateDraftSubtotal(draftItems);
   const estimate = draftItems.length > 0 ? session?.draft?.estimate : null;
   const estDiscounts = estimateDiscounts(estimate);
@@ -85,6 +115,10 @@ export function DraftPanel({
   const checkChargeVnd = estimate?.check_charge_vnd ?? addedChargeVnd;
   const hasExistingCheckCharge = estimate != null && checkChargeVnd !== addedChargeVnd;
   const showEstimate = estimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
+  const showBillDiscountControl =
+    Boolean(onEditBillDiscount) &&
+    billTarget?.kind !== "LOCKED" &&
+    (draftItems.length > 0 || Boolean(billManualDiscount));
   const serviceNumber = session?.service_number;
   const holdsMoney = holdsMoneyWithoutOrder(session);
   const totalQuantity = draftItems.reduce((sum, item) => sum + (item.quantity ?? 1), 0);
@@ -125,6 +159,19 @@ export function DraftPanel({
         <p className="border-b border-border bg-warning-soft px-4 py-1.5 text-2xs font-semibold text-warning shrink-0">{REFUND_FIRST_HINT}</p>
       )}
 
+      {session?.id && onSaveOrderNote && (
+        <div className="border-b border-border bg-card px-3 py-2 shrink-0">
+          <OrderNoteField
+            key={session.id}
+            note={session.order_note}
+            onSave={onSaveOrderNote}
+            isPending={isOrderNotePending}
+            disabled={disabled || !isShiftOpen}
+            error={orderNoteError}
+          />
+        </div>
+      )}
+
       {/* Bill Items Scrollable Container */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-muted/15">
         {draftItems.length > 0 ? (
@@ -137,6 +184,8 @@ export function DraftPanel({
               onEdit={onEditItem}
               onQuantityChange={onQuantityChange}
               onRemove={onRemoveItem}
+              onEditDiscount={onEditItemDiscount}
+              onRemoveDiscount={onRemoveItemDiscount}
               disabled={disabled}
             />
           ))
@@ -154,6 +203,55 @@ export function DraftPanel({
           <span>Tạm tính</span>
           <span className="font-mono font-semibold text-foreground">{formatVND(draftSubtotalVnd)}</span>
         </div>
+        {strandedDiscount && (
+          <StrandedDraftDiscountRow
+            discount={strandedDiscount}
+            disabled={disabled}
+            onRemove={onRemoveDraftBillDiscount}
+          />
+        )}
+        {showBillDiscountControl && (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate text-muted-foreground">
+              {billManualDiscount
+                ? `Chiết khấu đơn ${formatManualDiscountSummary(billManualDiscount)}`
+                : "Chiết khấu đơn"}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {billManualDiscount ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onEditBillDiscount?.()}
+                    className="font-semibold text-primary hover:underline disabled:opacity-50"
+                  >
+                    sửa
+                  </button>
+                  {onRemoveBillDiscount && (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onRemoveBillDiscount()}
+                      className="font-semibold text-destructive hover:underline disabled:opacity-50"
+                    >
+                      bỏ
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onEditBillDiscount?.()}
+                  className="font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  + Giảm giá
+                </button>
+              )}
+            </span>
+          </div>
+        )}
         {showEstimate ? (
           <>
             <DiscountLines lines={estDiscounts} />

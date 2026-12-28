@@ -61,6 +61,8 @@ export interface PaymentDialogProps {
   onDone: () => void;
   /** How long a freshly shown QR cannot be confirmed as received; tests inject 0. */
   qrConfirmGuardMs?: number;
+  /** Disables keypad hotkeys when another modal (e.g. zero-bill confirm) is stacked on top. */
+  hotkeysDisabled?: boolean;
 }
 
 function parseTendered(raw: string): number {
@@ -95,6 +97,7 @@ export function PaymentDialog({
   onConfirmQr,
   onDone,
   qrConfirmGuardMs = QR_CONFIRM_GUARD_MS,
+  hotkeysDisabled = false,
 }: PaymentDialogProps) {
   const [rawTendered, setRawTendered] = React.useState("");
   const [method, setMethod] = React.useState<PaymentMethod>(initialMethod);
@@ -192,7 +195,7 @@ export function PaymentDialog({
     },
     onSubmit: (event) => handleConfirm(event.repeat),
     onClose: handleClose,
-    enabled: isOpen,
+    enabled: isOpen && !hotkeysDisabled,
   });
 
   if (!isOpen) return null;

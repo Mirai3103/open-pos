@@ -388,18 +388,28 @@ type ShiftUnpaidSummary struct {
 	Sessions       []ShiftUnpaidSessionRow `json:"sessions"`
 }
 
+// ManualDiscountStaffRow summarizes effective manual discounts entered by one
+// staff member (check_discounts.staff_identity_id, not the cashier who settled).
+type ManualDiscountStaffRow struct {
+	StaffIdentityID uuid.UUID `json:"staff_identity_id"`
+	DisplayName     string    `json:"display_name"`
+	BillCount       int64     `json:"bill_count"`
+	DiscountVND     int64     `json:"discount_vnd"`
+}
+
 // ShiftDetailResponse is the response payload for GET /api/v1/reports/shifts/:shiftId/detail.
 type ShiftDetailResponse struct {
-	Shift          HandoverShiftInfo        `json:"shift"`
-	SalesSummary   ShiftDetailSalesSummary  `json:"sales_summary"`
-	Drawer         HandoverReconciliation   `json:"drawer"`
-	PaymentMethods []PaymentMethodBreakdown `json:"payment_methods"`
-	ServiceModes   []ServiceModeBreakdown   `json:"service_modes"`
-	Categories     []ShiftCategoryBreakdown `json:"categories"`
-	Promotions     ShiftPromotionsSummary   `json:"promotions"`
-	CashMovements  []HandoverCashMovement   `json:"cash_movements"`
-	Orders         []ShiftOrderRow          `json:"orders"`
-	Unpaid         ShiftUnpaidSummary       `json:"unpaid"`
+	Shift           HandoverShiftInfo        `json:"shift"`
+	SalesSummary    ShiftDetailSalesSummary  `json:"sales_summary"`
+	Drawer          HandoverReconciliation   `json:"drawer"`
+	PaymentMethods  []PaymentMethodBreakdown `json:"payment_methods"`
+	ServiceModes    []ServiceModeBreakdown   `json:"service_modes"`
+	Categories      []ShiftCategoryBreakdown `json:"categories"`
+	Promotions      ShiftPromotionsSummary   `json:"promotions"`
+	ManualDiscounts []ManualDiscountStaffRow `json:"manual_discounts"`
+	CashMovements   []HandoverCashMovement   `json:"cash_movements"`
+	Orders          []ShiftOrderRow          `json:"orders"`
+	Unpaid          ShiftUnpaidSummary       `json:"unpaid"`
 }
 
 // LossCategoryFigure holds the incident count and total VND for one loss or adjustment kind.
@@ -502,9 +512,10 @@ type CampaignTotalRow struct {
 
 // PromotionsReportResponse is the response payload for GET /api/v1/reports/promotions.
 type PromotionsReportResponse struct {
-	From             time.Time          `json:"from"`
-	To               time.Time          `json:"to"`
-	TotalDiscountVND int64              `json:"total_discount_vnd"`
-	BillCount        int64              `json:"bill_count"`
-	Campaigns        []CampaignTotalRow `json:"campaigns"`
+	From             time.Time                `json:"from"`
+	To               time.Time                `json:"to"`
+	TotalDiscountVND int64                    `json:"total_discount_vnd"`
+	BillCount        int64                    `json:"bill_count"`
+	Campaigns        []CampaignTotalRow       `json:"campaigns"`
+	ManualDiscounts  []ManualDiscountStaffRow `json:"manual_discounts"`
 }

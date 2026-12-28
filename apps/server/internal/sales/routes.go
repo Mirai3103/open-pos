@@ -12,79 +12,97 @@ import (
 type Slices struct {
 	Runner *Runner
 
-	GetServiceSession         *GetServiceSessionHandler
-	ListActiveSessions        *ListActiveSessionsHandler
-	StartTakeaway             *StartTakeawaySessionHandler
-	StartDineIn               *StartDineInSessionHandler
-	SetSessionTables          *SetSessionTablesHandler
-	SetServiceMode            *SetServiceModeHandler
-	AddDraftItem              *AddDraftItemHandler
-	SetItemQuantity           *SetDraftItemQuantityHandler
-	SetItemSize               *SetDraftItemSizeHandler
-	SetItemNote               *SetDraftItemNoteHandler
-	SetItemModifiers          *SetDraftItemModifiersHandler
-	RemoveDraftItem           *RemoveDraftItemHandler
-	CommitDraft               *CommitOrderDraftHandler
-	StartNewDraft             *StartNewOrderDraftHandler
-	SetCheckTarget            *SetCheckTargetHandler
-	SubmitOrder               *SubmitOrderHandler
-	CloseSession              *CloseServiceSessionHandler
-	CancelAwaitingSubmission  *CancelAwaitingSubmissionHandler
-	AbandonCheckout           *AbandonCheckoutHandler
-	WithdrawRound             *WithdrawRoundHandler
-	ClearDraft                *ClearOrderDraftHandler
-	MergeSessions             *MergeServiceSessionsHandler
-	ListCompletedSales        *ListCompletedSalesHandler
-	GetCompletedSale          *GetCompletedSaleHandler
-	GetCompletedSaleBySession *GetCompletedSaleBySessionHandler
-	PayCash                   *PayCashHandler
-	PayManualQR               *PayManualQRHandler
-	SplitCheck                *SplitCheckHandler
-	MergeChecks               *MergeChecksHandler
-	CompWaste                 *CompWasteHandler
-	RecordRefund              *RecordRefundHandler
-	ConfirmManualQRRefund     *ConfirmManualQRRefundHandler
-	VoidPayment               *VoidPaymentHandler
+	GetServiceSession           *GetServiceSessionHandler
+	ListActiveSessions          *ListActiveSessionsHandler
+	StartTakeaway               *StartTakeawaySessionHandler
+	StartDineIn                 *StartDineInSessionHandler
+	SetSessionTables            *SetSessionTablesHandler
+	SetServiceMode              *SetServiceModeHandler
+	SetOrderNote                *SetOrderNoteHandler
+	AddDraftItem                *AddDraftItemHandler
+	SetItemQuantity             *SetDraftItemQuantityHandler
+	SetItemSize                 *SetDraftItemSizeHandler
+	SetItemNote                 *SetDraftItemNoteHandler
+	SetItemModifiers            *SetDraftItemModifiersHandler
+	RemoveDraftItem             *RemoveDraftItemHandler
+	SetItemDiscount             *SetDraftItemDiscountHandler
+	RemoveItemDiscount          *RemoveDraftItemDiscountHandler
+	SetDraftBillDiscount        *SetDraftBillDiscountHandler
+	RemoveDraftBillDiscount     *RemoveDraftBillDiscountHandler
+	SetCheckDiscount            *SetCheckDiscountHandler
+	RemoveCheckDiscount         *RemoveCheckDiscountHandler
+	SetCommittedItemDiscount    *SetCommittedItemDiscountHandler
+	RemoveCommittedItemDiscount *RemoveCommittedItemDiscountHandler
+	CommitDraft                 *CommitOrderDraftHandler
+	StartNewDraft               *StartNewOrderDraftHandler
+	SetCheckTarget              *SetCheckTargetHandler
+	SubmitOrder                 *SubmitOrderHandler
+	CloseSession                *CloseServiceSessionHandler
+	CancelAwaitingSubmission    *CancelAwaitingSubmissionHandler
+	AbandonCheckout             *AbandonCheckoutHandler
+	WithdrawRound               *WithdrawRoundHandler
+	ClearDraft                  *ClearOrderDraftHandler
+	MergeSessions               *MergeServiceSessionsHandler
+	ListCompletedSales          *ListCompletedSalesHandler
+	GetCompletedSale            *GetCompletedSaleHandler
+	GetCompletedSaleBySession   *GetCompletedSaleBySessionHandler
+	PayCash                     *PayCashHandler
+	PayManualQR                 *PayManualQRHandler
+	SplitCheck                  *SplitCheckHandler
+	MergeChecks                 *MergeChecksHandler
+	CompWaste                   *CompWasteHandler
+	RecordRefund                *RecordRefundHandler
+	ConfirmManualQRRefund       *ConfirmManualQRRefundHandler
+	VoidPayment                 *VoidPaymentHandler
 }
 
 // NewSlices wires every Sales handler onto a shared Runner.
 func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 	runner := NewRunner(db, queries)
 	return &Slices{
-		Runner:                    runner,
-		GetServiceSession:         NewGetServiceSessionHandler(runner),
-		ListActiveSessions:        NewListActiveSessionsHandler(runner),
-		StartTakeaway:             NewStartTakeawaySessionHandler(runner),
-		StartDineIn:               NewStartDineInSessionHandler(runner),
-		SetSessionTables:          NewSetSessionTablesHandler(runner),
-		SetServiceMode:            NewSetServiceModeHandler(runner),
-		AddDraftItem:              NewAddDraftItemHandler(runner),
-		SetItemQuantity:           NewSetDraftItemQuantityHandler(runner),
-		SetItemSize:               NewSetDraftItemSizeHandler(runner),
-		SetItemNote:               NewSetDraftItemNoteHandler(runner),
-		SetItemModifiers:          NewSetDraftItemModifiersHandler(runner),
-		RemoveDraftItem:           NewRemoveDraftItemHandler(runner),
-		CommitDraft:               NewCommitOrderDraftHandler(runner),
-		StartNewDraft:             NewStartNewOrderDraftHandler(runner),
-		SetCheckTarget:            NewSetCheckTargetHandler(runner),
-		SubmitOrder:               NewSubmitOrderHandler(runner),
-		CloseSession:              NewCloseServiceSessionHandler(runner),
-		CancelAwaitingSubmission:  NewCancelAwaitingSubmissionHandler(runner),
-		AbandonCheckout:           NewAbandonCheckoutHandler(runner),
-		WithdrawRound:             NewWithdrawRoundHandler(runner),
-		ClearDraft:                NewClearOrderDraftHandler(runner),
-		MergeSessions:             NewMergeServiceSessionsHandler(runner),
-		ListCompletedSales:        NewListCompletedSalesHandler(runner),
-		GetCompletedSale:          NewGetCompletedSaleHandler(runner),
-		GetCompletedSaleBySession: NewGetCompletedSaleBySessionHandler(runner),
-		PayCash:                   NewPayCashHandler(runner),
-		PayManualQR:               NewPayManualQRHandler(runner),
-		SplitCheck:                NewSplitCheckHandler(runner),
-		MergeChecks:               NewMergeChecksHandler(runner),
-		CompWaste:                 NewCompWasteHandler(runner),
-		RecordRefund:              NewRecordRefundHandler(runner),
-		ConfirmManualQRRefund:     NewConfirmManualQRRefundHandler(runner),
-		VoidPayment:               NewVoidPaymentHandler(runner),
+		Runner:                      runner,
+		GetServiceSession:           NewGetServiceSessionHandler(runner),
+		ListActiveSessions:          NewListActiveSessionsHandler(runner),
+		StartTakeaway:               NewStartTakeawaySessionHandler(runner),
+		StartDineIn:                 NewStartDineInSessionHandler(runner),
+		SetSessionTables:            NewSetSessionTablesHandler(runner),
+		SetServiceMode:              NewSetServiceModeHandler(runner),
+		SetOrderNote:                NewSetOrderNoteHandler(runner),
+		AddDraftItem:                NewAddDraftItemHandler(runner),
+		SetItemQuantity:             NewSetDraftItemQuantityHandler(runner),
+		SetItemSize:                 NewSetDraftItemSizeHandler(runner),
+		SetItemNote:                 NewSetDraftItemNoteHandler(runner),
+		SetItemModifiers:            NewSetDraftItemModifiersHandler(runner),
+		RemoveDraftItem:             NewRemoveDraftItemHandler(runner),
+		SetItemDiscount:             NewSetDraftItemDiscountHandler(runner),
+		RemoveItemDiscount:          NewRemoveDraftItemDiscountHandler(runner),
+		SetDraftBillDiscount:        NewSetDraftBillDiscountHandler(runner),
+		RemoveDraftBillDiscount:     NewRemoveDraftBillDiscountHandler(runner),
+		SetCheckDiscount:            NewSetCheckDiscountHandler(runner),
+		RemoveCheckDiscount:         NewRemoveCheckDiscountHandler(runner),
+		SetCommittedItemDiscount:    NewSetCommittedItemDiscountHandler(runner),
+		RemoveCommittedItemDiscount: NewRemoveCommittedItemDiscountHandler(runner),
+		CommitDraft:                 NewCommitOrderDraftHandler(runner),
+		StartNewDraft:               NewStartNewOrderDraftHandler(runner),
+		SetCheckTarget:              NewSetCheckTargetHandler(runner),
+		SubmitOrder:                 NewSubmitOrderHandler(runner),
+		CloseSession:                NewCloseServiceSessionHandler(runner),
+		CancelAwaitingSubmission:    NewCancelAwaitingSubmissionHandler(runner),
+		AbandonCheckout:             NewAbandonCheckoutHandler(runner),
+		WithdrawRound:               NewWithdrawRoundHandler(runner),
+		ClearDraft:                  NewClearOrderDraftHandler(runner),
+		MergeSessions:               NewMergeServiceSessionsHandler(runner),
+		ListCompletedSales:          NewListCompletedSalesHandler(runner),
+		GetCompletedSale:            NewGetCompletedSaleHandler(runner),
+		GetCompletedSaleBySession:   NewGetCompletedSaleBySessionHandler(runner),
+		PayCash:                     NewPayCashHandler(runner),
+		PayManualQR:                 NewPayManualQRHandler(runner),
+		SplitCheck:                  NewSplitCheckHandler(runner),
+		MergeChecks:                 NewMergeChecksHandler(runner),
+		CompWaste:                   NewCompWasteHandler(runner),
+		RecordRefund:                NewRecordRefundHandler(runner),
+		ConfirmManualQRRefund:       NewConfirmManualQRRefundHandler(runner),
+		VoidPayment:                 NewVoidPaymentHandler(runner),
 	}
 }
 
@@ -108,6 +126,8 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.PUT("/sales/service-sessions/:id/service-mode", s.handleSetServiceMode,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/note", s.handleSetOrderNote,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/draft/items", s.handleAddDraftItem,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.PATCH("/sales/service-sessions/:id/draft/items/:item_id/quantity", s.handleSetDraftItemQuantity,
@@ -119,6 +139,18 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.PATCH("/sales/service-sessions/:id/draft/items/:item_id/modifiers", s.handleSetDraftItemModifiers,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.DELETE("/sales/service-sessions/:id/draft/items/:item_id", s.handleRemoveDraftItem,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/draft/items/:item_id/discount", s.handleSetDraftItemDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/service-sessions/:id/draft/items/:item_id/discount", s.handleRemoveDraftItemDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/draft/discount", s.handleSetDraftBillDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/service-sessions/:id/draft/discount", s.handleRemoveDraftBillDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/committed-items/:committed_item_id/discount", s.handleSetCommittedItemDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/service-sessions/:id/committed-items/:committed_item_id/discount", s.handleRemoveCommittedItemDiscount,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/draft/commit", s.handleCommitDraft,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
@@ -157,6 +189,10 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.POST("/sales/checks/:check_id/payments/manual-qr", s.handlePayManualQR,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/checks/:check_id/split", s.handleSplitCheck,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/checks/:check_id/discount", s.handleSetCheckDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/checks/:check_id/discount", s.handleRemoveCheckDiscount,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/wastes/:waste_id/comp", s.handleCompWaste,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))

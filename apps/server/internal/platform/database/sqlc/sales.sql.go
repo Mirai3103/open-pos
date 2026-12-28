@@ -132,12 +132,44 @@ func (q *Queries) DeleteAllocations(ctx context.Context, ids []uuid.UUID) error 
 	return err
 }
 
+const deleteDraftBillManualDiscount = `-- name: DeleteDraftBillManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE order_draft_id = $1::uuid
+`
+
+func (q *Queries) DeleteDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteDraftBillManualDiscount, orderDraftID)
+	return err
+}
+
 const deleteDraftItem = `-- name: DeleteDraftItem :exec
 DELETE FROM order_draft_items WHERE id = $1
 `
 
 func (q *Queries) DeleteDraftItem(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, deleteDraftItem, id)
+	return err
+}
+
+const deleteDraftItemManualDiscount = `-- name: DeleteDraftItemManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE draft_item_id = $1::uuid
+`
+
+func (q *Queries) DeleteDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteDraftItemManualDiscount, draftItemID)
+	return err
+}
+
+const deleteDraftItemManualDiscountsByDraftID = `-- name: DeleteDraftItemManualDiscountsByDraftID :exec
+DELETE FROM manual_discounts md
+USING order_draft_items di
+WHERE md.draft_item_id = di.id
+  AND di.order_draft_id = $1::uuid
+`
+
+func (q *Queries) DeleteDraftItemManualDiscountsByDraftID(ctx context.Context, orderDraftID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteDraftItemManualDiscountsByDraftID, orderDraftID)
 	return err
 }
 
@@ -257,6 +289,7 @@ WHERE order_draft_id = $1
   AND size_key = COALESCE($4::uuid::text, '')
   AND note_key = COALESCE($5::text, '')
   AND modifier_key = $3
+  AND discount_key = ''
 `
 
 type FindDraftItemByCompositionParams struct {
@@ -293,6 +326,7 @@ WHERE order_draft_id = $1
   AND size_key = COALESCE($5::uuid::text, '')
   AND note_key = COALESCE($6::text, '')
   AND modifier_key = $3
+  AND discount_key = ''
   AND id <> $4
 `
 
@@ -351,6 +385,7 @@ SELECT cs.id, cs.service_session_id, cs.completed_by_staff_identity_id,
        cs.completed_staff_access_session_id, cs.completed_at,
        ss.service_number, ss.service_mode, ss.state AS service_session_state,
        ss.created_at AS service_session_created_at,
+       ss.order_note,
        si.display_name AS completed_by_display_name
 FROM completed_sales cs
 JOIN service_sessions ss ON ss.id = cs.service_session_id
@@ -359,16 +394,17 @@ WHERE cs.id = $1
 `
 
 type GetCompletedSaleRow struct {
-	ID                            uuid.UUID `json:"id"`
-	ServiceSessionID              uuid.UUID `json:"service_session_id"`
-	CompletedByStaffIdentityID    uuid.UUID `json:"completed_by_staff_identity_id"`
-	CompletedStaffAccessSessionID uuid.UUID `json:"completed_staff_access_session_id"`
-	CompletedAt                   time.Time `json:"completed_at"`
-	ServiceNumber                 string    `json:"service_number"`
-	ServiceMode                   string    `json:"service_mode"`
-	ServiceSessionState           string    `json:"service_session_state"`
-	ServiceSessionCreatedAt       time.Time `json:"service_session_created_at"`
-	CompletedByDisplayName        string    `json:"completed_by_display_name"`
+	ID                            uuid.UUID      `json:"id"`
+	ServiceSessionID              uuid.UUID      `json:"service_session_id"`
+	CompletedByStaffIdentityID    uuid.UUID      `json:"completed_by_staff_identity_id"`
+	CompletedStaffAccessSessionID uuid.UUID      `json:"completed_staff_access_session_id"`
+	CompletedAt                   time.Time      `json:"completed_at"`
+	ServiceNumber                 string         `json:"service_number"`
+	ServiceMode                   string         `json:"service_mode"`
+	ServiceSessionState           string         `json:"service_session_state"`
+	ServiceSessionCreatedAt       time.Time      `json:"service_session_created_at"`
+	OrderNote                     sql.NullString `json:"order_note"`
+	CompletedByDisplayName        string         `json:"completed_by_display_name"`
 }
 
 func (q *Queries) GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error) {
@@ -384,7 +420,90 @@ func (q *Queries) GetCompletedSale(ctx context.Context, id uuid.UUID) (GetComple
 		&i.ServiceMode,
 		&i.ServiceSessionState,
 		&i.ServiceSessionCreatedAt,
+		&i.OrderNote,
 		&i.CompletedByDisplayName,
+	)
+	return i, err
+}
+
+const getCurrentOpenCheckID = `-- name: GetCurrentOpenCheckID :one
+SELECT id
+FROM checks
+WHERE service_session_id = $1 AND state = 'OPEN'
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+// The same Check without a lock, for commands that only need to know it exists.
+func (q *Queries) GetCurrentOpenCheckID(ctx context.Context, serviceSessionID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, getCurrentOpenCheckID, serviceSessionID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getDraftBillManualDiscount = `-- name: GetDraftBillManualDiscount :one
+SELECT id, order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = $1::uuid
+`
+
+type GetDraftBillManualDiscountRow struct {
+	ID                   uuid.UUID     `json:"id"`
+	OrderDraftID         uuid.NullUUID `json:"order_draft_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) GetDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) (GetDraftBillManualDiscountRow, error) {
+	row := q.db.QueryRowContext(ctx, getDraftBillManualDiscount, orderDraftID)
+	var i GetDraftBillManualDiscountRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrderDraftID,
+		&i.Kind,
+		&i.Value,
+		&i.Reason,
+		&i.StaffIdentityID,
+		&i.StaffAccessSessionID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getDraftItemManualDiscount = `-- name: GetDraftItemManualDiscount :one
+SELECT id, draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE draft_item_id = $1::uuid
+`
+
+type GetDraftItemManualDiscountRow struct {
+	ID                   uuid.UUID     `json:"id"`
+	DraftItemID          uuid.NullUUID `json:"draft_item_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) GetDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) (GetDraftItemManualDiscountRow, error) {
+	row := q.db.QueryRowContext(ctx, getDraftItemManualDiscount, draftItemID)
+	var i GetDraftItemManualDiscountRow
+	err := row.Scan(
+		&i.ID,
+		&i.DraftItemID,
+		&i.Kind,
+		&i.Value,
+		&i.Reason,
+		&i.StaffIdentityID,
+		&i.StaffAccessSessionID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -473,21 +592,23 @@ func (q *Queries) GetSalesShiftStateByID(ctx context.Context, id uuid.UUID) (str
 
 const getServiceSession = `-- name: GetServiceSession :one
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE id = $1
 `
 
 type GetServiceSessionRow struct {
-	ID                         uuid.UUID     `json:"id"`
-	ServiceNumber              string        `json:"service_number"`
-	Sequence                   int32         `json:"sequence"`
-	ServiceMode                string        `json:"service_mode"`
-	State                      string        `json:"state"`
-	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
-	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
-	CreatedAt                  time.Time     `json:"created_at"`
-	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
+	ID                         uuid.UUID      `json:"id"`
+	ServiceNumber              string         `json:"service_number"`
+	Sequence                   int32          `json:"sequence"`
+	ServiceMode                string         `json:"service_mode"`
+	State                      string         `json:"state"`
+	SalesShiftID               uuid.UUID      `json:"sales_shift_id"`
+	CreatedByStaffIdentityID   uuid.UUID      `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time      `json:"created_at"`
+	MergedIntoServiceSessionID uuid.NullUUID  `json:"merged_into_service_session_id"`
+	OrderNote                  sql.NullString `json:"order_note"`
 }
 
 func (q *Queries) GetServiceSession(ctx context.Context, id uuid.UUID) (GetServiceSessionRow, error) {
@@ -503,6 +624,7 @@ func (q *Queries) GetServiceSession(ctx context.Context, id uuid.UUID) (GetServi
 		&i.CreatedByStaffIdentityID,
 		&i.CreatedAt,
 		&i.MergedIntoServiceSessionID,
+		&i.OrderNote,
 	)
 	return i, err
 }
@@ -1456,22 +1578,24 @@ func (q *Queries) ListAbandonedCheckoutsBySessionIDs(ctx context.Context, servic
 
 const listActiveServiceSessions = `-- name: ListActiveServiceSessions :many
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE state = 'ACTIVE'
 ORDER BY created_at ASC, id ASC
 `
 
 type ListActiveServiceSessionsRow struct {
-	ID                         uuid.UUID     `json:"id"`
-	ServiceNumber              string        `json:"service_number"`
-	Sequence                   int32         `json:"sequence"`
-	ServiceMode                string        `json:"service_mode"`
-	State                      string        `json:"state"`
-	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
-	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
-	CreatedAt                  time.Time     `json:"created_at"`
-	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
+	ID                         uuid.UUID      `json:"id"`
+	ServiceNumber              string         `json:"service_number"`
+	Sequence                   int32          `json:"sequence"`
+	ServiceMode                string         `json:"service_mode"`
+	State                      string         `json:"state"`
+	SalesShiftID               uuid.UUID      `json:"sales_shift_id"`
+	CreatedByStaffIdentityID   uuid.UUID      `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time      `json:"created_at"`
+	MergedIntoServiceSessionID uuid.NullUUID  `json:"merged_into_service_session_id"`
+	OrderNote                  sql.NullString `json:"order_note"`
 }
 
 func (q *Queries) ListActiveServiceSessions(ctx context.Context) ([]ListActiveServiceSessionsRow, error) {
@@ -1493,6 +1617,7 @@ func (q *Queries) ListActiveServiceSessions(ctx context.Context) ([]ListActiveSe
 			&i.CreatedByStaffIdentityID,
 			&i.CreatedAt,
 			&i.MergedIntoServiceSessionID,
+			&i.OrderNote,
 		); err != nil {
 			return nil, err
 		}
@@ -1787,7 +1912,7 @@ func (q *Queries) ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, chec
 }
 
 const listCheckDiscountsByCheckIDs = `-- name: ListCheckDiscountsByCheckIDs :many
-SELECT d.check_id, d.id, d.promotion_id, d.campaign_name, d.promotion_name,
+SELECT d.check_id, d.id, d.source, d.promotion_id, d.campaign_name, d.promotion_name,
        d.scope, a.charge_allocation_id, a.amount_vnd
 FROM check_discounts AS d
 JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
@@ -1796,14 +1921,15 @@ ORDER BY d.check_id, d.scope DESC, d.id, a.id
 `
 
 type ListCheckDiscountsByCheckIDsRow struct {
-	CheckID            uuid.UUID `json:"check_id"`
-	ID                 uuid.UUID `json:"id"`
-	PromotionID        uuid.UUID `json:"promotion_id"`
-	CampaignName       string    `json:"campaign_name"`
-	PromotionName      string    `json:"promotion_name"`
-	Scope              string    `json:"scope"`
-	ChargeAllocationID uuid.UUID `json:"charge_allocation_id"`
-	AmountVnd          int64     `json:"amount_vnd"`
+	CheckID            uuid.UUID     `json:"check_id"`
+	ID                 uuid.UUID     `json:"id"`
+	Source             string        `json:"source"`
+	PromotionID        uuid.NullUUID `json:"promotion_id"`
+	CampaignName       string        `json:"campaign_name"`
+	PromotionName      string        `json:"promotion_name"`
+	Scope              string        `json:"scope"`
+	ChargeAllocationID uuid.UUID     `json:"charge_allocation_id"`
+	AmountVnd          int64         `json:"amount_vnd"`
 }
 
 // One row per discount allocation: ITEM discounts first, then the BILL one.
@@ -1819,12 +1945,62 @@ func (q *Queries) ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []u
 		if err := rows.Scan(
 			&i.CheckID,
 			&i.ID,
+			&i.Source,
 			&i.PromotionID,
 			&i.CampaignName,
 			&i.PromotionName,
 			&i.Scope,
 			&i.ChargeAllocationID,
 			&i.AmountVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCheckManualDiscountsByCheckIDs = `-- name: ListCheckManualDiscountsByCheckIDs :many
+SELECT check_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE check_id = ANY($1::uuid[])
+ORDER BY check_id ASC, created_at ASC, id ASC
+`
+
+type ListCheckManualDiscountsByCheckIDsRow struct {
+	CheckID              uuid.NullUUID `json:"check_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListCheckManualDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckManualDiscountsByCheckIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckManualDiscountsByCheckIDs, pq.Array(checkIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckManualDiscountsByCheckIDsRow{}
+	for rows.Next() {
+		var i ListCheckManualDiscountsByCheckIDsRow
+		if err := rows.Scan(
+			&i.CheckID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2159,7 +2335,8 @@ func (q *Queries) ListCheckRefundsByCheckIDs(ctx context.Context, checkIds []uui
 
 const listChecksBySessionIDs = `-- name: ListChecksBySessionIDs :many
 SELECT id, service_session_id, state, charge_vnd, merged_into_check_id,
-       created_at, transfer_reference
+       created_at, transfer_reference,
+       (discounts_locked_at IS NOT NULL)::boolean AS discounts_locked
 FROM checks
 WHERE service_session_id = ANY($1::uuid[])
 ORDER BY service_session_id ASC, created_at ASC, id ASC
@@ -2173,6 +2350,7 @@ type ListChecksBySessionIDsRow struct {
 	MergedIntoCheckID uuid.NullUUID `json:"merged_into_check_id"`
 	CreatedAt         time.Time     `json:"created_at"`
 	TransferReference string        `json:"transfer_reference"`
+	DiscountsLocked   bool          `json:"discounts_locked"`
 }
 
 func (q *Queries) ListChecksBySessionIDs(ctx context.Context, serviceSessionIds []uuid.UUID) ([]ListChecksBySessionIDsRow, error) {
@@ -2192,6 +2370,7 @@ func (q *Queries) ListChecksBySessionIDs(ctx context.Context, serviceSessionIds 
 			&i.MergedIntoCheckID,
 			&i.CreatedAt,
 			&i.TransferReference,
+			&i.DiscountsLocked,
 		); err != nil {
 			return nil, err
 		}
@@ -2761,6 +2940,103 @@ func (q *Queries) ListDefaultModifierOptionIDs(ctx context.Context, groupIds []u
 	return items, nil
 }
 
+const listDraftBillManualDiscountsByDraftIDs = `-- name: ListDraftBillManualDiscountsByDraftIDs :many
+SELECT order_draft_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = ANY($1::uuid[])
+`
+
+type ListDraftBillManualDiscountsByDraftIDsRow struct {
+	OrderDraftID         uuid.NullUUID `json:"order_draft_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListDraftBillManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftBillManualDiscountsByDraftIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraftBillManualDiscountsByDraftIDs, pq.Array(orderDraftIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDraftBillManualDiscountsByDraftIDsRow{}
+	for rows.Next() {
+		var i ListDraftBillManualDiscountsByDraftIDsRow
+		if err := rows.Scan(
+			&i.OrderDraftID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDraftItemManualDiscountsByDraftIDs = `-- name: ListDraftItemManualDiscountsByDraftIDs :many
+SELECT md.draft_item_id, md.kind, md.value, md.reason,
+       md.staff_identity_id, md.staff_access_session_id, md.created_at
+FROM manual_discounts md
+JOIN order_draft_items di ON di.id = md.draft_item_id
+WHERE di.order_draft_id = ANY($1::uuid[])
+`
+
+type ListDraftItemManualDiscountsByDraftIDsRow struct {
+	DraftItemID          uuid.NullUUID `json:"draft_item_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListDraftItemManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemManualDiscountsByDraftIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraftItemManualDiscountsByDraftIDs, pq.Array(orderDraftIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDraftItemManualDiscountsByDraftIDsRow{}
+	for rows.Next() {
+		var i ListDraftItemManualDiscountsByDraftIDsRow
+		if err := rows.Scan(
+			&i.DraftItemID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDraftItemModifierOptionsByDraftIDs = `-- name: ListDraftItemModifierOptionsByDraftIDs :many
 SELECT m.order_draft_item_id, o.id AS option_id, o.name AS option_name,
        o.surcharge_vnd, o.available AS option_available,
@@ -3203,6 +3479,92 @@ func (q *Queries) ListHeldTableAssignments(ctx context.Context, serviceSessionID
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLineManualDiscountsByCommittedItemIDs = `-- name: ListLineManualDiscountsByCommittedItemIDs :many
+SELECT committed_item_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE committed_item_id = ANY($1::uuid[])
+`
+
+type ListLineManualDiscountsByCommittedItemIDsRow struct {
+	CommittedItemID      uuid.NullUUID `json:"committed_item_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListLineManualDiscountsByCommittedItemIDs(ctx context.Context, committedItemIds []uuid.UUID) ([]ListLineManualDiscountsByCommittedItemIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLineManualDiscountsByCommittedItemIDs, pq.Array(committedItemIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLineManualDiscountsByCommittedItemIDsRow{}
+	for rows.Next() {
+		var i ListLineManualDiscountsByCommittedItemIDsRow
+		if err := rows.Scan(
+			&i.CommittedItemID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveCheckIDsByCommittedItem = `-- name: ListLiveCheckIDsByCommittedItem :many
+SELECT DISTINCT c.id
+FROM charge_allocations ca
+JOIN checks c ON c.id = ca.check_id
+WHERE ca.committed_item_id = $1::uuid
+  AND c.service_session_id = $2::uuid
+  AND c.state IN ('OPEN', 'SETTLED')
+ORDER BY c.id ASC
+`
+
+type ListLiveCheckIDsByCommittedItemParams struct {
+	CommittedItemID  uuid.UUID `json:"committed_item_id"`
+	ServiceSessionID uuid.UUID `json:"service_session_id"`
+}
+
+func (q *Queries) ListLiveCheckIDsByCommittedItem(ctx context.Context, arg ListLiveCheckIDsByCommittedItemParams) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, listLiveCheckIDsByCommittedItem, arg.CommittedItemID, arg.ServiceSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -4216,7 +4578,7 @@ func (q *Queries) LockCurrentTableAssignments(ctx context.Context, serviceSessio
 }
 
 const lockDraftItem = `-- name: LockDraftItem :one
-SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key
+SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key, discount_key
 FROM order_draft_items
 WHERE id = $1 AND order_draft_id = $2
 FOR UPDATE
@@ -4235,6 +4597,7 @@ type LockDraftItemRow struct {
 	Quantity        int32          `json:"quantity"`
 	PreparationNote sql.NullString `json:"preparation_note"`
 	ModifierKey     string         `json:"modifier_key"`
+	DiscountKey     string         `json:"discount_key"`
 }
 
 // Scoped to the draft, so a caller cannot reach an item of another Session by
@@ -4250,6 +4613,7 @@ func (q *Queries) LockDraftItem(ctx context.Context, arg LockDraftItemParams) (L
 		&i.Quantity,
 		&i.PreparationNote,
 		&i.ModifierKey,
+		&i.DiscountKey,
 	)
 	return i, err
 }
@@ -4694,17 +5058,18 @@ func (q *Queries) LockServiceSessionForSubmission(ctx context.Context, id uuid.U
 }
 
 const lockServiceSessionForUpdate = `-- name: LockServiceSessionForUpdate :one
-SELECT id, service_mode, state, sales_shift_id
+SELECT id, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = $1
 FOR NO KEY UPDATE
 `
 
 type LockServiceSessionForUpdateRow struct {
-	ID           uuid.UUID `json:"id"`
-	ServiceMode  string    `json:"service_mode"`
-	State        string    `json:"state"`
-	SalesShiftID uuid.UUID `json:"sales_shift_id"`
+	ID           uuid.UUID      `json:"id"`
+	ServiceMode  string         `json:"service_mode"`
+	State        string         `json:"state"`
+	SalesShiftID uuid.UUID      `json:"sales_shift_id"`
+	OrderNote    sql.NullString `json:"order_note"`
 }
 
 // FOR NO KEY UPDATE, not FOR UPDATE: every Audit Event insert whose details
@@ -4720,12 +5085,13 @@ func (q *Queries) LockServiceSessionForUpdate(ctx context.Context, id uuid.UUID)
 		&i.ServiceMode,
 		&i.State,
 		&i.SalesShiftID,
+		&i.OrderNote,
 	)
 	return i, err
 }
 
 const lockServiceSessionsForMerge = `-- name: LockServiceSessionsForMerge :many
-SELECT id, service_number, service_mode, state, sales_shift_id
+SELECT id, service_number, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = ANY($1::uuid[])
 ORDER BY id ASC
@@ -4733,11 +5099,12 @@ FOR NO KEY UPDATE
 `
 
 type LockServiceSessionsForMergeRow struct {
-	ID            uuid.UUID `json:"id"`
-	ServiceNumber string    `json:"service_number"`
-	ServiceMode   string    `json:"service_mode"`
-	State         string    `json:"state"`
-	SalesShiftID  uuid.UUID `json:"sales_shift_id"`
+	ID            uuid.UUID      `json:"id"`
+	ServiceNumber string         `json:"service_number"`
+	ServiceMode   string         `json:"service_mode"`
+	State         string         `json:"state"`
+	SalesShiftID  uuid.UUID      `json:"sales_shift_id"`
+	OrderNote     sql.NullString `json:"order_note"`
 }
 
 // Session Merge's first lock, taken after the open Sales Shift: both Sessions
@@ -4761,6 +5128,7 @@ func (q *Queries) LockServiceSessionsForMerge(ctx context.Context, ids []uuid.UU
 			&i.ServiceMode,
 			&i.State,
 			&i.SalesShiftID,
+			&i.OrderNote,
 		); err != nil {
 			return nil, err
 		}
@@ -5304,6 +5672,22 @@ func (q *Queries) SetAllocationQuantities(ctx context.Context, arg SetAllocation
 	return err
 }
 
+const setDraftItemDiscountKey = `-- name: SetDraftItemDiscountKey :exec
+UPDATE order_draft_items
+SET discount_key = $1
+WHERE id = $2
+`
+
+type SetDraftItemDiscountKeyParams struct {
+	DiscountKey string    `json:"discount_key"`
+	ID          uuid.UUID `json:"id"`
+}
+
+func (q *Queries) SetDraftItemDiscountKey(ctx context.Context, arg SetDraftItemDiscountKeyParams) error {
+	_, err := q.db.ExecContext(ctx, setDraftItemDiscountKey, arg.DiscountKey, arg.ID)
+	return err
+}
+
 const setDraftItemQuantity = `-- name: SetDraftItemQuantity :one
 UPDATE order_draft_items
 SET quantity = $2
@@ -5409,5 +5793,99 @@ type UpdateServiceSessionModeParams struct {
 
 func (q *Queries) UpdateServiceSessionMode(ctx context.Context, arg UpdateServiceSessionModeParams) error {
 	_, err := q.db.ExecContext(ctx, updateServiceSessionMode, arg.ID, arg.ServiceMode)
+	return err
+}
+
+const updateServiceSessionOrderNote = `-- name: UpdateServiceSessionOrderNote :exec
+UPDATE service_sessions SET order_note = $2 WHERE id = $1
+`
+
+type UpdateServiceSessionOrderNoteParams struct {
+	ID        uuid.UUID      `json:"id"`
+	OrderNote sql.NullString `json:"order_note"`
+}
+
+func (q *Queries) UpdateServiceSessionOrderNote(ctx context.Context, arg UpdateServiceSessionOrderNoteParams) error {
+	_, err := q.db.ExecContext(ctx, updateServiceSessionOrderNote, arg.ID, arg.OrderNote)
+	return err
+}
+
+const upsertDraftBillManualDiscount = `-- name: UpsertDraftBillManualDiscount :exec
+INSERT INTO manual_discounts (
+    order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    $1::uuid, $2, $3, $4,
+    $5, $6, $7
+)
+ON CONFLICT (order_draft_id) WHERE order_draft_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at
+`
+
+type UpsertDraftBillManualDiscountParams struct {
+	OrderDraftID         uuid.UUID `json:"order_draft_id"`
+	Kind                 string    `json:"kind"`
+	Value                int64     `json:"value"`
+	Reason               string    `json:"reason"`
+	StaffIdentityID      uuid.UUID `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID `json:"staff_access_session_id"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (q *Queries) UpsertDraftBillManualDiscount(ctx context.Context, arg UpsertDraftBillManualDiscountParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDraftBillManualDiscount,
+		arg.OrderDraftID,
+		arg.Kind,
+		arg.Value,
+		arg.Reason,
+		arg.StaffIdentityID,
+		arg.StaffAccessSessionID,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertDraftItemManualDiscount = `-- name: UpsertDraftItemManualDiscount :exec
+INSERT INTO manual_discounts (
+    draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    $1::uuid, $2, $3, $4,
+    $5, $6, $7
+)
+ON CONFLICT (draft_item_id) WHERE draft_item_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at
+`
+
+type UpsertDraftItemManualDiscountParams struct {
+	DraftItemID          uuid.UUID `json:"draft_item_id"`
+	Kind                 string    `json:"kind"`
+	Value                int64     `json:"value"`
+	Reason               string    `json:"reason"`
+	StaffIdentityID      uuid.UUID `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID `json:"staff_access_session_id"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+func (q *Queries) UpsertDraftItemManualDiscount(ctx context.Context, arg UpsertDraftItemManualDiscountParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDraftItemManualDiscount,
+		arg.DraftItemID,
+		arg.Kind,
+		arg.Value,
+		arg.Reason,
+		arg.StaffIdentityID,
+		arg.StaffAccessSessionID,
+		arg.CreatedAt,
+	)
 	return err
 }

@@ -125,17 +125,21 @@ type Check struct {
 }
 
 type CheckDiscount struct {
-	ID             uuid.UUID     `json:"id"`
-	CheckID        uuid.UUID     `json:"check_id"`
-	PromotionID    uuid.UUID     `json:"promotion_id"`
-	CampaignID     uuid.UUID     `json:"campaign_id"`
-	CampaignName   string        `json:"campaign_name"`
-	PromotionName  string        `json:"promotion_name"`
-	Scope          string        `json:"scope"`
-	Kind           string        `json:"kind"`
-	Value          int64         `json:"value"`
-	MaxDiscountVnd sql.NullInt64 `json:"max_discount_vnd"`
-	CreatedAt      time.Time     `json:"created_at"`
+	ID              uuid.UUID      `json:"id"`
+	CheckID         uuid.UUID      `json:"check_id"`
+	PromotionID     uuid.NullUUID  `json:"promotion_id"`
+	CampaignID      uuid.NullUUID  `json:"campaign_id"`
+	CampaignName    string         `json:"campaign_name"`
+	PromotionName   string         `json:"promotion_name"`
+	Scope           string         `json:"scope"`
+	Kind            string         `json:"kind"`
+	Value           int64          `json:"value"`
+	MaxDiscountVnd  sql.NullInt64  `json:"max_discount_vnd"`
+	CreatedAt       time.Time      `json:"created_at"`
+	Source          string         `json:"source"`
+	Reason          sql.NullString `json:"reason"`
+	StaffIdentityID uuid.NullUUID  `json:"staff_identity_id"`
+	EnteredAt       sql.NullTime   `json:"entered_at"`
 }
 
 type CheckDiscountAllocation struct {
@@ -459,6 +463,20 @@ type ItemModifierGroupExclusion struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+type ManualDiscount struct {
+	ID                   uuid.UUID     `json:"id"`
+	DraftItemID          uuid.NullUUID `json:"draft_item_id"`
+	OrderDraftID         uuid.NullUUID `json:"order_draft_id"`
+	CommittedItemID      uuid.NullUUID `json:"committed_item_id"`
+	CheckID              uuid.NullUUID `json:"check_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
 type MenuCategory struct {
 	ID                   uuid.UUID      `json:"id"`
 	Name                 string         `json:"name"`
@@ -571,6 +589,7 @@ type OrderDraftItem struct {
 	CreatedAt   time.Time      `json:"created_at"`
 	SizeKey     sql.NullString `json:"size_key"`
 	NoteKey     sql.NullString `json:"note_key"`
+	DiscountKey string         `json:"discount_key"`
 }
 
 type OrderDraftItemModifierOption struct {
@@ -822,15 +841,16 @@ type SalesShift struct {
 
 // Owned by internal/sales (Phase 5A).
 type ServiceSession struct {
-	ID                         uuid.UUID     `json:"id"`
-	ServiceNumber              string        `json:"service_number"`
-	ServiceMode                string        `json:"service_mode"`
-	State                      string        `json:"state"`
-	CreatedByStaffIdentityID   uuid.UUID     `json:"created_by_staff_identity_id"`
-	CreatedAt                  time.Time     `json:"created_at"`
-	SalesShiftID               uuid.UUID     `json:"sales_shift_id"`
-	Sequence                   int32         `json:"sequence"`
-	MergedIntoServiceSessionID uuid.NullUUID `json:"merged_into_service_session_id"`
+	ID                         uuid.UUID      `json:"id"`
+	ServiceNumber              string         `json:"service_number"`
+	ServiceMode                string         `json:"service_mode"`
+	State                      string         `json:"state"`
+	CreatedByStaffIdentityID   uuid.UUID      `json:"created_by_staff_identity_id"`
+	CreatedAt                  time.Time      `json:"created_at"`
+	SalesShiftID               uuid.UUID      `json:"sales_shift_id"`
+	Sequence                   int32          `json:"sequence"`
+	MergedIntoServiceSessionID uuid.NullUUID  `json:"merged_into_service_session_id"`
+	OrderNote                  sql.NullString `json:"order_note"`
 }
 
 // Owned by internal/sales (BA-5). The append-only record of a Session Merge: what the absorbed Service Session handed to the surviving one.

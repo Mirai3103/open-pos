@@ -1,5 +1,6 @@
 import { AlertTriangle, AlertCircle, ChefHat, Tag } from "lucide-react";
 import type {
+  SalesManualDiscountResponse,
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
@@ -14,6 +15,7 @@ import {
   type PosPhase,
 } from "../lib/phase";
 import { checkHasDiscounts, itemDiscounts, itemDiscountVnd, summaryDeductions } from "@/lib/discounts";
+import { formatManualDiscountSummary, isCheckDiscountsLocked } from "../lib/manual-discount";
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
 import { formatVND } from "@/lib/utils";
@@ -26,6 +28,7 @@ import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
 import { DiscountLines } from "./discount-lines";
 import { LinePrice } from "./line-price";
+import { OrderNoteField } from "./order-note-field";
 
 export interface CheckPanelProps {
   session: SalesServiceSessionResponse | null;
@@ -49,6 +52,13 @@ export interface CheckPanelProps {
   onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
   onPrintPreCheck?: () => void;
   onPrintReceipt?: () => void;
+  onEditCommittedItemDiscount?: (committedItemId: string, current: SalesManualDiscountResponse | null) => void;
+  onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
+  onEditBillDiscount?: (checkId?: string, current?: SalesManualDiscountResponse | null) => void;
+  onRemoveBillDiscount?: (checkId?: string) => void;
+  onSaveOrderNote?: (note: string) => void | Promise<void>;
+  isOrderNotePending?: boolean;
+  orderNoteError?: string | null;
   className?: string;
 }
 
@@ -89,6 +99,13 @@ export function CheckPanel({
   onRequestCancelUnit,
   onPrintPreCheck,
   onPrintReceipt,
+  onEditCommittedItemDiscount,
+  onRemoveCommittedItemDiscount,
+  onEditBillDiscount,
+  onRemoveBillDiscount,
+  onSaveOrderNote,
+  isOrderNotePending = false,
+  orderNoteError = null,
   className,
 }: CheckPanelProps) {
   const asideLayout =
@@ -103,6 +120,8 @@ export function CheckPanel({
   const allocations = check?.allocations ?? [];
   const deductions = summaryDeductions([check]);
   const showCheckDiscounts = checkHasDiscounts(check);
+  const canEditDiscounts = !ambiguous && !isCheckDiscountsLocked(check);
+  const billManualDiscount = check?.manual_discount ?? null;
   const totalApplied = checks.reduce((sum, c) => sum + (c.total_applied_vnd ?? 0), 0);
   const changeGiven = latestPaymentChangeDue(check);
   const serviceNumber = session?.service_number;
@@ -143,6 +162,17 @@ export function CheckPanel({
 
       {/* Committed items, read-only */}
       <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-muted/10">
+        {session?.id && onSaveOrderNote && (
+          <OrderNoteField
+            key={session.id}
+            note={session.order_note}
+            onSave={onSaveOrderNote}
+            isPending={isOrderNotePending}
+            disabled={isShiftOpen === false}
+            error={orderNoteError}
+          />
+        )}
+
         {allocations.map((allocation) => (
           <div
             key={allocation.id}
@@ -171,6 +201,48 @@ export function CheckPanel({
               </p>
             )}
             <DiscountLines lines={itemDiscounts(check, allocation.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
+            {canEditDiscounts && onEditCommittedItemDiscount && allocation.committed_item_id && (
+              <div className="flex items-center gap-1.5 pl-2 pt-0.5 text-2xs">
+                <span className="text-muted-foreground">
+                  {allocation.manual_discount
+                    ? `Giảm tay ${formatManualDiscountSummary(allocation.manual_discount)}`
+                    : "Giảm tay"}
+                </span>
+                {allocation.manual_discount ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onEditCommittedItemDiscount(
+                          allocation.committed_item_id!,
+                          allocation.manual_discount ?? null,
+                        )
+                      }
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      sửa
+                    </button>
+                    {onRemoveCommittedItemDiscount && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveCommittedItemDiscount(allocation.committed_item_id!)}
+                        className="font-semibold text-destructive hover:underline"
+                      >
+                        bỏ
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onEditCommittedItemDiscount(allocation.committed_item_id!, null)}
+                    className="font-semibold text-primary hover:underline"
+                  >
+                    + Giảm giá
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ))}
 
@@ -262,6 +334,45 @@ export function CheckPanel({
 
       {/* Financial summary */}
       <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0 shadow-2xs">
+        {canEditDiscounts && onEditBillDiscount && (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate text-muted-foreground">
+              {billManualDiscount
+                ? `Chiết khấu đơn ${formatManualDiscountSummary(billManualDiscount)}`
+                : "Chiết khấu đơn"}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {billManualDiscount ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onEditBillDiscount(check?.id, billManualDiscount)}
+                    className="font-semibold text-primary hover:underline"
+                  >
+                    sửa
+                  </button>
+                  {onRemoveBillDiscount && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveBillDiscount(check?.id)}
+                      className="font-semibold text-destructive hover:underline"
+                    >
+                      bỏ
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onEditBillDiscount(check?.id, billManualDiscount)}
+                  className="font-semibold text-primary hover:underline"
+                >
+                  + Giảm giá
+                </button>
+              )}
+            </span>
+          </div>
+        )}
         {showCheckDiscounts && (
           <>
             <div className="flex items-baseline justify-between text-xs text-muted-foreground">

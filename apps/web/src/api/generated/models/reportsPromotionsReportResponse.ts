@@ -6,11 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 import type { ReportsCampaignTotalRow } from './reportsCampaignTotalRow';
+import type { ReportsManualDiscountStaffRow } from './reportsManualDiscountStaffRow';
 
 export interface ReportsPromotionsReportResponse {
   bill_count?: number;
   campaigns?: ReportsCampaignTotalRow[];
   from?: string;
+  manual_discounts?: ReportsManualDiscountStaffRow[];
   to?: string;
   total_discount_vnd?: number;
 }

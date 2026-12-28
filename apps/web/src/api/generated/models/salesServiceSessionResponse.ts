@@ -32,6 +32,7 @@ export interface SalesServiceSessionResponse {
      * still showing it can follow the party.
      */
   merged_into_service_session_id?: string;
+  order_note?: string;
   /** Filled from 5D. */
   orders?: SalesOrderResponse[];
   /** Filled from 5D. */

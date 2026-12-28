@@ -18,6 +18,7 @@ export interface SalesCompletedSaleResponse {
   completed_by_staff_identity_id?: string;
   completed_staff_access_session_id?: string;
   id?: string;
+  order_note?: string;
   orders?: SalesOrderResponse[];
   post_sale_corrections?: SalesPostSaleCorrectionResponse[];
   preparation_history?: SalesPreparationTransitionResponse[];

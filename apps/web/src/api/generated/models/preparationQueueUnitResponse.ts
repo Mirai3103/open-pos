@@ -15,6 +15,7 @@ export interface PreparationQueueUnitResponse {
   modifiers?: PreparationUnitModifierResponse[];
   order_item_id?: string;
   order_item_unit_count?: number;
+  order_note?: string;
   preparation_note?: string;
   print_label?: boolean;
   /**

@@ -60,6 +60,15 @@ func (h *RemoveDraftItemHandler) Handle(ctx context.Context, actor Actor,
 			if err := q.DeleteDraftItem(ctx, item.ID); err != nil {
 				return 0, zero, AuditRecord{}, fmt.Errorf("delete draft item: %w", err)
 			}
+			hasItems, err := q.HasDraftItems(ctx, draft.OrderDraftID)
+			if err != nil {
+				return 0, zero, AuditRecord{}, fmt.Errorf("check remaining draft items: %w", err)
+			}
+			if !hasItems {
+				if err := q.DeleteDraftBillManualDiscount(ctx, draft.OrderDraftID); err != nil {
+					return 0, zero, AuditRecord{}, fmt.Errorf("delete draft bill manual discount: %w", err)
+				}
+			}
 
 			result, err := LoadServiceSession(ctx, q, cmd.ServiceSessionID)
 			if err != nil {

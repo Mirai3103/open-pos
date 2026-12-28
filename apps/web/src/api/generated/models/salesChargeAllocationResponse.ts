@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0
  */
 import type { SalesCommittedModifierResponse } from './salesCommittedModifierResponse';
+import type { SalesManualDiscountResponse } from './salesManualDiscountResponse';
 
 export interface SalesChargeAllocationResponse {
   allocated_quantity?: number;
@@ -16,6 +17,7 @@ export interface SalesChargeAllocationResponse {
   committed_total_vnd?: number;
   created_at?: string;
   id?: string;
+  manual_discount?: SalesManualDiscountResponse;
   menu_item_id?: string;
   modifiers?: SalesCommittedModifierResponse[];
   name?: string;

@@ -7,5 +7,6 @@
  */
 
 export interface SalesCommitOrderDraftCommand {
+  confirm_zero?: boolean;
   request_id?: string;
 }

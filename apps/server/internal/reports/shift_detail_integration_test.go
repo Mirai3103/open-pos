@@ -13,6 +13,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/Mirai3103/open-pos/apps/server/internal/reports"
 	"github.com/Mirai3103/open-pos/apps/server/internal/response"
+	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testdb/fixtures"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testworld"
 	"github.com/google/uuid"
@@ -349,6 +350,7 @@ func TestShiftDetailOpenShiftAccountingAndUnpaid(t *testing.T) {
 	assert.Contains(t, emptyRaw, `"orders":[]`)
 	assert.Contains(t, emptyRaw, `"sessions":[]`)
 	assert.Contains(t, emptyRaw, `"promotions":[]`)
+	assert.Contains(t, emptyRaw, `"manual_discounts":[]`)
 	assert.Contains(t, emptyRaw, `"cash_movements":[]`)
 
 	require.Len(t, empty.PaymentMethods, 2)
@@ -545,4 +547,108 @@ func TestShiftDetailAndHandoverClosedShiftParity(t *testing.T) {
 	require.NotNil(t, detail.SalesSummary.AverageOrderValueVND)
 	assert.Equal(t, handover.SalesSummary.AverageOrderValueVND, detail.SalesSummary.AverageOrderValueVND)
 	assert.Equal(t, handover.SalesSummary, detail.SalesSummary.HandoverSalesSummary)
+}
+
+func TestShiftDetailManualDiscountsAndNoPromotionSummary(t *testing.T) {
+	w := newShiftDetailWorld(t)
+	staffA := newStaffSeed(t, w.q, "Thu ngân Lan", "CSHA1", auth.RoleCashier, "")
+	staffB := newStaffSeed(t, w.q, "Thu ngân Hùng", "CSHB2", auth.RoleCashier, "")
+	collector := testworld.New(w.db, w.q, staffB.actor, testworld.Approver{LoginCode: "MGR01", PIN: fixtures.PIN})
+
+	// 10% automatic promo on Latte only, so Croissant sales have no automatic promo.
+	campaignID := mustInsertUUID(t, w.db, `
+		INSERT INTO promotion_campaigns (name, starts_on)
+		VALUES ('Khuyến mãi Latte', '2020-01-01') RETURNING id`)
+	lattePromo := mustInsertUUID(t, w.db, `
+		INSERT INTO promotions (campaign_id, name, scope, kind, value)
+		VALUES ($1, 'Latte -10%', 'ITEM', 'PERCENT', 10) RETURNING id`, campaignID)
+	mustExec(t, w.db, `INSERT INTO promotion_target_items (promotion_id, item_id) VALUES ($1, $2)`,
+		lattePromo, w.latte)
+
+	// Sale 1: 1 Latte (50k), auto promo = 5k, manual bill discount 10k entered by Staff A, collected by Staff B.
+	sess1, check1 := w.OpenDineIn(t, w.tableA, testworld.Line{Item: w.latte, Quantity: 1})
+	_, _, err := sales.NewSetCheckDiscountHandler(w.Sales).Handle(
+		context.Background(), staffA.actor, sales.SetCheckDiscountCommand{
+			RequestID: uuid.New(),
+			CheckID:   check1,
+			Kind:      "FIXED",
+			Value:     10_000,
+			Reason:    "Khách thân thiết",
+		})
+	require.NoError(t, err)
+	check1After := collector.Check(t, sess1, check1)
+	collector.PayCash(t, sess1, check1, check1After.BalanceVND, check1After.BalanceVND)
+	w.FulfillAll(t, sess1)
+	w.CloseSession(t, sess1)
+
+	// Sale 2: 1 Croissant (40k), ONLY manual bill discount 5k entered by Staff A, collected by Staff B.
+	// Must remain in no_promotion_sales_count and no_promotion_net_revenue_vnd.
+	sess2, check2 := w.OpenDineIn(t, w.tableA, testworld.Line{Item: w.cake, Quantity: 1})
+	_, _, err = sales.NewSetCheckDiscountHandler(w.Sales).Handle(
+		context.Background(), staffA.actor, sales.SetCheckDiscountCommand{
+			RequestID: uuid.New(),
+			CheckID:   check2,
+			Kind:      "FIXED",
+			Value:     5_000,
+			Reason:    "Bánh cuối ngày",
+		})
+	require.NoError(t, err)
+	check2After := collector.Check(t, sess2, check2)
+	collector.PayCash(t, sess2, check2, check2After.BalanceVND, check2After.BalanceVND)
+	w.FulfillAll(t, sess2)
+	w.CloseSession(t, sess2)
+
+	// Sale 3: 2 Croissant (80k), manual bill discount 20% (16k = 8k each) entered by Staff A.
+	// Partial pay locks discounts; cancelling 1 Croissant releases 8k, leaving 8k net.
+	// Also has no automatic promotion, so net = 40k - 8k = 32k stays in no-promotion summary.
+	sess3, check3 := w.OpenDineIn(t, w.tableA, testworld.Line{Item: w.cake, Quantity: 2})
+	_, _, err = sales.NewSetCheckDiscountHandler(w.Sales).Handle(
+		context.Background(), staffA.actor, sales.SetCheckDiscountCommand{
+			RequestID: uuid.New(),
+			CheckID:   check3,
+			Kind:      "PERCENT",
+			Value:     20,
+			Reason:    "Combo bánh",
+		})
+	require.NoError(t, err)
+	collector.PayCash(t, sess3, check3, 10_000, 10_000)
+	w.CancelUnit(t, sess3, w.cake)
+	check3After := collector.Check(t, sess3, check3)
+	collector.PayCash(t, sess3, check3, check3After.BalanceVND, check3After.BalanceVND)
+	w.FulfillAll(t, sess3)
+	w.CloseSession(t, sess3)
+
+	// Sale 4: 1 Croissant (40k), no promotion and no manual discount.
+	sess4, check4 := w.OpenDineIn(t, w.tableA, testworld.Line{Item: w.cake, Quantity: 1})
+	check4After := collector.Check(t, sess4, check4)
+	collector.PayCash(t, sess4, check4, check4After.BalanceVND, check4After.BalanceVND)
+	w.FulfillAll(t, sess4)
+	w.CloseSession(t, sess4)
+
+	detail, raw := w.fetchDetail(t)
+
+	assert.NotContains(t, raw, `"discount_count"`)
+
+	// Automatic promotions only.
+	require.Len(t, detail.Promotions.Promotions, 1)
+	assert.Equal(t, lattePromo, detail.Promotions.Promotions[0].PromotionID)
+	assert.Equal(t, int64(1), detail.Promotions.Promotions[0].BillCount)
+	assert.Equal(t, int64(5_000), detail.Promotions.Promotions[0].DiscountVND)
+
+	// Sales 2, 3, and 4 have no automatic promotion (manual-only sales MUST stay here).
+	assert.Equal(t, int64(3), detail.Promotions.NoPromotionSalesCount)
+	assert.Equal(t, int64(35_000+32_000+40_000), detail.Promotions.NoPromotionNetRevenueVND)
+
+	// Manual discounts grouped by Staff A (enterer), NOT Staff B (collector).
+	// Total = 10k + 5k + 8k (net of cancelled cake) = 23k across 3 bills.
+	require.Len(t, detail.ManualDiscounts, 1)
+	assert.Equal(t, staffA.actor.StaffID, detail.ManualDiscounts[0].StaffIdentityID)
+	assert.Equal(t, "Thu ngân Lan", detail.ManualDiscounts[0].DisplayName)
+	assert.Equal(t, int64(3), detail.ManualDiscounts[0].BillCount)
+	assert.Equal(t, int64(23_000), detail.ManualDiscounts[0].DiscountVND)
+
+	// Shift summary includes both automatic promo (5k) and manual discounts (23k).
+	assert.Equal(t, int64(50_000+40_000+40_000+40_000), detail.SalesSummary.GrossSalesVND)
+	assert.Equal(t, int64(5_000+23_000), detail.SalesSummary.DiscountVND)
+	assert.Equal(t, detail.SalesSummary.GrossSalesVND-detail.SalesSummary.DiscountVND-detail.SalesSummary.CompVND, detail.SalesSummary.NetRevenueVND)
 }

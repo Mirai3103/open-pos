@@ -120,6 +120,11 @@ func (c *Check) TakeDiscounts(ctx context.Context, from *Check, at time.Time) er
 	}); err != nil {
 		return fmt.Errorf("move discounts of check %s: %w", from.id, err)
 	}
+	if err := c.q.MoveCheckManualDiscounts(ctx, sqlc.MoveCheckManualDiscountsParams{
+		FromCheckID: from.id, ToCheckID: c.id,
+	}); err != nil {
+		return fmt.Errorf("move manual discounts of check %s: %w", from.id, err)
+	}
 	if err := c.lockDiscounts(ctx, at); err != nil {
 		return err
 	}

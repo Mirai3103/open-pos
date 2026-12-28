@@ -88,6 +88,14 @@
     "area": "inventory"
   },
   {
+    "type": "MANUAL_DISCOUNT_REMOVED",
+    "area": "sales"
+  },
+  {
+    "type": "MANUAL_DISCOUNT_SET",
+    "area": "sales"
+  },
+  {
     "type": "MANUAL_QR_PAYMENT_RECORDED",
     "area": "sales"
   },
@@ -137,6 +145,10 @@
   },
   {
     "type": "ORDER_DRAFT_STARTED",
+    "area": "sales"
+  },
+  {
+    "type": "ORDER_NOTE_SET",
     "area": "sales"
   },
   {

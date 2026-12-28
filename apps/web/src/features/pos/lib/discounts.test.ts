@@ -72,6 +72,23 @@ describe("summaryDeductions", () => {
     ]);
   });
 
+  it("separates manual ITEM discounts under Giảm giá from automatic promotions under Giảm giá món", () => {
+    const check: SalesCheckResponse = {
+      id: "c-manual",
+      discounts: [
+        { scope: "ITEM", source: "PROMOTION", promotion_name: "Cà phê -20%", amount_vnd: 20_000 },
+        { scope: "ITEM", source: "MANUAL", promotion_name: "Giảm giá", amount_vnd: 10_000 },
+        { scope: "ITEM", source: "MANUAL", promotion_name: "Giảm giá", amount_vnd: 5_000 },
+        { scope: "BILL", source: "MANUAL", promotion_name: "Chiết khấu đơn", amount_vnd: 13_000 },
+      ],
+    };
+    expect(summaryDeductions([check])).toEqual([
+      { name: "Giảm giá món", amountVnd: 20_000 },
+      { name: "Giảm giá", amountVnd: 15_000 },
+      { name: "Chiết khấu đơn", amountVnd: 13_000 },
+    ]);
+  });
+
   it("returns no rows for null or plain checks", () => {
     expect(summaryDeductions([null])).toEqual([]);
     expect(summaryDeductions([{ id: "c1", discounts: [], charge_adjustments: [] }])).toEqual([]);

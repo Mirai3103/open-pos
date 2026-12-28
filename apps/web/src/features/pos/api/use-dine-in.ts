@@ -10,11 +10,13 @@ import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
 import {
   COMMIT_FAILURE_CODES,
   SUBMIT_ALREADY_DONE_CODES,
+  isZeroDiscountUnconfirmedError,
   useCommitDraft,
   usePayCash,
   usePayManualQr,
   useSubmitOrder,
 } from "./use-checkout";
+import { zeroConfirmDiscountAmountVnd } from "../lib/manual-discount";
 import { canCollect, planSendToBar, type DineInStatus } from "../lib/dine-in";
 import { findCheckById } from "../lib/phase";
 import { latestPaymentChangeDue } from "../lib/payment";
@@ -135,6 +137,10 @@ export interface DineInFlow {
   /** Records the transfer staff saw arrive against the open Check. */
   confirmQrPayment: () => Promise<void>;
   finishPayment: () => void;
+  /** Pending zero-check confirmation when sendToBar's Commit returned DISCOUNT_ZERO_UNCONFIRMED. */
+  zeroConfirm: { discountAmountVnd: number } | null;
+  confirmZeroSend: () => Promise<void>;
+  dismissZeroSend: () => void;
 }
 
 /**
@@ -168,6 +174,7 @@ export function useDineInFlow({
 
   const [isSending, setIsSending] = React.useState(false);
   const [sendError, setSendError] = React.useState<string | null>(null);
+  const [zeroConfirm, setZeroConfirm] = React.useState<{ discountAmountVnd: number } | null>(null);
   const [isPaymentOpen, setIsPaymentOpen] = React.useState(false);
   const [isPaying, setIsPaying] = React.useState(false);
   const [paymentError, setPaymentError] = React.useState<string | null>(null);
@@ -187,6 +194,8 @@ export function useDineInFlow({
     // oxlint-disable-next-line react/set-state-in-effect
     setSendError(null);
     // oxlint-disable-next-line react/set-state-in-effect
+    setZeroConfirm(null);
+    // oxlint-disable-next-line react/set-state-in-effect
     setIsPaymentOpen(PAYMENT_DIALOG_RESET_STATE.isPaymentOpen);
     // oxlint-disable-next-line react/set-state-in-effect
     setIsPaying(PAYMENT_DIALOG_RESET_STATE.isPaying);
@@ -203,7 +212,7 @@ export function useDineInFlow({
   const refetchSession = () =>
     queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsIdQueryKey(sid) });
 
-  const sendToBar = async () => {
+  const runSendToBar = async (confirmZero?: boolean) => {
     if (!activeSessionId || isSending) return;
     const plan = planSendToBar(status);
     if (!plan.submit) return;
@@ -215,9 +224,11 @@ export function useDineInFlow({
     setSendError(null);
     try {
       if (plan.commit) {
-        const commit = commitId(idsRef.current, newRequestId);
-        idsRef.current = commit.ids;
-        await commitDraft(commit.id, activeSessionId);
+        const commit = confirmZero
+          ? { id: newRequestId(), ids: { ...idsRef.current, commit: undefined } }
+          : commitId(idsRef.current, newRequestId);
+        idsRef.current = { ...commit.ids, commit: commit.id };
+        await commitDraft(commit.id, activeSessionId, confirmZero);
         idsRef.current = commitDone(idsRef.current);
       }
       const submit = submitId(idsRef.current, newRequestId);
@@ -242,6 +253,10 @@ export function useDineInFlow({
         }
       }
     } catch (err) {
+      if (isZeroDiscountUnconfirmedError(err) && !confirmZero) {
+        setZeroConfirm({ discountAmountVnd: zeroConfirmDiscountAmountVnd(session) });
+        return;
+      }
       playErrorBuzz();
       const message = messageForError(err);
       const failure = classifySendFailure(err);
@@ -259,6 +274,15 @@ export function useDineInFlow({
       setIsSending(false);
     }
   };
+
+  const sendToBar = async () => runSendToBar(false);
+
+  const confirmZeroSend = async () => {
+    setZeroConfirm(null);
+    await runSendToBar(true);
+  };
+
+  const dismissZeroSend = () => setZeroConfirm(null);
 
   const openPaymentDialog = () => {
     if (!canCollect(status)) return;
@@ -366,5 +390,8 @@ export function useDineInFlow({
     confirmPayment,
     confirmQrPayment,
     finishPayment,
+    zeroConfirm,
+    confirmZeroSend,
+    dismissZeroSend,
   };
 }

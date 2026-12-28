@@ -869,6 +869,39 @@ func writePromotionsSheet(
 		xlsx.IntCell(promo.BillCount, xlsx.StyleTotalVND),
 		xlsx.IntCell(promo.TotalDiscountVND, xlsx.StyleTotalVND),
 	)
+	writeManualDiscountRows(s, promo.ManualDiscounts)
+}
+
+// writeManualDiscountRows adds the manual discounts below the Promotion totals,
+// which do not include them, so the sheet reconciles with the sales totals.
+func writeManualDiscountRows(s *xlsx.Sheet, rows []ManualDiscountStaffRow) {
+	if len(rows) == 0 {
+		return
+	}
+	s.AddRow()
+	s.AddRow(
+		xlsx.TextCell("Giảm tay", xlsx.StyleHeaderLeft),
+		xlsx.TextCell("Nhân viên", xlsx.StyleHeaderLeft),
+		xlsx.TextCell("Số hóa đơn", xlsx.StyleHeaderRight),
+		xlsx.TextCell("Giảm giá (VND)", xlsx.StyleHeaderRight),
+	)
+	var total int64
+	for _, row := range rows {
+		total += row.DiscountVND
+		s.AddRow(
+			xlsx.TextCell("", xlsx.StyleText),
+			xlsx.TextCell(row.DisplayName, xlsx.StyleText),
+			xlsx.IntCell(row.BillCount, xlsx.StyleVND),
+			xlsx.IntCell(row.DiscountVND, xlsx.StyleVND),
+		)
+	}
+	// No bill count: one bill can carry discounts of several staff.
+	s.AddRow(
+		xlsx.TextCell("Tổng giảm tay", xlsx.StyleTotalText),
+		xlsx.TextCell("", xlsx.StyleTotalText),
+		xlsx.TextCell("", xlsx.StyleTotalText),
+		xlsx.IntCell(total, xlsx.StyleTotalVND),
+	)
 }
 
 func paymentMethodLabel(method string) string {

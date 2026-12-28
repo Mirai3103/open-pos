@@ -29,7 +29,11 @@ func replaceDiscounts(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) e
 	if err != nil {
 		return err
 	}
-	result, err := discount.Evaluate(lines, promotions, state.DiscountEvaluatedAt)
+	bills, err := discount.CheckManual(ctx, q, checkID)
+	if err != nil {
+		return err
+	}
+	result, err := discount.Evaluate(lines, promotions, state.DiscountEvaluatedAt, bills)
 	if err != nil {
 		return fmt.Errorf("evaluate discounts of check %s: %w", checkID, err)
 	}
@@ -73,16 +77,29 @@ func discountNewLines(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID,
 func insertDiscounts(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID, applied []discount.Applied) error {
 	for _, a := range applied {
 		p := a.Promotion
-		maxDiscount := sql.NullInt64{}
-		if p.MaxDiscountVND != nil {
-			maxDiscount = sql.NullInt64{Int64: *p.MaxDiscountVND, Valid: true}
+		params := sqlc.InsertCheckDiscountParams{
+			CheckID:       checkID,
+			Source:        "PROMOTION",
+			CampaignName:  p.CampaignName,
+			PromotionName: p.Name,
+			Scope:         string(p.Scope),
+			Kind:          string(p.Kind),
+			Value:         p.Value,
 		}
-		id, err := q.InsertCheckDiscount(ctx, sqlc.InsertCheckDiscountParams{
-			CheckID: checkID, PromotionID: p.ID, CampaignID: p.CampaignID,
-			CampaignName: p.CampaignName, PromotionName: p.Name,
-			Scope: string(p.Scope), Kind: string(p.Kind), Value: p.Value,
-			MaxDiscountVnd: maxDiscount,
-		})
+		if p.MaxDiscountVND != nil {
+			params.MaxDiscountVnd = sql.NullInt64{Int64: *p.MaxDiscountVND, Valid: true}
+		}
+		if a.Manual != nil {
+			params.Source = "MANUAL"
+			params.CampaignName = ""
+			params.Reason = sql.NullString{String: a.Manual.Reason, Valid: true}
+			params.StaffIdentityID = uuid.NullUUID{UUID: a.Manual.StaffID, Valid: true}
+			params.EnteredAt = sql.NullTime{Time: a.Manual.EnteredAt, Valid: true}
+		} else {
+			params.PromotionID = uuid.NullUUID{UUID: p.ID, Valid: true}
+			params.CampaignID = uuid.NullUUID{UUID: p.CampaignID, Valid: true}
+		}
+		id, err := q.InsertCheckDiscount(ctx, params)
 		if err != nil {
 			return fmt.Errorf("insert discount of check %s: %w", checkID, err)
 		}

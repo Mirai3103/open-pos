@@ -158,6 +158,19 @@ func (h *SetCheckTargetHandler) Handle(ctx context.Context, actor Actor,
 			if err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
+			if cmd.CheckTarget == CheckTargetCurrentUnpaid {
+				if _, err := q.GetDraftBillManualDiscount(ctx, draft.OrderDraftID); err == nil {
+					existing, err := q.GetCurrentOpenCheckID(ctx, cmd.ServiceSessionID)
+					if err == nil {
+						return 0, zero, AuditRecord{}, fmt.Errorf("%w: check %s", ErrDraftDiscountTargetsCheck, existing)
+					}
+					if !errors.Is(err, sql.ErrNoRows) {
+						return 0, zero, AuditRecord{}, fmt.Errorf("read current open check: %w", err)
+					}
+				} else if !errors.Is(err, sql.ErrNoRows) {
+					return 0, zero, AuditRecord{}, fmt.Errorf("load draft bill manual discount: %w", err)
+				}
+			}
 
 			if err := q.SetOrderDraftCheckTarget(ctx, sqlc.SetOrderDraftCheckTargetParams{
 				ID:          draft.OrderDraftID,

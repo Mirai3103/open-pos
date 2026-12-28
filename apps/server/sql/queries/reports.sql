@@ -1192,14 +1192,17 @@ LEFT JOIN voids_by_staff AS vb ON vb.staff_id = a.staff_id
 ORDER BY payments_collected_vnd DESC, completed_sales_count DESC, units_prepared_count DESC, si.display_name ASC;
 
 -- name: ReportsGetPromotionPeriodTotals :one
--- Discounts left on the Sales completed in [from_at, to_at), and how many
--- Checks carry one. The Campaign and Promotion queries below share that filter.
+-- Automatic promotion discounts left on the Sales completed in [from_at, to_at),
+-- and how many Checks carry one. The Campaign and Promotion queries below share
+-- that filter.
 SELECT COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        COALESCE(SUM(e.amount_vnd), 0)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
 JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
 ;
@@ -1207,7 +1210,7 @@ WHERE e.amount_vnd > 0
 -- name: ReportsGetCampaignDiscountTotals :many
 -- Per Campaign, largest first; a Check counts once however many of its
 -- Promotions it used. The name is the current one.
-SELECT d.campaign_id, pc.name AS campaign_name,
+SELECT pc.id AS campaign_id, pc.name AS campaign_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -1216,14 +1219,15 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotion_campaigns AS pc ON pc.id = d.campaign_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-GROUP BY d.campaign_id, pc.name
-ORDER BY discount_vnd DESC, pc.name ASC, d.campaign_id ASC;
+GROUP BY pc.id, pc.name
+ORDER BY discount_vnd DESC, pc.name ASC, pc.id ASC;
 
 -- name: ReportsGetPromotionDiscountTotals :many
 -- Per Promotion, largest first. The name is the current one.
-SELECT d.campaign_id, d.promotion_id, p.name AS promotion_name,
+SELECT p.campaign_id, p.id AS promotion_id, p.name AS promotion_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -1232,10 +1236,31 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotions AS p ON p.id = d.promotion_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-GROUP BY d.campaign_id, d.promotion_id, p.name
-ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC;
+GROUP BY p.campaign_id, p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC;
+
+-- name: ReportsGetManualDiscountTotals :many
+-- Per staff member who entered a manual discount on completed sales in
+-- [from_at, to_at), largest first. Net of cancelled units via
+-- effective_check_discounts; zero-VND fully cancelled discounts are excluded.
+SELECT si.id AS staff_identity_id,
+       si.display_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN staff_identities AS si ON si.id = d.staff_identity_id
+WHERE e.amount_vnd > 0
+  AND d.source = 'MANUAL'
+  AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
+  AND cs.completed_at < sqlc.arg(to_at)::timestamptz
+GROUP BY si.id, si.display_name
+ORDER BY discount_vnd DESC, si.display_name ASC, si.id ASC;
 
 -- name: ReportsGetShiftLiveDrawerTotals :one
 -- Live cash and manual QR drawer totals for one shift, matching
@@ -1422,7 +1447,7 @@ ORDER BY u.category_name ASC, u.item_name ASC;
 
 -- name: ReportsGetShiftPromotions :many
 -- Per-promotion discount totals for completed sales in one shift, largest first.
-SELECT d.promotion_id,
+SELECT p.id AS promotion_id,
        p.name AS promotion_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
@@ -1433,12 +1458,34 @@ JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN service_sessions AS ss ON ss.id = cs.service_session_id
 JOIN promotions AS p ON p.id = d.promotion_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
-GROUP BY d.promotion_id, p.name
-ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC;
+GROUP BY p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC;
+
+-- name: ReportsGetShiftManualDiscounts :many
+-- Per staff member who entered a manual discount on completed sales in one
+-- shift, largest first. Net of cancelled units via effective_check_discounts;
+-- zero-VND fully cancelled discounts are excluded.
+SELECT si.id AS staff_identity_id,
+       si.display_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+JOIN staff_identities AS si ON si.id = d.staff_identity_id
+WHERE e.amount_vnd > 0
+  AND d.source = 'MANUAL'
+  AND ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+GROUP BY si.id, si.display_name
+ORDER BY discount_vnd DESC, si.display_name ASC, si.id ASC;
 
 -- name: ReportsGetShiftNoPromotionSummary :one
--- Completed sales in one shift that carry no effective promotion discount.
+-- Completed sales in one shift that carry no effective automatic promotion discount.
+-- Sales with only manual discounts remain in this summary.
 WITH no_promo_sales AS (
     SELECT cs.service_session_id
     FROM completed_sales AS cs
@@ -1447,8 +1494,10 @@ WITH no_promo_sales AS (
       AND NOT EXISTS (
           SELECT 1
           FROM effective_check_discounts AS e
+          JOIN check_discounts AS d ON d.id = e.check_discount_id
           JOIN checks AS c ON c.id = e.check_id
           WHERE c.service_session_id = ss.id
+            AND d.source = 'PROMOTION'
             AND e.amount_vnd > 0
       )
 ),

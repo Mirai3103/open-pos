@@ -73,6 +73,7 @@ export interface PendingOrderCardModel {
   hasUnsubmittedWork: boolean;
   hasEditableDraft: boolean;
   draftItemCount: number;
+  orderNote?: string;
   session: SalesServiceSessionResponse;
 }
 
@@ -370,6 +371,7 @@ export function buildPendingOrderCards(
         hasUnsubmittedWork: unsubmittedWork,
         hasEditableDraft,
         draftItemCount,
+        orderNote: session.order_note?.trim() || undefined,
         session,
       };
     });

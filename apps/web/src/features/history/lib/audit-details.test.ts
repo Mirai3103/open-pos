@@ -97,4 +97,17 @@ describe("detailEntries", () => {
       { key: "to_mode", label: "Sang hình thức", value: "DINE_IN" },
     ]);
   });
+
+  it("labels manual discount audit keys in Vietnamese", () => {
+    expect(
+      detailEntries({
+        scope: "ITEM",
+        target_id: UUID,
+        kind: "PERCENT",
+        value: 20,
+        reason: "Bạn chủ quán",
+        previous: null,
+      }).map((entry) => entry.label),
+    ).toEqual(["Phạm vi", "Mã mục tiêu", "Loại", "Giá trị", "Lý do", "Trước đó"]);
+  });
 });

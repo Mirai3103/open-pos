@@ -1,4 +1,5 @@
-import { describe, it, expect, mock } from "bun:test";
+import { describe, it, expect, mock, spyOn } from "bun:test";
+import { isValidElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 
 // Mock @tanstack/react-router to allow Link rendering in SSR tests
@@ -14,6 +15,7 @@ import { NoShiftNotice } from "./no-shift-notice";
 import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { DraftPanel } from "./draft-panel";
+import * as paymentMethodStore from "../lib/payment-method";
 import type { SalesDraftItemResponse, SalesServiceSessionResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import type { CancelAction } from "../lib/session-actions";
@@ -611,5 +613,212 @@ describe("DraftPanel server estimate", () => {
     );
     expect(html).toContain("opacity-50");
     expect(html).toContain("80.000");
+  });
+
+  it("renders automatic promotion and manual Giảm tay lines separately with Chiết khấu đơn control", () => {
+    const session: SalesServiceSessionResponse = {
+      ...mockSessionWithItems,
+      draft: {
+        state: "EDITABLE",
+        items: [
+          {
+            id: "i1",
+            name: "Cà phê sữa",
+            price_vnd: 50_000,
+            quantity: 2,
+            available: true,
+            manual_discount: { kind: "PERCENT", value: 10, reason: "Khách quen" },
+          },
+        ],
+        manual_discount: { kind: "PERCENT", value: 20, reason: "Bạn chủ quán" },
+        estimate: {
+          draft_subtotal_vnd: 100_000,
+          items: [
+            {
+              draft_item_id: "i1",
+              discount_vnd: 20_000,
+              manual_discount_vnd: 8_000,
+              net_vnd: 72_000,
+            },
+          ],
+          discounts: [
+            { source: "PROMOTION", promotion_name: "Cà phê -20%", scope: "ITEM", amount_vnd: 20_000 },
+            { source: "MANUAL", promotion_name: "Giảm giá", scope: "ITEM", amount_vnd: 8_000 },
+            { source: "MANUAL", promotion_name: "Chiết khấu đơn", scope: "BILL", amount_vnd: 14_400 },
+          ],
+          added_charge_vnd: 57_600,
+          check_charge_vnd: 57_600,
+        },
+      },
+    };
+    const html = renderToString(
+      <DraftPanel
+        session={session}
+        isShiftOpen
+        onEditItem={noop}
+        onQuantityChange={noop}
+        onRemoveItem={noop}
+        onCheckout={noop}
+        onEditItemDiscount={noop}
+        onRemoveItemDiscount={noop}
+        onEditBillDiscount={noop}
+        onRemoveBillDiscount={noop}
+        canCheckout
+      />,
+    );
+    expect(html).toContain("Giảm tay");
+    expect(html).toContain("10%");
+    expect(html).toContain("-8.000");
+    expect(html).toContain("-20.000");
+    expect(html).toContain("72.000");
+    expect(html).toContain("Chiết khấu đơn");
+    expect(html).toContain("20%");
+    expect(html).toContain("57.600");
+    expect(html).toContain("sửa");
+    expect(html).toContain("bỏ");
+  });
+
+  it("shows + Giảm giá trigger on draft items without manual discount", () => {
+    const html = renderToString(
+      <DraftPanel
+        session={mockSessionWithItems}
+        isShiftOpen
+        onEditItem={noop}
+        onQuantityChange={noop}
+        onRemoveItem={noop}
+        onCheckout={noop}
+        onEditItemDiscount={noop}
+        onEditBillDiscount={noop}
+        canCheckout
+      />,
+    );
+    expect(html).toContain("Giảm tay");
+    expect(html).toContain("+ Giảm giá");
+    expect(html).toContain("Chiết khấu đơn");
+  });
+
+  it("never forwards MouseEvent to onEditBillDiscount or onRemoveBillDiscount", () => {
+    const spy = spyOn(paymentMethodStore, "usePaymentMethodStore").mockImplementation(
+      (selector: (s: { method: "CASH" | "MANUAL_QR"; setMethod: () => void }) => unknown) =>
+        selector({ method: "CASH", setMethod: () => {} }),
+    );
+    try {
+      const findButtons = (node: ReactNode, label: string, out: Array<(e: unknown) => void> = []) => {
+        if (Array.isArray(node)) {
+          for (const child of node) findButtons(child, label, out);
+        } else if (isValidElement<{ children?: ReactNode; onClick?: (e: unknown) => void }>(node)) {
+          if (node.type === "button" && node.props.children === label && typeof node.props.onClick === "function") {
+            out.push(node.props.onClick);
+          }
+          findButtons(node.props.children, label, out);
+        }
+        return out;
+      };
+
+      const fakeEvent = { type: "click", preventDefault: () => {} };
+
+      const onEditAdd = mock(() => {});
+      const addTree = DraftPanel({
+        session: mockSessionWithItems,
+        isShiftOpen: true,
+        onEditItem: noop,
+        onQuantityChange: noop,
+        onRemoveItem: noop,
+        onCheckout: noop,
+        onEditBillDiscount: onEditAdd,
+        canCheckout: true,
+      });
+      const addButtons = findButtons(addTree, "+ Giảm giá");
+      expect(addButtons.length).toBe(1);
+      addButtons[0]!(fakeEvent);
+      expect(onEditAdd.mock.calls).toEqual([[]]);
+
+      const onEdit = mock(() => {});
+      const onRemove = mock(() => {});
+      const editTree = DraftPanel({
+        session: {
+          ...mockSessionWithItems,
+          draft: {
+            ...mockSessionWithItems.draft,
+            manual_discount: { kind: "PERCENT", value: 10, reason: "Khách quen" },
+          },
+        },
+        isShiftOpen: true,
+        onEditItem: noop,
+        onQuantityChange: noop,
+        onRemoveItem: noop,
+        onCheckout: noop,
+        onEditBillDiscount: onEdit,
+        onRemoveBillDiscount: onRemove,
+        canCheckout: true,
+      });
+      const editButtons = findButtons(editTree, "sửa");
+      const removeButtons = findButtons(editTree, "bỏ");
+      expect(editButtons.length).toBe(1);
+      expect(removeButtons.length).toBe(1);
+      editButtons[0]!(fakeEvent);
+      removeButtons[0]!(fakeEvent);
+      expect(onEdit.mock.calls).toEqual([[]]);
+      expect(onRemove.mock.calls).toEqual([[]]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("DraftPanel bill discount held by unsent items", () => {
+  const sessionWithCheck = (check: object) => ({
+    ...mockSessionWithItems,
+    id: "s1",
+    checks: [{ id: "c1", state: "OPEN", created_at: "2026-12-28T00:00:00Z", ...check }],
+    draft: {
+      ...mockSessionWithItems.draft,
+      state: "EDITABLE",
+      check_target: "CURRENT_UNPAID",
+      manual_discount: { kind: "PERCENT", value: 20, reason: "Bàn 1" },
+    },
+  }) as SalesServiceSessionResponse;
+  const render = (session: SalesServiceSessionResponse) =>
+    renderToString(
+      <DraftPanel
+        session={session}
+        isShiftOpen
+        onEditItem={() => {}}
+        onQuantityChange={() => {}}
+        onRemoveItem={() => {}}
+        onCheckout={() => {}}
+        onEditBillDiscount={() => {}}
+        onRemoveBillDiscount={() => {}}
+        onRemoveDraftBillDiscount={() => {}}
+        canCheckout
+      />,
+    );
+
+  it("has its own remove control beside the Check's", () => {
+    const html = render(sessionWithCheck({ manual_discount: { kind: "FIXED", value: 10_000, reason: "Bàn 2" } }));
+    expect(html).toContain("Chiết khấu đơn (món chưa gửi) 20%");
+    expect(html).toContain("10.000");
+  });
+
+  it("stays removable when the Check is locked", () => {
+    const html = render(sessionWithCheck({ effective_received_vnd: 1_000 }));
+    expect(html).toContain("Chiết khấu đơn (món chưa gửi) 20%");
+    expect(html).toContain("bỏ");
+    expect(html).not.toContain("sửa");
+  });
+});
+
+describe("DraftItemRow manual discount without edit controls", () => {
+  it("still shows the discount while the shift is closed", () => {
+    const html = renderToString(
+      <DraftItemRow
+        item={{ ...mockItem1, manual_discount: { kind: "PERCENT", value: 10, reason: "Khách quen" } }}
+        onQuantityChange={() => {}}
+        onRemove={() => {}}
+        onEdit={() => {}}
+      />,
+    );
+    expect(html).toContain("Giảm tay 10%");
+    expect(html).not.toContain("sửa");
   });
 });

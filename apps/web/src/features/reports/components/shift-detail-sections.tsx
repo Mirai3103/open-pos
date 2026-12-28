@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactElement } from "react";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import type {
   ReportsHandoverCashMovement,
+  ReportsManualDiscountStaffRow,
   ReportsPaymentMethodBreakdown,
   ReportsServiceModeBreakdown,
   ReportsShiftCategoryBreakdown,
@@ -390,6 +391,49 @@ export function ShiftPromotionsCard({
           </li>
         )}
       </ul>
+    </section>
+  );
+}
+
+export interface ShiftManualDiscountsCardProps {
+  manualDiscounts?: readonly ReportsManualDiscountStaffRow[];
+}
+
+/** Manual discounts grouped by staff identity for the shift; hidden when empty. */
+export function ShiftManualDiscountsCard({
+  manualDiscounts = [],
+}: ShiftManualDiscountsCardProps): ReactElement | null {
+  if (manualDiscounts.length === 0) return null;
+
+  return (
+    <section className={cn(CARD_SURFACE, "space-y-3")}>
+      <h3 className={SECTION_TITLE}>Giảm tay</h3>
+      <div className="overflow-x-auto rounded-xl border border-border">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2.5">Nhân viên</th>
+              <th className="px-3 py-2.5 text-right">Số bill</th>
+              <th className="px-3 py-2.5 text-right">Tiền giảm</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {manualDiscounts.map((row, index) => (
+              <tr key={row.staff_identity_id ?? `manual-${index}`}>
+                <td className="px-3 py-2 font-semibold text-foreground">
+                  {row.display_name?.trim() || "—"}
+                </td>
+                <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">
+                  {row.bill_count ?? 0}
+                </td>
+                <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-destructive">
+                  {formatVND(row.discount_vnd ?? 0)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

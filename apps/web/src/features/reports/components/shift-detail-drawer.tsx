@@ -34,6 +34,7 @@ import {
   ShiftCategoriesTable,
   ShiftOrdersList,
   ShiftPaymentMethodsCard,
+  ShiftManualDiscountsCard,
   ShiftPromotionsCard,
   ShiftServiceModesCard,
 } from "./shift-detail-sections";
@@ -447,6 +448,7 @@ function ShiftDetailBody({
           <ShiftPaymentMethodsCard paymentMethods={shiftDetail.payment_methods} />
           <ShiftServiceModesCard serviceModes={shiftDetail.service_modes} />
           <ShiftPromotionsCard promotions={shiftDetail.promotions} />
+          <ShiftManualDiscountsCard manualDiscounts={shiftDetail.manual_discounts} />
           <ShiftCategoriesTable categories={shiftDetail.categories} />
           <section className="space-y-2">
             <h3 className={SECTION_LABEL}>Danh sách đơn hàng trong ca</h3>

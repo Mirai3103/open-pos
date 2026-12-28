@@ -93,7 +93,7 @@ func (s *Slices) AcceptGuestOrderRound(ctx context.Context, q *sqlc.Queries, act
 	if !in.SubmittedAt.IsZero() {
 		eligibleAt = &in.SubmittedAt
 	}
-	commitDetails, err := commitOrderDraftCore(ctx, q, actor, sessionID, eligibleAt)
+	commitDetails, err := commitOrderDraftCore(ctx, q, actor, sessionID, eligibleAt, false)
 	if err != nil {
 		return zero, err
 	}

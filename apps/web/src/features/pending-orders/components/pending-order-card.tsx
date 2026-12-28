@@ -1,4 +1,4 @@
-import { Check, CheckCheck, ExternalLink, Printer, Receipt, RotateCcw, Tag } from "lucide-react";
+import { Check, CheckCheck, ExternalLink, Printer, Receipt, RotateCcw, StickyNote, Tag } from "lucide-react";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { formatAge, minutesSince } from "@/features/pos/lib/pending-orders";
@@ -292,6 +292,16 @@ export function PendingOrderCard({
             );
           })}
         </div>
+
+        {card.orderNote && (
+          <div className="flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning-soft px-2.5 py-1.5 text-xs text-foreground">
+            <StickyNote aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+            <p className="min-w-0 break-words">
+              <span className="font-bold text-warning">Ghi chú đơn: </span>
+              <span>{card.orderNote}</span>
+            </p>
+          </div>
+        )}
       </header>
 
       {/* Card Body: full line items */}

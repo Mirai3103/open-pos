@@ -75,8 +75,18 @@ export function summaryDeductions(
   const sum = (entries: readonly { amount_vnd?: number }[]) =>
     entries.reduce((total, entry) => total + (entry.amount_vnd ?? 0), 0);
 
+  const autoItemDiscounts = discounts.filter((d) => d.scope === "ITEM" && d.source !== "MANUAL");
+  const manualItemGroups = new Map<string, number>();
+  for (const d of discounts) {
+    if (d.scope === "ITEM" && d.source === "MANUAL") {
+      const name = d.promotion_name ?? "Giảm giá";
+      manualItemGroups.set(name, (manualItemGroups.get(name) ?? 0) + (d.amount_vnd ?? 0));
+    }
+  }
+
   const rows = [
-    { name: "Giảm giá món", amountVnd: sum(discounts.filter((d) => d.scope === "ITEM")) },
+    { name: "Giảm giá món", amountVnd: sum(autoItemDiscounts) },
+    ...[...manualItemGroups.entries()].map(([name, amountVnd]) => ({ name, amountVnd })),
     ...discounts
       .filter((d) => d.scope === "BILL")
       .map((d) => ({ name: d.promotion_name ?? "", amountVnd: d.amount_vnd ?? 0 })),

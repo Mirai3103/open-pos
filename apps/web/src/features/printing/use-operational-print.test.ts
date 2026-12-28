@@ -640,5 +640,55 @@ describe("createOperationalPrintController", () => {
         }
       }
     });
+
+    it("forwards session.order_note and ticket.orderNote to kitchen ticket documents", async () => {
+      const { deps, printBatch } = makeDeps();
+      const ctrl = createOperationalPrintController(deps);
+
+      await ctrl.printOrderKitchenTickets(
+        makeSession({ order_note: "Bàn có em bé, ít đá" }),
+        "order-1",
+      );
+      const orderNoteBlock = printBatch.mock.calls[0]?.[0][0]?.blocks.find((b) => b.type === "note");
+      expect(orderNoteBlock).toEqual({
+        type: "note",
+        title: "Ghi chú đơn",
+        lines: ["Bàn có em bé, ít đá"],
+      });
+
+      const boardTicket: BoardTicket = {
+        serviceNumber: "S009",
+        serviceMode: "TAKEAWAY",
+        tableNames: [],
+        orderNote: "Gói riêng ly trà",
+        units: [
+          {
+            id: "u-kds-note",
+            itemName: "Trà đào",
+            sizeName: "M",
+            modifierSummary: null,
+            modifiers: [],
+            preparationNote: null,
+            unitNumber: 1,
+            state: "QUEUED" as const,
+            queuedAt: "2026-12-27T10:00:00Z",
+            inPreparationAt: null,
+            categoryName: "Trà",
+            isRemake: false,
+            stationName: "Quầy Trà",
+            skipKitchenTicket: false,
+            printLabel: false,
+          },
+        ],
+      };
+
+      await ctrl.printKdsTicket(boardTicket);
+      const kdsNoteBlock = printBatch.mock.calls[1]?.[0][0]?.blocks.find((b) => b.type === "note");
+      expect(kdsNoteBlock).toEqual({
+        type: "note",
+        title: "Ghi chú đơn",
+        lines: ["Gói riêng ly trà"],
+      });
+    });
   });
 });

@@ -48,11 +48,23 @@ SELECT ca.id AS allocation_id, ci.menu_item_id, ci.menu_category_id,
         WHERE adj.charge_allocation_id = ca.id AND adj.kind = 'COMP')::INT AS comped_units,
        EXISTS (SELECT 1 FROM charge_adjustments AS adj
                WHERE adj.charge_allocation_id = ca.id
-                 AND adj.kind = 'WITHDRAWAL') AS withdrawn
+                 AND adj.kind = 'WITHDRAWAL') AS withdrawn,
+       md.kind AS manual_kind,
+       md.value AS manual_value,
+       md.reason AS manual_reason,
+       md.staff_identity_id AS manual_staff_identity_id,
+       md.created_at AS manual_created_at
 FROM charge_allocations AS ca
 JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+LEFT JOIN manual_discounts AS md ON md.committed_item_id = ci.id
 WHERE ca.check_id = $1
 ORDER BY ca.created_at, ca.id;
+
+-- name: ListCheckManualDiscounts :many
+SELECT kind, value, reason, staff_identity_id, created_at
+FROM manual_discounts
+WHERE check_id = sqlc.arg(check_id)::uuid
+ORDER BY created_at, id;
 
 -- name: GetCorrectionAllocation :one
 SELECT ca.check_id, ca.quantity, ci.unit_price_vnd,

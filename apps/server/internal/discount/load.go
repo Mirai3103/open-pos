@@ -96,8 +96,37 @@ func CheckLines(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) ([]Line
 			CompedQuantity: row.CompedUnits,
 			EligibleAt:     row.PromotionEligibleAt,
 		}
+		if row.ManualKind.Valid {
+			lines[i].Manual = &Manual{
+				Kind:      Kind(row.ManualKind.String),
+				Value:     row.ManualValue.Int64,
+				StaffID:   row.ManualStaffIdentityID.UUID,
+				Reason:    row.ManualReason.String,
+				EnteredAt: row.ManualCreatedAt.Time,
+			}
+		}
 	}
 	return lines, nil
+}
+
+// CheckManual returns the Check's bill-level manual discounts in deterministic
+// (created_at, id) order. The caller holds the Check lock.
+func CheckManual(ctx context.Context, q *sqlc.Queries, checkID uuid.UUID) ([]Manual, error) {
+	rows, err := q.ListCheckManualDiscounts(ctx, checkID)
+	if err != nil {
+		return nil, fmt.Errorf("list manual discounts of check %s: %w", checkID, err)
+	}
+	out := make([]Manual, len(rows))
+	for i, row := range rows {
+		out[i] = Manual{
+			Kind:      Kind(row.Kind),
+			Value:     row.Value,
+			StaffID:   row.StaffIdentityID,
+			Reason:    row.Reason,
+			EnteredAt: row.CreatedAt,
+		}
+	}
+	return out, nil
 }
 
 // dateOf reads a DATE column, which the driver returns as midnight UTC.

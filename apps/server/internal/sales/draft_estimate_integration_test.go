@@ -36,8 +36,8 @@ func TestEstimate_EqualsCommit(t *testing.T) {
 
 	assert.Equal(t, int64(200_000), estimate.DraftSubtotalVND)
 	assert.Equal(t, []sales.DraftEstimateDiscount{
-		{PromotionName: "ITEM PERCENT", Scope: "ITEM", AmountVND: 20_000},
-		{PromotionName: "BILL PERCENT", Scope: "BILL", AmountVND: 18_000},
+		{Source: "PROMOTION", PromotionName: "ITEM PERCENT", Scope: "ITEM", AmountVND: 20_000},
+		{Source: "PROMOTION", PromotionName: "BILL PERCENT", Scope: "BILL", AmountVND: 18_000},
 	}, estimate.Discounts)
 	assert.Equal(t, int64(162_000), estimate.CheckChargeVND)
 	assert.Equal(t, int64(162_000), estimate.AddedChargeVND)
@@ -101,8 +101,8 @@ func TestEstimate_LockedCheckKeepsBillDiscount(t *testing.T) {
 	estimate := estimateOf(t, env, session.ID)
 
 	assert.Equal(t, []sales.DraftEstimateDiscount{
-		{PromotionName: "BILL PERCENT", Scope: "BILL", AmountVND: 10_000},
-		{PromotionName: "ITEM PERCENT", Scope: "ITEM", AmountVND: 10_000},
+		{Source: "PROMOTION", PromotionName: "BILL PERCENT", Scope: "BILL", AmountVND: 10_000},
+		{Source: "PROMOTION", PromotionName: "ITEM PERCENT", Scope: "ITEM", AmountVND: 10_000},
 	}, estimate.Discounts)
 	require.Len(t, estimate.Items, 1, "only draft lines, never committed ones")
 	assert.Equal(t, int64(40_000), estimate.Items[0].NetVND)

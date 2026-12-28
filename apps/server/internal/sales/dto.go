@@ -45,6 +45,14 @@ type SetServiceModeCommand struct {
 	ServiceMode      string    `json:"service_mode"`
 }
 
+// SetOrderNoteCommand sets or clears the single order note of an active Service
+// Session.
+type SetOrderNoteCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	Note             string    `json:"note"`
+}
+
 // AddDraftItemCommand adds one unit of a configured Menu Item to the draft.
 //
 // ModifierOptionIDs is a pointer because absent and empty mean different
@@ -110,6 +118,75 @@ type RemoveDraftItemCommand struct {
 type CommitOrderDraftCommand struct {
 	RequestID        uuid.UUID `json:"request_id"`
 	ServiceSessionID uuid.UUID `json:"-"`
+	ConfirmZero      bool      `json:"confirm_zero,omitempty"`
+}
+
+// SetDraftItemDiscountCommand sets or replaces a manual discount on one draft line.
+type SetDraftItemDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	DraftItemID      uuid.UUID `json:"-"`
+	Kind             string    `json:"kind"`
+	Value            int64     `json:"value"`
+	Reason           string    `json:"reason"`
+}
+
+// RemoveDraftItemDiscountCommand removes the manual discount from one draft line.
+type RemoveDraftItemDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id" query:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	DraftItemID      uuid.UUID `json:"-"`
+}
+
+// SetDraftBillDiscountCommand sets or replaces a manual bill discount on the draft.
+type SetDraftBillDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	Kind             string    `json:"kind"`
+	Value            int64     `json:"value"`
+	Reason           string    `json:"reason"`
+}
+
+// RemoveDraftBillDiscountCommand removes the manual bill discount from the draft.
+type RemoveDraftBillDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id" query:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+}
+
+// SetCheckDiscountCommand sets or replaces the manual bill discount on an unpaid Check.
+type SetCheckDiscountCommand struct {
+	RequestID   uuid.UUID `json:"request_id"`
+	CheckID     uuid.UUID `json:"-"`
+	Kind        string    `json:"kind"`
+	Value       int64     `json:"value"`
+	Reason      string    `json:"reason"`
+	ConfirmZero bool      `json:"confirm_zero,omitempty"`
+}
+
+// RemoveCheckDiscountCommand removes the manual bill discount from an unpaid Check.
+type RemoveCheckDiscountCommand struct {
+	RequestID uuid.UUID `json:"request_id" query:"request_id"`
+	CheckID   uuid.UUID `json:"-"`
+}
+
+// SetCommittedItemDiscountCommand sets or replaces the manual discount on a
+// Committed Item across every live Check holding an allocation of it.
+type SetCommittedItemDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	CommittedItemID  uuid.UUID `json:"-"`
+	Kind             string    `json:"kind"`
+	Value            int64     `json:"value"`
+	Reason           string    `json:"reason"`
+	ConfirmZero      bool      `json:"confirm_zero,omitempty"`
+}
+
+// RemoveCommittedItemDiscountCommand removes the manual discount from a
+// Committed Item across every live Check holding an allocation of it.
+type RemoveCommittedItemDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id" query:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	CommittedItemID  uuid.UUID `json:"-"`
 }
 
 // StartNewOrderDraftCommand opens the Session's next Order Draft.
@@ -219,6 +296,13 @@ const (
 	DraftItemUnavailableModifierOptionUnavailable = "MODIFIER_OPTION_UNAVAILABLE"
 )
 
+// ManualDiscountResponse is a staff-entered manual discount on a draft line or draft bill.
+type ManualDiscountResponse struct {
+	Kind   string `json:"kind"`
+	Value  int64  `json:"value"`
+	Reason string `json:"reason"`
+}
+
 // DraftItemResponse is one line of the Order Draft.
 //
 // PriceVND is nil when the Menu Item is priced through a required Size that
@@ -240,6 +324,7 @@ type DraftItemResponse struct {
 	UnavailableReason       *string                          `json:"unavailable_reason" enums:"MENU_ITEM_RETIRED,MENU_ITEM_UNAVAILABLE,SIZE_RETIRED,SIZE_UNAVAILABLE,MODIFIER_GROUP_RETIRED,MODIFIER_GROUP_UNAVAILABLE,MODIFIER_OPTION_INVALID,MODIFIER_OPTION_RETIRED,MODIFIER_OPTION_UNAVAILABLE" extensions:"x-nullable"`
 	PreparationNote         *string                          `json:"preparation_note"`
 	SelectedModifierOptions []SelectedModifierOptionResponse `json:"selected_modifier_options"`
+	ManualDiscount          *ManualDiscountResponse          `json:"manual_discount" extensions:"x-nullable"`
 
 	// SizeTemporarilyUnavailable is the chosen Size's counterpart of
 	// SelectedModifierOptionResponse.TemporarilyUnavailable.
@@ -251,6 +336,7 @@ type DraftItemResponse struct {
 
 // DraftEstimateDiscount is one discount the resulting Check would carry.
 type DraftEstimateDiscount struct {
+	Source        string `json:"source"`
 	PromotionName string `json:"promotion_name"`
 	Scope         string `json:"scope"`
 	AmountVND     int64  `json:"amount_vnd"`
@@ -259,9 +345,10 @@ type DraftEstimateDiscount struct {
 // DraftEstimateItem is a draft item that gets an ITEM discount: what its line
 // costs after that discount. A BILL discount belongs to no single line.
 type DraftEstimateItem struct {
-	DraftItemID uuid.UUID `json:"draft_item_id"`
-	DiscountVND int64     `json:"discount_vnd"`
-	NetVND      int64     `json:"net_vnd"`
+	DraftItemID       uuid.UUID `json:"draft_item_id"`
+	DiscountVND       int64     `json:"discount_vnd"`
+	ManualDiscountVND int64     `json:"manual_discount_vnd"`
+	NetVND            int64     `json:"net_vnd"`
 }
 
 // DraftEstimateResponse is what Commit would charge if it ran now. Commit
@@ -285,10 +372,11 @@ type DraftEstimateResponse struct {
 // CURRENT_UNPAID every time a new draft opens, so a cashier who directed one
 // round to a new Check does not silently direct the next one there too.
 type OrderDraftResponse struct {
-	ID          uuid.UUID           `json:"id"`
-	State       string              `json:"state"`
-	CheckTarget string              `json:"check_target"`
-	Items       []DraftItemResponse `json:"items"`
+	ID             uuid.UUID               `json:"id"`
+	State          string                  `json:"state"`
+	CheckTarget    string                  `json:"check_target"`
+	Items          []DraftItemResponse     `json:"items"`
+	ManualDiscount *ManualDiscountResponse `json:"manual_discount" extensions:"x-nullable"`
 	// Estimate is set only for a non-empty draft in the single-Session
 	// projection, never in the Session list.
 	Estimate *DraftEstimateResponse `json:"estimate" extensions:"x-nullable"`
@@ -316,6 +404,7 @@ type ServiceSessionResponse struct {
 	CustomerIdentityID *uuid.UUID             `json:"customer_identity_id"`
 	SalesShiftID       uuid.UUID              `json:"sales_shift_id"`
 	Tables             []SessionTableResponse `json:"tables"`
+	OrderNote          *string                `json:"order_note"`
 	CreatedAt          time.Time              `json:"created_at"`
 	Draft              *OrderDraftResponse    `json:"draft"`
 
@@ -367,6 +456,7 @@ type ChargeAllocationResponse struct {
 	AmountVND         int64                       `json:"amount_vnd"`
 	CreatedAt         time.Time                   `json:"created_at"`
 	Submitted         bool                        `json:"submitted"`
+	ManualDiscount    *ManualDiscountResponse     `json:"manual_discount,omitempty"`
 	// Withdrawn is true once a WITHDRAWAL Charge Adjustment removed this
 	// allocation's charge (Phase 08).
 	Withdrawn bool `json:"withdrawn"`
@@ -470,11 +560,13 @@ type CheckDiscountShareResponse struct {
 	AmountVND          int64     `json:"amount_vnd"`
 }
 
-// CheckDiscountResponse is one Promotion applied to a Check, with the names it
-// had when it was applied. Corrections after lock do not change it.
+// CheckDiscountResponse is one Promotion or manual discount applied to a Check,
+// with the names it had when it was applied. Corrections after lock do not
+// change it.
 type CheckDiscountResponse struct {
 	ID            uuid.UUID                    `json:"id"`
-	PromotionID   uuid.UUID                    `json:"promotion_id"`
+	Source        string                       `json:"source"`
+	PromotionID   *uuid.UUID                   `json:"promotion_id,omitempty"`
 	CampaignName  string                       `json:"campaign_name"`
 	PromotionName string                       `json:"promotion_name"`
 	Scope         string                       `json:"scope"`
@@ -499,6 +591,8 @@ type CheckResponse struct {
 	State                string                  `json:"state"`
 	BaseChargeVND        int64                   `json:"base_charge_vnd"`
 	DiscountVND          int64                   `json:"discount_vnd"`
+	DiscountsLocked      bool                    `json:"discounts_locked"`
+	ManualDiscount       *ManualDiscountResponse `json:"manual_discount,omitempty"`
 	Discounts            []CheckDiscountResponse `json:"discounts"`
 	ChargeVND            int64                   `json:"charge_vnd"`
 	TotalAppliedVND      int64                   `json:"total_applied_vnd"`
@@ -636,6 +730,7 @@ type CompletedSaleResponse struct {
 	ServiceMode            string                          `json:"service_mode"`
 	ServiceSessionState    string                          `json:"service_session_state"`
 	ServiceSessionOpenedAt time.Time                       `json:"service_session_opened_at"`
+	OrderNote              *string                         `json:"order_note"`
 	TableNames             []string                        `json:"table_names"`
 	CompletedByStaffID     uuid.UUID                       `json:"completed_by_staff_identity_id"`
 	CompletedBySessionID   uuid.UUID                       `json:"completed_staff_access_session_id"`
@@ -806,25 +901,30 @@ type MergeServiceSessionsCommand struct {
 
 // IdempotencyKey is the request id the command pipeline keys on; it makes each
 // JSON command DTO that adopts httpx.BindCommand an httpx.CommandBody.
-func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
-func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
-func (b SetServiceModeCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
-func (b CommitOrderDraftCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
-func (b StartNewOrderDraftCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
-func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
-func (b SubmitOrderCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
-func (b CloseServiceSessionCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
-func (b CheckoutRecoveryCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
-func (b ClearOrderDraftCommand) IdempotencyKey() uuid.UUID       { return b.RequestID }
-func (b MergeServiceSessionsCommand) IdempotencyKey() uuid.UUID  { return b.RequestID }
-func (b PayCashCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
-func (b PayManualQRCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
-func (b SplitCheckCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }
-func (b MergeChecksCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
-func (b CompWasteCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
-func (b RecordRefundCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
-func (b ConfirmManualQRRefundCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
-func (b VoidPaymentCommand) IdempotencyKey() uuid.UUID           { return b.RequestID }
+func (b StartTakeawaySessionCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b StartDineInSessionCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b SetServiceModeCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b SetOrderNoteCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }
+func (b CommitOrderDraftCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
+func (b SetDraftItemDiscountCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b RemoveDraftItemDiscountCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
+func (b SetDraftBillDiscountCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b RemoveDraftBillDiscountCommand) IdempotencyKey() uuid.UUID { return b.RequestID }
+func (b StartNewOrderDraftCommand) IdempotencyKey() uuid.UUID      { return b.RequestID }
+func (b SetCheckTargetCommand) IdempotencyKey() uuid.UUID          { return b.RequestID }
+func (b SubmitOrderCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
+func (b CloseServiceSessionCommand) IdempotencyKey() uuid.UUID     { return b.RequestID }
+func (b CheckoutRecoveryCommand) IdempotencyKey() uuid.UUID        { return b.RequestID }
+func (b ClearOrderDraftCommand) IdempotencyKey() uuid.UUID         { return b.RequestID }
+func (b MergeServiceSessionsCommand) IdempotencyKey() uuid.UUID    { return b.RequestID }
+func (b PayCashCommand) IdempotencyKey() uuid.UUID                 { return b.RequestID }
+func (b PayManualQRCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
+func (b SplitCheckCommand) IdempotencyKey() uuid.UUID              { return b.RequestID }
+func (b MergeChecksCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
+func (b CompWasteCommand) IdempotencyKey() uuid.UUID               { return b.RequestID }
+func (b RecordRefundCommand) IdempotencyKey() uuid.UUID            { return b.RequestID }
+func (b ConfirmManualQRRefundCommand) IdempotencyKey() uuid.UUID   { return b.RequestID }
+func (b VoidPaymentCommand) IdempotencyKey() uuid.UUID             { return b.RequestID }
 
 // StaffRef identifies one staff member in a projection that needs only the
 // name, such as the identity that completed a sale.

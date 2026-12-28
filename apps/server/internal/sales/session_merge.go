@@ -105,6 +105,23 @@ func applySessionMerge(ctx context.Context, q *sqlc.Queries, actor Actor,
 		return zero, AuditRecord{}, err
 	}
 
+	mergedNote := MergeOrderNotes(plan.survivor.OrderNote, plan.absorbed.OrderNote)
+	if mergedNote != plan.survivor.OrderNote {
+		if err := q.UpdateServiceSessionOrderNote(ctx, sqlc.UpdateServiceSessionOrderNoteParams{
+			ID:        survivingID,
+			OrderNote: mergedNote,
+		}); err != nil {
+			return zero, AuditRecord{}, fmt.Errorf("update surviving service session order note: %w", err)
+		}
+		if err := writeOrderNoteAudit(ctx, q, actor, orderNoteSetAudit{
+			ServiceSessionID: survivingID,
+			Note:             nullStringPtr(mergedNote),
+			Previous:         nullStringPtr(plan.survivor.OrderNote),
+		}, occurredAt); err != nil {
+			return zero, AuditRecord{}, err
+		}
+	}
+
 	if err := q.MarkServiceSessionMerged(ctx, sqlc.MarkServiceSessionMergedParams{
 		ID:            absorbedID,
 		IntoSessionID: uuid.NullUUID{UUID: survivingID, Valid: true},
@@ -446,6 +463,9 @@ func foldOpenChecks(ctx context.Context, q *sqlc.Queries, actor Actor, plan sess
 	locked := target.DiscountsLocked() ||
 		slices.ContainsFunc(sources, (*checkledger.Check).DiscountsLocked)
 	if !locked {
+		if err := target.AbsorbBillDiscounts(ctx, sources...); err != nil {
+			return checkFold{}, err
+		}
 		for _, check := range append([]*checkledger.Check{target}, sources...) {
 			if err := check.Unprice(ctx); err != nil {
 				return checkFold{}, err

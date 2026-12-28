@@ -163,10 +163,15 @@ func findDraftItemByCompositionExcluding(ctx context.Context, q *sqlc.Queries,
 func applyCompositionChange(ctx context.Context, q *sqlc.Queries,
 	draftID uuid.UUID, item sqlc.LockDraftItemRow, next composition,
 ) (mergeOutcome, error) {
-	existing, err := findDraftItemByCompositionExcluding(ctx, q, draftID,
-		item.MenuItemID, next, item.ID)
-	if err != nil {
-		return mergeOutcome{}, err
+	// A discounted line has a unique discount_key and never merges with another line.
+	var existing *sqlc.FindDraftItemByCompositionExcludingRow
+	var err error
+	if item.DiscountKey == "" {
+		existing, err = findDraftItemByCompositionExcluding(ctx, q, draftID,
+			item.MenuItemID, next, item.ID)
+		if err != nil {
+			return mergeOutcome{}, err
+		}
 	}
 
 	if existing != nil {

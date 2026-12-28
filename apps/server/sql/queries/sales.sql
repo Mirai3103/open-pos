@@ -8,7 +8,8 @@ SELECT clock_timestamp()::timestamptz AS occurred_at;
 
 -- name: GetServiceSession :one
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE id = $1;
 
@@ -96,7 +97,8 @@ ORDER BY modifier_group_id ASC, id ASC;
 
 -- name: ListActiveServiceSessions :many
 SELECT id, service_number, sequence, service_mode, state, sales_shift_id,
-       created_by_staff_identity_id, created_at, merged_into_service_session_id
+       created_by_staff_identity_id, created_at, merged_into_service_session_id,
+       order_note
 FROM service_sessions
 WHERE state = 'ACTIVE'
 ORDER BY created_at ASC, id ASC;
@@ -160,7 +162,7 @@ WHERE service_session_id = $1;
 -- audit_events.service_session_id reference), which FOR UPDATE would block
 -- against a Sales mutation holding the Session. The exclusion between Sales
 -- mutations is unchanged; only FK reference creation is admitted.
-SELECT id, service_mode, state, sales_shift_id
+SELECT id, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = $1
 FOR NO KEY UPDATE;
@@ -282,7 +284,8 @@ WHERE order_draft_id = $1
   AND menu_item_id = $2
   AND size_key = COALESCE(sqlc.narg(size_id)::uuid::text, '')
   AND note_key = COALESCE(sqlc.narg(preparation_note)::text, '')
-  AND modifier_key = $3;
+  AND modifier_key = $3
+  AND discount_key = '';
 
 -- name: FindDraftItemByCompositionExcluding :one
 -- findDraftItemByComposition plus an id <> $n clause, so the row being edited
@@ -295,6 +298,7 @@ WHERE order_draft_id = $1
   AND size_key = COALESCE(sqlc.narg(size_id)::uuid::text, '')
   AND note_key = COALESCE(sqlc.narg(preparation_note)::text, '')
   AND modifier_key = $3
+  AND discount_key = ''
   AND id <> $4;
 
 -- name: InsertDraftItem :one
@@ -318,7 +322,7 @@ RETURNING id, quantity;
 -- name: LockDraftItem :one
 -- Scoped to the draft, so a caller cannot reach an item of another Session by
 -- guessing its id.
-SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key
+SELECT id, order_draft_id, menu_item_id, size_id, quantity, preparation_note, modifier_key, discount_key
 FROM order_draft_items
 WHERE id = $1 AND order_draft_id = $2
 FOR UPDATE;
@@ -449,6 +453,14 @@ ORDER BY created_at DESC, id DESC
 LIMIT 1
 FOR UPDATE;
 
+-- name: GetCurrentOpenCheckID :one
+-- The same Check without a lock, for commands that only need to know it exists.
+SELECT id
+FROM checks
+WHERE service_session_id = $1 AND state = 'OPEN'
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: InsertCheck :one
 -- transfer_reference comes from the column default. A colliding default
 -- returns no row; the caller retries (insertCheckWithReference).
@@ -528,7 +540,8 @@ RETURNING id, state, check_target;
 
 -- name: ListChecksBySessionIDs :many
 SELECT id, service_session_id, state, charge_vnd, merged_into_check_id,
-       created_at, transfer_reference
+       created_at, transfer_reference,
+       (discounts_locked_at IS NOT NULL)::boolean AS discounts_locked
 FROM checks
 WHERE service_session_id = ANY(sqlc.arg(service_session_ids)::uuid[])
 ORDER BY service_session_id ASC, created_at ASC, id ASC;
@@ -586,7 +599,7 @@ ORDER BY ca.check_id ASC, ci.committed_at ASC, ci.id ASC;
 
 -- name: ListCheckDiscountsByCheckIDs :many
 -- One row per discount allocation: ITEM discounts first, then the BILL one.
-SELECT d.check_id, d.id, d.promotion_id, d.campaign_name, d.promotion_name,
+SELECT d.check_id, d.id, d.source, d.promotion_id, d.campaign_name, d.promotion_name,
        d.scope, a.charge_allocation_id, a.amount_vnd
 FROM check_discounts AS d
 JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
@@ -928,6 +941,7 @@ SELECT cs.id, cs.service_session_id, cs.completed_by_staff_identity_id,
        cs.completed_staff_access_session_id, cs.completed_at,
        ss.service_number, ss.service_mode, ss.state AS service_session_state,
        ss.created_at AS service_session_created_at,
+       ss.order_note,
        si.display_name AS completed_by_display_name
 FROM completed_sales cs
 JOIN service_sessions ss ON ss.id = cs.service_session_id
@@ -1561,7 +1575,7 @@ UPDATE service_sessions SET state = 'ABANDONED' WHERE id = $1;
 -- locking, so the locks are taken in that order. The state is returned rather
 -- than filtered so a missing, closed and takeaway Session each get their own
 -- error.
-SELECT id, service_number, service_mode, state, sales_shift_id
+SELECT id, service_number, service_mode, state, sales_shift_id, order_note
 FROM service_sessions
 WHERE id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY id ASC
@@ -1645,3 +1659,102 @@ SELECT EXISTS (SELECT 1 FROM checks WHERE service_session_id = $1) AS has_check;
 
 -- name: UpdateServiceSessionMode :exec
 UPDATE service_sessions SET service_mode = $2 WHERE id = $1;
+
+-- name: UpdateServiceSessionOrderNote :exec
+UPDATE service_sessions SET order_note = $2 WHERE id = $1;
+
+-- name: SetDraftItemDiscountKey :exec
+UPDATE order_draft_items
+SET discount_key = sqlc.arg(discount_key)
+WHERE id = sqlc.arg(id);
+
+-- name: GetDraftItemManualDiscount :one
+SELECT id, draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE draft_item_id = sqlc.arg(draft_item_id)::uuid;
+
+-- name: UpsertDraftItemManualDiscount :exec
+INSERT INTO manual_discounts (
+    draft_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    sqlc.arg(draft_item_id)::uuid, sqlc.arg(kind), sqlc.arg(value), sqlc.arg(reason),
+    sqlc.arg(staff_identity_id), sqlc.arg(staff_access_session_id), sqlc.arg(created_at)
+)
+ON CONFLICT (draft_item_id) WHERE draft_item_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at;
+
+-- name: DeleteDraftItemManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE draft_item_id = sqlc.arg(draft_item_id)::uuid;
+
+-- name: DeleteDraftItemManualDiscountsByDraftID :exec
+DELETE FROM manual_discounts md
+USING order_draft_items di
+WHERE md.draft_item_id = di.id
+  AND di.order_draft_id = sqlc.arg(order_draft_id)::uuid;
+
+-- name: ListDraftItemManualDiscountsByDraftIDs :many
+SELECT md.draft_item_id, md.kind, md.value, md.reason,
+       md.staff_identity_id, md.staff_access_session_id, md.created_at
+FROM manual_discounts md
+JOIN order_draft_items di ON di.id = md.draft_item_id
+WHERE di.order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[]);
+
+-- name: GetDraftBillManualDiscount :one
+SELECT id, order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = sqlc.arg(order_draft_id)::uuid;
+
+-- name: UpsertDraftBillManualDiscount :exec
+INSERT INTO manual_discounts (
+    order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    sqlc.arg(order_draft_id)::uuid, sqlc.arg(kind), sqlc.arg(value), sqlc.arg(reason),
+    sqlc.arg(staff_identity_id), sqlc.arg(staff_access_session_id), sqlc.arg(created_at)
+)
+ON CONFLICT (order_draft_id) WHERE order_draft_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at;
+
+-- name: DeleteDraftBillManualDiscount :exec
+DELETE FROM manual_discounts
+WHERE order_draft_id = sqlc.arg(order_draft_id)::uuid;
+
+-- name: ListDraftBillManualDiscountsByDraftIDs :many
+SELECT order_draft_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[]);
+
+-- name: ListCheckManualDiscountsByCheckIDs :many
+SELECT check_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE check_id = ANY(sqlc.arg(check_ids)::uuid[])
+ORDER BY check_id ASC, created_at ASC, id ASC;
+
+-- name: ListLineManualDiscountsByCommittedItemIDs :many
+SELECT committed_item_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE committed_item_id = ANY(sqlc.arg(committed_item_ids)::uuid[]);
+
+-- name: ListLiveCheckIDsByCommittedItem :many
+SELECT DISTINCT c.id
+FROM charge_allocations ca
+JOIN checks c ON c.id = ca.check_id
+WHERE ca.committed_item_id = sqlc.arg(committed_item_id)::uuid
+  AND c.service_session_id = sqlc.arg(service_session_id)::uuid
+  AND c.state IN ('OPEN', 'SETTLED')
+ORDER BY c.id ASC;

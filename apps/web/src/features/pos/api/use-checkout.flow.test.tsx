@@ -188,3 +188,86 @@ describe("takeaway checkout calls", () => {
     }
   }
 });
+
+describe("DISCOUNT_ZERO_UNCONFIRMED commit confirmation", () => {
+  it("resends commit with confirm_zero: true and a NEW request_id after confirmation", async () => {
+    const commitBodies: Array<{ request_id?: string; confirm_zero?: boolean }> = [];
+    const committed = sessionWith(makeCheck(0, "SETTLED"));
+
+    axiosInstance.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+      const url = config.url ?? "";
+      const body = typeof config.data === "string" ? JSON.parse(config.data) : (config.data ?? {});
+      const reply = (data: unknown) => ({
+        data: { success: true, data },
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      });
+      if (url.endsWith("/draft/commit")) {
+        commitBodies.push(body);
+        if (!body.confirm_zero) {
+          throw {
+            isAxiosError: true,
+            config,
+            response: {
+              status: 409,
+              data: {
+                success: false,
+                error: { code: "DISCOUNT_ZERO_UNCONFIRMED", message: "confirm zero" },
+              },
+            },
+          };
+        }
+        return reply(committed);
+      }
+      if (url.endsWith("/submit")) {
+        return reply({
+          ...committed,
+          orders: [{ id: "o1", items: [{ id: "oi1" }] }],
+          preparation_units: [{ id: "u1", order_item_id: "oi1", item_name: "Cà phê", state: "QUEUED" }],
+        });
+      }
+      return reply(committed);
+    };
+
+    const rendered: CheckoutFlow[] = [];
+    const options: CheckoutFlowOptions = {
+      activeSessionId: "s1",
+      session: {
+        id: "s1",
+        service_mode: "TAKEAWAY",
+        draft: {
+          items: [{ id: "i1", price_vnd: 50_000, quantity: 1 }],
+          estimate: { draft_subtotal_vnd: 50_000, added_charge_vnd: 0, check_charge_vnd: 0 },
+        },
+      },
+      phase: "DRAFTING",
+      isShiftOpen: true,
+      draftItemCount: 1,
+      clearSession: () => {},
+      onDraftError: () => {},
+    };
+    function Probe() {
+      rendered.push(useCheckoutFlow(options));
+      return null;
+    }
+    renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+
+    const flow = rendered[0]!;
+    await flow.confirmPayment(0);
+    expect(commitBodies).toHaveLength(1);
+    expect(commitBodies[0]?.confirm_zero).toBeUndefined();
+    expect(commitBodies[0]?.request_id).toBeTruthy();
+
+    await flow.confirmZeroCommit();
+    expect(commitBodies).toHaveLength(2);
+    expect(commitBodies[1]?.confirm_zero).toBe(true);
+    expect(commitBodies[1]?.request_id).toBeTruthy();
+    expect(commitBodies[1]?.request_id).not.toBe(commitBodies[0]?.request_id);
+  });
+});

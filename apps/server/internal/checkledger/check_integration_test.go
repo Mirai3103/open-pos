@@ -430,3 +430,259 @@ func TestEffectiveDiscountView_KeepsCompReleases(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(6_667), effective(), "a cancellation gives its share back")
 }
+
+func TestSetBillDiscountRepricesCheck(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	check := w.open(w.check())
+	l := w.line(check.ID(), w.coffee, w.coffeeCategory, 2, 35_000)
+	w.add(check, l)
+	require.Equal(t, int64(70_000), check.Financials().ChargeVND)
+
+	by := w.by()
+	err := check.SetBillDiscount(ctx, checkledger.ManualInput{
+		Kind: "PERCENT", Value: 20, Reason: "  Khách quen  ",
+	}, by)
+	require.NoError(t, err)
+	w.requireStored(check)
+	assert.Equal(t, int64(56_000), check.Financials().ChargeVND)
+
+	var (
+		source, campaignName, promotionName, reason string
+		staffID                                     uuid.UUID
+		enteredAt                                   time.Time
+		promoID, campID                             uuid.NullUUID
+	)
+	require.NoError(t, w.db.QueryRow(`
+		SELECT source, promotion_id, campaign_id, campaign_name, promotion_name,
+		       reason, staff_identity_id, entered_at
+		FROM check_discounts WHERE check_id = $1`, check.ID()).Scan(
+		&source, &promoID, &campID, &campaignName, &promotionName,
+		&reason, &staffID, &enteredAt,
+	))
+	assert.Equal(t, "MANUAL", source)
+	assert.False(t, promoID.Valid)
+	assert.False(t, campID.Valid)
+	assert.Equal(t, "", campaignName)
+	assert.Equal(t, "Chiết khấu đơn", promotionName)
+	assert.Equal(t, "Khách quen", reason)
+	assert.Equal(t, by.StaffID, staffID)
+	assert.Equal(t, by.At.UTC(), enteredAt.UTC())
+	assert.Equal(t, int64(1), w.int(`SELECT count(*) FROM check_discounts WHERE check_id = $1`, check.ID()))
+
+	// Replacing bill discount replaces all previous manual bill rows.
+	require.NoError(t, check.SetBillDiscount(ctx, checkledger.ManualInput{
+		Kind: "FIXED", Value: 10_000, Reason: "Đổi lý do",
+	}, by))
+	w.requireStored(check)
+	assert.Equal(t, int64(60_000), check.Financials().ChargeVND)
+	assert.Equal(t, int64(1), w.int(`SELECT count(*) FROM manual_discounts WHERE check_id = $1`, check.ID()))
+
+	// Clearing removes it and restores full charge.
+	require.NoError(t, check.ClearBillDiscount(ctx))
+	w.requireStored(check)
+	assert.Equal(t, int64(70_000), check.Financials().ChargeVND)
+	assert.Equal(t, int64(0), w.int(`SELECT count(*) FROM check_discounts WHERE check_id = $1`, check.ID()))
+}
+
+func TestManualFixedCapsAfterCancel(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	check := w.open(w.check())
+	l := w.line(check.ID(), w.coffee, w.coffeeCategory, 2, 35_000)
+	units := w.units(l.committedID, 2)
+	w.add(check, l)
+
+	require.NoError(t, check.SetBillDiscount(ctx, checkledger.ManualInput{
+		Kind: "FIXED", Value: 40_000, Reason: "Bù lỗi món",
+	}, w.by()))
+	w.requireStored(check)
+	assert.Equal(t, int64(30_000), check.Financials().ChargeVND)
+
+	_, err := check.CancelUnit(ctx, units[0], l.allocationID, w.by())
+	require.NoError(t, err)
+	w.requireStored(check)
+	assert.Equal(t, int64(35_000), w.discounts(check.ID())[l.allocationID])
+	assert.Equal(t, int64(0), check.Financials().ChargeVND)
+}
+
+func TestSetDiscountOnLockedCheckIsRefused(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	check := w.open(w.check())
+	l := w.line(check.ID(), w.coffee, w.coffeeCategory, 1, 50_000)
+	w.add(check, l)
+	w.pay(check, 1_000)
+
+	err := check.SetBillDiscount(ctx, checkledger.ManualInput{
+		Kind: "PERCENT", Value: 10, Reason: "Late",
+	}, w.by())
+	require.ErrorIs(t, err, checkledger.ErrDiscountsLocked)
+	assert.Equal(t, int64(50_000), check.Financials().ChargeVND)
+	w.requireStored(check)
+
+	err = check.ClearBillDiscount(ctx)
+	require.ErrorIs(t, err, checkledger.ErrDiscountsLocked)
+
+	err = check.SetLineDiscount(ctx, l.committedID, checkledger.ManualInput{
+		Kind: "FIXED", Value: 5_000, Reason: "Late line",
+	}, w.by())
+	require.ErrorIs(t, err, checkledger.ErrDiscountsLocked)
+	assert.Equal(t, int64(50_000), check.Financials().ChargeVND)
+	w.requireStored(check)
+
+	err = check.ClearLineDiscount(ctx, l.committedID)
+	require.ErrorIs(t, err, checkledger.ErrDiscountsLocked)
+}
+
+func TestNewLineOnLockedCheckTakesLineDiscount(t *testing.T) {
+	w := newWorld(t)
+	check, _, _ := w.specCheck()
+	w.pay(check, 1_000)
+	before := w.rows(check.ID())
+
+	by := w.by()
+	added := w.line(check.ID(), w.coffee, w.coffeeCategory, 1, 50_000)
+	w.exec(`INSERT INTO manual_discounts (committed_item_id, kind, value, reason,
+		staff_identity_id, staff_access_session_id, created_at)
+		VALUES ($1, 'FIXED', 5000, 'Giảm món mới', $2, $3, $4)`,
+		added.committedID, by.StaffID, by.AccessSessionID, by.At)
+	w.add(check, added)
+
+	assert.Equal(t, int64(197_000), check.Financials().ChargeVND)
+	assert.Equal(t, int64(15_000), w.discounts(check.ID())[added.allocationID])
+	assert.Subset(t, w.rows(check.ID()), before, "a locked discount never changes")
+
+	var (
+		source, campaignName, promotionName, reason string
+		staffID                                     uuid.UUID
+		enteredAt                                   time.Time
+		promoID, campID                             uuid.NullUUID
+	)
+	require.NoError(t, w.db.QueryRow(`
+		SELECT d.source, d.promotion_id, d.campaign_id, d.campaign_name, d.promotion_name,
+		       d.reason, d.staff_identity_id, d.entered_at
+		FROM check_discounts d
+		JOIN check_discount_allocations a ON a.check_discount_id = d.id
+		WHERE d.check_id = $1 AND a.charge_allocation_id = $2 AND d.source = 'MANUAL'`,
+		check.ID(), added.allocationID).Scan(
+		&source, &promoID, &campID, &campaignName, &promotionName,
+		&reason, &staffID, &enteredAt,
+	))
+	assert.Equal(t, "MANUAL", source)
+	assert.False(t, promoID.Valid)
+	assert.False(t, campID.Valid)
+	assert.Equal(t, "", campaignName)
+	assert.Equal(t, "Giảm giá", promotionName)
+	assert.Equal(t, "Giảm món mới", reason)
+	assert.Equal(t, by.StaffID, staffID)
+	assert.Equal(t, by.At.UTC(), enteredAt.UTC())
+}
+
+func TestSetAndClearLineDiscount(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	check := w.open(w.check())
+	l := w.line(check.ID(), w.coffee, w.coffeeCategory, 2, 50_000)
+	w.add(check, l)
+	require.Equal(t, int64(100_000), check.Financials().ChargeVND)
+
+	// Initial insert via UpsertLineManualDiscount.
+	by1 := w.by()
+	require.NoError(t, check.SetLineDiscount(ctx, l.committedID, checkledger.ManualInput{
+		Kind: "FIXED", Value: 10_000, Reason: "  Giảm món  ",
+	}, by1))
+	w.requireStored(check)
+	assert.Equal(t, int64(80_000), check.Financials().ChargeVND)
+	assert.Equal(t, int64(20_000), w.discounts(check.ID())[l.allocationID])
+
+	var (
+		source, campaignName, promotionName, reason string
+		staffID                                     uuid.UUID
+		enteredAt                                   time.Time
+		promoID, campID                             uuid.NullUUID
+	)
+	require.NoError(t, w.db.QueryRow(`
+		SELECT source, promotion_id, campaign_id, campaign_name, promotion_name,
+		       reason, staff_identity_id, entered_at
+		FROM check_discounts WHERE check_id = $1`, check.ID()).Scan(
+		&source, &promoID, &campID, &campaignName, &promotionName,
+		&reason, &staffID, &enteredAt,
+	))
+	assert.Equal(t, "MANUAL", source)
+	assert.False(t, promoID.Valid)
+	assert.False(t, campID.Valid)
+	assert.Equal(t, "", campaignName)
+	assert.Equal(t, "Giảm giá", promotionName)
+	assert.Equal(t, "Giảm món", reason)
+	assert.Equal(t, by1.StaffID, staffID)
+	assert.Equal(t, by1.At.UTC(), enteredAt.UTC())
+
+	// Replace on the same committed item exercises ON CONFLICT DO UPDATE.
+	by2 := by1
+	by2.At = by1.At.Add(5 * time.Minute)
+	require.NoError(t, check.SetLineDiscount(ctx, l.committedID, checkledger.ManualInput{
+		Kind: "PERCENT", Value: 30, Reason: "Đổi giảm món",
+	}, by2))
+	w.requireStored(check)
+	assert.Equal(t, int64(70_000), check.Financials().ChargeVND)
+	assert.Equal(t, int64(30_000), w.discounts(check.ID())[l.allocationID])
+	assert.Equal(t, int64(1), w.int(`SELECT count(*) FROM manual_discounts WHERE committed_item_id = $1`, l.committedID))
+	assert.Equal(t, int64(1), w.int(`SELECT count(*) FROM check_discounts WHERE check_id = $1`, check.ID()))
+
+	require.NoError(t, w.db.QueryRow(`
+		SELECT source, promotion_id, campaign_id, campaign_name, promotion_name,
+		       reason, staff_identity_id, entered_at
+		FROM check_discounts WHERE check_id = $1`, check.ID()).Scan(
+		&source, &promoID, &campID, &campaignName, &promotionName,
+		&reason, &staffID, &enteredAt,
+	))
+	assert.Equal(t, "MANUAL", source)
+	assert.False(t, promoID.Valid)
+	assert.False(t, campID.Valid)
+	assert.Equal(t, "", campaignName)
+	assert.Equal(t, "Giảm giá", promotionName)
+	assert.Equal(t, "Đổi giảm món", reason)
+	assert.Equal(t, by2.StaffID, staffID)
+	assert.Equal(t, by2.At.UTC(), enteredAt.UTC())
+
+	// Clear removes the manual discount and restores full charge.
+	require.NoError(t, check.ClearLineDiscount(ctx, l.committedID))
+	w.requireStored(check)
+	assert.Equal(t, int64(100_000), check.Financials().ChargeVND)
+	assert.Equal(t, int64(0), w.int(`SELECT count(*) FROM manual_discounts WHERE committed_item_id = $1`, l.committedID))
+	assert.Equal(t, int64(0), w.int(`SELECT count(*) FROM check_discounts WHERE check_id = $1`, check.ID()))
+}
+
+func TestLineDiscountRejectsForeignCommittedItem(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	checkA := w.open(w.check())
+	checkB := w.open(w.check())
+	itemA := w.line(checkA.ID(), w.coffee, w.coffeeCategory, 1, 50_000)
+	itemB := w.line(checkB.ID(), w.coffee, w.coffeeCategory, 1, 50_000)
+	w.add(checkA, itemA)
+	w.add(checkB, itemB)
+
+	err := checkA.SetLineDiscount(ctx, itemB.committedID, checkledger.ManualInput{
+		Kind: "FIXED", Value: 5_000, Reason: "Wrong check",
+	}, w.by())
+	require.ErrorIs(t, err, checkledger.ErrInvariant)
+	assert.Equal(t, int64(0), w.int(`SELECT count(*) FROM manual_discounts WHERE committed_item_id = $1`, itemB.committedID))
+	assert.Equal(t, int64(50_000), checkA.Financials().ChargeVND)
+	assert.Equal(t, int64(50_000), checkB.Financials().ChargeVND)
+	w.requireStored(checkA)
+	w.requireStored(checkB)
+
+	// Setting on owning check succeeds; clearing from foreign check is refused.
+	require.NoError(t, checkB.SetLineDiscount(ctx, itemB.committedID, checkledger.ManualInput{
+		Kind: "FIXED", Value: 5_000, Reason: "Owning check",
+	}, w.by()))
+	w.requireStored(checkB)
+	assert.Equal(t, int64(45_000), checkB.Financials().ChargeVND)
+
+	err = checkA.ClearLineDiscount(ctx, itemB.committedID)
+	require.ErrorIs(t, err, checkledger.ErrInvariant)
+	assert.Equal(t, int64(1), w.int(`SELECT count(*) FROM manual_discounts WHERE committed_item_id = $1`, itemB.committedID))
+	assert.Equal(t, int64(45_000), w.open(checkB.ID()).Financials().ChargeVND)
+}
