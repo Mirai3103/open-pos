@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,7 +112,12 @@ fun SalesScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        val overlayOpen = pickerTarget != null || confirmAbandonOpen
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (overlayOpen) Modifier.clearAndSetSemantics {} else Modifier),
+        ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -164,6 +171,7 @@ fun SalesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 220.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(
@@ -275,11 +283,11 @@ fun SalesScreen(
                 opened = activeTarget.opened,
                 live = liveItem,
                 edit = (activeTarget as? PickerTarget.Edit)?.edit,
-                enabled = state.canSell && !pickerSubmitting,
+                enabled = canPickFromMenu && !pickerSubmitting,
                 submitting = pickerSubmitting,
                 errorMessageRes = state.notice,
                 onConfirm = { config ->
-                    if (pickerSubmitting || !state.canSell) return@ItemPickerDialog
+                    if (pickerSubmitting || !canPickFromMenu) return@ItemPickerDialog
                     pickerSubmitting = true
                     scope.launch {
                         val ok = try {

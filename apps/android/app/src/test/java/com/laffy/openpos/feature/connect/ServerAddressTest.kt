@@ -28,5 +28,7 @@ class ServerAddressTest {
         assertNull(normalizeServerAddress("http://"))
         assertNull(normalizeServerAddress("192.168.1.10:99999"))
         assertNull(normalizeServerAddress("192.168.1.10:abc"))
+        assertNull(normalizeServerAddress("http://user:pass@192.168.1.10:8080"))
+        assertNull(normalizeServerAddress("user:pass@192.168.1.10"))
     }
 }

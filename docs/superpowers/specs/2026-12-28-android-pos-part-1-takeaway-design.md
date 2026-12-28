@@ -1,7 +1,7 @@
 # Android POS, part 1: connection, sign-in, and takeaway cash sales
 
 Date: 2026-12-28
-Status: draft, awaiting approval
+Status: delivered (Part 1 implemented; emulator acceptance passed, real-tablet sign-off pending)
 
 Items marked **[call]** were decided by the author, not by the owner. Everything else was
 stated or confirmed by the owner during brainstorming.
@@ -89,8 +89,9 @@ second saves a tap, but forgetting to change the size undercharges the customer.
 ### 5.1 Server address
 
 - First launch shows one screen: server address (example `192.168.1.10:8080`) and "Kết nối".
-- Normalisation: trim, drop trailing slashes, add `http://` when no scheme is given. An `https://`
-  address is accepted as typed. **[call]**
+- Normalisation: trim, drop trailing slashes, add `http://` when no scheme is given; scheme-less
+  input without an explicit port defaults to `:8080` and any typed path/query is dropped. An
+  `https://` address is accepted. **[call]**
 - "Kết nối" calls `GET /health`. Only a successful answer in the expected shape is saved. Failures
   distinguish "no answer from this address", "this is not an Open POS server", and "the server is
   running but not ready". The typed text stays.
@@ -237,7 +238,9 @@ hàng" screen and keeps the state underneath, including an open payment. **[call
   suggestions, pending order sorting, address normalisation.
 - API client tests against a fake HTTP server, including: a wrong unlock PIN that does not sign out, a lost response to pay followed by a retry
   that sends the same id, `401`, locked `403`, and `409`.
-- Compose UI tests for the picker, the payment dialog, and the no-shift state.
+- Instrumented/Compose UI tests are not used (policy changed 2026-12-28, see `apps/android/AGENTS.md`):
+  the picker, payment dialog, no-shift state, fullscreen and orientation are verified manually on an
+  emulator/device; automated coverage stays in JVM unit tests.
 - Manual run against a real seeded server, using a **release** build on an emulator with 2 GB RAM:
   1. connect, sign in, sell a sized item with a topping for cash, finish it after the KDS marks it done;
   2. hold an order, serve another customer, reopen the first and collect;

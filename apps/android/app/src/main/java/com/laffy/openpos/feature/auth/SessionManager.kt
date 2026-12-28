@@ -57,7 +57,8 @@ class SessionManager(
     }
 
     private suspend fun refreshLocked() {
-        if (prefs.token.isNullOrBlank()) {
+        val token = currentToken()
+        if (token == null) {
             _refreshError.value = null
             lastPingMs = null
             if (_state.value !is AuthState.SignedOut) {
@@ -72,6 +73,7 @@ class SessionManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: PosApiException) {
+            if (!isCurrentToken(token)) return
             if (e.statusCode == HTTP_UNAUTHORIZED) {
                 dropTokenAndSignOut(R.string.error_unauthorized)
             } else if (_state.value is AuthState.Checking) {
@@ -80,6 +82,7 @@ class SessionManager(
             return
         }
 
+        if (!isCurrentToken(token)) return
         applySession(session, fallbackName = currentName(), fallbackCode = currentCode())
     }
 
@@ -124,6 +127,7 @@ class SessionManager(
     suspend fun unlock(pin: String): PosApiException? = runAuthOp {
         val prevName = currentName()
         val prevCode = currentCode()
+        val token = currentToken()
         try {
             api().unlock(pin)
         } catch (e: CancellationException) {
@@ -135,6 +139,7 @@ class SessionManager(
             return@runAuthOp e
         }
 
+        if (token == null || !isCurrentToken(token)) return@runAuthOp null
         _refreshError.value = null
         lastPingMs = null
         val current = _state.value
@@ -146,18 +151,34 @@ class SessionManager(
         null
     }
 
-    suspend fun lock() = runAuthOp {
+    suspend fun lock(): PosApiException? = runAuthOp {
         val current = _state.value
-        if (current !is AuthState.Active) return@runAuthOp
+        if (current !is AuthState.Active) return@runAuthOp null
+        val token = currentToken() ?: return@runAuthOp null
         try {
             api().lock()
+            if (!isCurrentToken(token)) return@runAuthOp null
             _state.value = AuthState.Locked(current.displayName, current.loginCode)
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (e: PosApiException) {
+            if (!isCurrentToken(token)) return@runAuthOp null
             when (e.statusCode) {
-                HTTP_UNAUTHORIZED -> dropTokenAndSignOut(R.string.error_unauthorized)
-                HTTP_FORBIDDEN -> refreshSessionInternal(current.displayName, current.loginCode)
+                HTTP_UNAUTHORIZED -> {
+                    dropTokenAndSignOut(R.string.error_unauthorized)
+                    null
+                }
+                HTTP_FORBIDDEN -> {
+                    refreshSessionInternal(current.displayName, current.loginCode)
+                    if (_state.value is AuthState.Active) e else null
+                }
+                else -> {
+                    if (e.isOutcomeUnknown) {
+                        refreshSessionInternal(current.displayName, current.loginCode)
+                    }
+                    if (_state.value is AuthState.Active) e else null
+                }
             }
         }
     }
@@ -185,9 +206,9 @@ class SessionManager(
         }
     }
 
-    fun onAuthFailure(error: PosApiException) {
+    fun onAuthFailure(failingToken: String?, error: PosApiException) {
         if (activeAuthOps.get() > 0) return
-        val failingToken = prefs.token?.takeIf { it.isNotBlank() } ?: return
+        if (failingToken.isNullOrBlank() || !isCurrentToken(failingToken)) return
         if (_state.value is AuthState.SignedOut) return
 
         when (error.statusCode) {
@@ -212,16 +233,19 @@ class SessionManager(
     }
 
     private suspend fun refreshSessionInternal(fallbackName: String, fallbackCode: String) {
+        val token = currentToken() ?: return
         val session = try {
             api().authSession()
         } catch (e: CancellationException) {
             throw e
         } catch (e: PosApiException) {
+            if (!isCurrentToken(token)) return
             if (e.statusCode == HTTP_UNAUTHORIZED) {
                 dropTokenAndSignOut(R.string.error_unauthorized)
             }
             return
         }
+        if (!isCurrentToken(token)) return
         applySession(session, fallbackName, fallbackCode)
     }
 
@@ -230,6 +254,7 @@ class SessionManager(
         fallbackName: String,
         fallbackCode: String,
     ) {
+        val token = currentToken() ?: return
         when (session.state) {
             STATE_AUTHENTICATED -> {
                 if (session.workspace != WORKSPACE_CASHIER) {
@@ -238,6 +263,7 @@ class SessionManager(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: PosApiException) {
+                        if (!isCurrentToken(token)) return
                         when (e.statusCode) {
                             HTTP_FORBIDDEN -> {
                                 bestEffortSignOut()
@@ -255,6 +281,7 @@ class SessionManager(
                         return
                     }
                 }
+                if (!isCurrentToken(token)) return
                 _refreshError.value = null
                 _state.value = AuthState.Active(
                     displayName = session.displayName ?: fallbackName,
@@ -263,6 +290,7 @@ class SessionManager(
             }
 
             STATE_LOCKED -> {
+                if (!isCurrentToken(token)) return
                 _refreshError.value = null
                 _state.value = AuthState.Locked(
                     displayName = session.displayName ?: fallbackName,
@@ -271,10 +299,12 @@ class SessionManager(
             }
 
             STATE_SIGNED_OUT -> {
+                if (!isCurrentToken(token)) return
                 dropTokenAndSignOut(notice = null)
             }
 
             else -> {
+                if (!isCurrentToken(token)) return
                 if (_state.value is AuthState.Checking) {
                     _refreshError.value = R.string.error_generic
                 }
@@ -291,6 +321,10 @@ class SessionManager(
             // The server refuses /auth/sign-out for locked sessions (403); drop the token locally anyway.
         }
     }
+
+    private fun currentToken(): String? = prefs.token?.takeIf { it.isNotBlank() }
+
+    private fun isCurrentToken(token: String): Boolean = prefs.token == token
 
     private fun dropTokenAndSignOut(@StringRes notice: Int?) {
         prefs.token = null

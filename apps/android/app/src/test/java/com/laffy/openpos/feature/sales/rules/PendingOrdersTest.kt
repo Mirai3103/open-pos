@@ -84,7 +84,7 @@ class PendingOrdersTest {
     fun totalsCommittedSessionFromItsChecksAndSummarizesItems() {
         val (order) = toPendingOrders(listOf(s(id = "x", checks = paid(false))))
         assertEquals(47_000L, order.totalVnd)
-        assertEquals("Cà phê sữa đá", order.itemSummary)
+        assertEquals(listOf("Cà phê sữa đá"), order.itemNames)
     }
 
     @Test
@@ -124,23 +124,15 @@ class PendingOrdersTest {
     }
 
     @Test
-    fun summarizeItemsNamesUpToTwoItemsThenCountsRest() {
-        assertEquals("A, B +2 món", summarizeItems(listOf("A", "B", "C", "D")))
-        assertEquals("A, B", summarizeItems(listOf("A", "B")))
-        assertEquals("Chưa có món", summarizeItems(emptyList()))
-        assertEquals("Chưa có món", summarizeItems(listOf("", "")))
-    }
-
-    @Test
-    fun ageCountsWholeMinutesNeverNegativeAndWordsIt() {
+    fun ageCountsWholeMinutesNeverNegative() {
         val now = Instant.parse("2026-09-25T01:10:30Z").toEpochMilli()
-        assertEquals("10 phút trước", formatAge("2026-09-25T01:00:00Z", now))
-        assertEquals("Vừa xong", formatAge("2026-09-25T02:00:00Z", now))
-        assertEquals("Vừa xong", formatAge("garbage", now))
+        assertEquals(10L, minutesSince("2026-09-25T01:00:00Z", now))
+        assertEquals(0L, minutesSince("2026-09-25T02:00:00Z", now))
+        assertEquals(0L, minutesSince("garbage", now))
 
         val sevenLater = Instant.parse("2026-09-25T01:07:00Z").toEpochMilli()
-        assertEquals("7 phút trước", formatAge("2026-09-25T01:00:00Z", sevenLater))
+        assertEquals(7L, minutesSince("2026-09-25T01:00:00Z", sevenLater))
         val thirtySecondsLater = Instant.parse("2026-09-25T01:00:30Z").toEpochMilli()
-        assertEquals("Vừa xong", formatAge("2026-09-25T01:00:00Z", thirtySecondsLater))
+        assertEquals(0L, minutesSince("2026-09-25T01:00:00Z", thirtySecondsLater))
     }
 }

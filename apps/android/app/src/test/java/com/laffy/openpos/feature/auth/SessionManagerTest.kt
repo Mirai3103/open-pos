@@ -66,7 +66,7 @@ class SessionManagerTest {
         api.onSignIn = { _, _ -> signInResult(token = "tok-denied") }
         api.onDeclareCashier = {
             val error = PosApiException(403, "FORBIDDEN", "no cashier role")
-            manager.onAuthFailure(error)
+            manager.onAuthFailure("tok-denied", error)
             throw error
         }
 
@@ -229,7 +229,7 @@ class SessionManagerTest {
         api.onAuthSession = {
             AuthSession(state = "locked", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
         }
-        manager.onAuthFailure(PosApiException(403, "FORBIDDEN", "locked"))
+        manager.onAuthFailure("tok-1", PosApiException(403, "FORBIDDEN", "locked"))
         advanceUntilIdle()
         assertEquals(AuthState.Locked("Lan", "TH01"), manager.state.value)
 
@@ -239,7 +239,7 @@ class SessionManagerTest {
         manager.refresh()
         assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
 
-        manager.onAuthFailure(PosApiException(403, "FORBIDDEN", "missing cap"))
+        manager.onAuthFailure("tok-1", PosApiException(403, "FORBIDDEN", "missing cap"))
         advanceUntilIdle()
         assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
     }
@@ -294,6 +294,89 @@ class SessionManagerTest {
         assertEquals("order-42", prefs.activeSessionId)
         assertEquals("TH01", prefs.lastLoginCode)
         assertTrue(manager.state.value is AuthState.SignedOut)
+    }
+
+    @Test
+    fun staleUnauthorizedCallbackKeepsNewerToken() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeAppPrefs(token = "tok-new")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+
+        manager.onAuthFailure("tok-old", PosApiException(401, "UNAUTHORIZED", "stale"))
+
+        assertEquals("tok-new", prefs.token)
+        assertEquals(AuthState.Checking, manager.state.value)
+
+        manager.onAuthFailure("tok-new", PosApiException(401, "UNAUTHORIZED", "current"))
+
+        assertNull(prefs.token)
+        assertTrue(manager.state.value is AuthState.SignedOut)
+    }
+
+    @Test
+    fun refreshDoesNotApplyWhenTokenChangesInFlight() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeAppPrefs(token = "tok-old")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        val gate = CompletableDeferred<Unit>()
+        api.onAuthSession = {
+            gate.await()
+            AuthSession(state = "authenticated", displayName = "Old", loginCode = "OLD", workspace = "cashier")
+        }
+
+        val job = launch { manager.refresh() }
+        runCurrent()
+        prefs.token = "tok-new"
+        gate.complete(Unit)
+        job.join()
+
+        assertEquals("tok-new", prefs.token)
+        assertEquals(AuthState.Checking, manager.state.value)
+    }
+
+    @Test
+    fun lockNetworkErrorReturnsErrorAndKeepsSession() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        api.onLock = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        manager.refresh()
+
+        val error = manager.lock()
+
+        assertNotNull(error)
+        assertEquals("tok-1", prefs.token)
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+        assertEquals(2, api.calls.count { it == "authSession" })
+    }
+
+    @Test
+    fun lockUnknownOutcomeReconcilesLocked() = runTest {
+        val api = FakePosApi()
+        var lockedOnServer = false
+        api.onAuthSession = {
+            AuthSession(
+                state = if (lockedOnServer) "locked" else "authenticated",
+                displayName = "Lan",
+                loginCode = "TH01",
+                workspace = "cashier",
+            )
+        }
+        api.onLock = {
+            lockedOnServer = true
+            throw PosApiException(null, "NETWORK_ERROR", "response lost")
+        }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        manager.refresh()
+
+        val error = manager.lock()
+
+        assertNull(error)
+        assertEquals(AuthState.Locked("Lan", "TH01"), manager.state.value)
     }
 
     @Test

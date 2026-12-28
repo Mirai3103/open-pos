@@ -1,26 +1,30 @@
 # Android POS, Part 1 — Acceptance Report
 
 * **Date:** 2026-12-28
-* **Tested commit (round 2, post-fix):** `7780caec` (`fix(android): read HTTP bodies off main thread, keep picker in-tree, fix wrong unlock PIN copy`)
+* **Latest automated check (review fix batch):** working tree on top of `7e1b7a10` (`testDebugUnitTest`, `lintDebug`, `assembleRelease`)
+* **Manual emulator acceptance (round 2, pre-refactor UI):** `7780caec` (`fix(android): read HTTP bodies off main thread, keep picker in-tree, fix wrong unlock PIN copy`)
 * **Initial acceptance commit (round 1):** `5eabfc1b` (`fix(android): cap completed sale dialog width and apply sheet insets`)
 * **Spec:** [`docs/superpowers/specs/2026-12-28-android-pos-part-1-takeaway-design.md`](../superpowers/specs/2026-12-28-android-pos-part-1-takeaway-design.md)
 * **Decision record:** ADR-102 in [`spec/decisions.md`](../../spec/decisions.md)
-* **Status:** **PASS (emulator acceptance)** — All 3 defects found in round 1 are fixed and re-verified on the rebuilt signed release APK. Automated checks pass (`196` unit tests, `36` connected Android tests, `0` lint errors), Steps 1–6 pass on `Medium_Tablet` / `Medium_Phone_API_37.0`, a full takeaway cash sale passes on **Android 7.0 (API 24)** (`37.9 MB` PSS, `412 ms` cold start), and solo menu scrolling dropped from `98.04%` janky (`150 ms` p50) to **`2.37%` janky (`17 ms` p50, `0` missed vsync)**. Per spec section 8, final sign-off closes on a real low-RAM tablet.
+* **Status:** Automated checks **PASS** at the current working tree (`199` JVM unit tests, `0` lint errors / `3` known warnings, release build passes; see §1). Manual emulator acceptance **PASS** at `7780caec` (round 2, before the `defac9a3` shared-component/fullscreen refactor; screenshots and steps below are evidence for that commit only). `connectedDebugAndroidTest` and `src/androidTest` were removed in `7e1b7a10`; per `apps/android/AGENTS.md` UI verification is manual and automated coverage is JVM-only. Re-run the manual smoke checks on the refactored UI and review fix batch before final sign-off; per spec section 8, final sign-off closes on a real low-RAM tablet.
 
 No `apps/server/` or `apps/web/` files were modified. No signing config is committed.
 
 ---
 
-## 1. Automated Checks (at `7780caec`)
+## 1. Automated Checks (current working tree on `7e1b7a10` + review fix batch)
 
 | Command | Result | Details |
 | --- | --- | --- |
-| `./gradlew.bat :app:testDebugUnitTest` | **PASS** | 19 suites, **196 tests**, 0 failures, 0 errors, 0 skipped (added `PosApiTest.readsAndDecodesResponseBodyOnIoDispatcher`) |
-| `./gradlew.bat :app:lintDebug` | **PASS** | **0 errors**, 3 warnings (`DiscouragedApi` on `sensorLandscape` in `AndroidManifest.xml:28`; false-positive English `Typos` on Vietnamese `"hoàn tất tất cả"` in `strings.xml:49`; `PluralsCandidate` on `%d trong` in `strings.xml:124`) |
-| `./gradlew.bat :app:assembleRelease` | **PASS** | R8 minify + resource shrink enabled (`isMinifyEnabled = true`, `isShrinkResources = true`); `app-release-unsigned.apk` = **2,695,555 bytes (2.57 MB)**; locally signed APK = **2,712,954 bytes (2.59 MB)** |
-| `./gradlew.bat :app:connectedDebugAndroidTest` | **PASS** | 7 suites, **36 tests**, 0 failures, 0 errors, 0 skipped on `Medium_Tablet(AVD) - 16` (`6m32s`; added `ItemPickerTest.portraitCoverHidesItemPickerAndPreservesSelection`, updated `LockScreenTest`) |
+| `./gradlew.bat :app:testDebugUnitTest` | **PASS** | 19 suites, **199 tests**, 0 failures, 0 errors, 0 skipped (includes review regression tests for refresh ordering, token guard, lock reconciliation, fail-closed envelope, userinfo rejection) |
+| `./gradlew.bat :app:lintDebug` | **PASS** | **0 errors**, 3 warnings (`DiscouragedApi` on `sensorLandscape` in `AndroidManifest.xml:28`; false-positive English `Typos` on `"hoàn tất tất cả"`; `PluralsCandidate` on `%d trong`; see `apps/android/app/build/reports/lint-results-debug.txt`) |
+| `./gradlew.bat :app:assembleRelease` | **PASS** | R8 minify + resource shrink enabled (`isMinifyEnabled = true`, `isShrinkResources = true`) |
 
-Round 1 (at `5eabfc1b`) passed 195 unit tests, 35 connected Android tests, 0 lint errors / 3 warnings, unsigned APK `2,714,935` bytes / signed `2,729,338` bytes.
+`connectedDebugAndroidTest` / `src/androidTest` were removed in `7e1b7a10`; tests are JVM-only per `apps/android/AGENTS.md`. Round 2 at `7780caec` had previously passed 7 connected suites / 36 tests, but those suites no longer exist and are not part of the present verification.
+
+> **Post-refactor UI verification pending:** `defac9a3` moved shared primitives into `ui/components/`, removed `tonalElevation`, and enabled sticky-immersive fullscreen; the review fix batch also changed dialog activity forwarding, picker/stepper gating, lock handling, and auth refresh cancellation. The manual screenshots and Steps 1–6 in sections 3–5 are evidence for `7780caec` only and must be repeated manually on the current build before final acceptance.
+
+Round 1 (at `5eabfc1b`) passed 195 unit tests (35 connected Android tests then; suites later removed), 0 lint errors / 3 warnings, unsigned APK `2,714,935` bytes / signed `2,729,338` bytes.
 
 Local signing used `zipalign -f -p 4` + `apksigner sign` from `build-tools/36.0.0` with `%USERPROFILE%\.android\debug.keystore` (`androiddebugkey`), written to the git-ignored `apps/android/app/build/outputs/apk/release/app-release-signed-local.apk`. Verified SHA-256 cert digest: `83f4f8190a8e0a80b44c773b543095445251d5fd5ad01bf88de6fa923f1462ed`.
 
@@ -58,8 +62,8 @@ Local signing used `zipalign -f -p 4` + `apksigner sign` from `build-tools/36.0.
 | ID | Severity | Status | Issue & Fix |
 | --- | --- | --- | --- |
 | **Bug 1** | **CRITICAL** | **FIXED & VERIFIED** | `NetworkOnMainThreadException` in `PosApiClient.executeCall` (`PosApiClient.kt:479`). OkHttp resumed the coroutine on `Dispatchers.Main.immediate`, so `res.body.string()` read larger bodies (`menu/sellable` = 82 KB, `service-sessions/{id}`) on the `main` thread. **Fix:** Inject `ioDispatcher: CoroutineDispatcher = Dispatchers.IO` and wrap `response.use { res.body.string(); block(res, body) }` in `withContext(ioDispatcher)`. Covered by `PosApiTest.readsAndDecodesResponseBodyOnIoDispatcher`. Verified live on API 36 (initial menu + Step 5 live sold-out) and API 24 (full sale). |
-| **Bug 2** | **MEDIUM** | **FIXED & VERIFIED** | `ItemPickerDialog` used Compose `Dialog(...)`, rendering in a separate window above `OrientationGuard`'s `PortraitCover` (and `LockScreen`). **Fix:** Replaced `Dialog(...)` in `ItemPickerDialog.kt` (and `AlertDialog(...)` for abandon confirmation in `SalesScreen.kt`) with in-tree scrim + centered `Surface` overlays with `BackHandler`, safe-drawing insets, and tap consumption. Covered by `ItemPickerTest.portraitCoverHidesItemPickerAndPreservesSelection`. Verified live on `Medium_Tablet` ([`r2-step6-picker-portrait-cover.png`](android-part-1-screenshots/r2-step6-picker-portrait-cover.png), [`r2-step6-picker-restored.png`](android-part-1-screenshots/r2-step6-picker-restored.png)). |
-| **Bug 3** | **LOW** | **FIXED & VERIFIED** | Wrong unlock PIN returned `401` and stayed locked properly, but displayed `"Phiên đăng nhập không hợp lệ hoặc đã hết hạn."`. **Fix:** Added `auth_wrong_pin` (`"Mã PIN không đúng."`) in `strings.xml` and mapped `error.statusCode == 401` on `LockScreen` to `R.string.auth_wrong_pin` (`SessionManager.unlock()` already signs out if `/auth/session` reports expired). Covered by `LockScreenTest`. Verified live on `Medium_Tablet`. |
+| **Bug 2** | **MEDIUM** | **FIXED & VERIFIED** | `ItemPickerDialog` used Compose `Dialog(...)`, rendering in a separate window above `OrientationGuard`'s `PortraitCover` (and `LockScreen`). **Fix:** Replaced `Dialog(...)` in `ItemPickerDialog.kt` (and `AlertDialog(...)` for abandon confirmation in `SalesScreen.kt`) with in-tree scrim + centered `Surface` overlays with `BackHandler`, safe-drawing insets, and tap consumption. Previously covered by `ItemPickerTest.portraitCoverHidesItemPickerAndPreservesSelection` (instrumented suite removed in `7e1b7a10`) and verified live on `Medium_Tablet` ([`r2-step6-picker-portrait-cover.png`](android-part-1-screenshots/r2-step6-picker-portrait-cover.png), [`r2-step6-picker-restored.png`](android-part-1-screenshots/r2-step6-picker-restored.png)). |
+| **Bug 3** | **LOW** | **FIXED & VERIFIED** | Wrong unlock PIN returned `401` and stayed locked properly, but displayed `"Phiên đăng nhập không hợp lệ hoặc đã hết hạn."`. **Fix:** Added `auth_wrong_pin` (`"Mã PIN không đúng."`) in `strings.xml` and mapped `error.statusCode == 401` on `LockScreen` to `R.string.auth_wrong_pin` (`SessionManager.unlock()` already signs out if `/auth/session` reports expired). Previously covered by `LockScreenTest` (instrumented suite removed in `7e1b7a10`) and verified live on `Medium_Tablet`. |
 
 ---
 
@@ -94,5 +98,6 @@ Local signing used `zipalign -f -p 4` + `apksigner sign` from `build-tools/36.0.
 ## 6. Not Tested / Follow-Ups
 
 * **Real Android hardware (low-RAM tablet):** Not available yet; spec section 8 notes the owner's judgement on a real tablet closes Part 1.
-* **Manual `"Thử lại"` tap after fully stopping the server mid-payment (Step 3 variant):** Step 3 was proven via deterministic post-commit TCP response drop showing identical `request_id` retry and `payments=1` on server; the UI `"Thử lại"` state with server stopped completely is covered by automated tests (`PaymentDialogTest`, `PosApiTest`).
+* **Manual `"Thử lại"` tap after fully stopping the server mid-payment (Step 3 variant):** Step 3 was proven via deterministic post-commit TCP response drop showing identical `request_id` retry and `payments=1` on server; the UI `"Thử lại"` state with server stopped completely is covered by automated tests (`PosApiTest`; the former `PaymentDialogTest` instrumented suite was removed in `7e1b7a10`).
+* **Manual verification of the review fix batch:** needs an emulator/device pass for lock offline/unknown, touch activity inside `PaymentDialog`/`CompletedSaleDialog`, picker/stepper gating while a shift closes, and the `defac9a3` fullscreen/shared-component layout.
 * **Android 17 rotation during payment on a tablet:** `Medium_Phone_API_37.0` is a phone (honored `sensorLandscape`); rotation during payment and picker was verified on `Medium_Tablet` (API 36), which ignores `sensorLandscape` like tablets on Android 16/17.

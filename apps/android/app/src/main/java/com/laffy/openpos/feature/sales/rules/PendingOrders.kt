@@ -10,7 +10,7 @@ data class PendingOrder(
     val progress: Progress,
     val totalVnd: Long,
     val isEstimate: Boolean,
-    val itemSummary: String,
+    val itemNames: List<String>,
     val createdAt: String,
 )
 
@@ -43,13 +43,6 @@ private fun pendingTotalVnd(session: ServiceSession): Long {
     return charged + draftSubtotal(editableDraftItems(session))
 }
 
-fun summarizeItems(names: List<String>): String {
-    val named = names.filter { it.isNotEmpty() }
-    if (named.isEmpty()) return "Chưa có món"
-    val head = named.take(2).joinToString(", ")
-    return if (named.size > 2) "$head +${named.size - 2} món" else head
-}
-
 fun toPendingOrders(sessions: List<ServiceSession>): List<PendingOrder> {
     return sessions
         .filter { it.id.isNotBlank() && it.serviceMode != SERVICE_MODE_DINE_IN }
@@ -61,7 +54,7 @@ fun toPendingOrders(sessions: List<ServiceSession>): List<PendingOrder> {
                 progress = preparationProgress(session),
                 totalVnd = pendingTotalVnd(session),
                 isEstimate = session.draft?.state == DRAFT_EDITABLE,
-                itemSummary = summarizeItems(itemNames(session)),
+                itemNames = itemNames(session).filter { it.isNotEmpty() },
                 createdAt = session.createdAt.orEmpty(),
             )
         }
@@ -90,7 +83,3 @@ fun minutesSince(createdAt: String, nowMs: Long): Long {
     return maxOf(0L, (nowMs - atMs) / MILLIS_PER_MINUTE)
 }
 
-fun formatAge(createdAt: String, nowMs: Long): String {
-    val minutes = minutesSince(createdAt, nowMs)
-    return if (minutes < 1L) "Vừa xong" else "$minutes phút trước"
-}

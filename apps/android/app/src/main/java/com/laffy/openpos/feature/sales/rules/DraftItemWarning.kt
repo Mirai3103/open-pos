@@ -60,23 +60,8 @@ private val WARNINGS: Map<String, LineWarning> = mapOf(
     ),
 )
 
-private val CLOSED_HINTS: Map<String, Int> = mapOf(
-    "MODIFIER_GROUP_RETIRED" to R.string.line_warning_hint_modifier_group_retired,
-    "MODIFIER_GROUP_UNAVAILABLE" to R.string.line_warning_hint_modifier_group_unavailable,
-    "MENU_ITEM_RETIRED" to R.string.line_warning_hint_menu_item_retired,
-    "MENU_ITEM_UNAVAILABLE" to R.string.line_warning_hint_closed_menu_item_unavailable,
-    "SIZE_RETIRED" to R.string.line_warning_hint_closed_size_retired,
-    "SIZE_UNAVAILABLE" to R.string.line_warning_hint_closed_size_unavailable,
-    "MODIFIER_OPTION_RETIRED" to R.string.line_warning_hint_closed_modifier_option_retired,
-    "MODIFIER_OPTION_UNAVAILABLE" to R.string.line_warning_hint_closed_modifier_option_unavailable,
-    "MODIFIER_OPTION_INVALID" to R.string.line_warning_hint_closed_modifier_option_invalid,
-)
-
-fun lineWarning(line: DraftItem, canEdit: Boolean = true): LineWarning? {
+fun lineWarning(line: DraftItem): LineWarning? {
     val reason = line.unavailableReason?.takeIf { it.isNotEmpty() }
     if (line.available && reason == null) return null
-    val warning = reason?.let { WARNINGS[it] } ?: OUT_OF_STOCK
-    if (canEdit) return warning
-    val closedHint = reason?.let { CLOSED_HINTS[it] } ?: R.string.line_warning_hint_closed_menu_item_unavailable
-    return warning.copy(hint = closedHint, mustRemove = true)
+    return reason?.let { WARNINGS[it] } ?: OUT_OF_STOCK
 }

@@ -54,22 +54,24 @@ fun LockScreen(
 
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
-    var submitting by remember { mutableStateOf(false) }
+    var unlocking by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
+    val busy = unlocking || signingOut
 
-    val canUnlock = !submitting &&
+    val canUnlock = !busy &&
         pin.length in SessionManager.MIN_PIN_LENGTH..SessionManager.MAX_PIN_LENGTH
 
     fun submitUnlock() {
         if (!canUnlock) return
         val enteredPin = pin
-        submitting = true
+        unlocking = true
         errorRes = null
         scope.launch {
             val error = try {
                 onUnlock(enteredPin)
             } finally {
-                submitting = false
+                unlocking = false
             }
             if (error != null) {
                 pin = ""
@@ -79,13 +81,13 @@ fun LockScreen(
     }
 
     fun submitSignOut() {
-        if (submitting) return
-        submitting = true
+        if (busy) return
+        signingOut = true
         scope.launch {
             try {
                 onSignOut()
             } finally {
-                submitting = false
+                signingOut = false
             }
         }
     }
@@ -163,14 +165,14 @@ fun LockScreen(
                             loadingText = stringResource(R.string.auth_unlocking),
                             onClick = { submitUnlock() },
                             enabled = canUnlock,
-                            loading = submitting,
+                            loading = unlocking,
                             minHeight = 52.dp,
                             modifier = Modifier.fillMaxWidth(),
                         )
 
                         OutlinedButton(
                             onClick = { submitSignOut() },
-                            enabled = !submitting,
+                            enabled = !busy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Text(stringResource(R.string.auth_sign_out_button))
@@ -193,7 +195,7 @@ fun LockScreen(
                         onClear = {
                             pin = ""
                         },
-                        enabled = !submitting,
+                        enabled = !busy,
                         modifier = Modifier.weight(1f),
                     )
                 }

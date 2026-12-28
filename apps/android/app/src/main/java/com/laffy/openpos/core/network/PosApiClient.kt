@@ -49,17 +49,19 @@ class PosApiException(
 class PosApiClient(
     baseUrl: String,
     private val token: () -> String? = { null },
-    private val onAuthFailure: (PosApiException) -> Unit = {},
+    private val onAuthFailure: (token: String?, error: PosApiException) -> Unit = { _, _ -> },
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val json: Json = defaultJson,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : PosApi {
     private val baseUrl = baseUrl.trimEnd('/')
     private val apiRoot: HttpUrl = "${this.baseUrl}/api/v1".toHttpUrl()
-    private val longPollClient: OkHttpClient = httpClient.newBuilder()
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val longPollClient: OkHttpClient by lazy {
+        httpClient.newBuilder()
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
 
     /** `GET /health` readiness probe; unauthenticated on the server. */
     override suspend fun health(): HealthStatus {
@@ -224,8 +226,8 @@ class PosApiClient(
             .newBuilder()
             .addQueryParameter("request_id", requestId)
             .build()
-        val request = requestBuilder(url, authenticate = true).delete().build()
-        return executeEnvelope(httpClient, request, ServiceSession.serializer())
+        val (request, tokenUsed) = buildRequest(url, authenticate = true) { delete() }
+        return executeEnvelope(httpClient, request, ServiceSession.serializer(), tokenUsed)
     }
 
     override suspend fun commit(sessionId: String, requestId: String): ServiceSession = post(
@@ -279,8 +281,8 @@ class PosApiClient(
                 addQueryParameter("since", since)
             }
         }.build()
-        val request = requestBuilder(url, authenticate = true).get().build()
-        return executeEnvelope(longPollClient, request, ChangeSignal.serializer())
+        val (request, tokenUsed) = buildRequest(url, authenticate = true) { get() }
+        return executeEnvelope(longPollClient, request, ChangeSignal.serializer(), tokenUsed)
     }
 
     private fun apiUrl(vararg segments: String): HttpUrl =
@@ -290,14 +292,17 @@ class PosApiClient(
             }
         }.build()
 
-    private fun requestBuilder(url: HttpUrl, authenticate: Boolean): Request.Builder {
+    private fun buildRequest(
+        url: HttpUrl,
+        authenticate: Boolean,
+        configure: Request.Builder.() -> Request.Builder,
+    ): Pair<Request, String?> {
+        val tokenUsed = if (authenticate) token()?.takeIf { it.isNotBlank() } else null
         val builder = Request.Builder().url(url)
-        if (authenticate) {
-            token()?.takeIf { it.isNotBlank() }?.let { bearer ->
-                builder.header("Authorization", "Bearer $bearer")
-            }
+        if (tokenUsed != null) {
+            builder.header("Authorization", "Bearer $tokenUsed")
         }
-        return builder
+        return builder.configure().build() to tokenUsed
     }
 
     private fun jsonBody(raw: String): RequestBody = raw.toRequestBody(JSON_MEDIA_TYPE)
@@ -307,8 +312,8 @@ class PosApiClient(
         dataSerializer: KSerializer<T>,
         authenticate: Boolean = true,
     ): T {
-        val request = requestBuilder(url, authenticate).get().build()
-        return executeEnvelope(httpClient, request, dataSerializer)
+        val (request, tokenUsed) = buildRequest(url, authenticate) { get() }
+        return executeEnvelope(httpClient, request, dataSerializer, tokenUsed)
     }
 
     private suspend fun <T> getNullable(
@@ -316,8 +321,8 @@ class PosApiClient(
         dataSerializer: KSerializer<T>,
         authenticate: Boolean = true,
     ): T? {
-        val request = requestBuilder(url, authenticate).get().build()
-        return executeNullableEnvelope(httpClient, request, dataSerializer)
+        val (request, tokenUsed) = buildRequest(url, authenticate) { get() }
+        return executeNullableEnvelope(httpClient, request, dataSerializer, tokenUsed)
     }
 
     private suspend fun <T> post(
@@ -326,8 +331,8 @@ class PosApiClient(
         dataSerializer: KSerializer<T>,
         authenticate: Boolean = true,
     ): T {
-        val request = requestBuilder(url, authenticate).post(jsonBody(body)).build()
-        return executeEnvelope(httpClient, request, dataSerializer)
+        val (request, tokenUsed) = buildRequest(url, authenticate) { post(jsonBody(body)) }
+        return executeEnvelope(httpClient, request, dataSerializer, tokenUsed)
     }
 
     private suspend fun postUnit(
@@ -335,10 +340,10 @@ class PosApiClient(
         body: String,
         authenticate: Boolean = true,
     ) {
-        val request = requestBuilder(url, authenticate).post(jsonBody(body)).build()
-        executeCall(httpClient, request) { response, rawBody ->
+        val (request, tokenUsed) = buildRequest(url, authenticate) { post(jsonBody(body)) }
+        executeCall(httpClient, request, tokenUsed) { response, rawBody ->
             if (!response.isSuccessful) {
-                throw apiError(response.code, rawBody, request.url.encodedPath)
+                throw apiError(response.code, rawBody, request.url.encodedPath, tokenUsed)
             }
             if (rawBody.isNotBlank()) {
                 val envelope = decodeBody(
@@ -365,16 +370,17 @@ class PosApiClient(
         dataSerializer: KSerializer<T>,
         authenticate: Boolean = true,
     ): T {
-        val request = requestBuilder(url, authenticate).patch(jsonBody(body)).build()
-        return executeEnvelope(httpClient, request, dataSerializer)
+        val (request, tokenUsed) = buildRequest(url, authenticate) { patch(jsonBody(body)) }
+        return executeEnvelope(httpClient, request, dataSerializer, tokenUsed)
     }
 
     private suspend fun <T> executeEnvelope(
         client: OkHttpClient,
         request: Request,
         dataSerializer: KSerializer<T>,
-    ): T = executeCall(client, request) { response, body ->
-        decodeEnvelopeData(response.code, body, request, dataSerializer)
+        tokenUsed: String?,
+    ): T = executeCall(client, request, tokenUsed) { response, body ->
+        decodeEnvelopeData(response.code, body, request, dataSerializer, tokenUsed)
             ?: throw PosApiException(
                 statusCode = response.code,
                 code = "EMPTY_RESPONSE",
@@ -386,8 +392,9 @@ class PosApiClient(
         client: OkHttpClient,
         request: Request,
         dataSerializer: KSerializer<T>,
-    ): T? = executeCall(client, request) { response, body ->
-        decodeEnvelopeData(response.code, body, request, dataSerializer)
+        tokenUsed: String?,
+    ): T? = executeCall(client, request, tokenUsed) { response, body ->
+        decodeEnvelopeData(response.code, body, request, dataSerializer, tokenUsed)
     }
 
     private fun <T> decodeEnvelopeData(
@@ -395,9 +402,10 @@ class PosApiClient(
         body: String,
         request: Request,
         dataSerializer: KSerializer<T>,
+        tokenUsed: String?,
     ): T? {
         if (statusCode !in 200..299) {
-            throw apiError(statusCode, body, request.url.encodedPath)
+            throw apiError(statusCode, body, request.url.encodedPath, tokenUsed)
         }
         val envelope = decodeBody(
             ApiEnvelope.serializer(dataSerializer),
@@ -405,23 +413,29 @@ class PosApiClient(
             statusCode,
             "${request.method} ${request.url.encodedPath}",
         )
-        if (!envelope.success && envelope.error != null) {
+        if (!envelope.success) {
             throw PosApiException(
                 statusCode = statusCode,
-                code = envelope.error.code,
-                message = envelope.error.message,
+                code = envelope.error?.code?.takeIf { it.isNotBlank() } ?: "INVALID_RESPONSE",
+                message = envelope.error?.message?.takeIf { it.isNotBlank() }
+                    ?: "${request.method} ${request.url.encodedPath} failed",
             )
         }
         return envelope.data
     }
 
-    private fun apiError(statusCode: Int, rawBody: String, path: String): PosApiException {
+    private fun apiError(
+        statusCode: Int,
+        rawBody: String,
+        path: String,
+        tokenUsed: String?,
+    ): PosApiException {
         val envelope = decodeOptionalEnvelope(rawBody, JsonElement.serializer())
         val code = envelope?.error?.code?.takeIf { it.isNotBlank() } ?: "HTTP_$statusCode"
         val message = envelope?.error?.message?.takeIf { it.isNotBlank() } ?: "HTTP $statusCode"
         val error = PosApiException(statusCode = statusCode, code = code, message = message)
         if ((statusCode == 401 || statusCode == 403) && path !in SKIP_AUTH_FAILURE_PATHS) {
-            onAuthFailure(error)
+            onAuthFailure(tokenUsed, error)
         }
         return error
     }
@@ -466,6 +480,7 @@ class PosApiClient(
     private suspend fun <T> executeCall(
         client: OkHttpClient,
         request: Request,
+        tokenUsed: String? = null,
         block: (Response, String) -> T,
     ): T = withContext(ioDispatcher) {
         val response = try {

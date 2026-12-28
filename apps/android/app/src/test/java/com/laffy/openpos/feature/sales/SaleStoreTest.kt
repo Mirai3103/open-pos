@@ -316,6 +316,45 @@ class SaleStoreTest {
     }
 
     @Test
+    fun olderRefreshDoesNotOverwriteNewerRefresh() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val olderSession = takeawaySession(
+            id = "s-1",
+            items = listOf(DraftItem(id = "line-old", menuItemId = "item-1", name = "Cũ", quantity = 1)),
+        )
+        val newerSession = takeawaySession(
+            id = "s-1",
+            items = listOf(DraftItem(id = "line-new", menuItemId = "item-1", name = "Mới", quantity = 1)),
+        )
+        val firstReadStarted = CompletableDeferred<Unit>()
+        val releaseFirstRead = CompletableDeferred<Unit>()
+        var sessionReads = 0
+
+        api.onSession = {
+            sessionReads += 1
+            if (sessionReads == 1) {
+                firstReadStarted.complete(Unit)
+                releaseFirstRead.await()
+                olderSession
+            } else {
+                newerSession
+            }
+        }
+
+        val firstRefresh = launch { store.refresh(setOf("sales")) }
+        firstReadStarted.await()
+        store.refresh(setOf("sales"))
+        assertEquals(newerSession, store.state.value.session)
+
+        releaseFirstRead.complete(Unit)
+        firstRefresh.join()
+
+        assertEquals(newerSession, store.state.value.session)
+    }
+
+    @Test
     fun unknownOutcomeRereadsBeforeEnabling() = runTest {
         val api = FakePosApi()
         val prefs = FakeSalePrefs(activeSessionId = "s-1")

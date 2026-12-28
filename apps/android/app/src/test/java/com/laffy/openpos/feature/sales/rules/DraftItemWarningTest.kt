@@ -55,18 +55,6 @@ class DraftItemWarningTest {
         ),
     )
 
-    private val closedHints = mapOf(
-        "MODIFIER_GROUP_RETIRED" to R.string.line_warning_hint_modifier_group_retired,
-        "MODIFIER_GROUP_UNAVAILABLE" to R.string.line_warning_hint_modifier_group_unavailable,
-        "MENU_ITEM_RETIRED" to R.string.line_warning_hint_menu_item_retired,
-        "MENU_ITEM_UNAVAILABLE" to R.string.line_warning_hint_closed_menu_item_unavailable,
-        "SIZE_RETIRED" to R.string.line_warning_hint_closed_size_retired,
-        "SIZE_UNAVAILABLE" to R.string.line_warning_hint_closed_size_unavailable,
-        "MODIFIER_OPTION_RETIRED" to R.string.line_warning_hint_closed_modifier_option_retired,
-        "MODIFIER_OPTION_UNAVAILABLE" to R.string.line_warning_hint_closed_modifier_option_unavailable,
-        "MODIFIER_OPTION_INVALID" to R.string.line_warning_hint_closed_modifier_option_invalid,
-    )
-
     private val fallback = LineWarning(
         badge = R.string.line_warning_badge_menu_item_unavailable,
         hint = null,
@@ -83,49 +71,22 @@ class DraftItemWarningTest {
 
     @Test
     fun returnsNoWarningForOrderableLine() {
-        assertNull(lineWarning(line(available = true, reason = null), canEdit = true))
-        assertNull(lineWarning(line(available = true), canEdit = true))
-        assertNull(lineWarning(DraftItem(id = "l", menuItemId = "m", name = "n"), canEdit = true))
+        assertNull(lineWarning(line(available = true, reason = null)))
+        assertNull(lineWarning(line(available = true)))
+        assertNull(lineWarning(DraftItem(id = "l", menuItemId = "m", name = "n")))
     }
 
     @Test
     fun mapsEveryReasonTheServerCanSend() {
         for ((reason, warning) in expected) {
-            assertEquals(reason, warning, lineWarning(line(available = false, reason = reason), canEdit = true))
+            assertEquals(reason, warning, lineWarning(line(available = false, reason = reason)))
         }
     }
 
     @Test
     fun fallsBackToTemporaryStockoutWhenNoKnownReason() {
-        assertEquals(fallback, lineWarning(line(available = false), canEdit = true))
-        assertEquals(fallback, lineWarning(line(available = false, reason = null), canEdit = true))
-        assertEquals(fallback, lineWarning(line(available = false, reason = "SOMETHING_NEW"), canEdit = true))
-    }
-
-    @Test
-    fun leavesOnlyRemovalForEveryReasonWhenLineCannotBeOpened() {
-        for ((reason, warning) in expected) {
-            assertEquals(
-                reason,
-                warning.copy(hint = closedHints.getValue(reason), mustRemove = true),
-                lineWarning(line(available = false, reason = reason), canEdit = false),
-            )
-        }
-    }
-
-    @Test
-    fun coversUnavailableLineWithNoKnownReasonWhenLineCannotBeOpened() {
-        assertEquals(
-            fallback.copy(
-                hint = R.string.line_warning_hint_closed_menu_item_unavailable,
-                mustRemove = true,
-            ),
-            lineWarning(line(available = false), canEdit = false),
-        )
-    }
-
-    @Test
-    fun leavesUnmarkedLineAloneWhenLineCannotBeOpened() {
-        assertNull(lineWarning(line(available = true), canEdit = false))
+        assertEquals(fallback, lineWarning(line(available = false)))
+        assertEquals(fallback, lineWarning(line(available = false, reason = null)))
+        assertEquals(fallback, lineWarning(line(available = false, reason = "SOMETHING_NEW")))
     }
 }

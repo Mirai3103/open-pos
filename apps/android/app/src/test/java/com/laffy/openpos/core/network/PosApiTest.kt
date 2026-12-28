@@ -11,7 +11,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -224,7 +223,7 @@ class PosApiTest {
         val client = PosApiClient(
             baseUrl = baseUrl(),
             token = { "t" },
-            onAuthFailure = { authFailures++ },
+            onAuthFailure = { _, _ -> authFailures++ },
         )
         var caught: PosApiException? = null
         try {
@@ -250,7 +249,7 @@ class PosApiTest {
         val client = PosApiClient(
             baseUrl = baseUrl(),
             token = { "t" },
-            onAuthFailure = { reported.add(it.statusCode) },
+            onAuthFailure = { _, error -> reported.add(error.statusCode) },
         )
 
         try {
@@ -264,6 +263,27 @@ class PosApiTest {
         }
 
         assertEquals(listOf<Int?>(401, 403), reported)
+    }
+
+    @Test
+    fun authFailureReportsTheTokenUsedByTheRequest() = runTest {
+        val reported = mutableListOf<String?>()
+        server.createContext("/api/v1/shifts/current") { exchange ->
+            respond(exchange, 401, """{"success":false,"error":{"code":"UNAUTHORIZED","message":"denied"}}""")
+        }
+        server.start()
+
+        val client = PosApiClient(
+            baseUrl = baseUrl(),
+            token = { "tok-used" },
+            onAuthFailure = { token, _ -> reported.add(token) },
+        )
+        try {
+            client.currentShift()
+        } catch (_: PosApiException) {
+        }
+
+        assertEquals(listOf("tok-used"), reported)
     }
 
     @Test
@@ -293,6 +313,25 @@ class PosApiTest {
         assertNull(menuItem.priceVnd)
         assertNull(draftItem.priceVnd)
         assertNull(payment.changeDueVnd)
+    }
+
+    @Test
+    fun nullableReadFailsClosedWhenSuccessIsFalseWithoutError() = runTest {
+        server.createContext("/api/v1/shifts/current") { exchange ->
+            respond(exchange, 200, """{"success":false,"data":null}""")
+        }
+        server.start()
+
+        val client = PosApiClient(baseUrl = baseUrl(), token = { "t" })
+        var caught: PosApiException? = null
+        try {
+            client.currentShift()
+        } catch (e: PosApiException) {
+            caught = e
+        }
+
+        assertNotNull(caught)
+        assertEquals("INVALID_RESPONSE", caught!!.code)
     }
 
     @Test

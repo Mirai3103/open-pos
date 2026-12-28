@@ -96,7 +96,7 @@ fun OrderPanel(
         PosPhase.NO_SESSION -> 0
         else -> allocations.sumOf { maxOf(1, it.allocatedQuantity ?: 1) }
     }
-    val hasWarningLine = draftItems.any { lineWarning(it, canEdit = true) != null }
+    val hasWarningLine = draftItems.any { lineWarning(it) != null }
     val showAbandon = canAbandon(session)
     val orderTitle = when {
         session == null -> stringResource(R.string.sales_order_takeaway)
@@ -197,7 +197,7 @@ fun OrderPanel(
                                         line = line,
                                         estimateItem = estimateByLineId[line.id],
                                         canSell = state.canSell,
-                                        canMutate = state.connected && !state.busy,
+                                        canMutate = state.canSell,
                                         onClick = { onLineClick(line) },
                                         onSetQuantity = { qty -> onSetQuantity(line, qty) },
                                         onRemove = { onRemoveLine(line) },
@@ -315,7 +315,7 @@ private fun DraftOrderLineRow(
     onSetQuantity: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
-    val warning = lineWarning(line, canEdit = true)
+    val warning = lineWarning(line)
     val basePrice = line.priceVnd ?: 0L
     val surcharges = line.selectedOptions.sumOf { it.surchargeVnd }
     val fallbackTotal = (basePrice + surcharges) * maxOf(1, line.quantity)

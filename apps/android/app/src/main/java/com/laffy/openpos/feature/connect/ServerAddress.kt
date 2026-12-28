@@ -29,6 +29,7 @@ fun normalizeServerAddress(input: String): String? {
 
     val parsed = candidate.toHttpUrlOrNull() ?: return null
     if (parsed.host.isBlank()) return null
+    if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
 
     val hasExplicitPort = if (hasScheme) {
         true

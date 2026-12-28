@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.ImageLoader
 import com.laffy.openpos.R
+import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.image.LocalMenuImageLoader
 import com.laffy.openpos.core.image.LocalMenuServerUrl
 import com.laffy.openpos.core.network.CompletedSale
@@ -65,10 +66,12 @@ import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
+import com.laffy.openpos.ui.components.LocalUserActivity
 import com.laffy.openpos.ui.components.PosCenteredCard
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.theme.JetBrainsMono
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -84,6 +87,11 @@ fun OpenPosApp(
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val authRefreshJob = remember { mutableStateOf<Job?>(null) }
+    fun launchAuthRefresh() {
+        authRefreshJob.value?.cancel()
+        authRefreshJob.value = scope.launch { container.sessionManager.refresh() }
+    }
     var pendingOpen by remember(serverUrl) { mutableStateOf(false) }
     var completedSale by remember(serverUrl) { mutableStateOf<CompletedSale?>(null) }
     val salesActions = remember(container, scope, serverUrl) {
@@ -114,7 +122,12 @@ fun OpenPosApp(
                 }
             },
             onLock = {
-                scope.launch { container.sessionManager.lock() }
+                scope.launch {
+                    val error = container.sessionManager.lock()
+                    if (error != null) {
+                        container.saleStore.showNotice(messageRes(error))
+                    }
+                }
             },
             onDismissNotice = container.saleStore::dismissNotice,
         )
@@ -133,12 +146,14 @@ fun OpenPosApp(
         }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                scope.launch { container.sessionManager.refresh() }
+                launchAuthRefresh()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            authRefreshJob.value?.cancel()
+            authRefreshJob.value = null
         }
     }
 
@@ -167,40 +182,42 @@ fun OpenPosApp(
         }
     }
 
-    OpenPosApp(
-        serverUrl = serverUrl,
-        connectController = connectController,
-        onConnected = {
-            serverUrl = container.prefs.serverUrl
-            connectionEpoch += 1
-        },
-        onChangeServer = { serverUrl = null },
-        authState = authState,
-        refreshError = refreshError,
-        lastLoginCode = container.prefs.lastLoginCode.orEmpty(),
-        onRetryRefresh = { scope.launch { container.sessionManager.refresh() } },
-        onSignIn = container.sessionManager::signIn,
-        onUnlock = container.sessionManager::unlock,
-        onSignOut = container.sessionManager::signOut,
-        saleState = saleState,
-        salesActions = salesActions,
-        pendingOpen = pendingOpen,
-        onPendingSelect = { sessionId ->
-            pendingOpen = false
-            container.saleStore.open(sessionId)
-        },
-        onPendingDismiss = { pendingOpen = false },
-        completedSale = completedSale,
-        onCompletedSaleDismiss = { completedSale = null },
-        checkoutState = checkoutState,
-        onCheckoutSetTender = container.checkoutController::setTender,
-        onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
-        onCheckoutResubmit = { container.scope.launch { container.checkoutController.resubmit() } },
-        onCheckoutClose = container.checkoutController::close,
-        onCheckoutNextCustomer = container.checkoutController::nextCustomer,
-        imageLoader = container.imageLoader,
-        modifier = modifier,
-    )
+    CompositionLocalProvider(LocalUserActivity provides container.sessionManager::onUserTouch) {
+        OpenPosApp(
+            serverUrl = serverUrl,
+            connectController = connectController,
+            onConnected = {
+                serverUrl = container.prefs.serverUrl
+                connectionEpoch += 1
+            },
+            onChangeServer = { serverUrl = null },
+            authState = authState,
+            refreshError = refreshError,
+            lastLoginCode = container.prefs.lastLoginCode.orEmpty(),
+            onRetryRefresh = { launchAuthRefresh() },
+            onSignIn = container.sessionManager::signIn,
+            onUnlock = container.sessionManager::unlock,
+            onSignOut = container.sessionManager::signOut,
+            saleState = saleState,
+            salesActions = salesActions,
+            pendingOpen = pendingOpen,
+            onPendingSelect = { sessionId ->
+                pendingOpen = false
+                container.saleStore.open(sessionId)
+            },
+            onPendingDismiss = { pendingOpen = false },
+            completedSale = completedSale,
+            onCompletedSaleDismiss = { completedSale = null },
+            checkoutState = checkoutState,
+            onCheckoutSetTender = container.checkoutController::setTender,
+            onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
+            onCheckoutResubmit = { container.scope.launch { container.checkoutController.resubmit() } },
+            onCheckoutClose = container.checkoutController::close,
+            onCheckoutNextCustomer = container.checkoutController::nextCustomer,
+            imageLoader = container.imageLoader,
+            modifier = modifier,
+        )
+    }
 }
 
 @Composable
@@ -266,13 +283,21 @@ private fun OpenPosApp(
 
                 is AuthState.Active, is AuthState.Locked -> {
                     val isLocked = authState is AuthState.Locked
+                    val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
+                    val isPendingOpen = !isLocked && isLandscape && pendingOpen
                     val activeIdentity = (authState as? AuthState.Active) ?: lastActive
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (activeIdentity != null) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .then(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier),
+                                    .then(
+                                        if (isLocked || isPendingOpen) {
+                                            Modifier.clearAndSetSemantics {}
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             ) {
                                 CompositionLocalProvider(
                                     LocalMenuImageLoader provides imageLoader,
@@ -286,8 +311,7 @@ private fun OpenPosApp(
                                 }
                             }
                         }
-                        val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
-                        if (!isLocked && isLandscape && pendingOpen) {
+                        if (isPendingOpen) {
                             PendingOrdersSheet(
                                 orders = saleState.pending,
                                 activeSessionId = saleState.session?.id,

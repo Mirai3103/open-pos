@@ -27,8 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -44,6 +46,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.laffy.openpos.R
+
+/** Forwards touches inside window-backed dialogs to the session activity tracker. */
+val LocalUserActivity = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
  * In-tree modal overlay that sits below [com.laffy.openpos.app.OrientationGuard]'s
@@ -128,6 +133,7 @@ fun PosModalDialog(
         } else {
             Modifier
         }
+        val onUserActivity = LocalUserActivity.current
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -135,7 +141,17 @@ fun PosModalDialog(
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .widthIn(max = maxWidth)
                 .fillMaxWidth()
-                .then(heightMod),
+                .then(heightMod)
+                .pointerInput(onUserActivity) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Press) {
+                                onUserActivity()
+                            }
+                        }
+                    }
+                },
             content = content,
         )
     }

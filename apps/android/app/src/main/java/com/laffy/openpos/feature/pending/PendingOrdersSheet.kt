@@ -53,7 +53,7 @@ import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.feature.sales.rules.PendingOrder
 import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.countReadyToClose
-import com.laffy.openpos.feature.sales.rules.formatAge
+import com.laffy.openpos.feature.sales.rules.minutesSince
 import com.laffy.openpos.feature.sales.ui.ORDER_PANEL_WIDTH
 import com.laffy.openpos.ui.components.PosDialogHeader
 import com.laffy.openpos.ui.theme.JetBrainsMono
@@ -193,9 +193,15 @@ private fun PendingOrderRow(
     } else {
         formatVnd(order.totalVnd)
     }
-    val ageText = remember(order.createdAt, nowMs) {
-        formatAge(order.createdAt, nowMs)
+    val minutes = remember(order.createdAt, nowMs) {
+        minutesSince(order.createdAt, nowMs)
     }
+    val ageText = if (minutes < 1L) {
+        stringResource(R.string.pending_age_just_now)
+    } else {
+        stringResource(R.string.pending_age_minutes, minutes)
+    }
+    val itemSummary = pendingItemSummary(order.itemNames)
     val (chipBg, chipFg) = when (order.phase) {
         PosPhase.READY_TO_CLOSE ->
             MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
@@ -267,7 +273,7 @@ private fun PendingOrderRow(
             }
 
             Text(
-                text = order.itemSummary,
+                text = itemSummary,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -318,6 +324,17 @@ private fun PendingOrderRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun pendingItemSummary(names: List<String>): String {
+    if (names.isEmpty()) return stringResource(R.string.pending_item_summary_empty)
+    val head = names.take(2).joinToString(", ")
+    return if (names.size > 2) {
+        stringResource(R.string.pending_item_summary_more, head, names.size - 2)
+    } else {
+        head
     }
 }
 

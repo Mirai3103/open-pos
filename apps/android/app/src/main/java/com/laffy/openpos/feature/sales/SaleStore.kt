@@ -66,6 +66,7 @@ class SaleStore(
     private val commandInFlight = AtomicBoolean(false)
     private val commandVersion = AtomicLong(0L)
     private val epoch = AtomicLong(0L)
+    private val refreshGeneration = AtomicLong(0L)
 
     private val deferredLock = Any()
     private val deferredTopics = LinkedHashSet<String>()
@@ -125,8 +126,10 @@ class SaleStore(
         readActive: Boolean,
         activeOnly: Boolean,
     ) {
+        val generation = refreshGeneration.incrementAndGet()
         while (true) {
             coroutineContext.ensureActive()
+            if (refreshGeneration.get() != generation) return
             if (commandInFlight.get()) {
                 recordDeferred(topics, activeOnly)
                 return
@@ -167,6 +170,7 @@ class SaleStore(
             }
 
             if (epoch.get() != epochAtStart) return
+            if (refreshGeneration.get() != generation) return
             if (commandVersion.get() != versionAtStart) {
                 if (commandInFlight.get()) {
                     recordDeferred(topics, activeOnly)
@@ -201,6 +205,7 @@ class SaleStore(
                 prefs.activeSessionId = null
                 clearPendingOrderIdsFor(activeId)
             }
+            if (refreshGeneration.get() != generation) return
 
             _state.update { current ->
                 val nextMenu = results.menu?.getOrNull() ?: current.menu
@@ -505,6 +510,7 @@ class SaleStore(
     /** Clears in-memory sale projections on sign-out without touching `prefs.activeSessionId`. */
     fun clearInMemoryState() {
         epoch.incrementAndGet()
+        refreshGeneration.incrementAndGet()
         synchronized(deferredLock) {
             deferredTopics.clear()
             deferredActiveRefresh = false

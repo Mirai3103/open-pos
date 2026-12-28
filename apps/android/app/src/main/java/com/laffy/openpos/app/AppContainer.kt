@@ -66,6 +66,7 @@ class AppContainer(context: Context) {
     private var cachedBaseUrl: String? = null
     private var cachedApi: PosApi? = null
 
+    @Synchronized
     fun api(): PosApi {
         val baseUrl = checkNotNull(prefs.serverUrl) { "Server URL is not configured" }
         val current = cachedApi
@@ -88,5 +89,8 @@ class AppContainer(context: Context) {
 
     fun close() {
         scope.cancel()
+        imageLoader.shutdown()
+        httpClient.connectionPool.evictAll()
+        httpClient.dispatcher.executorService.shutdown()
     }
 }

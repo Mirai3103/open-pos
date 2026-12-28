@@ -53,8 +53,9 @@ Hard constraints:
   `MotionScheme.expressive()`. Both are stable in material3 1.5.0.
 - Colors are the Material default schemes: light leaves `colorScheme = null`
   (`MaterialExpressiveTheme` defaults to `expressiveLightColorScheme()`); dark
-  passes the default `darkColorScheme()`. No project design-system tokens are
-  applied yet — this is project init, UI work starts later.
+  passes the default `darkColorScheme()`. Shared POS primitives in
+  `ui/components/` read tokens from `MaterialTheme`; no project design-system
+  tokens are applied yet.
 - Stable Expressive APIs: `MaterialExpressiveTheme`, `MotionScheme`, toggle buttons,
   `ButtonGroup`, `SplitButton`, `FloatingToolbar`, `FlexibleBottomAppBar`, wavy
   progress indicators, expressive list items.
@@ -93,7 +94,7 @@ Consequences:
   desugared path. Prefer `androidx.*` and small AOSP-compatible libraries. Verify
   at pick time; already chosen: `okhttp-android` 5.5.1 (`minSdkVersion="21"`),
   `startup-runtime` 1.2.0 (21), and Coil 3.7.0 (`minSdkVersion="24"` in the AAR)
-  when images arrive. Avoid Hilt/Dagger (reflection/codegen weight; this repo wires
+  for menu images. Avoid Hilt/Dagger (reflection/codegen weight; this repo wires
   dependencies manually), `material-icons-extended` (huge), WebView shells, and
   anything Play Services based.
 
