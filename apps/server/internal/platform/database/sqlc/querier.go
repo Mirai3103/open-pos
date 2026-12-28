@@ -607,6 +607,7 @@ type Querier interface {
 	// One row per discount allocation: ITEM discounts first, then the BILL one.
 	ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error)
 	ListCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualDiscountsRow, error)
+	ListCheckManualDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckManualDiscountsByCheckIDsRow, error)
 	// Ordered by (received_at, id), served directly by payment_check_index. The
 	// LEFT JOIN carries Phase 6C Payment Void evidence so the Check projection can
 	// present and subtract a voided Payment without a second read; void_id is null
@@ -749,6 +750,8 @@ type Querier interface {
 	ListItemIDsWithDirectGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListItemModifierGroupExclusionsByItem(ctx context.Context, menuItemID uuid.UUID) ([]ListItemModifierGroupExclusionsByItemRow, error)
 	ListItemModifierGroupsByItem(ctx context.Context, menuItemID uuid.UUID) ([]ListItemModifierGroupsByItemRow, error)
+	ListLineManualDiscountsByCommittedItemIDs(ctx context.Context, committedItemIds []uuid.UUID) ([]ListLineManualDiscountsByCommittedItemIDsRow, error)
+	ListLiveCheckIDsByCommittedItem(ctx context.Context, arg ListLiveCheckIDsByCommittedItemParams) ([]uuid.UUID, error)
 	ListMenuCategories(ctx context.Context) ([]MenuCategory, error)
 	ListMenuItemSizesByItem(ctx context.Context, menuItemID uuid.UUID) ([]MenuItemSize, error)
 	ListMenuItemsByCategory(ctx context.Context, categoryID uuid.UUID) ([]MenuItem, error)

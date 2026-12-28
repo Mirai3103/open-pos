@@ -1941,6 +1941,55 @@ func (q *Queries) ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []u
 	return items, nil
 }
 
+const listCheckManualDiscountsByCheckIDs = `-- name: ListCheckManualDiscountsByCheckIDs :many
+SELECT check_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE check_id = ANY($1::uuid[])
+ORDER BY check_id ASC, created_at ASC, id ASC
+`
+
+type ListCheckManualDiscountsByCheckIDsRow struct {
+	CheckID              uuid.NullUUID `json:"check_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListCheckManualDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckManualDiscountsByCheckIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckManualDiscountsByCheckIDs, pq.Array(checkIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckManualDiscountsByCheckIDsRow{}
+	for rows.Next() {
+		var i ListCheckManualDiscountsByCheckIDsRow
+		if err := rows.Scan(
+			&i.CheckID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckPayments = `-- name: ListCheckPayments :many
 SELECT p.check_id, p.id, p.method, p.applied_amount_vnd, p.cash_tendered_vnd,
        p.change_due_vnd, p.transaction_reference, p.sales_shift_id,
@@ -3402,6 +3451,92 @@ func (q *Queries) ListHeldTableAssignments(ctx context.Context, serviceSessionID
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLineManualDiscountsByCommittedItemIDs = `-- name: ListLineManualDiscountsByCommittedItemIDs :many
+SELECT committed_item_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE committed_item_id = ANY($1::uuid[])
+`
+
+type ListLineManualDiscountsByCommittedItemIDsRow struct {
+	CommittedItemID      uuid.NullUUID `json:"committed_item_id"`
+	Kind                 string        `json:"kind"`
+	Value                int64         `json:"value"`
+	Reason               string        `json:"reason"`
+	StaffIdentityID      uuid.UUID     `json:"staff_identity_id"`
+	StaffAccessSessionID uuid.UUID     `json:"staff_access_session_id"`
+	CreatedAt            time.Time     `json:"created_at"`
+}
+
+func (q *Queries) ListLineManualDiscountsByCommittedItemIDs(ctx context.Context, committedItemIds []uuid.UUID) ([]ListLineManualDiscountsByCommittedItemIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLineManualDiscountsByCommittedItemIDs, pq.Array(committedItemIds))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLineManualDiscountsByCommittedItemIDsRow{}
+	for rows.Next() {
+		var i ListLineManualDiscountsByCommittedItemIDsRow
+		if err := rows.Scan(
+			&i.CommittedItemID,
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.StaffAccessSessionID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveCheckIDsByCommittedItem = `-- name: ListLiveCheckIDsByCommittedItem :many
+SELECT DISTINCT c.id
+FROM charge_allocations ca
+JOIN checks c ON c.id = ca.check_id
+WHERE ca.committed_item_id = $1::uuid
+  AND c.service_session_id = $2::uuid
+  AND c.state IN ('OPEN', 'SETTLED')
+ORDER BY c.id ASC
+`
+
+type ListLiveCheckIDsByCommittedItemParams struct {
+	CommittedItemID  uuid.UUID `json:"committed_item_id"`
+	ServiceSessionID uuid.UUID `json:"service_session_id"`
+}
+
+func (q *Queries) ListLiveCheckIDsByCommittedItem(ctx context.Context, arg ListLiveCheckIDsByCommittedItemParams) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, listLiveCheckIDsByCommittedItem, arg.CommittedItemID, arg.ServiceSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

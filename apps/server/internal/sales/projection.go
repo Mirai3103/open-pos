@@ -493,6 +493,8 @@ type checkFacts struct {
 	checks                map[uuid.UUID][]sqlc.ListChecksBySessionIDsRow                     // Service Session
 	allocations           map[uuid.UUID][]sqlc.ListCheckAllocationsByCheckIDsRow             // Check
 	discounts             map[uuid.UUID][]sqlc.ListCheckDiscountsByCheckIDsRow               // Check
+	manualBillDiscounts   map[uuid.UUID][]sqlc.ListCheckManualDiscountsByCheckIDsRow         // Check
+	manualLineDiscounts   map[uuid.UUID]*ManualDiscountResponse                              // Committed Item
 	modifiers             map[uuid.UUID][]CommittedModifierResponse                          // Committed Item
 	submitted             map[uuid.UUID]struct{}                                             // Committed Item
 	adjustments           map[uuid.UUID][]sqlc.ListCheckChargeAdjustmentsByCheckIDsRow       // Check
@@ -530,6 +532,9 @@ func loadCheckFacts(ctx context.Context, q *sqlc.Queries, sessionIDs []uuid.UUID
 	if err := facts.loadDiscounts(ctx, q, checkIDs); err != nil {
 		return checkFacts{}, err
 	}
+	if err := facts.loadManualBillDiscounts(ctx, q, checkIDs); err != nil {
+		return checkFacts{}, err
+	}
 	if err := facts.loadAdjustments(ctx, q, checkIDs); err != nil {
 		return checkFacts{}, err
 	}
@@ -558,6 +563,9 @@ func (f *checkFacts) loadAllocations(ctx context.Context, q *sqlc.Queries, check
 	if f.modifiers, err = loadCommittedModifiers(ctx, q, itemIDs); err != nil {
 		return err
 	}
+	if f.manualLineDiscounts, err = loadLineManualDiscounts(ctx, q, itemIDs); err != nil {
+		return err
+	}
 	f.submitted, err = loadSubmittedItems(ctx, q, itemIDs)
 	return err
 }
@@ -570,6 +578,18 @@ func (f *checkFacts) loadDiscounts(ctx context.Context, q *sqlc.Queries, checkID
 	f.discounts = make(map[uuid.UUID][]sqlc.ListCheckDiscountsByCheckIDsRow, len(checkIDs))
 	for _, row := range rows {
 		f.discounts[row.CheckID] = append(f.discounts[row.CheckID], row)
+	}
+	return nil
+}
+
+func (f *checkFacts) loadManualBillDiscounts(ctx context.Context, q *sqlc.Queries, checkIDs []uuid.UUID) error {
+	rows, err := q.ListCheckManualDiscountsByCheckIDs(ctx, checkIDs)
+	if err != nil {
+		return fmt.Errorf("load check manual discounts: %w", err)
+	}
+	f.manualBillDiscounts = make(map[uuid.UUID][]sqlc.ListCheckManualDiscountsByCheckIDsRow, len(checkIDs))
+	for _, row := range rows {
+		f.manualBillDiscounts[row.CheckID.UUID] = append(f.manualBillDiscounts[row.CheckID.UUID], row)
 	}
 	return nil
 }
@@ -662,7 +682,7 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 	CheckResponse, error,
 ) {
 	allocations, baseChargeVND, err := allocationResponses(
-		f.allocations[row.ID], f.modifiers, f.submitted)
+		f.allocations[row.ID], f.modifiers, f.submitted, f.manualLineDiscounts)
 	if err != nil {
 		return CheckResponse{}, err
 	}
@@ -743,6 +763,7 @@ func (f checkFacts) check(row sqlc.ListChecksBySessionIDsRow, mode SnapshotMode)
 		State:                row.State,
 		BaseChargeVND:        baseChargeVND,
 		DiscountVND:          discountVND,
+		ManualDiscount:       manualBillDiscountResponse(f.manualBillDiscounts[row.ID]),
 		Discounts:            discounts,
 		ChargeVND:            financials.ChargeVND,
 		TotalAppliedVND:      originalPaymentVND,
@@ -1089,6 +1110,7 @@ func loadAdjustmentRefundAllocations(ctx context.Context, q *sqlc.Queries,
 func allocationResponses(rows []sqlc.ListCheckAllocationsByCheckIDsRow,
 	modifiers map[uuid.UUID][]CommittedModifierResponse,
 	submitted map[uuid.UUID]struct{},
+	manualLineDiscounts map[uuid.UUID]*ManualDiscountResponse,
 ) ([]ChargeAllocationResponse, int64, error) {
 	out := make([]ChargeAllocationResponse, 0, len(rows))
 	var totalVND int64
@@ -1122,6 +1144,7 @@ func allocationResponses(rows []sqlc.ListCheckAllocationsByCheckIDsRow,
 			AmountVND:         amountVND,
 			CreatedAt:         row.CreatedAt,
 			Submitted:         isSubmitted,
+			ManualDiscount:    manualLineDiscounts[row.CommittedItemID],
 		})
 	}
 	return out, totalVND, nil
@@ -1309,6 +1332,27 @@ func loadSubmittedItems(ctx context.Context, q *sqlc.Queries, itemIDs []uuid.UUI
 	}
 	for _, id := range rows {
 		out[id] = struct{}{}
+	}
+	return out, nil
+}
+
+func loadLineManualDiscounts(ctx context.Context, q *sqlc.Queries, itemIDs []uuid.UUID) (
+	map[uuid.UUID]*ManualDiscountResponse, error,
+) {
+	out := make(map[uuid.UUID]*ManualDiscountResponse, len(itemIDs))
+	if len(itemIDs) == 0 {
+		return out, nil
+	}
+	rows, err := q.ListLineManualDiscountsByCommittedItemIDs(ctx, itemIDs)
+	if err != nil {
+		return nil, fmt.Errorf("load committed item manual discounts: %w", err)
+	}
+	for _, row := range rows {
+		out[row.CommittedItemID.UUID] = &ManualDiscountResponse{
+			Kind:   row.Kind,
+			Value:  row.Value,
+			Reason: row.Reason,
+		}
 	}
 	return out, nil
 }

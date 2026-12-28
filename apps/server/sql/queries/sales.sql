@@ -1721,3 +1721,25 @@ SELECT order_draft_id, kind, value, reason,
        staff_identity_id, staff_access_session_id, created_at
 FROM manual_discounts
 WHERE order_draft_id = ANY(sqlc.arg(order_draft_ids)::uuid[]);
+
+-- name: ListCheckManualDiscountsByCheckIDs :many
+SELECT check_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE check_id = ANY(sqlc.arg(check_ids)::uuid[])
+ORDER BY check_id ASC, created_at ASC, id ASC;
+
+-- name: ListLineManualDiscountsByCommittedItemIDs :many
+SELECT committed_item_id, kind, value, reason,
+       staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE committed_item_id = ANY(sqlc.arg(committed_item_ids)::uuid[]);
+
+-- name: ListLiveCheckIDsByCommittedItem :many
+SELECT DISTINCT c.id
+FROM charge_allocations ca
+JOIN checks c ON c.id = ca.check_id
+WHERE ca.committed_item_id = sqlc.arg(committed_item_id)::uuid
+  AND c.service_session_id = sqlc.arg(service_session_id)::uuid
+  AND c.state IN ('OPEN', 'SETTLED')
+ORDER BY c.id ASC;

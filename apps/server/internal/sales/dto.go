@@ -145,6 +145,42 @@ type RemoveDraftBillDiscountCommand struct {
 	ServiceSessionID uuid.UUID `json:"-"`
 }
 
+// SetCheckDiscountCommand sets or replaces the manual bill discount on an unpaid Check.
+type SetCheckDiscountCommand struct {
+	RequestID   uuid.UUID `json:"request_id"`
+	CheckID     uuid.UUID `json:"-"`
+	Kind        string    `json:"kind"`
+	Value       int64     `json:"value"`
+	Reason      string    `json:"reason"`
+	ConfirmZero bool      `json:"confirm_zero,omitempty"`
+}
+
+// RemoveCheckDiscountCommand removes the manual bill discount from an unpaid Check.
+type RemoveCheckDiscountCommand struct {
+	RequestID uuid.UUID `json:"request_id" query:"request_id"`
+	CheckID   uuid.UUID `json:"-"`
+}
+
+// SetCommittedItemDiscountCommand sets or replaces the manual discount on a
+// Committed Item across every live Check holding an allocation of it.
+type SetCommittedItemDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	CommittedItemID  uuid.UUID `json:"-"`
+	Kind             string    `json:"kind"`
+	Value            int64     `json:"value"`
+	Reason           string    `json:"reason"`
+	ConfirmZero      bool      `json:"confirm_zero,omitempty"`
+}
+
+// RemoveCommittedItemDiscountCommand removes the manual discount from a
+// Committed Item across every live Check holding an allocation of it.
+type RemoveCommittedItemDiscountCommand struct {
+	RequestID        uuid.UUID `json:"request_id" query:"request_id"`
+	ServiceSessionID uuid.UUID `json:"-"`
+	CommittedItemID  uuid.UUID `json:"-"`
+}
+
 // StartNewOrderDraftCommand opens the Session's next Order Draft.
 type StartNewOrderDraftCommand struct {
 	RequestID        uuid.UUID `json:"request_id"`
@@ -407,10 +443,11 @@ type ChargeAllocationResponse struct {
 	Modifiers         []CommittedModifierResponse `json:"modifiers"`
 	CommittedQuantity int32                       `json:"committed_quantity"`
 	CommittedTotalVND int64                       `json:"committed_total_vnd"`
-	AllocatedQuantity int32                       `json:"allocated_quantity"`
-	AmountVND         int64                       `json:"amount_vnd"`
-	CreatedAt         time.Time                   `json:"created_at"`
-	Submitted         bool                        `json:"submitted"`
+	AllocatedQuantity int32                   `json:"allocated_quantity"`
+	AmountVND         int64                   `json:"amount_vnd"`
+	CreatedAt         time.Time               `json:"created_at"`
+	Submitted         bool                    `json:"submitted"`
+	ManualDiscount    *ManualDiscountResponse `json:"manual_discount,omitempty"`
 	// Withdrawn is true once a WITHDRAWAL Charge Adjustment removed this
 	// allocation's charge (Phase 08).
 	Withdrawn bool `json:"withdrawn"`
@@ -545,6 +582,7 @@ type CheckResponse struct {
 	State                string                  `json:"state"`
 	BaseChargeVND        int64                   `json:"base_charge_vnd"`
 	DiscountVND          int64                   `json:"discount_vnd"`
+	ManualDiscount       *ManualDiscountResponse `json:"manual_discount,omitempty"`
 	Discounts            []CheckDiscountResponse `json:"discounts"`
 	ChargeVND            int64                   `json:"charge_vnd"`
 	TotalAppliedVND      int64                   `json:"total_applied_vnd"`

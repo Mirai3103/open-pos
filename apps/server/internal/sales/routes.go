@@ -26,8 +26,12 @@ type Slices struct {
 	RemoveDraftItem           *RemoveDraftItemHandler
 	SetItemDiscount           *SetDraftItemDiscountHandler
 	RemoveItemDiscount        *RemoveDraftItemDiscountHandler
-	SetDraftBillDiscount      *SetDraftBillDiscountHandler
-	RemoveDraftBillDiscount   *RemoveDraftBillDiscountHandler
+	SetDraftBillDiscount        *SetDraftBillDiscountHandler
+	RemoveDraftBillDiscount     *RemoveDraftBillDiscountHandler
+	SetCheckDiscount            *SetCheckDiscountHandler
+	RemoveCheckDiscount         *RemoveCheckDiscountHandler
+	SetCommittedItemDiscount    *SetCommittedItemDiscountHandler
+	RemoveCommittedItemDiscount *RemoveCommittedItemDiscountHandler
 	CommitDraft               *CommitOrderDraftHandler
 	StartNewDraft             *StartNewOrderDraftHandler
 	SetCheckTarget            *SetCheckTargetHandler
@@ -70,8 +74,12 @@ func NewSlices(db *sql.DB, queries *sqlc.Queries) *Slices {
 		RemoveDraftItem:           NewRemoveDraftItemHandler(runner),
 		SetItemDiscount:           NewSetDraftItemDiscountHandler(runner),
 		RemoveItemDiscount:        NewRemoveDraftItemDiscountHandler(runner),
-		SetDraftBillDiscount:      NewSetDraftBillDiscountHandler(runner),
-		RemoveDraftBillDiscount:   NewRemoveDraftBillDiscountHandler(runner),
+		SetDraftBillDiscount:        NewSetDraftBillDiscountHandler(runner),
+		RemoveDraftBillDiscount:     NewRemoveDraftBillDiscountHandler(runner),
+		SetCheckDiscount:            NewSetCheckDiscountHandler(runner),
+		RemoveCheckDiscount:         NewRemoveCheckDiscountHandler(runner),
+		SetCommittedItemDiscount:    NewSetCommittedItemDiscountHandler(runner),
+		RemoveCommittedItemDiscount: NewRemoveCommittedItemDiscountHandler(runner),
 		CommitDraft:               NewCommitOrderDraftHandler(runner),
 		StartNewDraft:             NewStartNewOrderDraftHandler(runner),
 		SetCheckTarget:            NewSetCheckTargetHandler(runner),
@@ -136,6 +144,10 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.DELETE("/sales/service-sessions/:id/draft/discount", s.handleRemoveDraftBillDiscount,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/service-sessions/:id/committed-items/:committed_item_id/discount", s.handleSetCommittedItemDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/service-sessions/:id/committed-items/:committed_item_id/discount", s.handleRemoveCommittedItemDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/draft/commit", s.handleCommitDraft,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/service-sessions/:id/draft", s.handleStartNewDraft,
@@ -173,6 +185,10 @@ func (s *Slices) RegisterRoutes(v1 *echo.Group, authn *auth.Middleware) {
 	v1.POST("/sales/checks/:check_id/payments/manual-qr", s.handlePayManualQR,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/checks/:check_id/split", s.handleSplitCheck,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.PUT("/sales/checks/:check_id/discount", s.handleSetCheckDiscount,
+		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
+	v1.DELETE("/sales/checks/:check_id/discount", s.handleRemoveCheckDiscount,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
 	v1.POST("/sales/wastes/:waste_id/comp", s.handleCompWaste,
 		authn.RequireAuth(), authn.RequireCapability(CapSalesOperate))
