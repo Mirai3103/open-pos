@@ -1,15 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { BatchProductionButton } from "@/features/inventory/components/batch-production-dialog";
+import { PendingOrdersView } from "@/features/pending-orders/components/pending-orders-view";
+import { useKdsEnabled } from "@/features/store-features/api/use-store-features";
 import { requireCapability } from "@/lib/guards";
 
 export const Route = createFileRoute("/_app/orders")({
   beforeLoad: () => requireCapability("sales.operate"),
-  component: OrdersRouteStub,
+  component: OrdersPage,
 });
 
-function OrdersRouteStub() {
+function OrdersPage() {
+  const kdsEnabled = useKdsEnabled();
   return (
-    <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
-      Đang tải màn hình Đơn đang chờ...
-    </div>
+    <PendingOrdersView
+      headerActions={!kdsEnabled ? <BatchProductionButton /> : undefined}
+    />
   );
 }

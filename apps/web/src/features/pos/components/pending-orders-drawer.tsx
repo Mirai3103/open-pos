@@ -1,4 +1,5 @@
-import { ClipboardList, RefreshCw, AlertCircle } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ClipboardList, Maximize2, RefreshCw, AlertCircle } from "lucide-react";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { PendingOrder } from "../lib/pending-orders";
@@ -135,6 +136,32 @@ export function PendingOrdersList({
   );
 }
 
+export interface PendingOrdersDrawerHeaderProps {
+  count: number;
+  onOpenFullScreen: () => void;
+}
+
+export function PendingOrdersDrawerHeader({
+  count,
+  onOpenFullScreen,
+}: PendingOrdersDrawerHeaderProps) {
+  return (
+    <SheetHeader className="flex-row items-center justify-between gap-2 border-b border-border bg-muted/20 p-4 pr-12">
+      <SheetTitle className="text-base font-bold truncate">
+        {`Đơn đang chờ (${count})`}
+      </SheetTitle>
+      <button
+        type="button"
+        onClick={onOpenFullScreen}
+        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted active:scale-[0.98] cursor-pointer"
+      >
+        <Maximize2 aria-hidden className="h-3.5 w-3.5" />
+        <span>Xem toàn màn hình</span>
+      </button>
+    </SheetHeader>
+  );
+}
+
 export interface PendingOrdersDrawerProps extends PendingOrdersListProps {
   isOpen: boolean;
   onClose: () => void;
@@ -145,14 +172,19 @@ export interface PendingOrdersDrawerProps extends PendingOrdersListProps {
  * reopening a session hands it to the Check panel, so each action has one path.
  */
 export function PendingOrdersDrawer({ isOpen, onClose, ...listProps }: PendingOrdersDrawerProps) {
+  const navigate = useNavigate();
+  const handleOpenFullScreen = () => {
+    onClose();
+    void navigate({ to: "/orders" });
+  };
+
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="w-full sm:max-w-sm gap-0 p-0">
-        <SheetHeader className="border-b border-border p-4 bg-muted/20">
-          <SheetTitle className="text-base font-bold">
-            {`Đơn đang chờ (${listProps.orders.length})`}
-          </SheetTitle>
-        </SheetHeader>
+        <PendingOrdersDrawerHeader
+          count={listProps.orders.length}
+          onOpenFullScreen={handleOpenFullScreen}
+        />
         <div className="flex-1 overflow-y-auto p-3">
           <PendingOrdersList {...listProps} />
         </div>
