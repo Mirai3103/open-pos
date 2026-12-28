@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -44,19 +46,24 @@ class SessionManager(
     private val _refreshError = MutableStateFlow<Int?>(null)
     val refreshError: StateFlow<Int?> = _refreshError.asStateFlow()
 
+    private val authMutex = Mutex()
     private val activeAuthOps = AtomicInteger(0)
 
     @Volatile
     private var lastPingMs: Long? = null
 
     suspend fun refresh() = runAuthOp {
+        refreshLocked()
+    }
+
+    private suspend fun refreshLocked() {
         if (prefs.token.isNullOrBlank()) {
             _refreshError.value = null
             lastPingMs = null
             if (_state.value !is AuthState.SignedOut) {
                 _state.value = AuthState.SignedOut()
             }
-            return@runAuthOp
+            return
         }
 
         _refreshError.value = null
@@ -70,7 +77,7 @@ class SessionManager(
             } else if (_state.value is AuthState.Checking) {
                 _refreshError.value = messageRes(e)
             }
-            return@runAuthOp
+            return
         }
 
         applySession(session, fallbackName = currentName(), fallbackCode = currentCode())
@@ -189,16 +196,15 @@ class SessionManager(
             }
             HTTP_FORBIDDEN -> {
                 scope.launch {
-                    if (
-                        activeAuthOps.get() == 0 &&
-                        prefs.token == failingToken &&
-                        _state.value !is AuthState.SignedOut
-                    ) {
-                        refresh()
-                    }
+                    refreshForForbidden(failingToken)
                 }
             }
         }
+    }
+
+    private suspend fun refreshForForbidden(failingToken: String) = runAuthOp {
+        if (prefs.token != failingToken || _state.value is AuthState.SignedOut) return@runAuthOp
+        refreshLocked()
     }
 
     private suspend fun reconcileAfterUnauthorizedUnlock(prevName: String, prevCode: String) {
@@ -305,9 +311,9 @@ class SessionManager(
         else -> ""
     }
 
-    private suspend inline fun <T> runAuthOp(block: () -> T): T {
+    private suspend inline fun <T> runAuthOp(block: () -> T): T = authMutex.withLock {
         activeAuthOps.incrementAndGet()
-        return try {
+        try {
             block()
         } finally {
             activeAuthOps.decrementAndGet()

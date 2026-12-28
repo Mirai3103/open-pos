@@ -8,7 +8,6 @@ import androidx.activity.enableEdgeToEdge
 import com.laffy.openpos.app.AppContainer
 import com.laffy.openpos.app.OpenPosApp
 import com.laffy.openpos.ui.theme.OpenPosTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var container: AppContainer
@@ -20,15 +19,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             OpenPosTheme {
                 OpenPosApp(container = container)
-            }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::container.isInitialized && !container.prefs.serverUrl.isNullOrBlank()) {
-            container.scope.launch {
-                container.sessionManager.refresh()
             }
         }
     }

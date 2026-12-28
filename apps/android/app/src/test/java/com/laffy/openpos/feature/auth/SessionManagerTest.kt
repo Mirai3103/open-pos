@@ -7,8 +7,12 @@ import com.laffy.openpos.core.network.SignInResult
 import com.laffy.openpos.core.network.StaffProfile
 import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.testing.FakePosApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -290,5 +294,41 @@ class SessionManagerTest {
         assertEquals("order-42", prefs.activeSessionId)
         assertEquals("TH01", prefs.lastLoginCode)
         assertTrue(manager.state.value is AuthState.SignedOut)
+    }
+
+    @Test
+    fun concurrentRefreshWaitsForSignInToFinish() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeAppPrefs()
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = this)
+        val declareStarted = CompletableDeferred<Unit>()
+        val allowDeclare = CompletableDeferred<Unit>()
+
+        api.onSignIn = { _, _ -> signInResult(token = "tok-provisional", displayName = "Lan", loginCode = "TH01") }
+        api.onDeclareCashier = {
+            declareStarted.complete(Unit)
+            allowDeclare.await()
+        }
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+
+        val signInJob = async { manager.signIn("TH01", "1234") }
+        declareStarted.await()
+
+        val refreshJob = launch { manager.refresh() }
+        runCurrent()
+
+        // refresh() must wait behind signIn() and must not probe authSession mid-transition.
+        assertEquals(listOf("signIn TH01", "declareCashier"), api.calls)
+        assertTrue(refreshJob.isActive)
+
+        allowDeclare.complete(Unit)
+        assertNull(signInJob.await())
+        refreshJob.join()
+
+        assertEquals(listOf("signIn TH01", "declareCashier", "authSession"), api.calls)
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+        assertEquals("tok-provisional", prefs.token)
     }
 }

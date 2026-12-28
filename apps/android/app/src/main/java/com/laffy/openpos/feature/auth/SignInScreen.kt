@@ -28,7 +28,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,12 +61,6 @@ fun SignInScreen(
     var submitting by remember { mutableStateOf(false) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(notice) {
-        if (notice != null) {
-            errorRes = null
-        }
-    }
-
     val canSubmit = !submitting &&
         loginCode.trim().isNotEmpty() &&
         pin.length in SessionManager.MIN_PIN_LENGTH..SessionManager.MAX_PIN_LENGTH
@@ -86,11 +79,7 @@ fun SignInScreen(
             }
             if (error != null) {
                 pin = ""
-                errorRes = if (notice != null && error.statusCode == 403) {
-                    null
-                } else {
-                    messageRes(error)
-                }
+                errorRes = messageRes(error)
             }
         }
     }
@@ -161,7 +150,7 @@ fun SignInScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        val message = errorRes ?: notice
+                        val message = notice ?: errorRes
                         if (message != null) {
                             Text(
                                 text = stringResource(message),
