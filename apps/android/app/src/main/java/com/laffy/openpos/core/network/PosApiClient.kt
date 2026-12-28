@@ -337,12 +337,18 @@ class PosApiClient(
                 throw apiError(response.code, rawBody, request.url.encodedPath)
             }
             if (rawBody.isNotBlank()) {
-                val envelope = decodeOptionalEnvelope<JsonElement>(rawBody, JsonElement.serializer())
-                if (envelope != null && !envelope.success && envelope.error != null) {
+                val envelope = decodeBody(
+                    ApiEnvelope.serializer(JsonElement.serializer()),
+                    rawBody,
+                    response.code,
+                    "${request.method} ${request.url.encodedPath}",
+                )
+                if (!envelope.success) {
                     throw PosApiException(
                         statusCode = response.code,
-                        code = envelope.error.code,
-                        message = envelope.error.message,
+                        code = envelope.error?.code?.takeIf { it.isNotBlank() } ?: "INVALID_RESPONSE",
+                        message = envelope.error?.message?.takeIf { it.isNotBlank() }
+                            ?: "${request.method} ${request.url.encodedPath} failed",
                     )
                 }
             }

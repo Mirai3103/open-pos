@@ -262,4 +262,78 @@ class PosApiTest {
 
         assertEquals(listOf<Int?>(401, 403), reported)
     }
+
+    @Test
+    fun optionalPricesAndChangeDueRemainNullWhenMissingOrNull() = runTest {
+        server.createContext("/api/v1/catalog/menu/sellable") { exchange ->
+            respond(
+                exchange,
+                200,
+                """{"success":true,"data":{"categories":[{"id":"c1","name":"Coffee","items":[{"id":"m1","name":"Latte","sizes":[{"id":"sz1","name":"M","price_vnd":35000}]}]}]}}""",
+            )
+        }
+        server.createContext("/api/v1/sales/service-sessions/s1") { exchange ->
+            respond(
+                exchange,
+                200,
+                """{"success":true,"data":{"id":"s1","draft":{"items":[{"id":"i1","menu_item_id":"m1","name":"Latte","price_vnd":null}]},"checks":[{"id":"ck1","payments":[{"applied_amount_vnd":35000,"method":"MANUAL_QR"}]}]}}""",
+            )
+        }
+        server.start()
+
+        val client = PosApiClient(baseUrl = baseUrl(), token = { "t" })
+        val menuItem = client.sellableMenu().single().items.single()
+        val session = client.session("s1")
+        val draftItem = session.draft!!.items.single()
+        val payment = session.checks.single().payments.single()
+
+        assertNull(menuItem.priceVnd)
+        assertNull(draftItem.priceVnd)
+        assertNull(payment.changeDueVnd)
+    }
+
+    @Test
+    fun postUnitFailsClosedOnNonJsonOrUnsuccessfulOkBody() = runTest {
+        var unlockBody = "<html>captive portal</html>"
+        server.createContext("/api/v1/auth/unlock") { exchange ->
+            respond(exchange, 200, unlockBody)
+        }
+        server.createContext("/api/v1/auth/workspace") { exchange ->
+            respond(exchange, 200, """{"foo":"bar"}""")
+        }
+        server.start()
+
+        val client = PosApiClient(baseUrl = baseUrl(), token = { "t" })
+
+        var htmlError: PosApiException? = null
+        try {
+            client.unlock("1234")
+        } catch (e: PosApiException) {
+            htmlError = e
+        }
+        assertNotNull(htmlError)
+        assertEquals(200, htmlError!!.statusCode)
+        assertEquals("INVALID_RESPONSE", htmlError.code)
+
+        var missingSuccessError: PosApiException? = null
+        try {
+            client.declareCashier()
+        } catch (e: PosApiException) {
+            missingSuccessError = e
+        }
+        assertNotNull(missingSuccessError)
+        assertEquals(200, missingSuccessError!!.statusCode)
+        assertEquals("INVALID_RESPONSE", missingSuccessError.code)
+
+        unlockBody = """{"success":false,"error":{"code":"UNAUTHORIZED","message":"nope"}}"""
+        var explicitFailure: PosApiException? = null
+        try {
+            client.unlock("1234")
+        } catch (e: PosApiException) {
+            explicitFailure = e
+        }
+        assertNotNull(explicitFailure)
+        assertEquals(200, explicitFailure!!.statusCode)
+        assertEquals("UNAUTHORIZED", explicitFailure.code)
+    }
 }

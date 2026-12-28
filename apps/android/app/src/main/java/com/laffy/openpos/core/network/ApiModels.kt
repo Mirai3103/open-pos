@@ -76,7 +76,7 @@ data class MenuItem(
     val code: String? = null,
     val badge: String? = null,
     @SerialName("image_url") val imageUrl: String? = null,
-    @SerialName("price_vnd") val priceVnd: Long = 0,
+    @SerialName("price_vnd") val priceVnd: Long? = null,
     val sizes: List<MenuSize> = emptyList(),
     @SerialName("modifier_groups") val modifierGroups: List<ModifierGroup> = emptyList(),
 )
@@ -152,7 +152,7 @@ data class DraftItem(
     @SerialName("size_id") val sizeId: String? = null,
     @SerialName("size_name") val sizeName: String? = null,
     @SerialName("size_temporarily_unavailable") val sizeTemporarilyUnavailable: Boolean = false,
-    @SerialName("price_vnd") val priceVnd: Long = 0,
+    @SerialName("price_vnd") val priceVnd: Long? = null,
     val quantity: Int = 0,
     @SerialName("preparation_note") val preparationNote: String? = null,
     @SerialName("selected_modifier_options") val selectedOptions: List<SelectedOption> = emptyList(),
@@ -233,7 +233,7 @@ data class Payment(
     @SerialName("received_at") val receivedAt: String? = null,
     @SerialName("applied_amount_vnd") val appliedAmountVnd: Long = 0,
     @SerialName("cash_tendered_vnd") val cashTenderedVnd: Long? = null,
-    @SerialName("change_due_vnd") val changeDueVnd: Long = 0,
+    @SerialName("change_due_vnd") val changeDueVnd: Long? = null,
 )
 
 @Serializable
