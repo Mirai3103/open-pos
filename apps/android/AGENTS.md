@@ -118,7 +118,7 @@ Keep it lean:
 | --- | --- |
 | `app/build.gradle.kts` | Single `:app` module: SDK levels, desugaring, release R8, Compose/Coil/OkHttp deps. |
 | `gradle/libs.versions.toml` | Version catalog; bump versions here only. |
-| `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Single entry activity: `enableEdgeToEdge()`, touch-activity forwarding, hosts `OpenPosApp`. |
+| `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Single entry activity: `enableEdgeToEdge()`, sticky-immersive fullscreen (`hideSystemBars()`), touch-activity forwarding, hosts `OpenPosApp`. |
 | `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`) and `OpenPosApp` (top-level routing, `OrientationGuard`, `SecureWindowEffect`, foreground `GET /changes` loop). |
 | `app/src/main/java/com/laffy/openpos/core/command/` | `RequestId.kt` — UUIDv7 generator for idempotent command `request_id`s. |
 | `app/src/main/java/com/laffy/openpos/core/error/` | `ErrorMessages.kt` — maps known server error codes to Vietnamese copy (matching the web app). |
@@ -128,9 +128,10 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/core/storage/` | `AppPrefs.kt` — app-private `SharedPreferences` for server URL, bearer token, last login code, and active Service Session id (never PIN). |
 | `app/src/main/java/com/laffy/openpos/feature/connect/` | `ConnectScreen`, `ConnectController`, `ServerAddress` normalization, and `LocalNetworkPermission` (`ACCESS_LOCAL_NETWORK` on API 37+). |
 | `app/src/main/java/com/laffy/openpos/feature/auth/` | `SessionManager` (sign-in, `cashier` workspace, lock/unlock without clearing session on wrong PIN `401`, throttled `/auth/activity`), `SignInScreen`, `LockScreen`, `PinPad`. |
-| `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections, command serialization, staleness guard), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DraftEdit`, `DraftItemWarning`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `ItemPickerDialog`, `QuantityStepper`). |
+| `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections, command serialization, staleness guard), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DraftEdit`, `DraftItemWarning`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `ItemPickerDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/checkout/` | `CheckoutController` (commit → pay → submit with preserved `request_id`s) and `PaymentDialog` (cash tender pad, change, resubmit). |
 | `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersSheet` (takeaway sessions sorted like web) and `CompletedSaleDialog`. |
+| `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosDialog`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner`, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Theme.kt` | `MaterialExpressiveTheme` wrapper using Material default color schemes (`MotionScheme.expressive()`) and `OpenPosTypography`. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Fonts.kt` | Bundled `BeVietnamPro` (UI) and `JetBrainsMono` (money/codes) families, `OpenPosTypography`. |
 | `app/src/main/res/font/` | Bundled TTFs (Be Vietnam Pro 400/500/600/700, JetBrains Mono 400/500/600/700); licenses in `apps/android/licenses/`. |
@@ -207,7 +208,7 @@ the connect screen explains why and requests it when tapping "Kết nối", surf
 a missing-permission message with a link to app settings if denied, and re-checks
 on every start. Older Android versions skip the prompt.
 
-## Orientation
+## Orientation & Fullscreen
 
 `MainActivity` requests `android:screenOrientation="sensorLandscape"` and handles
 `configChanges` including `orientation|screenSize|screenLayout|smallestScreenSize`
@@ -218,7 +219,24 @@ full-screen portrait cover ("Xoay ngang máy để bán hàng") while keeping th
 entire sales and payment state alive underneath (and hiding overlay dialogs
 until rotated back to landscape).
 
+The app runs in sticky-immersive fullscreen (`Window.hideSystemBars()` in
+`ui/components/PosDialog.kt`, called from `MainActivity` and `PosModalDialog`),
+hiding both the status bar and system navigation bar like a fullscreen game/kiosk.
+
+## Testing
+
+- **JVM unit tests only (`:app:testDebugUnitTest`).** Put fast unit tests in
+  `app/src/test/java/` covering pure rules, stores, controllers, and API clients.
+- **Do NOT add Android Instrumented UI tests (`src/androidTest`, Compose UI tests,
+  Espresso, Robolectric) or automated E2E UI tests (UI Automator, Appium, Maestro,
+  etc.).** They add heavy development overhead and are intentionally excluded from
+  this app. Verify UI changes manually on an emulator or device.
+
 ## Rules
+
+- **No Instrumented UI tests or automated E2E.** Never create `src/androidTest/`
+  suites or wire Compose UI test / Espresso / automated E2E runners. Keep
+  automated testing strictly to fast JVM unit tests (`:app:testDebugUnitTest`).
 
 - **Compose only.** Use `androidx.compose.material3` components; no XML layouts, no
   Views, no AppCompat. Use `ComponentActivity` with `enableEdgeToEdge()`.
