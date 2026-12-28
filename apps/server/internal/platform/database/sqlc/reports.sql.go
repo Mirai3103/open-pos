@@ -429,6 +429,67 @@ func (q *Queries) ReportsGetLossesByKindAndReason(ctx context.Context, arg Repor
 	return items, nil
 }
 
+const reportsGetManualDiscountTotals = `-- name: ReportsGetManualDiscountTotals :many
+SELECT si.id AS staff_identity_id,
+       si.display_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN staff_identities AS si ON si.id = d.staff_identity_id
+WHERE e.amount_vnd > 0
+  AND d.source = 'MANUAL'
+  AND cs.completed_at >= $1::timestamptz
+  AND cs.completed_at < $2::timestamptz
+GROUP BY si.id, si.display_name
+ORDER BY discount_vnd DESC, si.display_name ASC, si.id ASC
+`
+
+type ReportsGetManualDiscountTotalsParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type ReportsGetManualDiscountTotalsRow struct {
+	StaffIdentityID uuid.UUID `json:"staff_identity_id"`
+	DisplayName     string    `json:"display_name"`
+	BillCount       int64     `json:"bill_count"`
+	DiscountVnd     int64     `json:"discount_vnd"`
+}
+
+// Per staff member who entered a manual discount on completed sales in
+// [from_at, to_at), largest first. Net of cancelled units via
+// effective_check_discounts; zero-VND fully cancelled discounts are excluded.
+func (q *Queries) ReportsGetManualDiscountTotals(ctx context.Context, arg ReportsGetManualDiscountTotalsParams) ([]ReportsGetManualDiscountTotalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, reportsGetManualDiscountTotals, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsGetManualDiscountTotalsRow{}
+	for rows.Next() {
+		var i ReportsGetManualDiscountTotalsRow
+		if err := rows.Scan(
+			&i.StaffIdentityID,
+			&i.DisplayName,
+			&i.BillCount,
+			&i.DiscountVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reportsGetModifierSales = `-- name: ReportsGetModifierSales :many
 WITH billable_units AS (
     SELECT ci.id AS committed_item_id
@@ -1192,9 +1253,11 @@ const reportsGetPromotionPeriodTotals = `-- name: ReportsGetPromotionPeriodTotal
 SELECT COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        COALESCE(SUM(e.amount_vnd), 0)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
 JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= $1::timestamptz
   AND cs.completed_at < $2::timestamptz
 `
@@ -1209,8 +1272,9 @@ type ReportsGetPromotionPeriodTotalsRow struct {
 	DiscountVnd int64 `json:"discount_vnd"`
 }
 
-// Discounts left on the Sales completed in [from_at, to_at), and how many
-// Checks carry one. The Campaign and Promotion queries below share that filter.
+// Automatic promotion discounts left on the Sales completed in [from_at, to_at),
+// and how many Checks carry one. The Campaign and Promotion queries below share
+// that filter.
 func (q *Queries) ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error) {
 	row := q.db.QueryRowContext(ctx, reportsGetPromotionPeriodTotals, arg.FromAt, arg.ToAt)
 	var i ReportsGetPromotionPeriodTotalsRow
@@ -1646,6 +1710,62 @@ func (q *Queries) ReportsGetShiftLiveDrawerTotals(ctx context.Context, salesShif
 	return i, err
 }
 
+const reportsGetShiftManualDiscounts = `-- name: ReportsGetShiftManualDiscounts :many
+SELECT si.id AS staff_identity_id,
+       si.display_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+JOIN staff_identities AS si ON si.id = d.staff_identity_id
+WHERE e.amount_vnd > 0
+  AND d.source = 'MANUAL'
+  AND ss.sales_shift_id = $1::uuid
+GROUP BY si.id, si.display_name
+ORDER BY discount_vnd DESC, si.display_name ASC, si.id ASC
+`
+
+type ReportsGetShiftManualDiscountsRow struct {
+	StaffIdentityID uuid.UUID `json:"staff_identity_id"`
+	DisplayName     string    `json:"display_name"`
+	BillCount       int64     `json:"bill_count"`
+	DiscountVnd     int64     `json:"discount_vnd"`
+}
+
+// Per staff member who entered a manual discount on completed sales in one
+// shift, largest first. Net of cancelled units via effective_check_discounts;
+// zero-VND fully cancelled discounts are excluded.
+func (q *Queries) ReportsGetShiftManualDiscounts(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftManualDiscountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, reportsGetShiftManualDiscounts, salesShiftID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsGetShiftManualDiscountsRow{}
+	for rows.Next() {
+		var i ReportsGetShiftManualDiscountsRow
+		if err := rows.Scan(
+			&i.StaffIdentityID,
+			&i.DisplayName,
+			&i.BillCount,
+			&i.DiscountVnd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reportsGetShiftNoPromotionSummary = `-- name: ReportsGetShiftNoPromotionSummary :one
 WITH no_promo_sales AS (
     SELECT cs.service_session_id
@@ -1655,8 +1775,10 @@ WITH no_promo_sales AS (
       AND NOT EXISTS (
           SELECT 1
           FROM effective_check_discounts AS e
+          JOIN check_discounts AS d ON d.id = e.check_discount_id
           JOIN checks AS c ON c.id = e.check_id
           WHERE c.service_session_id = ss.id
+            AND d.source = 'PROMOTION'
             AND e.amount_vnd > 0
       )
 ),
@@ -1698,7 +1820,8 @@ type ReportsGetShiftNoPromotionSummaryRow struct {
 	NetRevenueVnd int64 `json:"net_revenue_vnd"`
 }
 
-// Completed sales in one shift that carry no effective promotion discount.
+// Completed sales in one shift that carry no effective automatic promotion discount.
+// Sales with only manual discounts remain in this summary.
 func (q *Queries) ReportsGetShiftNoPromotionSummary(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftNoPromotionSummaryRow, error) {
 	row := q.db.QueryRowContext(ctx, reportsGetShiftNoPromotionSummary, salesShiftID)
 	var i ReportsGetShiftNoPromotionSummaryRow

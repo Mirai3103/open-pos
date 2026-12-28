@@ -74,6 +74,11 @@ func (r *Reads) ShiftDetail(ctx context.Context, actor Actor, rawShiftID string)
 			return ShiftDetailResponse{}, fmt.Errorf("shift detail load breakdowns: %w", err)
 		}
 
+		manualRows, err := rc.Queries.ReportsGetShiftManualDiscounts(ctx, shiftID)
+		if err != nil {
+			return ShiftDetailResponse{}, fmt.Errorf("shift detail load manual discounts: %w", err)
+		}
+
 		orders, err := rc.Queries.ReportsListShiftOrders(ctx, shiftID)
 		if err != nil {
 			return ShiftDetailResponse{}, fmt.Errorf("shift detail load orders: %w", err)
@@ -116,16 +121,17 @@ func (r *Reads) ShiftDetail(ctx context.Context, actor Actor, rawShiftID string)
 		}
 
 		return ShiftDetailResponse{
-			Shift:          buildShiftInfo(row),
-			SalesSummary:   ShiftDetailSalesSummary{HandoverSalesSummary: buildSalesSummary(sales)},
-			Drawer:         drawer,
-			PaymentMethods: breakdowns.PaymentMethods,
-			ServiceModes:   breakdowns.ServiceModes,
-			Categories:     breakdowns.Categories,
-			Promotions:     breakdowns.Promotions,
-			CashMovements:  buildCashMovements(movements),
-			Orders:         buildShiftOrders(orders),
-			Unpaid:         unpaid,
+			Shift:           buildShiftInfo(row),
+			SalesSummary:    ShiftDetailSalesSummary{HandoverSalesSummary: buildSalesSummary(sales)},
+			Drawer:          drawer,
+			PaymentMethods:  breakdowns.PaymentMethods,
+			ServiceModes:    breakdowns.ServiceModes,
+			Categories:      breakdowns.Categories,
+			Promotions:      breakdowns.Promotions,
+			ManualDiscounts: buildShiftManualDiscounts(manualRows),
+			CashMovements:   buildCashMovements(movements),
+			Orders:          buildShiftOrders(orders),
+			Unpaid:          unpaid,
 		}, nil
 	})
 }
@@ -260,6 +266,19 @@ func buildShiftPromotions(
 		NoPromotionSalesCount:    noPromo.SalesCount,
 		NoPromotionNetRevenueVND: noPromo.NetRevenueVnd,
 	}
+}
+
+func buildShiftManualDiscounts(rows []sqlc.ReportsGetShiftManualDiscountsRow) []ManualDiscountStaffRow {
+	out := make([]ManualDiscountStaffRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, ManualDiscountStaffRow{
+			StaffIdentityID: row.StaffIdentityID,
+			DisplayName:     row.DisplayName,
+			BillCount:       row.BillCount,
+			DiscountVND:     row.DiscountVnd,
+		})
+	}
+	return out
 }
 
 func buildShiftOrders(rows []sqlc.ReportsListShiftOrdersRow) []ShiftOrderRow {

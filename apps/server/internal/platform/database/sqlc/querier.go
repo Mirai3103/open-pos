@@ -1137,6 +1137,10 @@ type Querier interface {
 	ReportsGetLiveActiveSummary(ctx context.Context) (ReportsGetLiveActiveSummaryRow, error)
 	// Loss and adjustment counts and VND sums grouped by (kind, reason) for [from_at, to_at).
 	ReportsGetLossesByKindAndReason(ctx context.Context, arg ReportsGetLossesByKindAndReasonParams) ([]ReportsGetLossesByKindAndReasonRow, error)
+	// Per staff member who entered a manual discount on completed sales in
+	// [from_at, to_at), largest first. Net of cancelled units via
+	// effective_check_discounts; zero-VND fully cancelled discounts are excluded.
+	ReportsGetManualDiscountTotals(ctx context.Context, arg ReportsGetManualDiscountTotalsParams) ([]ReportsGetManualDiscountTotalsRow, error)
 	// Modifier option selections counted once per billable unit in [from_at, to_at).
 	ReportsGetModifierSales(ctx context.Context, arg ReportsGetModifierSalesParams) ([]ReportsGetModifierSalesRow, error)
 	// Active local calendar days in [from_at, to_at). Callers zero-fill missing days
@@ -1169,8 +1173,9 @@ type Querier interface {
 	ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsGetProductUnitsBySizeParams) ([]ReportsGetProductUnitsBySizeRow, error)
 	// Per Promotion, largest first. The name is the current one.
 	ReportsGetPromotionDiscountTotals(ctx context.Context, arg ReportsGetPromotionDiscountTotalsParams) ([]ReportsGetPromotionDiscountTotalsRow, error)
-	// Discounts left on the Sales completed in [from_at, to_at), and how many
-	// Checks carry one. The Campaign and Promotion queries below share that filter.
+	// Automatic promotion discounts left on the Sales completed in [from_at, to_at),
+	// and how many Checks carry one. The Campaign and Promotion queries below share
+	// that filter.
 	ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error)
 	// Completed sales grouped by service mode (always emits DINE_IN and TAKEAWAY).
 	ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGetServiceModeTotalsParams) ([]ReportsGetServiceModeTotalsRow, error)
@@ -1183,7 +1188,12 @@ type Querier interface {
 	// Live cash and manual QR drawer totals for one shift, matching
 	// shift.sql GetShiftReconciliationTotals and SumCashMovements.
 	ReportsGetShiftLiveDrawerTotals(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftLiveDrawerTotalsRow, error)
-	// Completed sales in one shift that carry no effective promotion discount.
+	// Per staff member who entered a manual discount on completed sales in one
+	// shift, largest first. Net of cancelled units via effective_check_discounts;
+	// zero-VND fully cancelled discounts are excluded.
+	ReportsGetShiftManualDiscounts(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftManualDiscountsRow, error)
+	// Completed sales in one shift that carry no effective automatic promotion discount.
+	// Sales with only manual discounts remain in this summary.
 	ReportsGetShiftNoPromotionSummary(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftNoPromotionSummaryRow, error)
 	// Actual cashflow grouped by payment method for one shift (always emits CASH and MANUAL_QR).
 	ReportsGetShiftPaymentMethods(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftPaymentMethodsRow, error)
