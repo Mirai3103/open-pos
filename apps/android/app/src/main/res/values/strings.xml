@@ -68,7 +68,26 @@
     <string name="connect_problem_no_answer">Không có máy nào trả lời ở địa chỉ này. Kiểm tra địa chỉ và Wi-Fi.</string>
     <string name="connect_problem_not_open_pos">Địa chỉ này không phải máy chủ Open POS.</string>
     <string name="connect_problem_not_ready">Máy chủ đang chạy nhưng chưa sẵn sàng. Thử lại sau giây lát.</string>
-    <string name="connected_server_label">Đã kết nối máy chủ</string>
     <string name="change_server">Đổi máy chủ</string>
     <string name="rotate_to_landscape">Xoay ngang máy để bán hàng</string>
+    <string name="auth_no_cashier">Tài khoản này không có quyền thu ngân.</string>
+    <string name="auth_sign_in_title">Đăng nhập thu ngân</string>
+    <string name="auth_login_code_label">Mã nhân viên</string>
+    <string name="auth_login_code_placeholder">TH01</string>
+    <string name="auth_pin_hint">Nhập từ 4 đến 8 chữ số</string>
+    <string name="auth_sign_in_button">Đăng nhập</string>
+    <string name="auth_signing_in">Đang đăng nhập…</string>
+    <string name="auth_lock_title">Màn hình đang khóa</string>
+    <string name="auth_unlock_button">Mở khóa</string>
+    <string name="auth_unlocking">Đang mở khóa…</string>
+    <string name="auth_lock_button">Khóa máy</string>
+    <string name="auth_sign_out_button">Đăng xuất</string>
+    <string name="auth_checking">Đang kiểm tra phiên đăng nhập…</string>
+    <string name="auth_retry">Thử lại</string>
+    <string name="auth_server_label">Máy chủ</string>
+    <string name="auth_pin_dot_count">%1$d chữ số đã nhập</string>
+    <string name="auth_pin_backspace">Xóa một số</string>
+    <string name="auth_pin_clear">Xóa hết</string>
+    <string name="auth_pin_key">Số %1$d</string>
+    <string name="auth_active_placeholder_title">Đã đăng nhập</string>
 </resources>

@@ -1,0 +1,329 @@
+package com.laffy.openpos.feature.auth
+
+import androidx.annotation.StringRes
+import com.laffy.openpos.R
+import com.laffy.openpos.core.error.messageRes
+import com.laffy.openpos.core.network.AuthSession
+import com.laffy.openpos.core.network.PosApi
+import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.storage.AppPrefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+
+sealed interface AuthState {
+    data object Checking : AuthState                      // token present, server not read yet
+    data class SignedOut(@StringRes val notice: Int? = null) : AuthState
+    data class Active(val displayName: String, val loginCode: String) : AuthState
+    data class Locked(val displayName: String, val loginCode: String) : AuthState
+}
+
+/**
+ * Owns authentication, lock state, and throttled human-activity pings.
+ *
+ * The token leaves [prefs] only on sign-out, a signed-out/401 server answer,
+ * a refused cashier workspace, or a server change (handled by ConnectController).
+ * The PIN is never stored or logged.
+ */
+class SessionManager(
+    private val api: () -> PosApi,
+    private val prefs: AppPrefs,
+    private val nowMs: () -> Long,
+    private val scope: CoroutineScope,
+) {
+    private val _state = MutableStateFlow<AuthState>(
+        if (prefs.token.isNullOrBlank()) AuthState.SignedOut() else AuthState.Checking,
+    )
+    val state: StateFlow<AuthState> = _state.asStateFlow()
+
+    private val _refreshError = MutableStateFlow<Int?>(null)
+    val refreshError: StateFlow<Int?> = _refreshError.asStateFlow()
+
+    private val activeAuthOps = AtomicInteger(0)
+
+    @Volatile
+    private var lastPingMs: Long? = null
+
+    suspend fun refresh() = runAuthOp {
+        if (prefs.token.isNullOrBlank()) {
+            _refreshError.value = null
+            lastPingMs = null
+            if (_state.value !is AuthState.SignedOut) {
+                _state.value = AuthState.SignedOut()
+            }
+            return@runAuthOp
+        }
+
+        _refreshError.value = null
+        val session = try {
+            api().authSession()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PosApiException) {
+            if (e.statusCode == HTTP_UNAUTHORIZED) {
+                dropTokenAndSignOut(R.string.error_unauthorized)
+            } else if (_state.value is AuthState.Checking) {
+                _refreshError.value = messageRes(e)
+            }
+            return@runAuthOp
+        }
+
+        applySession(session, fallbackName = currentName(), fallbackCode = currentCode())
+    }
+
+    suspend fun signIn(code: String, pin: String): PosApiException? = runAuthOp {
+        val normalizedCode = code.trim().uppercase(Locale.ROOT)
+        val result = try {
+            api().signIn(normalizedCode, pin)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PosApiException) {
+            _state.value = AuthState.SignedOut()
+            return@runAuthOp e
+        }
+
+        prefs.token = result.token
+        try {
+            api().declareCashier()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PosApiException) {
+            bestEffortSignOut()
+            val notice = when (e.statusCode) {
+                HTTP_FORBIDDEN -> R.string.auth_no_cashier
+                HTTP_UNAUTHORIZED -> R.string.error_unauthorized
+                else -> null
+            }
+            dropTokenAndSignOut(notice)
+            return@runAuthOp e
+        }
+
+        val loginCode = result.staff.loginCode.ifBlank { normalizedCode }
+        prefs.lastLoginCode = normalizedCode
+        _refreshError.value = null
+        lastPingMs = null
+        _state.value = AuthState.Active(
+            displayName = result.staff.displayName,
+            loginCode = loginCode,
+        )
+        null
+    }
+
+    suspend fun unlock(pin: String): PosApiException? = runAuthOp {
+        val prevName = currentName()
+        val prevCode = currentCode()
+        try {
+            api().unlock(pin)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PosApiException) {
+            if (e.statusCode == HTTP_UNAUTHORIZED) {
+                reconcileAfterUnauthorizedUnlock(prevName, prevCode)
+            }
+            return@runAuthOp e
+        }
+
+        _refreshError.value = null
+        lastPingMs = null
+        val current = _state.value
+        if (current is AuthState.Locked) {
+            _state.value = AuthState.Active(current.displayName, current.loginCode)
+        } else {
+            refreshSessionInternal(prevName, prevCode)
+        }
+        null
+    }
+
+    suspend fun lock() = runAuthOp {
+        val current = _state.value
+        if (current !is AuthState.Active) return@runAuthOp
+        try {
+            api().lock()
+            _state.value = AuthState.Locked(current.displayName, current.loginCode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PosApiException) {
+            when (e.statusCode) {
+                HTTP_UNAUTHORIZED -> dropTokenAndSignOut(R.string.error_unauthorized)
+                HTTP_FORBIDDEN -> refreshSessionInternal(current.displayName, current.loginCode)
+            }
+        }
+    }
+
+    suspend fun signOut() = runAuthOp {
+        bestEffortSignOut()
+        dropTokenAndSignOut(notice = null)
+    }
+
+    fun onUserTouch() {
+        if (_state.value !is AuthState.Active) return
+        if (prefs.token.isNullOrBlank()) return
+        val now = nowMs()
+        val last = lastPingMs
+        if (last != null && now - last in 0 until ACTIVITY_PING_INTERVAL_MS) return
+        lastPingMs = now
+        scope.launch {
+            try {
+                api().activity()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: PosApiException) {
+                // 401/403 are handled via onAuthFailure; ignore transient ping errors.
+            }
+        }
+    }
+
+    fun onAuthFailure(error: PosApiException) {
+        if (activeAuthOps.get() > 0) return
+        val failingToken = prefs.token?.takeIf { it.isNotBlank() } ?: return
+        if (_state.value is AuthState.SignedOut) return
+
+        when (error.statusCode) {
+            HTTP_UNAUTHORIZED -> {
+                dropTokenAndSignOut(R.string.error_unauthorized)
+            }
+            HTTP_FORBIDDEN -> {
+                scope.launch {
+                    if (
+                        activeAuthOps.get() == 0 &&
+                        prefs.token == failingToken &&
+                        _state.value !is AuthState.SignedOut
+                    ) {
+                        refresh()
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun reconcileAfterUnauthorizedUnlock(prevName: String, prevCode: String) {
+        refreshSessionInternal(prevName, prevCode)
+    }
+
+    private suspend fun refreshSessionInternal(fallbackName: String, fallbackCode: String) {
+        val session = try {
+            api().authSession()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PosApiException) {
+            if (e.statusCode == HTTP_UNAUTHORIZED) {
+                dropTokenAndSignOut(R.string.error_unauthorized)
+            }
+            return
+        }
+        applySession(session, fallbackName, fallbackCode)
+    }
+
+    private suspend fun applySession(
+        session: AuthSession,
+        fallbackName: String,
+        fallbackCode: String,
+    ) {
+        when (session.state) {
+            STATE_AUTHENTICATED -> {
+                if (session.workspace != WORKSPACE_CASHIER) {
+                    try {
+                        api().declareCashier()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: PosApiException) {
+                        when (e.statusCode) {
+                            HTTP_FORBIDDEN -> {
+                                bestEffortSignOut()
+                                dropTokenAndSignOut(R.string.auth_no_cashier)
+                            }
+                            HTTP_UNAUTHORIZED -> {
+                                dropTokenAndSignOut(R.string.error_unauthorized)
+                            }
+                            else -> {
+                                if (_state.value is AuthState.Checking) {
+                                    _refreshError.value = messageRes(e)
+                                }
+                            }
+                        }
+                        return
+                    }
+                }
+                _refreshError.value = null
+                _state.value = AuthState.Active(
+                    displayName = session.displayName ?: fallbackName,
+                    loginCode = session.loginCode ?: fallbackCode,
+                )
+            }
+
+            STATE_LOCKED -> {
+                _refreshError.value = null
+                _state.value = AuthState.Locked(
+                    displayName = session.displayName ?: fallbackName,
+                    loginCode = session.loginCode ?: fallbackCode,
+                )
+            }
+
+            STATE_SIGNED_OUT -> {
+                dropTokenAndSignOut(notice = null)
+            }
+
+            else -> {
+                if (_state.value is AuthState.Checking) {
+                    _refreshError.value = R.string.error_generic
+                }
+            }
+        }
+    }
+
+    private suspend fun bestEffortSignOut() {
+        try {
+            api().signOut()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: PosApiException) {
+            // The server refuses /auth/sign-out for locked sessions (403); drop the token locally anyway.
+        }
+    }
+
+    private fun dropTokenAndSignOut(@StringRes notice: Int?) {
+        prefs.token = null
+        _refreshError.value = null
+        lastPingMs = null
+        _state.value = AuthState.SignedOut(notice)
+    }
+
+    private fun currentName(): String = when (val current = _state.value) {
+        is AuthState.Active -> current.displayName
+        is AuthState.Locked -> current.displayName
+        else -> ""
+    }
+
+    private fun currentCode(): String = when (val current = _state.value) {
+        is AuthState.Active -> current.loginCode
+        is AuthState.Locked -> current.loginCode
+        else -> ""
+    }
+
+    private suspend inline fun <T> runAuthOp(block: () -> T): T {
+        activeAuthOps.incrementAndGet()
+        return try {
+            block()
+        } finally {
+            activeAuthOps.decrementAndGet()
+        }
+    }
+
+    companion object {
+        const val ACTIVITY_PING_INTERVAL_MS = 30_000L
+        const val MIN_PIN_LENGTH = 4
+        const val MAX_PIN_LENGTH = 8
+
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_FORBIDDEN = 403
+        private const val STATE_AUTHENTICATED = "authenticated"
+        private const val STATE_LOCKED = "locked"
+        private const val STATE_SIGNED_OUT = "signed_out"
+        private const val WORKSPACE_CASHIER = "cashier"
+    }
+}

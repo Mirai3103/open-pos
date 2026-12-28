@@ -1,0 +1,294 @@
+package com.laffy.openpos.feature.auth
+
+import com.laffy.openpos.R
+import com.laffy.openpos.core.network.AuthSession
+import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.SignInResult
+import com.laffy.openpos.core.network.StaffProfile
+import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakePosApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class FakeAppPrefs(
+    override var serverUrl: String? = "http://192.168.1.10:8080",
+    override var token: String? = null,
+    override var lastLoginCode: String? = null,
+    override var activeSessionId: String? = null,
+) : AppPrefs
+
+private fun signInResult(
+    token: String = "tok-1",
+    displayName: String = "Thu ngân 01",
+    loginCode: String = "TH01",
+) = SignInResult(
+    token = token,
+    staff = StaffProfile(
+        id = "staff-1",
+        displayName = displayName,
+        loginCode = loginCode,
+    ),
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionManagerTest {
+    @Test
+    fun signInUppercasesCodeDeclaresCashierAndStoresToken() = runTest {
+        val api = FakePosApi()
+        api.onSignIn = { _, _ -> signInResult(token = "tok-abc", displayName = "Thu ngân 01", loginCode = "TH01") }
+        val prefs = FakeAppPrefs()
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+
+        val error = manager.signIn(" th01 ", "1234")
+
+        assertNull(error)
+        assertEquals(listOf("signIn TH01", "declareCashier"), api.calls)
+        assertEquals(AuthState.Active("Thu ngân 01", "TH01"), manager.state.value)
+        assertEquals("tok-abc", prefs.token)
+        assertEquals("TH01", prefs.lastLoginCode)
+    }
+
+    @Test
+    fun refusedWorkspaceSignsOutWithNotice() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeAppPrefs()
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        api.onSignIn = { _, _ -> signInResult(token = "tok-denied") }
+        api.onDeclareCashier = {
+            val error = PosApiException(403, "FORBIDDEN", "no cashier role")
+            manager.onAuthFailure(error)
+            throw error
+        }
+
+        val error = manager.signIn("TH01", "1234")
+
+        assertNotNull(error)
+        assertEquals(403, error!!.statusCode)
+        assertTrue(api.calls.contains("signOut"))
+        assertNull(prefs.token)
+        assertEquals(AuthState.SignedOut(R.string.auth_no_cashier), manager.state.value)
+    }
+
+    @Test
+    fun wrongPinKeepsSignedOut() = runTest {
+        val api = FakePosApi()
+        api.onSignIn = { _, _ -> throw PosApiException(401, "UNAUTHORIZED", "bad pin") }
+        val prefs = FakeAppPrefs()
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+
+        val error = manager.signIn("TH01", "0000")
+
+        assertNotNull(error)
+        assertEquals(401, error!!.statusCode)
+        assertNull(prefs.token)
+        assertTrue(manager.state.value is AuthState.SignedOut)
+    }
+
+    @Test
+    fun refreshMapsServerStates() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        assertEquals(AuthState.Checking, manager.state.value)
+
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        manager.refresh()
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+        assertEquals("tok-1", prefs.token)
+
+        api.onAuthSession = {
+            AuthSession(state = "locked", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        manager.refresh()
+        assertEquals(AuthState.Locked("Lan", "TH01"), manager.state.value)
+        assertEquals("tok-1", prefs.token)
+
+        api.onAuthSession = { AuthSession(state = "signed_out") }
+        manager.refresh()
+        assertTrue(manager.state.value is AuthState.SignedOut)
+        assertNull(prefs.token)
+    }
+
+    @Test
+    fun refreshDeclaresCashierWhenWorkspaceIsMissing() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = null)
+        }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+
+        manager.refresh()
+
+        assertEquals(listOf("authSession", "declareCashier"), api.calls)
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+    }
+
+    @Test
+    fun refreshOffline_keepsTokenAndStaysChecking() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+
+        manager.refresh()
+
+        assertEquals("tok-1", prefs.token)
+        assertEquals(AuthState.Checking, manager.state.value)
+        assertEquals(R.string.error_network, manager.refreshError.value)
+
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        manager.refresh()
+
+        assertEquals("tok-1", prefs.token)
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+        assertNull(manager.refreshError.value)
+    }
+
+    @Test
+    fun wrongUnlockPinStaysLocked() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "locked", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        api.onUnlock = { throw PosApiException(401, "UNAUTHORIZED", "wrong pin") }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        manager.refresh()
+
+        val error = manager.unlock("9999")
+
+        assertNotNull(error)
+        assertEquals(401, error!!.statusCode)
+        assertEquals("tok-1", prefs.token)
+        assertEquals(AuthState.Locked("Lan", "TH01"), manager.state.value)
+    }
+
+    @Test
+    fun unlockOnDeadSessionGoesToSignIn() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "locked", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        manager.refresh()
+
+        api.onUnlock = { throw PosApiException(401, "UNAUTHORIZED", "expired") }
+        api.onAuthSession = { AuthSession(state = "signed_out") }
+
+        val error = manager.unlock("1234")
+
+        assertNotNull(error)
+        assertNull(prefs.token)
+        assertTrue(manager.state.value is AuthState.SignedOut)
+    }
+
+    @Test
+    fun signOutWhileLockedDropsTokenEvenWhenServerRefuses() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "locked", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        api.onSignOut = { throw PosApiException(403, "FORBIDDEN", "cannot sign out locked") }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        manager.refresh()
+
+        manager.signOut()
+
+        assertTrue(api.calls.contains("signOut"))
+        assertNull(prefs.token)
+        assertTrue(manager.state.value is AuthState.SignedOut)
+    }
+
+    @Test
+    fun forbiddenReadsSession() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = this)
+        manager.refresh()
+
+        api.onAuthSession = {
+            AuthSession(state = "locked", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        manager.onAuthFailure(PosApiException(403, "FORBIDDEN", "locked"))
+        advanceUntilIdle()
+        assertEquals(AuthState.Locked("Lan", "TH01"), manager.state.value)
+
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        manager.refresh()
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+
+        manager.onAuthFailure(PosApiException(403, "FORBIDDEN", "missing cap"))
+        advanceUntilIdle()
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+    }
+
+    @Test
+    fun touchesPingAtMostEvery30Seconds() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        var now = 0L
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { now }, scope = this)
+        manager.refresh()
+        api.calls.clear()
+
+        now = 0L
+        manager.onUserTouch()
+        now = 10_000L
+        manager.onUserTouch()
+        now = 29_999L
+        manager.onUserTouch()
+        now = 30_000L
+        manager.onUserTouch()
+        advanceUntilIdle()
+
+        assertEquals(listOf("activity", "activity"), api.calls)
+
+        manager.lock()
+        assertEquals(AuthState.Locked("Lan", "TH01"), manager.state.value)
+        api.calls.clear()
+
+        now = 60_000L
+        manager.onUserTouch()
+        advanceUntilIdle()
+        assertTrue(api.calls.isEmpty())
+    }
+
+    @Test
+    fun signOutKeepsActiveSessionId() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        val prefs = FakeAppPrefs(token = "tok-1", activeSessionId = "order-42", lastLoginCode = "TH01")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        manager.refresh()
+
+        manager.signOut()
+
+        assertNull(prefs.token)
+        assertEquals("order-42", prefs.activeSessionId)
+        assertEquals("TH01", prefs.lastLoginCode)
+        assertTrue(manager.state.value is AuthState.SignedOut)
+    }
+}

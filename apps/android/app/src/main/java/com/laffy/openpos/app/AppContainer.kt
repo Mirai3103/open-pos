@@ -1,11 +1,13 @@
 package com.laffy.openpos.app
 
 import android.content.Context
+import android.os.SystemClock
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiClient
 import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.core.storage.SharedAppPrefs
+import com.laffy.openpos.feature.auth.SessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +22,13 @@ class AppContainer(context: Context) {
     /** Shared OkHttpClient so later tasks (e.g. Coil image loading) reuse the connection pool. */
     val httpClient: OkHttpClient = PosApiClient.defaultHttpClient()
 
+    val sessionManager: SessionManager = SessionManager(
+        api = ::api,
+        prefs = prefs,
+        nowMs = SystemClock::elapsedRealtime,
+        scope = scope,
+    )
+
     private var cachedBaseUrl: String? = null
     private var cachedApi: PosApi? = null
 
@@ -32,7 +41,7 @@ class AppContainer(context: Context) {
         val client = PosApiClient(
             baseUrl = baseUrl,
             token = { prefs.token },
-            onAuthFailure = {},
+            onAuthFailure = sessionManager::onAuthFailure,
             httpClient = httpClient,
         )
         cachedBaseUrl = baseUrl
