@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,13 +31,13 @@ import com.laffy.openpos.R
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 
-enum class PosTab { SALES, TABLES, SHIFT }
+enum class PosTab { SALES, TABLES, ORDERS, SHIFT }
 
 enum class ShiftTabStatus { UNKNOWN, CLOSED, OPEN, CLOSING }
 
 /**
- * Shared 64dp top navigation bar for the cashier workspace (`Bán hàng`, `Bàn`, and
- * `Ca làm việc`), pending orders button, active staff name, and lock action.
+ * Shared 64dp top navigation bar for the cashier workspace (`Bán hàng`, `Bàn`,
+ * `Đơn chờ`, and `Ca làm việc`), active staff name, and lock action.
  */
 @Composable
 fun PosTopBar(
@@ -47,7 +46,6 @@ fun PosTopBar(
     pendingCount: Int,
     staffName: String,
     onSelectTab: (PosTab) -> Unit,
-    onOpenPending: () -> Unit,
     onLock: () -> Unit,
     modifier: Modifier = Modifier,
     shiftStatus: ShiftTabStatus = ShiftTabStatus.UNKNOWN,
@@ -56,6 +54,11 @@ fun PosTopBar(
         stringResource(R.string.sales_tab_tables_count, occupiedTableCount)
     } else {
         stringResource(R.string.sales_tab_tables)
+    }
+    val ordersLabel = if (pendingCount > 0) {
+        stringResource(R.string.sales_tab_orders_count, pendingCount)
+    } else {
+        stringResource(R.string.sales_tab_orders)
     }
     val shiftLabel = when (shiftStatus) {
         ShiftTabStatus.CLOSED -> stringResource(R.string.shift_tab_closed)
@@ -91,6 +94,11 @@ fun PosTopBar(
                     onClick = { onSelectTab(PosTab.TABLES) },
                 )
                 TopBarTabPill(
+                    label = ordersLabel,
+                    selected = activeTab == PosTab.ORDERS,
+                    onClick = { onSelectTab(PosTab.ORDERS) },
+                )
+                TopBarTabPill(
                     label = shiftLabel,
                     selected = activeTab == PosTab.SHIFT,
                     onClick = { onSelectTab(PosTab.SHIFT) },
@@ -101,30 +109,14 @@ fun PosTopBar(
                 contentAlignment = Alignment.CenterEnd,
                 modifier = Modifier.weight(1f),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenPending,
-                        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sales_pending_button, pendingCount),
-                            maxLines = 1,
-                        )
-                    }
-                    Text(
-                        text = staffName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .widthIn(max = 220.dp),
-                    )
-                }
+                Text(
+                    text = staffName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 220.dp),
+                )
             }
             Spacer(modifier = Modifier.width(PosSpacing.sm))
             TextButton(
@@ -188,7 +180,6 @@ private fun PosTopBarPreview() {
             pendingCount = 4,
             staffName = "Nguyễn Thu Ngân",
             onSelectTab = {},
-            onOpenPending = {},
             onLock = {},
             shiftStatus = ShiftTabStatus.OPEN,
         )
@@ -205,7 +196,6 @@ private fun PosTopBarNarrowLandscapePreview() {
             pendingCount = 12,
             staffName = "Nguyễn Thị Thu Ngân Quầy Chính",
             onSelectTab = {},
-            onOpenPending = {},
             onLock = {},
             shiftStatus = ShiftTabStatus.CLOSED,
         )
@@ -222,7 +212,6 @@ private fun PosTopBarShiftClosingPreview() {
             pendingCount = 0,
             staffName = "Nguyễn Thu Ngân",
             onSelectTab = {},
-            onOpenPending = {},
             onLock = {},
             shiftStatus = ShiftTabStatus.CLOSING,
         )

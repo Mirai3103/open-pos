@@ -7,14 +7,18 @@ dependencies, or UI here.
 
 Kotlin + Jetpack Compose + Material 3 Expressive client for Android POS terminals,
 talking to the authoritative Core POS server over the staff LAN. Current state:
-**Part 1 takeaway cash sales, Part 2 dine-in & offline VietQR, and Part 3 sales
-shift management implemented** — server connection (`GET /health` and
+**Part 1 takeaway cash sales, Part 2 dine-in & offline VietQR, Part 3 sales
+shift management, and Part 3A store features & dedicated pending orders screen
+implemented** — server connection (`GET /health` and
 `ACCESS_LOCAL_NETWORK` on Android 17+), PIN sign-in/lock (`cashier` workspace),
 menu browsing and search, takeaway and dine-in service modes, floor table map
 and unassigned orders, multi-round ordering (send to bar, draft clear, withdraw
 round, cancel queued unit), table changes and session merge with follow notices,
-cash and offline VietQR checkout with idempotent `request_id` retries, unified
-pending orders, Sales Shift lifecycle (open shift with opening float & blind-count
+cash and offline VietQR checkout with idempotent `request_id` retries, store
+feature switches (`StoreFeaturesStore` + `"features"` realtime topic),
+dedicated `Đơn chờ` tab (`PendingOrdersScreen` & `PendingOrdersController` with
+full line items, direct counter fulfillment when `kds` is OFF, and quick close),
+Sales Shift lifecycle (open shift with opening float & blind-count
 boundary, mid-shift cash pay-in/pay-out with Manager PIN approval, closing
 reconciliation with cash counts/recounts, VietQR observation, discrepancy
 explanations + Manager approval, and closed shift handover summary), live updates
@@ -130,9 +134,10 @@ Keep it lean:
 | `app/build.gradle.kts` | Single `:app` module: SDK levels, desugaring, release R8, Compose/Coil/OkHttp deps. |
 | `gradle/libs.versions.toml` | Version catalog; bump versions here only. |
 | `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Single entry activity: `enableEdgeToEdge()`, sticky-immersive fullscreen (`hideSystemBars()`), touch-activity forwarding, hosts `OpenPosApp`. |
-| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`, `SaleStore`, `ShiftStore`, `CheckoutController`, `DineInController`) and `OpenPosApp` (top-level routing, 3-tab `Bán hàng`/`Bàn`/`Ca làm việc` shell with shared `PosTopBar` & shift status cue, `ClosedShiftSummaryDialog`, `OrientationGuard`, `SecureWindowEffect` covering PIN and manager approval screens, foreground `GET /changes` loop routing `shift` to `ShiftStore`). |
+| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`, `StoreFeaturesStore`, `SaleStore`, `ShiftStore`, `CheckoutController`, `DineInController`, `PendingOrdersController`) and `OpenPosApp` (top-level routing, 4-tab `Bán hàng`/`Bàn`/`Đơn chờ`/`Ca làm việc` shell with shared `PosTopBar` & shift status cue, `ClosedShiftSummaryDialog`, `OrientationGuard`, `SecureWindowEffect` covering PIN and manager approval screens, foreground `GET /changes` loop routing `shift` to `ShiftStore` and `features` to `StoreFeaturesStore`). |
 | `app/src/main/java/com/laffy/openpos/core/command/` | `RequestId.kt` — UUIDv7 generator for idempotent command `request_id`s. |
 | `app/src/main/java/com/laffy/openpos/core/error/` | `ErrorMessages.kt` — maps known server error codes to Vietnamese copy (matching the web app). |
+| `app/src/main/java/com/laffy/openpos/core/features/` | `StoreFeaturesStore.kt` — fail-closed owner of `GET /api/v1/features` switches (e.g. `kds`), epoch/generation-guarded refreshes, and reset on sign-out. |
 | `app/src/main/java/com/laffy/openpos/core/format/` | `Money.kt` — pure `formatVnd(Long)` -> `35.000 đ` (unit-tested). |
 | `app/src/main/java/com/laffy/openpos/core/image/` | `MenuImages.kt` — Coil 3.7.0 `menuImageLoader` (24 MB memory / 50 MB disk cache, `RGB_565`, no crossfade, shared unauthenticated `OkHttpClient`) and URL resolution. |
 | `app/src/main/java/com/laffy/openpos/core/network/` | `PosApi` interface, `PosApiClient` (OkHttp + kotlinx.serialization for `/health`, `/api/v1/*`, and `/changes` long-poll), and `ApiModels.kt`. |
@@ -145,7 +150,7 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/feature/dinein/` | `DineInController` (send to bar, open/change tables, clear draft, abandon, merge, withdraw round, cancel queued unit with preserved `request_id`s) and `ui/` (`DineInPanel`, `DineInHeader`, `ServiceModeSwitch`, `ChangeTablesDialog`, `MergeSessionDialog`, `WithdrawRoundDialog`, `CancelUnitDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/vietqr/` | Offline EMVCo/NAPAS VietQR payload builder (`VietQr`), payment state & confirmation guard (`PaymentQr`, `QrConfirm`), and Compose `Canvas` renderer (`VietQrCode`) backed by `io.nayuki:qrcodegen`. |
 | `app/src/main/java/com/laffy/openpos/feature/checkout/` | Unified `CheckoutController` (takeaway & dine-in, cash & manual VietQR with preserved `request_id`s) and 2-tab `PaymentDialog` (`Tiền mặt` / `VietQR`, 1s confirm guard, change, resubmit). |
-| `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersSheet` (unified takeaway & dine-in sessions sorted like web) and `CompletedSaleDialog` (shows table names for dine-in). |
+| `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersController` (direct counter fulfillment via `POST /preparation/units/fulfill` and direct session close with preserved `request_id`s), `rules/` (`PendingOrderLines`, filtering, status counts), `ui/` (`PendingOrdersScreen`, `PendingOrderCard`), and `CompletedSaleDialog` (shows table names for dine-in). |
 | `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosTopBar`, `PosDialog` with `PosScrim`/`PosDialogSurface`/`PosDialogFooter`/`PosConfirmDialog`, `PosSetupScreen`, `PosSummaryRow`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner` with `Error`/`Warning`/`Success`/`Info` tones, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. Each has a `@Preview`. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Theme.kt` | `MaterialExpressiveTheme` wrapper using Material default color schemes (`MotionScheme.expressive()`), `OpenPosTypography`, and the `PosTheme` composition locals. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Fonts.kt` | Bundled `BeVietnamPro` (UI) and `JetBrainsMono` (money/codes) families, `OpenPosTypography` (SemiBold titles). |

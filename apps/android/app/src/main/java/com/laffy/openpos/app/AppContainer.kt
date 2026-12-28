@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import coil3.ImageLoader
 import com.laffy.openpos.core.command.newRequestId
+import com.laffy.openpos.core.features.StoreFeaturesStore
 import com.laffy.openpos.core.image.menuImageLoader
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.PosApi
@@ -14,6 +15,7 @@ import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.SessionManager
 import com.laffy.openpos.feature.checkout.CheckoutController
 import com.laffy.openpos.feature.dinein.DineInController
+import com.laffy.openpos.feature.pending.PendingOrdersController
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
 import com.laffy.openpos.feature.shift.ShiftStore
@@ -65,6 +67,19 @@ class AppContainer(context: Context) {
         scope = scope,
     )
 
+    val storeFeaturesStore: StoreFeaturesStore = StoreFeaturesStore(
+        api = ::api,
+    )
+
+    val pendingOrdersController: PendingOrdersController = PendingOrdersController(
+        api = ::api,
+        onRefreshFeatures = storeFeaturesStore::refresh,
+        onRefreshSessions = saleStore::refreshTablesAndSessions,
+        onSessionClosed = saleStore::markSessionClosed,
+        newId = ::newRequestId,
+        scope = scope,
+    )
+
     init {
         scope.launch {
             sessionManager.state.collect { auth ->
@@ -73,6 +88,8 @@ class AppContainer(context: Context) {
                     shiftStore.reset()
                     checkoutController.reset()
                     dineInController.reset()
+                    storeFeaturesStore.reset()
+                    pendingOrdersController.reset()
                 }
             }
         }

@@ -65,7 +65,8 @@ import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
 import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.pending.CompletedSaleDialog
-import com.laffy.openpos.feature.pending.PendingOrdersSheet
+import com.laffy.openpos.feature.pending.PendingOrdersUiState
+import com.laffy.openpos.feature.pending.ui.PendingOrdersScreen
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
@@ -108,6 +109,8 @@ fun OpenPosApp(
     val shiftState by container.shiftStore.state.collectAsStateWithLifecycle()
     val dineInState by container.dineInController.state.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
+    val storeFeaturesState by container.storeFeaturesStore.state.collectAsStateWithLifecycle()
+    val pendingOrdersState by container.pendingOrdersController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val authRefreshJob = remember { mutableStateOf<Job?>(null) }
     fun launchAuthRefresh() {
@@ -115,7 +118,6 @@ fun OpenPosApp(
         authRefreshJob.value = scope.launch { container.sessionManager.refresh() }
     }
     var activeTab by remember(serverUrl) { mutableStateOf(PosTab.SALES) }
-    var pendingOpen by remember(serverUrl) { mutableStateOf(false) }
     var completedSale by remember(serverUrl) { mutableStateOf<CompletedSale?>(null) }
     var closedShiftSummary by remember(serverUrl) { mutableStateOf<ClosedShiftDetail?>(null) }
     var managerApprovalVisible by remember(serverUrl) { mutableStateOf(false) }
@@ -221,11 +223,15 @@ fun OpenPosApp(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch { container.saleStore.refresh(includeShift = false) }
             launch { container.shiftStore.refresh() }
+            launch { container.storeFeaturesStore.refresh() }
             runChangeLoop(
                 fetch = { cursor -> container.api().changes(cursor) },
                 onTopics = { topics ->
                     if (SaleStore.TOPIC_SHIFT in topics) {
                         launch { container.shiftStore.refresh() }
+                    }
+                    if (SaleStore.TOPIC_FEATURES in topics) {
+                        launch { container.storeFeaturesStore.refresh() }
                     }
                     container.saleStore.refresh(topics, includeShift = false)
                 },
@@ -242,7 +248,6 @@ fun OpenPosApp(
     LaunchedEffect(authState) {
         if (authState is AuthState.SignedOut) {
             activeTab = PosTab.SALES
-            pendingOpen = false
             completedSale = null
             closedShiftSummary = null
             managerApprovalVisible = false
@@ -290,14 +295,15 @@ fun OpenPosApp(
             closedShiftSummary = closedShiftSummary,
             onShowClosedShiftSummary = { closedShiftSummary = it },
             onClosedShiftSummaryDismiss = { closedShiftSummary = null },
-            pendingOpen = pendingOpen,
-            onOpenPending = { pendingOpen = true },
-            onPendingSelect = { sessionId ->
-                pendingOpen = false
-                container.saleStore.open(sessionId)
-                activeTab = PosTab.SALES
+            kdsEnabled = storeFeaturesState.kdsEnabled,
+            pendingOrdersState = pendingOrdersState,
+            onFulfillUnits = { ids ->
+                scope.launch { container.pendingOrdersController.fulfillUnits(ids) }
             },
-            onPendingDismiss = { pendingOpen = false },
+            onClosePendingSession = { sessionId, num ->
+                scope.launch { container.pendingOrdersController.closeSession(sessionId, num) }
+            },
+            onDismissPendingNotice = container.pendingOrdersController::dismissNotice,
             completedSale = completedSale,
             onCompletedSaleDismiss = {
                 val sale = completedSale
@@ -348,10 +354,11 @@ private fun OpenPosApp(
     closedShiftSummary: ClosedShiftDetail?,
     onShowClosedShiftSummary: (ClosedShiftDetail) -> Unit,
     onClosedShiftSummaryDismiss: () -> Unit,
-    pendingOpen: Boolean,
-    onOpenPending: () -> Unit,
-    onPendingSelect: (String) -> Unit,
-    onPendingDismiss: () -> Unit,
+    kdsEnabled: Boolean,
+    pendingOrdersState: PendingOrdersUiState,
+    onFulfillUnits: (List<String>) -> Unit,
+    onClosePendingSession: (sessionId: String, serviceNumber: String) -> Unit,
+    onDismissPendingNotice: () -> Unit,
     completedSale: CompletedSale?,
     onCompletedSaleDismiss: () -> Unit,
     checkoutState: CheckoutState,
@@ -400,12 +407,10 @@ private fun OpenPosApp(
                 is AuthState.Active, is AuthState.Locked -> {
                     val isLocked = authState is AuthState.Locked
                     val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
-                    val isPendingOpen = !isLocked && isLandscape && pendingOpen
                     val isPaymentOpen = !isLocked && isLandscape && checkoutState !is CheckoutState.Closed
                     val isCompletedSaleOpen = !isLocked && isLandscape && completedSale != null
                     val isClosedShiftSummaryOpen = !isLocked && isLandscape && closedShiftSummary != null
-                    val hasTopLevelOverlay = isPendingOpen ||
-                        isPaymentOpen ||
+                    val hasTopLevelOverlay = isPaymentOpen ||
                         isCompletedSaleOpen ||
                         isClosedShiftSummaryOpen
                     val workspaceDialogsEnabled = !isLocked && isLandscape && !hasTopLevelOverlay
@@ -443,7 +448,6 @@ private fun OpenPosApp(
                                         pendingCount = saleState.pending.size,
                                         staffName = activeIdentity.displayName,
                                         onSelectTab = onSelectTab,
-                                        onOpenPending = onOpenPending,
                                         onLock = onLock,
                                         shiftStatus = shiftTabStatus,
                                     )
@@ -491,6 +495,20 @@ private fun OpenPosApp(
                                                 )
                                             }
 
+                                            PosTab.ORDERS -> {
+                                                PendingOrdersScreen(
+                                                    sessions = saleState.sessions,
+                                                    activeSessionId = saleState.session?.id,
+                                                    kdsEnabled = kdsEnabled,
+                                                    connected = saleState.connected,
+                                                    uiState = pendingOrdersState,
+                                                    onFulfillUnits = onFulfillUnits,
+                                                    onCloseSession = onClosePendingSession,
+                                                    onOpenOnPos = onEnterSession,
+                                                    onDismissNotice = onDismissPendingNotice,
+                                                )
+                                            }
+
                                             PosTab.SHIFT -> {
                                                 ShiftScreen(
                                                     state = shiftState,
@@ -510,14 +528,6 @@ private fun OpenPosApp(
                                     }
                                 }
                             }
-                        }
-                        if (isPendingOpen) {
-                            PendingOrdersSheet(
-                                orders = saleState.pending,
-                                activeSessionId = saleState.session?.id,
-                                onSelect = onPendingSelect,
-                                onDismiss = onPendingDismiss,
-                            )
                         }
                         if (authState is AuthState.Locked) {
                             LockScreen(

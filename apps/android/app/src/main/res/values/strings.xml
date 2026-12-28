@@ -149,7 +149,8 @@
     <string name="line_warning_hint_modifier_option_invalid">Tùy chọn đã chọn không còn áp dụng cho món này. Chạm vào món để sửa hoặc xóa món.</string>
     <string name="sale_order_gone">Đơn này đã được xử lý ở máy khác.</string>
     <string name="sales_tab_sell">Bán hàng</string>
-    <string name="sales_pending_button">Đơn chờ (%1$d)</string>
+    <string name="sales_tab_orders">Đơn chờ</string>
+    <string name="sales_tab_orders_count">Đơn chờ (%1$d)</string>
     <string name="sales_disconnected_banner">Mất kết nối máy chủ. Đang thử kết nối lại…</string>
     <string name="sales_search_placeholder">Tìm món theo tên hoặc chữ cái đầu</string>
     <string name="sales_search_clear">Xóa tìm kiếm</string>
@@ -226,8 +227,6 @@
     <string name="checkout_next_customer">Khách tiếp theo</string>
     <string name="checkout_key_backspace">Xóa một số</string>
     <string name="pending_title">Đơn đang chờ</string>
-    <string name="pending_close">Đóng</string>
-    <string name="pending_dismiss_scrim">Đóng danh sách đơn chờ</string>
     <string name="pending_empty">Không có đơn nào đang chờ.</string>
     <string name="pending_ready_count">%1$d sẵn sàng hoàn tất</string>
     <string name="pending_current_order">Đang mở</string>
@@ -236,10 +235,8 @@
     <string name="pending_progress">%1$d/%2$d món xong</string>
     <string name="pending_estimate_total">Tạm tính %1$s</string>
     <string name="pending_item_summary_empty">Chưa có món</string>
-    <string name="pending_item_summary_more">%1$s +%2$d món</string>
     <string name="pending_age_just_now">Vừa xong</string>
     <string name="pending_age_minutes" tools:ignore="PluralsCandidate">%1$d phút trước</string>
-    <string name="pending_phase_no_session">Đơn trống</string>
     <string name="pending_phase_drafting">Đang soạn</string>
     <string name="pending_phase_awaiting_payment">Chờ thu tiền</string>
     <string name="pending_phase_awaiting_submit">Chờ gửi bếp</string>
