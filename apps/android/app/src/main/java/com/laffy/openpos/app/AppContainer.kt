@@ -12,7 +12,9 @@ import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.core.storage.SharedAppPrefs
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.SessionManager
+import com.laffy.openpos.feature.checkout.CheckoutController
 import com.laffy.openpos.feature.sales.SaleStore
+import com.laffy.openpos.feature.sales.rules.CheckoutIds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +44,12 @@ class AppContainer(context: Context) {
         prefs = prefs,
         scope = scope,
         newId = ::newRequestId,
+    )
+
+    val checkoutController: CheckoutController = CheckoutController(
+        store = saleStore,
+        ids = CheckoutIds(::newRequestId),
+        scope = scope,
     )
 
     init {

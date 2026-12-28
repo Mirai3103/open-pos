@@ -165,4 +165,25 @@
     <string name="picker_dropped_gone">%1$s không còn bán. Vui lòng chọn lại.</string>
     <string name="picker_dropped_temporary">%1$s tạm hết. Vui lòng chọn lại.</string>
     <string name="picker_surcharge_plus">+%1$s</string>
+    <string name="checkout_title">Thu tiền, đơn mang về</string>
+    <string name="checkout_total_label">Tổng cộng</string>
+    <string name="checkout_tendered_label">Khách đưa</string>
+    <string name="checkout_change_label">Tiền thối</string>
+    <string name="checkout_quick_tenders">Khách đưa nhanh</string>
+    <string name="checkout_confirm_paid">Xác nhận đã thu %1$s</string>
+    <string name="checkout_zero_bill">Đơn 0 đ, không cần thu tiền.</string>
+    <string name="checkout_confirm_zero">Xác nhận và gửi bếp</string>
+    <string name="checkout_working">Đang xử lý…</string>
+    <string name="checkout_total_changed">Số tiền đã thay đổi sau khi chốt đơn. Vui lòng kiểm tra và xác nhận lại.</string>
+    <string name="checkout_unknown_outcome">Chưa rõ máy chủ đã ghi nhận tiền chưa. Bấm Thử lại, tiền sẽ không bị ghi hai lần.</string>
+    <string name="checkout_retry">Thử lại</string>
+    <string name="checkout_paid_title">Đã thu tiền</string>
+    <string name="checkout_paid_zero_title">Đã chốt đơn 0 đ</string>
+    <string name="checkout_paid_applied">Đã thu %1$s</string>
+    <string name="checkout_submitting">Đang gửi bếp…</string>
+    <string name="checkout_submitted">Đã gửi bếp</string>
+    <string name="checkout_submit_failed">Đã thu tiền nhưng chưa gửi được bếp.</string>
+    <string name="checkout_resubmit">Gửi bếp lại</string>
+    <string name="checkout_next_customer">Khách tiếp theo</string>
+    <string name="checkout_key_backspace">Xóa một số</string>
 </resources>

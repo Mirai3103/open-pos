@@ -55,6 +55,8 @@ import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.LockScreen
 import com.laffy.openpos.feature.auth.SignInScreen
+import com.laffy.openpos.feature.checkout.CheckoutState
+import com.laffy.openpos.feature.checkout.PaymentDialog
 import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
 import com.laffy.openpos.feature.sales.SaleState
@@ -75,6 +77,7 @@ fun OpenPosApp(
     val authState by container.sessionManager.state.collectAsStateWithLifecycle()
     val refreshError by container.sessionManager.refreshError.collectAsStateWithLifecycle()
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
+    val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val salesActions = remember(container, scope) {
         SalesActions(
@@ -90,9 +93,11 @@ fun OpenPosApp(
             onAbandon = {
                 scope.launch { container.saleStore.abandon() }
             },
-            onCheckout = {},
+            onCheckout = container.checkoutController::open,
             onOpenPending = {},
-            onSubmit = {},
+            onSubmit = {
+                container.scope.launch { container.checkoutController.submitActiveOrder() }
+            },
             onClose = {
                 scope.launch { container.saleStore.close() }
             },
@@ -160,6 +165,12 @@ fun OpenPosApp(
         onSignOut = container.sessionManager::signOut,
         saleState = saleState,
         salesActions = salesActions,
+        checkoutState = checkoutState,
+        onCheckoutSetTender = container.checkoutController::setTender,
+        onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
+        onCheckoutResubmit = { container.scope.launch { container.checkoutController.resubmit() } },
+        onCheckoutClose = container.checkoutController::close,
+        onCheckoutNextCustomer = container.checkoutController::nextCustomer,
         imageLoader = container.imageLoader,
         modifier = modifier,
     )
@@ -188,6 +199,12 @@ fun OpenPosApp(
         onSignOut = {},
         saleState = SaleState(),
         salesActions = SalesActions(),
+        checkoutState = CheckoutState.Closed,
+        onCheckoutSetTender = {},
+        onCheckoutConfirm = {},
+        onCheckoutResubmit = {},
+        onCheckoutClose = {},
+        onCheckoutNextCustomer = {},
         imageLoader = null,
         modifier = modifier,
     )
@@ -208,6 +225,12 @@ private fun OpenPosApp(
     onSignOut: suspend () -> Unit,
     saleState: SaleState,
     salesActions: SalesActions,
+    checkoutState: CheckoutState,
+    onCheckoutSetTender: (Long) -> Unit,
+    onCheckoutConfirm: () -> Unit,
+    onCheckoutResubmit: () -> Unit,
+    onCheckoutClose: () -> Unit,
+    onCheckoutNextCustomer: () -> Unit,
     imageLoader: ImageLoader?,
     modifier: Modifier = Modifier,
 ) {
@@ -271,6 +294,17 @@ private fun OpenPosApp(
                                 loginCode = authState.loginCode,
                                 onUnlock = onUnlock,
                                 onSignOut = onSignOut,
+                            )
+                        }
+                        val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
+                        if (!isLocked && isLandscape && checkoutState !is CheckoutState.Closed) {
+                            PaymentDialog(
+                                state = checkoutState,
+                                onSetTender = onCheckoutSetTender,
+                                onConfirm = onCheckoutConfirm,
+                                onResubmit = onCheckoutResubmit,
+                                onClose = onCheckoutClose,
+                                onNextCustomer = onCheckoutNextCustomer,
                             )
                         }
                     }
