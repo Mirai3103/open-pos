@@ -44,6 +44,26 @@ func (c *Check) SetBillDiscount(ctx context.Context, in ManualInput, by Evidence
 	return c.Reprice(ctx)
 }
 
+// AttachNewBillDiscount copies a draft's bill discount onto a Check before
+// Check.AddLines prices it. The caller has established that the Check is
+// unlocked and has no bill discount of its own.
+func AttachNewBillDiscount(ctx context.Context, q *sqlc.Queries,
+	checkID uuid.UUID, in ManualInput, by Evidence,
+) error {
+	if err := q.InsertCheckManualDiscount(ctx, sqlc.InsertCheckManualDiscountParams{
+		CheckID:              checkID,
+		Kind:                 in.Kind,
+		Value:                in.Value,
+		Reason:               strings.TrimSpace(in.Reason),
+		StaffIdentityID:      by.StaffID,
+		StaffAccessSessionID: by.AccessSessionID,
+		CreatedAt:            by.At,
+	}); err != nil {
+		return fmt.Errorf("attach manual bill discount to check %s: %w", checkID, err)
+	}
+	return nil
+}
+
 // ClearBillDiscount removes every manual bill discount row on an unlocked Check
 // and reprices it.
 func (c *Check) ClearBillDiscount(ctx context.Context) error {
@@ -161,6 +181,10 @@ func (c *Check) ShareBillDiscounts(ctx context.Context, to *Check,
 	if to.locked {
 		return fmt.Errorf("%w: check %s", ErrDiscountsLocked, to.id)
 	}
+	// An unpriced Check no longer says what its discounts applied.
+	if c.unpriced || to.unpriced {
+		return fmt.Errorf("%w: share bill discounts of unpriced check %s", ErrInvariant, c.id)
+	}
 	srcRows, err := c.billDiscountsWithApplied(ctx)
 	if err != nil {
 		return err
@@ -267,12 +291,18 @@ func (c *Check) billDiscountBase(ctx context.Context, movedUnits map[uuid.UUID]i
 // rows that currently apply 0 VND. Original reason, staff, session and
 // created_at are preserved. Call before Unprice and before Reprice.
 func (c *Check) AbsorbBillDiscounts(ctx context.Context, from ...*Check) error {
+	if len(from) == 0 {
+		return nil
+	}
 	if c.locked {
 		return fmt.Errorf("%w: check %s", ErrDiscountsLocked, c.id)
 	}
 	for _, src := range from {
 		if src.locked {
 			return fmt.Errorf("%w: check %s", ErrDiscountsLocked, src.id)
+		}
+		if src.unpriced || c.unpriced {
+			return fmt.Errorf("%w: absorb bill discounts of unpriced check %s", ErrInvariant, src.id)
 		}
 	}
 

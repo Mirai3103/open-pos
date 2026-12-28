@@ -397,11 +397,8 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
 			return zero, err
 		}
 	}
-	if err := check.AddLines(ctx, allocationIDs); err != nil {
-		return zero, err
-	}
 	if draftBill != nil {
-		if err := check.SetBillDiscount(ctx,
+		if err := checkledger.AttachNewBillDiscount(ctx, q, checkID,
 			checkledger.ManualInput{
 				Kind:   draftBill.Kind,
 				Value:  draftBill.Value,
@@ -414,6 +411,9 @@ func commitOrderDraftCore(ctx context.Context, q *sqlc.Queries, actor Actor,
 			}); err != nil {
 			return zero, err
 		}
+	}
+	if err := check.AddLines(ctx, allocationIDs); err != nil {
+		return zero, err
 	}
 	if check.Financials().ChargeVND == 0 && !confirmZero {
 		discRows, err := q.ListCheckDiscountsByCheckIDs(ctx, []uuid.UUID{checkID})

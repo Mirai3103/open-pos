@@ -797,3 +797,18 @@ func TestSplitSharesBillDiscountByNetValue(t *testing.T) {
 			env.findCheck(t, got, sourceID).ChargeVND+env.findCheck(t, got, destinationID).ChargeVND)
 	})
 }
+
+func TestSplitDropsAZeroShare(t *testing.T) {
+	env := newSalesEnv(t)
+	menu := seedDiscountMenu(t, env)
+	source := env.takeaway(t, menu.coffee, menu.coffee)
+	env.setCheckDiscountAs(t, env.Actor, source.ID, "FIXED", 1, "Một đồng")
+
+	got, _, err := env.splitToNewCheck(t, source.ID, splitOff(t, source, menu.coffee, 1))
+	require.NoError(t, err)
+
+	destinationID := env.otherCheckID(t, got, source.ID)
+	assert.Empty(t, env.readManualBillRows(t, destinationID))
+	env.requireDiscounted(t, env.findCheck(t, got, destinationID), 50_000)
+	env.requireDiscounted(t, env.findCheck(t, got, source.ID), 49_999)
+}

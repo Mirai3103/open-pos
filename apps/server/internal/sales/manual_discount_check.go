@@ -94,7 +94,7 @@ func (h *SetCheckDiscountHandler) Handle(ctx context.Context, actor Actor,
 			if err := check.SetBillDiscount(ctx, input, ev); err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
-			if err := enforceZeroCheckGuards(ctx, q, locks.session.ID, check, cmd.ConfirmZero); err != nil {
+			if err := enforceZeroCheckGuards(ctx, q, locks.session.ID, cmd.ConfirmZero, check); err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
 			if err := check.SettleIfCovered(ctx, ev); err != nil {
@@ -258,10 +258,8 @@ func (h *SetCommittedItemDiscountHandler) Handle(ctx context.Context, actor Acto
 					return 0, zero, AuditRecord{}, err
 				}
 			}
-			for _, check := range checks {
-				if err := enforceZeroCheckGuards(ctx, q, cmd.ServiceSessionID, check, cmd.ConfirmZero); err != nil {
-					return 0, zero, AuditRecord{}, err
-				}
+			if err := enforceZeroCheckGuards(ctx, q, cmd.ServiceSessionID, cmd.ConfirmZero, checks...); err != nil {
+				return 0, zero, AuditRecord{}, err
 			}
 			for _, check := range checks {
 				if err := check.SettleIfCovered(ctx, ev); err != nil {
@@ -465,22 +463,27 @@ func lockUnlockedChecksForCommittedItem(ctx context.Context, q *sqlc.Queries,
 
 // enforceZeroCheckGuards refuses a manual discount that brings a Check to 0
 // when an order draft with items targets it (even if confirmZero is true), or
-// when confirmZero is false.
+// when confirmZero is false. Every Check is tried against the draft first, so
+// that nobody confirms a discount that is then refused.
 func enforceZeroCheckGuards(ctx context.Context, q *sqlc.Queries,
-	sessionID uuid.UUID, check *checkledger.Check, confirmZero bool,
+	sessionID uuid.UUID, confirmZero bool, checks ...*checkledger.Check,
 ) error {
-	if check.Financials().ChargeVND != 0 {
-		return nil
+	var zeroed []uuid.UUID
+	for _, check := range checks {
+		if check.Financials().ChargeVND != 0 {
+			continue
+		}
+		targeted, err := draftTargetsCheck(ctx, q, sessionID, check.ID())
+		if err != nil {
+			return err
+		}
+		if targeted {
+			return fmt.Errorf("%w: check %s", ErrDiscountWouldClosePendingBill, check.ID())
+		}
+		zeroed = append(zeroed, check.ID())
 	}
-	targeted, err := draftTargetsCheck(ctx, q, sessionID, check.ID())
-	if err != nil {
-		return err
-	}
-	if targeted {
-		return fmt.Errorf("%w: check %s", ErrDiscountWouldClosePendingBill, check.ID())
-	}
-	if !confirmZero {
-		return fmt.Errorf("%w: check %s", ErrDiscountZeroUnconfirmed, check.ID())
+	if len(zeroed) > 0 && !confirmZero {
+		return fmt.Errorf("%w: check %s", ErrDiscountZeroUnconfirmed, zeroed[0])
 	}
 	return nil
 }
@@ -525,69 +528,39 @@ func draftTargetsCheck(ctx context.Context, q *sqlc.Queries,
 }
 
 func manualBillDiscountResponse(rows []sqlc.ListCheckManualDiscountsByCheckIDsRow) *ManualDiscountResponse {
-	if len(rows) == 0 {
+	entries := make([]manualDiscountSnapshot, len(rows))
+	for i, r := range rows {
+		entries[i] = manualDiscountSnapshot{Kind: r.Kind, Value: r.Value, Reason: r.Reason}
+	}
+	combined := combineBillDiscounts(entries)
+	if combined == nil {
 		return nil
 	}
-	if len(rows) == 1 {
-		return &ManualDiscountResponse{
-			Kind:   rows[0].Kind,
-			Value:  rows[0].Value,
-			Reason: rows[0].Reason,
-		}
-	}
-	allFixed := true
-	var sum int64
-	for _, r := range rows {
-		if r.Kind != string(discount.KindFixed) {
-			allFixed = false
-			break
-		}
-		sum += r.Value
-	}
-	if allFixed {
-		return &ManualDiscountResponse{
-			Kind:   string(discount.KindFixed),
-			Value:  sum,
-			Reason: rows[0].Reason,
-		}
-	}
-	return &ManualDiscountResponse{
-		Kind:   rows[0].Kind,
-		Value:  rows[0].Value,
-		Reason: rows[0].Reason,
-	}
+	return &ManualDiscountResponse{Kind: combined.Kind, Value: combined.Value, Reason: combined.Reason}
 }
 
 func manualBillDiscountSnapshot(rows []sqlc.ListCheckManualDiscountsRow) *manualDiscountSnapshot {
+	entries := make([]manualDiscountSnapshot, len(rows))
+	for i, r := range rows {
+		entries[i] = manualDiscountSnapshot{Kind: r.Kind, Value: r.Value, Reason: r.Reason}
+	}
+	return combineBillDiscounts(entries)
+}
+
+// combineBillDiscounts presents a Check's bill discount rows as one setting: the
+// sum when all are FIXED, else the first. The first row's reason stands for all.
+func combineBillDiscounts(rows []manualDiscountSnapshot) *manualDiscountSnapshot {
 	if len(rows) == 0 {
 		return nil
 	}
-	if len(rows) == 1 {
-		return &manualDiscountSnapshot{
-			Kind:   rows[0].Kind,
-			Value:  rows[0].Value,
-			Reason: rows[0].Reason,
-		}
-	}
-	allFixed := true
+	combined := rows[0]
 	var sum int64
 	for _, r := range rows {
 		if r.Kind != string(discount.KindFixed) {
-			allFixed = false
-			break
+			return &combined
 		}
 		sum += r.Value
 	}
-	if allFixed {
-		return &manualDiscountSnapshot{
-			Kind:   string(discount.KindFixed),
-			Value:  sum,
-			Reason: rows[0].Reason,
-		}
-	}
-	return &manualDiscountSnapshot{
-		Kind:   rows[0].Kind,
-		Value:  rows[0].Value,
-		Reason: rows[0].Reason,
-	}
+	combined.Value = sum
+	return &combined
 }

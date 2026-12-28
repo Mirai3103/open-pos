@@ -403,3 +403,51 @@ func TestDiscountCannotCloseBillWithPendingDraft(t *testing.T) {
 	assert.Equal(t, sales.CheckStateSettled, got.State)
 	assert.Zero(t, got.ChargeVND)
 }
+
+func TestLineDiscountReachingZeroNeedsConfirmation(t *testing.T) {
+	env := newSalesEnv(t)
+	session := env.commitDineInDraftWithQuantity(t, 2) // 50,000
+	checkID := session.Checks[0].ID
+	itemID := session.Checks[0].Allocations[0].CommittedItemID
+
+	_, err := env.setCommittedItemDiscount(t, session.ID, itemID, "PERCENT", 100, "Tặng khách", false)
+	requireCoded(t, err, http.StatusConflict, "DISCOUNT_ZERO_UNCONFIRMED")
+
+	settled, err := env.setCommittedItemDiscount(t, session.ID, itemID, "PERCENT", 100, "Tặng khách", true)
+	require.NoError(t, err)
+	assert.Equal(t, sales.CheckStateSettled, findCheck(t, settled, checkID).State)
+}
+
+// The pending draft refuses the discount outright, so it is reported before the
+// cashier is asked to confirm a Check that would reach zero.
+func TestSplitLineDiscountReportsPendingDraftBeforeConfirm(t *testing.T) {
+	env := newSalesEnv(t)
+	menu := seedDiscountMenu(t, env)
+	session := env.dineIn(t, env.TableID, menu.coffee, menu.coffee)
+	source := env.findCheck(t, session, env.soleCheckID(t, session.ID))
+	_, _, err := env.splitToNewCheck(t, source.ID, splitOff(t, source, menu.coffee, 1))
+	require.NoError(t, err)
+	env.SeedEditableDraftWithDefaultTarget(t, session.ID) // targets the newer Check
+	env.AddDraftItem(t, session.ID, menu.cake, nil)
+
+	_, err = env.setCommittedItemDiscount(t, session.ID,
+		source.Allocations[0].CommittedItemID, "PERCENT", 100, "Tặng khách", false)
+	requireCoded(t, err, http.StatusConflict, "DISCOUNT_WOULD_CLOSE_PENDING_BILL")
+}
+
+func TestMergedBillDiscountRowsReadAsOneAmount(t *testing.T) {
+	env := newSalesEnv(t)
+	menu := seedDiscountMenu(t, env)
+	source := env.takeaway(t, menu.coffee, menu.cake)
+	split, _, err := env.splitToNewCheck(t, source.ID, splitOff(t, source, menu.coffee, 1))
+	require.NoError(t, err)
+	otherID := env.otherCheckID(t, split, source.ID)
+	env.setCheckDiscountAs(t, env.Actor, source.ID, "FIXED", 10_000, "Lý do A")
+	env.setCheckDiscountAs(t, env.Actor, otherID, "FIXED", 5_000, "Lý do B")
+
+	got, _, err := env.mergeChecks(t, source.ID, otherID)
+	require.NoError(t, err)
+
+	assert.Equal(t, &sales.ManualDiscountResponse{Kind: "FIXED", Value: 15_000, Reason: "Lý do A"},
+		env.findCheck(t, got, source.ID).ManualDiscount)
+}

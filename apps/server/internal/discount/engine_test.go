@@ -449,3 +449,30 @@ func TestManualZeroRemainderIsOmitted(t *testing.T) {
 	assert.Equal(t, ManualItemName, applied[1].Promotion.Name)
 	assert.Equal(t, []Share{{id(3), 2_000}}, applied[1].Shares)
 }
+
+func TestManualAllFourStages(t *testing.T) {
+	l := line(1, 35_000, 2)
+	l.Manual = &Manual{Kind: KindFixed, Value: 1_000, StaffID: id(90), Reason: "Line"}
+
+	got, err := Evaluate([]Line{l},
+		[]Promotion{promo(10, ScopeItem, KindPercent, 10), promo(11, ScopeBill, KindPercent, 10)},
+		now, []Manual{{Kind: KindPercent, Value: 20, StaffID: id(90), Reason: "Bill"}})
+	require.NoError(t, err)
+
+	amounts := make([]int64, len(got.Applied))
+	for i, a := range got.Applied {
+		amounts[i] = a.AmountVND
+	}
+	// 70,000 - 8,000 - 2,000 = 60,000; 10% = 6,000; 20% of 54,000 rounds to 11,000.
+	assert.Equal(t, []int64{8_000, 2_000, 6_000, 11_000}, amounts)
+}
+
+func TestManualBillOnNothingIsOmitted(t *testing.T) {
+	bills := []Manual{{Kind: KindFixed, Value: 5_000, StaffID: id(90), Reason: "Bill"}}
+	for name, lines := range map[string][]Line{"empty": nil, "all cancelled": {line(1, 35_000, 0)}} {
+		got, err := Evaluate(lines, nil, now, bills)
+		require.NoError(t, err, name)
+		assert.Empty(t, got.Applied, name)
+		assert.Zero(t, got.DiscountVND, name)
+	}
+}

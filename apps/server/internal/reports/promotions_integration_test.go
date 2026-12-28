@@ -389,6 +389,42 @@ func TestPromotionReport_ManualDiscountSeparatedAndAttributedToEnterer(t *testin
 	assert.Equal(t, overview.Totals.Gross-overview.Totals.Discount-overview.Totals.Comp, overview.Totals.Net)
 }
 
+// Two staff discounting one bill each count it once.
+func TestPromotionReport_ManualDiscountTwoStaffOneBill(t *testing.T) {
+	w := newPromoWorld(t)
+	staffA := newStaffSeed(t, w.Queries, "Thu ngân Lan", "CSHA1", auth.RoleCashier, "")
+	staffB := newStaffSeed(t, w.Queries, "Thu ngân Hùng", "CSHB2", auth.RoleCashier, "")
+	mustExec(t, w.db, `UPDATE promotions SET enabled = FALSE WHERE id IN ($1, $2)`, w.itemPromo, w.billPromo)
+
+	sess, check := w.open(t, line{Item: w.cake, Quantity: 1}, line{Item: w.tea, Quantity: 1})
+	_, _, err := sales.NewSetCommittedItemDiscountHandler(w.Sales).Handle(
+		context.Background(), staffA.actor, sales.SetCommittedItemDiscountCommand{
+			RequestID: uuid.New(), ServiceSessionID: sess,
+			CommittedItemID: w.CommittedItem(t, sess, check, w.cake),
+			Kind:            "FIXED", Value: 10_000, Reason: "Món",
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewSetCheckDiscountHandler(w.Sales).Handle(
+		context.Background(), staffB.actor, sales.SetCheckDiscountCommand{
+			RequestID: uuid.New(), CheckID: check, Kind: "FIXED", Value: 5_000, Reason: "Đơn",
+		})
+	require.NoError(t, err)
+	w.FinishSale(t, sess, check)
+
+	var got reports.PromotionsReportResponse
+	w.report(t, "promotions?"+w.periodQuery(), &got)
+
+	require.Len(t, got.ManualDiscounts, 2)
+	totals := map[uuid.UUID][2]int64{}
+	for _, row := range got.ManualDiscounts {
+		totals[row.StaffIdentityID] = [2]int64{row.BillCount, row.DiscountVND}
+	}
+	assert.Equal(t, map[uuid.UUID][2]int64{
+		staffA.actor.StaffID: {1, 10_000},
+		staffB.actor.StaffID: {1, 5_000},
+	}, totals)
+}
+
 func TestPromotionReport_ManualDiscountCancelledUnits(t *testing.T) {
 	w := newPromoWorld(t)
 	staffA := newStaffSeed(t, w.Queries, "Thu ngân Lan", "CSHA1", auth.RoleCashier, "")
@@ -412,9 +448,8 @@ func TestPromotionReport_ManualDiscountCancelledUnits(t *testing.T) {
 	w.CancelUnit(t, sessA, w.cake)
 	w.FinishSale(t, sessA, checkA)
 
-	// Sale 2: 1 cake (100k) + 1 tea (20k), Staff B applies 10k manual bill discount
-	// (no automatic promo). Wait — use a line discount on cake instead, partial pay
-	// to lock, cancel the cake (leaving 0 effective discount on Staff B's row),
+	// Sale 2: 1 cake (100k) + 1 tea (20k), Staff B applies a 10k line discount on
+	// the cake, partial pay to lock, cancel the cake (leaving 0 effective discount on Staff B's row),
 	// and finish the sale with the remaining tea.
 	sessB, checkB := w.open(t, line{Item: w.cake, Quantity: 1}, line{Item: w.tea, Quantity: 1})
 	cakeItemID := w.CommittedItem(t, sessB, checkB, w.cake)

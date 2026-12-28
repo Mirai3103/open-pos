@@ -376,6 +376,21 @@ func TestManualDiscountRequiresReason(t *testing.T) {
 	})
 }
 
+func TestFullDraftLineDiscountNeedsConfirmation(t *testing.T) {
+	env := newSalesEnv(t)
+	session := env.StartTakeaway(t)
+	env.AddDraftItem(t, session.ID, env.CoffeeID, nil)
+	itemID := env.GetSessionOK(t, session.ID).Draft.Items[0].ID
+	_, err := env.setDraftItemDiscount(t, session.ID, itemID, "PERCENT", 100, "Tặng khách")
+	require.NoError(t, err)
+
+	_, err = env.tryCommitWithConfirm(t, session.ID, false)
+	requireCoded(t, err, http.StatusConflict, "DISCOUNT_ZERO_UNCONFIRMED")
+	committed, err := env.tryCommitWithConfirm(t, session.ID, true)
+	require.NoError(t, err)
+	assert.Equal(t, sales.CheckStateSettled, committed.Checks[0].State)
+}
+
 func TestFullDraftDiscountSettlesAtCommit(t *testing.T) {
 	env := newSalesEnv(t)
 	session := env.StartTakeaway(t)
