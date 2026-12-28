@@ -2,7 +2,10 @@ package com.laffy.openpos.core.network
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -335,5 +338,69 @@ class PosApiTest {
         assertNotNull(explicitFailure)
         assertEquals(200, explicitFailure!!.statusCode)
         assertEquals("UNAUTHORIZED", explicitFailure.code)
+    }
+
+    @Test
+    fun readsAndDecodesResponseBodyOnIoDispatcher() = runTest {
+        val callerExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "test-caller-thread") }
+        val ioExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "test-io-thread") }
+        val callerDispatcher = callerExecutor.asCoroutineDispatcher()
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        try {
+            val largePadding = "x".repeat(32 * 1024)
+            server.createContext("/api/v1/catalog/menu/sellable") { exchange ->
+                respond(
+                    exchange,
+                    200,
+                    """{"success":true,"data":{"categories":[{"id":"c1","name":"$largePadding","items":[]}]}}""",
+                )
+            }
+            server.start()
+
+            val bodyReadThreads = mutableListOf<String>()
+            val trackingClient = PosApiClient.defaultHttpClient().newBuilder()
+                .addNetworkInterceptor { chain ->
+                    val response = chain.proceed(chain.request())
+                    val delegate = response.body
+                    val wrapped = object : okhttp3.ResponseBody() {
+                        override fun contentType() = delegate.contentType()
+                        override fun contentLength() = delegate.contentLength()
+                        override fun source(): okio.BufferedSource {
+                            val src = delegate.source()
+                            return object : okio.ForwardingSource(src) {
+                                override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                                    bodyReadThreads.add(Thread.currentThread().name)
+                                    return super.read(sink, byteCount)
+                                }
+                            }.buffer()
+                        }
+                    }
+                    response.newBuilder().body(wrapped).build()
+                }
+                .build()
+
+            val client = PosApiClient(
+                baseUrl = baseUrl(),
+                token = { "tok" },
+                httpClient = trackingClient,
+                ioDispatcher = ioDispatcher,
+            )
+
+            val categories = withContext(callerDispatcher) {
+                client.sellableMenu()
+            }
+            assertEquals(1, categories.size)
+            assertEquals(largePadding, categories.single().name)
+            assertTrue("Expected response body reads to happen", bodyReadThreads.isNotEmpty())
+            assertTrue(
+                "Expected all body reads on test-io-thread, got $bodyReadThreads",
+                bodyReadThreads.all { it == "test-io-thread" },
+            )
+        } finally {
+            callerDispatcher.close()
+            ioDispatcher.close()
+            callerExecutor.shutdownNow()
+            ioExecutor.shutdownNow()
+        }
     }
 }

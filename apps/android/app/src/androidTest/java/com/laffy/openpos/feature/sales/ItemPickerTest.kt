@@ -1,8 +1,11 @@
 package com.laffy.openpos.feature.sales
 
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.laffy.openpos.app.OrientationGuard
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.MenuSize
@@ -225,5 +229,61 @@ class ItemPickerTest {
         composeRule.onNodeWithText("Thạch nha đam", substring = true).assertIsSelected()
         composeRule.onNodeWithText("Kem phô mai", substring = true).assertIsSelected()
         composeRule.onNodeWithText("Bánh flan", substring = true).assertIsNotSelected()
+    }
+
+    @Test
+    fun portraitCoverHidesItemPickerAndPreservesSelection() {
+        val item = caPheDenDa()
+        var config by mutableStateOf(
+            Configuration().apply {
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+                screenWidthDp = 1280
+                screenHeightDp = 800
+            },
+        )
+
+        composeRule.setContent {
+            OpenPosTheme {
+                CompositionLocalProvider(LocalConfiguration provides config) {
+                    OrientationGuard {
+                        ItemPickerDialog(
+                            opened = item,
+                            live = item,
+                            edit = null,
+                            enabled = true,
+                            onConfirm = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Size M", substring = true).performClick()
+        composeRule.onNodeWithText("Trân châu trắng", substring = true).performClick()
+        composeRule.onNodeWithText("Thêm vào đơn, 34.000 đ").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            config = Configuration().apply {
+                orientation = Configuration.ORIENTATION_PORTRAIT
+                screenWidthDp = 800
+                screenHeightDp = 1280
+            }
+        }
+        composeRule.onNodeWithText("Xoay ngang máy để bán hàng").assertIsDisplayed()
+        composeRule.onNodeWithText("Thêm vào đơn, 34.000 đ").assertDoesNotExist()
+        composeRule.onNodeWithText("Size M", substring = true).assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            config = Configuration().apply {
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+                screenWidthDp = 1280
+                screenHeightDp = 800
+            }
+        }
+        composeRule.onNodeWithText("Xoay ngang máy để bán hàng").assertDoesNotExist()
+        composeRule.onNodeWithText("Size M", substring = true).assertIsSelected()
+        composeRule.onNodeWithText("Trân châu trắng", substring = true).assertIsSelected()
+        composeRule.onNodeWithText("Thêm vào đơn, 34.000 đ").assertIsDisplayed()
     }
 }

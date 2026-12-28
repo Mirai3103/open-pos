@@ -1,6 +1,9 @@
 package com.laffy.openpos.core.network
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -49,6 +52,7 @@ class PosApiClient(
     private val onAuthFailure: (PosApiException) -> Unit = {},
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val json: Json = defaultJson,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : PosApi {
     private val baseUrl = baseUrl.trimEnd('/')
     private val apiRoot: HttpUrl = "${this.baseUrl}/api/v1".toHttpUrl()
@@ -474,18 +478,20 @@ class PosApiClient(
                 cause = error,
             )
         }
-        return response.use { res ->
-            val body = try {
-                res.body.string()
-            } catch (error: IOException) {
-                throw PosApiException(
-                    statusCode = null,
-                    code = "NETWORK_ERROR",
-                    message = error.message ?: "Network error",
-                    cause = error,
-                )
+        return withContext(ioDispatcher) {
+            response.use { res ->
+                val body = try {
+                    res.body.string()
+                } catch (error: IOException) {
+                    throw PosApiException(
+                        statusCode = null,
+                        code = "NETWORK_ERROR",
+                        message = error.message ?: "Network error",
+                        cause = error,
+                    )
+                }
+                block(res, body)
             }
-            block(res, body)
         }
     }
 

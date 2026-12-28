@@ -78,6 +78,7 @@
     <string name="auth_sign_in_button">Đăng nhập</string>
     <string name="auth_signing_in">Đang đăng nhập…</string>
     <string name="auth_lock_title">Màn hình đang khóa</string>
+    <string name="auth_wrong_pin">Mã PIN không đúng.</string>
     <string name="auth_unlock_button">Mở khóa</string>
     <string name="auth_unlocking">Đang mở khóa…</string>
     <string name="auth_lock_button">Khóa máy</string>

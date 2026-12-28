@@ -142,6 +142,6 @@ class LockScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithContentDescription("0 chữ số đã nhập").assertIsDisplayed()
-        composeRule.onNodeWithText("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.").assertIsDisplayed()
+        composeRule.onNodeWithText("Mã PIN không đúng.").assertIsDisplayed()
     }
 }

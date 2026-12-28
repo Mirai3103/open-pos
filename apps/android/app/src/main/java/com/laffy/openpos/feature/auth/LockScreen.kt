@@ -76,7 +76,7 @@ fun LockScreen(
             }
             if (error != null) {
                 pin = ""
-                errorRes = messageRes(error)
+                errorRes = if (error.statusCode == 401) R.string.auth_wrong_pin else messageRes(error)
             }
         }
     }
