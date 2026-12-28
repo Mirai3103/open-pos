@@ -512,6 +512,47 @@ describe("buildKitchenTicketDocuments", () => {
     expect(items[1]?.quantity).toBe(1);
     expect(items[1]?.badge).toBe("REMAKE");
   });
+
+  it("includes trimmed orderNote on kitchen tickets and omits it when blank", () => {
+    const withNote = buildKitchenTicketDocuments(
+      makeBaseInput({
+        splitByStation: true,
+        stationOrder: ["Quầy Cà phê", "Bếp đồ ăn"],
+        orderNote: "  Khách ngồi sân thượng, mang lên cùng lúc  ",
+        units: [
+          makeUnit({ id: "u-1", itemName: "Cà phê sữa", stationName: "Quầy Cà phê" }),
+          makeUnit({ id: "u-2", itemName: "Bánh mì", stationName: "Bếp đồ ăn" }),
+        ],
+      }),
+    );
+
+    expect(withNote).toHaveLength(2);
+    for (const doc of withNote) {
+      const metaIndex = doc.blocks.findIndex((b) => b.type === "meta");
+      const noteIndex = doc.blocks.findIndex((b) => b.type === "note");
+      const itemsIndex = doc.blocks.findIndex((b) => b.type === "ticket-items");
+      expect(noteIndex).toBeGreaterThan(metaIndex);
+      expect(itemsIndex).toBeGreaterThan(noteIndex);
+      expect(doc.blocks[noteIndex]).toEqual({
+        type: "note",
+        title: "Ghi chú đơn",
+        lines: ["Khách ngồi sân thượng, mang lên cùng lúc"],
+      });
+    }
+
+    const html = renderPrintBatchHTML(withNote, "80mm");
+    expect(html).toContain("Ghi chú đơn");
+    expect(html).toContain("Khách ngồi sân thượng, mang lên cùng lúc");
+
+    const withoutNote = buildKitchenTicketDocuments(
+      makeBaseInput({
+        splitByStation: false,
+        orderNote: "   ",
+        units: [makeUnit({ id: "u-1", itemName: "Cà phê sữa" })],
+      }),
+    );
+    expect(withoutNote[0]?.blocks.find((b) => b.type === "note")).toBeUndefined();
+  });
 });
 
 describe("buildSampleKitchenTicketDocuments", () => {

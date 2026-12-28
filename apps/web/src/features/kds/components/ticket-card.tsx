@@ -8,6 +8,7 @@ import {
   Info,
   Play,
   ShoppingBag,
+  StickyNote,
   Table2,
   Tag,
   Trash2,
@@ -177,6 +178,16 @@ export function TicketCard({
       {formattedTime && (
         <div className="flex items-center justify-between text-2xs font-medium text-muted-foreground">
           <span>Nhận lúc <span className="font-mono font-semibold">{formattedTime}</span></span>
+        </div>
+      )}
+
+      {ticket.orderNote?.trim() && (
+        <div className="flex items-start gap-1.5 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-foreground">
+          <StickyNote aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+          <p className="min-w-0 break-words">
+            <span className="font-bold text-warning">Ghi chú đơn: </span>
+            <span className="font-semibold">{ticket.orderNote.trim()}</span>
+          </p>
         </div>
       )}
 

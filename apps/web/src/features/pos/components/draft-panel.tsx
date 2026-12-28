@@ -8,6 +8,7 @@ import { DiscountLines } from "./discount-lines";
 import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { NoShiftNotice } from "./no-shift-notice";
+import { OrderNoteField } from "./order-note-field";
 import { ServiceModeSwitch } from "./service-mode-switch";
 import { TableButton } from "./table-button";
 import type { ServiceMode } from "../lib/dine-in";
@@ -32,6 +33,9 @@ interface DraftPanelProps {
   onRemoveItemDiscount?: (itemId: string) => void;
   onEditBillDiscount?: () => void;
   onRemoveBillDiscount?: () => void;
+  onSaveOrderNote?: (note: string) => void | Promise<void>;
+  isOrderNotePending?: boolean;
+  orderNoteError?: string | null;
   onCheckout: () => void;
   canCheckout: boolean;
   /** Which Hủy đơn this screen offers (cancelActionFor); null leaves it disabled. */
@@ -60,6 +64,9 @@ export function DraftPanel({
   onRemoveItemDiscount,
   onEditBillDiscount,
   onRemoveBillDiscount,
+  onSaveOrderNote,
+  isOrderNotePending = false,
+  orderNoteError = null,
   onCheckout,
   canCheckout,
   cancelAction = null,
@@ -134,6 +141,19 @@ export function DraftPanel({
 
       {cancelAction === null && holdsMoney && (
         <p className="border-b border-border bg-warning-soft px-4 py-1.5 text-2xs font-semibold text-warning shrink-0">{REFUND_FIRST_HINT}</p>
+      )}
+
+      {session?.id && onSaveOrderNote && (
+        <div className="border-b border-border bg-card px-3 py-2 shrink-0">
+          <OrderNoteField
+            key={session.id}
+            note={session.order_note}
+            onSave={onSaveOrderNote}
+            isPending={isOrderNotePending}
+            disabled={disabled || !isShiftOpen}
+            error={orderNoteError}
+          />
+        </div>
       )}
 
       {/* Bill Items Scrollable Container */}

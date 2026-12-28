@@ -132,4 +132,15 @@ describe("TicketCard", () => {
       targetUnitIds: ["u2"],
     });
   });
+
+  it("renders orderNote prominently when present and omits it when absent", () => {
+    const withNote = renderToString(
+      <TicketCard {...base} ticket={ticket({ orderNote: "Khách dị ứng sữa đậu nành" })} />,
+    );
+    expect(withNote).toContain("Ghi chú đơn");
+    expect(withNote).toContain("Khách dị ứng sữa đậu nành");
+
+    const withoutNote = renderToString(<TicketCard {...base} ticket={ticket({ orderNote: null })} />);
+    expect(withoutNote).not.toContain("Ghi chú đơn");
+  });
 });

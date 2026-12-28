@@ -28,7 +28,7 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 import { messageForError } from "@/lib/error-messages";
-import { useActiveSessions, useSellableMenu } from "../api/use-pos";
+import { useActiveSessions, useSellableMenu, useSetOrderNote } from "../api/use-pos";
 import { usePosSession } from "../api/use-pos-session";
 import { useCheckoutFlow, type CheckoutSettledOutcome } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
@@ -370,6 +370,29 @@ export function PosView() {
   // (the surface decides the abandon reason) and the command it will run.
   const sessionActions = useSessionActions(activeSessionId ?? "");
   const manualDiscount = useManualDiscountMutations(activeSessionId ?? "");
+  const orderNoteMutation = useSetOrderNote(activeSessionId ?? "");
+  const [orderNoteErrorState, setOrderNoteErrorState] = React.useState<{
+    sessionId: string;
+    message: string;
+  } | null>(null);
+  if (orderNoteErrorState && orderNoteErrorState.sessionId !== activeSessionId) {
+    setOrderNoteErrorState(null);
+  }
+
+  const handleSaveOrderNote = async (note: string) => {
+    if (!activeSessionId || !isShiftOpen) return;
+    setOrderNoteErrorState(null);
+    try {
+      await orderNoteMutation.setOrderNote(note);
+    } catch (err) {
+      if (isConflictError(err)) void manualDiscount.refetchSession();
+      setOrderNoteErrorState({
+        sessionId: activeSessionId,
+        message: messageForError(err),
+      });
+      throw err;
+    }
+  };
 
   type ManualDiscountTarget = {
     sessionId: string;
@@ -626,6 +649,7 @@ export function PosView() {
         .map((t) => t.name?.trim() ?? "")
         .filter((name) => name.length > 0),
       reasonLabel: note?.trim() || CANCEL_UNIT_REASON_LABELS[reason] || reason,
+      orderNote: session?.order_note ?? null,
       occurredAt: new Date(),
       units: [
         {
@@ -885,6 +909,9 @@ export function PosView() {
       onRemoveCommittedItemDiscount={isShiftOpen ? (id) => void removeCommittedItemDiscountDirect(id) : undefined}
       onEditBillDiscount={isShiftOpen ? (checkId, current) => openBillDiscount(checkId, current) : undefined}
       onRemoveBillDiscount={isShiftOpen ? (checkId) => void removeBillDiscountDirect(checkId) : undefined}
+      onSaveOrderNote={session?.id ? handleSaveOrderNote : undefined}
+      isOrderNotePending={orderNoteMutation.isPending}
+      orderNoteError={orderNoteErrorState?.sessionId === activeSessionId ? orderNoteErrorState.message : null}
       onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
       onPrintReceipt={
         session

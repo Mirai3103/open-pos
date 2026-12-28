@@ -104,6 +104,10 @@ mock.module("../api/use-pos", () => ({
     setServiceMode: async () => ({}),
     isPending: false,
   }),
+  useSetOrderNote: () => ({
+    setOrderNote: async () => ({}),
+    isPending: false,
+  }),
 }));
 
 // Stub only the hook PosView drives checkout through. Bun's mock.module
@@ -548,6 +552,43 @@ describe("pos-view coordinator", () => {
       // phase), so the item card renders with its disabled styling.
       expect(html).toContain("Trà đào cam sả");
       expect(html).toContain("opacity-50 cursor-not-allowed");
+    });
+
+    it("keeps existing order_note visible and disables editing when shift is closed", () => {
+      mockShiftState = { data: { state: "CLOSED" }, isLoading: false };
+      mockSessionState.data = {
+        id: "session-closed-shift",
+        service_number: "D00099",
+        service_mode: "DINE_IN",
+        state: "ACTIVE",
+        order_note: "Khách chờ mang bánh sau",
+        tables: [{ id: "t9", name: "Bàn 9" }],
+        checks: [
+          {
+            id: "check-closed-shift",
+            state: "OPEN",
+            charge_vnd: 40000,
+            balance_vnd: 40000,
+            payments: [],
+            allocations: [
+              {
+                id: "alloc-closed-shift",
+                name: "Cà phê đen",
+                allocated_quantity: 1,
+                amount_vnd: 40000,
+                submitted: true,
+              },
+            ],
+          },
+        ],
+        orders: [{ id: "order-closed-shift" }],
+        preparation_units: [],
+      };
+
+      const html = renderPosView();
+      expect(html).toContain("Ghi chú đơn");
+      expect(html).toContain("Khách chờ mang bánh sau");
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Sửa ghi chú đơn"/);
     });
   });
 });

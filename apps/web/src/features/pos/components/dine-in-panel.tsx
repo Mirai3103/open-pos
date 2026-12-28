@@ -14,6 +14,7 @@ import { CancellableUnitsList } from "./cancellable-units-list";
 import { DiscountLines } from "./discount-lines";
 import { DraftItemRow } from "./draft-item-row";
 import { LinePrice } from "./line-price";
+import { OrderNoteField } from "./order-note-field";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
 import { summaryDeductions, checkHasDiscounts, itemDiscounts, itemDiscountVnd } from "@/lib/discounts";
@@ -52,6 +53,9 @@ export interface DineInPanelProps {
   onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
   onEditBillDiscount?: () => void;
   onRemoveBillDiscount?: () => void;
+  onSaveOrderNote?: (note: string) => void | Promise<void>;
+  isOrderNotePending?: boolean;
+  orderNoteError?: string | null;
   onSend: () => void;
   onCollect: () => void;
   onClose: () => void;
@@ -147,6 +151,17 @@ export function DineInPanel(props: DineInPanelProps) {
       />
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-muted/10">
+        {props.onSaveOrderNote && (
+          <OrderNoteField
+            key={session.id ?? "dine-in-note"}
+            note={session.order_note}
+            onSave={props.onSaveOrderNote}
+            isPending={props.isOrderNotePending}
+            disabled={!props.isShiftOpen}
+            error={props.orderNoteError}
+          />
+        )}
+
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">Lượt đang gọi</h3>

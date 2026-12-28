@@ -28,6 +28,7 @@ import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
 import { DiscountLines } from "./discount-lines";
 import { LinePrice } from "./line-price";
+import { OrderNoteField } from "./order-note-field";
 
 export interface CheckPanelProps {
   session: SalesServiceSessionResponse | null;
@@ -55,6 +56,9 @@ export interface CheckPanelProps {
   onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
   onEditBillDiscount?: (checkId?: string, current?: SalesManualDiscountResponse | null) => void;
   onRemoveBillDiscount?: (checkId?: string) => void;
+  onSaveOrderNote?: (note: string) => void | Promise<void>;
+  isOrderNotePending?: boolean;
+  orderNoteError?: string | null;
   className?: string;
 }
 
@@ -99,6 +103,9 @@ export function CheckPanel({
   onRemoveCommittedItemDiscount,
   onEditBillDiscount,
   onRemoveBillDiscount,
+  onSaveOrderNote,
+  isOrderNotePending = false,
+  orderNoteError = null,
   className,
 }: CheckPanelProps) {
   const asideLayout =
@@ -155,6 +162,17 @@ export function CheckPanel({
 
       {/* Committed items, read-only */}
       <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-muted/10">
+        {session?.id && onSaveOrderNote && (
+          <OrderNoteField
+            key={session.id}
+            note={session.order_note}
+            onSave={onSaveOrderNote}
+            isPending={isOrderNotePending}
+            disabled={isShiftOpen === false}
+            error={orderNoteError}
+          />
+        )}
+
         {allocations.map((allocation) => (
           <div
             key={allocation.id}

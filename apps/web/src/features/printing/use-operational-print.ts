@@ -83,6 +83,7 @@ export interface CancellationPrintInput {
   orderId?: string | null;
   actorName?: string | null;
   reasonLabel?: string | null;
+  orderNote?: string | null;
   occurredAt?: Date | string | number;
   units: readonly PrintablePreparationUnit[];
   silentIfEmpty?: boolean;
@@ -94,6 +95,7 @@ export interface RemakePrintMeta {
   tableNames?: readonly string[];
   actorName?: string | null;
   reasonLabel?: string | null;
+  orderNote?: string | null;
   occurredAt?: Date | string | number;
 }
 
@@ -470,6 +472,7 @@ export function createOperationalPrintController(
       actorName: opts?.actorName ?? deps.defaultActorName,
       occurredAt: order?.submitted_at ?? new Date(),
       context: resolveOrderTicketContext(session, orderId),
+      orderNote: session.order_note ?? null,
       isReprint: opts?.isReprint ?? false,
       splitByStation: deps.splitByStation,
       stationOrder: deps.stationOrder,
@@ -521,6 +524,7 @@ export function createOperationalPrintController(
       occurredAt: input.occurredAt ?? new Date(),
       context: "CANCELLATION",
       reasonLabel: input.reasonLabel ?? null,
+      orderNote: input.orderNote ?? null,
       splitByStation: deps.splitByStation,
       stationOrder: deps.stationOrder,
       paper: deps.kitchenPaper,
@@ -575,6 +579,7 @@ export function createOperationalPrintController(
       occurredAt: meta.occurredAt ?? new Date(),
       context: "REMAKE",
       reasonLabel: meta.reasonLabel ?? null,
+      orderNote: meta.orderNote ?? null,
       isReprint: opts?.isReprint ?? false,
       splitByStation: deps.splitByStation,
       stationOrder: deps.stationOrder,
@@ -646,6 +651,7 @@ export function createOperationalPrintController(
         actorName: opts?.actorName ?? deps.defaultActorName,
         occurredAt: earliestQueuedAt,
         context: "NEW_ORDER",
+        orderNote: ticket.orderNote ?? null,
         isReprint: opts?.isReprint ?? true,
         splitByStation: deps.splitByStation,
         stationOrder: deps.stationOrder,

@@ -54,6 +54,9 @@ export interface PosOrderPanelProps {
   onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
   onEditBillDiscount?: (checkId?: string, current?: SalesManualDiscountResponse | null) => void;
   onRemoveBillDiscount?: (checkId?: string) => void;
+  onSaveOrderNote?: (note: string) => void | Promise<void>;
+  isOrderNotePending?: boolean;
+  orderNoteError?: string | null;
 }
 
 /**
@@ -96,6 +99,9 @@ export function PosOrderPanel({
   onRemoveCommittedItemDiscount,
   onEditBillDiscount,
   onRemoveBillDiscount,
+  onSaveOrderNote,
+  isOrderNotePending = false,
+  orderNoteError = null,
 }: PosOrderPanelProps) {
   if (isDineIn && session) {
     return (
@@ -117,6 +123,9 @@ export function PosOrderPanel({
         onRemoveCommittedItemDiscount={onRemoveCommittedItemDiscount}
         onEditBillDiscount={onEditBillDiscount ? () => onEditBillDiscount() : undefined}
         onRemoveBillDiscount={onRemoveBillDiscount ? () => onRemoveBillDiscount() : undefined}
+        onSaveOrderNote={onSaveOrderNote}
+        isOrderNotePending={isOrderNotePending}
+        orderNoteError={orderNoteError}
         onSend={() => void dineIn.sendToBar()}
         onCollect={dineIn.openPaymentDialog}
         onClose={() => void closeFlow.closeSession()}
@@ -174,6 +183,9 @@ export function PosOrderPanel({
         onRemoveCommittedItemDiscount={onRemoveCommittedItemDiscount}
         onEditBillDiscount={onEditBillDiscount}
         onRemoveBillDiscount={onRemoveBillDiscount}
+        onSaveOrderNote={onSaveOrderNote}
+        isOrderNotePending={isOrderNotePending}
+        orderNoteError={orderNoteError}
         className="w-full h-full flex-1"
       />
     );
@@ -192,6 +204,9 @@ export function PosOrderPanel({
       onRemoveItemDiscount={onRemoveItemDiscount}
       onEditBillDiscount={onEditBillDiscount ? () => onEditBillDiscount() : undefined}
       onRemoveBillDiscount={onRemoveBillDiscount ? () => onRemoveBillDiscount() : undefined}
+      onSaveOrderNote={onSaveOrderNote}
+      isOrderNotePending={isOrderNotePending}
+      orderNoteError={orderNoteError}
       onCheckout={checkout.openPaymentDialog}
       canCheckout={isShiftOpen && (session?.draft?.items ?? []).length > 0}
       cancelAction={cancelActionFor(session, "draft")}

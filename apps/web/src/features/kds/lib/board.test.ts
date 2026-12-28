@@ -322,4 +322,17 @@ describe("resolveKdsStationFilter", () => {
     expect(board.QUEUED[0]?.serviceMode).toBe("DINE_IN");
     expect(board.QUEUED[1]?.serviceMode).toBe("TAKEAWAY");
   });
+
+  it("carries trimmed order_note from queue units onto BoardTicket", () => {
+    const board = buildBoard(
+      [
+        u({ id: "u-n1", service_number: "S100", order_note: "  Không dùng ống hút nhựa  " }),
+        u({ id: "u-n2", service_number: "S100", order_note: "" }),
+        u({ id: "u-n3", service_number: "S101", order_note: "   " }),
+      ],
+      null,
+    );
+    expect(board.QUEUED[0]?.orderNote).toBe("Không dùng ống hút nhựa");
+    expect(board.QUEUED[1]?.orderNote).toBeNull();
+  });
 });
