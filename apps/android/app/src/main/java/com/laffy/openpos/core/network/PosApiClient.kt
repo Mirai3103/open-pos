@@ -9,6 +9,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import okhttp3.Call
@@ -251,6 +253,11 @@ class PosApiClient(
         dataSerializer = StoreProfile.serializer(),
     )
 
+    override suspend fun features(): Map<String, Boolean> = get(
+        url = apiUrl("features"),
+        dataSerializer = MapSerializer(String.serializer(), Boolean.serializer()),
+    )
+
     override suspend fun sessions(): List<ServiceSession> = get(
         url = apiUrl("sales", "service-sessions"),
         dataSerializer = ListSerializer(ServiceSession.serializer()),
@@ -486,6 +493,21 @@ class PosApiClient(
         dataSerializer = ServiceSession.serializer(),
     )
 
+    override suspend fun fulfillPreparationUnits(
+        unitIds: List<String>,
+        requestId: String,
+    ): FulfillUnitsResult = post(
+        url = apiUrl("preparation", "units", "fulfill"),
+        body = json.encodeToString(
+            FulfillPreparationUnitsBody.serializer(),
+            FulfillPreparationUnitsBody(
+                requestId = requestId,
+                preparationUnitIds = unitIds,
+            ),
+        ),
+        dataSerializer = FulfillUnitsResult.serializer(),
+    )
+
     override suspend fun cancelPreparationUnit(
         unitId: String,
         reason: String,
@@ -696,7 +718,7 @@ class PosApiClient(
         val message = envelope?.error?.message?.takeIf { it.isNotBlank() } ?: "HTTP $statusCode"
         val error = PosApiException(statusCode = statusCode, code = code, message = message)
         val skipAuthFailure = path in SKIP_AUTH_FAILURE_PATHS ||
-            (statusCode == 403 && code == CODE_MANAGER_APPROVAL_UNAVAILABLE)
+            (statusCode == 403 && (code == CODE_MANAGER_APPROVAL_UNAVAILABLE || code == CODE_FEATURE_DISABLED))
         if ((statusCode == 401 || statusCode == 403) && !skipAuthFailure) {
             onAuthFailure(tokenUsed, error)
         }
@@ -842,6 +864,12 @@ class PosApiClient(
     )
 
     @Serializable
+    private data class FulfillPreparationUnitsBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("preparation_unit_ids") val preparationUnitIds: List<String>,
+    )
+
+    @Serializable
     private data class CancelPreparationUnitsBody(
         @SerialName("request_id") val requestId: String,
         @SerialName("preparation_unit_ids") val preparationUnitIds: List<String>,
@@ -940,6 +968,7 @@ class PosApiClient(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val EMPTY_JSON_BODY = "{}"
         private const val CODE_MANAGER_APPROVAL_UNAVAILABLE = "MANAGER_APPROVAL_UNAVAILABLE"
+        private const val CODE_FEATURE_DISABLED = "FEATURE_DISABLED"
         private val SKIP_AUTH_FAILURE_PATHS = setOf(
             "/api/v1/auth/unlock",
             "/api/v1/auth/sign-in",

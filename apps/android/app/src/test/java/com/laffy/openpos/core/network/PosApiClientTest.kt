@@ -1054,4 +1054,106 @@ class PosApiClientTest {
         assertEquals("FORBIDDEN", forbiddenErr.code)
         assertEquals(1, authFailures)
     }
+
+    @Test
+    fun featuresFetchesStoreFeatureMap() {
+        val captured = serveCapture(
+            "/api/v1/features",
+            200,
+            """{"success":true,"data":{"kds":false,"blind_shift_count":true}}""",
+        )
+
+        val features = runBlocking { authenticatedClient().features() }
+
+        assertEquals(mapOf("kds" to false, "blind_shift_count" to true), features)
+        assertEquals("GET", captured.single().method)
+        assertEquals("Bearer tok-123", captured.single().authHeader)
+    }
+
+    @Test
+    fun fulfillPreparationUnitsPostsBodyAndParsesOutcomes() {
+        val captured = serveCapture(
+            "/api/v1/preparation/units/fulfill",
+            200,
+            """{"success":true,"data":{"outcomes":[
+                {"preparation_unit_id":"u-1","status":"FULFILLED"},
+                {"preparation_unit_id":"u-2","status":"FAILED","code":"INVALID_TRANSITION"}
+            ]}}""",
+        )
+
+        val result = runBlocking {
+            authenticatedClient().fulfillPreparationUnits(
+                unitIds = listOf("u-1", "u-2"),
+                requestId = "req-1",
+            )
+        }
+
+        assertEquals("POST", captured.single().method)
+        assertTrue(captured.single().body.contains(""""request_id":"req-1""""))
+        assertTrue(captured.single().body.contains(""""preparation_unit_ids":["u-1","u-2"]"""))
+        assertEquals(2, result.outcomes.size)
+        assertEquals(FulfillUnitOutcome("u-1", "FULFILLED", null), result.outcomes[0])
+        assertEquals(FulfillUnitOutcome("u-2", "FAILED", "INVALID_TRANSITION"), result.outcomes[1])
+    }
+
+    @Test
+    fun featureDisabled403DoesNotTriggerAuthFailure() {
+        serve(
+            "/api/v1/features",
+            403,
+            """{"success":false,"error":{"code":"FEATURE_DISABLED","message":"off"}}""",
+        )
+        var authFailures = 0
+        val client = PosApiClient(
+            baseUrl = baseUrl(),
+            token = { "tok-123" },
+            onAuthFailure = { _, _ -> authFailures += 1 },
+        )
+
+        val error = assertThrows(PosApiException::class.java) {
+            runBlocking { client.features() }
+        }
+
+        assertEquals(403, error.statusCode)
+        assertEquals("FEATURE_DISABLED", error.code)
+        assertEquals(0, authFailures)
+    }
+
+    @Test
+    fun sessionDecodesOrderNoteAndPreparationUnitDetails() {
+        serve(
+            "/api/v1/sales/service-sessions/s-1",
+            200,
+            """{"success":true,"data":{
+                "id":"s-1",
+                "service_number":"105",
+                "service_mode":"DINE_IN",
+                "state":"ACTIVE",
+                "order_note":"Khách ngồi ngoài sân",
+                "checks":[{"id":"c-1","state":"OPEN","allocations":[{
+                    "id":"a-1","name":"Trà đào","committed_quantity":2,"allocated_quantity":2,
+                    "amount_vnd":70000,"submitted":false,"withdrawn":false,
+                    "modifiers":[{"group_name":"Đá","option_name":"Ít đá"}]
+                }]}],
+                "preparation_units":[{
+                    "id":"u-1","order_item_id":"oi-1","unit_number":1,"state":"QUEUED",
+                    "item_name":"Cà phê sữa","size_name":"Lớn","priority":"REMAKE",
+                    "station_name":"Quầy pha chế","preparation_note":"Ít ngọt",
+                    "modifiers":[{"group_name":"Topping","option_name":"Kem muối"}]
+                }]
+            }}""",
+        )
+
+        val session = runBlocking { authenticatedClient().session("s-1") }
+
+        assertEquals("Khách ngồi ngoài sân", session.orderNote)
+        val alloc = session.checks.single().allocations.single()
+        assertEquals(2, alloc.committedQuantity)
+        assertEquals(listOf(UnitModifier("Đá", "Ít đá")), alloc.modifiers)
+        val unit = session.preparationUnits.single()
+        assertEquals("REMAKE", unit.priority)
+        assertEquals("Quầy pha chế", unit.stationName)
+        assertEquals("Ít ngọt", unit.preparationNote)
+        assertEquals(listOf(UnitModifier("Topping", "Kem muối")), unit.modifiers)
+    }
 }

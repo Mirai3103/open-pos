@@ -288,6 +288,7 @@ data class ServiceSession(
     @SerialName("service_number") val serviceNumber: String? = null,
     @SerialName("service_mode") val serviceMode: String? = null,
     val state: String? = null,
+    @SerialName("order_note") val orderNote: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("merged_into_service_session_id") val mergedInto: String? = null,
     @SerialName("sales_shift_id") val salesShiftId: String? = null,
@@ -413,13 +414,21 @@ data class ChargeAdjustment(
 )
 
 @Serializable
+data class UnitModifier(
+    @SerialName("group_name") val groupName: String = "",
+    @SerialName("option_name") val optionName: String = "",
+)
+
+@Serializable
 data class Allocation(
     val id: String? = null,
     val name: String,
+    @SerialName("committed_quantity") val committedQuantity: Int? = null,
     @SerialName("allocated_quantity") val allocatedQuantity: Int? = null,
     @SerialName("amount_vnd") val amountVnd: Long = 0,
     @SerialName("size_name") val sizeName: String? = null,
     @SerialName("preparation_note") val preparationNote: String? = null,
+    val modifiers: List<UnitModifier> = emptyList(),
     val submitted: Boolean = false,
     val withdrawn: Boolean = false,
     @SerialName("committed_item_id") val committedItemId: String? = null,
@@ -483,6 +492,22 @@ data class PreparationUnit(
     @SerialName("size_name") val sizeName: String? = null,
     @SerialName("unit_number") val unitNumber: Int? = null,
     @SerialName("order_item_id") val orderItemId: String? = null,
+    val modifiers: List<UnitModifier> = emptyList(),
+    @SerialName("preparation_note") val preparationNote: String? = null,
+    val priority: String? = null,
+    @SerialName("station_name") val stationName: String? = null,
+)
+
+@Serializable
+data class FulfillUnitOutcome(
+    @SerialName("preparation_unit_id") val preparationUnitId: String,
+    val status: String,
+    val code: String? = null,
+)
+
+@Serializable
+data class FulfillUnitsResult(
+    val outcomes: List<FulfillUnitOutcome> = emptyList(),
 )
 
 @Serializable

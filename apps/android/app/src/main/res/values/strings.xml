@@ -90,6 +90,8 @@
     <string name="error_shift_reconciliation_calculation_failed">Không thể tính toán số liệu đối soát ca. Vui lòng thử lại hoặc báo quản lý.</string>
     <string name="error_manager_approval_unavailable">Không thể xác thực Quản lý. Vui lòng kiểm tra mã đăng nhập và PIN.</string>
     <string name="error_invalid_input">Dữ liệu gửi lên không hợp lệ.</string>
+    <string name="error_kds_mode_active">Bếp KDS đang bật — vui lòng xử lý món trên màn hình Bếp KDS.</string>
+    <string name="error_feature_disabled">Tính năng cửa hàng này hiện chưa được bật.</string>
     <string name="error_network">Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.</string>
     <string name="error_server">Máy chủ gặp lỗi. Thử lại sau giây lát.</string>
     <string name="error_generic">Không thực hiện được. Thử lại hoặc báo quản lý.</string>

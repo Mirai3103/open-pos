@@ -96,6 +96,8 @@ private val ERROR_CODE_RESOURCES: Map<String, Int> = mapOf(
     "SHIFT_RECONCILIATION_CALCULATION_FAILED" to R.string.error_shift_reconciliation_calculation_failed,
     "MANAGER_APPROVAL_UNAVAILABLE" to R.string.error_manager_approval_unavailable,
     "INVALID_INPUT" to R.string.error_invalid_input,
+    "KDS_MODE_ACTIVE" to R.string.error_kds_mode_active,
+    "FEATURE_DISABLED" to R.string.error_feature_disabled,
 )
 
 /** Maps API and transport errors to Vietnamese string resources without exposing raw server text. */

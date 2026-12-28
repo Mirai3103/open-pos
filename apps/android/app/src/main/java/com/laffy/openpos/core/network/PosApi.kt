@@ -42,6 +42,7 @@ interface PosApi {
     ): ClosedShiftDetail
     suspend fun tablesOverview(): List<TableOverviewRow>
     suspend fun storeProfile(): StoreProfile
+    suspend fun features(): Map<String, Boolean>
     suspend fun sessions(): List<ServiceSession>
     suspend fun session(id: String): ServiceSession
     suspend fun startTakeaway(requestId: String): ServiceSession
@@ -62,6 +63,7 @@ interface PosApi {
     suspend fun payCash(checkId: String, appliedVnd: Long, tenderedVnd: Long, requestId: String): ServiceSession
     suspend fun payManualQr(checkId: String, appliedVnd: Long, requestId: String): ServiceSession
     suspend fun submit(sessionId: String, requestId: String): ServiceSession
+    suspend fun fulfillPreparationUnits(unitIds: List<String>, requestId: String): FulfillUnitsResult
     suspend fun cancelPreparationUnit(unitId: String, reason: String, note: String?, requestId: String)
     suspend fun abandon(sessionId: String, requestId: String, reason: String = "CUSTOMER_REQUEST"): ServiceSession
     suspend fun close(sessionId: String, requestId: String): CompletedSale

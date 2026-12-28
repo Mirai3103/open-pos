@@ -7,6 +7,8 @@ import com.laffy.openpos.core.network.ChangeSignal
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.CurrentShift
+import com.laffy.openpos.core.network.FulfillUnitOutcome
+import com.laffy.openpos.core.network.FulfillUnitsResult
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.MenuCategory
 import com.laffy.openpos.core.network.NewDraftItem
@@ -87,6 +89,7 @@ class FakePosApi : PosApi {
     }
     var onTablesOverview: suspend () -> List<TableOverviewRow> = { emptyList() }
     var onStoreProfile: suspend () -> StoreProfile = { StoreProfile(storeName = "") }
+    var onFeatures: suspend () -> Map<String, Boolean> = { mapOf("kds" to true) }
     var onSessions: suspend () -> List<ServiceSession> = { emptyList() }
     var onSession: suspend (id: String) -> ServiceSession = { id -> unscripted("session $id") }
     var onStartTakeaway: suspend (requestId: String) -> ServiceSession = { reqId ->
@@ -129,6 +132,11 @@ class FakePosApi : PosApi {
         { checkId, applied, reqId -> unscripted("payManualQr $checkId $applied $reqId") }
     var onSubmit: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
         unscripted("submit $sessionId $reqId")
+    }
+    var onFulfillPreparationUnits: suspend (List<String>, String) -> FulfillUnitsResult = { ids, _ ->
+        FulfillUnitsResult(
+            outcomes = ids.map { FulfillUnitOutcome(preparationUnitId = it, status = "FULFILLED") },
+        )
     }
     var onCancelPreparationUnit: suspend (unitId: String, reason: String, note: String?, requestId: String) -> Unit =
         { unitId, reason, _, reqId -> unscripted("cancelPreparationUnit $unitId $reason $reqId") }
@@ -278,6 +286,11 @@ class FakePosApi : PosApi {
         return onStoreProfile()
     }
 
+    override suspend fun features(): Map<String, Boolean> {
+        calls += "features"
+        return onFeatures()
+    }
+
     override suspend fun sessions(): List<ServiceSession> {
         calls += "sessions"
         return onSessions()
@@ -422,6 +435,14 @@ class FakePosApi : PosApi {
     override suspend fun submit(sessionId: String, requestId: String): ServiceSession {
         calls += "submit $sessionId $requestId"
         return onSubmit(sessionId, requestId)
+    }
+
+    override suspend fun fulfillPreparationUnits(
+        unitIds: List<String>,
+        requestId: String,
+    ): FulfillUnitsResult {
+        calls += "fulfillPreparationUnits ${unitIds.joinToString(",")} $requestId"
+        return onFulfillPreparationUnits(unitIds, requestId)
     }
 
     override suspend fun cancelPreparationUnit(

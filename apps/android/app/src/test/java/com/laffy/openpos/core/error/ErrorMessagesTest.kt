@@ -109,4 +109,16 @@ class ErrorMessagesTest {
             resolved.toSet().size,
         )
     }
+
+    @Test
+    fun part3AFeatureAndKdsErrorCodesMapToDistinctNonGenericResources() {
+        val kdsRes = messageRes(PosApiException(409, "KDS_MODE_ACTIVE", "raw"))
+        val disabledRes = messageRes(PosApiException(403, "FEATURE_DISABLED", "raw"))
+
+        assertEquals(R.string.error_kds_mode_active, kdsRes)
+        assertEquals(R.string.error_feature_disabled, disabledRes)
+        assertNotEquals(kdsRes, disabledRes)
+        assertNotEquals(R.string.error_generic, kdsRes)
+        assertNotEquals(R.string.error_generic, disabledRes)
+    }
 }
