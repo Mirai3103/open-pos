@@ -169,6 +169,8 @@ type Querier interface {
 	GetClosedShiftDetail(ctx context.Context, salesShiftID uuid.UUID) (GetClosedShiftDetailRow, error)
 	GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error)
 	GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error)
+	// The same Check without a lock, for commands that only need to know it exists.
+	GetCurrentOpenCheckID(ctx context.Context, serviceSessionID uuid.UUID) (uuid.UUID, error)
 	GetDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) (GetDraftBillManualDiscountRow, error)
 	GetDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) (GetDraftItemManualDiscountRow, error)
 	// Every closure blocker for the whole cafe in one row (spec 8), so Go chooses

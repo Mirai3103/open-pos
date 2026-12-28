@@ -50,7 +50,9 @@ func estimateDraft(ctx context.Context, q *sqlc.Queries, draft OrderDraftRespons
 		}
 		currentChargeVND, currentDiscountVND = target.ChargeVND, target.DiscountVND
 	}
-	if draft.ManualDiscount != nil && !locked {
+	// A bill that has its own discount refuses the draft's at Commit, so the
+	// estimate does not add the two.
+	if draft.ManualDiscount != nil && !locked && len(bills) == 0 {
 		bills = append(bills, discount.Manual{
 			Kind:  discount.Kind(draft.ManualDiscount.Kind),
 			Value: draft.ManualDiscount.Value,

@@ -568,6 +568,13 @@ export function PosView() {
       runManualDiscountError(err, false);
     }
   };
+  const removeDraftBillDiscountDirect = async () => {
+    try {
+      await manualDiscount.removeDraftBillDiscount();
+    } catch (err) {
+      runManualDiscountError(err, false);
+    }
+  };
   const [cancelRequest, setCancelRequest] = React.useState<{
     sessionId: string;
     surface: CancelSurface;
@@ -909,6 +916,7 @@ export function PosView() {
       onRemoveCommittedItemDiscount={isShiftOpen ? (id) => void removeCommittedItemDiscountDirect(id) : undefined}
       onEditBillDiscount={isShiftOpen ? (checkId, current) => openBillDiscount(checkId, current) : undefined}
       onRemoveBillDiscount={isShiftOpen ? (checkId) => void removeBillDiscountDirect(checkId) : undefined}
+      onRemoveDraftBillDiscount={isShiftOpen ? () => void removeDraftBillDiscountDirect() : undefined}
       onSaveOrderNote={session?.id ? handleSaveOrderNote : undefined}
       isOrderNotePending={orderNoteMutation.isPending}
       orderNoteError={orderNoteErrorState?.sessionId === activeSessionId ? orderNoteErrorState.message : null}

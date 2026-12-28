@@ -426,6 +426,22 @@ func (q *Queries) GetCompletedSale(ctx context.Context, id uuid.UUID) (GetComple
 	return i, err
 }
 
+const getCurrentOpenCheckID = `-- name: GetCurrentOpenCheckID :one
+SELECT id
+FROM checks
+WHERE service_session_id = $1 AND state = 'OPEN'
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+// The same Check without a lock, for commands that only need to know it exists.
+func (q *Queries) GetCurrentOpenCheckID(ctx context.Context, serviceSessionID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, getCurrentOpenCheckID, serviceSessionID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getDraftBillManualDiscount = `-- name: GetDraftBillManualDiscount :one
 SELECT id, order_draft_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
 FROM manual_discounts

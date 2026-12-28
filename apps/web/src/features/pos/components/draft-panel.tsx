@@ -13,7 +13,12 @@ import { ServiceModeSwitch } from "./service-mode-switch";
 import { TableButton } from "./table-button";
 import type { ServiceMode } from "../lib/dine-in";
 import { estimateDiscounts } from "../lib/discounts";
-import { formatManualDiscountSummary } from "../lib/manual-discount";
+import {
+  formatManualDiscountSummary,
+  resolveBillDiscountTarget,
+  strandedDraftDiscount,
+} from "../lib/manual-discount";
+import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import { holdsMoneyWithoutOrder, REFUND_FIRST_HINT, type CancelAction } from "../lib/session-actions";
@@ -33,6 +38,7 @@ interface DraftPanelProps {
   onRemoveItemDiscount?: (itemId: string) => void;
   onEditBillDiscount?: () => void;
   onRemoveBillDiscount?: () => void;
+  onRemoveDraftBillDiscount?: () => void;
   onSaveOrderNote?: (note: string) => void | Promise<void>;
   isOrderNotePending?: boolean;
   orderNoteError?: string | null;
@@ -64,6 +70,7 @@ export function DraftPanel({
   onRemoveItemDiscount,
   onEditBillDiscount,
   onRemoveBillDiscount,
+  onRemoveDraftBillDiscount,
   onSaveOrderNote,
   isOrderNotePending = false,
   orderNoteError = null,
@@ -93,7 +100,13 @@ export function DraftPanel({
   }
 
   const draftItems = session?.draft?.items ?? [];
-  const billManualDiscount = session?.draft?.manual_discount ?? null;
+  const strandedDiscount = strandedDraftDiscount(session);
+  const billTarget = strandedDiscount ? resolveBillDiscountTarget(session) : null;
+  const billManualDiscount = billTarget
+    ? billTarget.kind === "CHECK"
+      ? billTarget.current
+      : null
+    : (session?.draft?.manual_discount ?? null);
   const subtotal = calculateDraftSubtotal(draftItems);
   const estimate = draftItems.length > 0 ? session?.draft?.estimate : null;
   const estDiscounts = estimateDiscounts(estimate);
@@ -102,7 +115,10 @@ export function DraftPanel({
   const checkChargeVnd = estimate?.check_charge_vnd ?? addedChargeVnd;
   const hasExistingCheckCharge = estimate != null && checkChargeVnd !== addedChargeVnd;
   const showEstimate = estimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
-  const showBillDiscountControl = Boolean(onEditBillDiscount) && (draftItems.length > 0 || Boolean(billManualDiscount));
+  const showBillDiscountControl =
+    Boolean(onEditBillDiscount) &&
+    billTarget?.kind !== "LOCKED" &&
+    (draftItems.length > 0 || Boolean(billManualDiscount));
   const serviceNumber = session?.service_number;
   const holdsMoney = holdsMoneyWithoutOrder(session);
   const totalQuantity = draftItems.reduce((sum, item) => sum + (item.quantity ?? 1), 0);
@@ -187,6 +203,13 @@ export function DraftPanel({
           <span>Tạm tính</span>
           <span className="font-mono font-semibold text-foreground">{formatVND(draftSubtotalVnd)}</span>
         </div>
+        {strandedDiscount && (
+          <StrandedDraftDiscountRow
+            discount={strandedDiscount}
+            disabled={disabled}
+            onRemove={onRemoveDraftBillDiscount}
+          />
+        )}
         {showBillDiscountControl && (
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="truncate text-muted-foreground">

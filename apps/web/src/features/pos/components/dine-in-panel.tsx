@@ -23,7 +23,9 @@ import {
   formatManualDiscountSummary,
   isCheckDiscountsLocked,
   resolveBillDiscountTarget,
+  strandedDraftDiscount,
 } from "../lib/manual-discount";
+import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import type { DineInStatus, ServiceMode } from "../lib/dine-in";
@@ -53,6 +55,7 @@ export interface DineInPanelProps {
   onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
   onEditBillDiscount?: () => void;
   onRemoveBillDiscount?: () => void;
+  onRemoveDraftBillDiscount?: () => void;
   onSaveOrderNote?: (note: string) => void | Promise<void>;
   isOrderNotePending?: boolean;
   orderNoteError?: string | null;
@@ -122,6 +125,7 @@ export function DineInPanel(props: DineInPanelProps) {
   const showDraftEstimate = draftEstimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
   const estimateDimClass = props.isEstimatePending ? " opacity-50" : "";
   const billTarget = resolveBillDiscountTarget(session);
+  const strandedDiscount = strandedDraftDiscount(session);
   const showBillDiscountControl =
     Boolean(props.onEditBillDiscount) &&
     (billTarget.kind === "CHECK" ||
@@ -380,6 +384,13 @@ export function DineInPanel(props: DineInPanelProps) {
       )}
 
       <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0">
+        {strandedDiscount && (
+          <StrandedDraftDiscountRow
+            discount={strandedDiscount}
+            disabled={!props.isShiftOpen}
+            onRemove={props.onRemoveDraftBillDiscount}
+          />
+        )}
         {showBillDiscountControl && (
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="truncate text-muted-foreground">

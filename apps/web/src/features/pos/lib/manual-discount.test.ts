@@ -4,6 +4,7 @@ import {
   formatManualDiscountSummary,
   isCheckDiscountsLocked,
   resolveBillDiscountTarget,
+  strandedDraftDiscount,
   validateManualDiscount,
   zeroConfirmDiscountAmountVnd,
 } from "./manual-discount";
@@ -204,5 +205,25 @@ describe("zeroConfirmDiscountAmountVnd", () => {
         draft: { estimate: { draft_subtotal_vnd: 90_000, added_charge_vnd: 0 } },
       }),
     ).toBe(90_000);
+  });
+});
+
+describe("strandedDraftDiscount", () => {
+  const draftDiscount = { kind: "PERCENT", value: 20, reason: "Bàn 1" };
+  const sessionWith = (check: object | null, state = "EDITABLE") =>
+    ({
+      id: "s1",
+      checks: check ? [{ id: "c1", state: "OPEN", created_at: "2026-12-28T00:00:00Z", ...check }] : [],
+      draft: { state, check_target: "CURRENT_UNPAID", manual_discount: draftDiscount, items: [] },
+    }) as unknown as SalesServiceSessionResponse;
+
+  it("is the draft discount when the bill control points at an open or locked Check", () => {
+    expect(strandedDraftDiscount(sessionWith({}))).toEqual(draftDiscount);
+    expect(strandedDraftDiscount(sessionWith({ effective_received_vnd: 1_000 }))).toEqual(draftDiscount);
+  });
+
+  it("is nothing when the bill control already edits the draft, or the draft is gone", () => {
+    expect(strandedDraftDiscount(sessionWith(null))).toBeNull();
+    expect(strandedDraftDiscount(sessionWith({}, "COMMITTED"))).toBeNull();
   });
 });

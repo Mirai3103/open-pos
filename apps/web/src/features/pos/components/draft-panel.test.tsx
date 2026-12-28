@@ -765,3 +765,45 @@ describe("DraftPanel server estimate", () => {
     }
   });
 });
+
+describe("DraftPanel bill discount held by unsent items", () => {
+  const sessionWithCheck = (check: object) => ({
+    ...mockSessionWithItems,
+    id: "s1",
+    checks: [{ id: "c1", state: "OPEN", created_at: "2026-12-28T00:00:00Z", ...check }],
+    draft: {
+      ...mockSessionWithItems.draft,
+      state: "EDITABLE",
+      check_target: "CURRENT_UNPAID",
+      manual_discount: { kind: "PERCENT", value: 20, reason: "Bàn 1" },
+    },
+  }) as SalesServiceSessionResponse;
+  const render = (session: SalesServiceSessionResponse) =>
+    renderToString(
+      <DraftPanel
+        session={session}
+        isShiftOpen
+        onEditItem={() => {}}
+        onQuantityChange={() => {}}
+        onRemoveItem={() => {}}
+        onCheckout={() => {}}
+        onEditBillDiscount={() => {}}
+        onRemoveBillDiscount={() => {}}
+        onRemoveDraftBillDiscount={() => {}}
+        canCheckout
+      />,
+    );
+
+  it("has its own remove control beside the Check's", () => {
+    const html = render(sessionWithCheck({ manual_discount: { kind: "FIXED", value: 10_000, reason: "Bàn 2" } }));
+    expect(html).toContain("Chiết khấu đơn (món chưa gửi) 20%");
+    expect(html).toContain("10.000");
+  });
+
+  it("stays removable when the Check is locked", () => {
+    const html = render(sessionWithCheck({ effective_received_vnd: 1_000 }));
+    expect(html).toContain("Chiết khấu đơn (món chưa gửi) 20%");
+    expect(html).toContain("bỏ");
+    expect(html).not.toContain("sửa");
+  });
+});

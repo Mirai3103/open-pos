@@ -173,3 +173,17 @@ export function zeroConfirmDiscountAmountVnd(
   }
   return 0;
 }
+
+/**
+ * The bill discount still held by the unsent items while the bill control points
+ * at a Check (typically after a table merge). Commit may refuse it, so the
+ * cashier needs its own way to remove it.
+ */
+export function strandedDraftDiscount(
+  session: SalesServiceSessionResponse | null | undefined,
+): SalesManualDiscountResponse | null {
+  if (session?.draft?.state !== "EDITABLE") return null;
+  const target = resolveBillDiscountTarget(session);
+  if (target.kind !== "CHECK" && target.kind !== "LOCKED") return null;
+  return session.draft.manual_discount ?? null;
+}

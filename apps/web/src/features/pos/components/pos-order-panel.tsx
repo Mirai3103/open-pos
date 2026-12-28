@@ -54,6 +54,7 @@ export interface PosOrderPanelProps {
   onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
   onEditBillDiscount?: (checkId?: string, current?: SalesManualDiscountResponse | null) => void;
   onRemoveBillDiscount?: (checkId?: string) => void;
+  onRemoveDraftBillDiscount?: () => void;
   onSaveOrderNote?: (note: string) => void | Promise<void>;
   isOrderNotePending?: boolean;
   orderNoteError?: string | null;
@@ -99,6 +100,7 @@ export function PosOrderPanel({
   onRemoveCommittedItemDiscount,
   onEditBillDiscount,
   onRemoveBillDiscount,
+  onRemoveDraftBillDiscount,
   onSaveOrderNote,
   isOrderNotePending = false,
   orderNoteError = null,
@@ -123,6 +125,7 @@ export function PosOrderPanel({
         onRemoveCommittedItemDiscount={onRemoveCommittedItemDiscount}
         onEditBillDiscount={onEditBillDiscount ? () => onEditBillDiscount() : undefined}
         onRemoveBillDiscount={onRemoveBillDiscount ? () => onRemoveBillDiscount() : undefined}
+        onRemoveDraftBillDiscount={onRemoveDraftBillDiscount}
         onSaveOrderNote={onSaveOrderNote}
         isOrderNotePending={isOrderNotePending}
         orderNoteError={orderNoteError}
@@ -204,6 +207,7 @@ export function PosOrderPanel({
       onRemoveItemDiscount={onRemoveItemDiscount}
       onEditBillDiscount={onEditBillDiscount ? () => onEditBillDiscount() : undefined}
       onRemoveBillDiscount={onRemoveBillDiscount ? () => onRemoveBillDiscount() : undefined}
+      onRemoveDraftBillDiscount={onRemoveDraftBillDiscount}
       onSaveOrderNote={onSaveOrderNote}
       isOrderNotePending={isOrderNotePending}
       orderNoteError={orderNoteError}

@@ -343,7 +343,7 @@ func (h *SetDraftBillDiscountHandler) Handle(ctx context.Context, actor Actor,
 				return 0, zero, AuditRecord{}, fmt.Errorf("%w: draft %s", ErrEmptyDraft, draft.OrderDraftID)
 			}
 
-			if err := checkDraftBillDiscountTarget(ctx, q, cmd.ServiceSessionID, draft.OrderDraftID, false); err != nil {
+			if err := checkDraftBillDiscountTarget(ctx, q, cmd.ServiceSessionID, draft.OrderDraftID); err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
 
@@ -398,8 +398,9 @@ func NewRemoveDraftBillDiscountHandler(runner *Runner) *RemoveDraftBillDiscountH
 	return &RemoveDraftBillDiscountHandler{runner: runner}
 }
 
-// Handle deletes the draft bill discount when the draft does not target a
-// locked Check.
+// Handle deletes the draft bill discount. It changes no Check, so it is allowed
+// whatever the draft targets: it is the way out when Commit refuses the
+// discount.
 func (h *RemoveDraftBillDiscountHandler) Handle(ctx context.Context, actor Actor,
 	cmd RemoveDraftBillDiscountCommand,
 ) (int, ServiceSessionResponse, error) {
@@ -419,10 +420,6 @@ func (h *RemoveDraftBillDiscountHandler) Handle(ctx context.Context, actor Actor
 
 			draft, err := lockEditableDraft(ctx, q, cmd.ServiceSessionID)
 			if err != nil {
-				return 0, zero, AuditRecord{}, err
-			}
-
-			if err := checkDraftBillDiscountTarget(ctx, q, cmd.ServiceSessionID, draft.OrderDraftID, true); err != nil {
 				return 0, zero, AuditRecord{}, err
 			}
 
@@ -463,9 +460,10 @@ func (h *RemoveDraftBillDiscountHandler) Handle(ctx context.Context, actor Actor
 }
 
 // checkDraftBillDiscountTarget refuses bill discount mutations when the draft
-// targets an existing Check. For clearing, only a locked target is refused.
+// targets an existing Check. It reads the Check without locking it: the draft is
+// all that is written, and Commit judges the target again under lock.
 func checkDraftBillDiscountTarget(ctx context.Context, q *sqlc.Queries,
-	sessionID, draftID uuid.UUID, allowUnlocked bool,
+	sessionID, draftID uuid.UUID,
 ) error {
 	target, err := q.GetOrderDraftCheckTarget(ctx, draftID)
 	if err != nil {
@@ -474,22 +472,19 @@ func checkDraftBillDiscountTarget(ctx context.Context, q *sqlc.Queries,
 	if target != CheckTargetCurrentUnpaid {
 		return nil
 	}
-	existing, err := q.LockCurrentOpenCheck(ctx, sessionID)
+	existing, err := q.GetCurrentOpenCheckID(ctx, sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("lock current open check: %w", err)
+		return fmt.Errorf("read current open check: %w", err)
 	}
-	state, err := q.GetCheckDiscountState(ctx, existing.ID)
+	state, err := q.GetCheckDiscountState(ctx, existing)
 	if err != nil {
-		return fmt.Errorf("read discount state of check %s: %w", existing.ID, err)
+		return fmt.Errorf("read discount state of check %s: %w", existing, err)
 	}
 	if state.DiscountsLockedAt.Valid {
-		return fmt.Errorf("%w: check %s", ErrCheckDiscountsLocked, existing.ID)
+		return fmt.Errorf("%w: check %s", ErrCheckDiscountsLocked, existing)
 	}
-	if !allowUnlocked {
-		return fmt.Errorf("%w: check %s", ErrDraftDiscountTargetsCheck, existing.ID)
-	}
-	return nil
+	return fmt.Errorf("%w: check %s", ErrDraftDiscountTargetsCheck, existing)
 }

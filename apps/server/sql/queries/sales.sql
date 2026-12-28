@@ -453,6 +453,14 @@ ORDER BY created_at DESC, id DESC
 LIMIT 1
 FOR UPDATE;
 
+-- name: GetCurrentOpenCheckID :one
+-- The same Check without a lock, for commands that only need to know it exists.
+SELECT id
+FROM checks
+WHERE service_session_id = $1 AND state = 'OPEN'
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: InsertCheck :one
 -- transfer_reference comes from the column default. A colliding default
 -- returns no row; the caller retries (insertCheckWithReference).

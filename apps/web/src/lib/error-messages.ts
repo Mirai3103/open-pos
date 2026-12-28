@@ -43,7 +43,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   INVALID_QUANTITY: "Số lượng món phải từ 1 đến 9999.",
   DISCOUNT_ZERO_UNCONFIRMED: "Giảm giá đưa hóa đơn về 0₫. Vui lòng xác nhận để tất toán.",
   DRAFT_DISCOUNT_CONFLICT:
-    "Đơn nháp đang có giảm giá xung đột với hóa đơn hiện tại. Vui lòng bỏ bớt giảm giá trước khi chốt.",
+    "Đơn nháp đang có giảm giá xung đột với hóa đơn hiện tại. Hãy bấm “bỏ” ở dòng chiết khấu đơn của món chưa gửi rồi chốt lại.",
   CHECK_DISCOUNTS_LOCKED: "Hóa đơn đã thanh toán hoặc đã khóa, không thể thay đổi giảm giá.",
   INVALID_MANUAL_DISCOUNT:
     "Giá trị giảm giá không hợp lệ. Phần trăm từ 1–100 hoặc số tiền nguyên dương.",

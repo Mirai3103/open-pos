@@ -327,8 +327,6 @@ func TestDraftBillDiscountRefusedWithOpenTarget(t *testing.T) {
 	_, err = env.setDraftBillDiscount(t, session.ID, "PERCENT", 10, "Hóa đơn đã khóa")
 	requireCoded(t, err, http.StatusConflict, "CHECK_DISCOUNTS_LOCKED")
 
-	_, err = env.removeDraftBillDiscount(t, session.ID)
-	requireCoded(t, err, http.StatusConflict, "CHECK_DISCOUNTS_LOCKED")
 }
 
 func TestManualDiscountRequiresReason(t *testing.T) {
@@ -585,4 +583,51 @@ func TestRemovingLineDiscountMergesTwinLine(t *testing.T) {
 	require.NoError(t, json.Unmarshal(details, &payload))
 	assert.Equal(t, "ITEM", payload["scope"])
 	assert.Equal(t, firstID.String(), payload["target_id"])
+}
+
+// A table merge can bring an open bill under a draft that already carries a
+// discount. Sending is refused then, so removing that discount must work.
+func TestDraftBillDiscountRemovableAfterTableMerge(t *testing.T) {
+	for _, tc := range []struct {
+		name, refusal string
+		locked        bool
+		estimateVND   int64
+	}{
+		{name: "open bill with its own discount", refusal: "DRAFT_DISCOUNT_CONFLICT", estimateVND: 140_000},
+		{name: "locked bill", refusal: "DRAFT_DISCOUNT_CONFLICT", locked: true, estimateVND: 150_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newSalesEnv(t)
+			menu := seedDiscountMenu(t, env) // coffee 50k, cake 100k
+			into := env.StartDineIn(t, env.TableID)
+			env.AddDraftItem(t, into.ID, menu.coffee, nil)
+			_, err := env.setDraftBillDiscount(t, into.ID, "PERCENT", 20, "Bàn 1")
+			require.NoError(t, err)
+
+			other := env.dineIn(t, seedTable(t, env.DB, "Bàn 2"), menu.cake)
+			checkID := env.soleCheckID(t, other.ID)
+			if tc.locked {
+				env.lockCheck(t, checkID)
+			} else {
+				env.setCheckDiscountAs(t, env.Actor, checkID, "FIXED", 10_000, "Bàn 2")
+			}
+			_, _, err = env.mergeSessions(t, other.ID, into.ID)
+			require.NoError(t, err)
+
+			// The estimate shows what Commit would charge: the bill keeps its own
+			// discount and the draft's is not added beside it.
+			estimate := env.GetSessionOK(t, into.ID).Draft.Estimate
+			require.NotNil(t, estimate)
+			assert.Equal(t, tc.estimateVND, estimate.CheckChargeVND)
+
+			_, err = env.tryCommitWithConfirm(t, into.ID, false)
+			requireCoded(t, err, http.StatusConflict, tc.refusal)
+
+			after, err := env.removeDraftBillDiscount(t, into.ID)
+			require.NoError(t, err)
+			assert.Nil(t, after.Draft.ManualDiscount)
+			_, err = env.tryCommitWithConfirm(t, into.ID, false)
+			require.NoError(t, err)
+		})
+	}
 }
