@@ -103,12 +103,12 @@ build and server status) kept in localStorage.
 
 Ten vertical slices ship: `auth`, `catalog`, `tables`, `shift`, `sales`,
 `preparation`, `staff`, `store`, `audit` and `reports`, plus the `inventory` extension.
-One hundred and two architecture decisions are recorded.
+One hundred and three architecture decisions are recorded.
 
 ### Native Android POS Client (`apps/android`)
 
 Cashier-only native Android client (Kotlin, Compose, Material 3, `minSdk 24`, `targetSdk 37`,
-no Google Play Services; ADR-102). The web app permanently keeps admin, inventory, reports,
+no Google Play Services; ADR-103). The web app permanently keeps admin, inventory, reports,
 KDS, sales history, and audit.
 
 | Part | Scope | Status | Design |
@@ -116,7 +116,10 @@ KDS, sales history, and audit.
 | **1** | Server connection, PIN sign-in and lock, takeaway orders, cash payment, pending takeaway orders | Delivered | [spec](docs/superpowers/specs/2026-12-28-android-pos-part-1-takeaway-design.md) |
 | **2** | Dine-in: floor, extra rounds, table changes, merge, queued unit cancel; offline VietQR | Delivered (manual device UAT pending) | [spec](docs/superpowers/specs/2026-12-28-android-pos-part-2-dine-in-vietqr-design.md) |
 | **3** | Sales Shift: open, close, cash count, cash movements | Delivered (manual device UAT pending) | [spec](docs/superpowers/specs/2026-12-28-android-pos-part-3-sales-shift-design.md) |
-| **4** | Peripherals: receipts, kitchen tickets, cup labels, cash drawer | Remaining | not yet designed |
+| **3A** | Store features (`kds`, `features` realtime topic), dedicated Pending Orders screen with full line items, direct counter fulfillment ("Đã giao khách" / "Giao hết món") and direct close when KDS is OFF | Remaining | not yet designed |
+| **3B** | Manual line and bill discounts (mandatory reason, zero-bill confirmation), Service Session Order Note (`order_note`), and dine-in unsent draft total parity | Remaining | not yet designed |
+| **3C** | Configurable blind shift count (`blind_shift_count = false`), live Shift Detail view (sales, orders, cash movements), and guided closing reconciliation ("Điền theo dự kiến") | Remaining | not yet designed |
+| **4** | Peripherals: customer bills & receipts (with manual discount labels, excluding internal reasons & order notes), kitchen tickets (including order notes), cup labels, upgraded shift handover slip (payment counts, categories/items, service modes, promotions & manual discounts), cash drawer | Remaining | not yet designed |
 
 ---
 
