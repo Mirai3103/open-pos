@@ -78,7 +78,7 @@ Nguyên tắc: **tách và gộp không làm đổi tổng số tiền giảm ta
 
 - Giảm món đi theo món.
 - Tách sang bill mới, chiết khấu đơn theo %: áp cùng % cho cả hai bill.
-- Mọi trường hợp tách khác: chia số tiền đang giảm theo giá trị phần chuyển đi và phần ở lại; bill đích cộng phần này vào chiết khấu nó đang có. Sau đó chiết khấu thành số tiền cố định.
+- Mọi trường hợp tách khác: chia số tiền đang giảm theo giá trị phần chuyển đi và phần ở lại, tính sau khi đã trừ giảm món và khuyến mãi (để không bên nào nhận nhiều hơn số còn phải trả); bill đích cộng phần này vào chiết khấu nó đang có. Sau đó chiết khấu thành số tiền cố định.
 - Gộp bill hoặc gộp bàn (chưa khoá): giữ tất cả chiết khấu của các bill nguồn và bill đích, mỗi dòng giữ người làm và lý do. Nếu chỉ một bên có chiết khấu hoặc có từ hai dòng, mỗi dòng thành số tiền bằng mức đang giảm, nên không lan sang món của bill kia.
 - Gộp bàn có Check đã khoá: chuyển nguyên các dòng giảm như khuyến mãi hiện tại.
 - Huỷ, comp, rút đợt, hoàn tiền: theo quy tắc khuyến mãi hiện tại. Chiết khấu theo số tiền lớn hơn phần còn lại thì dừng ở phần còn lại, và Check 0đ tự tất toán.

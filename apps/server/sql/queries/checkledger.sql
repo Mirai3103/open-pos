@@ -135,6 +135,21 @@ FROM manual_discounts
 WHERE check_id = sqlc.arg(check_id)::uuid
 ORDER BY created_at, id;
 
+-- name: ListCheckBillDiscountBase :many
+-- What a bill manual discount applies to, per allocation: its menu value less
+-- every other discount on it. Split shares bill discounts by this value.
+SELECT ca.committed_item_id, ca.quantity,
+       (ca.quantity * ci.unit_price_vnd - COALESCE((
+           SELECT sum(a.amount_vnd)
+           FROM check_discount_allocations AS a
+           JOIN check_discounts AS d ON d.id = a.check_discount_id
+           WHERE a.charge_allocation_id = ca.id
+             AND NOT (d.source = 'MANUAL' AND d.scope = 'BILL')
+       ), 0))::bigint AS net_vnd
+FROM charge_allocations AS ca
+JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+WHERE ca.check_id = sqlc.arg(check_id)::uuid;
+
 -- name: ListCheckAppliedManualBillDiscounts :many
 SELECT d.id, d.kind, d.value, d.reason, d.staff_identity_id, d.entered_at,
        COALESCE(sum(a.amount_vnd), 0)::bigint AS amount_vnd

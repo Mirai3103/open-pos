@@ -146,12 +146,14 @@ type billDiscountRow struct {
 // When toIsNew is true, PERCENT rows are copied verbatim to both Checks. In
 // every other case (FIXED rows, or splitting into an existing Check), every
 // affected row is converted to FIXED using its pre-split applied VND amount:
-// source rows are split proportionally (moved = current * movedVND / totalVND,
-// remainder stays on c), and pre-existing rows on an existing destination are
+// source rows are split in proportion to what the discount applies to on each
+// side (the moved units' value after every other discount), so that neither
+// side's share can exceed what it has left, and pre-existing rows on an existing destination are
 // frozen at their pre-split applied amount so added items cannot inflate them.
 // Zero-valued rows are dropped rather than written.
+// movedUnits counts the units leaving c by Committed Item.
 func (c *Check) ShareBillDiscounts(ctx context.Context, to *Check,
-	movedVND, totalVND int64, toIsNew bool,
+	movedUnits map[uuid.UUID]int32, toIsNew bool,
 ) error {
 	if c.locked {
 		return fmt.Errorf("%w: check %s", ErrDiscountsLocked, c.id)
@@ -174,8 +176,16 @@ func (c *Check) ShareBillDiscounts(ctx context.Context, to *Check,
 		return nil
 	}
 
+	movedVND, totalVND, err := c.billDiscountBase(ctx, movedUnits)
+	if err != nil {
+		return err
+	}
+
 	var srcKeep, toInserts []billDiscountRow
 	srcChanged := false
+	// Shares are taken from a running total so that several rows cannot add up
+	// to more than either side holds.
+	var running, runningMoved int64
 	for _, row := range srcRows {
 		if toIsNew && row.kind == "PERCENT" {
 			srcKeep = append(srcKeep, row)
@@ -183,7 +193,9 @@ func (c *Check) ShareBillDiscounts(ctx context.Context, to *Check,
 			continue
 		}
 		srcChanged = true
-		moved := shareAmount(row.amountVND, movedVND, totalVND)
+		running += row.amountVND
+		moved := shareAmount(running, movedVND, totalVND) - runningMoved
+		runningMoved += moved
 		remaining := row.amountVND - moved
 		if remaining > 0 {
 			r := row
@@ -233,6 +245,21 @@ func (c *Check) ShareBillDiscounts(ctx context.Context, to *Check,
 		}
 	}
 	return nil
+}
+
+// billDiscountBase returns what c's bill discounts apply to, on the moved units
+// and in all. Read it before Unprice.
+func (c *Check) billDiscountBase(ctx context.Context, movedUnits map[uuid.UUID]int32,
+) (movedVND, totalVND int64, err error) {
+	rows, err := c.q.ListCheckBillDiscountBase(ctx, c.id)
+	if err != nil {
+		return 0, 0, fmt.Errorf("list bill discount base of check %s: %w", c.id, err)
+	}
+	for _, row := range rows {
+		totalVND += row.NetVnd
+		movedVND += shareAmount(row.NetVnd, int64(movedUnits[row.CommittedItemID]), int64(row.Quantity))
+	}
+	return movedVND, totalVND, nil
 }
 
 // AbsorbBillDiscounts keeps every manual bill discount row from c and all from

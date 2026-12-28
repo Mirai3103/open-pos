@@ -303,8 +303,12 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Spli
 	}
 	sides := []*checkledger.Check{checks[source.ID], destinationLedger}
 	// Carry manual bill discounts using pre-split applied amounts before Unprice.
+	movedUnits := make(map[uuid.UUID]int32, len(items))
+	for _, item := range items {
+		movedUnits[item.CommittedItemID] += item.Quantity
+	}
 	if err := checks[source.ID].ShareBillDiscounts(
-		ctx, destinationLedger, movedChargeVND, source.ChargeVND, destination == nil,
+		ctx, destinationLedger, movedUnits, destination == nil,
 	); err != nil {
 		return ServiceSessionResponse{}, AuditRecord{}, err
 	}

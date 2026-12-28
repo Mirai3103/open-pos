@@ -178,7 +178,7 @@
   func (c *Check) ShareBillDiscounts(ctx context.Context, to *Check, movedVND, totalVND int64) error // split
   func (c *Check) AbsorbBillDiscounts(ctx context.Context, from *Check) error                       // merge and fold
   ```
-- Rules: a split to a NEW_CHECK copies a `PERCENT` row to both. Every other split moves `current amount * movedVND / totalVND` (integer division, remainder stays) from the source to the destination as `FIXED`, keeping reason and staff. A merge keeps every row of both sides; when only one side has rows, or there are two or more, each becomes `FIXED` at the VND it currently takes. "Current amount" is read before `Unprice`.
+- Rules: a split to a NEW_CHECK copies a `PERCENT` row to both. Every other split moves `current amount * movedNet / totalNet` (net = value after every discount except manual bill ones) (integer division, remainder stays) from the source to the destination as `FIXED`, keeping reason and staff. A merge keeps every row of both sides; when only one side has rows, or there are two or more, each becomes `FIXED` at the VND it currently takes. "Current amount" is read before `Unprice`.
 
 - [ ] **Step 1: Write failing tests**
   - `TestSplitCopiesPercentBillDiscount`: both new and source Checks at 20%.

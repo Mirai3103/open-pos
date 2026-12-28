@@ -733,3 +733,66 @@ func TestLineDiscountFollowsSplitAllocation(t *testing.T) {
 	assert.Equal(t, want, srcAfter.Allocations[0].ManualDiscount)
 	assert.Equal(t, want, destAfter.Allocations[0].ManualDiscount)
 }
+
+// A bill discount applies to what line discounts leave, so a Split must share it
+// by that value, not by menu price.
+func TestSplitSharesBillDiscountByNetValue(t *testing.T) {
+	// cheap is 100k with 90% off its line (10k left), full is 100k, 50k off the
+	// bill: 60k due in all.
+	setup := func(t *testing.T, units int) (*salesEnv, uuid.UUID, uuid.UUID, uuid.UUID, sales.ServiceSessionResponse) {
+		env := newSalesEnv(t)
+		cheap := seedMenuItem(t, env.DB, "Món giảm sâu", 100_000)
+		full := seedMenuItem(t, env.DB, "Món nguyên giá", 100_000)
+		items := []uuid.UUID{cheap}
+		for range units {
+			items = append(items, full)
+		}
+		session := env.StartTakeaway(t)
+		source := env.commitRound(t, session.ID, items...).Checks[0]
+		line := splitOff(t, source, cheap, 1)[0].CommittedItemID
+		_, err := env.setCommittedItemDiscount(t, session.ID, line, "PERCENT", 90, "Giảm sâu", false)
+		require.NoError(t, err)
+		session = env.setCheckDiscountAs(t, env.Actor, source.ID, "FIXED", 50_000, "Giảm đơn")
+		return env, cheap, full, source.ID, session
+	}
+
+	t.Run("discounted line to a new Check", func(t *testing.T) {
+		env, cheap, _, sourceID, session := setup(t, 1)
+		source := env.findCheck(t, session, sourceID)
+		require.Equal(t, int64(60_000), source.ChargeVND)
+
+		got, _, err := env.splitToNewCheck(t, sourceID, splitOff(t, source, cheap, 1))
+		require.NoError(t, err)
+
+		destination := env.findCheck(t, got, env.otherCheckID(t, got, sourceID))
+		env.requireDiscounted(t, destination, 5_455)
+		env.requireDiscounted(t, env.findCheck(t, got, sourceID), 54_545)
+		assert.Equal(t, sales.CheckStateOpen, destination.State)
+	})
+
+	t.Run("full price line to a new Check", func(t *testing.T) {
+		env, _, full, sourceID, session := setup(t, 1)
+		source := env.findCheck(t, session, sourceID)
+
+		got, _, err := env.splitToNewCheck(t, sourceID, splitOff(t, source, full, 1))
+		require.NoError(t, err)
+
+		env.requireDiscounted(t, env.findCheck(t, got, env.otherCheckID(t, got, sourceID)), 54_546)
+		env.requireDiscounted(t, env.findCheck(t, got, sourceID), 5_454)
+	})
+
+	t.Run("into an existing Check", func(t *testing.T) {
+		env, cheap, full, sourceID, session := setup(t, 2) // 160k due
+		source := env.findCheck(t, session, sourceID)
+		split, _, err := env.splitToNewCheck(t, sourceID, splitOff(t, source, full, 1))
+		require.NoError(t, err)
+		destinationID := env.otherCheckID(t, split, sourceID)
+
+		got, _, err := env.splitToExistingCheck(t, sourceID, destinationID,
+			splitOff(t, env.findCheck(t, split, sourceID), cheap, 1))
+		require.NoError(t, err)
+
+		assert.Equal(t, int64(160_000),
+			env.findCheck(t, got, sourceID).ChargeVND+env.findCheck(t, got, destinationID).ChargeVND)
+	})
+}

@@ -600,6 +600,9 @@ type Querier interface {
 	ListCheckAllocationQuantities(ctx context.Context, checkID uuid.UUID) ([]ListCheckAllocationQuantitiesRow, error)
 	ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckAllocationsByCheckIDsRow, error)
 	ListCheckAppliedManualBillDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckAppliedManualBillDiscountsRow, error)
+	// What a bill manual discount applies to, per allocation: its menu value less
+	// every other discount on it. Split shares bill discounts by this value.
+	ListCheckBillDiscountBase(ctx context.Context, checkID uuid.UUID) ([]ListCheckBillDiscountBaseRow, error)
 	// The live Check projection's append-only charge reductions across several
 	// Checks, for the Service Session projection, ordered by occurrence then id.
 	// POST_SALE adjustments are excluded: they correct a closed sale and are read

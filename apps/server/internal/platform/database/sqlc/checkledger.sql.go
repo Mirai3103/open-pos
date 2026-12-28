@@ -335,6 +335,51 @@ func (q *Queries) ListCheckAppliedManualBillDiscounts(ctx context.Context, check
 	return items, nil
 }
 
+const listCheckBillDiscountBase = `-- name: ListCheckBillDiscountBase :many
+SELECT ca.committed_item_id, ca.quantity,
+       (ca.quantity * ci.unit_price_vnd - COALESCE((
+           SELECT sum(a.amount_vnd)
+           FROM check_discount_allocations AS a
+           JOIN check_discounts AS d ON d.id = a.check_discount_id
+           WHERE a.charge_allocation_id = ca.id
+             AND NOT (d.source = 'MANUAL' AND d.scope = 'BILL')
+       ), 0))::bigint AS net_vnd
+FROM charge_allocations AS ca
+JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+WHERE ca.check_id = $1::uuid
+`
+
+type ListCheckBillDiscountBaseRow struct {
+	CommittedItemID uuid.UUID `json:"committed_item_id"`
+	Quantity        int32     `json:"quantity"`
+	NetVnd          int64     `json:"net_vnd"`
+}
+
+// What a bill manual discount applies to, per allocation: its menu value less
+// every other discount on it. Split shares bill discounts by this value.
+func (q *Queries) ListCheckBillDiscountBase(ctx context.Context, checkID uuid.UUID) ([]ListCheckBillDiscountBaseRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckBillDiscountBase, checkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckBillDiscountBaseRow{}
+	for rows.Next() {
+		var i ListCheckBillDiscountBaseRow
+		if err := rows.Scan(&i.CommittedItemID, &i.Quantity, &i.NetVnd); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckManualBillRows = `-- name: ListCheckManualBillRows :many
 SELECT id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
 FROM manual_discounts
