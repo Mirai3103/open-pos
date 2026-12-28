@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
   usePostPreparationUnitsUnitIdAdvance,
   usePostPreparationUnitsAdvanceMany,
@@ -8,6 +9,7 @@ import {
   usePostPreparationAlertsAlertIdAcknowledge,
   getGetPreparationQueueQueryKey,
 } from "@/api/generated/endpoints/preparation/preparation";
+import { isFeatureDisabledError } from "@/lib/feature-disabled";
 import { unwrap } from "@/lib/unwrap";
 import { runCommand, withRequestId } from "@/lib/command";
 import type {
@@ -72,7 +74,12 @@ export function usePreparationActions(): PreparationActions {
       invalidate: async () => void invalidateQueue(),
       invalidateOn: "success",
     });
-    if (!result.ok) throw result.error;
+    if (!result.ok) {
+      if (isFeatureDisabledError(result.error)) {
+        void queryClient.invalidateQueries({ queryKey: getGetFeaturesQueryKey() });
+      }
+      throw result.error;
+    }
     return result.value;
   }
 

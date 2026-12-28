@@ -80,6 +80,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   INVALID_PREPARATION_REASON: "Lý do không hợp lệ.",
   PREPARATION_ALERT_ALREADY_ACKNOWLEDGED: "Cảnh báo này đã được xác nhận.",
   PREPARATION_WASTE_ALREADY_REMADE: "Món này đã được pha lại trước đó.",
+  KDS_MODE_ACTIVE: "Bếp KDS đang bật, vui lòng thao tác trên màn hình Bếp KDS.",
   NOT_AUTHORIZED: "Mã PIN Quản lý không đúng hoặc không có quyền thực hiện thao tác này.",
   INVALID_INPUT: "Dữ liệu gửi lên không hợp lệ.",
   TABLE_NOT_FOUND: "Không tìm thấy bàn.",

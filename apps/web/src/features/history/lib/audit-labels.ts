@@ -60,6 +60,7 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
   PREPARATION_STATE_CORRECTED: "Sửa trạng thái pha chế",
   PREPARATION_UNIT_ADVANCED: "Chuyển trạng thái pha chế",
   PREPARATION_UNIT_CANCELLED: "Huỷ lượt pha",
+  PREPARATION_UNIT_FULFILLED: "Giao món trực tiếp",
   PREPARATION_UNIT_WASTED: "Ghi nhận hỏng",
   "preparation.authorization_denied": "Bị từ chối quyền",
 

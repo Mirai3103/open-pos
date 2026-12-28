@@ -15,6 +15,7 @@ import { Route as AppHistoryRouteImport } from './routes/_app/history'
 import { Route as AppKdsRouteImport } from './routes/_app/kds'
 import { Route as AppManageRouteImport } from './routes/_app/manage'
 import { Route as AppNoAccessRouteImport } from './routes/_app/no-access'
+import { Route as AppOrdersRouteImport } from './routes/_app/orders'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppShiftRouteImport } from './routes/_app/shift'
 import { Route as AppTablesRouteImport } from './routes/_app/tables'
@@ -70,6 +71,11 @@ const AppManageRoute = AppManageRouteImport.update({
 const AppNoAccessRoute = AppNoAccessRouteImport.update({
   id: '/no-access',
   path: '/no-access',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersRoute = AppOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -221,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/kds': typeof AppKdsRoute
   '/manage': typeof AppManageRouteWithChildren
   '/no-access': typeof AppNoAccessRoute
+  '/orders': typeof AppOrdersRoute
   '/settings': typeof AppSettingsRoute
   '/shift': typeof AppShiftRoute
   '/tables': typeof AppTablesRoute
@@ -252,6 +259,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/kds': typeof AppKdsRoute
   '/no-access': typeof AppNoAccessRoute
+  '/orders': typeof AppOrdersRoute
   '/settings': typeof AppSettingsRoute
   '/shift': typeof AppShiftRoute
   '/tables': typeof AppTablesRoute
@@ -287,6 +295,7 @@ export interface FileRoutesById {
   '/_app/kds': typeof AppKdsRoute
   '/_app/manage': typeof AppManageRouteWithChildren
   '/_app/no-access': typeof AppNoAccessRoute
+  '/_app/orders': typeof AppOrdersRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/shift': typeof AppShiftRoute
   '/_app/tables': typeof AppTablesRoute
@@ -324,6 +333,7 @@ export interface FileRouteTypes {
     | '/kds'
     | '/manage'
     | '/no-access'
+    | '/orders'
     | '/settings'
     | '/shift'
     | '/tables'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
   to:
     | '/kds'
     | '/no-access'
+    | '/orders'
     | '/settings'
     | '/shift'
     | '/tables'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/_app/kds'
     | '/_app/manage'
     | '/_app/no-access'
+    | '/_app/orders'
     | '/_app/settings'
     | '/_app/shift'
     | '/_app/tables'
@@ -467,6 +479,13 @@ declare module '@tanstack/react-router' {
       path: '/no-access'
       fullPath: '/no-access'
       preLoaderRoute: typeof AppNoAccessRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders': {
+      id: '/_app/orders'
+      path: '/orders'
+      fullPath: '/orders'
+      preLoaderRoute: typeof AppOrdersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -739,6 +758,7 @@ interface AppRouteChildren {
   AppKdsRoute: typeof AppKdsRoute
   AppManageRoute: typeof AppManageRouteWithChildren
   AppNoAccessRoute: typeof AppNoAccessRoute
+  AppOrdersRoute: typeof AppOrdersRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppShiftRoute: typeof AppShiftRoute
   AppTablesRoute: typeof AppTablesRoute
@@ -750,6 +770,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppKdsRoute: AppKdsRoute,
   AppManageRoute: AppManageRouteWithChildren,
   AppNoAccessRoute: AppNoAccessRoute,
+  AppOrdersRoute: AppOrdersRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppShiftRoute: AppShiftRoute,
   AppTablesRoute: AppTablesRoute,
