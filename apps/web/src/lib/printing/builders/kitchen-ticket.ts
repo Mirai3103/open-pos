@@ -41,6 +41,7 @@ export interface KitchenTicketBuildInput {
   occurredAt: Date | string | number;
   context: KitchenTicketContext;
   reasonLabel?: string | null;
+  orderNote?: string | null;
   isReprint?: boolean;
   splitByStation: boolean;
   stationOrder?: readonly string[];
@@ -225,6 +226,7 @@ export function buildKitchenTicketDocuments(input: KitchenTicketBuildInput): Pri
   const timeText = formatTimeHHMM(input.occurredAt);
   const actorName = input.actorName?.trim() || "Nhân viên";
   const reasonLabel = input.reasonLabel?.trim() || "";
+  const orderNote = input.orderNote?.trim() || "";
   const orderKey =
     input.orderId?.trim() || String(input.serviceNumber).trim().replace(/^#/, "") || "order";
   const isAlertContext = input.context === "REMAKE" || input.context === "CANCELLATION";
@@ -272,8 +274,15 @@ export function buildKitchenTicketDocuments(input: KitchenTicketBuildInput): Pri
       metaItems.push({ label: "Lý do", value: reasonLabel });
     }
 
+    blocks.push({ type: "meta", items: metaItems });
+    if (orderNote) {
+      blocks.push({
+        type: "note",
+        title: "Ghi chú đơn",
+        lines: [orderNote],
+      });
+    }
     blocks.push(
-      { type: "meta", items: metaItems },
       { type: "divider", style: "dashed" },
       { type: "ticket-items", items },
       { type: "divider", style: "dashed" },

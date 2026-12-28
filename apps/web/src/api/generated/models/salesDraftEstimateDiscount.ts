@@ -10,4 +10,5 @@ export interface SalesDraftEstimateDiscount {
   amount_vnd?: number;
   promotion_name?: string;
   scope?: string;
+  source?: string;
 }

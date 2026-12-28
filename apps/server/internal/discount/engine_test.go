@@ -29,7 +29,7 @@ func promo(n byte, scope Scope, kind Kind, value int64) Promotion {
 
 func evaluate(t *testing.T, lines []Line, promotions ...Promotion) Result {
 	t.Helper()
-	got, err := Evaluate(lines, promotions, now)
+	got, err := Evaluate(lines, promotions, now, nil)
 	require.NoError(t, err)
 	return got
 }
@@ -200,7 +200,7 @@ func TestItemsUseEligibleAtAndBillUsesBillAt(t *testing.T) {
 	got := evaluate(t, []Line{line(1, 10_000, 1), late}, item, bill)
 	assert.Equal(t, int64(3_000), got.DiscountVND)
 
-	got, err := Evaluate([]Line{line(1, 10_000, 1)}, []Promotion{item, bill}, outside)
+	got, err := Evaluate([]Line{line(1, 10_000, 1)}, []Promotion{item, bill}, outside, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1_000), got.DiscountVND)
 }
@@ -218,7 +218,7 @@ func TestEvaluateRejectsOverflow(t *testing.T) {
 	}
 	for name, lines := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := Evaluate(lines, nil, now)
+			_, err := Evaluate(lines, nil, now, nil)
 			assert.ErrorIs(t, err, ErrInvalidAmount)
 			_, err = EvaluateItems(lines, nil, 0)
 			assert.ErrorIs(t, err, ErrInvalidAmount)
@@ -243,4 +243,236 @@ func TestSplitUnitShare(t *testing.T) {
 		remaining -= share
 	}
 	assert.Equal(t, []int64{3_333, 3_333, 3_334}, released)
+}
+
+func TestManualStacksOnPromotions(t *testing.T) {
+	staffID := id(90)
+	billManual := Manual{Kind: KindPercent, Value: 20, StaffID: staffID, Reason: "VIP"}
+	itemPromo := promo(10, ScopeItem, KindPercent, 10)
+
+	got, err := Evaluate([]Line{line(1, 35_000, 2)}, []Promotion{itemPromo}, now, []Manual{billManual})
+	require.NoError(t, err)
+
+	require.Equal(t, int64(70_000), got.SubtotalVND)
+	require.Equal(t, int64(21_000), got.DiscountVND)
+	require.Len(t, got.Applied, 2)
+
+	assert.Equal(t, itemPromo.ID, got.Applied[0].Promotion.ID)
+	assert.Nil(t, got.Applied[0].Manual)
+	assert.Equal(t, int64(8_000), got.Applied[0].AmountVND)
+	assert.Equal(t, []Share{{id(1), 8_000}}, got.Applied[0].Shares)
+
+	assert.Equal(t, Promotion{Scope: ScopeBill, Kind: KindPercent, Value: 20, Name: ManualBillName}, got.Applied[1].Promotion)
+	require.NotNil(t, got.Applied[1].Manual)
+	assert.Equal(t, billManual, *got.Applied[1].Manual)
+	assert.Equal(t, int64(13_000), got.Applied[1].AmountVND)
+	assert.Equal(t, []Share{{id(1), 13_000}}, got.Applied[1].Shares)
+}
+
+func TestManualLinePercentRoundsPerUnit(t *testing.T) {
+	t.Run("standalone", func(t *testing.T) {
+		l := line(1, 35_000, 2)
+		m := Manual{Kind: KindPercent, Value: 10, StaffID: id(91), Reason: "Staff"}
+		l.Manual = &m
+
+		got, err := Evaluate([]Line{l}, nil, now, nil)
+		require.NoError(t, err)
+		require.Len(t, got.Applied, 1)
+		assert.Equal(t, int64(8_000), got.DiscountVND)
+		assert.Equal(t, Promotion{Scope: ScopeItem, Kind: KindPercent, Value: 10, Name: ManualItemName}, got.Applied[0].Promotion)
+		require.NotNil(t, got.Applied[0].Manual)
+		assert.Equal(t, m, *got.Applied[0].Manual)
+		assert.Equal(t, []Share{{id(1), 8_000}}, got.Applied[0].Shares)
+	})
+
+	t.Run("stacks on percent item promotion remainder per unit", func(t *testing.T) {
+		l := line(1, 35_000, 2)
+		m := Manual{Kind: KindPercent, Value: 10, StaffID: id(91), Reason: "Stack"}
+		l.Manual = &m
+		itemPromo := promo(10, ScopeItem, KindPercent, 10) // 4_000/unit, remaining 31_000/unit
+
+		got, err := Evaluate([]Line{l}, []Promotion{itemPromo}, now, nil)
+		require.NoError(t, err)
+		require.Len(t, got.Applied, 2)
+		assert.Equal(t, int64(8_000), got.Applied[0].AmountVND)
+		assert.Equal(t, int64(8_000), got.Applied[1].AmountVND) // roundUp1000(3_100) * 2
+		assert.Equal(t, int64(16_000), got.DiscountVND)
+	})
+
+	t.Run("stacks on fixed item promotion remainder per unit", func(t *testing.T) {
+		l := line(1, 35_000, 1)
+		m := Manual{Kind: KindPercent, Value: 10, StaffID: id(91), Reason: "Stack fixed"}
+		l.Manual = &m
+		itemPromo := promo(10, ScopeItem, KindFixed, 15_000) // remaining 20_000/unit
+
+		got, err := Evaluate([]Line{l}, []Promotion{itemPromo}, now, nil)
+		require.NoError(t, err)
+		require.Len(t, got.Applied, 2)
+		assert.Equal(t, int64(15_000), got.Applied[0].AmountVND)
+		assert.Equal(t, int64(2_000), got.Applied[1].AmountVND) // 10% of 20_000, not 35_000
+		assert.Equal(t, int64(17_000), got.DiscountVND)
+	})
+}
+
+func TestManualLineFixedIsPerUnit(t *testing.T) {
+	l := line(1, 35_000, 2)
+	m := Manual{Kind: KindFixed, Value: 5_000, StaffID: id(92), Reason: "Damage"}
+	l.Manual = &m
+
+	got, err := Evaluate([]Line{l}, nil, now, nil)
+	require.NoError(t, err)
+	require.Len(t, got.Applied, 1)
+	assert.Equal(t, int64(10_000), got.DiscountVND)
+	assert.Equal(t, int64(10_000), got.Applied[0].AmountVND)
+	assert.Equal(t, []Share{{id(1), 10_000}}, got.Applied[0].Shares)
+}
+
+func TestManualNeverExceedsRemainder(t *testing.T) {
+	t.Run("line fixed capped after item promotion", func(t *testing.T) {
+		l := line(1, 35_000, 1)
+		m := Manual{Kind: KindFixed, Value: 50_000, StaffID: id(93), Reason: "Comp"}
+		l.Manual = &m
+		itemPromo := promo(10, ScopeItem, KindPercent, 10) // 4_000 off, 31_000 left
+
+		got, err := Evaluate([]Line{l}, []Promotion{itemPromo}, now, nil)
+		require.NoError(t, err)
+		require.Len(t, got.Applied, 2)
+		assert.Equal(t, int64(4_000), got.Applied[0].AmountVND)
+		assert.Equal(t, int64(31_000), got.Applied[1].AmountVND)
+		assert.Equal(t, int64(35_000), got.DiscountVND)
+	})
+
+	t.Run("bill fixed capped at remaining net and shares sum to it", func(t *testing.T) {
+		l1, l2 := line(1, 20_000, 1), line(2, 30_000, 1)
+		itemPromo := promo(10, ScopeItem, KindFixed, 5_000)
+		itemPromo.WholeMenu = false
+		itemPromo.MenuItemIDs = map[uuid.UUID]struct{}{l1.MenuItemID: {}}
+		billManual := Manual{Kind: KindFixed, Value: 999_999, StaffID: id(93), Reason: "Huge"}
+
+		got, err := Evaluate([]Line{l1, l2}, []Promotion{itemPromo}, now, []Manual{billManual})
+		require.NoError(t, err)
+		require.Len(t, got.Applied, 2)
+		assert.Equal(t, int64(5_000), got.Applied[0].AmountVND)
+		assert.Equal(t, int64(45_000), got.Applied[1].AmountVND)
+		assert.Equal(t, int64(50_000), got.DiscountVND)
+		var shareSum int64
+		for _, s := range got.Applied[1].Shares {
+			shareSum += s.AmountVND
+		}
+		assert.Equal(t, int64(45_000), shareSum)
+		assert.Equal(t, []Share{{id(1), 15_000}, {id(2), 30_000}}, got.Applied[1].Shares)
+	})
+}
+
+func TestManualKeepsBillPromotionThreshold(t *testing.T) {
+	l := line(1, 35_000, 2)
+	m := Manual{Kind: KindFixed, Value: 10_000, StaffID: id(94), Reason: "Goodwill"}
+	l.Manual = &m
+	billPromo := promo(10, ScopeBill, KindFixed, 5_000)
+	billPromo.MinBillVND = vnd(70_000)
+
+	got, err := Evaluate([]Line{l}, []Promotion{billPromo}, now, nil)
+	require.NoError(t, err)
+	require.Equal(t, int64(70_000), got.SubtotalVND)
+	require.Len(t, got.Applied, 2)
+	assert.Equal(t, ManualItemName, got.Applied[0].Promotion.Name)
+	assert.Equal(t, int64(20_000), got.Applied[0].AmountVND)
+	assert.Equal(t, billPromo.ID, got.Applied[1].Promotion.ID)
+	assert.Equal(t, int64(5_000), got.Applied[1].AmountVND)
+	assert.Equal(t, int64(25_000), got.DiscountVND)
+}
+
+func TestSeveralManualBillsApplyInOrder(t *testing.T) {
+	b1 := Manual{Kind: KindFixed, Value: 10_000, StaffID: id(95), Reason: "First"}
+	b2 := Manual{Kind: KindFixed, Value: 50_000, StaffID: id(96), Reason: "Second"}
+
+	got, err := Evaluate([]Line{line(1, 40_000, 1)}, nil, now, []Manual{b1, b2})
+	require.NoError(t, err)
+	require.Len(t, got.Applied, 2)
+	assert.Equal(t, int64(10_000), got.Applied[0].AmountVND)
+	require.NotNil(t, got.Applied[0].Manual)
+	assert.Equal(t, b1, *got.Applied[0].Manual)
+	assert.Equal(t, int64(30_000), got.Applied[1].AmountVND)
+	require.NotNil(t, got.Applied[1].Manual)
+	assert.Equal(t, b2, *got.Applied[1].Manual)
+	assert.Equal(t, int64(40_000), got.DiscountVND)
+
+	t.Run("subsequent bill allocates over updated remaining nets", func(t *testing.T) {
+		l1, l2, l3 := line(1, 10_000, 1), line(2, 10_000, 1), line(3, 10_000, 1)
+		first := Manual{Kind: KindFixed, Value: 2, StaffID: id(95), Reason: "First"}
+		rest := Manual{Kind: KindFixed, Value: 999_999, StaffID: id(96), Reason: "Rest"}
+		got, err := Evaluate([]Line{l1, l2, l3}, nil, now, []Manual{first, rest})
+		require.NoError(t, err)
+		require.Len(t, got.Applied, 2)
+		assert.Equal(t, []Share{{id(1), 1}, {id(2), 1}}, got.Applied[0].Shares)
+		assert.Equal(t, []Share{{id(1), 9_999}, {id(2), 9_999}, {id(3), 10_000}}, got.Applied[1].Shares)
+	})
+}
+
+func TestManualZeroRemainderIsOmitted(t *testing.T) {
+	fullyDiscounted := line(1, 35_000, 1)
+	m := Manual{Kind: KindPercent, Value: 10, StaffID: id(97), Reason: "Zero"}
+	fullyDiscounted.Manual = &m
+
+	allComped := line(2, 20_000, 0)
+	allComped.CompedQuantity = 1
+	allComped.Manual = &m
+
+	active := line(3, 10_000, 1)
+	activeManual := Manual{Kind: KindFixed, Value: 2_000, StaffID: id(97), Reason: "Active"}
+	active.Manual = &activeManual
+
+	itemPromo := promo(10, ScopeItem, KindFixed, 35_000)
+	itemPromo.WholeMenu = false
+	itemPromo.MenuItemIDs = map[uuid.UUID]struct{}{fullyDiscounted.MenuItemID: {}}
+
+	billManual1 := Manual{Kind: KindFixed, Value: 8_000, StaffID: id(98), Reason: "Uses rest"}
+	billManual2 := Manual{Kind: KindFixed, Value: 5_000, StaffID: id(98), Reason: "No remainder"}
+
+	got, err := Evaluate([]Line{fullyDiscounted, allComped, active}, []Promotion{itemPromo}, now, []Manual{billManual1, billManual2})
+	require.NoError(t, err)
+	require.Len(t, got.Applied, 3)
+
+	assert.Equal(t, itemPromo.ID, got.Applied[0].Promotion.ID)
+	assert.Equal(t, []Share{{id(1), 35_000}}, got.Applied[0].Shares)
+
+	assert.Equal(t, ManualItemName, got.Applied[1].Promotion.Name)
+	assert.Equal(t, []Share{{id(3), 2_000}}, got.Applied[1].Shares)
+
+	assert.Equal(t, ManualBillName, got.Applied[2].Promotion.Name)
+	assert.Equal(t, []Share{{id(3), 8_000}}, got.Applied[2].Shares)
+
+	applied, err := EvaluateItems([]Line{fullyDiscounted, allComped, active}, []Promotion{itemPromo}, 65_000)
+	require.NoError(t, err)
+	require.Len(t, applied, 2)
+	assert.Equal(t, itemPromo.ID, applied[0].Promotion.ID)
+	assert.Equal(t, ManualItemName, applied[1].Promotion.Name)
+	assert.Equal(t, []Share{{id(3), 2_000}}, applied[1].Shares)
+}
+
+func TestManualAllFourStages(t *testing.T) {
+	l := line(1, 35_000, 2)
+	l.Manual = &Manual{Kind: KindFixed, Value: 1_000, StaffID: id(90), Reason: "Line"}
+
+	got, err := Evaluate([]Line{l},
+		[]Promotion{promo(10, ScopeItem, KindPercent, 10), promo(11, ScopeBill, KindPercent, 10)},
+		now, []Manual{{Kind: KindPercent, Value: 20, StaffID: id(90), Reason: "Bill"}})
+	require.NoError(t, err)
+
+	amounts := make([]int64, len(got.Applied))
+	for i, a := range got.Applied {
+		amounts[i] = a.AmountVND
+	}
+	// 70,000 - 8,000 - 2,000 = 60,000; 10% = 6,000; 20% of 54,000 rounds to 11,000.
+	assert.Equal(t, []int64{8_000, 2_000, 6_000, 11_000}, amounts)
+}
+
+func TestManualBillOnNothingIsOmitted(t *testing.T) {
+	bills := []Manual{{Kind: KindFixed, Value: 5_000, StaffID: id(90), Reason: "Bill"}}
+	for name, lines := range map[string][]Line{"empty": nil, "all cancelled": {line(1, 35_000, 0)}} {
+		got, err := Evaluate(lines, nil, now, bills)
+		require.NoError(t, err, name)
+		assert.Empty(t, got.Applied, name)
+		assert.Zero(t, got.DiscountVND, name)
+	}
 }

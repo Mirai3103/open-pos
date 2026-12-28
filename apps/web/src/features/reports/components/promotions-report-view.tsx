@@ -37,6 +37,7 @@ export function PromotionsReportPanel({
   view = "chart",
 }: PromotionsReportPanelProps): ReactElement {
   const campaigns = report.campaigns ?? [];
+  const manualDiscounts = report.manual_discounts ?? [];
   const totalDiscount = report.total_discount_vnd ?? 0;
   const billCount = report.bill_count ?? 0;
 
@@ -48,6 +49,8 @@ export function PromotionsReportPanel({
       value: campaign.discount_vnd ?? 0,
       tooltipExtras: [{ label: "Số bill", value: String(campaign.bill_count ?? 0) }],
     }));
+
+  const isEmpty = campaigns.length === 0 && manualDiscounts.length === 0;
 
   return (
     <div className={cn("space-y-4 transition-opacity", isFetching && "opacity-60")}>
@@ -72,7 +75,7 @@ export function PromotionsReportPanel({
         </div>
       </div>
 
-      {campaigns.length === 0 ? (
+      {isEmpty ? (
         <section className="rounded-2xl border border-border bg-card p-8 text-center shadow-2xs">
           <p className="text-sm text-muted-foreground">
             Không có bill nào được giảm giá trong kỳ này
@@ -80,70 +83,104 @@ export function PromotionsReportPanel({
         </section>
       ) : (
         <>
-          {view === "chart" && (
-            <HorizontalRankChart
-              title="Tiền giảm theo chương trình"
-              items={campaignItems}
-              valueLabel="Tổng giảm giá"
-              emptyMessage="Không có bill nào được giảm giá trong kỳ này"
-            />
+          {campaigns.length > 0 && (
+            <>
+              {view === "chart" && (
+                <HorizontalRankChart
+                  title="Tiền giảm theo chương trình"
+                  items={campaignItems}
+                  valueLabel="Tổng giảm giá"
+                  emptyMessage="Không có bill nào được giảm giá trong kỳ này"
+                />
+              )}
+
+              <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+                <h3 className="text-sm font-bold text-foreground">Chi tiết chương trình &amp; khuyến mãi</h3>
+                <div className="overflow-x-auto rounded-xl border border-border">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3">Chương trình / Khuyến mãi</th>
+                        <th className="px-4 py-3 text-right">Số bill</th>
+                        <th className="px-4 py-3 text-right">Tiền giảm</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {campaigns.map((campaign, cIdx) => {
+                        const cKey = campaign.campaign_id ?? `camp-${cIdx}`;
+                        const promotions = campaign.promotions ?? [];
+                        return (
+                          <Fragment key={cKey}>
+                            <tr className="bg-muted/25">
+                              <td className="px-4 py-2.5 font-bold text-foreground">
+                                {campaign.campaign_name || "—"}
+                              </td>
+                              <td className={cn(NUM_CELL, "font-semibold")}>
+                                {campaign.bill_count ?? 0}
+                              </td>
+                              <td className={cn(NUM_CELL, "font-bold")}>
+                                {formatVND(campaign.discount_vnd ?? 0)}
+                              </td>
+                            </tr>
+                            {promotions.map((promo, pIdx) => (
+                              <tr key={promo.promotion_id ?? `${cKey}-promo-${pIdx}`} className="text-xs">
+                                <td className="py-2 pr-4 pl-9 text-foreground">
+                                  ↳ {promo.promotion_name || "—"}
+                                </td>
+                                <td className="px-4 py-2 text-right font-mono tabular-nums text-muted-foreground">
+                                  {promo.bill_count ?? 0}
+                                </td>
+                                <td className="px-4 py-2 text-right font-mono tabular-nums text-foreground">
+                                  {formatVND(promo.discount_vnd ?? 0)}
+                                </td>
+                              </tr>
+                            ))}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot className="border-t-2 border-border bg-muted/60 text-xs font-bold">
+                      <tr>
+                        <td className="px-4 py-3 text-foreground">Tổng cộng</td>
+                        <td className={NUM_CELL}>{billCount}</td>
+                        <td className={NUM_CELL}>{formatVND(totalDiscount)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </section>
+            </>
           )}
 
-          <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
-            <h3 className="text-sm font-bold text-foreground">Chi tiết chương trình &amp; khuyến mãi</h3>
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3">Chương trình / Khuyến mãi</th>
-                    <th className="px-4 py-3 text-right">Số bill</th>
-                    <th className="px-4 py-3 text-right">Tiền giảm</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {campaigns.map((campaign, cIdx) => {
-                    const cKey = campaign.campaign_id ?? `camp-${cIdx}`;
-                    const promotions = campaign.promotions ?? [];
-                    return (
-                      <Fragment key={cKey}>
-                        <tr className="bg-muted/25">
-                          <td className="px-4 py-2.5 font-bold text-foreground">
-                            {campaign.campaign_name || "—"}
-                          </td>
-                          <td className={cn(NUM_CELL, "font-semibold")}>
-                            {campaign.bill_count ?? 0}
-                          </td>
-                          <td className={cn(NUM_CELL, "font-bold")}>
-                            {formatVND(campaign.discount_vnd ?? 0)}
-                          </td>
-                        </tr>
-                        {promotions.map((promo, pIdx) => (
-                          <tr key={promo.promotion_id ?? `${cKey}-promo-${pIdx}`} className="text-xs">
-                            <td className="py-2 pr-4 pl-9 text-foreground">
-                              ↳ {promo.promotion_name || "—"}
-                            </td>
-                            <td className="px-4 py-2 text-right font-mono tabular-nums text-muted-foreground">
-                              {promo.bill_count ?? 0}
-                            </td>
-                            <td className="px-4 py-2 text-right font-mono tabular-nums text-foreground">
-                              {formatVND(promo.discount_vnd ?? 0)}
-                            </td>
-                          </tr>
-                        ))}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-                <tfoot className="border-t-2 border-border bg-muted/60 text-xs font-bold">
-                  <tr>
-                    <td className="px-4 py-3 text-foreground">Tổng cộng</td>
-                    <td className={NUM_CELL}>{billCount}</td>
-                    <td className={NUM_CELL}>{formatVND(totalDiscount)}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </section>
+          {manualDiscounts.length > 0 && (
+            <section className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+              <h3 className="text-sm font-bold text-foreground">Giảm tay</h3>
+              <div className="overflow-x-auto rounded-xl border border-border">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-muted text-xs font-bold text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3">Nhân viên</th>
+                      <th className="px-4 py-3 text-right">Số bill</th>
+                      <th className="px-4 py-3 text-right">Tiền giảm</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {manualDiscounts.map((row, idx) => (
+                      <tr key={row.staff_identity_id ?? `manual-${idx}`}>
+                        <td className="px-4 py-2.5 font-semibold text-foreground">
+                          {row.display_name?.trim() || "—"}
+                        </td>
+                        <td className={NUM_CELL}>{row.bill_count ?? 0}</td>
+                        <td className={cn(NUM_CELL, "font-bold")}>
+                          {formatVND(row.discount_vnd ?? 0)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

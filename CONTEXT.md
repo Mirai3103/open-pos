@@ -200,7 +200,11 @@ _Avoid_: Temporary unavailability, deletion
 
 **Preparation Note**:
 Free text attached to an ordered Menu Item solely as a preparation instruction; it cannot satisfy Modifier Group rules, alter price, or substitute for an unavailable or priced Modifier Option.
-_Avoid_: Custom Modifier Option, discount instruction
+_Avoid_: Custom Modifier Option, discount instruction, Order Note
+
+**Order Note**:
+A single optional staff note (trimmed, up to 200 characters) attached to a Service Session and editable until the Session closes, including after Payment. It is concatenated survivor-first on Session Merge, shown on POS, pending orders, KDS, kitchen tickets, and Completed Sale history, and never printed on customer slips or exposed to Guest QR.
+_Avoid_: Preparation Note, discount reason, customer-facing receipt note
 
 **Commit**:
 The commercial boundary that revalidates an Order Draft, creates immutable Committed Items, and places their charges in a Check without creating an Order or preparation work.
@@ -248,10 +252,14 @@ _Avoid_: Coupon batch, Loyalty Program, Store Feature
 
 **Promotion**:
 An automatic discount rule belonging to one Campaign, with a scope (`ITEM` or `BILL`), a percentage (1–100, rounded up to the next 1.000đ) or positive whole-VND fixed value, an optional cap on `BILL` percentages, optional item/category targets, optional inclusive bill-total bounds, optional dates inside its Campaign, and optional weekly UTC+7 time windows.
-_Avoid_: Voucher code, manual cashier discount, Comp, Loyalty Benefit
+_Avoid_: Voucher code, Comp, Loyalty Benefit
+
+**Manual Discount**:
+A staff-entered ad-hoc discount (`PERCENT` 1–100 rounded up to 1.000đ, or positive whole-VND `FIXED`) applied to an Order Draft line, Committed Item, Order Draft bill, or unlocked Check with `sales.operate` and a mandatory trimmed 1–200 character reason. It stacks after automatic Promotions, locks at the first Payment or zero-balance settlement, prints on customer slips only under the fixed names `"Giảm giá"` (line) or `"Chiết khấu đơn"` (bill) with the reason kept internal, and is reported separately by entering staff.
+_Avoid_: Promotion, Comp, Loyalty Benefit, open price, repriced Menu Item
 
 **Check Discount**:
-A snapshot on a Check of an applied Promotion and the exact whole-VND amounts allocated to its Charge Allocations, leaving Menu Prices and Committed Items unchanged. It is recalculated while the Check is unlocked and fixed at the first Payment or zero-balance settlement, after which corrections release proportional shares into discount releases.
+A snapshot on a Check of an applied Promotion or Manual Discount and the exact whole-VND amounts allocated to its Charge Allocations, leaving Menu Prices and Committed Items unchanged. It is recalculated while the Check is unlocked and fixed at the first Payment or zero-balance settlement, after which corrections release proportional shares into discount releases.
 _Avoid_: Negative Menu Price, Comp, Loyalty Benefit, repriced Committed Item
 
 **Payment**:

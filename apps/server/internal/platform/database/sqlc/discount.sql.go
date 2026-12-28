@@ -69,6 +69,50 @@ func (q *Queries) GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (Ge
 	return i, err
 }
 
+const listCheckManualDiscounts = `-- name: ListCheckManualDiscounts :many
+SELECT kind, value, reason, staff_identity_id, created_at
+FROM manual_discounts
+WHERE check_id = $1::uuid
+ORDER BY created_at, id
+`
+
+type ListCheckManualDiscountsRow struct {
+	Kind            string    `json:"kind"`
+	Value           int64     `json:"value"`
+	Reason          string    `json:"reason"`
+	StaffIdentityID uuid.UUID `json:"staff_identity_id"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+func (q *Queries) ListCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualDiscountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckManualDiscounts, checkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCheckManualDiscountsRow{}
+	for rows.Next() {
+		var i ListCheckManualDiscountsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Value,
+			&i.Reason,
+			&i.StaffIdentityID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDiscountLines = `-- name: ListDiscountLines :many
 SELECT ca.id AS allocation_id, ci.menu_item_id, ci.menu_category_id,
        ci.unit_price_vnd, ca.quantity, ci.promotion_eligible_at,
@@ -79,23 +123,34 @@ SELECT ca.id AS allocation_id, ci.menu_item_id, ci.menu_category_id,
         WHERE adj.charge_allocation_id = ca.id AND adj.kind = 'COMP')::INT AS comped_units,
        EXISTS (SELECT 1 FROM charge_adjustments AS adj
                WHERE adj.charge_allocation_id = ca.id
-                 AND adj.kind = 'WITHDRAWAL') AS withdrawn
+                 AND adj.kind = 'WITHDRAWAL') AS withdrawn,
+       md.kind AS manual_kind,
+       md.value AS manual_value,
+       md.reason AS manual_reason,
+       md.staff_identity_id AS manual_staff_identity_id,
+       md.created_at AS manual_created_at
 FROM charge_allocations AS ca
 JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+LEFT JOIN manual_discounts AS md ON md.committed_item_id = ci.id
 WHERE ca.check_id = $1
 ORDER BY ca.created_at, ca.id
 `
 
 type ListDiscountLinesRow struct {
-	AllocationID        uuid.UUID     `json:"allocation_id"`
-	MenuItemID          uuid.UUID     `json:"menu_item_id"`
-	MenuCategoryID      uuid.NullUUID `json:"menu_category_id"`
-	UnitPriceVnd        int64         `json:"unit_price_vnd"`
-	Quantity            int32         `json:"quantity"`
-	PromotionEligibleAt time.Time     `json:"promotion_eligible_at"`
-	CorrectedUnits      int32         `json:"corrected_units"`
-	CompedUnits         int32         `json:"comped_units"`
-	Withdrawn           bool          `json:"withdrawn"`
+	AllocationID          uuid.UUID      `json:"allocation_id"`
+	MenuItemID            uuid.UUID      `json:"menu_item_id"`
+	MenuCategoryID        uuid.NullUUID  `json:"menu_category_id"`
+	UnitPriceVnd          int64          `json:"unit_price_vnd"`
+	Quantity              int32          `json:"quantity"`
+	PromotionEligibleAt   time.Time      `json:"promotion_eligible_at"`
+	CorrectedUnits        int32          `json:"corrected_units"`
+	CompedUnits           int32          `json:"comped_units"`
+	Withdrawn             bool           `json:"withdrawn"`
+	ManualKind            sql.NullString `json:"manual_kind"`
+	ManualValue           sql.NullInt64  `json:"manual_value"`
+	ManualReason          sql.NullString `json:"manual_reason"`
+	ManualStaffIdentityID uuid.NullUUID  `json:"manual_staff_identity_id"`
+	ManualCreatedAt       sql.NullTime   `json:"manual_created_at"`
 }
 
 func (q *Queries) ListDiscountLines(ctx context.Context, checkID uuid.UUID) ([]ListDiscountLinesRow, error) {
@@ -117,6 +172,11 @@ func (q *Queries) ListDiscountLines(ctx context.Context, checkID uuid.UUID) ([]L
 			&i.CorrectedUnits,
 			&i.CompedUnits,
 			&i.Withdrawn,
+			&i.ManualKind,
+			&i.ManualValue,
+			&i.ManualReason,
+			&i.ManualStaffIdentityID,
+			&i.ManualCreatedAt,
 		); err != nil {
 			return nil, err
 		}

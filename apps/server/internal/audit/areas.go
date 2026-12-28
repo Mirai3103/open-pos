@@ -48,6 +48,7 @@ var eventAreas = map[string]Area{
 	"TABLE_ASSIGNMENT_RELEASED":         AreaSales,
 	"SERVICE_MODE_CHANGED":              AreaSales,
 	"ORDER_DRAFT_STARTED":               AreaSales,
+	"ORDER_NOTE_SET":                    AreaSales,
 	"ORDER_DRAFT_COMMITTED":             AreaSales,
 	"ORDER_DRAFT_CLEARED":               AreaSales,
 	"ORDER_DRAFT_CHECK_TARGET_SET":      AreaSales,
@@ -66,6 +67,8 @@ var eventAreas = map[string]Area{
 	"CHECK_MERGED":                      AreaSales,
 	"CHECK_SETTLED":                     AreaSales,
 	"CHECK_CHARGE_ADJUSTED":             AreaSales,
+	"MANUAL_DISCOUNT_SET":               AreaSales,
+	"MANUAL_DISCOUNT_REMOVED":           AreaSales,
 	"CASH_PAYMENT_RECORDED":             AreaSales,
 	"MANUAL_QR_PAYMENT_RECORDED":        AreaSales,
 	"PAYMENT_VOIDED":                    AreaSales,
@@ -92,6 +95,7 @@ var eventAreas = map[string]Area{
 
 	// Preparation.
 	"PREPARATION_UNIT_ADVANCED":        AreaPreparation,
+	"PREPARATION_UNIT_FULFILLED":       AreaPreparation,
 	"PREPARATION_UNIT_CANCELLED":       AreaPreparation,
 	"PREPARATION_UNIT_WASTED":          AreaPreparation,
 	"PREPARATION_ALERT_CREATED":        AreaPreparation,

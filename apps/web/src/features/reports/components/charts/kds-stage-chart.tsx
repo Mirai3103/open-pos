@@ -38,9 +38,9 @@ export function KdsStageChart({
   const hasTiming = stagesSum > 0 || total > 0;
 
   const stages = [
-    { key: "wait", label: "Chờ bắt đầu", seconds: wait, color: "var(--chart-4)" },
-    { key: "prep", label: "Pha chế", seconds: prep, color: "var(--chart-1)" },
-    { key: "handoff", label: "Chờ giao", seconds: handoff, color: "var(--chart-3)" },
+    { key: "wait", label: "Chờ bắt đầu", seconds: wait, rawSeconds: waitSeconds, color: "var(--chart-4)" },
+    { key: "prep", label: "Pha chế", seconds: prep, rawSeconds: prepSeconds, color: "var(--chart-1)" },
+    { key: "handoff", label: "Chờ giao", seconds: handoff, rawSeconds: handoffSeconds, color: "var(--chart-3)" },
   ];
   const barBase = stagesSum > 0 ? stagesSum : 1;
 
@@ -75,23 +75,25 @@ export function KdsStageChart({
           </div>
         </div>
 
-        <div
-          aria-label="Phân rã thời gian pha chế theo chặng"
-          className="flex h-8 w-full overflow-hidden rounded-xl bg-muted"
-        >
-          {stages.map((stage) => {
-            const pct = (stage.seconds / barBase) * 100;
-            if (pct <= 0) return null;
-            return (
-              <div
-                key={stage.key}
-                title={`${stage.label}: ${formatDurationSeconds(stage.seconds)}`}
-                style={{ width: `${pct}%`, backgroundColor: stage.color }}
-                className="h-full transition-all"
-              />
-            );
-          })}
-        </div>
+        {stagesSum > 0 && (
+          <div
+            aria-label="Phân rã thời gian pha chế theo chặng"
+            className="flex h-8 w-full overflow-hidden rounded-xl bg-muted"
+          >
+            {stages.map((stage) => {
+              const pct = (stage.seconds / barBase) * 100;
+              if (pct <= 0) return null;
+              return (
+                <div
+                  key={stage.key}
+                  title={`${stage.label}: ${formatDurationSeconds(stage.seconds)}`}
+                  style={{ width: `${pct}%`, backgroundColor: stage.color }}
+                  className="h-full transition-all"
+                />
+              );
+            })}
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-2">
           {stages.map((stage) => (
@@ -108,7 +110,7 @@ export function KdsStageChart({
                 <span>{stage.label}</span>
               </div>
               <div className="mt-1 font-mono text-sm font-bold text-foreground tabular-nums">
-                {formatDurationSeconds(stage.seconds)}
+                {formatDurationSeconds(stage.rawSeconds)}
               </div>
             </div>
           ))}

@@ -5,7 +5,7 @@
 * **Manual emulator acceptance (round 2, pre-refactor UI):** `7780caec` (`fix(android): read HTTP bodies off main thread, keep picker in-tree, fix wrong unlock PIN copy`)
 * **Initial acceptance commit (round 1):** `5eabfc1b` (`fix(android): cap completed sale dialog width and apply sheet insets`)
 * **Spec:** [`docs/superpowers/specs/2026-12-28-android-pos-part-1-takeaway-design.md`](../superpowers/specs/2026-12-28-android-pos-part-1-takeaway-design.md)
-* **Decision record:** ADR-102 in [`spec/decisions.md`](../../spec/decisions.md)
+* **Decision record:** ADR-103 in [`spec/decisions.md`](../../spec/decisions.md)
 * **Status:** Automated checks **PASS** at the current working tree (`199` JVM unit tests, `0` lint errors / `3` known warnings, release build passes; see §1). Manual emulator acceptance **PASS** at `7780caec` (round 2, before the `defac9a3` shared-component/fullscreen refactor; screenshots and steps below are evidence for that commit only). `connectedDebugAndroidTest` and `src/androidTest` were removed in `7e1b7a10`; per `apps/android/AGENTS.md` UI verification is manual and automated coverage is JVM-only. Re-run the manual smoke checks on the refactored UI and review fix batch before final sign-off; per spec section 8, final sign-off closes on a real low-RAM tablet.
 
 No `apps/server/` or `apps/web/` files were modified. No signing config is committed.

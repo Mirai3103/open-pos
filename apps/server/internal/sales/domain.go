@@ -42,26 +42,35 @@ const CapAuditInspect = "audit.inspect"
 
 // Idempotency action names, stored in idempotency_keys.action (VARCHAR(50)).
 const (
-	OpStartTakeawaySession      = "sales.start_takeaway_session"
-	OpStartDineInSession        = "sales.start_dine_in_session"
-	OpSetSessionTables          = "sales.set_session_tables"
-	OpSetServiceMode            = "sales.set_service_mode"
-	OpAddDraftItem              = "sales.add_draft_item"
-	OpSetDraftItemQuantity      = "sales.set_draft_item_quantity"
-	OpSetDraftItemSize          = "sales.set_draft_item_size"
-	OpSetDraftItemNote          = "sales.set_draft_item_note"
-	OpSetDraftItemModifiers     = "sales.set_draft_item_modifiers"
-	OpRemoveDraftItem           = "sales.remove_draft_item"
-	OpGetServiceSession         = "sales.get_service_session"
-	OpListServiceSessions       = "sales.list_service_sessions"
-	OpCommitOrderDraft          = "sales.commit_order_draft"
-	OpStartNewOrderDraft        = "sales.start_new_order_draft"
-	OpSetOrderDraftCheckTarget  = "sales.set_order_draft_check_target"
-	OpSubmitOrder               = "sales.submit_order"
-	OpCloseServiceSession       = "sales.close_service_session"
-	OpGetCompletedSale          = "sales.get_completed_sale"
-	OpGetCompletedSaleBySession = "sales.get_completed_sale_by_session"
-	OpListCompletedSales        = "sales.list_completed_sales"
+	OpStartTakeawaySession        = "sales.start_takeaway_session"
+	OpStartDineInSession          = "sales.start_dine_in_session"
+	OpSetSessionTables            = "sales.set_session_tables"
+	OpSetServiceMode              = "sales.set_service_mode"
+	OpSetOrderNote                = "sales.set_order_note"
+	OpAddDraftItem                = "sales.add_draft_item"
+	OpSetDraftItemQuantity        = "sales.set_draft_item_quantity"
+	OpSetDraftItemSize            = "sales.set_draft_item_size"
+	OpSetDraftItemNote            = "sales.set_draft_item_note"
+	OpSetDraftItemModifiers       = "sales.set_draft_item_modifiers"
+	OpRemoveDraftItem             = "sales.remove_draft_item"
+	OpSetDraftItemDiscount        = "sales.set_draft_item_discount"
+	OpRemoveDraftItemDiscount     = "sales.remove_draft_item_discount"
+	OpSetDraftBillDiscount        = "sales.set_draft_bill_discount"
+	OpRemoveDraftBillDiscount     = "sales.remove_draft_bill_discount"
+	OpSetCheckDiscount            = "sales.set_check_discount"
+	OpRemoveCheckDiscount         = "sales.remove_check_discount"
+	OpSetCommittedItemDiscount    = "sales.set_committed_item_discount"
+	OpRemoveCommittedItemDiscount = "sales.remove_committed_item_discount"
+	OpGetServiceSession           = "sales.get_service_session"
+	OpListServiceSessions         = "sales.list_service_sessions"
+	OpCommitOrderDraft            = "sales.commit_order_draft"
+	OpStartNewOrderDraft          = "sales.start_new_order_draft"
+	OpSetOrderDraftCheckTarget    = "sales.set_order_draft_check_target"
+	OpSubmitOrder                 = "sales.submit_order"
+	OpCloseServiceSession         = "sales.close_service_session"
+	OpGetCompletedSale            = "sales.get_completed_sale"
+	OpGetCompletedSaleBySession   = "sales.get_completed_sale_by_session"
+	OpListCompletedSales          = "sales.list_completed_sales"
 )
 
 // Audit event types. Business events are UPPER_SNAKE_CASE and the denial event
@@ -72,6 +81,7 @@ const (
 	EventTableAssignmentCreated      = "TABLE_ASSIGNMENT_CREATED"
 	EventTableAssignmentReleased     = "TABLE_ASSIGNMENT_RELEASED"
 	EventServiceModeChanged          = "SERVICE_MODE_CHANGED"
+	EventOrderNoteSet                = "ORDER_NOTE_SET"
 	EventDraftItemAdded              = "ORDER_DRAFT_ITEM_ADDED"
 	EventDraftItemQuantitySet        = "ORDER_DRAFT_ITEM_QUANTITY_SET"
 	EventDraftItemSizeSet            = "ORDER_DRAFT_ITEM_SIZE_SET"
@@ -92,8 +102,10 @@ const (
 	EventOrderDraftCheckTargetSet = "ORDER_DRAFT_CHECK_TARGET_SET"
 	// EventOrderSubmitted drops the canonical TAKEAWAY_ORDER_ prefix, for the
 	// same reason EventOrderDraftCommitted did: Submit is mode-agnostic.
-	EventOrderSubmitted       = "ORDER_SUBMITTED"
-	EventServiceSessionClosed = "SERVICE_SESSION_CLOSED"
+	EventOrderSubmitted        = "ORDER_SUBMITTED"
+	EventServiceSessionClosed  = "SERVICE_SESSION_CLOSED"
+	EventManualDiscountSet     = "MANUAL_DISCOUNT_SET"
+	EventManualDiscountRemoved = "MANUAL_DISCOUNT_REMOVED"
 )
 
 // Service Session states. Opening writes StateActive; closure writes
@@ -149,6 +161,54 @@ const (
 // MaxPreparationNoteLength is counted in Unicode code points so Go agrees with
 // the database char_length check.
 const MaxPreparationNoteLength = 200
+
+// MaxOrderNoteLength is counted in Unicode code points so Go agrees with the
+// database char_length check.
+const MaxOrderNoteLength = 200
+
+// OrderNoteMergeSeparator joins survivor and absorbed order notes on merge.
+const OrderNoteMergeSeparator = " · "
+
+// MaxManualDiscountReasonLength is counted in Unicode code points so Go agrees
+// with the database char_length check.
+const MaxManualDiscountReasonLength = 200
+
+// NormalizeOrderNote trims a Session order note, collapses a blank result to
+// SQL NULL, and rejects anything longer than MaxOrderNoteLength runes.
+func NormalizeOrderNote(raw string) (sql.NullString, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return sql.NullString{}, nil
+	}
+	if utf8.RuneCountInString(trimmed) > MaxOrderNoteLength {
+		return sql.NullString{}, fmt.Errorf("%w: order_note exceeds %d characters",
+			ErrInvalidOrderNote, MaxOrderNoteLength)
+	}
+	return sql.NullString{String: trimmed, Valid: true}, nil
+}
+
+// MergeOrderNotes combines survivor and absorbed Session order notes with
+// survivor first, separated by OrderNoteMergeSeparator, truncated to
+// MaxOrderNoteLength runes and trimmed so the DB CHECK always holds.
+func MergeOrderNotes(survivor, absorbed sql.NullString) sql.NullString {
+	switch {
+	case !survivor.Valid && !absorbed.Valid:
+		return sql.NullString{}
+	case survivor.Valid && !absorbed.Valid:
+		return survivor
+	case !survivor.Valid && absorbed.Valid:
+		return absorbed
+	default:
+		joined := survivor.String + OrderNoteMergeSeparator + absorbed.String
+		if utf8.RuneCountInString(joined) > MaxOrderNoteLength {
+			runes := []rune(joined)
+			joined = strings.TrimSpace(string(runes[:MaxOrderNoteLength]))
+			// A cut inside the separator would leave it dangling.
+			joined = strings.TrimSuffix(joined, " "+strings.TrimSpace(OrderNoteMergeSeparator))
+		}
+		return sql.NullString{String: joined, Valid: true}
+	}
+}
 
 // MaxServiceSequence keeps a formatted Service Number at six characters, which
 // the service_session_number_valid check constraint requires.

@@ -27,6 +27,7 @@ type Querier interface {
 	// Only a Session with no Order is abandoned, so every COMMITTED draft here is
 	// unsubmitted.
 	CancelSessionDrafts(ctx context.Context, serviceSessionID uuid.UUID) error
+	CheckHasCommittedItem(ctx context.Context, arg CheckHasCommittedItemParams) (bool, error)
 	// Catalog sqlc queries
 	// Idempotency, audit, and entity CRUD primitives.
 	ClaimCatalogRequest(ctx context.Context, arg ClaimCatalogRequestParams) (CatalogMutationRequest, error)
@@ -77,7 +78,11 @@ type Querier interface {
 	DeleteCategoryGroupExclusions(ctx context.Context, arg DeleteCategoryGroupExclusionsParams) ([]uuid.UUID, error)
 	DeleteCategoryModifierGroup(ctx context.Context, arg DeleteCategoryModifierGroupParams) error
 	DeleteCheckDiscounts(ctx context.Context, checkID uuid.UUID) error
+	DeleteCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) error
+	DeleteDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) error
 	DeleteDraftItem(ctx context.Context, id uuid.UUID) error
+	DeleteDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) error
+	DeleteDraftItemManualDiscountsByDraftID(ctx context.Context, orderDraftID uuid.UUID) error
 	DeleteDraftItemModifierOptions(ctx context.Context, orderDraftItemID uuid.UUID) error
 	// The absorbed Session's empty editable draft: it has no Committed Items, and
 	// keeping it would collide with the survivor's one editable draft. The item
@@ -92,6 +97,7 @@ type Querier interface {
 	DeleteItemExclusionsOutsideCategory(ctx context.Context, arg DeleteItemExclusionsOutsideCategoryParams) ([]uuid.UUID, error)
 	DeleteItemModifierGroup(ctx context.Context, arg DeleteItemModifierGroupParams) error
 	DeleteItemModifierGroupExclusion(ctx context.Context, arg DeleteItemModifierGroupExclusionParams) error
+	DeleteLineManualDiscount(ctx context.Context, committedItemID uuid.UUID) error
 	DeleteModifierGroupDefaultOptions(ctx context.Context, modifierGroupID uuid.UUID) error
 	// Empties one Order Draft in a single statement. The option rows go with their
 	// items through the foreign key cascade; the ids come back for the audit event.
@@ -163,6 +169,10 @@ type Querier interface {
 	GetClosedShiftDetail(ctx context.Context, salesShiftID uuid.UUID) (GetClosedShiftDetailRow, error)
 	GetCompletedSale(ctx context.Context, id uuid.UUID) (GetCompletedSaleRow, error)
 	GetCorrectionAllocation(ctx context.Context, id uuid.UUID) (GetCorrectionAllocationRow, error)
+	// The same Check without a lock, for commands that only need to know it exists.
+	GetCurrentOpenCheckID(ctx context.Context, serviceSessionID uuid.UUID) (uuid.UUID, error)
+	GetDraftBillManualDiscount(ctx context.Context, orderDraftID uuid.UUID) (GetDraftBillManualDiscountRow, error)
+	GetDraftItemManualDiscount(ctx context.Context, draftItemID uuid.UUID) (GetDraftItemManualDiscountRow, error)
 	// Every closure blocker for the whole cafe in one row (spec 8), so Go chooses
 	// the first public error by precedence without a race between separate reads.
 	// This query is the only owner of outstanding obligations, so it has no Shift
@@ -311,6 +321,7 @@ type Querier interface {
 	InsertCheck(ctx context.Context, arg InsertCheckParams) (InsertCheckRow, error)
 	InsertCheckDiscount(ctx context.Context, arg InsertCheckDiscountParams) (uuid.UUID, error)
 	InsertCheckDiscountAllocations(ctx context.Context, arg InsertCheckDiscountAllocationsParams) error
+	InsertCheckManualDiscount(ctx context.Context, arg InsertCheckManualDiscountParams) error
 	InsertCommittedItem(ctx context.Context, arg InsertCommittedItemParams) (uuid.UUID, error)
 	InsertCommittedItemModifierOption(ctx context.Context, arg InsertCommittedItemModifierOptionParams) error
 	InsertCompletedSale(ctx context.Context, arg InsertCompletedSaleParams) (uuid.UUID, error)
@@ -590,6 +601,10 @@ type Querier interface {
 	ListCategoryModifierGroupsByCategory(ctx context.Context, menuCategoryID uuid.UUID) ([]ListCategoryModifierGroupsByCategoryRow, error)
 	ListCheckAllocationQuantities(ctx context.Context, checkID uuid.UUID) ([]ListCheckAllocationQuantitiesRow, error)
 	ListCheckAllocationsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckAllocationsByCheckIDsRow, error)
+	ListCheckAppliedManualBillDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckAppliedManualBillDiscountsRow, error)
+	// What a bill manual discount applies to, per allocation: its menu value less
+	// every other discount on it. Split shares bill discounts by this value.
+	ListCheckBillDiscountBase(ctx context.Context, checkID uuid.UUID) ([]ListCheckBillDiscountBaseRow, error)
 	// The live Check projection's append-only charge reductions across several
 	// Checks, for the Service Session projection, ordered by occurrence then id.
 	// POST_SALE adjustments are excluded: they correct a closed sale and are read
@@ -597,6 +612,9 @@ type Querier interface {
 	ListCheckChargeAdjustmentsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckChargeAdjustmentsByCheckIDsRow, error)
 	// One row per discount allocation: ITEM discounts first, then the BILL one.
 	ListCheckDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckDiscountsByCheckIDsRow, error)
+	ListCheckManualBillRows(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualBillRowsRow, error)
+	ListCheckManualDiscounts(ctx context.Context, checkID uuid.UUID) ([]ListCheckManualDiscountsRow, error)
+	ListCheckManualDiscountsByCheckIDs(ctx context.Context, checkIds []uuid.UUID) ([]ListCheckManualDiscountsByCheckIDsRow, error)
 	// Ordered by (received_at, id), served directly by payment_check_index. The
 	// LEFT JOIN carries Phase 6C Payment Void evidence so the Check projection can
 	// present and subtract a voided Payment without a second read; void_id is null
@@ -676,6 +694,8 @@ type Querier interface {
 	// selectable. A retired Group's defaults never apply.
 	ListDefaultModifierOptionIDs(ctx context.Context, groupIds []uuid.UUID) ([]uuid.UUID, error)
 	ListDiscountLines(ctx context.Context, checkID uuid.UUID) ([]ListDiscountLinesRow, error)
+	ListDraftBillManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftBillManualDiscountsByDraftIDsRow, error)
+	ListDraftItemManualDiscountsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemManualDiscountsByDraftIDsRow, error)
 	// Ordered by Group then Option name, which is the order the projection emits.
 	// Live option and group flags come back raw for internal/orderability.CheckDraftLine.
 	ListDraftItemModifierOptionsByDraftIDs(ctx context.Context, orderDraftIds []uuid.UUID) ([]ListDraftItemModifierOptionsByDraftIDsRow, error)
@@ -737,6 +757,8 @@ type Querier interface {
 	ListItemIDsWithDirectGroup(ctx context.Context, modifierGroupID uuid.UUID) ([]uuid.UUID, error)
 	ListItemModifierGroupExclusionsByItem(ctx context.Context, menuItemID uuid.UUID) ([]ListItemModifierGroupExclusionsByItemRow, error)
 	ListItemModifierGroupsByItem(ctx context.Context, menuItemID uuid.UUID) ([]ListItemModifierGroupsByItemRow, error)
+	ListLineManualDiscountsByCommittedItemIDs(ctx context.Context, committedItemIds []uuid.UUID) ([]ListLineManualDiscountsByCommittedItemIDsRow, error)
+	ListLiveCheckIDsByCommittedItem(ctx context.Context, arg ListLiveCheckIDsByCommittedItemParams) ([]uuid.UUID, error)
 	ListMenuCategories(ctx context.Context) ([]MenuCategory, error)
 	ListMenuItemSizesByItem(ctx context.Context, menuItemID uuid.UUID) ([]MenuItemSize, error)
 	ListMenuItemsByCategory(ctx context.Context, categoryID uuid.UUID) ([]MenuItem, error)
@@ -1073,6 +1095,7 @@ type Querier interface {
 	MarkServiceSessionMerged(ctx context.Context, arg MarkServiceSessionMergedParams) error
 	MoveAllocationsToCheck(ctx context.Context, arg MoveAllocationsToCheckParams) error
 	MoveCheckDiscounts(ctx context.Context, arg MoveCheckDiscountsParams) error
+	MoveCheckManualDiscounts(ctx context.Context, arg MoveCheckManualDiscountsParams) error
 	// -- Structure (BA-1) --
 	MoveMenuItemToCategory(ctx context.Context, arg MoveMenuItemToCategoryParams) (MenuItem, error)
 	// Names are prefixed because sqlc query names are global across the package.
@@ -1119,6 +1142,10 @@ type Querier interface {
 	ReportsGetLiveActiveSummary(ctx context.Context) (ReportsGetLiveActiveSummaryRow, error)
 	// Loss and adjustment counts and VND sums grouped by (kind, reason) for [from_at, to_at).
 	ReportsGetLossesByKindAndReason(ctx context.Context, arg ReportsGetLossesByKindAndReasonParams) ([]ReportsGetLossesByKindAndReasonRow, error)
+	// Per staff member who entered a manual discount on completed sales in
+	// [from_at, to_at), largest first. Net of cancelled units via
+	// effective_check_discounts; zero-VND fully cancelled discounts are excluded.
+	ReportsGetManualDiscountTotals(ctx context.Context, arg ReportsGetManualDiscountTotalsParams) ([]ReportsGetManualDiscountTotalsRow, error)
 	// Modifier option selections counted once per billable unit in [from_at, to_at).
 	ReportsGetModifierSales(ctx context.Context, arg ReportsGetModifierSalesParams) ([]ReportsGetModifierSalesRow, error)
 	// Active local calendar days in [from_at, to_at). Callers zero-fill missing days
@@ -1151,16 +1178,36 @@ type Querier interface {
 	ReportsGetProductUnitsBySize(ctx context.Context, arg ReportsGetProductUnitsBySizeParams) ([]ReportsGetProductUnitsBySizeRow, error)
 	// Per Promotion, largest first. The name is the current one.
 	ReportsGetPromotionDiscountTotals(ctx context.Context, arg ReportsGetPromotionDiscountTotalsParams) ([]ReportsGetPromotionDiscountTotalsRow, error)
-	// Discounts left on the Sales completed in [from_at, to_at), and how many
-	// Checks carry one. The Campaign and Promotion queries below share that filter.
+	// Automatic promotion discounts left on the Sales completed in [from_at, to_at),
+	// and how many Checks carry one. The Campaign and Promotion queries below share
+	// that filter.
 	ReportsGetPromotionPeriodTotals(ctx context.Context, arg ReportsGetPromotionPeriodTotalsParams) (ReportsGetPromotionPeriodTotalsRow, error)
 	// Completed sales grouped by service mode (always emits DINE_IN and TAKEAWAY).
 	ReportsGetServiceModeTotals(ctx context.Context, arg ReportsGetServiceModeTotalsParams) ([]ReportsGetServiceModeTotalsRow, error)
+	// Completed billable units and same-shift comps for one shift, grouped by
+	// category and item snapshot names.
+	ReportsGetShiftCategoryItems(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftCategoryItemsRow, error)
 	// Loads one shift with optional reconciliation and closure records for dual-path
 	// handover authorization and slip rendering (CLOSING or CLOSED).
 	ReportsGetShiftForHandover(ctx context.Context, shiftID uuid.UUID) (ReportsGetShiftForHandoverRow, error)
+	// Live cash and manual QR drawer totals for one shift, matching
+	// shift.sql GetShiftReconciliationTotals and SumCashMovements.
+	ReportsGetShiftLiveDrawerTotals(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftLiveDrawerTotalsRow, error)
+	// Per staff member who entered a manual discount on completed sales in one
+	// shift, largest first. Net of cancelled units via effective_check_discounts;
+	// zero-VND fully cancelled discounts are excluded.
+	ReportsGetShiftManualDiscounts(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftManualDiscountsRow, error)
+	// Completed sales in one shift that carry no effective automatic promotion discount.
+	// Sales with only manual discounts remain in this summary.
+	ReportsGetShiftNoPromotionSummary(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftNoPromotionSummaryRow, error)
+	// Actual cashflow grouped by payment method for one shift (always emits CASH and MANUAL_QR).
+	ReportsGetShiftPaymentMethods(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftPaymentMethodsRow, error)
+	// Per-promotion discount totals for completed sales in one shift, largest first.
+	ReportsGetShiftPromotions(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftPromotionsRow, error)
 	// Sales, adjustment, and preparation exception summary for one shift handover slip.
 	ReportsGetShiftSalesSummary(ctx context.Context, salesShiftID uuid.UUID) (ReportsGetShiftSalesSummaryRow, error)
+	// Completed sales grouped by service mode for one shift (always emits DINE_IN and TAKEAWAY).
+	ReportsGetShiftServiceModes(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsGetShiftServiceModesRow, error)
 	// Operational activity per staff identity having any activity in [from_at, to_at).
 	ReportsGetStaffActivity(ctx context.Context, arg ReportsGetStaffActivityParams) ([]ReportsGetStaffActivityRow, error)
 	// Store identity header printed on shift handover slips and exported workbooks.
@@ -1175,6 +1222,19 @@ type Querier interface {
 	ReportsListShiftCashMovements(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsListShiftCashMovementsRow, error)
 	// Nonzero discrepancy rows for a closed shift.
 	ReportsListShiftDiscrepancies(ctx context.Context, shiftClosureID uuid.UUID) ([]ReportsListShiftDiscrepanciesRow, error)
+	// Completed sales belonging to one shift, newest first. net_total_vnd carries
+	// the settled Check billed total; post_sale_comp_vnd carries same-shift
+	// POST_SALE COMP adjustments separately so SUM(net_total_vnd - post_sale_comp_vnd)
+	// equals sales_summary.net_revenue_vnd.
+	ReportsListShiftOrders(ctx context.Context, salesShiftID uuid.UUID) ([]ReportsListShiftOrdersRow, error)
+	// Committed billable items allocated to OPEN checks of ACTIVE service sessions.
+	// Allocation ranges are computed across all checks for each committed item so
+	// split checks (one settled, one open) map billable preparation units accurately
+	// without double-counting, unsubmitted drafts keep their allocated quantity,
+	// and cancelled (withdrawn) drafts are excluded.
+	ReportsListShiftUnpaidItems(ctx context.Context) ([]ReportsListShiftUnpaidItemsRow, error)
+	// Active service sessions with OPEN checks and their current unpaid balance.
+	ReportsListShiftUnpaidSessions(ctx context.Context) ([]ReportsListShiftUnpaidSessionsRow, error)
 	RepriceMenuItem(ctx context.Context, arg RepriceMenuItemParams) (MenuItem, error)
 	RepriceMenuItemSize(ctx context.Context, arg RepriceMenuItemSizeParams) (MenuItemSize, error)
 	RepriceModifierOption(ctx context.Context, arg RepriceModifierOptionParams) (ModifierOption, error)
@@ -1223,6 +1283,7 @@ type Querier interface {
 	// allocation touched.
 	SetAllocationQuantities(ctx context.Context, arg SetAllocationQuantitiesParams) error
 	SetCheckCharge(ctx context.Context, arg SetCheckChargeParams) error
+	SetDraftItemDiscountKey(ctx context.Context, arg SetDraftItemDiscountKeyParams) error
 	SetDraftItemQuantity(ctx context.Context, arg SetDraftItemQuantityParams) (SetDraftItemQuantityRow, error)
 	SetMenuItemAvailability(ctx context.Context, arg SetMenuItemAvailabilityParams) (MenuItem, error)
 	SetMenuItemImageKey(ctx context.Context, arg SetMenuItemImageKeyParams) (MenuItem, error)
@@ -1263,12 +1324,16 @@ type Querier interface {
 	UpdatePromotion(ctx context.Context, arg UpdatePromotionParams) error
 	UpdatePromotionCampaign(ctx context.Context, arg UpdatePromotionCampaignParams) (PromotionCampaign, error)
 	UpdateServiceSessionMode(ctx context.Context, arg UpdateServiceSessionModeParams) error
+	UpdateServiceSessionOrderNote(ctx context.Context, arg UpdateServiceSessionOrderNoteParams) error
 	UpdateSessionActivity(ctx context.Context, arg UpdateSessionActivityParams) error
 	UpdateSessionState(ctx context.Context, arg UpdateSessionStateParams) error
 	UpdateSessionWorkspace(ctx context.Context, arg UpdateSessionWorkspaceParams) error
 	UpdateStaffPin(ctx context.Context, arg UpdateStaffPinParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) (UpdateStaffProfileRow, error)
 	UpdateStoreProfile(ctx context.Context, arg UpdateStoreProfileParams) (StoreProfile, error)
+	UpsertDraftBillManualDiscount(ctx context.Context, arg UpsertDraftBillManualDiscountParams) error
+	UpsertDraftItemManualDiscount(ctx context.Context, arg UpsertDraftItemManualDiscountParams) error
+	UpsertLineManualDiscount(ctx context.Context, arg UpsertLineManualDiscountParams) error
 	UpsertTableQRToken(ctx context.Context, arg UpsertTableQRTokenParams) (TableQrToken, error)
 }
 

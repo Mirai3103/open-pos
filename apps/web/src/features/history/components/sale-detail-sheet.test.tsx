@@ -476,3 +476,23 @@ describe("SaleDetailContent shows each comp once", () => {
     expect(out).toMatch(compCard);
   });
 });
+
+describe("SaleDetailContent order note", () => {
+  it("renders order_note when present on the completed sale", () => {
+    const html = renderToString(
+      <SaleDetailContent
+        sale={{ ...SALE, order_note: "Khách hẹn quay lại lấy hóa đơn" }}
+        canInspectAudit={false}
+      />,
+    );
+    expect(html).toContain("Ghi chú đơn");
+    expect(html).toContain("Khách hẹn quay lại lấy hóa đơn");
+  });
+
+  it("omits Ghi chú đơn when order_note is blank or absent", () => {
+    const html = renderToString(
+      <SaleDetailContent sale={{ ...SALE, order_note: "   " }} canInspectAudit={false} />,
+    );
+    expect(html).not.toContain("Ghi chú đơn");
+  });
+});

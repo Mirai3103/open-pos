@@ -227,7 +227,7 @@ func queueUnitFromRow(row sqlc.ListActivePreparationUnitsRow,
 		return QueueUnitResponse{}, err
 	}
 	tables := append([]string{}, tableNames...)
-	var sizeName, preparationNote *string
+	var sizeName, preparationNote, orderNote *string
 	if row.SizeName.Valid {
 		value := row.SizeName.String
 		sizeName = &value
@@ -235,6 +235,10 @@ func queueUnitFromRow(row sqlc.ListActivePreparationUnitsRow,
 	if row.PreparationNote.Valid {
 		value := row.PreparationNote.String
 		preparationNote = &value
+	}
+	if row.OrderNote.Valid {
+		value := row.OrderNote.String
+		orderNote = &value
 	}
 	var inPreparationAt *time.Time
 	if row.InPreparationAt.Valid {
@@ -259,6 +263,7 @@ func queueUnitFromRow(row sqlc.ListActivePreparationUnitsRow,
 		State:              row.State,
 		ServiceNumber:      row.ServiceNumber,
 		ServiceMode:        row.ServiceMode,
+		OrderNote:          orderNote,
 		TableNames:         tables,
 		CategoryName:       row.CategoryName,
 		ItemName:           row.ItemName,

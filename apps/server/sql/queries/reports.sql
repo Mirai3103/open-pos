@@ -733,6 +733,7 @@ SELECT
      FROM charge_adjustments AS ca
      JOIN checks AS c ON c.id = ca.check_id
      JOIN service_sessions AS ss ON ss.id = c.service_session_id
+     JOIN completed_sales AS cs ON cs.service_session_id = ss.id
      WHERE ca.kind = 'COMP'
        AND ca.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
        AND ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid)::bigint AS comp_vnd,
@@ -1051,11 +1052,11 @@ prep_stats AS (
     HAVING COUNT(*) > 0
 ),
 total_stats AS (
-    SELECT AVG(EXTRACT(EPOCH FROM (ready_at - queued_at)))::float8 AS avg_total_seconds,
-           (PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (ready_at - queued_at))))::float8 AS p90_total_seconds
+    SELECT AVG(EXTRACT(EPOCH FROM (COALESCE(ready_at, fulfilled_at) - queued_at)))::float8 AS avg_total_seconds,
+           (PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (COALESCE(ready_at, fulfilled_at) - queued_at))))::float8 AS p90_total_seconds
     FROM timed
-    WHERE ready_at IS NOT NULL
-      AND ready_at >= queued_at
+    WHERE COALESCE(ready_at, fulfilled_at) IS NOT NULL
+      AND COALESCE(ready_at, fulfilled_at) >= queued_at
     HAVING COUNT(*) > 0
 ),
 handoff_stats AS (
@@ -1106,8 +1107,10 @@ prepared_by_staff AS (
     SELECT actor_staff_identity_id AS staff_id,
            COUNT(DISTINCT preparation_unit_id)::bigint AS units_prepared_count
     FROM preparation_unit_transitions
-    WHERE prior_state = 'IN_PREPARATION'
-      AND resulting_state = 'READY'
+    WHERE (
+        (prior_state = 'IN_PREPARATION' AND resulting_state = 'READY')
+        OR (prior_state IN ('QUEUED', 'IN_PREPARATION') AND resulting_state = 'FULFILLED')
+    )
       AND occurred_at >= sqlc.arg(from_at)::timestamptz
       AND occurred_at < sqlc.arg(to_at)::timestamptz
     GROUP BY actor_staff_identity_id
@@ -1189,14 +1192,17 @@ LEFT JOIN voids_by_staff AS vb ON vb.staff_id = a.staff_id
 ORDER BY payments_collected_vnd DESC, completed_sales_count DESC, units_prepared_count DESC, si.display_name ASC;
 
 -- name: ReportsGetPromotionPeriodTotals :one
--- Discounts left on the Sales completed in [from_at, to_at), and how many
--- Checks carry one. The Campaign and Promotion queries below share that filter.
+-- Automatic promotion discounts left on the Sales completed in [from_at, to_at),
+-- and how many Checks carry one. The Campaign and Promotion queries below share
+-- that filter.
 SELECT COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        COALESCE(SUM(e.amount_vnd), 0)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
 JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
 ;
@@ -1204,7 +1210,7 @@ WHERE e.amount_vnd > 0
 -- name: ReportsGetCampaignDiscountTotals :many
 -- Per Campaign, largest first; a Check counts once however many of its
 -- Promotions it used. The name is the current one.
-SELECT d.campaign_id, pc.name AS campaign_name,
+SELECT pc.id AS campaign_id, pc.name AS campaign_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -1213,14 +1219,15 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotion_campaigns AS pc ON pc.id = d.campaign_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-GROUP BY d.campaign_id, pc.name
-ORDER BY discount_vnd DESC, pc.name ASC, d.campaign_id ASC;
+GROUP BY pc.id, pc.name
+ORDER BY discount_vnd DESC, pc.name ASC, pc.id ASC;
 
 -- name: ReportsGetPromotionDiscountTotals :many
 -- Per Promotion, largest first. The name is the current one.
-SELECT d.campaign_id, d.promotion_id, p.name AS promotion_name,
+SELECT p.campaign_id, p.id AS promotion_id, p.name AS promotion_name,
        COUNT(DISTINCT e.check_id)::bigint AS bill_count,
        SUM(e.amount_vnd)::bigint AS discount_vnd
 FROM effective_check_discounts AS e
@@ -1229,7 +1236,426 @@ JOIN checks AS c ON c.id = e.check_id
 JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
 JOIN promotions AS p ON p.id = d.promotion_id
 WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
   AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
   AND cs.completed_at < sqlc.arg(to_at)::timestamptz
-GROUP BY d.campaign_id, d.promotion_id, p.name
-ORDER BY discount_vnd DESC, p.name ASC, d.promotion_id ASC;
+GROUP BY p.campaign_id, p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC;
+
+-- name: ReportsGetManualDiscountTotals :many
+-- Per staff member who entered a manual discount on completed sales in
+-- [from_at, to_at), largest first. Net of cancelled units via
+-- effective_check_discounts; zero-VND fully cancelled discounts are excluded.
+SELECT si.id AS staff_identity_id,
+       si.display_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN staff_identities AS si ON si.id = d.staff_identity_id
+WHERE e.amount_vnd > 0
+  AND d.source = 'MANUAL'
+  AND cs.completed_at >= sqlc.arg(from_at)::timestamptz
+  AND cs.completed_at < sqlc.arg(to_at)::timestamptz
+GROUP BY si.id, si.display_name
+ORDER BY discount_vnd DESC, si.display_name ASC, si.id ASC;
+
+-- name: ReportsGetShiftLiveDrawerTotals :one
+-- Live cash and manual QR drawer totals for one shift, matching
+-- shift.sql GetShiftReconciliationTotals and SumCashMovements.
+WITH shift AS (
+    SELECT sqlc.arg(sales_shift_id)::uuid AS shift_id
+)
+SELECT
+    (SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::bigint
+     FROM payments AS p, shift
+     WHERE p.sales_shift_id = shift.shift_id
+       AND p.method = 'CASH')::bigint AS cash_payment_vnd,
+    (SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::bigint
+     FROM payments AS p
+     JOIN payment_voids AS pv ON pv.payment_id = p.id, shift
+     WHERE p.sales_shift_id = shift.shift_id
+       AND p.method = 'CASH')::bigint AS cash_payment_void_vnd,
+    (SELECT COALESCE(SUM(r.amount_vnd), 0)::bigint
+     FROM completed_refunds AS r, shift
+     WHERE r.sales_shift_id = shift.shift_id
+       AND r.method = 'CASH')::bigint AS cash_refund_vnd,
+    (SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::bigint
+     FROM payments AS p, shift
+     WHERE p.sales_shift_id = shift.shift_id
+       AND p.method = 'MANUAL_QR')::bigint AS manual_qr_payment_vnd,
+    (SELECT COALESCE(SUM(p.applied_amount_vnd), 0)::bigint
+     FROM payments AS p
+     JOIN payment_voids AS pv ON pv.payment_id = p.id, shift
+     WHERE p.sales_shift_id = shift.shift_id
+       AND p.method = 'MANUAL_QR')::bigint AS manual_qr_payment_void_vnd,
+    (SELECT COALESCE(SUM(r.amount_vnd), 0)::bigint
+     FROM completed_refunds AS r, shift
+     WHERE r.sales_shift_id = shift.shift_id
+       AND r.method = 'MANUAL_QR')::bigint AS manual_qr_refund_vnd,
+    (SELECT COALESCE(SUM(cm.amount_vnd) FILTER (WHERE cm.method = 'PAY_IN'), 0)::bigint
+     FROM cash_movements AS cm, shift
+     WHERE cm.sales_shift_id = shift.shift_id)::bigint AS pay_in_vnd,
+    (SELECT COALESCE(SUM(cm.amount_vnd) FILTER (WHERE cm.method = 'PAY_OUT'), 0)::bigint
+     FROM cash_movements AS cm, shift
+     WHERE cm.sales_shift_id = shift.shift_id)::bigint AS pay_out_vnd;
+
+-- name: ReportsGetShiftPaymentMethods :many
+-- Actual cashflow grouped by payment method for one shift (always emits CASH and MANUAL_QR).
+WITH methods(method) AS (
+    VALUES ('CASH'::text), ('MANUAL_QR'::text)
+),
+shift_payments AS (
+    SELECT p.method,
+           COUNT(*)::bigint AS received_count,
+           COALESCE(SUM(p.applied_amount_vnd), 0)::bigint AS received_vnd
+    FROM valid_payments AS p
+    WHERE p.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+    GROUP BY p.method
+),
+shift_refunds AS (
+    SELECT r.method,
+           COUNT(*)::bigint AS refunded_count,
+           COALESCE(SUM(r.amount_vnd), 0)::bigint AS refunded_vnd
+    FROM completed_refunds AS r
+    WHERE r.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+    GROUP BY r.method
+)
+SELECT
+    m.method::text AS method,
+    COALESCE(vp.received_vnd, 0)::bigint AS received_vnd,
+    COALESCE(vp.received_count, 0)::bigint AS received_count,
+    COALESCE(cr.refunded_vnd, 0)::bigint AS refunded_vnd,
+    COALESCE(cr.refunded_count, 0)::bigint AS refunded_count,
+    (COALESCE(vp.received_vnd, 0) - COALESCE(cr.refunded_vnd, 0))::bigint AS net_collected_vnd
+FROM methods AS m
+LEFT JOIN shift_payments AS vp ON vp.method = m.method
+LEFT JOIN shift_refunds AS cr ON cr.method = m.method
+ORDER BY m.method ASC;
+
+-- name: ReportsGetShiftServiceModes :many
+-- Completed sales grouped by service mode for one shift (always emits DINE_IN and TAKEAWAY).
+WITH modes(service_mode) AS (
+    VALUES ('DINE_IN'::text), ('TAKEAWAY'::text)
+),
+sales_in_shift AS (
+    SELECT cs.service_session_id, ss.service_mode
+    FROM completed_sales AS cs
+    JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+    WHERE ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+),
+mode_sales AS (
+    SELECT service_mode, COUNT(*)::bigint AS sales_count
+    FROM sales_in_shift
+    GROUP BY service_mode
+),
+sold_mode_units AS (
+    SELECT sp.service_mode,
+           ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
+    FROM sales_in_shift AS sp
+    JOIN orders AS o ON o.service_session_id = sp.service_session_id
+    JOIN order_items AS oi ON oi.order_id = o.id
+    JOIN committed_items AS ci ON ci.id = oi.committed_item_id
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
+),
+mode_units AS (
+    SELECT u.service_mode,
+           COUNT(*)::bigint AS units_sold,
+           COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_sales_vnd,
+           COALESCE(SUM(pud.amount_vnd), 0)::bigint AS discount_vnd
+    FROM sold_mode_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_mode_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+    GROUP BY u.service_mode
+),
+mode_comps AS (
+    SELECT sp.service_mode,
+           COALESCE(SUM(ca.amount_vnd), 0)::bigint AS comp_vnd
+    FROM sales_in_shift AS sp
+    JOIN checks AS c ON c.service_session_id = sp.service_session_id
+    JOIN charge_adjustments AS ca ON ca.check_id = c.id
+    WHERE ca.kind = 'COMP'
+      AND ca.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+    GROUP BY sp.service_mode
+)
+SELECT
+    m.service_mode::text AS service_mode,
+    COALESCE(ms.sales_count, 0)::bigint AS sales_count,
+    COALESCE(mu.units_sold, 0)::bigint AS units_sold,
+    COALESCE(mu.gross_sales_vnd, 0)::bigint AS gross_sales_vnd,
+    COALESCE(mu.discount_vnd, 0)::bigint AS discount_vnd,
+    COALESCE(mc.comp_vnd, 0)::bigint AS comp_vnd
+FROM modes AS m
+LEFT JOIN mode_sales AS ms ON ms.service_mode = m.service_mode
+LEFT JOIN mode_units AS mu ON mu.service_mode = m.service_mode
+LEFT JOIN mode_comps AS mc ON mc.service_mode = m.service_mode
+ORDER BY m.service_mode ASC;
+
+-- name: ReportsGetShiftCategoryItems :many
+-- Completed billable units and same-shift comps for one shift, grouped by
+-- category and item snapshot names.
+WITH sold_units AS (
+    SELECT pu.id AS preparation_unit_id,
+           pu.category_name,
+           pu.item_name,
+           ci.id AS committed_item_id,
+           ci.unit_price_vnd
+    FROM completed_sales AS cs
+    JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+    JOIN orders AS o ON o.service_session_id = ss.id
+    JOIN order_items AS oi ON oi.order_id = o.id
+    JOIN committed_items AS ci ON ci.id = oi.committed_item_id
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
+    WHERE ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+),
+billable_units AS (
+    SELECT u.preparation_unit_id,
+           u.category_name,
+           u.item_name,
+           u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+),
+unit_comps AS (
+    SELECT ca.preparation_unit_id,
+           COALESCE(SUM(ca.amount_vnd), 0)::bigint AS comp_vnd
+    FROM charge_adjustments AS ca
+    JOIN billable_units AS bu ON bu.preparation_unit_id = ca.preparation_unit_id
+    WHERE ca.kind = 'COMP'
+      AND ca.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+    GROUP BY ca.preparation_unit_id
+)
+SELECT
+    u.category_name,
+    u.item_name,
+    COUNT(*)::bigint AS units_sold,
+    COALESCE(SUM(u.unit_price_vnd), 0)::bigint AS gross_revenue_vnd,
+    COALESCE(SUM(u.discount_vnd), 0)::bigint AS discount_vnd,
+    COALESCE(SUM(uc.comp_vnd), 0)::bigint AS comp_vnd
+FROM billable_units AS u
+LEFT JOIN unit_comps AS uc ON uc.preparation_unit_id = u.preparation_unit_id
+GROUP BY u.category_name, u.item_name
+ORDER BY u.category_name ASC, u.item_name ASC;
+
+-- name: ReportsGetShiftPromotions :many
+-- Per-promotion discount totals for completed sales in one shift, largest first.
+SELECT p.id AS promotion_id,
+       p.name AS promotion_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+JOIN promotions AS p ON p.id = d.promotion_id
+WHERE e.amount_vnd > 0
+  AND d.source = 'PROMOTION'
+  AND ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+GROUP BY p.id, p.name
+ORDER BY discount_vnd DESC, p.name ASC, p.id ASC;
+
+-- name: ReportsGetShiftManualDiscounts :many
+-- Per staff member who entered a manual discount on completed sales in one
+-- shift, largest first. Net of cancelled units via effective_check_discounts;
+-- zero-VND fully cancelled discounts are excluded.
+SELECT si.id AS staff_identity_id,
+       si.display_name,
+       COUNT(DISTINCT e.check_id)::bigint AS bill_count,
+       SUM(e.amount_vnd)::bigint AS discount_vnd
+FROM effective_check_discounts AS e
+JOIN check_discounts AS d ON d.id = e.check_discount_id
+JOIN checks AS c ON c.id = e.check_id
+JOIN completed_sales AS cs ON cs.service_session_id = c.service_session_id
+JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+JOIN staff_identities AS si ON si.id = d.staff_identity_id
+WHERE e.amount_vnd > 0
+  AND d.source = 'MANUAL'
+  AND ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+GROUP BY si.id, si.display_name
+ORDER BY discount_vnd DESC, si.display_name ASC, si.id ASC;
+
+-- name: ReportsGetShiftNoPromotionSummary :one
+-- Completed sales in one shift that carry no effective automatic promotion discount.
+-- Sales with only manual discounts remain in this summary.
+WITH no_promo_sales AS (
+    SELECT cs.service_session_id
+    FROM completed_sales AS cs
+    JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+    WHERE ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+      AND NOT EXISTS (
+          SELECT 1
+          FROM effective_check_discounts AS e
+          JOIN check_discounts AS d ON d.id = e.check_discount_id
+          JOIN checks AS c ON c.id = e.check_id
+          WHERE c.service_session_id = ss.id
+            AND d.source = 'PROMOTION'
+            AND e.amount_vnd > 0
+      )
+),
+sold_units AS (
+    SELECT ci.id AS committed_item_id,
+           pu.id AS preparation_unit_id,
+           ci.unit_price_vnd
+    FROM no_promo_sales AS np
+    JOIN orders AS o ON o.service_session_id = np.service_session_id
+    JOIN order_items AS oi ON oi.order_id = o.id
+    JOIN committed_items AS ci ON ci.id = oi.committed_item_id
+    JOIN billable_preparation_units AS pu ON pu.order_item_id = oi.id
+),
+billable_units AS (
+    SELECT u.unit_price_vnd,
+           COALESCE(pud.amount_vnd, 0)::bigint AS discount_vnd
+    FROM sold_units AS u
+    LEFT JOIN preparation_unit_discounts(
+        ARRAY(SELECT committed_item_id FROM sold_units)) AS pud
+      ON pud.preparation_unit_id = u.preparation_unit_id
+),
+no_promo_comps AS (
+    SELECT COALESCE(SUM(ca.amount_vnd), 0)::bigint AS comp_vnd
+    FROM no_promo_sales AS np
+    JOIN checks AS c ON c.service_session_id = np.service_session_id
+    JOIN charge_adjustments AS ca ON ca.check_id = c.id
+    WHERE ca.kind = 'COMP'
+      AND ca.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+)
+SELECT
+    (SELECT COUNT(*)::bigint FROM no_promo_sales)::bigint AS sales_count,
+    ((SELECT COALESCE(SUM(unit_price_vnd), 0)::bigint FROM billable_units)
+     - (SELECT COALESCE(SUM(discount_vnd), 0)::bigint FROM billable_units)
+     - (SELECT comp_vnd FROM no_promo_comps))::bigint AS net_revenue_vnd;
+
+-- name: ReportsListShiftOrders :many
+-- Completed sales belonging to one shift, newest first. net_total_vnd carries
+-- the settled Check billed total; post_sale_comp_vnd carries same-shift
+-- POST_SALE COMP adjustments separately so SUM(net_total_vnd - post_sale_comp_vnd)
+-- equals sales_summary.net_revenue_vnd.
+SELECT
+    cs.id AS completed_sale_id,
+    ss.id AS service_session_id,
+    ss.service_number,
+    ss.service_mode,
+    ARRAY(SELECT t.name
+          FROM table_assignments AS a
+          JOIN tables AS t ON t.id = a.table_id
+          WHERE a.service_session_id = ss.id
+          ORDER BY a.sequence ASC, a.id ASC)::text[] AS table_names,
+    COALESCE((SELECT SUM(cf.base_charge_vnd - cf.discount_vnd - cf.live_adjustment_vnd)
+              FROM check_financials AS cf
+              WHERE cf.service_session_id = ss.id
+                AND cf.state = 'SETTLED'), 0)::bigint AS net_total_vnd,
+    COALESCE((SELECT SUM(ca.amount_vnd)
+              FROM charge_adjustments AS ca
+              JOIN checks AS c ON c.id = ca.check_id
+              WHERE c.service_session_id = ss.id
+                AND ca.kind = 'COMP'
+                AND ca.scope = 'POST_SALE'
+                AND ca.sales_shift_id = sqlc.arg(sales_shift_id)::uuid), 0)::bigint AS post_sale_comp_vnd,
+    ARRAY(SELECT DISTINCT pay.method
+          FROM valid_payments AS pay
+          JOIN checks AS c ON c.id = pay.check_id
+          WHERE c.service_session_id = ss.id
+          ORDER BY pay.method ASC)::text[] AS payment_methods,
+    cs.completed_at
+FROM completed_sales AS cs
+JOIN service_sessions AS ss ON ss.id = cs.service_session_id
+WHERE ss.sales_shift_id = sqlc.arg(sales_shift_id)::uuid
+ORDER BY cs.completed_at DESC, cs.id DESC;
+
+-- name: ReportsListShiftUnpaidSessions :many
+-- Active service sessions with OPEN checks and their current unpaid balance.
+SELECT
+    ss.id AS service_session_id,
+    ss.service_number,
+    ss.service_mode,
+    ARRAY(SELECT t.name
+          FROM table_assignments AS a
+          JOIN tables AS t ON t.id = a.table_id
+          WHERE a.service_session_id = ss.id
+            AND a.released_at IS NULL
+          ORDER BY a.sequence ASC, a.id ASC)::text[] AS table_names,
+    ss.created_at AS opened_at,
+    COALESCE(SUM(GREATEST(
+        cf.base_charge_vnd - cf.discount_vnd - cf.live_adjustment_vnd
+        - cf.valid_payment_vnd + cf.completed_live_refund_vnd,
+        0
+    )), 0)::bigint AS unpaid_total_vnd
+FROM service_sessions AS ss
+JOIN check_financials AS cf
+  ON cf.service_session_id = ss.id
+ AND cf.state = 'OPEN'
+WHERE ss.state = 'ACTIVE'
+GROUP BY ss.id, ss.service_number, ss.service_mode, ss.created_at
+ORDER BY ss.created_at ASC, ss.id ASC;
+
+-- name: ReportsListShiftUnpaidItems :many
+-- Committed billable items allocated to OPEN checks of ACTIVE service sessions.
+-- Allocation ranges are computed across all checks for each committed item so
+-- split checks (one settled, one open) map billable preparation units accurately
+-- without double-counting, unsubmitted drafts keep their allocated quantity,
+-- and cancelled (withdrawn) drafts are excluded.
+WITH active_committed_items AS (
+    SELECT DISTINCT ca.committed_item_id
+    FROM service_sessions AS ss
+    JOIN checks AS c ON c.service_session_id = ss.id AND c.state = 'OPEN'
+    JOIN charge_allocations AS ca ON ca.check_id = c.id
+    JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+    JOIN order_drafts AS od ON od.id = ci.order_draft_id AND od.state <> 'CANCELLED'
+    WHERE ss.state = 'ACTIVE'
+),
+alloc_ranges AS (
+    SELECT ca.id AS charge_allocation_id,
+           ca.committed_item_id,
+           ca.check_id,
+           ca.quantity AS allocated_qty,
+           COALESCE(SUM(ca.quantity) OVER (
+               PARTITION BY ca.committed_item_id
+               ORDER BY ca.created_at, ca.id
+               ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::bigint AS range_start,
+           COALESCE(SUM(ca.quantity) OVER (
+               PARTITION BY ca.committed_item_id
+               ORDER BY ca.created_at, ca.id
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), 0)::bigint AS range_end
+    FROM charge_allocations AS ca
+    JOIN active_committed_items AS aci ON aci.committed_item_id = ca.committed_item_id
+),
+alloc_billable AS (
+    SELECT c.service_session_id,
+           ci.item_name,
+           ci.size_name,
+           ci.unit_price_vnd,
+           CASE
+               WHEN oi.id IS NULL THEN ar.allocated_qty::bigint
+               ELSE (
+                   SELECT COUNT(*)::bigint
+                   FROM billable_preparation_units AS bpu
+                   WHERE bpu.order_item_id = oi.id
+                     AND bpu.unit_number > ar.range_start
+                     AND bpu.unit_number <= ar.range_end
+               )
+           END AS billable_qty
+    FROM alloc_ranges AS ar
+    JOIN checks AS c ON c.id = ar.check_id AND c.state = 'OPEN'
+    JOIN service_sessions AS ss ON ss.id = c.service_session_id AND ss.state = 'ACTIVE'
+    JOIN committed_items AS ci ON ci.id = ar.committed_item_id
+    JOIN order_drafts AS od ON od.id = ci.order_draft_id AND od.state <> 'CANCELLED'
+    LEFT JOIN order_items AS oi ON oi.committed_item_id = ar.committed_item_id
+)
+SELECT
+    ab.service_session_id,
+    ab.item_name,
+    ab.size_name,
+    SUM(ab.billable_qty)::bigint AS quantity,
+    SUM(ab.billable_qty * ab.unit_price_vnd)::bigint AS line_total_vnd
+FROM alloc_billable AS ab
+WHERE ab.billable_qty > 0
+GROUP BY ab.service_session_id, ab.item_name, ab.size_name
+ORDER BY ab.service_session_id ASC, ab.item_name ASC, ab.size_name ASC NULLS FIRST;

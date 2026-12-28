@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
+import { clampQuickFillVnd } from "./qr-observation-dialog";
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
 
@@ -13,5 +14,21 @@ describe("QRObservationDialog amounts", () => {
 
   it("is mounted each time it opens, so it starts from the latest amounts", () => {
     expect(read("./closing-reconciliation-view.tsx")).toMatch(/\{qrOpen && \(\s*<QRObservationDialog/);
+  });
+
+  it("clamps quick-fill values to non-negative finite whole-VND strings", () => {
+    expect(clampQuickFillVnd(-50_000)).toBe("0");
+    expect(clampQuickFillVnd(-0)).toBe("0");
+    expect(clampQuickFillVnd(Number.NaN)).toBe("0");
+    expect(clampQuickFillVnd(Number.POSITIVE_INFINITY)).toBe("0");
+    expect(clampQuickFillVnd(Number.NEGATIVE_INFINITY)).toBe("0");
+    expect(clampQuickFillVnd(null)).toBe("0");
+    expect(clampQuickFillVnd(undefined)).toBe("0");
+    expect(clampQuickFillVnd(250_000.9)).toBe("250000");
+    expect(clampQuickFillVnd(400_000)).toBe("400000");
+
+    const source = read("./qr-observation-dialog.tsx");
+    expect(source).toContain("clampQuickFillVnd(expectedReceivedVnd)");
+    expect(source).toContain("clampQuickFillVnd(expectedRefundedVnd)");
   });
 });

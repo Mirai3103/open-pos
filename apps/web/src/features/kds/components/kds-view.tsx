@@ -155,6 +155,8 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
           tableNames,
           reasonLabel: note?.trim() || REMAKE_REASON_LABELS[reason] || reason,
           occurredAt: remake.created_at ?? new Date(),
+          // Best effort: a correction carries no note, its queue neighbours do.
+          orderNote: data?.units?.find((u) => u.service_number === remakeUnit.service_number)?.order_note ?? null,
         };
         if (print.canPrintKitchen || print.canPrintLabels) {
           setRemakeBanner({ unit: remakeUnit, meta, kitchenPrinted: false });

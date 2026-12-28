@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSessionStore } from "@/stores/use-session-store";
 import { useStoreName } from "@/features/store/api/use-store-profile";
+import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
 import { playTapChirp } from "@/lib/sound";
 import { visibleNavItems } from "./nav-items";
 import { collapsesInactiveTabs, salesHeaderControls } from "./header-controls";
@@ -17,8 +18,9 @@ export function PosHeader() {
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
   const capabilities = useSessionStore((s) => s.capabilities);
+  const { map: featureMap } = useStoreFeatures();
   const [navOpen, setNavOpen] = React.useState(false);
-  const navItems = visibleNavItems(capabilities);
+  const navItems = visibleNavItems(capabilities, featureMap);
   const collapseTabs = collapsesInactiveTabs(navItems.length);
   const controls = salesHeaderControls(capabilities, currentPath);
   return (

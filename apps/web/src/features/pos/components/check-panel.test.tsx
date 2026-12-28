@@ -30,6 +30,7 @@ const openCheck = {
   allocations: [
     {
       id: "alloc-1",
+      committed_item_id: "ci-1",
       name: "Cà phê sữa đá",
       size_name: "Vừa (M)",
       allocated_quantity: 2,
@@ -272,5 +273,45 @@ describe("CheckPanel", () => {
     const zero = render({ session: session([zeroCheck]), phase: "AWAITING_SUBMIT" });
     expect(zero).toContain("Đơn 0 ₫ đã chốt, chưa gửi bếp");
     expect(zero).not.toContain("Đã thu tiền");
+  });
+
+  it("shows manual discount controls on an unlocked OPEN Check and hides them once paid/locked", () => {
+    const unlockedHtml = render({
+      session: session([openCheck]),
+      phase: "AWAITING_PAYMENT",
+      onEditCommittedItemDiscount: () => {},
+      onEditBillDiscount: () => {},
+    });
+    expect(unlockedHtml).toContain("Giảm tay");
+    expect(unlockedHtml).toContain("+ Giảm giá");
+    expect(unlockedHtml).toContain("Chiết khấu đơn");
+
+    const paidOpenCheck = { ...openCheck, effective_received_vnd: 10_000, payments: [{ id: "p1" }] };
+    const lockedHtml = render({
+      session: session([paidOpenCheck]),
+      phase: "AWAITING_PAYMENT",
+      onEditCommittedItemDiscount: () => {},
+      onEditBillDiscount: () => {},
+    });
+    expect(lockedHtml).not.toContain("+ Giảm giá");
+    expect(lockedHtml).not.toContain("Chiết khấu đơn");
+
+    const settledHtml = render({
+      session: session([settledCheck(false)]),
+      phase: "AWAITING_SUBMIT",
+      onEditCommittedItemDiscount: () => {},
+      onEditBillDiscount: () => {},
+    });
+    expect(settledHtml).not.toContain("+ Giảm giá");
+    expect(settledHtml).not.toContain("Chiết khấu đơn");
+
+    const ambiguousHtml = render({
+      session: session([openCheck, { ...openCheck, id: "check-2" }]),
+      phase: "AWAITING_PAYMENT",
+      onEditCommittedItemDiscount: () => {},
+      onEditBillDiscount: () => {},
+    });
+    expect(ambiguousHtml).not.toContain("+ Giảm giá");
+    expect(ambiguousHtml).not.toContain("Chiết khấu đơn");
   });
 });

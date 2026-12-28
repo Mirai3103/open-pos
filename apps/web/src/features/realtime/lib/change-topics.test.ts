@@ -6,8 +6,13 @@ import {
   getGetCatalogMenuSellableQueryKey,
   getGetCatalogModifierGroupsQueryKey,
 } from "@/api/generated/endpoints/catalog/catalog";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import { getGetGuestOrdersInboxQueryKey } from "@/api/generated/endpoints/guest-orders/guest-orders";
 import { getGetPreparationQueueQueryKey } from "@/api/generated/endpoints/preparation/preparation";
+import {
+  getGetReportsShiftsShiftIdDetailQueryKey,
+  getGetReportsShiftsShiftIdHandoverQueryKey,
+} from "@/api/generated/endpoints/reports/reports";
 import {
   getGetSalesServiceSessionsIdCompletedSaleQueryKey,
   getGetSalesServiceSessionsIdQueryKey,
@@ -26,6 +31,9 @@ const cases: [readonly unknown[], string[]][] = [
   [getGetPreparationQueueQueryKey(), ["preparation", "tables"]],
   [getGetShiftsCurrentQueryKey(), ["shift"]],
   [getGetShiftsQueryKey(), []],
+  [getGetFeaturesQueryKey(), ["features"]],
+  [getGetReportsShiftsShiftIdDetailQueryKey("abc-123"), ["sales", "shift"]],
+  [getGetReportsShiftsShiftIdHandoverQueryKey("abc-123"), []],
   [getGetCatalogMenuSellableQueryKey(), ["catalog"]],
   [getGetCatalogMenuAvailabilityQueryKey(), ["catalog"]],
   // The catalog admin forms diff against these, so no signal refreshes them.
@@ -42,6 +50,14 @@ describe("topicMatchesQuery", () => {
 
   it("matches nothing for an unknown topic", () => {
     for (const [key] of cases) expect(topicMatchesQuery("inventory", key)).toBe(false);
+  });
+
+  it("matches features and shift detail query keys for blind count realtime invalidation", () => {
+    expect(topicMatchesQuery("features", ["/features"])).toBe(true);
+    expect(topicMatchesQuery("sales", ["/reports/shifts/abc-123/detail"])).toBe(true);
+    expect(topicMatchesQuery("shift", ["/reports/shifts/abc-123/detail"])).toBe(true);
+    expect(topicMatchesQuery("sales", ["/reports/shifts/abc-123/handover"])).toBe(false);
+    expect(topicMatchesQuery("shift", ["/reports/shifts/abc-123/handover"])).toBe(false);
   });
 });
 

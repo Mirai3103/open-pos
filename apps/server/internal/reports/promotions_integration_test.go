@@ -3,6 +3,7 @@
 package reports_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Mirai3103/open-pos/apps/server/internal/auth"
 	"github.com/Mirai3103/open-pos/apps/server/internal/reports"
+	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testdb/fixtures"
 	"github.com/Mirai3103/open-pos/apps/server/internal/testworld"
 	"github.com/google/uuid"
@@ -329,8 +331,153 @@ func TestPromotionReport_EmptyPeriodReturnsEmptyArray(t *testing.T) {
 	raw := w.report(t, "promotions?"+v.Encode(), &got)
 
 	assert.Contains(t, raw, `"campaigns":[]`)
+	assert.Contains(t, raw, `"manual_discounts":[]`)
 	assert.Zero(t, got.Total)
 	assert.Zero(t, got.BillCount)
+}
+
+func TestPromotionReport_ManualDiscountSeparatedAndAttributedToEnterer(t *testing.T) {
+	w := newPromoWorld(t)
+	staffA := newStaffSeed(t, w.Queries, "Thu ngân Lan", "CSHA1", auth.RoleCashier, "")
+	staffB := newStaffSeed(t, w.Queries, "Thu ngân Hùng", "CSHB2", auth.RoleCashier, "")
+
+	// Disable the item promo so only billPromo (10% automatic) applies to cake.
+	mustExec(t, w.db, `UPDATE promotions SET enabled = FALSE WHERE id = $1`, w.itemPromo)
+
+	// Sale with 1 cake (100,000): automatic bill promo = 10,000; manual bill
+	// discount entered by Staff A = 15,000; collected and closed by Staff B.
+	session, check := w.open(t, line{Item: w.cake, Quantity: 1})
+	_, _, err := sales.NewSetCheckDiscountHandler(w.Sales).Handle(
+		context.Background(), staffA.actor, sales.SetCheckDiscountCommand{
+			RequestID: uuid.New(),
+			CheckID:   check,
+			Kind:      "FIXED",
+			Value:     15_000,
+			Reason:    "Khách quen",
+		})
+	require.NoError(t, err)
+
+	collector := testworld.New(w.db, w.Queries, staffB.actor, testworld.Approver{LoginCode: "MGR01", PIN: fixtures.PIN})
+	checkAfter := collector.Check(t, session, check)
+	collector.PayCash(t, session, check, checkAfter.BalanceVND, checkAfter.BalanceVND)
+	w.FulfillAll(t, session)
+	w.CloseSession(t, session)
+
+	var got reports.PromotionsReportResponse
+	raw := w.report(t, "promotions?"+w.periodQuery(), &got)
+
+	assert.NotContains(t, raw, `"discount_count"`)
+	assert.EqualValues(t, 10_000, got.TotalDiscountVND, "period total is automatic promotions only")
+	assert.EqualValues(t, 1, got.BillCount)
+	require.Len(t, got.Campaigns, 1)
+	assert.EqualValues(t, 10_000, got.Campaigns[0].DiscountVND)
+	require.Len(t, got.Campaigns[0].Promotions, 1)
+	assert.Equal(t, w.billPromo, got.Campaigns[0].Promotions[0].PromotionID)
+	assert.EqualValues(t, 10_000, got.Campaigns[0].Promotions[0].DiscountVND)
+
+	require.Len(t, got.ManualDiscounts, 1)
+	assert.Equal(t, staffA.actor.StaffID, got.ManualDiscounts[0].StaffIdentityID, "attributed to enterer, not collector")
+	assert.Equal(t, "Thu ngân Lan", got.ManualDiscounts[0].DisplayName)
+	assert.EqualValues(t, 1, got.ManualDiscounts[0].BillCount)
+	assert.EqualValues(t, 15_000, got.ManualDiscounts[0].DiscountVND)
+
+	var overview overviewWire
+	w.report(t, "overview?"+w.periodQuery(), &overview)
+	assert.EqualValues(t, 100_000, overview.Totals.Gross)
+	assert.EqualValues(t, 25_000, overview.Totals.Discount, "promo + manual discount")
+	assert.EqualValues(t, 75_000, overview.Totals.Net)
+	assert.Equal(t, overview.Totals.Gross-overview.Totals.Discount-overview.Totals.Comp, overview.Totals.Net)
+}
+
+// Two staff discounting one bill each count it once.
+func TestPromotionReport_ManualDiscountTwoStaffOneBill(t *testing.T) {
+	w := newPromoWorld(t)
+	staffA := newStaffSeed(t, w.Queries, "Thu ngân Lan", "CSHA1", auth.RoleCashier, "")
+	staffB := newStaffSeed(t, w.Queries, "Thu ngân Hùng", "CSHB2", auth.RoleCashier, "")
+	mustExec(t, w.db, `UPDATE promotions SET enabled = FALSE WHERE id IN ($1, $2)`, w.itemPromo, w.billPromo)
+
+	sess, check := w.open(t, line{Item: w.cake, Quantity: 1}, line{Item: w.tea, Quantity: 1})
+	_, _, err := sales.NewSetCommittedItemDiscountHandler(w.Sales).Handle(
+		context.Background(), staffA.actor, sales.SetCommittedItemDiscountCommand{
+			RequestID: uuid.New(), ServiceSessionID: sess,
+			CommittedItemID: w.CommittedItem(t, sess, check, w.cake),
+			Kind:            "FIXED", Value: 10_000, Reason: "Món",
+		})
+	require.NoError(t, err)
+	_, _, err = sales.NewSetCheckDiscountHandler(w.Sales).Handle(
+		context.Background(), staffB.actor, sales.SetCheckDiscountCommand{
+			RequestID: uuid.New(), CheckID: check, Kind: "FIXED", Value: 5_000, Reason: "Đơn",
+		})
+	require.NoError(t, err)
+	w.FinishSale(t, sess, check)
+
+	var got reports.PromotionsReportResponse
+	w.report(t, "promotions?"+w.periodQuery(), &got)
+
+	require.Len(t, got.ManualDiscounts, 2)
+	totals := map[uuid.UUID][2]int64{}
+	for _, row := range got.ManualDiscounts {
+		totals[row.StaffIdentityID] = [2]int64{row.BillCount, row.DiscountVND}
+	}
+	assert.Equal(t, map[uuid.UUID][2]int64{
+		staffA.actor.StaffID: {1, 10_000},
+		staffB.actor.StaffID: {1, 5_000},
+	}, totals)
+}
+
+func TestPromotionReport_ManualDiscountCancelledUnits(t *testing.T) {
+	w := newPromoWorld(t)
+	staffA := newStaffSeed(t, w.Queries, "Thu ngân Lan", "CSHA1", auth.RoleCashier, "")
+	staffB := newStaffSeed(t, w.Queries, "Thu ngân Hùng", "CSHB2", auth.RoleCashier, "")
+
+	mustExec(t, w.db, `UPDATE promotions SET enabled = FALSE WHERE id IN ($1, $2)`, w.itemPromo, w.billPromo)
+
+	// Sale 1: 2 cakes (200k), Staff A applies 20% manual bill discount (40k = 20k/cake).
+	// Partial pay locks discounts; cancelling 1 cake releases 20k, leaving 20k net.
+	sessA, checkA := w.open(t, line{Item: w.cake, Quantity: 2})
+	_, _, err := sales.NewSetCheckDiscountHandler(w.Sales).Handle(
+		context.Background(), staffA.actor, sales.SetCheckDiscountCommand{
+			RequestID: uuid.New(),
+			CheckID:   checkA,
+			Kind:      "PERCENT",
+			Value:     20,
+			Reason:    "Giảm theo hóa đơn",
+		})
+	require.NoError(t, err)
+	w.pay(t, sessA, checkA, 10_000)
+	w.CancelUnit(t, sessA, w.cake)
+	w.FinishSale(t, sessA, checkA)
+
+	// Sale 2: 1 cake (100k) + 1 tea (20k), Staff B applies a 10k line discount on
+	// the cake, partial pay to lock, cancel the cake (leaving 0 effective discount on Staff B's row),
+	// and finish the sale with the remaining tea.
+	sessB, checkB := w.open(t, line{Item: w.cake, Quantity: 1}, line{Item: w.tea, Quantity: 1})
+	cakeItemID := w.CommittedItem(t, sessB, checkB, w.cake)
+	_, _, err = sales.NewSetCommittedItemDiscountHandler(w.Sales).Handle(
+		context.Background(), staffB.actor, sales.SetCommittedItemDiscountCommand{
+			RequestID:        uuid.New(),
+			ServiceSessionID: sessB,
+			CommittedItemID:  cakeItemID,
+			Kind:             "FIXED",
+			Value:            10_000,
+			Reason:           "Ưu đãi thử nghiệm",
+		})
+	require.NoError(t, err)
+	w.pay(t, sessB, checkB, 10_000)
+	w.CancelUnit(t, sessB, w.cake)
+	w.FinishSale(t, sessB, checkB)
+
+	var got reports.PromotionsReportResponse
+	raw := w.report(t, "promotions?"+w.periodQuery(), &got)
+
+	assert.Contains(t, raw, `"campaigns":[]`)
+	assert.Zero(t, got.TotalDiscountVND)
+	assert.Zero(t, got.BillCount)
+	require.Len(t, got.ManualDiscounts, 1)
+	assert.Equal(t, staffA.actor.StaffID, got.ManualDiscounts[0].StaffIdentityID)
+	assert.Equal(t, "Thu ngân Lan", got.ManualDiscounts[0].DisplayName)
+	assert.EqualValues(t, 1, got.ManualDiscounts[0].BillCount)
+	assert.EqualValues(t, 20_000, got.ManualDiscounts[0].DiscountVND)
 }
 
 func TestHandover_IncludesDiscount(t *testing.T) {

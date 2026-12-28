@@ -39,7 +39,19 @@ export const ERROR_MESSAGES: Record<string, string> = {
   MODIFIER_GROUP_RETIRED: "Nhóm tùy chọn bắt buộc của món này đã ngừng bán.",
   MODIFIER_GROUP_UNAVAILABLE: "Nhóm tùy chọn bắt buộc của món này hiện tạm hết.",
   INVALID_PREPARATION_NOTE: "Ghi chú pha chế không hợp lệ (tối đa 200 ký tự).",
+  INVALID_ORDER_NOTE: "Ghi chú đơn hàng không hợp lệ (tối đa 200 ký tự).",
   INVALID_QUANTITY: "Số lượng món phải từ 1 đến 9999.",
+  DISCOUNT_ZERO_UNCONFIRMED: "Giảm giá đưa hóa đơn về 0₫. Vui lòng xác nhận để tất toán.",
+  DRAFT_DISCOUNT_CONFLICT:
+    "Đơn nháp đang có giảm giá xung đột với hóa đơn hiện tại. Hãy bấm “bỏ” ở dòng chiết khấu đơn của món chưa gửi rồi chốt lại.",
+  CHECK_DISCOUNTS_LOCKED: "Hóa đơn đã thanh toán hoặc đã khóa, không thể thay đổi giảm giá.",
+  INVALID_MANUAL_DISCOUNT:
+    "Giá trị giảm giá không hợp lệ. Phần trăm từ 1–100 hoặc số tiền nguyên dương.",
+  DISCOUNT_REASON_REQUIRED: "Vui lòng nhập lý do giảm giá (1–200 ký tự).",
+  DRAFT_DISCOUNT_TARGETS_CHECK:
+    "Đơn nháp đang gắn với hóa đơn mở. Vui lòng giảm giá trực tiếp trên hóa đơn đó.",
+  DISCOUNT_WOULD_CLOSE_PENDING_BILL:
+    "Không thể giảm hóa đơn về 0₫ khi vẫn còn đơn nháp gắn với hóa đơn này.",
   EMPTY_DRAFT: "Đơn chưa có món nào để thanh toán.",
   COMMIT_MENU_ITEM_UNAVAILABLE:
     "Một món trong đơn vừa được tạm ngưng phục vụ. Vui lòng kiểm tra lại đơn.",
@@ -80,6 +92,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   INVALID_PREPARATION_REASON: "Lý do không hợp lệ.",
   PREPARATION_ALERT_ALREADY_ACKNOWLEDGED: "Cảnh báo này đã được xác nhận.",
   PREPARATION_WASTE_ALREADY_REMADE: "Món này đã được pha lại trước đó.",
+  KDS_MODE_ACTIVE: "Bếp KDS đang bật, vui lòng thao tác trên màn hình Bếp KDS.",
   NOT_AUTHORIZED: "Mã PIN Quản lý không đúng hoặc không có quyền thực hiện thao tác này.",
   INVALID_INPUT: "Dữ liệu gửi lên không hợp lệ.",
   TABLE_NOT_FOUND: "Không tìm thấy bàn.",

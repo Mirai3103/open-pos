@@ -2,6 +2,7 @@ import { AlertCircle, AlertTriangle, Tag, Trash2 } from "lucide-react";
 import type {
   CatalogSellableCategoryResponse,
   SalesDraftItemResponse,
+  SalesManualDiscountResponse,
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
@@ -13,10 +14,18 @@ import { CancellableUnitsList } from "./cancellable-units-list";
 import { DiscountLines } from "./discount-lines";
 import { DraftItemRow } from "./draft-item-row";
 import { LinePrice } from "./line-price";
+import { OrderNoteField } from "./order-note-field";
 import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
 import { summaryDeductions, checkHasDiscounts, itemDiscounts, itemDiscountVnd } from "@/lib/discounts";
 import { estimateDiscounts } from "../lib/discounts";
+import {
+  formatManualDiscountSummary,
+  isCheckDiscountsLocked,
+  resolveBillDiscountTarget,
+  strandedDraftDiscount,
+} from "../lib/manual-discount";
+import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import type { DineInStatus, ServiceMode } from "../lib/dine-in";
@@ -40,6 +49,16 @@ export interface DineInPanelProps {
   onEditItem: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemoveItem: (itemId: string) => void;
+  onEditItemDiscount?: (item: SalesDraftItemResponse) => void;
+  onRemoveItemDiscount?: (itemId: string) => void;
+  onEditCommittedItemDiscount?: (committedItemId: string, current: SalesManualDiscountResponse | null) => void;
+  onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
+  onEditBillDiscount?: () => void;
+  onRemoveBillDiscount?: () => void;
+  onRemoveDraftBillDiscount?: () => void;
+  onSaveOrderNote?: (note: string) => void | Promise<void>;
+  isOrderNotePending?: boolean;
+  orderNoteError?: string | null;
   onSend: () => void;
   onCollect: () => void;
   onClose: () => void;
@@ -105,6 +124,17 @@ export function DineInPanel(props: DineInPanelProps) {
   const hasExistingCheckCharge = draftEstimate != null && checkChargeVnd !== addedChargeVnd;
   const showDraftEstimate = draftEstimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
   const estimateDimClass = props.isEstimatePending ? " opacity-50" : "";
+  // Before the first round there is no bill yet, so a zero balance would read
+  // as "nothing to pay"; show what the draft is expected to cost instead.
+  const nothingBilledYet = draftItems.length > 0 && totalBaseCharge === 0 && totalApplied === 0;
+  const billTarget = resolveBillDiscountTarget(session);
+  const strandedDiscount = strandedDraftDiscount(session);
+  const showBillDiscountControl =
+    Boolean(props.onEditBillDiscount) &&
+    (billTarget.kind === "CHECK" ||
+      (billTarget.kind === "DRAFT" && (draftItems.length > 0 || Boolean(billTarget.current))));
+  const billManualDiscount =
+    billTarget.kind === "CHECK" || billTarget.kind === "DRAFT" ? billTarget.current : null;
   const { done, total } = status.progress;
   const clearDraftAction = cancelActionFor(session, "draft");
   const submittedOrders = (session.orders ?? []).filter((o) => Boolean(o.id));
@@ -128,6 +158,17 @@ export function DineInPanel(props: DineInPanelProps) {
       />
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-muted/10">
+        {props.onSaveOrderNote && (
+          <OrderNoteField
+            key={session.id ?? "dine-in-note"}
+            note={session.order_note}
+            onSave={props.onSaveOrderNote}
+            isPending={props.isOrderNotePending}
+            disabled={!props.isShiftOpen}
+            error={props.orderNoteError}
+          />
+        )}
+
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">Lượt đang gọi</h3>
@@ -150,7 +191,18 @@ export function DineInPanel(props: DineInPanelProps) {
           )}
           {draftItems.length > 0 ? (
             draftItems.map((item) => (
-              <DraftItemRow key={item.id} item={item} estimateItems={session?.draft?.estimate?.items} menu={props.menu} onEdit={props.onEditItem} onQuantityChange={props.onQuantityChange} onRemove={props.onRemoveItem} disabled={!props.isShiftOpen} />
+              <DraftItemRow
+                key={item.id}
+                item={item}
+                estimateItems={session?.draft?.estimate?.items}
+                menu={props.menu}
+                onEdit={props.onEditItem}
+                onQuantityChange={props.onQuantityChange}
+                onRemove={props.onRemoveItem}
+                onEditDiscount={props.onEditItemDiscount}
+                onRemoveDiscount={props.onRemoveItemDiscount}
+                disabled={!props.isShiftOpen}
+              />
             ))
           ) : (
             status.canOrder && <p className="text-xs text-muted-foreground">Chọn món để bắt đầu lượt mới</p>
@@ -196,15 +248,66 @@ export function DineInPanel(props: DineInPanelProps) {
               <h3 className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">Đã gửi bếp</h3>
               {total > 0 && <span className="font-mono text-2xs tabular-nums text-muted-foreground">{`${done}/${total} món xong`}</span>}
             </div>
-            {allocations.map(({ check, allocation: a }) => (
-              <div key={a.id} className="rounded-xl border border-border bg-card p-3 space-y-0.5">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold">{`${a.allocated_quantity ?? 0} × ${a.name ?? ""}`}</span>
-                  <LinePrice menuVnd={a.amount_vnd ?? 0} discountVnd={itemDiscountVnd(check, a.id ?? "")} className="text-sm" />
+            {allocations.map(({ check, allocation: a }) => {
+              const canEditCheckItem =
+                !isCheckDiscountsLocked(check) &&
+                Boolean(props.onEditCommittedItemDiscount) &&
+                Boolean(a.committed_item_id);
+              return (
+                <div key={a.id} className="rounded-xl border border-border bg-card p-3 space-y-0.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-sm font-semibold">{`${a.allocated_quantity ?? 0} × ${a.name ?? ""}`}</span>
+                    <LinePrice menuVnd={a.amount_vnd ?? 0} discountVnd={itemDiscountVnd(check, a.id ?? "")} className="text-sm" />
+                  </div>
+                  <DiscountLines lines={itemDiscounts(check, a.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
+                  {canEditCheckItem && (
+                    <div className="flex items-center gap-1.5 pl-2 pt-0.5 text-2xs">
+                      <span className="text-muted-foreground">
+                        {a.manual_discount
+                          ? `Giảm tay ${formatManualDiscountSummary(a.manual_discount)}`
+                          : "Giảm tay"}
+                      </span>
+                      {a.manual_discount ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!props.isShiftOpen}
+                            onClick={() =>
+                              props.onEditCommittedItemDiscount?.(
+                                a.committed_item_id!,
+                                a.manual_discount ?? null,
+                              )
+                            }
+                            className="font-semibold text-primary hover:underline disabled:opacity-50"
+                          >
+                            sửa
+                          </button>
+                          {props.onRemoveCommittedItemDiscount && (
+                            <button
+                              type="button"
+                              disabled={!props.isShiftOpen}
+                              onClick={() => props.onRemoveCommittedItemDiscount?.(a.committed_item_id!)}
+                              className="font-semibold text-destructive hover:underline disabled:opacity-50"
+                            >
+                              bỏ
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!props.isShiftOpen}
+                          onClick={() => props.onEditCommittedItemDiscount?.(a.committed_item_id!, null)}
+                          className="font-semibold text-primary hover:underline disabled:opacity-50"
+                        >
+                          + Giảm giá
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <DiscountLines lines={itemDiscounts(check, a.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
-              </div>
-            ))}
+              );
+            })}
 
             {showReprintControls && (
               <div className="space-y-1.5 pt-1">
@@ -284,6 +387,55 @@ export function DineInPanel(props: DineInPanelProps) {
       )}
 
       <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0">
+        {strandedDiscount && (
+          <StrandedDraftDiscountRow
+            discount={strandedDiscount}
+            disabled={!props.isShiftOpen}
+            onRemove={props.onRemoveDraftBillDiscount}
+          />
+        )}
+        {showBillDiscountControl && (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate text-muted-foreground">
+              {billManualDiscount
+                ? `Chiết khấu đơn ${formatManualDiscountSummary(billManualDiscount)}`
+                : "Chiết khấu đơn"}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {billManualDiscount ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={!props.isShiftOpen}
+                    onClick={() => props.onEditBillDiscount?.()}
+                    className="font-semibold text-primary hover:underline disabled:opacity-50"
+                  >
+                    sửa
+                  </button>
+                  {props.onRemoveBillDiscount && (
+                    <button
+                      type="button"
+                      disabled={!props.isShiftOpen}
+                      onClick={() => props.onRemoveBillDiscount?.()}
+                      className="font-semibold text-destructive hover:underline disabled:opacity-50"
+                    >
+                      bỏ
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!props.isShiftOpen}
+                  onClick={() => props.onEditBillDiscount?.()}
+                  className="font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  + Giảm giá
+                </button>
+              )}
+            </span>
+          </div>
+        )}
         {hasAnyCheckDiscounts ? (
           <>
             <div className="flex items-baseline justify-between text-xs text-muted-foreground">
@@ -308,6 +460,11 @@ export function DineInPanel(props: DineInPanelProps) {
               </div>
             )}
           </>
+        ) : nothingBilledYet ? (
+          <div className={`flex items-baseline justify-between transition-opacity${estimateDimClass}`}>
+            <span className="text-sm font-bold">Dự kiến phải trả</span>
+            <span className="font-mono text-2xl font-bold tabular-nums text-success">{formatVND(addedChargeVnd)}</span>
+          </div>
         ) : (
           <div className="flex items-baseline justify-between">
             <span className="text-sm font-bold">Còn phải thu</span>

@@ -302,6 +302,16 @@ func applySplitCheck(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Spli
 		}
 	}
 	sides := []*checkledger.Check{checks[source.ID], destinationLedger}
+	// Carry manual bill discounts using pre-split applied amounts before Unprice.
+	movedUnits := make(map[uuid.UUID]int32, len(items))
+	for _, item := range items {
+		movedUnits[item.CommittedItemID] += item.Quantity
+	}
+	if err := checks[source.ID].ShareBillDiscounts(
+		ctx, destinationLedger, movedUnits, destination == nil,
+	); err != nil {
+		return ServiceSessionResponse{}, AuditRecord{}, err
+	}
 	for _, side := range sides {
 		if err := side.Unprice(ctx); err != nil {
 			return ServiceSessionResponse{}, AuditRecord{}, err
@@ -602,6 +612,10 @@ func applyMergeChecks(ctx context.Context, q *sqlc.Queries, actor Actor, cmd Mer
 	surviving := locked[cmd.SurvivingCheckID]
 	absorbed := locked[cmd.AbsorbedCheckID]
 	survivingLedger := checks[surviving.ID]
+	// Preserve manual bill discount VND from both sides before Unprice.
+	if err := survivingLedger.AbsorbBillDiscounts(ctx, checks[absorbed.ID]); err != nil {
+		return ServiceSessionResponse{}, AuditRecord{}, err
+	}
 	for _, id := range ids {
 		if err := checks[id].Unprice(ctx); err != nil {
 			return ServiceSessionResponse{}, AuditRecord{}, err

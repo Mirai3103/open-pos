@@ -15,6 +15,7 @@ import (
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/changes"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/command"
 	"github.com/Mirai3103/open-pos/apps/server/internal/platform/database/sqlc"
+	"github.com/Mirai3103/open-pos/apps/server/internal/platform/features"
 	"github.com/Mirai3103/open-pos/apps/server/internal/preparation"
 	"github.com/Mirai3103/open-pos/apps/server/internal/sales"
 	"github.com/Mirai3103/open-pos/apps/server/internal/shift"
@@ -46,9 +47,10 @@ func TestWireChangesPublishesEachSliceTopics(t *testing.T) {
 	tablesSlices := tables.NewSlices(apiTestDB, q)
 	guestOrderSlices := guestorder.NewSlices(apiTestDB, q, nil, nil)
 	catalogSlices := catalog.NewSlices(apiTestDB, q, nil)
+	featuresSlices := features.NewSlices(apiTestDB, q)
 
 	hub := changes.NewHub()
-	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices, catalogSlices)
+	wireChanges(hub, salesSlices, preparationSlices, shiftSlices, tablesSlices, guestOrderSlices, catalogSlices, featuresSlices)
 	actor := fixtures.Actor(t, q, auth.RoleManager)
 
 	for _, tc := range []struct {
@@ -64,6 +66,7 @@ func TestWireChangesPublishesEachSliceTopics(t *testing.T) {
 			changes.TopicGuestOrders, changes.TopicPreparation, changes.TopicSales,
 		}},
 		{"catalog", catalogSlices.Runner, []changes.Topic{changes.TopicCatalog}},
+		{"features", featuresSlices.Runner, []changes.Topic{changes.TopicFeatures}},
 	} {
 		t.Run(tc.slice, func(t *testing.T) {
 			cursor := hub.Wait(ctx, "", time.Second).Cursor
@@ -90,7 +93,7 @@ func TestCatalogCommandSignalsOnlyWhatCommitted(t *testing.T) {
 	hub := changes.NewHub()
 	wireChanges(hub, sales.NewSlices(apiTestDB, q), preparation.NewSlices(apiTestDB, q),
 		shift.NewSlices(apiTestDB, q), tables.NewSlices(apiTestDB, q),
-		guestorder.NewSlices(apiTestDB, q, nil, nil), catalogSlices)
+		guestorder.NewSlices(apiTestDB, q, nil, nil), catalogSlices, features.NewSlices(apiTestDB, q))
 	manager := fixtures.Actor(t, q, auth.RoleManager)
 	cashier := fixtures.Actor(t, q, auth.RoleCashier)
 

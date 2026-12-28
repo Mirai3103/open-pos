@@ -7,6 +7,7 @@
  */
 
 export interface ReportsHandoverSalesSummary {
+  average_order_value_vnd?: number;
   cancelled_units?: number;
   cancelled_vnd?: number;
   comp_vnd?: number;

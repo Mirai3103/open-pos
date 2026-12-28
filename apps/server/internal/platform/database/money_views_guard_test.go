@@ -35,11 +35,14 @@ var moneyViewGuardAllowlist = map[string]string{
 	"ListCompletedSalePostSaleCorrections": "LEFT JOINs refund_completions for pending and completed post-sale refund history",
 	"GetSessionHeldMoney":                  "checks NOT EXISTS on refund_completions to count pending refunds",
 	"GetShiftReconciliationTotals":         "sums payment_voids separately from gross payments for immutable shift snapshots",
+	"ReportsGetShiftLiveDrawerTotals":      "sums payment_voids separately from gross payments for live OPEN shift drawer totals",
+	"ReportsListShiftUnpaidItems":          "multiplies billable_preparation_units counts (or unsubmitted draft quantities) by unit_price_vnd for per-item OPEN check display totals",
 	"GetGlobalShiftClosureBlockers":        "checks NOT EXISTS on refund_completions to count pending refunds",
 	"ReportsGetShiftSalesSummary":          "counts preparation_cancellations rows for the shift",
 	"ReportsGetLossesByKindAndReason":      "aggregates loss events from preparation_cancellations and payment_voids by reason",
 	"ReportsListRecentIncidents":           "lists incident rows from preparation_cancellations and payment_voids",
 	"ReportsGetStaffActivity":              "counts preparation_cancellations and payment_voids per staff identity",
+	"ListCheckBillDiscountBase":            "per-allocation menu value less other discounts, to share a bill discount on Split; no view is per allocation and Split refuses adjusted Checks",
 }
 
 type namedSQLQuery struct {

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
+import { isValidElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { DineInPanel } from "./dine-in-panel";
 import { deriveDineInStatus } from "../lib/dine-in";
@@ -385,6 +386,44 @@ describe("DineInPanel", () => {
     });
   });
 
+  describe("amount before anything is sent", () => {
+    const unsent = {
+      ...session,
+      checks: [],
+      orders: [],
+      preparation_units: [],
+      draft: {
+        state: "EDITABLE",
+        items: [{ id: "i1", name: "Bánh", price_vnd: 66_000, quantity: 1, available: true }],
+        estimate: { draft_subtotal_vnd: 66_000, added_charge_vnd: 60_000, check_charge_vnd: 60_000 },
+      },
+    } as SalesServiceSessionResponse;
+
+    const render = (s: SalesServiceSessionResponse) =>
+      renderToString(
+        <DineInPanel
+          session={s} status={deriveDineInStatus(s)} isShiftOpen sendError={null}
+          isSending={false} isClosing={false} onEditItem={noop} onQuantityChange={noop}
+          onRemoveItem={noop} onSend={noop} onCollect={noop} onClose={noop} onLeave={noop}
+          onChangeTables={noop} onMerge={noop} mode="DINE_IN" onModeChange={noop}
+          modeLocked={false} onNewOrder={noop}
+        />,
+      );
+
+    it("shows the draft's expected charge instead of a zero balance", () => {
+      const html = render(unsent);
+      expect(html).toContain("Dự kiến phải trả");
+      expect(html).toContain("60.000");
+      expect(html).not.toContain("Còn phải thu");
+    });
+
+    it("keeps the balance owed once a round is on a check", () => {
+      const html = render({ ...unsent, checks: session.checks, orders: session.orders });
+      expect(html).toContain("Còn phải thu");
+      expect(html).not.toContain("Dự kiến phải trả");
+    });
+  });
+
   describe("promotions and draft estimate", () => {
     it("shows draft server estimate with Bill sau khi thêm món when adding to an existing check", () => {
       const s = {
@@ -497,6 +536,151 @@ describe("DineInPanel", () => {
       expect(html).toContain("-18.000");
       expect(html).toContain("Phải trả");
       expect(html).toContain("162.000");
+    });
+
+    it("hides manual discount controls on a locked check while keeping draft line discount available", () => {
+      const s = {
+        ...session,
+        draft: {
+          state: "EDITABLE",
+          check_target: "CURRENT_UNPAID",
+          items: [{ id: "i1", name: "Trà đào", price_vnd: 35_000, quantity: 1, available: true }],
+        },
+        checks: [
+          {
+            id: "c1",
+            state: "OPEN",
+            charge_vnd: 30_000,
+            balance_vnd: 20_000,
+            effective_received_vnd: 10_000,
+            payments: [{ id: "p1", method: "CASH", applied_amount_vnd: 10_000 }],
+            allocations: [
+              { id: "a1", committed_item_id: "ci1", name: "Bạc xỉu", allocated_quantity: 1, amount_vnd: 30_000, submitted: true },
+            ],
+          },
+        ],
+      } as SalesServiceSessionResponse;
+
+      const html = renderToString(
+        <DineInPanel
+          session={s}
+          status={deriveDineInStatus(s)}
+          isShiftOpen
+          sendError={null}
+          isSending={false}
+          isClosing={false}
+          onEditItem={noop}
+          onQuantityChange={noop}
+          onRemoveItem={noop}
+          onEditItemDiscount={noop}
+          onEditCommittedItemDiscount={noop}
+          onEditBillDiscount={noop}
+          onSend={noop}
+          onCollect={noop}
+          onClose={noop}
+          onLeave={noop}
+          onChangeTables={noop}
+          onMerge={noop}
+          mode="DINE_IN"
+          onModeChange={noop}
+          modeLocked={false}
+          onNewOrder={noop}
+        />,
+      );
+      // Draft line still shows + Giảm giá
+      const draftSection = html.slice(html.indexOf("Lượt đang gọi"), html.indexOf("Đã gửi bếp"));
+      const sentSection = html.slice(html.indexOf("Đã gửi bếp"));
+      expect(draftSection).toContain("+ Giảm giá");
+      // Locked check hides committed line and bill discount controls
+      expect(sentSection).not.toContain("+ Giảm giá");
+      expect(sentSection).not.toContain("Chiết khấu đơn");
+    });
+
+    it("never forwards MouseEvent to onEditBillDiscount or onRemoveBillDiscount", () => {
+      const findButtons = (node: ReactNode, label: string, out: Array<(e: unknown) => void> = []) => {
+        if (Array.isArray(node)) {
+          for (const child of node) findButtons(child, label, out);
+        } else if (isValidElement<{ children?: ReactNode; onClick?: (e: unknown) => void }>(node)) {
+          if (node.type === "button" && node.props.children === label && typeof node.props.onClick === "function") {
+            out.push(node.props.onClick);
+          }
+          findButtons(node.props.children, label, out);
+        }
+        return out;
+      };
+
+      const fakeEvent = { type: "click", preventDefault: () => {} };
+
+      const onEditAdd = mock(() => {});
+      const addTree = DineInPanel({
+        session,
+        status: deriveDineInStatus(session),
+        isShiftOpen: true,
+        sendError: null,
+        isSending: false,
+        isClosing: false,
+        onEditItem: noop,
+        onQuantityChange: noop,
+        onRemoveItem: noop,
+        onEditBillDiscount: onEditAdd,
+        onSend: noop,
+        onCollect: noop,
+        onClose: noop,
+        onLeave: noop,
+        onChangeTables: noop,
+        onMerge: noop,
+        mode: "DINE_IN",
+        onModeChange: noop,
+        modeLocked: false,
+        onNewOrder: noop,
+      });
+      const addButtons = findButtons(addTree, "+ Giảm giá");
+      expect(addButtons.length).toBe(1);
+      addButtons[0]!(fakeEvent);
+      expect(onEditAdd.mock.calls).toEqual([[]]);
+
+      const withBillDiscount = {
+        ...session,
+        checks: [
+          {
+            ...session.checks![0]!,
+            manual_discount: { kind: "PERCENT", value: 15, reason: "VIP" },
+          },
+        ],
+      } as SalesServiceSessionResponse;
+      const onEdit = mock(() => {});
+      const onRemove = mock(() => {});
+      const editTree = DineInPanel({
+        session: withBillDiscount,
+        status: deriveDineInStatus(withBillDiscount),
+        isShiftOpen: true,
+        sendError: null,
+        isSending: false,
+        isClosing: false,
+        onEditItem: noop,
+        onQuantityChange: noop,
+        onRemoveItem: noop,
+        onEditBillDiscount: onEdit,
+        onRemoveBillDiscount: onRemove,
+        onSend: noop,
+        onCollect: noop,
+        onClose: noop,
+        onLeave: noop,
+        onChangeTables: noop,
+        onMerge: noop,
+        mode: "DINE_IN",
+        onModeChange: noop,
+        modeLocked: false,
+        onNewOrder: noop,
+      });
+      const editButtons = findButtons(editTree, "sửa");
+      const removeButtons = findButtons(editTree, "bỏ");
+      expect(editButtons.length).toBe(1);
+      expect(removeButtons.length).toBe(1);
+      editButtons[0]!(fakeEvent);
+      removeButtons[0]!(fakeEvent);
+      expect(onEdit.mock.calls).toEqual([[]]);
+      expect(onRemove.mock.calls).toEqual([[]]);
     });
   });
 });

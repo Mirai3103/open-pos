@@ -1,9 +1,9 @@
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useGetShiftsShiftId } from "@/api/generated/endpoints/shifts/shifts";
 import type {
-  ReportsHandoverCashMovement,
   ReportsHandoverSalesSummary,
+  ReportsShiftDetailSalesSummary,
   ShiftClosedShiftDetailResponse,
   ShiftStaffSummary,
 } from "@/api/generated/models";
@@ -15,6 +15,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { SaleDetailSheet } from "@/features/history/components/sale-detail-sheet";
 import {
   DIMENSION_LABELS,
   REASON_LABELS,
@@ -24,23 +25,21 @@ import {
 import { messageForError } from "@/lib/error-messages";
 import { unwrap, type ApiError } from "@/lib/unwrap";
 import { cn, formatVND } from "@/lib/utils";
-import { useShiftHandover } from "../api/use-reports";
+import { useSessionStore } from "@/stores/use-session-store";
+import { reportErrorMessage, useShiftDetail } from "../api/use-reports";
 import { formatReportTimestamp } from "../lib/period";
 import { PrintHandoverButton } from "./print-handover-button";
+import {
+  ShiftCashMovementsList,
+  ShiftCategoriesTable,
+  ShiftOrdersList,
+  ShiftPaymentMethodsCard,
+  ShiftManualDiscountsCard,
+  ShiftPromotionsCard,
+  ShiftServiceModesCard,
+} from "./shift-detail-sections";
 
 const SECTION_LABEL = "text-2xs font-bold tracking-wide text-muted-foreground uppercase";
-
-const MOVEMENT_METHOD_LABELS: Record<string, string> = {
-  PAY_IN: "Thu thêm",
-  PAY_OUT: "Chi ra",
-};
-
-const MOVEMENT_REASON_LABELS: Record<string, string> = {
-  ADD_CHANGE_FUND: "Bổ sung tiền thối lẻ",
-  REMOVE_EXCESS_FLOAT: "Rút bớt tiền mặt dư thừa",
-  SAFE_DROP: "Chuyển tiền vào két an toàn",
-  OTHER: "Lý do khác",
-};
 
 function formatStaff(staff?: ShiftStaffSummary | { display_name?: string; login_code?: string }): string {
   return staff?.display_name?.trim() || staff?.login_code?.trim() || "—";
@@ -50,13 +49,6 @@ function formatSignedVND(diff: number | undefined | null): string {
   if (diff == null || !Number.isFinite(diff)) return "—";
   if (diff > 0) return `+${formatVND(diff)}`;
   return formatVND(diff);
-}
-
-function formatMovementReason(reason?: string, note?: string | null): string {
-  const base = reason ? (MOVEMENT_REASON_LABELS[reason] ?? reason) : "—";
-  const trimmed = note?.trim();
-  if (!trimmed) return base;
-  return reason === "OTHER" ? trimmed : `${base} (${trimmed})`;
 }
 
 interface ReconRow {
@@ -71,77 +63,15 @@ export interface ShiftDetailDrawerProps {
   onClose: () => void;
 }
 
-function CashMovementsSection({
-  movements,
-  isLoading,
-  hasError,
-}: {
-  movements: readonly ReportsHandoverCashMovement[];
-  isLoading: boolean;
-  hasError: boolean;
-}): ReactElement {
-  return (
-    <section className="space-y-2 border-t border-border pt-4">
-      <h3 className={SECTION_LABEL}>Thu / Chi trong ca</h3>
-      {isLoading ? (
-        <p className="text-xs text-muted-foreground">Đang tải danh sách thu / chi…</p>
-      ) : hasError ? (
-        <p className="rounded-xl border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
-          Không tải được chi tiết thu / chi. Vui lòng thử in phiếu kết ca hoặc làm mới.
-        </p>
-      ) : movements.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
-          Không có giao dịch thu / chi trong ca.
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {movements.map((m, index) => {
-            const isPayIn = m.method === "PAY_IN";
-            return (
-              <li
-                key={m.id ?? `movement-${index}`}
-                className="flex items-start justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-xs"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={cn("font-bold", isPayIn ? "text-success" : "text-destructive")}>
-                      {m.method ? (MOVEMENT_METHOD_LABELS[m.method] ?? m.method) : "—"}
-                    </span>
-                    <span className="text-muted-foreground">·</span>
-                    <span className="text-muted-foreground">
-                      {formatReportTimestamp(m.occurred_at)}
-                    </span>
-                  </div>
-                  <p className="text-foreground">{formatMovementReason(m.reason, m.note)}</p>
-                  <p className="text-2xs text-muted-foreground">
-                    Tạo: {formatStaff(m.initiated_by)}
-                    {m.approved_by ? ` · Duyệt: ${formatStaff(m.approved_by)}` : ""}
-                  </p>
-                </div>
-                <span
-                  className={cn(
-                    "shrink-0 font-mono font-bold tabular-nums",
-                    isPayIn ? "text-success" : "text-destructive",
-                  )}
-                >
-                  {isPayIn ? "+" : "-"}
-                  {formatVND(m.amount_vnd ?? 0)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** Compact shift revenue breakdown showing discount beside comp. */
+/** Compact shift revenue breakdown showing discount beside comp, order count, and AOV. */
 export function ShiftSalesSummarySection({
   summary,
 }: {
-  summary: ReportsHandoverSalesSummary;
+  summary: ReportsHandoverSalesSummary | ReportsShiftDetailSalesSummary;
 }): ReactElement {
+  const aov = summary.average_order_value_vnd;
+  const formattedAov = aov != null && Number.isFinite(aov) ? formatVND(aov) : "—";
+
   return (
     <section className="space-y-2 border-t border-border pt-4">
       <h3 className={SECTION_LABEL}>Tổng quan bán hàng trong ca</h3>
@@ -170,19 +100,49 @@ export function ShiftSalesSummarySection({
             {formatVND(summary.comp_vnd ?? 0)}
           </dd>
         </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Hoàn tiền</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.refunded_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Hủy món</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.cancelled_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Số hóa đơn</dt>
+          <dd className="font-mono font-semibold tabular-nums text-foreground">
+            {summary.completed_sales_count ?? 0}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Trung bình hóa đơn</dt>
+          <dd className="font-mono font-semibold tabular-nums text-foreground">
+            {formattedAov}
+          </dd>
+        </div>
       </dl>
     </section>
   );
 }
 
-function ShiftDetailBody({ shiftId }: { shiftId: string }): ReactElement {
+function ShiftDetailBody({
+  shiftId,
+  onSelectSale,
+}: {
+  shiftId: string;
+  onSelectSale: (completedSaleId: string) => void;
+}): ReactElement {
   const detailQuery = useGetShiftsShiftId<ShiftClosedShiftDetailResponse, ApiError>(shiftId, {
     query: {
       staleTime: 30_000,
       select: unwrap,
     },
   });
-  const handoverQuery = useShiftHandover(shiftId);
+  const shiftDetailQuery = useShiftDetail(shiftId);
 
   if (detailQuery.isPending) {
     return <p className="py-8 text-center text-sm text-muted-foreground">Đang tải chi tiết ca…</p>;
@@ -200,10 +160,11 @@ function ShiftDetailBody({ shiftId }: { shiftId: string }): ReactElement {
   }
 
   const detail = detailQuery.data;
+  const shiftDetail = shiftDetailQuery.detail;
   const cashCounts = detail.cash_counts ?? [];
   const qrObservations = detail.qr_observations ?? [];
   const discrepancies = detail.discrepancies ?? [];
-  const movements = handoverQuery.handover?.cash_movements ?? [];
+  const movements = shiftDetail?.cash_movements ?? [];
 
   const reconRows: ReconRow[] = [
     {
@@ -270,8 +231,8 @@ function ShiftDetailBody({ shiftId }: { shiftId: string }): ReactElement {
         </div>
       </section>
 
-      {handoverQuery.handover?.sales_summary && (
-        <ShiftSalesSummarySection summary={handoverQuery.handover.sales_summary} />
+      {shiftDetail?.sales_summary && (
+        <ShiftSalesSummarySection summary={shiftDetail.sales_summary} />
       )}
 
       <section className="space-y-2 border-t border-border pt-4">
@@ -431,11 +392,14 @@ function ShiftDetailBody({ shiftId }: { shiftId: string }): ReactElement {
         )}
       </section>
 
-      <CashMovementsSection
-        movements={movements}
-        isLoading={handoverQuery.isPending}
-        hasError={Boolean(handoverQuery.error)}
-      />
+      <section className="space-y-2 border-t border-border pt-4">
+        <h3 className={SECTION_LABEL}>Thu / Chi trong ca</h3>
+        <ShiftCashMovementsList
+          movements={movements}
+          isLoading={shiftDetailQuery.isPending}
+          hasError={Boolean(shiftDetailQuery.error)}
+        />
+      </section>
 
       <section className="space-y-2 border-t border-border pt-4">
         <h3 className={SECTION_LABEL}>Lý do chênh lệch</h3>
@@ -469,20 +433,59 @@ function ShiftDetailBody({ shiftId }: { shiftId: string }): ReactElement {
           </ul>
         )}
       </section>
+
+      {shiftDetailQuery.error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
+        >
+          {`Không thể tải đầy đủ phân tích bán hàng và danh sách đơn hàng: ${reportErrorMessage(shiftDetailQuery.error)}`}
+        </div>
+      )}
+
+      {shiftDetail && (
+        <div className="space-y-4 border-t border-border pt-4">
+          <ShiftPaymentMethodsCard paymentMethods={shiftDetail.payment_methods} />
+          <ShiftServiceModesCard serviceModes={shiftDetail.service_modes} />
+          <ShiftPromotionsCard promotions={shiftDetail.promotions} />
+          <ShiftManualDiscountsCard manualDiscounts={shiftDetail.manual_discounts} />
+          <ShiftCategoriesTable categories={shiftDetail.categories} />
+          <section className="space-y-2">
+            <h3 className={SECTION_LABEL}>Danh sách đơn hàng trong ca</h3>
+            <ShiftOrdersList orders={shiftDetail.orders} onSelectSale={onSelectSale} />
+          </section>
+        </div>
+      )}
     </div>
   );
 }
 
 /** Accessible right-side sheet showing full immutable details for one closed shift. */
 export function ShiftDetailDrawer({ shiftId, onClose }: ShiftDetailDrawerProps): ReactElement | null {
+  const [prevShiftId, setPrevShiftId] = useState(shiftId);
+  const [selectedSaleId, setSelectedSaleId] = useState<string | undefined>(undefined);
+  const canInspectAudit = useSessionStore((s) => s.hasCapability("audit.inspect"));
+
+  if (shiftId !== prevShiftId) {
+    setPrevShiftId(shiftId);
+    setSelectedSaleId(undefined);
+  }
+
   if (!shiftId) return null;
   const shortId = shiftId.slice(0, 8).toUpperCase();
 
   return (
     <Sheet
       open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(open, eventDetails) => {
+        if (!open) {
+          if (selectedSaleId) {
+            eventDetails?.cancel();
+            setSelectedSaleId(undefined);
+          } else {
+            onClose();
+          }
+        }
       }}
     >
       <SheetContent side="right" className="w-full overflow-y-auto data-[side=right]:sm:max-w-xl">
@@ -491,8 +494,13 @@ export function ShiftDetailDrawer({ shiftId, onClose }: ShiftDetailDrawerProps):
           <SheetDescription>Biên bản đối soát và lịch sử kiểm đếm bất biến</SheetDescription>
         </SheetHeader>
         <div className="px-6 pb-6">
-          <ShiftDetailBody shiftId={shiftId} />
+          <ShiftDetailBody shiftId={shiftId} onSelectSale={setSelectedSaleId} />
         </div>
+        <SaleDetailSheet
+          saleId={selectedSaleId}
+          onClose={() => setSelectedSaleId(undefined)}
+          canInspectAudit={canInspectAudit}
+        />
       </SheetContent>
     </Sheet>
   );

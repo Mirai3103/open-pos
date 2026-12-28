@@ -7,6 +7,7 @@ import {
   useGetSalesServiceSessionsIdCompletedSale,
   getGetSalesServiceSessionsIdQueryKey,
   usePostSalesServiceSessionsTakeaway,
+  usePutSalesServiceSessionsIdNote,
   usePutSalesServiceSessionsIdServiceMode,
   usePostSalesServiceSessionsIdDraft,
   usePostSalesServiceSessionsIdDraftItems,
@@ -16,6 +17,7 @@ import {
   usePatchSalesServiceSessionsIdDraftItemsItemIdPreparationNote,
   useDeleteSalesServiceSessionsIdDraftItemsItemId,
 } from "@/api/generated/endpoints/sales/sales";
+import { getGetPreparationQueueQueryKey } from "@/api/generated/endpoints/preparation/preparation";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import { unwrap, unwrapNullable } from "@/lib/unwrap";
 import { shouldPollSession, type ServiceMode } from "../lib/dine-in";
@@ -330,6 +332,38 @@ export function useStartNextDraft() {
       });
       const data = unwrap(res);
       queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sessionId), res);
+      return data;
+    },
+  };
+}
+
+/**
+ * Sets or clears the single order note of an ACTIVE Service Session (including
+ * after full payment). Does not trigger kitchen ticket printing.
+ */
+export function useSetOrderNote(sessionId: string) {
+  const queryClient = useQueryClient();
+  const mutation = usePutSalesServiceSessionsIdNote();
+
+  return {
+    isPending: mutation.isPending,
+    setOrderNote: async (
+      note: string,
+      requestId?: string,
+      targetSessionId?: string,
+    ): Promise<SalesServiceSessionResponse> => {
+      const sid = targetSessionId || sessionId;
+      const res = await mutation.mutateAsync({
+        id: sid,
+        data: {
+          request_id: requestId ?? newRequestId(),
+          note: note.trim(),
+        },
+      });
+      const data = unwrap(res);
+      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
+      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
+      void queryClient.invalidateQueries({ queryKey: getGetPreparationQueueQueryKey() });
       return data;
     },
   };

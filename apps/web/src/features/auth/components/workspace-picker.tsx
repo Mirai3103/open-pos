@@ -1,10 +1,12 @@
 import * as React from "react";
-import { ChefHat, ShieldCheck, ShoppingCart } from "lucide-react";
+import { ChefHat, LogOut, ShieldCheck, ShoppingCart } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { Button } from "@/components/ui/button";
 import { AuthHeader } from "./auth-header";
-import { useDeclareWorkspace } from "../api/use-auth";
+import { useDeclareWorkspace, useSignOut } from "../api/use-auth";
+import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
+import { isKdsEnabled } from "@/features/store-features/lib/store-features";
 import { rememberedWorkspace, useSessionStore, type Workspace } from "@/stores/use-session-store";
 import { messageForError } from "@/lib/error-messages";
 import { playSuccessChirp, playTapChirp } from "@/lib/sound";
@@ -45,9 +47,25 @@ const CHOICES: WorkspaceChoice[] = [
 export function WorkspacePicker() {
   const navigate = useNavigate();
   const declare = useDeclareWorkspace();
+  const signOut = useSignOut();
   const displayName = useSessionStore((s) => s.displayName);
+  const capabilities = useSessionStore((s) => s.capabilities);
+  const roles = useSessionStore((s) => s.roles);
+  const { map: featureMap } = useStoreFeatures();
+  const kdsEnabled = isKdsEnabled(featureMap);
+  const canPrepare = capabilities.includes("preparation.operate");
+  const visibleChoices = CHOICES.filter((choice) => {
+    if (choice.value === "preparation") return kdsEnabled && canPrepare;
+    if (choice.value === "cashier") return capabilities.includes("sales.operate");
+    if (choice.value === "manager") return roles.includes("MANAGER");
+    return false;
+  });
+
   const remembered = rememberedWorkspace();
   const [selected, setSelected] = React.useState<Workspace>(remembered ?? "cashier");
+  const effectiveSelected = visibleChoices.some((c) => c.value === selected)
+    ? selected
+    : (visibleChoices[0]?.value ?? null);
 
   const choose = (workspace: Workspace) => {
     playTapChirp();
@@ -55,7 +73,8 @@ export function WorkspacePicker() {
   };
 
   const confirm = () => {
-    declare.mutate(selected, {
+    if (!effectiveSelected) return;
+    declare.mutate(effectiveSelected, {
       onSuccess: () => {
         playSuccessChirp();
         void navigate({ to: "/" });
@@ -88,69 +107,108 @@ export function WorkspacePicker() {
 
           {/* Workspace Chips */}
           <div className="mb-6 flex w-full flex-col gap-3">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">
-                Khu vực phân bổ:
-              </span>
-              <span className="font-mono text-3xs text-muted-foreground">Chọn 1 trạm</span>
-            </div>
+            {visibleChoices.length > 0 ? (
+              <>
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">
+                    Khu vực phân bổ:
+                  </span>
+                  <span className="font-mono text-3xs text-muted-foreground">Chọn 1 trạm</span>
+                </div>
 
-            <div role="group" aria-label="Chọn trạm làm việc" className="grid w-full grid-cols-1 gap-2.5">
-              {CHOICES.map(({ value, label, subLabel, hint, icon: Icon }) => {
-                const isSelected = value === selected;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => choose(value)}
-                    className={cn(
-                      "flex min-h-[56px] cursor-pointer select-none items-center justify-between gap-3 rounded-2xl border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]",
-                      isSelected
-                        ? "border-primary bg-primary-soft text-foreground ring-2 ring-primary shadow-xs"
-                        : "border-border bg-card text-foreground shadow-2xs hover:bg-muted/70",
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
+                <div role="group" aria-label="Chọn trạm làm việc" className="grid w-full grid-cols-1 gap-2.5">
+                  {visibleChoices.map(({ value, label, subLabel, hint, icon: Icon }) => {
+                    const isSelected = value === effectiveSelected;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => choose(value)}
                         className={cn(
-                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-2xs transition",
+                          "flex min-h-[56px] cursor-pointer select-none items-center justify-between gap-3 rounded-2xl border p-3 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]",
                           isSelected
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted text-muted-foreground",
+                            ? "border-primary bg-primary-soft text-foreground ring-2 ring-primary shadow-xs"
+                            : "border-border bg-card text-foreground shadow-2xs hover:bg-muted/70",
                         )}
                       >
-                        <Icon className="size-5" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-sm font-bold leading-tight">{label}</span>
-                        <span className="text-xs text-muted-foreground">{subLabel}</span>
-                      </div>
-                    </div>
-                    <span
-                      className={cn(
-                        "rounded-lg px-2 py-0.5 font-mono text-2xs font-medium",
-                        isSelected
-                          ? "bg-primary/15 text-primary"
-                          : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      {hint}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={cn(
+                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-2xs transition",
+                              isSelected
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            <Icon className="size-5" />
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-sm font-bold leading-tight">{label}</span>
+                            <span className="text-xs text-muted-foreground">{subLabel}</span>
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            "rounded-lg px-2 py-0.5 font-mono text-2xs font-medium",
+                            isSelected
+                              ? "bg-primary/15 text-primary"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : !kdsEnabled && canPrepare ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-center text-sm text-foreground"
+              >
+                <p className="font-semibold">Bếp KDS hiện đang tắt cho toàn cửa hàng.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Tài khoản của bạn hiện chỉ có quyền Pha chế nên chưa có trạm làm việc khả dụng. Vui lòng liên hệ Quản lý để bật lại Bếp KDS hoặc cấp thêm quyền.
+                </p>
+              </div>
+            ) : (
+              <div
+                role="alert"
+                className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-center text-sm text-foreground"
+              >
+                <p className="font-semibold">Chưa có trạm làm việc khả dụng.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Tài khoản của bạn hiện chưa được cấp quyền vào trạm làm việc nào. Vui lòng liên hệ Quản lý để được hỗ trợ.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Confirm Button */}
           <Button
             type="button"
-            disabled={declare.isPending}
+            disabled={declare.isPending || effectiveSelected === null}
             onClick={confirm}
             className="h-12 w-full rounded-xl bg-primary font-sans text-base font-bold text-primary-foreground shadow-xs transition hover:bg-primary-hover active:scale-[0.98]"
           >
             {declare.isPending ? "Đang lưu cấu hình..." : "Xác nhận vào trạm làm việc"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={signOut.isPending}
+            onClick={() =>
+              signOut.mutate(undefined, {
+                onSettled: () => void navigate({ to: "/auth/login" }),
+              })
+            }
+            className="mt-2 h-10 w-full rounded-xl font-sans text-sm font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <LogOut aria-hidden className="mr-1.5 size-4" />
+            <span>{signOut.isPending ? "Đang đăng xuất..." : "Đăng xuất"}</span>
           </Button>
 
           {declare.isError && (

@@ -14,12 +14,20 @@ export function openShiftCommand(openingFloatVnd: number): { opening_float_vnd: 
   return { opening_float_vnd: openingFloatVnd };
 }
 
+export function cashCountAmountCommand(countedCashVnd: number): { counted_cash_vnd: number } {
+  return { counted_cash_vnd: countedCashVnd };
+}
+
 export function cashCountCommand(counts: DenominationCounts): { counted_cash_vnd: number } {
-  return { counted_cash_vnd: calculateDenominationTotal(counts) };
+  return cashCountAmountCommand(calculateDenominationTotal(counts));
+}
+
+export function startReconciliationAmountCommand(countedCashVnd: number): { counted_cash_vnd: number } {
+  return { counted_cash_vnd: countedCashVnd };
 }
 
 export function startReconciliationCommand(counts: DenominationCounts): { counted_cash_vnd: number } {
-  return { counted_cash_vnd: calculateDenominationTotal(counts) };
+  return startReconciliationAmountCommand(calculateDenominationTotal(counts));
 }
 
 export function qrObservationCommand(

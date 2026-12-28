@@ -17,6 +17,8 @@ import (
 const (
 	CapAdminister            = "features.administer"
 	OpSetFeature             = "features.set_feature"
+	KeyBlindShiftCount       = "blind_shift_count"
+	KeyKDS                   = "kds"
 	EventFeatureEnabled      = "STORE_FEATURE_ENABLED"
 	EventFeatureDisabled     = "STORE_FEATURE_DISABLED"
 	EventAuthorizationDenied = "features.authorization_denied"
@@ -43,9 +45,15 @@ func NewRunner(db *sql.DB, queries *sqlc.Queries) *command.Runner {
 // Enabled reports whether key is on, reading inside the caller's transaction
 // when q is transactional. An unknown key is off.
 func Enabled(ctx context.Context, q *sqlc.Queries, key string) (bool, error) {
+	return EnabledOrDefault(ctx, q, key, false)
+}
+
+// EnabledOrDefault reports whether key is on, reading inside the caller's
+// transaction when q is transactional. An unknown key resolves to defaultVal.
+func EnabledOrDefault(ctx context.Context, q *sqlc.Queries, key string, defaultVal bool) (bool, error) {
 	on, err := q.GetStoreFeatureEnabled(ctx, key)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return defaultVal, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("read store feature %q: %w", key, err)

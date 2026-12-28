@@ -95,4 +95,33 @@ describe("PromotionsReportPanel", () => {
     expect(html).toContain("Không có bill nào được giảm giá trong kỳ này");
     expect(html).toContain(formatVND(0));
   });
+
+  it("renders the Giảm tay staff table even when campaigns are empty", () => {
+    const html = renderToStaticMarkup(
+      <PromotionsReportPanel
+        range={makeRange("7d")}
+        report={{
+          from: "2026-12-20T00:00:00+07:00",
+          to: "2026-12-27T00:00:00+07:00",
+          total_discount_vnd: 45_000,
+          bill_count: 2,
+          campaigns: [],
+          manual_discounts: [
+            {
+              staff_identity_id: "staff-1",
+              display_name: "Nguyễn An",
+              bill_count: 2,
+              discount_vnd: 45_000,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(html).toContain("Giảm tay");
+    expect(html).toContain("Nguyễn An");
+    expect(html).toContain(">2<");
+    expect(html).toContain(formatVND(45_000));
+    expect(html).not.toContain("Không có bill nào được giảm giá trong kỳ này");
+  });
 });

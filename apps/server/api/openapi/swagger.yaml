@@ -1060,6 +1060,7 @@ definitions:
     - tables
     - shift
     - catalog
+    - features
     type: string
     x-enum-varnames:
     - TopicSales
@@ -1068,6 +1069,7 @@ definitions:
     - TopicTables
     - TopicShift
     - TopicCatalog
+    - TopicFeatures
   features.FeatureResponse:
     properties:
       enabled:
@@ -2608,6 +2610,40 @@ definitions:
           $ref: '#/definitions/preparation.CorrectStateOutcome'
         type: array
     type: object
+  preparation.FulfillUnitOutcome:
+    properties:
+      code:
+        description: '"UNIT_NOT_FOUND" or "INVALID_TRANSITION"'
+        type: string
+      preparation_unit_id:
+        type: string
+      status:
+        description: '"FULFILLED" or "FAILED"'
+        type: string
+      unit:
+        $ref: '#/definitions/preparation.UnitResponse'
+    type: object
+  preparation.FulfillUnitsCommand:
+    properties:
+      preparation_unit_ids:
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+      request_id:
+        type: string
+    required:
+    - preparation_unit_ids
+    - request_id
+    type: object
+  preparation.FulfillUnitsResponse:
+    properties:
+      outcomes:
+        items:
+          $ref: '#/definitions/preparation.FulfillUnitOutcome'
+        type: array
+    type: object
   preparation.QueueAlertResponse:
     properties:
       acknowledged_at:
@@ -2697,6 +2733,8 @@ definitions:
         type: string
       order_item_unit_count:
         type: integer
+      order_note:
+        type: string
       preparation_note:
         type: string
       print_label:
@@ -3192,6 +3230,8 @@ definitions:
     type: object
   reports.HandoverSalesSummary:
     properties:
+      average_order_value_vnd:
+        type: integer
       cancelled_units:
         type: integer
       cancelled_vnd:
@@ -3320,6 +3360,17 @@ definitions:
         $ref: '#/definitions/reports.LossCategoryFigure'
       wastes:
         $ref: '#/definitions/reports.LossCategoryFigure'
+    type: object
+  reports.ManualDiscountStaffRow:
+    properties:
+      bill_count:
+        type: integer
+      discount_vnd:
+        type: integer
+      display_name:
+        type: string
+      staff_identity_id:
+        type: string
     type: object
   reports.ModifierSalesRow:
     properties:
@@ -3514,6 +3565,10 @@ definitions:
         type: array
       from:
         type: string
+      manual_discounts:
+        items:
+          $ref: '#/definitions/reports.ManualDiscountStaffRow'
+        type: array
       to:
         type: string
       total_discount_vnd:
@@ -3555,24 +3610,234 @@ definitions:
       units_sold:
         type: integer
     type: object
+  reports.ShiftCategoryBreakdown:
+    properties:
+      category_name:
+        type: string
+      comp_vnd:
+        type: integer
+      discount_vnd:
+        type: integer
+      gross_revenue_vnd:
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/reports.ShiftCategoryItemRow'
+        type: array
+      net_revenue_vnd:
+        type: integer
+      share_pct:
+        type: number
+      units_sold:
+        type: integer
+    type: object
+  reports.ShiftCategoryItemRow:
+    properties:
+      comp_vnd:
+        type: integer
+      discount_vnd:
+        type: integer
+      gross_revenue_vnd:
+        type: integer
+      item_name:
+        type: string
+      net_revenue_vnd:
+        type: integer
+      units_sold:
+        type: integer
+    type: object
+  reports.ShiftDetailResponse:
+    properties:
+      cash_movements:
+        items:
+          $ref: '#/definitions/reports.HandoverCashMovement'
+        type: array
+      categories:
+        items:
+          $ref: '#/definitions/reports.ShiftCategoryBreakdown'
+        type: array
+      drawer:
+        $ref: '#/definitions/reports.HandoverReconciliation'
+      manual_discounts:
+        items:
+          $ref: '#/definitions/reports.ManualDiscountStaffRow'
+        type: array
+      orders:
+        items:
+          $ref: '#/definitions/reports.ShiftOrderRow'
+        type: array
+      payment_methods:
+        items:
+          $ref: '#/definitions/reports.PaymentMethodBreakdown'
+        type: array
+      promotions:
+        $ref: '#/definitions/reports.ShiftPromotionsSummary'
+      sales_summary:
+        $ref: '#/definitions/reports.ShiftDetailSalesSummary'
+      service_modes:
+        items:
+          $ref: '#/definitions/reports.ServiceModeBreakdown'
+        type: array
+      shift:
+        $ref: '#/definitions/reports.HandoverShiftInfo'
+      unpaid:
+        $ref: '#/definitions/reports.ShiftUnpaidSummary'
+    type: object
+  reports.ShiftDetailSalesSummary:
+    properties:
+      average_order_value_vnd:
+        type: integer
+      cancelled_units:
+        type: integer
+      cancelled_vnd:
+        type: integer
+      comp_vnd:
+        type: integer
+      completed_sales_count:
+        type: integer
+      discount_vnd:
+        type: integer
+      gross_sales_vnd:
+        type: integer
+      net_revenue_vnd:
+        type: integer
+      prior_shift_comp_vnd:
+        type: integer
+      refunded_vnd:
+        type: integer
+      remake_units:
+        type: integer
+      units_sold:
+        type: integer
+      wasted_units:
+        type: integer
+    type: object
   reports.ShiftHandoverResponse:
     properties:
       cash_movements:
         items:
           $ref: '#/definitions/reports.HandoverCashMovement'
         type: array
+      categories:
+        items:
+          $ref: '#/definitions/reports.ShiftCategoryBreakdown'
+        type: array
       discrepancies:
         items:
           $ref: '#/definitions/reports.HandoverDiscrepancy'
         type: array
+      payment_methods:
+        items:
+          $ref: '#/definitions/reports.PaymentMethodBreakdown'
+        type: array
+      promotions:
+        $ref: '#/definitions/reports.ShiftPromotionsSummary'
       reconciliation:
         $ref: '#/definitions/reports.HandoverReconciliation'
       sales_summary:
         $ref: '#/definitions/reports.HandoverSalesSummary'
+      service_modes:
+        items:
+          $ref: '#/definitions/reports.ServiceModeBreakdown'
+        type: array
       shift:
         $ref: '#/definitions/reports.HandoverShiftInfo'
       store:
         $ref: '#/definitions/reports.HandoverStoreInfo'
+    type: object
+  reports.ShiftOrderRow:
+    properties:
+      completed_at:
+        type: string
+      completed_sale_id:
+        type: string
+      net_total_vnd:
+        type: integer
+      payment_methods:
+        items:
+          type: string
+        type: array
+      post_sale_comp_vnd:
+        type: integer
+      service_mode:
+        type: string
+      service_number:
+        type: string
+      service_session_id:
+        type: string
+      table_names:
+        items:
+          type: string
+        type: array
+    type: object
+  reports.ShiftPromotionRow:
+    properties:
+      bill_count:
+        type: integer
+      discount_vnd:
+        type: integer
+      promotion_id:
+        type: string
+      promotion_name:
+        type: string
+    type: object
+  reports.ShiftPromotionsSummary:
+    properties:
+      no_promotion_net_revenue_vnd:
+        type: integer
+      no_promotion_sales_count:
+        type: integer
+      promotions:
+        items:
+          $ref: '#/definitions/reports.ShiftPromotionRow'
+        type: array
+    type: object
+  reports.ShiftUnpaidItemRow:
+    properties:
+      item_name:
+        type: string
+      line_total_vnd:
+        type: integer
+      quantity:
+        type: integer
+      size_name:
+        type: string
+    type: object
+  reports.ShiftUnpaidSessionRow:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/reports.ShiftUnpaidItemRow'
+        type: array
+      items_count:
+        type: integer
+      opened_at:
+        type: string
+      service_mode:
+        type: string
+      service_number:
+        type: string
+      service_session_id:
+        type: string
+      table_names:
+        items:
+          type: string
+        type: array
+      unpaid_total_vnd:
+        type: integer
+    type: object
+  reports.ShiftUnpaidSummary:
+    properties:
+      items_count:
+        type: integer
+      sessions:
+        items:
+          $ref: '#/definitions/reports.ShiftUnpaidSessionRow'
+        type: array
+      sessions_count:
+        type: integer
+      unpaid_total_vnd:
+        type: integer
     type: object
   reports.ShiftsPeriodSummary:
     properties:
@@ -3736,6 +4001,8 @@ definitions:
         type: string
       id:
         type: string
+      manual_discount:
+        $ref: '#/definitions/sales.ManualDiscountResponse'
       menu_item_id:
         type: string
       modifiers:
@@ -3774,6 +4041,8 @@ definitions:
         type: string
       scope:
         type: string
+      source:
+        type: string
     type: object
   sales.CheckDiscountShareResponse:
     properties:
@@ -3806,10 +4075,14 @@ definitions:
         items:
           $ref: '#/definitions/sales.CheckDiscountResponse'
         type: array
+      discounts_locked:
+        type: boolean
       effective_received_vnd:
         type: integer
       id:
         type: string
+      manual_discount:
+        $ref: '#/definitions/sales.ManualDiscountResponse'
       merged_into_check_id:
         type: string
       payments:
@@ -3859,6 +4132,8 @@ definitions:
     type: object
   sales.CommitOrderDraftCommand:
     properties:
+      confirm_zero:
+        type: boolean
       request_id:
         type: string
     type: object
@@ -3998,6 +4273,8 @@ definitions:
         type: string
       id:
         type: string
+      order_note:
+        type: string
       orders:
         items:
           $ref: '#/definitions/sales.OrderResponse'
@@ -4081,6 +4358,8 @@ definitions:
         type: string
       scope:
         type: string
+      source:
+        type: string
     type: object
   sales.DraftEstimateItem:
     properties:
@@ -4088,6 +4367,8 @@ definitions:
         type: integer
       draft_item_id:
         type: string
+      manual_discount_vnd:
+        type: integer
       net_vnd:
         type: integer
     type: object
@@ -4115,6 +4396,10 @@ definitions:
         type: boolean
       id:
         type: string
+      manual_discount:
+        allOf:
+        - $ref: '#/definitions/sales.ManualDiscountResponse'
+        x-nullable: true
       menu_item_id:
         type: string
       name:
@@ -4159,6 +4444,15 @@ definitions:
       manager_pin:
         type: string
     type: object
+  sales.ManualDiscountResponse:
+    properties:
+      kind:
+        type: string
+      reason:
+        type: string
+      value:
+        type: integer
+    type: object
   sales.MergeChecksCommand:
     properties:
       absorbed_check_id:
@@ -4192,6 +4486,10 @@ definitions:
         items:
           $ref: '#/definitions/sales.DraftItemResponse'
         type: array
+      manual_discount:
+        allOf:
+        - $ref: '#/definitions/sales.ManualDiscountResponse'
+        x-nullable: true
       state:
         type: string
     type: object
@@ -4458,7 +4756,27 @@ definitions:
       service_session:
         $ref: '#/definitions/sales.ServiceSessionResponse'
     type: object
+  sales.RemoveCheckDiscountCommand:
+    properties:
+      request_id:
+        type: string
+    type: object
+  sales.RemoveCommittedItemDiscountCommand:
+    properties:
+      request_id:
+        type: string
+    type: object
+  sales.RemoveDraftBillDiscountCommand:
+    properties:
+      request_id:
+        type: string
+    type: object
   sales.RemoveDraftItemCommand:
+    properties:
+      request_id:
+        type: string
+    type: object
+  sales.RemoveDraftItemDiscountCommand:
     properties:
       request_id:
         type: string
@@ -4512,6 +4830,8 @@ definitions:
           BA-5: the surviving Session, present only on a MERGED Session, so a device
           still showing it can follow the party.
         type: string
+      order_note:
+        type: string
       orders:
         description: Filled from 5D.
         items:
@@ -4542,12 +4862,60 @@ definitions:
       name:
         type: string
     type: object
+  sales.SetCheckDiscountCommand:
+    properties:
+      confirm_zero:
+        type: boolean
+      kind:
+        type: string
+      reason:
+        type: string
+      request_id:
+        type: string
+      value:
+        type: integer
+    type: object
   sales.SetCheckTargetCommand:
     properties:
       check_target:
         type: string
       request_id:
         type: string
+    type: object
+  sales.SetCommittedItemDiscountCommand:
+    properties:
+      confirm_zero:
+        type: boolean
+      kind:
+        type: string
+      reason:
+        type: string
+      request_id:
+        type: string
+      value:
+        type: integer
+    type: object
+  sales.SetDraftBillDiscountCommand:
+    properties:
+      kind:
+        type: string
+      reason:
+        type: string
+      request_id:
+        type: string
+      value:
+        type: integer
+    type: object
+  sales.SetDraftItemDiscountCommand:
+    properties:
+      kind:
+        type: string
+      reason:
+        type: string
+      request_id:
+        type: string
+      value:
+        type: integer
     type: object
   sales.SetDraftItemModifiersCommand:
     properties:
@@ -4577,6 +4945,13 @@ definitions:
       request_id:
         type: string
       size_id:
+        type: string
+    type: object
+  sales.SetOrderNoteCommand:
+    properties:
+      note:
+        type: string
+      request_id:
         type: string
     type: object
   sales.SetServiceModeCommand:
@@ -10165,6 +10540,59 @@ paths:
       summary: Correct Preparation Unit states
       tags:
       - preparation
+  /preparation/units/fulfill:
+    post:
+      consumes:
+      - application/json
+      description: Directly transitions 1 through 50 active Preparation Units (QUEUED,
+        IN_PREPARATION, READY) to FULFILLED in one step when Store Feature kds is
+        OFF. Rejected with 409 KDS_MODE_ACTIVE when kds is ON. Missing or terminal
+        units are reported as per-unit failures; unexpected failures roll back the
+        request. Requires sales.operate.
+      parameters:
+      - description: Direct fulfillment request
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/preparation.FulfillUnitsCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/preparation.FulfillUnitsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Directly fulfill active Preparation Units
+      tags:
+      - preparation
   /preparation/wastes/{waste_id}/remake:
     post:
       consumes:
@@ -10985,11 +11413,59 @@ paths:
       summary: Shifts & reconciliation report
       tags:
       - reports
+  /reports/shifts/{shiftId}/detail:
+    get:
+      description: Returns shift info, sales summary, live or frozen drawer totals,
+        payment methods, service modes, category/item breakdowns, promotions, cash
+        movements, completed orders, and (for OPEN shifts only) unpaid active sessions.
+        Managers may read any shift regardless of blind_shift_count; Cashiers may
+        read an OPEN shift only when blind_shift_count is disabled, and a CLOSING
+        or CLOSED shift only if they participated in it.
+      parameters:
+      - description: Shift ID (UUID)
+        in: path
+        name: shiftId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/reports.ShiftDetailResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Shift detail report
+      tags:
+      - reports
   /reports/shifts/{shiftId}/handover:
     get:
       description: Returns store, shift, sales summary, reconciliation, cash movements,
-        and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift;
-        Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling,
+        discrepancies, and sales breakdowns (payment methods, service modes, categories,
+        promotions) for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers
+        may read only a CLOSING or CLOSED shift they opened, started reconciling,
         or closed.
       parameters:
       - description: Shift ID (UUID)
@@ -11034,6 +11510,120 @@ paths:
       summary: Shift handover slip data
       tags:
       - reports
+  /sales/checks/{check_id}/discount:
+    delete:
+      consumes:
+      - application/json
+      description: Removes the manual bill discount from an unlocked Check. request_id
+        may be sent as a query parameter instead of in the body.
+      parameters:
+      - description: Check ID
+        in: path
+        name: check_id
+        required: true
+        type: string
+      - description: Idempotency key, if not sent in the body
+        in: query
+        name: request_id
+        type: string
+      - description: Request
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/sales.RemoveCheckDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a Check's manual bill discount
+      tags:
+      - sales
+    put:
+      consumes:
+      - application/json
+      description: Attaches or replaces a manual PERCENT (1-100) or FIXED (positive
+        whole VND) bill discount on an unlocked Check. Reason is required (trimmed,
+        1-200 characters). If the discount brings the Check to 0, confirm_zero must
+        be true and no order draft with items may target this Check.
+      parameters:
+      - description: Check ID
+        in: path
+        name: check_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/sales.SetCheckDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Set a Check's manual bill discount
+      tags:
+      - sales
   /sales/checks/{check_id}/payments/cash:
     post:
       consumes:
@@ -11814,6 +12404,132 @@ paths:
       summary: Close the Service Session
       tags:
       - sales
+  /sales/service-sessions/{id}/committed-items/{committed_item_id}/discount:
+    delete:
+      consumes:
+      - application/json
+      description: Removes the manual line discount from a Committed Item across every
+        live Check holding it. Refused with CHECK_DISCOUNTS_LOCKED if any affected
+        Check is locked or settled. request_id may be sent as a query parameter instead
+        of in the body.
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Committed Item ID
+        in: path
+        name: committed_item_id
+        required: true
+        type: string
+      - description: Idempotency key, if not sent in the body
+        in: query
+        name: request_id
+        type: string
+      - description: Request
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/sales.RemoveCommittedItemDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a committed item's manual discount
+      tags:
+      - sales
+    put:
+      consumes:
+      - application/json
+      description: Attaches or replaces a manual PERCENT (1-100) or FIXED (positive
+        whole VND) line discount on a Committed Item across every live Check holding
+        it. Refused with CHECK_DISCOUNTS_LOCKED if any affected Check is locked or
+        settled. Reason is required (trimmed, 1-200 characters).
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Committed Item ID
+        in: path
+        name: committed_item_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/sales.SetCommittedItemDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Set a committed item's manual discount
+      tags:
+      - sales
   /sales/service-sessions/{id}/completed-sale:
     get:
       description: Returns the immutable Completed Sale of one Service Session with
@@ -12067,6 +12783,120 @@ paths:
       summary: Commit the Order Draft
       tags:
       - sales
+  /sales/service-sessions/{id}/draft/discount:
+    delete:
+      consumes:
+      - application/json
+      description: Removes the manual bill discount from the editable Order Draft.
+        Refused if the draft targets a locked Check. request_id may be sent as a query
+        parameter instead of in the body.
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Idempotency key, if not sent in the body
+        in: query
+        name: request_id
+        type: string
+      - description: Request
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/sales.RemoveDraftBillDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove the Order Draft's manual bill discount
+      tags:
+      - sales
+    put:
+      consumes:
+      - application/json
+      description: Attaches or replaces a manual PERCENT (1-100) or FIXED (positive
+        whole VND) bill discount on the editable Order Draft. Reason is required (trimmed,
+        1-200 characters). Refused if the draft is empty or targets an existing Check.
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/sales.SetDraftBillDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Set the Order Draft's manual bill discount
+      tags:
+      - sales
   /sales/service-sessions/{id}/draft/items:
     post:
       consumes:
@@ -12191,6 +13021,131 @@ paths:
       security:
       - BearerAuth: []
       summary: Remove a draft item
+      tags:
+      - sales
+  /sales/service-sessions/{id}/draft/items/{item_id}/discount:
+    delete:
+      consumes:
+      - application/json
+      description: Removes the manual discount from one Order Draft item. If an identical
+        undiscounted line exists in the same draft, the two merge. request_id may
+        be sent as a query parameter instead of in the body.
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Order Draft Item ID
+        in: path
+        name: item_id
+        required: true
+        type: string
+      - description: Idempotency key, if not sent in the body
+        in: query
+        name: request_id
+        type: string
+      - description: Request
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/sales.RemoveDraftItemDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a draft item's manual discount
+      tags:
+      - sales
+    put:
+      consumes:
+      - application/json
+      description: Attaches or replaces a manual PERCENT (1-100) or FIXED (positive
+        whole VND) discount on one Order Draft item. Reason is required (trimmed,
+        1-200 characters). The discounted line is isolated from composition merges
+        until the discount is removed.
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Order Draft Item ID
+        in: path
+        name: item_id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/sales.SetDraftItemDiscountCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Set a draft item's manual discount
       tags:
       - sales
   /sales/service-sessions/{id}/draft/items/{item_id}/modifiers:
@@ -12507,6 +13462,63 @@ paths:
       security:
       - BearerAuth: []
       summary: Merge two dine-in Service Sessions into one bill
+      tags:
+      - sales
+  /sales/service-sessions/{id}/note:
+    put:
+      consumes:
+      - application/json
+      description: Sets or clears the Service Session's single order note. Trimmed
+        and capped at 200 characters; blank clears to null. Editable until the Session
+        is closed, including after full payment. Editing the note does not reprint
+        kitchen tickets.
+      parameters:
+      - description: Service Session ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/sales.SetOrderNoteCommand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/sales.ServiceSessionResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Set a Service Session's order note
       tags:
       - sales
   /sales/service-sessions/{id}/service-mode:

@@ -7622,6 +7622,87 @@ const docTemplate = `{
                 }
             }
         },
+        "/preparation/units/fulfill": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Directly transitions 1 through 50 active Preparation Units (QUEUED, IN_PREPARATION, READY) to FULFILLED in one step when Store Feature kds is OFF. Rejected with 409 KDS_MODE_ACTIVE when kds is ON. Missing or terminal units are reported as per-unit failures; unexpected failures roll back the request. Requires sales.operate.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "preparation"
+                ],
+                "summary": "Directly fulfill active Preparation Units",
+                "parameters": [
+                    {
+                        "description": "Direct fulfillment request",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/preparation.FulfillUnitsCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/preparation.FulfillUnitsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/preparation/units/{unit_id}/advance": {
             "post": {
                 "security": [
@@ -9120,6 +9201,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/reports/shifts/{shiftId}/detail": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns shift info, sales summary, live or frozen drawer totals, payment methods, service modes, category/item breakdowns, promotions, cash movements, completed orders, and (for OPEN shifts only) unpaid active sessions. Managers may read any shift regardless of blind_shift_count; Cashiers may read an OPEN shift only when blind_shift_count is disabled, and a CLOSING or CLOSED shift only if they participated in it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reports"
+                ],
+                "summary": "Shift detail report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Shift ID (UUID)",
+                        "name": "shiftId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/reports.ShiftDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/reports/shifts/{shiftId}/handover": {
             "get": {
                 "security": [
@@ -9127,7 +9278,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns store, shift, sales summary, reconciliation, cash movements, and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.",
+                "description": "Returns store, shift, sales summary, reconciliation, cash movements, discrepancies, and sales breakdowns (payment methods, service modes, categories, promotions) for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.",
                 "produces": [
                     "application/json"
                 ],
@@ -9222,6 +9373,185 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/sales.MergeChecksCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sales/checks/{check_id}/discount": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) bill discount on an unlocked Check. Reason is required (trimmed, 1-200 characters). If the discount brings the Check to 0, confirm_zero must be true and no order draft with items may target this Check.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Set a Check's manual bill discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check ID",
+                        "name": "check_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/sales.SetCheckDiscountCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the manual bill discount from an unlocked Check. request_id may be sent as a query parameter instead of in the body.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Remove a Check's manual bill discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check ID",
+                        "name": "check_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key, if not sent in the body",
+                        "name": "request_id",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/sales.RemoveCheckDiscountCommand"
                         }
                     }
                 ],
@@ -10519,6 +10849,199 @@ const docTemplate = `{
                 }
             }
         },
+        "/sales/service-sessions/{id}/committed-items/{committed_item_id}/discount": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) line discount on a Committed Item across every live Check holding it. Refused with CHECK_DISCOUNTS_LOCKED if any affected Check is locked or settled. Reason is required (trimmed, 1-200 characters).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Set a committed item's manual discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Service Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Committed Item ID",
+                        "name": "committed_item_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/sales.SetCommittedItemDiscountCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the manual line discount from a Committed Item across every live Check holding it. Refused with CHECK_DISCOUNTS_LOCKED if any affected Check is locked or settled. request_id may be sent as a query parameter instead of in the body.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Remove a committed item's manual discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Service Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Committed Item ID",
+                        "name": "committed_item_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key, if not sent in the body",
+                        "name": "request_id",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/sales.RemoveCommittedItemDiscountCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/sales/service-sessions/{id}/completed-sale": {
             "get": {
                 "security": [
@@ -10917,6 +11440,185 @@ const docTemplate = `{
                 }
             }
         },
+        "/sales/service-sessions/{id}/draft/discount": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) bill discount on the editable Order Draft. Reason is required (trimmed, 1-200 characters). Refused if the draft is empty or targets an existing Check.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Set the Order Draft's manual bill discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Service Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/sales.SetDraftBillDiscountCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the manual bill discount from the editable Order Draft. Refused if the draft targets a locked Check. request_id may be sent as a query parameter instead of in the body.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Remove the Order Draft's manual bill discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Service Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key, if not sent in the body",
+                        "name": "request_id",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/sales.RemoveDraftBillDiscountCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/sales/service-sessions/{id}/draft/items": {
             "post": {
                 "security": [
@@ -11050,6 +11752,199 @@ const docTemplate = `{
                         "in": "body",
                         "schema": {
                             "$ref": "#/definitions/sales.RemoveDraftItemCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sales/service-sessions/{id}/draft/items/{item_id}/discount": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) discount on one Order Draft item. Reason is required (trimmed, 1-200 characters). The discounted line is isolated from composition merges until the discount is removed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Set a draft item's manual discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Service Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order Draft Item ID",
+                        "name": "item_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/sales.SetDraftItemDiscountCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the manual discount from one Order Draft item. If an identical undiscounted line exists in the same draft, the two merge. request_id may be sent as a query parameter instead of in the body.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Remove a draft item's manual discount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Service Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Order Draft Item ID",
+                        "name": "item_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key, if not sent in the body",
+                        "name": "request_id",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/sales.RemoveDraftItemDiscountCommand"
                         }
                     }
                 ],
@@ -11518,6 +12413,94 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/sales.MergeServiceSessionsCommand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.APIResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/sales.ServiceSessionResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.APIResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sales/service-sessions/{id}/note": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets or clears the Service Session's single order note. Trimmed and capped at 200 characters; blank clears to null. Editable until the Session is closed, including after full payment. Editing the note does not reprint kitchen tickets.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sales"
+                ],
+                "summary": "Set a Service Session's order note",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Service Session ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/sales.SetOrderNoteCommand"
                         }
                     }
                 ],
@@ -15611,7 +16594,8 @@ const docTemplate = `{
                 "guest_orders",
                 "tables",
                 "shift",
-                "catalog"
+                "catalog",
+                "features"
             ],
             "x-enum-varnames": [
                 "TopicSales",
@@ -15619,7 +16603,8 @@ const docTemplate = `{
                 "TopicGuestOrders",
                 "TopicTables",
                 "TopicShift",
-                "TopicCatalog"
+                "TopicCatalog",
+                "TopicFeatures"
             ]
         },
         "features.FeatureResponse": {
@@ -17973,6 +18958,56 @@ const docTemplate = `{
                 }
             }
         },
+        "preparation.FulfillUnitOutcome": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "\"UNIT_NOT_FOUND\" or \"INVALID_TRANSITION\"",
+                    "type": "string"
+                },
+                "preparation_unit_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "\"FULFILLED\" or \"FAILED\"",
+                    "type": "string"
+                },
+                "unit": {
+                    "$ref": "#/definitions/preparation.UnitResponse"
+                }
+            }
+        },
+        "preparation.FulfillUnitsCommand": {
+            "type": "object",
+            "required": [
+                "preparation_unit_ids",
+                "request_id"
+            ],
+            "properties": {
+                "preparation_unit_ids": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "preparation.FulfillUnitsResponse": {
+            "type": "object",
+            "properties": {
+                "outcomes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/preparation.FulfillUnitOutcome"
+                    }
+                }
+            }
+        },
         "preparation.QueueAlertResponse": {
             "type": "object",
             "properties": {
@@ -18107,6 +19142,9 @@ const docTemplate = `{
                 },
                 "order_item_unit_count": {
                     "type": "integer"
+                },
+                "order_note": {
+                    "type": "string"
                 },
                 "preparation_note": {
                     "type": "string"
@@ -18847,6 +19885,9 @@ const docTemplate = `{
         "reports.HandoverSalesSummary": {
             "type": "object",
             "properties": {
+                "average_order_value_vnd": {
+                    "type": "integer"
+                },
                 "cancelled_units": {
                     "type": "integer"
                 },
@@ -19042,6 +20083,23 @@ const docTemplate = `{
                 },
                 "wastes": {
                     "$ref": "#/definitions/reports.LossCategoryFigure"
+                }
+            }
+        },
+        "reports.ManualDiscountStaffRow": {
+            "type": "object",
+            "properties": {
+                "bill_count": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "staff_identity_id": {
+                    "type": "string"
                 }
             }
         },
@@ -19339,6 +20397,12 @@ const docTemplate = `{
                 "from": {
                     "type": "string"
                 },
+                "manual_discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ManualDiscountStaffRow"
+                    }
+                },
                 "to": {
                     "type": "string"
                 },
@@ -19402,6 +20466,161 @@ const docTemplate = `{
                 }
             }
         },
+        "reports.ShiftCategoryBreakdown": {
+            "type": "object",
+            "properties": {
+                "category_name": {
+                    "type": "string"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "gross_revenue_vnd": {
+                    "type": "integer"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftCategoryItemRow"
+                    }
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "share_pct": {
+                    "type": "number"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftCategoryItemRow": {
+            "type": "object",
+            "properties": {
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "gross_revenue_vnd": {
+                    "type": "integer"
+                },
+                "item_name": {
+                    "type": "string"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftDetailResponse": {
+            "type": "object",
+            "properties": {
+                "cash_movements": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.HandoverCashMovement"
+                    }
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftCategoryBreakdown"
+                    }
+                },
+                "drawer": {
+                    "$ref": "#/definitions/reports.HandoverReconciliation"
+                },
+                "manual_discounts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ManualDiscountStaffRow"
+                    }
+                },
+                "orders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftOrderRow"
+                    }
+                },
+                "payment_methods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.PaymentMethodBreakdown"
+                    }
+                },
+                "promotions": {
+                    "$ref": "#/definitions/reports.ShiftPromotionsSummary"
+                },
+                "sales_summary": {
+                    "$ref": "#/definitions/reports.ShiftDetailSalesSummary"
+                },
+                "service_modes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ServiceModeBreakdown"
+                    }
+                },
+                "shift": {
+                    "$ref": "#/definitions/reports.HandoverShiftInfo"
+                },
+                "unpaid": {
+                    "$ref": "#/definitions/reports.ShiftUnpaidSummary"
+                }
+            }
+        },
+        "reports.ShiftDetailSalesSummary": {
+            "type": "object",
+            "properties": {
+                "average_order_value_vnd": {
+                    "type": "integer"
+                },
+                "cancelled_units": {
+                    "type": "integer"
+                },
+                "cancelled_vnd": {
+                    "type": "integer"
+                },
+                "comp_vnd": {
+                    "type": "integer"
+                },
+                "completed_sales_count": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "gross_sales_vnd": {
+                    "type": "integer"
+                },
+                "net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "prior_shift_comp_vnd": {
+                    "type": "integer"
+                },
+                "refunded_vnd": {
+                    "type": "integer"
+                },
+                "remake_units": {
+                    "type": "integer"
+                },
+                "units_sold": {
+                    "type": "integer"
+                },
+                "wasted_units": {
+                    "type": "integer"
+                }
+            }
+        },
         "reports.ShiftHandoverResponse": {
             "type": "object",
             "properties": {
@@ -19411,11 +20630,26 @@ const docTemplate = `{
                         "$ref": "#/definitions/reports.HandoverCashMovement"
                     }
                 },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftCategoryBreakdown"
+                    }
+                },
                 "discrepancies": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/reports.HandoverDiscrepancy"
                     }
+                },
+                "payment_methods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.PaymentMethodBreakdown"
+                    }
+                },
+                "promotions": {
+                    "$ref": "#/definitions/reports.ShiftPromotionsSummary"
                 },
                 "reconciliation": {
                     "$ref": "#/definitions/reports.HandoverReconciliation"
@@ -19423,11 +20657,161 @@ const docTemplate = `{
                 "sales_summary": {
                     "$ref": "#/definitions/reports.HandoverSalesSummary"
                 },
+                "service_modes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ServiceModeBreakdown"
+                    }
+                },
                 "shift": {
                     "$ref": "#/definitions/reports.HandoverShiftInfo"
                 },
                 "store": {
                     "$ref": "#/definitions/reports.HandoverStoreInfo"
+                }
+            }
+        },
+        "reports.ShiftOrderRow": {
+            "type": "object",
+            "properties": {
+                "completed_at": {
+                    "type": "string"
+                },
+                "completed_sale_id": {
+                    "type": "string"
+                },
+                "net_total_vnd": {
+                    "type": "integer"
+                },
+                "payment_methods": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "post_sale_comp_vnd": {
+                    "type": "integer"
+                },
+                "service_mode": {
+                    "type": "string"
+                },
+                "service_number": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "reports.ShiftPromotionRow": {
+            "type": "object",
+            "properties": {
+                "bill_count": {
+                    "type": "integer"
+                },
+                "discount_vnd": {
+                    "type": "integer"
+                },
+                "promotion_id": {
+                    "type": "string"
+                },
+                "promotion_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.ShiftPromotionsSummary": {
+            "type": "object",
+            "properties": {
+                "no_promotion_net_revenue_vnd": {
+                    "type": "integer"
+                },
+                "no_promotion_sales_count": {
+                    "type": "integer"
+                },
+                "promotions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftPromotionRow"
+                    }
+                }
+            }
+        },
+        "reports.ShiftUnpaidItemRow": {
+            "type": "object",
+            "properties": {
+                "item_name": {
+                    "type": "string"
+                },
+                "line_total_vnd": {
+                    "type": "integer"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "size_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "reports.ShiftUnpaidSessionRow": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftUnpaidItemRow"
+                    }
+                },
+                "items_count": {
+                    "type": "integer"
+                },
+                "opened_at": {
+                    "type": "string"
+                },
+                "service_mode": {
+                    "type": "string"
+                },
+                "service_number": {
+                    "type": "string"
+                },
+                "service_session_id": {
+                    "type": "string"
+                },
+                "table_names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "unpaid_total_vnd": {
+                    "type": "integer"
+                }
+            }
+        },
+        "reports.ShiftUnpaidSummary": {
+            "type": "object",
+            "properties": {
+                "items_count": {
+                    "type": "integer"
+                },
+                "sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/reports.ShiftUnpaidSessionRow"
+                    }
+                },
+                "sessions_count": {
+                    "type": "integer"
+                },
+                "unpaid_total_vnd": {
+                    "type": "integer"
                 }
             }
         },
@@ -19678,6 +21062,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "manual_discount": {
+                    "$ref": "#/definitions/sales.ManualDiscountResponse"
+                },
                 "menu_item_id": {
                     "type": "string"
                 },
@@ -19731,6 +21118,9 @@ const docTemplate = `{
                 },
                 "scope": {
                     "type": "string"
+                },
+                "source": {
+                    "type": "string"
                 }
             }
         },
@@ -19781,11 +21171,17 @@ const docTemplate = `{
                         "$ref": "#/definitions/sales.CheckDiscountResponse"
                     }
                 },
+                "discounts_locked": {
+                    "type": "boolean"
+                },
                 "effective_received_vnd": {
                     "type": "integer"
                 },
                 "id": {
                     "type": "string"
+                },
+                "manual_discount": {
+                    "$ref": "#/definitions/sales.ManualDiscountResponse"
                 },
                 "merged_into_check_id": {
                     "type": "string"
@@ -19859,6 +21255,9 @@ const docTemplate = `{
         "sales.CommitOrderDraftCommand": {
             "type": "object",
             "properties": {
+                "confirm_zero": {
+                    "type": "boolean"
+                },
                 "request_id": {
                     "type": "string"
                 }
@@ -20071,6 +21470,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "order_note": {
+                    "type": "string"
+                },
                 "orders": {
                     "type": "array",
                     "items": {
@@ -20196,6 +21598,9 @@ const docTemplate = `{
                 },
                 "scope": {
                     "type": "string"
+                },
+                "source": {
+                    "type": "string"
                 }
             }
         },
@@ -20207,6 +21612,9 @@ const docTemplate = `{
                 },
                 "draft_item_id": {
                     "type": "string"
+                },
+                "manual_discount_vnd": {
+                    "type": "integer"
                 },
                 "net_vnd": {
                     "type": "integer"
@@ -20248,6 +21656,14 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "manual_discount": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sales.ManualDiscountResponse"
+                        }
+                    ],
+                    "x-nullable": true
                 },
                 "menu_item_id": {
                     "type": "string"
@@ -20308,6 +21724,20 @@ const docTemplate = `{
                 }
             }
         },
+        "sales.ManualDiscountResponse": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "integer"
+                }
+            }
+        },
         "sales.MergeChecksCommand": {
             "type": "object",
             "properties": {
@@ -20356,6 +21786,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/sales.DraftItemResponse"
                     }
+                },
+                "manual_discount": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/sales.ManualDiscountResponse"
+                        }
+                    ],
+                    "x-nullable": true
                 },
                 "state": {
                     "type": "string"
@@ -20761,7 +22199,39 @@ const docTemplate = `{
                 }
             }
         },
+        "sales.RemoveCheckDiscountCommand": {
+            "type": "object",
+            "properties": {
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "sales.RemoveCommittedItemDiscountCommand": {
+            "type": "object",
+            "properties": {
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "sales.RemoveDraftBillDiscountCommand": {
+            "type": "object",
+            "properties": {
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
         "sales.RemoveDraftItemCommand": {
+            "type": "object",
+            "properties": {
+                "request_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "sales.RemoveDraftItemDiscountCommand": {
             "type": "object",
             "properties": {
                 "request_id": {
@@ -20836,6 +22306,9 @@ const docTemplate = `{
                     "description": "BA-5: the surviving Session, present only on a MERGED Session, so a device\nstill showing it can follow the party.",
                     "type": "string"
                 },
+                "order_note": {
+                    "type": "string"
+                },
                 "orders": {
                     "description": "Filled from 5D.",
                     "type": "array",
@@ -20881,6 +22354,26 @@ const docTemplate = `{
                 }
             }
         },
+        "sales.SetCheckDiscountCommand": {
+            "type": "object",
+            "properties": {
+                "confirm_zero": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "integer"
+                }
+            }
+        },
         "sales.SetCheckTargetCommand": {
             "type": "object",
             "properties": {
@@ -20889,6 +22382,60 @@ const docTemplate = `{
                 },
                 "request_id": {
                     "type": "string"
+                }
+            }
+        },
+        "sales.SetCommittedItemDiscountCommand": {
+            "type": "object",
+            "properties": {
+                "confirm_zero": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "integer"
+                }
+            }
+        },
+        "sales.SetDraftBillDiscountCommand": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "integer"
+                }
+            }
+        },
+        "sales.SetDraftItemDiscountCommand": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "integer"
                 }
             }
         },
@@ -20935,6 +22482,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "size_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "sales.SetOrderNoteCommand": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "request_id": {
                     "type": "string"
                 }
             }

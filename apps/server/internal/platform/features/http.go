@@ -22,9 +22,16 @@ func sendError(c echo.Context, err error) error { return httpx.SendError(c, err,
 // RequireEnabled answers 403 FEATURE_DISABLED unless key is on. It reads the
 // switch on every request, so turning a feature off takes effect at once.
 func RequireEnabled(q *sqlc.Queries, key string) echo.MiddlewareFunc {
+	return RequireEnabledOrDefault(q, key, false)
+}
+
+// RequireEnabledOrDefault answers 403 FEATURE_DISABLED unless key is on (or
+// defaultVal is true when key is absent). It reads the switch on every request,
+// so turning a feature off takes effect at once.
+func RequireEnabledOrDefault(q *sqlc.Queries, key string, defaultVal bool) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			on, err := Enabled(c.Request().Context(), q, key)
+			on, err := EnabledOrDefault(c.Request().Context(), q, key, defaultVal)
 			if err != nil {
 				return response.Error(c, err)
 			}

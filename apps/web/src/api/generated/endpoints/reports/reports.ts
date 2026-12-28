@@ -32,6 +32,7 @@ import type {
   GetReportsPromotionsParams,
   GetReportsShifts200,
   GetReportsShiftsParams,
+  GetReportsShiftsShiftIdDetail200,
   GetReportsShiftsShiftIdHandover200,
   ResponseAPIResponse
 } from '../../models';
@@ -624,7 +625,100 @@ export function useGetReportsShifts<TData = Awaited<ReturnType<typeof getReports
 
 
 /**
- * Returns store, shift, sales summary, reconciliation, cash movements, and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.
+ * Returns shift info, sales summary, live or frozen drawer totals, payment methods, service modes, category/item breakdowns, promotions, cash movements, completed orders, and (for OPEN shifts only) unpaid active sessions. Managers may read any shift regardless of blind_shift_count; Cashiers may read an OPEN shift only when blind_shift_count is disabled, and a CLOSING or CLOSED shift only if they participated in it.
+ * @summary Shift detail report
+ */
+export const getReportsShiftsShiftIdDetail = (
+    shiftId: string,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<GetReportsShiftsShiftIdDetail200>(
+      {url: `/reports/shifts/${shiftId}/detail`, method: 'GET', signal
+    },
+      options);
+    }
+
+
+
+
+export const getGetReportsShiftsShiftIdDetailQueryKey = (shiftId: string,) => {
+    return [
+    `/reports/shifts/${shiftId}/detail`
+    ] as const;
+    }
+
+
+export const getGetReportsShiftsShiftIdDetailQueryOptions = <TData = Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError = ResponseAPIResponse>(shiftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReportsShiftsShiftIdDetailQueryKey(shiftId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>> = ({ signal }) => getReportsShiftsShiftIdDetail(shiftId, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: shiftId !== null && shiftId !== undefined,  staleTime: 30000,  ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReportsShiftsShiftIdDetailQueryResult = NonNullable<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>>
+export type GetReportsShiftsShiftIdDetailQueryError = ResponseAPIResponse
+
+
+export function useGetReportsShiftsShiftIdDetail<TData = Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError = ResponseAPIResponse>(
+ shiftId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>,
+          TError,
+          Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReportsShiftsShiftIdDetail<TData = Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError = ResponseAPIResponse>(
+ shiftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>,
+          TError,
+          Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReportsShiftsShiftIdDetail<TData = Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError = ResponseAPIResponse>(
+ shiftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Shift detail report
+ */
+
+export function useGetReportsShiftsShiftIdDetail<TData = Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError = ResponseAPIResponse>(
+ shiftId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReportsShiftsShiftIdDetail>>, TError, TData>>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReportsShiftsShiftIdDetailQueryOptions(shiftId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * Returns store, shift, sales summary, reconciliation, cash movements, discrepancies, and sales breakdowns (payment methods, service modes, categories, promotions) for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.
  * @summary Shift handover slip data
  */
 export const getReportsShiftsShiftIdHandover = (

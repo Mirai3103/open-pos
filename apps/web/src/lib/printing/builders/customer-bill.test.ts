@@ -1140,3 +1140,156 @@ describe("promotion discounts on customer slips", () => {
     expect(rule(".open-pos-print-kv-label")).toContain("overflow-wrap: anywhere");
   });
 });
+
+describe("manual discounts and order_note privacy (Spec §6)", () => {
+  const SECRET_ORDER_NOTE = "KHACH_VIP_NOI_BO_ORDER_NOTE";
+  const SECRET_ITEM_REASON = "LY_DO_GIAM_MON_NOI_BO";
+  const SECRET_BILL_REASON = "LY_DO_GIAM_DON_NOI_BO";
+
+  function makeManualCheck(state: "OPEN" | "SETTLED"): SalesCheckResponse {
+    return {
+      id: "chk-manual",
+      state,
+      base_charge_vnd: 200_000,
+      discount_vnd: 38_000,
+      charge_vnd: 162_000,
+      effective_received_vnd: state === "SETTLED" ? 162_000 : 0,
+      balance_vnd: state === "SETTLED" ? 0 : 162_000,
+      manual_discount: {
+        kind: "PERCENT",
+        value: 10,
+        reason: SECRET_BILL_REASON,
+      },
+      allocations: [
+        {
+          id: "a-coffee",
+          name: "Cà phê sữa",
+          allocated_quantity: 2,
+          committed_quantity: 2,
+          committed_total_vnd: 100_000,
+          amount_vnd: 100_000,
+          manual_discount: {
+            kind: "PERCENT",
+            value: 20,
+            reason: SECRET_ITEM_REASON,
+          },
+        },
+        {
+          id: "a-cake",
+          name: "Bánh",
+          allocated_quantity: 1,
+          committed_quantity: 1,
+          committed_total_vnd: 100_000,
+          amount_vnd: 100_000,
+        },
+      ],
+      discounts: [
+        {
+          id: "d-manual-item",
+          scope: "ITEM",
+          source: "MANUAL",
+          promotion_name: "Giảm giá",
+          amount_vnd: 20_000,
+          reason: SECRET_ITEM_REASON,
+          allocations: [{ charge_allocation_id: "a-coffee", amount_vnd: 20_000 }],
+        } as never,
+        {
+          id: "d-manual-bill",
+          scope: "BILL",
+          source: "MANUAL",
+          promotion_name: "Chiết khấu đơn",
+          amount_vnd: 18_000,
+          reason: SECRET_BILL_REASON,
+          allocations: [
+            { charge_allocation_id: "a-coffee", amount_vnd: 8_000 },
+            { charge_allocation_id: "a-cake", amount_vnd: 10_000 },
+          ],
+        } as never,
+      ],
+      payments:
+        state === "SETTLED"
+          ? [
+              {
+                id: "p-1",
+                method: "CASH",
+                applied_amount_vnd: 162_000,
+                cash_tendered_vnd: 200_000,
+                change_due_vnd: 38_000,
+                received_at: PAID_AT,
+              },
+            ]
+          : [],
+    };
+  }
+
+  function assertSpec6(doc: PrintDocument, paper: "80mm" | "58mm"): void {
+    const serialized = JSON.stringify(doc);
+    const html = renderPrintDocumentHTML(doc, paper);
+
+    expect(serialized).not.toContain(SECRET_ORDER_NOTE);
+    expect(serialized).not.toContain(SECRET_ITEM_REASON);
+    expect(serialized).not.toContain(SECRET_BILL_REASON);
+    expect(html).not.toContain(SECRET_ORDER_NOTE);
+    expect(html).not.toContain(SECRET_ITEM_REASON);
+    expect(html).not.toContain(SECRET_BILL_REASON);
+    expect(html).not.toContain("Giảm giá tay");
+
+    const receiptItems = findBlock<PrintReceiptItemsBlock>(doc, "receipt-items")?.items ?? [];
+    const coffee = receiptItems.find((r) => r.itemName === "Cà phê sữa");
+    expect(coffee?.discounts).toEqual([{ label: "Giảm giá", amountText: `-${formatVND(20_000)}` }]);
+
+    const kv = findBlock<PrintKeyValueBlock>(doc, "kv")?.rows ?? [];
+    expect(kv).toContainEqual({ label: "Giảm giá", value: `-${formatVND(20_000)}` });
+    expect(kv).toContainEqual({ label: "Chiết khấu đơn", value: `-${formatVND(18_000)}` });
+  }
+
+  it("excludes order_note and manual discount reasons on pre-check bills", () => {
+    const doc = buildPreCheckDocument({
+      session: {
+        ...makeOpenSession(),
+        order_note: SECRET_ORDER_NOTE,
+        checks: [makeManualCheck("OPEN")],
+      },
+      storeProfile: FULL_PROFILE,
+      printedAt: PRINTED_AT,
+      paper: "80mm",
+      showQr: false,
+    });
+    expect(doc).not.toBeNull();
+    assertSpec6(doc!, "80mm");
+  });
+
+  it("excludes order_note and manual discount reasons on live payment receipts", () => {
+    const docs = buildPaymentReceiptDocuments({
+      session: {
+        ...makeOpenSession(),
+        order_note: SECRET_ORDER_NOTE,
+        checks: [makeManualCheck("SETTLED")],
+      },
+      storeProfile: FULL_PROFILE,
+      printedAt: PRINTED_AT,
+      paper: "58mm",
+    });
+    expect(docs).toHaveLength(1);
+    assertSpec6(docs[0]!, "58mm");
+  });
+
+  it("excludes order_note and manual discount reasons on completed sale receipts", () => {
+    const sale: SalesCompletedSaleResponse = {
+      id: "sale-manual",
+      service_number: "99",
+      service_mode: "TAKEAWAY",
+      completed_at: COMPLETED_AT,
+      order_note: SECRET_ORDER_NOTE,
+      checks: [makeManualCheck("SETTLED")],
+    };
+    const docs = buildCompletedSaleReceiptDocuments({
+      sale,
+      storeProfile: FULL_PROFILE,
+      printedAt: PRINTED_AT,
+      paper: "80mm",
+    });
+    expect(docs).toHaveLength(1);
+    assertSpec6(docs[0]!, "80mm");
+  });
+});

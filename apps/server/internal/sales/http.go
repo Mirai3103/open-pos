@@ -186,6 +186,44 @@ func (s *Slices) handleSetServiceMode(c echo.Context) error {
 	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetServiceMode.Handle, cmd)
 }
 
+// handleSetOrderNote sets or clears the single order note of an active Service Session.
+//
+//	@Summary		Set a Service Session's order note
+//	@Description	Sets or clears the Service Session's single order note. Trimmed and capped at 200 characters; blank clears to null. Editable until the Session is closed, including after full payment. Editing the note does not reprint kitchen tickets.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string				true	"Service Session ID"
+//	@Param			request	body		SetOrderNoteCommand	true	"Request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/note [put]
+func (s *Slices) handleSetOrderNote(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[SetOrderNoteCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	// ServiceSessionID is json:"-": it comes from the path, never the body.
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetOrderNote.Handle, cmd)
+}
+
 // handleAddDraftItem adds one unit of a configured Menu Item to the draft.
 //
 //	@Summary		Add an Order Draft item
@@ -1077,4 +1115,328 @@ func parseOptionalSalesUUID(raw, name string) (*uuid.UUID, error) {
 		return nil, fmt.Errorf("%w: %s must be a UUID", response.ErrInvalid, name)
 	}
 	return &parsed, nil
+}
+
+// handleSetDraftItemDiscount sets or replaces a manual discount on one draft item.
+//
+//	@Summary		Set a draft item's manual discount
+//	@Description	Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) discount on one Order Draft item. Reason is required (trimmed, 1-200 characters). The discounted line is isolated from composition merges until the discount is removed.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string						true	"Service Session ID"
+//	@Param			item_id	path		string						true	"Order Draft Item ID"
+//	@Param			request	body		SetDraftItemDiscountCommand	true	"Request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/draft/items/{item_id}/discount [put]
+func (s *Slices) handleSetDraftItemDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[SetDraftItemDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	itemID, err := httpx.UUIDParam(c, "item_id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	cmd.DraftItemID = itemID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetItemDiscount.Handle, cmd)
+}
+
+// handleRemoveDraftItemDiscount removes the manual discount from one draft item.
+//
+//	@Summary		Remove a draft item's manual discount
+//	@Description	Removes the manual discount from one Order Draft item. If an identical undiscounted line exists in the same draft, the two merge. request_id may be sent as a query parameter instead of in the body.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id			path		string							true	"Service Session ID"
+//	@Param			item_id		path		string							true	"Order Draft Item ID"
+//	@Param			request_id	query		string							false	"Idempotency key, if not sent in the body"
+//	@Param			request		body		RemoveDraftItemDiscountCommand	false	"Request"
+//	@Success		200			{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400			{object}	response.APIResponse
+//	@Failure		401			{object}	response.APIResponse
+//	@Failure		403			{object}	response.APIResponse
+//	@Failure		404			{object}	response.APIResponse
+//	@Failure		409			{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/draft/items/{item_id}/discount [delete]
+func (s *Slices) handleRemoveDraftItemDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[RemoveDraftItemDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	itemID, err := httpx.UUIDParam(c, "item_id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	cmd.DraftItemID = itemID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RemoveItemDiscount.Handle, cmd)
+}
+
+// handleSetDraftBillDiscount sets or replaces a manual bill discount on the draft.
+//
+//	@Summary		Set the Order Draft's manual bill discount
+//	@Description	Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) bill discount on the editable Order Draft. Reason is required (trimmed, 1-200 characters). Refused if the draft is empty or targets an existing Check.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string						true	"Service Session ID"
+//	@Param			request	body		SetDraftBillDiscountCommand	true	"Request"
+//	@Success		200		{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Failure		409		{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/draft/discount [put]
+func (s *Slices) handleSetDraftBillDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[SetDraftBillDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetDraftBillDiscount.Handle, cmd)
+}
+
+// handleRemoveDraftBillDiscount removes the manual bill discount from the draft.
+//
+//	@Summary		Remove the Order Draft's manual bill discount
+//	@Description	Removes the manual bill discount from the editable Order Draft. Refused if the draft targets a locked Check. request_id may be sent as a query parameter instead of in the body.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id			path		string							true	"Service Session ID"
+//	@Param			request_id	query		string							false	"Idempotency key, if not sent in the body"
+//	@Param			request		body		RemoveDraftBillDiscountCommand	false	"Request"
+//	@Success		200			{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400			{object}	response.APIResponse
+//	@Failure		401			{object}	response.APIResponse
+//	@Failure		403			{object}	response.APIResponse
+//	@Failure		404			{object}	response.APIResponse
+//	@Failure		409			{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/draft/discount [delete]
+func (s *Slices) handleRemoveDraftBillDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[RemoveDraftBillDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RemoveDraftBillDiscount.Handle, cmd)
+}
+
+// handleSetCheckDiscount sets or replaces a manual bill discount on an unpaid Check.
+//
+//	@Summary		Set a Check's manual bill discount
+//	@Description	Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) bill discount on an unlocked Check. Reason is required (trimmed, 1-200 characters). If the discount brings the Check to 0, confirm_zero must be true and no order draft with items may target this Check.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			check_id	path		string					true	"Check ID"
+//	@Param			request		body		SetCheckDiscountCommand	true	"Request"
+//	@Success		200			{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400			{object}	response.APIResponse
+//	@Failure		401			{object}	response.APIResponse
+//	@Failure		403			{object}	response.APIResponse
+//	@Failure		404			{object}	response.APIResponse
+//	@Failure		409			{object}	response.APIResponse
+//	@Router			/sales/checks/{check_id}/discount [put]
+func (s *Slices) handleSetCheckDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[SetCheckDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	checkID, err := httpx.UUIDParam(c, "check_id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.CheckID = checkID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetCheckDiscount.Handle, cmd)
+}
+
+// handleRemoveCheckDiscount removes the manual bill discount from an unpaid Check.
+//
+//	@Summary		Remove a Check's manual bill discount
+//	@Description	Removes the manual bill discount from an unlocked Check. request_id may be sent as a query parameter instead of in the body.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			check_id	path		string						true	"Check ID"
+//	@Param			request_id	query		string						false	"Idempotency key, if not sent in the body"
+//	@Param			request		body		RemoveCheckDiscountCommand	false	"Request"
+//	@Success		200			{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400			{object}	response.APIResponse
+//	@Failure		401			{object}	response.APIResponse
+//	@Failure		403			{object}	response.APIResponse
+//	@Failure		404			{object}	response.APIResponse
+//	@Failure		409			{object}	response.APIResponse
+//	@Router			/sales/checks/{check_id}/discount [delete]
+func (s *Slices) handleRemoveCheckDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[RemoveCheckDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	checkID, err := httpx.UUIDParam(c, "check_id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.CheckID = checkID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RemoveCheckDiscount.Handle, cmd)
+}
+
+// handleSetCommittedItemDiscount sets or replaces a manual line discount on a Committed Item.
+//
+//	@Summary		Set a committed item's manual discount
+//	@Description	Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) line discount on a Committed Item across every live Check holding it. Refused with CHECK_DISCOUNTS_LOCKED if any affected Check is locked or settled. Reason is required (trimmed, 1-200 characters).
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id					path		string							true	"Service Session ID"
+//	@Param			committed_item_id	path		string							true	"Committed Item ID"
+//	@Param			request				body		SetCommittedItemDiscountCommand	true	"Request"
+//	@Success		200					{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400					{object}	response.APIResponse
+//	@Failure		401					{object}	response.APIResponse
+//	@Failure		403					{object}	response.APIResponse
+//	@Failure		404					{object}	response.APIResponse
+//	@Failure		409					{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/committed-items/{committed_item_id}/discount [put]
+func (s *Slices) handleSetCommittedItemDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[SetCommittedItemDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	committedItemID, err := httpx.UUIDParam(c, "committed_item_id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	cmd.CommittedItemID = committedItemID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.SetCommittedItemDiscount.Handle, cmd)
+}
+
+// handleRemoveCommittedItemDiscount removes the manual line discount from a Committed Item.
+//
+//	@Summary		Remove a committed item's manual discount
+//	@Description	Removes the manual line discount from a Committed Item across every live Check holding it. Refused with CHECK_DISCOUNTS_LOCKED if any affected Check is locked or settled. request_id may be sent as a query parameter instead of in the body.
+//	@Tags			sales
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id					path		string								true	"Service Session ID"
+//	@Param			committed_item_id	path		string								true	"Committed Item ID"
+//	@Param			request_id			query		string								false	"Idempotency key, if not sent in the body"
+//	@Param			request				body		RemoveCommittedItemDiscountCommand	false	"Request"
+//	@Success		200					{object}	response.APIResponse{data=ServiceSessionResponse}
+//	@Failure		400					{object}	response.APIResponse
+//	@Failure		401					{object}	response.APIResponse
+//	@Failure		403					{object}	response.APIResponse
+//	@Failure		404					{object}	response.APIResponse
+//	@Failure		409					{object}	response.APIResponse
+//	@Router			/sales/service-sessions/{id}/committed-items/{committed_item_id}/discount [delete]
+func (s *Slices) handleRemoveCommittedItemDiscount(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd, err := httpx.BindBody[RemoveCommittedItemDiscountCommand](c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	if err := httpx.RequireRequestID(cmd.RequestID); err != nil {
+		return sendError(c, err)
+	}
+	sessionID, err := httpx.UUIDParam(c, "id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	committedItemID, err := httpx.UUIDParam(c, "committed_item_id")
+	if err != nil {
+		return sendError(c, err)
+	}
+	cmd.ServiceSessionID = sessionID
+	cmd.CommittedItemID = committedItemID
+	return httpx.SendCommand(c, httpErrors.Map, actor, s.RemoveCommittedItemDiscount.Handle, cmd)
 }

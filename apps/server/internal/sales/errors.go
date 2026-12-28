@@ -34,6 +34,7 @@ var (
 	ErrModifierGroupUnavailable  = errors.New("a required modifier group has no valid available selection")
 
 	ErrInvalidPreparationNote = errors.New("invalid preparation note")
+	ErrInvalidOrderNote       = errors.New("invalid order note")
 	ErrInvalidQuantity        = errors.New("invalid quantity")
 
 	ErrLineTotalOutOfRange      = errors.New("line total out of range")
@@ -168,6 +169,15 @@ var (
 	ErrPaymentAlreadyVoided   = errors.New("payment already carries a void")
 	ErrPaymentHasRefund       = errors.New("payment carries a refund allocation")
 	ErrPaymentVoidShiftClosed = errors.New("the payment's original sales shift is not currently open")
+
+	// Manual discount conditions.
+	ErrDiscountZeroUnconfirmed       = errors.New("manual discount brings the check to zero and requires confirmation")
+	ErrDiscountWouldClosePendingBill = errors.New("manual discount cannot close a check while an order draft still targets it")
+	ErrDraftDiscountConflict         = errors.New("draft bill discount conflicts with the target check")
+	ErrCheckDiscountsLocked          = checkledger.ErrDiscountsLocked
+	ErrInvalidManualDiscount         = errors.New("invalid manual discount")
+	ErrDiscountReasonRequired        = errors.New("a reason is required for a manual discount")
+	ErrDraftDiscountTargetsCheck     = errors.New("draft targets an open check; discount that check instead")
 )
 
 // serviceSessionSalesShiftFK is the auto-generated name of the only foreign
@@ -239,6 +249,7 @@ var httpErrors = response.ErrorMapper{
 	sentinelMessage(ErrModifierGroupUnavailable, http.StatusConflict, "MODIFIER_GROUP_UNAVAILABLE"),
 
 	errorMessage(ErrInvalidPreparationNote, http.StatusBadRequest, "INVALID_PREPARATION_NOTE"),
+	errorMessage(ErrInvalidOrderNote, http.StatusBadRequest, "INVALID_ORDER_NOTE"),
 
 	sentinelMessage(ErrTableSelectionDuplicate, http.StatusBadRequest, "DINE_IN_TABLE_SELECTION_DUPLICATE"),
 	sentinelMessage(ErrTableNotFound, http.StatusNotFound, "DINE_IN_TABLE_NOT_FOUND"),
@@ -326,6 +337,13 @@ var httpErrors = response.ErrorMapper{
 	sentinelMessage(ErrPaymentAlreadyVoided, http.StatusConflict, "PAYMENT_ALREADY_VOIDED"),
 	sentinelMessage(ErrPaymentHasRefund, http.StatusConflict, "PAYMENT_HAS_REFUND"),
 	sentinelMessage(ErrPaymentVoidShiftClosed, http.StatusConflict, "PAYMENT_VOID_SHIFT_CLOSED"),
+	sentinelMessage(ErrDiscountZeroUnconfirmed, http.StatusConflict, "DISCOUNT_ZERO_UNCONFIRMED"),
+	sentinelMessage(ErrDiscountWouldClosePendingBill, http.StatusConflict, "DISCOUNT_WOULD_CLOSE_PENDING_BILL"),
+	sentinelMessage(ErrDraftDiscountConflict, http.StatusConflict, "DRAFT_DISCOUNT_CONFLICT"),
+	sentinelMessage(ErrCheckDiscountsLocked, http.StatusConflict, "CHECK_DISCOUNTS_LOCKED"),
+	errorMessage(ErrInvalidManualDiscount, http.StatusBadRequest, "INVALID_MANUAL_DISCOUNT"),
+	sentinelMessage(ErrDiscountReasonRequired, http.StatusBadRequest, "DISCOUNT_REASON_REQUIRED"),
+	sentinelMessage(ErrDraftDiscountTargetsCheck, http.StatusConflict, "DRAFT_DISCOUNT_TARGETS_CHECK"),
 }
 
 // sentinelMessage maps target to a client message of the sentinel's own text,

@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
+import { ApiError } from "@/lib/unwrap";
 
 type MutationName = "advance" | "advanceMany" | "waste" | "remake" | "correct" | "acknowledge";
 
@@ -228,5 +230,17 @@ describe("usePreparationActions", () => {
     expect(successChirps).toBe(0);
     expect(errorBuzzes).toBe(1);
     expect(invalidations).toHaveLength(0);
+  });
+
+  it("invalidates features query when a mutation fails with FEATURE_DISABLED", async () => {
+    rejectedMutation = "advance";
+    rejection = new ApiError(403, "FEATURE_DISABLED", "off");
+    const actions = usePreparationActions();
+
+    await expect(actions.advanceUnit("unit-1", "IN_PREPARATION")).rejects.toBe(rejection);
+
+    expect(successChirps).toBe(0);
+    expect(errorBuzzes).toBe(1);
+    expect(invalidations).toEqual([{ queryKey: getGetFeaturesQueryKey() }]);
   });
 });

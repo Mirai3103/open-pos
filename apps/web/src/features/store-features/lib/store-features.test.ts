@@ -1,17 +1,22 @@
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "@/lib/unwrap";
 import {
+  BLIND_SHIFT_COUNT_FEATURE,
   CUP_LABEL_PRINTING_FEATURE,
   GUEST_QR_ORDER_FEATURE,
   INVENTORY_FEATURE,
+  KDS_FEATURE,
   KITCHEN_TICKET_PRINTING_FEATURE,
   PREPARATION_STATIONS_FEATURE,
   STORE_FEATURES,
   canAdministerFeatures,
   enabledFeatureKeys,
   gateDecision,
+  isBlindShiftCountOn,
   isFeatureDisabledError,
   isFeatureOn,
+  isKdsEnabled,
+  kdsDisabledRedirectTarget,
 } from "./store-features";
 
 describe("store features", () => {
@@ -83,5 +88,58 @@ describe("store features", () => {
       expect(def!.offWarning.trim().length).toBeGreaterThan(0);
       expect(def!.hint).toContain("toàn cửa hàng");
     }
+  });
+
+  it("treats blind_shift_count as fail-closed (on) unless explicitly false", () => {
+    expect(BLIND_SHIFT_COUNT_FEATURE).toBe("blind_shift_count");
+    expect(isBlindShiftCountOn(undefined)).toBe(true);
+    expect(isBlindShiftCountOn({})).toBe(true);
+    expect(isBlindShiftCountOn({ blind_shift_count: true })).toBe(true);
+    expect(isBlindShiftCountOn({ blind_shift_count: false })).toBe(false);
+  });
+
+  it("describes the blind_shift_count switch with the exact spec copy", () => {
+    const def = STORE_FEATURES.find((f) => f.key === BLIND_SHIFT_COUNT_FEATURE);
+    expect(def).toBeDefined();
+    expect(def?.label).toBe("Kiểm đếm mù trong ca");
+    expect(def?.hint).toBe(
+      "Áp dụng cho toàn cửa hàng. Khi bật: ẩn doanh thu, tiền trong két và danh sách đơn trên màn hình ca đang mở cho tới khi nhân viên kiểm đếm tiền mặt kết ca. Khi tắt: hiển thị chi tiết ca trực tiếp và gợi ý số dự kiến khi đóng ca.",
+    );
+    expect(def?.offWarning).toBe(
+      "Khi tắt, thu ngân sẽ thấy trực tiếp doanh thu, tiền trong két dự kiến, thu/chi và danh sách đơn ngay trong ca đang mở, cũng như số dự kiến lúc kiểm tiền đóng ca. Quản lý vẫn luôn xem được chi tiết ca trong Báo cáo.",
+    );
+  });
+
+  it("treats kds as default-true unless explicitly false", () => {
+    expect(KDS_FEATURE).toBe("kds");
+    expect(isKdsEnabled(undefined)).toBe(true);
+    expect(isKdsEnabled({})).toBe(true);
+    expect(isKdsEnabled({ kds: true })).toBe(true);
+    expect(isKdsEnabled({ kds: false })).toBe(false);
+  });
+
+  it("supports defaultEnabled on gateDecision", () => {
+    expect(gateDecision(undefined, KDS_FEATURE, true)).toBe("allow");
+    expect(gateDecision({}, KDS_FEATURE, true)).toBe("allow");
+    expect(gateDecision({ kds: true }, KDS_FEATURE, true)).toBe("allow");
+    expect(gateDecision({ kds: false }, KDS_FEATURE, true)).toBe("redirect");
+  });
+
+  it("redirects disabled /kds to /orders for sellers and /no-access for barista-only staff", () => {
+    expect(kdsDisabledRedirectTarget(["sales.operate"])).toBe("/orders");
+    expect(kdsDisabledRedirectTarget(["preparation.operate", "sales.operate"])).toBe("/orders");
+    expect(kdsDisabledRedirectTarget(["preparation.operate"])).toBe("/no-access");
+  });
+
+  it("describes the kds switch with the exact spec copy", () => {
+    const def = STORE_FEATURES.find((f) => f.key === KDS_FEATURE);
+    expect(def).toBeDefined();
+    expect(def?.label).toBe("Bếp KDS");
+    expect(def?.hint).toBe(
+      "Áp dụng cho toàn cửa hàng. Khi bật: hiển thị màn hình Bếp KDS để pha chế theo 3 bước (Chờ pha → Đang pha → Đã xong → Đã giao). Khi tắt: ẩn màn hình Bếp KDS; thu ngân đánh dấu \"Đã giao khách\" trực tiếp trên màn Đơn đang chờ.",
+    );
+    expect(def?.offWarning).toBe(
+      "Màn hình Bếp KDS và lựa chọn khu vực Pha chế KDS sẽ bị ẩn trên toàn bộ thiết bị. Các đơn đang mở vẫn tiếp tục được giao món và hoàn tất ngay trên màn Đơn đang chờ. Tài khoản chỉ có vai trò Pha chế sẽ không thấy màn hình KDS cho tới khi bật lại.",
+    );
   });
 });

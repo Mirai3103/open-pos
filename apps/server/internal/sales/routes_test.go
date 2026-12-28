@@ -25,39 +25,48 @@ import (
 // list_sessions_integration_test.go.
 func TestRouteRegistration(t *testing.T) {
 	want := map[string]bool{
-		"GET /api/v1/sales/service-sessions":                                             true,
-		"GET /api/v1/sales/service-sessions/:id":                                         true,
-		"POST /api/v1/sales/service-sessions/takeaway":                                   true,
-		"POST /api/v1/sales/service-sessions/dine-in":                                    true,
-		"PUT /api/v1/sales/service-sessions/:id/tables":                                  true,
-		"PUT /api/v1/sales/service-sessions/:id/service-mode":                            true,
-		"POST /api/v1/sales/service-sessions/:id/draft/items":                            true,
-		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/quantity":         true,
-		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/size":             true,
-		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/preparation-note": true,
-		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/modifiers":        true,
-		"DELETE /api/v1/sales/service-sessions/:id/draft/items/:item_id":                 true,
-		"POST /api/v1/sales/service-sessions/:id/draft/commit":                           true,
-		"POST /api/v1/sales/service-sessions/:id/draft":                                  true,
-		"POST /api/v1/sales/service-sessions/:id/draft/clear":                            true,
-		"PUT /api/v1/sales/service-sessions/:id/draft/check-target":                      true,
-		"POST /api/v1/sales/service-sessions/:id/submit":                                 true,
-		"POST /api/v1/sales/service-sessions/:id/close":                                  true,
-		"POST /api/v1/sales/service-sessions/:id/cancel-awaiting-submission":             true,
-		"POST /api/v1/sales/service-sessions/:id/withdraw-round":                         true,
-		"POST /api/v1/sales/service-sessions/:id/abandon":                                true,
-		"POST /api/v1/sales/service-sessions/:id/merge":                                  true,
-		"GET /api/v1/sales/completed-sales":                                              true,
-		"GET /api/v1/sales/completed-sales/:id":                                          true,
-		"GET /api/v1/sales/service-sessions/:id/completed-sale":                          true,
-		"POST /api/v1/sales/checks/:check_id/payments/cash":                              true,
-		"POST /api/v1/sales/checks/:check_id/payments/manual-qr":                         true,
-		"POST /api/v1/sales/checks/:check_id/split":                                      true,
-		"POST /api/v1/sales/checks/merge":                                                true,
-		"POST /api/v1/sales/wastes/:waste_id/comp":                                       true,
-		"POST /api/v1/sales/refunds":                                                     true,
-		"POST /api/v1/sales/refunds/:refund_id/confirm":                                  true,
-		"POST /api/v1/sales/payments/:payment_id/void":                                   true,
+		"GET /api/v1/sales/service-sessions":                                                    true,
+		"GET /api/v1/sales/service-sessions/:id":                                                true,
+		"POST /api/v1/sales/service-sessions/takeaway":                                          true,
+		"POST /api/v1/sales/service-sessions/dine-in":                                           true,
+		"PUT /api/v1/sales/service-sessions/:id/tables":                                         true,
+		"PUT /api/v1/sales/service-sessions/:id/service-mode":                                   true,
+		"PUT /api/v1/sales/service-sessions/:id/note":                                           true,
+		"POST /api/v1/sales/service-sessions/:id/draft/items":                                   true,
+		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/quantity":                true,
+		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/size":                    true,
+		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/preparation-note":        true,
+		"PATCH /api/v1/sales/service-sessions/:id/draft/items/:item_id/modifiers":               true,
+		"DELETE /api/v1/sales/service-sessions/:id/draft/items/:item_id":                        true,
+		"PUT /api/v1/sales/service-sessions/:id/draft/items/:item_id/discount":                  true,
+		"DELETE /api/v1/sales/service-sessions/:id/draft/items/:item_id/discount":               true,
+		"PUT /api/v1/sales/service-sessions/:id/draft/discount":                                 true,
+		"DELETE /api/v1/sales/service-sessions/:id/draft/discount":                              true,
+		"PUT /api/v1/sales/service-sessions/:id/committed-items/:committed_item_id/discount":    true,
+		"DELETE /api/v1/sales/service-sessions/:id/committed-items/:committed_item_id/discount": true,
+		"POST /api/v1/sales/service-sessions/:id/draft/commit":                                  true,
+		"POST /api/v1/sales/service-sessions/:id/draft":                                         true,
+		"POST /api/v1/sales/service-sessions/:id/draft/clear":                                   true,
+		"PUT /api/v1/sales/service-sessions/:id/draft/check-target":                             true,
+		"POST /api/v1/sales/service-sessions/:id/submit":                                        true,
+		"POST /api/v1/sales/service-sessions/:id/close":                                         true,
+		"POST /api/v1/sales/service-sessions/:id/cancel-awaiting-submission":                    true,
+		"POST /api/v1/sales/service-sessions/:id/withdraw-round":                                true,
+		"POST /api/v1/sales/service-sessions/:id/abandon":                                       true,
+		"POST /api/v1/sales/service-sessions/:id/merge":                                         true,
+		"GET /api/v1/sales/completed-sales":                                                     true,
+		"GET /api/v1/sales/completed-sales/:id":                                                 true,
+		"GET /api/v1/sales/service-sessions/:id/completed-sale":                                 true,
+		"POST /api/v1/sales/checks/:check_id/payments/cash":                                     true,
+		"POST /api/v1/sales/checks/:check_id/payments/manual-qr":                                true,
+		"POST /api/v1/sales/checks/:check_id/split":                                             true,
+		"PUT /api/v1/sales/checks/:check_id/discount":                                           true,
+		"DELETE /api/v1/sales/checks/:check_id/discount":                                        true,
+		"POST /api/v1/sales/checks/merge":                                                       true,
+		"POST /api/v1/sales/wastes/:waste_id/comp":                                              true,
+		"POST /api/v1/sales/refunds":                                                            true,
+		"POST /api/v1/sales/refunds/:refund_id/confirm":                                         true,
+		"POST /api/v1/sales/payments/:payment_id/void":                                          true,
 	}
 
 	got := make(map[string]bool)
@@ -109,8 +118,8 @@ func TestCommitRoutesRequireSalesOperate(t *testing.T) {
 	}
 }
 
-func TestSalesExposesThirtyThreeOperations(t *testing.T) {
-	require.Len(t, registeredSalesRoutes(t), 33)
+func TestSalesExposesFortyTwoOperations(t *testing.T) {
+	require.Len(t, registeredSalesRoutes(t), 42)
 }
 
 func TestPhase5CRoutesAreRegistered(t *testing.T) {
@@ -119,7 +128,7 @@ func TestPhase5CRoutesAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/checks/:check_id/payments/manual-qr")
 	require.Contains(t, routes, "POST /api/v1/sales/checks/:check_id/split")
 	require.Contains(t, routes, "POST /api/v1/sales/checks/merge")
-	require.Len(t, routes, 33)
+	require.Len(t, routes, 42)
 }
 
 func TestPhase5DRoutesAreRegistered(t *testing.T) {
@@ -128,7 +137,7 @@ func TestPhase5DRoutesAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/service-sessions/:id/close")
 	require.Contains(t, routes, "GET /api/v1/sales/completed-sales/:id")
 	require.Contains(t, routes, "GET /api/v1/sales/service-sessions/:id/completed-sale")
-	require.Len(t, routes, 33)
+	require.Len(t, routes, 42)
 }
 
 // TestRoutesPhase6CFinancialCorrectionsAreRegistered pins the four Phase 6C
@@ -142,7 +151,7 @@ func TestRoutesPhase6CFinancialCorrectionsAreRegistered(t *testing.T) {
 	require.Contains(t, routes, "POST /api/v1/sales/refunds")
 	require.Contains(t, routes, "POST /api/v1/sales/refunds/:refund_id/confirm")
 	require.Contains(t, routes, "POST /api/v1/sales/payments/:payment_id/void")
-	require.Len(t, routes, 33)
+	require.Len(t, routes, 42)
 }
 
 func TestPhase08RoutesAreRegistered(t *testing.T) {

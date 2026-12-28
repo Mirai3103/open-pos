@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { getGetReportsShiftsShiftIdDetailQueryKey } from "@/api/generated/endpoints/reports/reports";
 import {
   useGetShiftsCurrent,
   usePostShifts,
@@ -56,6 +57,7 @@ export function useRecordCashMovement(shiftId: string) {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getGetShiftsCurrentQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetReportsShiftsShiftIdDetailQueryKey(shiftId) });
       },
     },
   });

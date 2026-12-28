@@ -248,6 +248,7 @@ export function createCustomerBillPrintController(
         actorName,
         occurredAt: order?.submitted_at ?? new Date(),
         context: resolveOrderTicketContext(input.session, orderId),
+        orderNote: input.session.order_note ?? null,
         isReprint: false,
         splitByStation: deps.splitByStation,
         stationOrder: deps.stationOrder,

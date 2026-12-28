@@ -75,6 +75,19 @@ function restoreBackground(touched: InertSnapshot[]) {
   }
 }
 
+// oxlint-disable-next-line react/only-export-components
+export const TOP_OVERLAY_SELECTOR =
+  '[data-slot="modal-overlay"], [data-slot="sheet-overlay"]'
+
+// oxlint-disable-next-line react/only-export-components
+export function isTopmostOverlay(
+  overlay: Element,
+  root: ParentNode = document,
+): boolean {
+  const overlays = root.querySelectorAll(TOP_OVERLAY_SELECTOR)
+  return overlays[overlays.length - 1] === overlay
+}
+
 export interface ModalProps {
   /** Render nothing when false. */
   open?: boolean
@@ -132,8 +145,7 @@ export function Modal({
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      const overlays = document.querySelectorAll('[data-slot="modal-overlay"]');
-      if (overlays[overlays.length - 1] !== overlay) return
+      if (!isTopmostOverlay(overlay, document)) return
       if (event.key === "Escape") {
         if (!dismissibleRef.current) {
           event.preventDefault()

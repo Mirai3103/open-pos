@@ -7,6 +7,7 @@
  */
 import type { SalesDraftEstimateResponse } from './salesDraftEstimateResponse';
 import type { SalesDraftItemResponse } from './salesDraftItemResponse';
+import type { SalesManualDiscountResponse } from './salesManualDiscountResponse';
 
 export interface SalesOrderDraftResponse {
   check_target?: string;
@@ -17,5 +18,6 @@ export interface SalesOrderDraftResponse {
   estimate?: SalesDraftEstimateResponse | null;
   id?: string;
   items?: SalesDraftItemResponse[];
+  manual_discount?: SalesManualDiscountResponse | null;
   state?: string;
 }

@@ -244,6 +244,14 @@ export function SaleDetailContent({
         </p>
       </header>
 
+      {sale.order_note?.trim() && (
+        <SaleSection title="Ghi chú đơn">
+          <p className="rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-foreground break-words">
+            {sale.order_note.trim()}
+          </p>
+        </SaleSection>
+      )}
+
       <SaleSection title="Món">
         <ul className="space-y-2">
           {items.map(({ check, item }, index) => (

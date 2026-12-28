@@ -39,13 +39,34 @@ func loadPromotions(ctx context.Context, q *sqlc.Queries, period PeriodQuery) (P
 	if err != nil {
 		return PromotionsReportResponse{}, fmt.Errorf("promotions totals: %w", err)
 	}
+	manualRows, err := q.ReportsGetManualDiscountTotals(ctx, sqlc.ReportsGetManualDiscountTotalsParams{
+		FromAt: period.From,
+		ToAt:   period.To,
+	})
+	if err != nil {
+		return PromotionsReportResponse{}, fmt.Errorf("promotions manual discount totals: %w", err)
+	}
 	return PromotionsReportResponse{
 		From:             period.From,
 		To:               period.To,
 		TotalDiscountVND: totals.DiscountVnd,
 		BillCount:        totals.BillCount,
 		Campaigns:        buildCampaignTotals(campaigns, promotions),
+		ManualDiscounts:  buildManualDiscounts(manualRows),
 	}, nil
+}
+
+func buildManualDiscounts(rows []sqlc.ReportsGetManualDiscountTotalsRow) []ManualDiscountStaffRow {
+	out := make([]ManualDiscountStaffRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, ManualDiscountStaffRow{
+			StaffIdentityID: row.StaffIdentityID,
+			DisplayName:     row.DisplayName,
+			BillCount:       row.BillCount,
+			DiscountVND:     row.DiscountVnd,
+		})
+	}
+	return out
 }
 
 // buildCampaignTotals nests each Promotion under its Campaign, keeping the

@@ -67,10 +67,47 @@ DELETE FROM check_discounts WHERE check_id = $1;
 
 -- name: InsertCheckDiscount :one
 INSERT INTO check_discounts (
-    check_id, promotion_id, campaign_id, campaign_name, promotion_name,
-    scope, kind, value, max_discount_vnd
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    check_id, source, promotion_id, campaign_id, campaign_name, promotion_name,
+    scope, kind, value, max_discount_vnd, reason, staff_identity_id, entered_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING id;
+
+-- name: InsertCheckManualDiscount :exec
+INSERT INTO manual_discounts (
+    check_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    sqlc.arg(check_id)::uuid, sqlc.arg(kind), sqlc.arg(value), sqlc.arg(reason),
+    sqlc.arg(staff_identity_id), sqlc.arg(staff_access_session_id), sqlc.arg(created_at)
+);
+
+-- name: DeleteCheckManualDiscounts :exec
+DELETE FROM manual_discounts WHERE check_id = sqlc.arg(check_id)::uuid;
+
+-- name: UpsertLineManualDiscount :exec
+INSERT INTO manual_discounts (
+    committed_item_id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+) VALUES (
+    sqlc.arg(committed_item_id)::uuid, sqlc.arg(kind), sqlc.arg(value), sqlc.arg(reason),
+    sqlc.arg(staff_identity_id), sqlc.arg(staff_access_session_id), sqlc.arg(created_at)
+)
+ON CONFLICT (committed_item_id) WHERE committed_item_id IS NOT NULL
+DO UPDATE SET
+    kind = EXCLUDED.kind,
+    value = EXCLUDED.value,
+    reason = EXCLUDED.reason,
+    staff_identity_id = EXCLUDED.staff_identity_id,
+    staff_access_session_id = EXCLUDED.staff_access_session_id,
+    created_at = EXCLUDED.created_at;
+
+-- name: DeleteLineManualDiscount :exec
+DELETE FROM manual_discounts WHERE committed_item_id = sqlc.arg(committed_item_id)::uuid;
+
+-- name: CheckHasCommittedItem :one
+SELECT EXISTS (
+    SELECT 1 FROM charge_allocations
+    WHERE check_id = sqlc.arg(check_id)::uuid
+      AND committed_item_id = sqlc.arg(committed_item_id)::uuid
+)::boolean;
 
 -- name: InsertCheckDiscountAllocations :exec
 INSERT INTO check_discount_allocations (check_discount_id, charge_allocation_id, amount_vnd)
@@ -87,3 +124,39 @@ VALUES ($1, $2, $3);
 -- name: MoveCheckDiscounts :exec
 UPDATE check_discounts SET check_id = sqlc.arg(to_check_id)
 WHERE check_id = sqlc.arg(from_check_id);
+
+-- name: MoveCheckManualDiscounts :exec
+UPDATE manual_discounts SET check_id = sqlc.arg(to_check_id)::uuid
+WHERE check_id = sqlc.arg(from_check_id)::uuid;
+
+-- name: ListCheckManualBillRows :many
+SELECT id, kind, value, reason, staff_identity_id, staff_access_session_id, created_at
+FROM manual_discounts
+WHERE check_id = sqlc.arg(check_id)::uuid
+ORDER BY created_at, id;
+
+-- name: ListCheckBillDiscountBase :many
+-- What a bill manual discount applies to, per allocation: its menu value less
+-- every other discount on it. Split shares bill discounts by this value.
+SELECT ca.committed_item_id, ca.quantity,
+       (ca.quantity * ci.unit_price_vnd - COALESCE((
+           SELECT sum(a.amount_vnd)
+           FROM check_discount_allocations AS a
+           JOIN check_discounts AS d ON d.id = a.check_discount_id
+           WHERE a.charge_allocation_id = ca.id
+             AND NOT (d.source = 'MANUAL' AND d.scope = 'BILL')
+       ), 0))::bigint AS net_vnd
+FROM charge_allocations AS ca
+JOIN committed_items AS ci ON ci.id = ca.committed_item_id
+WHERE ca.check_id = sqlc.arg(check_id)::uuid;
+
+-- name: ListCheckAppliedManualBillDiscounts :many
+SELECT d.id, d.kind, d.value, d.reason, d.staff_identity_id, d.entered_at,
+       COALESCE(sum(a.amount_vnd), 0)::bigint AS amount_vnd
+FROM check_discounts AS d
+LEFT JOIN check_discount_allocations AS a ON a.check_discount_id = d.id
+WHERE d.check_id = sqlc.arg(check_id)::uuid
+  AND d.source = 'MANUAL'
+  AND d.scope = 'BILL'
+GROUP BY d.id
+ORDER BY d.entered_at, d.id;

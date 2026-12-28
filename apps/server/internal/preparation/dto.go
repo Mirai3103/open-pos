@@ -54,6 +54,7 @@ type QueueUnitResponse struct {
 	State              string                 `json:"state"`
 	ServiceNumber      string                 `json:"service_number"`
 	ServiceMode        string                 `json:"service_mode"`
+	OrderNote          *string                `json:"order_note"`
 	TableNames         []string               `json:"table_names"`
 	CategoryName       string                 `json:"category_name"`
 	ItemName           string                 `json:"item_name"`
@@ -117,6 +118,27 @@ type BulkAdvanceOutcome struct {
 type BulkAdvanceResponse struct {
 	TargetState string               `json:"target_state"`
 	Outcomes    []BulkAdvanceOutcome `json:"outcomes"`
+}
+
+// FulfillUnitsCommand directly fulfills 1 through 50 active Preparation Units
+// from the counter when Store Feature kds is OFF.
+type FulfillUnitsCommand struct {
+	RequestID          uuid.UUID   `json:"request_id" validate:"required"`
+	PreparationUnitIDs []uuid.UUID `json:"preparation_unit_ids" validate:"required,min=1,max=50"`
+}
+
+// FulfillUnitOutcome is one unit's outcome inside a direct fulfillment batch.
+type FulfillUnitOutcome struct {
+	PreparationUnitID uuid.UUID     `json:"preparation_unit_id"`
+	Status            string        `json:"status"` // "FULFILLED" or "FAILED"
+	Unit              *UnitResponse `json:"unit,omitempty"`
+	Code              string        `json:"code,omitempty"` // "UNIT_NOT_FOUND" or "INVALID_TRANSITION"
+}
+
+// FulfillUnitsResponse is the result of one direct fulfillment batch, ordered
+// to match the deduplicated caller selection.
+type FulfillUnitsResponse struct {
+	Outcomes []FulfillUnitOutcome `json:"outcomes"`
 }
 
 // IdempotencyKey is the request id the command pipeline keys on; it makes each

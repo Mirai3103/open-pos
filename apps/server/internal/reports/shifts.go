@@ -204,7 +204,17 @@ func (r *Reads) ShiftHandover(ctx context.Context, actor Actor, rawShiftID strin
 			}
 		}
 
-		return buildHandoverResponse(row, store, sales, movements, evidence, discrepancies), nil
+		breakdowns, err := loadShiftBreakdowns(ctx, rc.Queries, shiftID)
+		if err != nil {
+			return ShiftHandoverResponse{}, fmt.Errorf("handover load breakdowns: %w", err)
+		}
+
+		resp := buildHandoverResponse(row, store, sales, movements, evidence, discrepancies)
+		resp.PaymentMethods = breakdowns.PaymentMethods
+		resp.ServiceModes = breakdowns.ServiceModes
+		resp.Categories = breakdowns.Categories
+		resp.Promotions = breakdowns.Promotions
+		return resp, nil
 	})
 }
 
@@ -234,14 +244,7 @@ func canViewHandover(isManager, canOperateShift bool, actorID uuid.UUID, row sql
 	return false
 }
 
-func buildHandoverResponse(
-	row sqlc.ReportsGetShiftForHandoverRow,
-	store sqlc.ReportsGetStoreProfileForHandoverRow,
-	sales sqlc.ReportsGetShiftSalesSummaryRow,
-	movements []sqlc.ReportsListShiftCashMovementsRow,
-	evidence sqlc.ReportsGetLatestShiftEvidenceRow,
-	discrepancies []sqlc.ReportsListShiftDiscrepanciesRow,
-) ShiftHandoverResponse {
+func buildShiftInfo(row sqlc.ReportsGetShiftForHandoverRow) HandoverShiftInfo {
 	shiftInfo := HandoverShiftInfo{
 		ID:       row.ID,
 		State:    row.State,
@@ -270,7 +273,32 @@ func buildHandoverResponse(
 			LoginCode:   row.ApproverLoginCode.String,
 		}
 	}
+	return shiftInfo
+}
 
+func buildSalesSummary(sales sqlc.ReportsGetShiftSalesSummaryRow) HandoverSalesSummary {
+	netRevenue := sales.GrossSalesVnd - sales.DiscountVnd - sales.CompVnd
+	return HandoverSalesSummary{
+		CompletedSalesCount:  sales.CompletedSalesCount,
+		UnitsSold:            sales.UnitsSold,
+		GrossSalesVND:        sales.GrossSalesVnd,
+		DiscountVND:          sales.DiscountVnd,
+		CompVND:              sales.CompVnd,
+		PriorShiftCompVND:    sales.PriorShiftCompVnd,
+		CancelledVND:         sales.CancelledVnd,
+		RefundedVND:          sales.RefundedVnd,
+		NetRevenueVND:        netRevenue,
+		AverageOrderValueVND: roundedAverageOrderValue(netRevenue, sales.CompletedSalesCount),
+		CancelledUnits:       sales.CancelledUnits,
+		WastedUnits:          sales.WastedUnits,
+		RemakeUnits:          sales.RemakeUnits,
+	}
+}
+
+func buildReconciliation(
+	row sqlc.ReportsGetShiftForHandoverRow,
+	evidence sqlc.ReportsGetLatestShiftEvidenceRow,
+) HandoverReconciliation {
 	var rec HandoverReconciliation
 	rec.OpeningFloatVND = row.OpeningFloatVnd
 	if row.State == "CLOSED" {
@@ -305,7 +333,10 @@ func buildHandoverResponse(
 		rec.ManualQRRefundVND = row.RecManualQrRefundVnd.Int64
 		rec.ObservedManualQRRefundedVND, rec.ManualQRRefundedDifferenceVND = observedWithDiff(evidence.ObservedRefundedVnd, rec.ManualQRRefundVND)
 	}
+	return rec
+}
 
+func buildCashMovements(movements []sqlc.ReportsListShiftCashMovementsRow) []HandoverCashMovement {
 	outMovements := make([]HandoverCashMovement, 0, len(movements))
 	for _, m := range movements {
 		outMovements = append(outMovements, HandoverCashMovement{
@@ -327,7 +358,17 @@ func buildHandoverResponse(
 			},
 		})
 	}
+	return outMovements
+}
 
+func buildHandoverResponse(
+	row sqlc.ReportsGetShiftForHandoverRow,
+	store sqlc.ReportsGetStoreProfileForHandoverRow,
+	sales sqlc.ReportsGetShiftSalesSummaryRow,
+	movements []sqlc.ReportsListShiftCashMovementsRow,
+	evidence sqlc.ReportsGetLatestShiftEvidenceRow,
+	discrepancies []sqlc.ReportsListShiftDiscrepanciesRow,
+) ShiftHandoverResponse {
 	outDiscrepancies := make([]HandoverDiscrepancy, 0, len(discrepancies))
 	for _, d := range discrepancies {
 		outDiscrepancies = append(outDiscrepancies, HandoverDiscrepancy{
@@ -346,24 +387,15 @@ func buildHandoverResponse(
 			Address:   store.Address,
 			Hotline:   store.Hotline,
 		},
-		Shift: shiftInfo,
-		SalesSummary: HandoverSalesSummary{
-			CompletedSalesCount: sales.CompletedSalesCount,
-			UnitsSold:           sales.UnitsSold,
-			GrossSalesVND:       sales.GrossSalesVnd,
-			DiscountVND:         sales.DiscountVnd,
-			CompVND:             sales.CompVnd,
-			PriorShiftCompVND:   sales.PriorShiftCompVnd,
-			CancelledVND:        sales.CancelledVnd,
-			RefundedVND:         sales.RefundedVnd,
-			NetRevenueVND:       sales.GrossSalesVnd - sales.DiscountVnd - sales.CompVnd,
-			CancelledUnits:      sales.CancelledUnits,
-			WastedUnits:         sales.WastedUnits,
-			RemakeUnits:         sales.RemakeUnits,
-		},
-		Reconciliation: rec,
-		CashMovements:  outMovements,
+		Shift:          buildShiftInfo(row),
+		SalesSummary:   buildSalesSummary(sales),
+		Reconciliation: buildReconciliation(row, evidence),
+		CashMovements:  buildCashMovements(movements),
 		Discrepancies:  outDiscrepancies,
+		PaymentMethods: []PaymentMethodBreakdown{},
+		ServiceModes:   []ServiceModeBreakdown{},
+		Categories:     []ShiftCategoryBreakdown{},
+		Promotions:     ShiftPromotionsSummary{Promotions: []ShiftPromotionRow{}},
 	}
 }
 

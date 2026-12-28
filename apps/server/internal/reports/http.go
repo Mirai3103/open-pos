@@ -107,7 +107,7 @@ func (s *Slices) handleShifts(c echo.Context) error {
 // handleShiftHandover returns printable shift handover slip data.
 //
 //	@Summary		Shift handover slip data
-//	@Description	Returns store, shift, sales summary, reconciliation, cash movements, and discrepancies for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.
+//	@Description	Returns store, shift, sales summary, reconciliation, cash movements, discrepancies, and sales breakdowns (payment methods, service modes, categories, promotions) for a CLOSING or CLOSED shift. Managers may read any shift; Cashiers may read only a CLOSING or CLOSED shift they opened, started reconciling, or closed.
 //	@Tags			reports
 //	@Produce		json
 //	@Security		BearerAuth
@@ -125,6 +125,32 @@ func (s *Slices) handleShiftHandover(c echo.Context) error {
 		return sendError(c, err)
 	}
 	out, err := s.Reads.ShiftHandover(c.Request().Context(), actor, c.Param("shiftId"))
+	if err != nil {
+		return sendError(c, err)
+	}
+	return response.OK(c, out)
+}
+
+// handleShiftDetail returns full live or historical shift detail analytics.
+//
+//	@Summary		Shift detail report
+//	@Description	Returns shift info, sales summary, live or frozen drawer totals, payment methods, service modes, category/item breakdowns, promotions, cash movements, completed orders, and (for OPEN shifts only) unpaid active sessions. Managers may read any shift regardless of blind_shift_count; Cashiers may read an OPEN shift only when blind_shift_count is disabled, and a CLOSING or CLOSED shift only if they participated in it.
+//	@Tags			reports
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			shiftId	path		string	true	"Shift ID (UUID)"
+//	@Success		200		{object}	response.APIResponse{data=ShiftDetailResponse}
+//	@Failure		400		{object}	response.APIResponse
+//	@Failure		401		{object}	response.APIResponse
+//	@Failure		403		{object}	response.APIResponse
+//	@Failure		404		{object}	response.APIResponse
+//	@Router			/reports/shifts/{shiftId}/detail [get]
+func (s *Slices) handleShiftDetail(c echo.Context) error {
+	actor, err := httpx.Actor(c)
+	if err != nil {
+		return sendError(c, err)
+	}
+	out, err := s.Reads.ShiftDetail(c.Request().Context(), actor, c.Param("shiftId"))
 	if err != nil {
 		return sendError(c, err)
 	}

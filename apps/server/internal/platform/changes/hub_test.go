@@ -143,6 +143,18 @@ func TestPublishOnNilHub(t *testing.T) {
 	assert.NotPanics(t, func() { (*Hub)(nil).Publish(TopicSales) })
 }
 
+func TestHubPublishesFeaturesTopic(t *testing.T) {
+	ctx := context.Background()
+	hub := NewHub()
+
+	resp := hub.Wait(ctx, "", 0)
+	hub.Publish(TopicFeatures)
+
+	next := hub.Wait(ctx, resp.Cursor, time.Second)
+	assert.Equal(t, []Topic{TopicFeatures}, next.Topics)
+	assert.False(t, next.Reset)
+}
+
 // TestWaitMissesNoPublishWhileEntering races one publish against waiters that
 // are still entering Wait. It fails if check lets go of the lock between reading
 // the cursor and capturing the wake channel: that waiter then sleeps through it.

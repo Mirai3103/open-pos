@@ -9,7 +9,9 @@ import {
   buildStoreLines,
   formatNullableSignedVND,
   formatNullableVND,
+  formatPaymentMethodLabel,
   formatPrintFooter,
+  formatServiceModeLabel,
 } from "./labels";
 
 const SHIFT_STATE_LABELS: Record<string, string> = {
@@ -84,6 +86,10 @@ export function buildShiftHandoverDocument(
   const shift = data.shift;
   const sales = data.sales_summary;
   const rec = data.reconciliation;
+  const paymentMethods = data.payment_methods ?? [];
+  const serviceModes = data.service_modes ?? [];
+  const categories = data.categories ?? [];
+  const promotions = data.promotions;
   const movements = data.cash_movements ?? [];
   const discrepancies = data.discrepancies ?? [];
 
@@ -144,6 +150,7 @@ export function buildShiftHandoverDocument(
       type: "kv",
       rows: [
         { label: "Số đơn hoàn thành", value: `${sales?.completed_sales_count ?? 0}` },
+        { label: "Trung bình hóa đơn", value: formatNullableVND(sales?.average_order_value_vnd) },
         { label: "Số ly/món bán", value: `${sales?.units_sold ?? 0}` },
         { label: "Doanh thu gộp", value: formatVND(sales?.gross_sales_vnd ?? 0) },
         { label: "Giảm giá", value: formatVND(sales?.discount_vnd ?? 0) },
@@ -169,6 +176,23 @@ export function buildShiftHandoverDocument(
         { label: "Hoàn tiền đã chi", value: formatVND(sales?.refunded_vnd ?? 0) },
       ],
     },
+  ];
+
+  if (paymentMethods.length > 0) {
+    blocks.push(
+      { type: "divider", style: "dashed" },
+      { type: "section", title: "Phương thức thanh toán" },
+      {
+        type: "kv",
+        rows: paymentMethods.map((pm) => ({
+          label: `+${formatPaymentMethodLabel(pm.method)} (${pm.received_count ?? 0})`,
+          value: formatVND(pm.net_collected_vnd ?? 0),
+        })),
+      },
+    );
+  }
+
+  blocks.push(
     { type: "divider", style: "dashed" },
     { type: "section", title: "Đối soát quỹ tiền mặt" },
     { type: "kv", rows: cashRows },
@@ -202,7 +226,87 @@ export function buildShiftHandoverDocument(
         },
       ],
     },
-  ];
+  );
+
+  if (categories.length > 0) {
+    const categoryRows: string[][] = [];
+    for (const cat of categories) {
+      categoryRows.push([
+        (cat.category_name ?? "").toUpperCase(),
+        String(cat.units_sold ?? 0),
+        formatVND(cat.net_revenue_vnd ?? 0),
+      ]);
+      for (const item of cat.items ?? []) {
+        categoryRows.push([
+          `  ${item.item_name ?? "—"}`,
+          String(item.units_sold ?? 0),
+          formatVND(item.net_revenue_vnd ?? 0),
+        ]);
+      }
+    }
+    blocks.push(
+      { type: "divider", style: "dashed" },
+      { type: "section", title: "Món và Nhóm món" },
+      {
+        type: "table",
+        columns: [
+          { label: "Tên", align: "left" },
+          { label: "SL", align: "right" },
+          { label: "Doanh thu", align: "right" },
+        ],
+        rows: categoryRows,
+      },
+    );
+  }
+
+  if (serviceModes.length > 0) {
+    blocks.push(
+      { type: "divider", style: "dashed" },
+      { type: "section", title: "Nguồn đơn hàng" },
+      {
+        type: "table",
+        columns: [
+          { label: "Tên", align: "left" },
+          { label: "Số HĐ", align: "right" },
+          { label: "Doanh thu", align: "right" },
+        ],
+        rows: serviceModes.map((sm) => [
+          formatServiceModeLabel(sm.service_mode),
+          String(sm.sales_count ?? 0),
+          formatVND(sm.net_revenue_vnd ?? 0),
+        ]),
+      },
+    );
+  }
+
+  if (promotions != null) {
+    const appliedPromotions = promotions.promotions ?? [];
+    const promoRows: string[][] = appliedPromotions.map((p) => [
+      p.promotion_name ?? "—",
+      String(p.bill_count ?? 0),
+      `-${formatVND(p.discount_vnd ?? 0)}`,
+    ]);
+    if ((promotions.no_promotion_sales_count ?? 0) > 0 || appliedPromotions.length === 0) {
+      promoRows.push([
+        "Không có CTKM",
+        String(promotions.no_promotion_sales_count ?? 0),
+        formatVND(promotions.no_promotion_net_revenue_vnd ?? 0),
+      ]);
+    }
+    blocks.push(
+      { type: "divider", style: "dashed" },
+      { type: "section", title: "Chương trình khuyến mãi" },
+      {
+        type: "table",
+        columns: [
+          { label: "Tên", align: "left" },
+          { label: "Số HĐ", align: "right" },
+          { label: "Giá trị", align: "right" },
+        ],
+        rows: promoRows,
+      },
+    );
+  }
 
   if (movements.length > 0) {
     blocks.push(

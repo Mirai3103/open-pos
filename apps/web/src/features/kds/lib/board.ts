@@ -64,6 +64,7 @@ export interface BoardTicket {
   serviceNumber: string;
   serviceMode: "DINE_IN" | "TAKEAWAY";
   tableNames: string[];
+  orderNote?: string | null;
   units: BoardUnit[];
 }
 
@@ -224,13 +225,22 @@ export function buildBoard(
     if (!unit) continue;
 
     const serviceNumber = raw.service_number ?? "";
+    const trimmedOrderNote = raw.order_note?.trim() || null;
     const column = ticketsByColumn[unit.state];
     let ticket = column.get(serviceNumber);
     if (!ticket) {
       const serviceMode = raw.service_mode === "DINE_IN" ? "DINE_IN" : "TAKEAWAY";
-      ticket = { serviceNumber, serviceMode, tableNames: raw.table_names ?? [], units: [] };
+      ticket = {
+        serviceNumber,
+        serviceMode,
+        tableNames: raw.table_names ?? [],
+        orderNote: trimmedOrderNote,
+        units: [],
+      };
       column.set(serviceNumber, ticket);
       board[unit.state].push(ticket);
+    } else if (!ticket.orderNote && trimmedOrderNote) {
+      ticket.orderNote = trimmedOrderNote;
     }
     ticket.units.push(unit);
   }

@@ -54,6 +54,7 @@ func LoadCompletedSale(ctx context.Context, q *sqlc.Queries, saleID uuid.UUID) (
 	out.ServiceMode = sale.ServiceMode
 	out.ServiceSessionState = sale.ServiceSessionState
 	out.ServiceSessionOpenedAt = sale.ServiceSessionCreatedAt
+	out.OrderNote = nullStringPtr(sale.OrderNote)
 	out.CompletedByStaffID = sale.CompletedByStaffIdentityID
 	out.CompletedBySessionID = sale.CompletedStaffAccessSessionID
 	out.CompletedByName = sale.CompletedByDisplayName
