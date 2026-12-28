@@ -21,6 +21,7 @@ import { useMidnightRollover } from "../lib/use-midnight-rollover";
 import { TimeSeriesChart, safeFinite, type TimeSeriesDatum } from "./charts";
 import { ReportsToolbar } from "./reports-toolbar";
 import { ShiftDetailDrawer } from "./shift-detail-drawer";
+import { ShiftDetailModal } from "./shift-detail-modal";
 
 const MAX_CHART_SHIFTS = 30;
 
@@ -174,6 +175,7 @@ export interface ShiftsPanelProps {
   view?: ReportViewMode;
   onSelectShift?: (shiftId: string) => void;
   onOpenShift?: () => void;
+  onInspectActiveShift?: (shiftId: string) => void;
 }
 
 /** Pure presentational shifts report panel for unit/SSR tests and the wired route view. */
@@ -183,6 +185,7 @@ export function ShiftsPanel({
   view = "chart",
   onSelectShift,
   onOpenShift,
+  onInspectActiveShift,
 }: ShiftsPanelProps): ReactElement {
   const summary = report.summary ?? {};
   const shifts = report.shifts ?? [];
@@ -234,17 +237,33 @@ export function ShiftsPanel({
             </div>
           </div>
 
-          <a
-            href="/shift"
-            onClick={(event) => {
-              if (!onOpenShift) return;
-              event.preventDefault();
-              onOpenShift();
-            }}
-            className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-xl border border-border bg-card px-4 text-xs font-bold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Mở màn hình ca
-          </a>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {activeShift.id && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeShift.id && onInspectActiveShift) {
+                    onInspectActiveShift(activeShift.id);
+                  }
+                }}
+                disabled={!onInspectActiveShift}
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              >
+                Xem chi tiết ca
+              </button>
+            )}
+            <a
+              href="/shift"
+              onClick={(event) => {
+                if (!onOpenShift) return;
+                event.preventDefault();
+                onOpenShift();
+              }}
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center rounded-xl border border-border bg-card px-4 text-xs font-bold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Mở màn hình ca
+            </a>
+          </div>
         </div>
       )}
 
@@ -504,6 +523,7 @@ export function ShiftsView(): ReactElement {
 
   const { report, isPending, isFetching, error, refetch } = useShiftsReport(range);
   const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
+  const [activeDetailShiftId, setActiveDetailShiftId] = useState<string | null>(null);
 
   const handleSearchChange = (next: ReportSearchParams) => {
     void navigate({ search: next, replace: true });
@@ -546,12 +566,19 @@ export function ShiftsView(): ReactElement {
           view={resolveReportView(search)}
           onSelectShift={(id) => setSelectedShiftId(id)}
           onOpenShift={() => void navigate({ to: "/shift" })}
+          onInspectActiveShift={(id) => setActiveDetailShiftId(id)}
         />
       )}
 
       <ShiftDetailDrawer
         shiftId={selectedShiftId}
         onClose={() => setSelectedShiftId(null)}
+      />
+
+      <ShiftDetailModal
+        shiftId={activeDetailShiftId}
+        onClose={() => setActiveDetailShiftId(null)}
+        live
       />
     </div>
   );

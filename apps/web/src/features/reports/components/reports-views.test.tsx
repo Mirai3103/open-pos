@@ -1,5 +1,10 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type {
+  ReportsShiftDetailResponse,
+  ShiftClosedShiftDetailResponse,
+} from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
 import { formatDurationSeconds, resolveReportRange } from "../lib/period";
 import { OverviewPanel } from "./overview-view";
@@ -7,8 +12,84 @@ import { OperationsPanel } from "./operations-view";
 import { PrintHandoverButton } from "./print-handover-button";
 import { ProductsPanel } from "./products-view";
 import { ReportsToolbar } from "./reports-toolbar";
-import { ShiftSalesSummarySection } from "./shift-detail-drawer";
-import { ShiftsPanel } from "./shifts-view";
+
+const realShiftsApi = { ...(await import("@/api/generated/endpoints/shifts/shifts")) };
+const realUseReports = { ...(await import("@/features/reports/api/use-reports")) };
+const realSheet = { ...(await import("@/components/ui/sheet")) };
+
+let isolated = true;
+let mockClosedShiftQuery: {
+  data: ShiftClosedShiftDetailResponse | undefined;
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+} = {
+  data: undefined,
+  isPending: true,
+  isError: false,
+  error: null,
+};
+let mockShiftDetailState: ReturnType<typeof realUseReports.useShiftDetail> = {
+  detail: null,
+  isPending: true,
+  isFetching: false,
+  error: null,
+  refetch: async () => ({} as never),
+};
+
+afterAll(() => {
+  isolated = false;
+});
+
+mock.module("@/api/generated/endpoints/shifts/shifts", () => ({
+  ...realShiftsApi,
+  useGetShiftsShiftId: (shiftId: string, options?: unknown) => {
+    if (!isolated) return realShiftsApi.useGetShiftsShiftId(shiftId, options as never);
+    return mockClosedShiftQuery;
+  },
+}));
+
+mock.module("@/features/reports/api/use-reports", () => ({
+  ...realUseReports,
+  useShiftDetail: (shiftId: string | null, options?: { enabled?: boolean; live?: boolean }) => {
+    if (!isolated) return realUseReports.useShiftDetail(shiftId, options);
+    return mockShiftDetailState;
+  },
+}));
+
+mock.module("@/components/ui/sheet", () => ({
+  ...realSheet,
+  Sheet: (props: React.ComponentProps<typeof realSheet.Sheet>) =>
+    isolated ? (props.open ? <div data-slot="sheet">{props.children}</div> : null) : <realSheet.Sheet {...props} />,
+  SheetContent: (props: React.ComponentProps<typeof realSheet.SheetContent>) =>
+    isolated ? <div data-slot="sheet-content">{props.children}</div> : <realSheet.SheetContent {...props} />,
+  SheetHeader: (props: React.ComponentProps<typeof realSheet.SheetHeader>) =>
+    isolated ? <div data-slot="sheet-header">{props.children}</div> : <realSheet.SheetHeader {...props} />,
+  SheetTitle: (props: React.ComponentProps<typeof realSheet.SheetTitle>) =>
+    isolated ? <h2 data-slot="sheet-title">{props.children}</h2> : <realSheet.SheetTitle {...props} />,
+  SheetDescription: (props: React.ComponentProps<typeof realSheet.SheetDescription>) =>
+    isolated ? <p data-slot="sheet-description">{props.children}</p> : <realSheet.SheetDescription {...props} />,
+}));
+
+const { ShiftDetailDrawer, ShiftSalesSummarySection } = await import("./shift-detail-drawer");
+const { ShiftsPanel } = await import("./shifts-view");
+
+function findButtonByText(node: ReactNode, text: string): ReactElement<{ onClick?: () => void; disabled?: boolean; children?: ReactNode }> | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findButtonByText(child, text);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement<{ children?: ReactNode; onClick?: () => void; disabled?: boolean }>(node)) {
+    return null;
+  }
+  if (node.type === "button" && renderToStaticMarkup(node).includes(text)) {
+    return node;
+  }
+  return findButtonByText(node.props.children, text);
+}
 
 function makeRange(preset: "today" | "7d") {
   const resolved = resolveReportRange({ preset }, new Date(2026, 11, 26, 12, 0));
@@ -835,7 +916,7 @@ describe("ReportsToolbar view toggle", () => {
 });
 
 describe("ShiftSalesSummarySection", () => {
-  it("renders Giảm giá beside Miễn tính tiền with API amounts", () => {
+  it("renders Giảm giá beside Miễn tính tiền with order count and AOV", () => {
     const html = renderToStaticMarkup(
       <ShiftSalesSummarySection
         summary={{
@@ -843,6 +924,8 @@ describe("ShiftSalesSummarySection", () => {
           discount_vnd: 42_000,
           comp_vnd: 18_000,
           net_revenue_vnd: 440_000,
+          completed_sales_count: 11,
+          average_order_value_vnd: 40_000,
         }}
       />,
     );
@@ -853,5 +936,254 @@ describe("ShiftSalesSummarySection", () => {
     expect(html).toContain(formatVND(18_000));
     expect(html).toContain(formatVND(500_000));
     expect(html).toContain(formatVND(440_000));
+    expect(html).toContain("Số hóa đơn");
+    expect(html).toContain("11");
+    expect(html).toContain("Trung bình hóa đơn");
+    expect(html).toContain(formatVND(40_000));
+  });
+
+  it("renders em-dash for null/undefined average_order_value_vnd", () => {
+    const html = renderToStaticMarkup(
+      <ShiftSalesSummarySection
+        summary={{
+          gross_sales_vnd: 0,
+          discount_vnd: 0,
+          comp_vnd: 0,
+          net_revenue_vnd: 0,
+          completed_sales_count: 0,
+          average_order_value_vnd: undefined,
+        }}
+      />,
+    );
+
+    expect(html).toContain("Trung bình hóa đơn");
+    expect(html).toContain("—");
+    expect(html).not.toContain("NaN");
+  });
+});
+
+describe("ShiftsPanel active shift peek", () => {
+  it("renders 'Xem chi tiết ca' beside 'Mở màn hình ca' and invokes onInspectActiveShift(id)", () => {
+    const report = {
+      active_shift: {
+        id: "active-shift-999",
+        state: "OPEN",
+        opened_at: "2026-12-26T01:00:00Z",
+        opener: { display_name: "Lan" },
+        opening_float_vnd: 500_000,
+      },
+      summary: { closed_shifts_count: 0 },
+      shifts: [],
+    };
+
+    let inspectedId: string | null = null;
+    const onInspectActiveShift = (id: string) => {
+      inspectedId = id;
+    };
+
+    const html = renderToStaticMarkup(
+      <ShiftsPanel report={report} onInspectActiveShift={onInspectActiveShift} />,
+    );
+    expect(html).toContain("Xem chi tiết ca");
+    expect(html).toContain("Mở màn hình ca");
+    expect(html.indexOf("Xem chi tiết ca")).toBeGreaterThan(-1);
+
+    const tree = ShiftsPanel({ report, onInspectActiveShift });
+    const button = findButtonByText(tree, "Xem chi tiết ca");
+    expect(button).not.toBeNull();
+    expect(button?.props.disabled).toBe(false);
+    button?.props.onClick?.();
+    expect(inspectedId).toBe("active-shift-999");
+  });
+});
+
+describe("ShiftDetailDrawer", () => {
+  const closedShiftData: ShiftClosedShiftDetailResponse = {
+    id: "closed-shift-12345678",
+    opened_at: "2026-12-26T01:00:00Z",
+    closed_at: "2026-12-26T09:00:00Z",
+    opener: { display_name: "An" },
+    starter: { display_name: "Bình" },
+    closer: { display_name: "Chi" },
+    approver: { display_name: "Hùng" },
+    opening_float_vnd: 500_000,
+    cash_payment_vnd: 600_000,
+    pay_in_vnd: 100_000,
+    pay_out_vnd: 50_000,
+    cash_refund_vnd: 20_000,
+    cash_payment_void_vnd: 0,
+    manual_qr_payment_vnd: 300_000,
+    manual_qr_payment_void_vnd: 0,
+    expected_cash_vnd: 1_130_000,
+    observed_cash_vnd: 1_110_000,
+    cash_difference_vnd: -20_000,
+    expected_manual_qr_received_vnd: 300_000,
+    observed_manual_qr_received_vnd: 300_000,
+    manual_qr_received_difference_vnd: 0,
+    expected_manual_qr_refunded_vnd: 0,
+    observed_manual_qr_refunded_vnd: 0,
+    manual_qr_refunded_difference_vnd: 0,
+    has_discrepancy: true,
+    cash_counts: [
+      {
+        id: "cc-1",
+        sequence: 1,
+        counted_at: "2026-12-26T08:50:00Z",
+        counted_by: { display_name: "Chi" },
+        counted_cash_vnd: 1_110_000,
+      },
+    ],
+    qr_observations: [
+      {
+        id: "qr-1",
+        sequence: 1,
+        observed_at: "2026-12-26T08:55:00Z",
+        observed_by: { display_name: "Chi" },
+        observed_received_vnd: 300_000,
+        observed_refunded_vnd: 0,
+      },
+    ],
+    discrepancies: [
+      {
+        dimension: "CASH",
+        difference_vnd: -20_000,
+        reason: "COUNTING_ERROR",
+        note: "Thiếu 1 tờ 20k",
+      },
+    ],
+  };
+
+  const shiftDetailData: ReportsShiftDetailResponse = {
+    shift: {
+      id: "closed-shift-12345678",
+      state: "CLOSED",
+      opened_at: "2026-12-26T01:00:00Z",
+      closed_at: "2026-12-26T09:00:00Z",
+      opener: { display_name: "An" },
+      closer: { display_name: "Chi" },
+    },
+    sales_summary: {
+      gross_sales_vnd: 950_000,
+      discount_vnd: 50_000,
+      comp_vnd: 25_000,
+      net_revenue_vnd: 875_000,
+      completed_sales_count: 10,
+      average_order_value_vnd: 87_500,
+    },
+    payment_methods: [
+      {
+        method: "CASH",
+        received_count: 6,
+        received_vnd: 600_000,
+        refunded_count: 1,
+        refunded_vnd: 20_000,
+        net_collected_vnd: 580_000,
+      },
+      {
+        method: "MANUAL_QR",
+        received_count: 4,
+        received_vnd: 300_000,
+        refunded_count: 0,
+        refunded_vnd: 0,
+        net_collected_vnd: 300_000,
+      },
+    ],
+    service_modes: [
+      { service_mode: "DINE_IN", sales_count: 7, units_sold: 14, net_revenue_vnd: 600_000 },
+      { service_mode: "TAKEAWAY", sales_count: 3, units_sold: 6, net_revenue_vnd: 275_000 },
+    ],
+    categories: [
+      {
+        category_name: "Cà phê",
+        units_sold: 12,
+        net_revenue_vnd: 500_000,
+        items: [{ item_name: "Cà phê sữa đá", units_sold: 12, net_revenue_vnd: 500_000 }],
+      },
+    ],
+    promotions: {
+      no_promotion_sales_count: 8,
+      no_promotion_net_revenue_vnd: 700_000,
+      promotions: [
+        { promotion_id: "p1", promotion_name: "Combo sáng", bill_count: 2, discount_vnd: 50_000 },
+      ],
+    },
+    cash_movements: [
+      {
+        id: "mov-1",
+        method: "PAY_IN",
+        amount_vnd: 100_000,
+        reason: "ADD_CHANGE_FUND",
+        note: "Đổi tiền lẻ",
+        occurred_at: "2026-12-26T02:00:00Z",
+        initiated_by: { display_name: "An" },
+      },
+    ],
+    orders: [
+      {
+        completed_sale_id: "sale-closed-1",
+        service_number: "S00088",
+        service_mode: "DINE_IN",
+        table_names: ["Bàn 5"],
+        payment_methods: ["CASH"],
+        net_total_vnd: 90_000,
+        post_sale_comp_vnd: 0,
+        completed_at: "2026-12-26T05:00:00Z",
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    mockClosedShiftQuery = {
+      data: closedShiftData,
+      isPending: false,
+      isError: false,
+      error: null,
+    };
+    mockShiftDetailState = {
+      detail: shiftDetailData,
+      isPending: false,
+      isFetching: false,
+      error: null,
+      refetch: async () => ({} as never),
+    };
+  });
+
+  it("renders upgraded sales summary, breakdowns, orders list, reconciliation, counts, movements, discrepancies, and PrintHandoverButton", () => {
+    const html = renderToStaticMarkup(
+      <ShiftDetailDrawer shiftId="closed-shift-12345678" onClose={() => {}} />,
+    );
+
+    // Upgraded sales summary
+    expect(html).toContain("Tổng quan bán hàng trong ca");
+    expect(html).toContain(formatVND(950_000));
+    expect(html).toContain(formatVND(875_000));
+    expect(html).toContain(formatVND(50_000));
+    expect(html).toContain(formatVND(25_000));
+    expect(html).toContain("Số hóa đơn");
+    expect(html).toContain("10");
+    expect(html).toContain("Trung bình hóa đơn");
+    expect(html).toContain(formatVND(87_500));
+
+    // Shared breakdown sections
+    expect(html).toContain("Phương thức thanh toán");
+    expect(html).toContain("Tiền mặt (6)");
+    expect(html).toContain("Nguồn đơn hàng");
+    expect(html).toContain("Chương trình khuyến mãi");
+    expect(html).toContain("Combo sáng");
+    expect(html).toContain("Món và Nhóm món");
+    expect(html).toContain("Cà phê sữa đá");
+    expect(html).toContain("Danh sách đơn hàng trong ca");
+    expect(html).toContain("#S00088");
+    expect(html).toContain("Bàn 5");
+
+    // Existing immutable reconciliation, counts, QR observations, movements, discrepancies, print
+    expect(html).toContain("Bảng đối soát");
+    expect(html).toContain("Lịch sử kiểm đếm tiền mặt");
+    expect(html).toContain("Lịch sử đối soát VietQR");
+    expect(html).toContain("Thu / Chi trong ca");
+    expect(html).toContain("Đổi tiền lẻ");
+    expect(html).toContain("Lý do chênh lệch");
+    expect(html).toContain("Thiếu 1 tờ 20k");
+    expect(html).toContain("In phiếu kết ca");
   });
 });
