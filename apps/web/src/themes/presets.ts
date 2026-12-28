@@ -7,6 +7,7 @@ export const THEME_PRESETS = [
   { id: "the-may-rounded", label: "The May Rounded", swatch: "#6b3a1e" },
   { id: "the-may-sharp", label: "The May Sharp", swatch: "#6b3a1e" },
   { id: "catppuccin", label: "Catppuccin", swatch: "#8839ef" },
+  { id: "apple", label: "Apple", swatch: "#0066cc" },
 ] as const;
 
 export type ThemePresetId = (typeof THEME_PRESETS)[number]["id"];

@@ -26,6 +26,7 @@ describe("theme presets", () => {
       ["the-may-rounded", "The May Rounded"],
       ["the-may-sharp", "The May Sharp"],
       ["catppuccin", "Catppuccin"],
+      ["apple", "Apple"],
     ]);
   });
 
