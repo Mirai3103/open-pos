@@ -46,9 +46,11 @@ class PendingOrdersController(
 
     private val lock = Any()
     private var epoch: Long = 0L
+    private var nextCloseToken: Long = 0L
     private val inFlightCounts = LinkedHashMap<String, Int>()
     private val closeRequestIds = LinkedHashMap<String, String>()
     private var activeCloseSessionId: String? = null
+    private var activeCloseToken: Long? = null
 
     suspend fun fulfillUnits(unitIds: List<String>) {
         val uniqueIds = unitIds.asSequence().filter { it.isNotBlank() }.distinct().toList()
@@ -133,11 +135,14 @@ class PendingOrdersController(
     suspend fun closeSession(sessionId: String, serviceNumber: String) {
         if (sessionId.isBlank()) return
         val epochAtStart: Long
+        val closeToken: Long
         val requestId: String
         synchronized(lock) {
             if (activeCloseSessionId != null) return
             epochAtStart = epoch
+            closeToken = ++nextCloseToken
             activeCloseSessionId = sessionId
+            activeCloseToken = closeToken
             requestId = closeRequestIds.getOrPut(sessionId) { newId() }
             _state.update { it.copy(closingSessionId = sessionId) }
         }
@@ -196,14 +201,14 @@ class PendingOrdersController(
                         )
                     }
                 } finally {
-                    releaseCloseSession(sessionId, epochAtStart)
+                    releaseCloseSession(sessionId, epochAtStart, closeToken)
                 }
             }
         } catch (e: Throwable) {
-            releaseCloseSession(sessionId, epochAtStart)
+            releaseCloseSession(sessionId, epochAtStart, closeToken)
             throw e
         }
-        job.invokeOnCompletion { releaseCloseSession(sessionId, epochAtStart) }
+        job.invokeOnCompletion { releaseCloseSession(sessionId, epochAtStart, closeToken) }
         job.join()
     }
 
@@ -219,6 +224,7 @@ class PendingOrdersController(
             inFlightCounts.clear()
             closeRequestIds.clear()
             activeCloseSessionId = null
+            activeCloseToken = null
             _state.value = PendingOrdersUiState()
         }
     }
@@ -227,9 +233,10 @@ class PendingOrdersController(
         epoch == epochAtStart
     }
 
-    private fun releaseCloseSession(sessionId: String, epochAtStart: Long) {
+    private fun releaseCloseSession(sessionId: String, epochAtStart: Long, closeToken: Long) {
         synchronized(lock) {
-            if (epoch != epochAtStart) return
+            if (epoch != epochAtStart || activeCloseToken != closeToken) return
+            activeCloseToken = null
             if (activeCloseSessionId == sessionId) {
                 activeCloseSessionId = null
             }

@@ -596,4 +596,54 @@ class PendingOrdersControllerTest {
 
         assertNull(controller.state.value.closingSessionId)
     }
+
+    @Test
+    fun closeSessionSameEpochRetryHoldsSingleFlightLockAndReusesRequestId() = runTest {
+        val api = FakePosApi()
+        val retryStarted = CompletableDeferred<Unit>()
+        val retryGate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<Pair<String, String>>()
+        var attempts = 0
+        api.onClose = { sessionId, reqId ->
+            attempts += 1
+            calls += sessionId to reqId
+            if (attempts == 1) {
+                throw PosApiException(null, "NETWORK_ERROR", "timeout")
+            }
+            retryStarted.complete(Unit)
+            retryGate.await()
+            CompletedSale(id = "sale-1", serviceSessionId = sessionId, serviceNumber = "105")
+        }
+        val closedSessions = mutableListOf<String>()
+        var counter = 0
+        val controller = PendingOrdersController(
+            api = { api },
+            onRefreshFeatures = {},
+            onRefreshSessions = {},
+            onSessionClosed = { closedSessions += it },
+            newId = { "close-${++counter}" },
+            scope = backgroundScope,
+        )
+
+        controller.closeSession("s-1", "105")
+        assertNull(controller.state.value.closingSessionId)
+        assertEquals(PosNoticeTone.Error, controller.state.value.notice?.tone)
+
+        val retryJob = launch { controller.closeSession("s-1", "105") }
+        retryStarted.await()
+        assertEquals("s-1", controller.state.value.closingSessionId)
+        assertEquals(listOf("s-1" to "close-1", "s-1" to "close-1"), calls)
+
+        // Concurrent calls during the retry must still be blocked by the retry's lock.
+        controller.closeSession("s-1", "105")
+        controller.closeSession("s-2", "106")
+        assertEquals(listOf("s-1" to "close-1", "s-1" to "close-1"), calls)
+        assertEquals("s-1", controller.state.value.closingSessionId)
+
+        retryGate.complete(Unit)
+        retryJob.join()
+        assertNull(controller.state.value.closingSessionId)
+        assertEquals(listOf("s-1"), closedSessions)
+        assertEquals(PosNoticeTone.Success, controller.state.value.notice?.tone)
+    }
 }
