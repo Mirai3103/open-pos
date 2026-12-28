@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -12,6 +14,13 @@ import java.net.InetSocketAddress
 
 class PosApiClientTest {
     private lateinit var server: HttpServer
+
+    private data class RecordedRequest(
+        val method: String,
+        val path: String,
+        val authHeader: String?,
+        val body: String,
+    )
 
     @Before
     fun startServer() {
@@ -33,7 +42,35 @@ class PosApiClientTest {
         server.start()
     }
 
+    private fun serveCapture(
+        path: String,
+        code: Int,
+        body: String,
+    ): MutableList<RecordedRequest> {
+        val captured = mutableListOf<RecordedRequest>()
+        server.createContext(path) { exchange ->
+            val requestBody = exchange.requestBody.readBytes().decodeToString()
+            captured += RecordedRequest(
+                method = exchange.requestMethod,
+                path = exchange.requestURI.rawPath,
+                authHeader = exchange.requestHeaders.getFirst("Authorization"),
+                body = requestBody,
+            )
+            val bytes = body.encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(code, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        return captured
+    }
+
     private fun baseUrl(): String = "http://127.0.0.1:${server.address.port}"
+
+    private fun authenticatedClient(): PosApiClient = PosApiClient(
+        baseUrl = baseUrl(),
+        token = { "tok-123" },
+    )
 
     @Test
     fun healthParsesResponseAndIgnoresUnknownFields() {
@@ -72,5 +109,434 @@ class PosApiClientTest {
             runBlocking { client.health() }
         }
         assertTrue(error.message.orEmpty().contains("unexpected response body"))
+    }
+
+    @Test
+    fun tablesOverviewParsesTablesAndOccupants() {
+        val captured = serveCapture(
+            "/api/v1/tables/overview",
+            200,
+            """
+            {
+              "success": true,
+              "data": [
+                {
+                  "id": "tbl-1",
+                  "name": "Bàn 1",
+                  "available": true,
+                  "current_service_sessions": [
+                    {"service_session_id": "sess-1", "service_number": "A001"}
+                  ]
+                },
+                {
+                  "id": "tbl-2",
+                  "name": "Bàn 2",
+                  "available": false,
+                  "current_service_sessions": []
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val rows = runBlocking { client.tablesOverview() }
+
+        assertEquals(1, captured.size)
+        assertEquals("GET", captured[0].method)
+        assertEquals("/api/v1/tables/overview", captured[0].path)
+        assertEquals("Bearer tok-123", captured[0].authHeader)
+        assertEquals(2, rows.size)
+        assertEquals("tbl-1", rows[0].id)
+        assertEquals("Bàn 1", rows[0].name)
+        assertTrue(rows[0].available)
+        assertEquals(1, rows[0].currentServiceSessions.size)
+        assertEquals("sess-1", rows[0].currentServiceSessions[0].serviceSessionId)
+        assertEquals("A001", rows[0].currentServiceSessions[0].serviceNumber)
+        assertEquals("tbl-2", rows[1].id)
+        assertFalse(rows[1].available)
+        assertTrue(rows[1].currentServiceSessions.isEmpty())
+    }
+
+    @Test
+    fun storeProfileParsesVietQrBeneficiary() {
+        val captured = serveCapture(
+            "/api/v1/store/profile",
+            200,
+            """
+            {
+              "success": true,
+              "data": {
+                "store_name": "Cà Phê Sáng",
+                "address": "123 Lê Lợi",
+                "hotline": "0901234567",
+                "transfer_prefix": "CFS",
+                "vietqr": {
+                  "bank_bin": "970436",
+                  "bank_short_name": "Vietcombank",
+                  "account_number": "0123456789",
+                  "account_name": "NGUYEN VAN A"
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val profile = runBlocking { client.storeProfile() }
+
+        assertEquals(1, captured.size)
+        assertEquals("GET", captured[0].method)
+        assertEquals("/api/v1/store/profile", captured[0].path)
+        assertEquals("Cà Phê Sáng", profile.storeName)
+        assertEquals("123 Lê Lợi", profile.address)
+        assertEquals("0901234567", profile.hotline)
+        assertEquals("CFS", profile.transferPrefix)
+        assertEquals("970436", profile.vietqr?.bankBin)
+        assertEquals("Vietcombank", profile.vietqr?.bankShortName)
+        assertEquals("0123456789", profile.vietqr?.accountNumber)
+        assertEquals("NGUYEN VAN A", profile.vietqr?.accountName)
+    }
+
+    @Test
+    fun storeProfileAllowsNullVietQr() {
+        serveCapture(
+            "/api/v1/store/profile",
+            200,
+            """{"success":true,"data":{"store_name":"Quán Nhỏ","vietqr":null}}""",
+        )
+        val client = authenticatedClient()
+
+        val profile = runBlocking { client.storeProfile() }
+
+        assertEquals("Quán Nhỏ", profile.storeName)
+        assertNull(profile.vietqr)
+    }
+
+    @Test
+    fun startDineInSendsTableIdsIncludingEmptyArrayAndParsesExtendedSessionDtos() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/dine-in",
+            201,
+            """
+            {
+              "success": true,
+              "data": {
+                "id": "sess-10",
+                "service_number": "B010",
+                "service_mode": "DINE_IN",
+                "state": "ACTIVE",
+                "tables": [{"id": "tbl-1", "name": "Bàn 1"}],
+                "checks": [
+                  {
+                    "id": "chk-1",
+                    "state": "OPEN",
+                    "charge_vnd": 45000,
+                    "discount_vnd": 5000,
+                    "discounts": [
+                      {
+                        "id": "disc-1",
+                        "promotion_name": "Giảm 10%",
+                        "scope": "ITEM",
+                        "amount_vnd": 5000,
+                        "allocations": [
+                          {"charge_allocation_id": "alloc-1", "amount_vnd": 5000}
+                        ]
+                      }
+                    ],
+                    "charge_adjustments": [
+                      {
+                        "id": "adj-1",
+                        "kind": "CANCELLATION",
+                        "scope": "LIVE",
+                        "charge_allocation_id": "alloc-1",
+                        "amount_vnd": 25000
+                      }
+                    ],
+                    "allocations": [
+                      {
+                        "id": "alloc-1",
+                        "committed_item_id": "ci-1",
+                        "name": "Cà phê sữa",
+                        "allocated_quantity": 2,
+                        "amount_vnd": 50000,
+                        "submitted": true
+                      }
+                    ],
+                    "payments": [
+                      {
+                        "id": "pay-1",
+                        "method": "MANUAL_QR",
+                        "applied_amount_vnd": 45000,
+                        "transaction_reference": "CFS-B010",
+                        "void": {
+                          "id": "void-1",
+                          "amount_vnd": 45000,
+                          "reason": "WRONG_AMOUNT"
+                        }
+                      }
+                    ],
+                    "refunds": [
+                      {
+                        "id": "ref-1",
+                        "amount_vnd": 25000,
+                        "method": "CASH",
+                        "state": "COMPLETED",
+                        "completion": {
+                          "id": "comp-1",
+                          "completed_at": "2026-12-28T10:00:00Z"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "preparation_units": [
+                  {
+                    "id": "pu-1",
+                    "order_item_id": "oi-1",
+                    "state": "QUEUED",
+                    "item_name": "Cà phê sữa",
+                    "unit_number": 1
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val first = runBlocking { client.startDineIn(listOf("tbl-1", "tbl-2"), "req-1") }
+        runBlocking { client.startDineIn(emptyList(), "req-2") }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/dine-in", captured[0].path)
+        assertEquals("""{"request_id":"req-1","table_ids":["tbl-1","tbl-2"]}""", captured[0].body)
+        assertEquals("""{"request_id":"req-2","table_ids":[]}""", captured[1].body)
+
+        val check = first.checks.single()
+        assertEquals("ci-1", check.allocations.single().committedItemId)
+        assertEquals("CFS-B010", check.payments.single().transactionReference)
+        assertEquals("void-1", check.payments.single().void?.id)
+        assertEquals(45_000L, check.payments.single().void?.amountVnd)
+        assertEquals("WRONG_AMOUNT", check.payments.single().void?.reason)
+        assertEquals("comp-1", check.refunds.single().completion?.id)
+        assertEquals("2026-12-28T10:00:00Z", check.refunds.single().completion?.completedAt)
+        assertEquals("disc-1", check.discounts.single().id)
+        assertEquals("Giảm 10%", check.discounts.single().promotionName)
+        assertEquals("ITEM", check.discounts.single().scope)
+        assertEquals(5_000L, check.discounts.single().amountVnd)
+        assertEquals("alloc-1", check.discounts.single().allocations.single().chargeAllocationId)
+        assertEquals(5_000L, check.discounts.single().allocations.single().amountVnd)
+        assertEquals("adj-1", check.chargeAdjustments.single().id)
+        assertEquals("CANCELLATION", check.chargeAdjustments.single().kind)
+        assertEquals("LIVE", check.chargeAdjustments.single().scope)
+        assertEquals("alloc-1", check.chargeAdjustments.single().chargeAllocationId)
+        assertEquals(25_000L, check.chargeAdjustments.single().amountVnd)
+        assertEquals("oi-1", first.preparationUnits.single().orderItemId)
+    }
+
+    @Test
+    fun setSessionTablesUsesPutAndAlwaysSerializesEmptyTableIds() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/sess-1/tables",
+            200,
+            """{"success":true,"data":{"id":"sess-1","service_mode":"DINE_IN","tables":[]}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking { client.setSessionTables("sess-1", listOf("tbl-3"), "req-t1") }
+        runBlocking { client.setSessionTables("sess-1", emptyList(), "req-t2") }
+
+        assertEquals(2, captured.size)
+        assertEquals("PUT", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/sess-1/tables", captured[0].path)
+        assertEquals("""{"request_id":"req-t1","table_ids":["tbl-3"]}""", captured[0].body)
+        assertEquals("PUT", captured[1].method)
+        assertEquals("""{"request_id":"req-t2","table_ids":[]}""", captured[1].body)
+    }
+
+    @Test
+    fun setServiceModeUsesPutAndSendsServiceMode() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/sess-2/service-mode",
+            200,
+            """{"success":true,"data":{"id":"sess-2","service_mode":"TAKEAWAY"}}""",
+        )
+        val client = authenticatedClient()
+
+        val updated = runBlocking { client.setServiceMode("sess-2", "TAKEAWAY", "req-sm") }
+
+        assertEquals(1, captured.size)
+        assertEquals("PUT", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/sess-2/service-mode", captured[0].path)
+        assertEquals("""{"request_id":"req-sm","service_mode":"TAKEAWAY"}""", captured[0].body)
+        assertEquals("TAKEAWAY", updated.serviceMode)
+    }
+
+    @Test
+    fun startNewDraftPostsRequestIdToDraftEndpoint() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/sess-3/draft",
+            200,
+            """{"success":true,"data":{"id":"sess-3","draft":{"id":"draft-2","state":"EDITABLE"}}}""",
+        )
+        val client = authenticatedClient()
+
+        val updated = runBlocking { client.startNewDraft("sess-3", "req-nd") }
+
+        assertEquals(1, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/sess-3/draft", captured[0].path)
+        assertEquals("""{"request_id":"req-nd"}""", captured[0].body)
+        assertEquals("draft-2", updated.draft?.id)
+    }
+
+    @Test
+    fun clearDraftPostsRequestIdToDraftClearEndpoint() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/sess-4/draft/clear",
+            200,
+            """{"success":true,"data":{"id":"sess-4","draft":{"id":"draft-1","items":[]}}}""",
+        )
+        val client = authenticatedClient()
+
+        val updated = runBlocking { client.clearDraft("sess-4", "req-cd") }
+
+        assertEquals(1, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/sess-4/draft/clear", captured[0].path)
+        assertEquals("""{"request_id":"req-cd"}""", captured[0].body)
+        assertTrue(updated.draft?.items.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun withdrawRoundPostsReasonAndOptionalNote() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/sess-5/withdraw-round",
+            200,
+            """{"success":true,"data":{"id":"sess-5"}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking { client.withdrawRound("sess-5", "OTHER", "Khách đổi ý", "req-w1") }
+        runBlocking { client.withdrawRound("sess-5", "CUSTOMER_REQUEST", null, "req-w2") }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/sess-5/withdraw-round", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-w1","reason":"OTHER","note":"Khách đổi ý"}""",
+            captured[0].body,
+        )
+        assertEquals(
+            """{"request_id":"req-w2","reason":"CUSTOMER_REQUEST"}""",
+            captured[1].body,
+        )
+    }
+
+    @Test
+    fun mergeSessionsPostsIntoServiceSessionId() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/sess-absorbed/merge",
+            200,
+            """{"success":true,"data":{"id":"sess-survivor","tables":[{"id":"tbl-1","name":"Bàn 1"},{"id":"tbl-2","name":"Bàn 2"}]}}""",
+        )
+        val client = authenticatedClient()
+
+        val survivor = runBlocking {
+            client.mergeSessions("sess-absorbed", "sess-survivor", "req-merge")
+        }
+
+        assertEquals(1, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/sess-absorbed/merge", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-merge","into_service_session_id":"sess-survivor"}""",
+            captured[0].body,
+        )
+        assertEquals("sess-survivor", survivor.id)
+        assertEquals(2, survivor.tables.size)
+    }
+
+    @Test
+    fun payManualQrAlwaysSerializesReceiptObservedInBankAppTrue() {
+        val captured = serveCapture(
+            "/api/v1/sales/checks/chk-9/payments/manual-qr",
+            200,
+            """{"success":true,"data":{"id":"sess-9"}}""",
+        )
+        val client = authenticatedClient()
+
+        val updated = runBlocking { client.payManualQr("chk-9", 65_000L, "req-qr") }
+
+        assertEquals(1, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/checks/chk-9/payments/manual-qr", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-qr","applied_amount_vnd":65000,"receipt_observed_in_bank_app":true}""",
+            captured[0].body,
+        )
+        assertEquals("sess-9", updated.id)
+    }
+
+    @Test
+    fun cancelPreparationUnitPostsKindCancellationAndUnitIds() {
+        val captured = serveCapture(
+            "/api/v1/preparation/units/cancel",
+            200,
+            """{"success":true,"data":{"outcomes":[]}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking {
+            client.cancelPreparationUnit("pu-7", "CUSTOMER_REQUEST", null, "req-c1")
+            client.cancelPreparationUnit("pu-8", "OTHER", "Hết sữa", "req-c2")
+        }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/preparation/units/cancel", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-c1","preparation_unit_ids":["pu-7"],"kind":"CANCELLATION","reason":"CUSTOMER_REQUEST"}""",
+            captured[0].body,
+        )
+        assertEquals(
+            """{"request_id":"req-c2","preparation_unit_ids":["pu-8"],"kind":"CANCELLATION","reason":"OTHER","note":"Hết sữa"}""",
+            captured[1].body,
+        )
+    }
+
+    @Test
+    fun abandonDefaultsToCustomerRequestAndAcceptsCustomReason() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/sess-a/abandon",
+            200,
+            """{"success":true,"data":{"id":"sess-a","state":"ABANDONED"}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking { client.abandon("sess-a", "req-a1") }
+        runBlocking { client.abandon("sess-a", "req-a2", reason = "CUSTOMER_LEFT") }
+
+        assertEquals(2, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/sess-a/abandon", captured[0].path)
+        assertEquals("""{"request_id":"req-a1","reason":"CUSTOMER_REQUEST"}""", captured[0].body)
+        assertEquals("""{"request_id":"req-a2","reason":"CUSTOMER_LEFT"}""", captured[1].body)
+    }
+
+    @Test
+    fun closeParsesCompletedSaleTableNames() {
+        serveCapture(
+            "/api/v1/sales/service-sessions/sess-c/close",
+            201,
+            """{"success":true,"data":{"id":"sale-1","service_session_id":"sess-c","service_mode":"DINE_IN","table_names":["Bàn 1","Bàn 2"]}}""",
+        )
+        val client = authenticatedClient()
+
+        val sale = runBlocking { client.close("sess-c", "req-close") }
+
+        assertEquals(listOf("Bàn 1", "Bàn 2"), sale.tableNames)
     }
 }

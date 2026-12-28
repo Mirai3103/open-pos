@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
@@ -38,14 +39,24 @@ import com.laffy.openpos.core.network.Allocation
 import com.laffy.openpos.core.network.Discount
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.EstimateItem
+import com.laffy.openpos.core.network.PreparationUnit
+import com.laffy.openpos.feature.dinein.DineInUiState
+import com.laffy.openpos.feature.dinein.ui.DineInPanel
+import com.laffy.openpos.feature.dinein.ui.ServiceModeSwitch
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PosPhase
+import com.laffy.openpos.feature.sales.rules.ServiceMode
 import com.laffy.openpos.feature.sales.rules.amountDue
 import com.laffy.openpos.feature.sales.rules.canAbandon
+import com.laffy.openpos.feature.sales.rules.canSwitchMode
+import com.laffy.openpos.feature.sales.rules.holdsMoneyWithoutOrder
+import com.laffy.openpos.feature.sales.rules.isDineIn
 import com.laffy.openpos.feature.sales.rules.isPostPaymentPhase
 import com.laffy.openpos.feature.sales.rules.lineWarning
 import com.laffy.openpos.feature.sales.rules.listLiveChecks
 import com.laffy.openpos.feature.sales.rules.preparationProgress
+import com.laffy.openpos.ui.components.PosChoiceTile
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
@@ -74,6 +85,88 @@ fun OrderPanel(
     onClose: () -> Unit,
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
+    dineInState: DineInUiState = DineInUiState(),
+    onSelectMode: (ServiceMode) -> Unit = {},
+    onSelectPaymentMethod: (PaymentMethod) -> Unit = {},
+    onSelectTableClick: () -> Unit = {},
+    onNewOrder: () -> Unit = onHold,
+    onChangeTablesClick: () -> Unit = {},
+    onMergeClick: () -> Unit = {},
+    onClearDraftClick: () -> Unit = {},
+    onSendToBar: () -> Unit = {},
+    onWithdrawRoundClick: () -> Unit = {},
+    onCancelUnitClick: (PreparationUnit) -> Unit = {},
+    onAbandonTableClick: () -> Unit = onAbandonClick,
+    onBackToFloor: () -> Unit = {},
+) {
+    val session = state.session
+    Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
+        VerticalDivider()
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        ) {
+            if (session != null && isDineIn(session)) {
+                DineInPanel(
+                    state = state,
+                    session = session,
+                    dineInState = dineInState,
+                    showInlineNotice = showInlineNotice,
+                    onSelectMode = onSelectMode,
+                    onNewOrder = onNewOrder,
+                    onChangeTablesClick = onChangeTablesClick,
+                    onMergeClick = onMergeClick,
+                    onLineClick = onLineClick,
+                    onSetQuantity = onSetQuantity,
+                    onRemoveLine = onRemoveLine,
+                    onClearDraftClick = onClearDraftClick,
+                    onSendToBar = onSendToBar,
+                    onWithdrawRoundClick = onWithdrawRoundClick,
+                    onCancelUnitClick = onCancelUnitClick,
+                    onCheckout = onCheckout,
+                    onClose = onClose,
+                    onAbandonTableClick = onAbandonTableClick,
+                    onBackToFloor = onBackToFloor,
+                    onDismissNotice = onDismissNotice,
+                )
+            } else {
+                TakeawayOrderPanelContent(
+                    state = state,
+                    showInlineNotice = showInlineNotice,
+                    onSelectMode = onSelectMode,
+                    onSelectPaymentMethod = onSelectPaymentMethod,
+                    onSelectTableClick = onSelectTableClick,
+                    onLineClick = onLineClick,
+                    onSetQuantity = onSetQuantity,
+                    onRemoveLine = onRemoveLine,
+                    onHold = onHold,
+                    onAbandonClick = onAbandonClick,
+                    onCheckout = onCheckout,
+                    onSubmit = onSubmit,
+                    onClose = onClose,
+                    onDismissNotice = onDismissNotice,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TakeawayOrderPanelContent(
+    state: SaleState,
+    showInlineNotice: Boolean,
+    onSelectMode: (ServiceMode) -> Unit,
+    onSelectPaymentMethod: (PaymentMethod) -> Unit,
+    onSelectTableClick: () -> Unit,
+    onLineClick: (DraftItem) -> Unit,
+    onSetQuantity: (DraftItem, Int) -> Unit,
+    onRemoveLine: (DraftItem) -> Unit,
+    onHold: () -> Unit,
+    onAbandonClick: () -> Unit,
+    onCheckout: () -> Unit,
+    onSubmit: () -> Unit,
+    onClose: () -> Unit,
+    onDismissNotice: () -> Unit,
 ) {
     val session = state.session
     val phase = state.phase
@@ -101,158 +194,198 @@ fun OrderPanel(
         else -> allocations.sumOf { maxOf(1, it.allocatedQuantity ?: 1) }
     }
     val hasWarningLine = draftItems.any { lineWarning(it) != null }
-    val showAbandon = canAbandon(session)
+    val blockedRefund = holdsMoneyWithoutOrder(session)
+    val showAbandon = canAbandon(session) || blockedRefund
+    val abandonEnabled = state.connected && !state.busy && !blockedRefund
+    val modeLocked = !canSwitchMode(session)
+    val showSelectTableButton = session == null && state.preferredMode == ServiceMode.DINE_IN
     val orderTitle = when {
+        showSelectTableButton -> stringResource(R.string.dine_in_no_table)
         session == null -> stringResource(R.string.sales_order_takeaway)
         !session.serviceNumber.isNullOrBlank() -> stringResource(R.string.sales_order_number, session.serviceNumber)
         else -> stringResource(R.string.sales_order_takeaway)
     }
 
-    Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
-        VerticalDivider()
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        ) {
-            Column(modifier = Modifier.fillMaxHeight()) {
-                // Header
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .padding(
-                            start = PosSpacing.lg,
-                            end = PosSpacing.sm,
-                            top = PosSpacing.xs,
-                            bottom = PosSpacing.xs,
+    Column(modifier = Modifier.fillMaxHeight()) {
+        ServiceModeSwitch(
+            mode = state.activeMode,
+            locked = modeLocked,
+            enabled = state.connected && !state.busy,
+            onSelectMode = onSelectMode,
+            trailing = if (showAbandon) {
+                {
+                    TextButton(
+                        onClick = onAbandonClick,
+                        enabled = abandonEnabled,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
                         ),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                    ) {
                         Text(
-                            text = orderTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = stringResource(R.string.sales_action_abandon),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (totalItemCount > 0) {
-                            Text(
-                                text = stringResource(R.string.sales_order_item_count, totalItemCount),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (showAbandon) {
-                        TextButton(
-                            onClick = onAbandonClick,
-                            enabled = state.connected && !state.busy,
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error,
-                            ),
-                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-                        ) {
-                            Text(stringResource(R.string.sales_action_abandon))
-                        }
                     }
                 }
+            } else {
+                null
+            },
+            modifier = Modifier.padding(
+                start = PosSpacing.md,
+                end = PosSpacing.sm,
+                top = PosSpacing.sm,
+                bottom = PosSpacing.xs,
+            ),
+        )
 
-                HorizontalDivider()
-
-                // No-shift banner when a session is still visible
-                if (state.shiftOpen == false && session != null) {
-                    PosNoticeBanner(
-                        text = stringResource(R.string.sales_no_shift_title),
-                        tone = PosNoticeTone.Error,
-                        fullBleed = true,
-                    )
-                }
-
-                // Inline command notice (hidden while the picker dialog shows it)
-                if (showInlineNotice && state.notice != null) {
-                    PosNoticeBanner(
-                        text = stringResource(state.notice),
-                        tone = PosNoticeTone.Error,
-                        fullBleed = true,
-                        onDismiss = onDismissNotice,
-                        dismissContentDescription = stringResource(R.string.sales_dismiss_notice),
-                    )
-                }
-
-                // Scrolling body — ALWAYS weight(1f) so the footer stays visible
-                LazyColumn(
-                    contentPadding = PaddingValues(vertical = PosSpacing.xs),
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    when (phase) {
-                        PosPhase.NO_SESSION -> {
-                            item(key = "no-session") {
-                                EmptyOrderState(shiftOpen = state.shiftOpen)
-                            }
-                        }
-
-                        PosPhase.DRAFTING -> {
-                            if (draftItems.isEmpty()) {
-                                item(key = "empty-draft") {
-                                    EmptyOrderState(shiftOpen = state.shiftOpen)
-                                }
-                            } else {
-                                items(items = draftItems, key = { it.id }) { line ->
-                                    DraftOrderLineRow(
-                                        line = line,
-                                        estimateItem = estimateByLineId[line.id],
-                                        canSell = state.canSell,
-                                        canMutate = state.canSell,
-                                        onClick = { onLineClick(line) },
-                                        onSetQuantity = { qty -> onSetQuantity(line, qty) },
-                                        onRemove = { onRemoveLine(line) },
-                                    )
-                                    HorizontalDivider()
-                                }
-                            }
-                        }
-
-                        PosPhase.AWAITING_PAYMENT,
-                        PosPhase.AWAITING_SUBMIT,
-                        PosPhase.IN_PREPARATION,
-                        PosPhase.READY_TO_CLOSE,
-                        -> {
-                            items(
-                                items = allocations.withIndex().toList(),
-                                key = { (index, alloc) -> alloc.id ?: "alloc-$index" },
-                            ) { (_, allocation) ->
-                                AllocationLineRow(allocation = allocation)
-                                HorizontalDivider()
-                            }
-                        }
-                    }
-                }
-
-                // Fixed footer
-                if (phase != PosPhase.NO_SESSION) {
-                    val footerTotalVnd = if (isPostPaymentPhase(phase)) {
-                        liveChecks.sumOf { it.chargeVnd }
-                    } else {
-                        amountDue(session)
-                    }
-                    OrderPanelFooter(
-                        state = state,
-                        phase = phase,
-                        totalVnd = footerTotalVnd,
-                        discounts = draftDiscounts,
-                        checkDiscountVnd = checkDiscountsTotal,
-                        canCheckout = state.canSell && draftItems.isNotEmpty() && !hasWarningLine,
-                        onHold = onHold,
-                        onCheckout = onCheckout,
-                        onSubmit = onSubmit,
-                        onClose = onClose,
+        // Header
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(
+                    start = PosSpacing.lg,
+                    end = PosSpacing.md,
+                    top = PosSpacing.xs,
+                    bottom = PosSpacing.xs,
+                ),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = orderTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (totalItemCount > 0) {
+                    Text(
+                        text = stringResource(R.string.sales_order_item_count, totalItemCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+            if (showSelectTableButton) {
+                OutlinedButton(
+                    onClick = onSelectTableClick,
+                    enabled = !state.busy,
+                    modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dine_in_select_table),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider()
+
+        // No-shift banner when a session is still visible
+        if (state.shiftOpen == false && session != null) {
+            PosNoticeBanner(
+                text = stringResource(R.string.sales_no_shift_title),
+                tone = PosNoticeTone.Error,
+                fullBleed = true,
+            )
+        }
+
+        // Refund-first hint when a takeaway session holds money without an order
+        if (blockedRefund) {
+            PosNoticeBanner(
+                text = stringResource(R.string.dine_in_refund_first_hint),
+                tone = PosNoticeTone.Warning,
+                fullBleed = true,
+                showWarningIcon = true,
+            )
+        }
+
+        // Inline command notice (hidden while the picker dialog shows it)
+        if (showInlineNotice && state.notice != null) {
+            PosNoticeBanner(
+                text = stringResource(state.notice),
+                tone = PosNoticeTone.Error,
+                fullBleed = true,
+                onDismiss = onDismissNotice,
+                dismissContentDescription = stringResource(R.string.sales_dismiss_notice),
+            )
+        }
+
+        // Scrolling body — ALWAYS weight(1f) so the footer stays visible
+        LazyColumn(
+            contentPadding = PaddingValues(vertical = PosSpacing.xs),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            when (phase) {
+                PosPhase.NO_SESSION -> {
+                    item(key = "no-session") {
+                        EmptyOrderState(shiftOpen = state.shiftOpen)
+                    }
+                }
+
+                PosPhase.DRAFTING -> {
+                    if (draftItems.isEmpty()) {
+                        item(key = "empty-draft") {
+                            EmptyOrderState(shiftOpen = state.shiftOpen)
+                        }
+                    } else {
+                        items(items = draftItems, key = { it.id }) { line ->
+                            DraftOrderLineRow(
+                                line = line,
+                                estimateItem = estimateByLineId[line.id],
+                                canSell = state.canSell,
+                                canMutate = state.canSell,
+                                onClick = { onLineClick(line) },
+                                onSetQuantity = { qty -> onSetQuantity(line, qty) },
+                                onRemove = { onRemoveLine(line) },
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+
+                PosPhase.AWAITING_PAYMENT,
+                PosPhase.AWAITING_SUBMIT,
+                PosPhase.IN_PREPARATION,
+                PosPhase.READY_TO_CLOSE,
+                -> {
+                    items(
+                        items = allocations.withIndex().toList(),
+                        key = { (index, alloc) -> alloc.id ?: "alloc-$index" },
+                    ) { (_, allocation) ->
+                        AllocationLineRow(allocation = allocation)
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+
+        // Fixed footer
+        if (phase != PosPhase.NO_SESSION) {
+            val footerTotalVnd = if (isPostPaymentPhase(phase)) {
+                liveChecks.sumOf { it.chargeVnd }
+            } else {
+                amountDue(session)
+            }
+            OrderPanelFooter(
+                state = state,
+                phase = phase,
+                totalVnd = footerTotalVnd,
+                discounts = draftDiscounts,
+                checkDiscountVnd = checkDiscountsTotal,
+                canCheckout = state.canSell && draftItems.isNotEmpty() && !hasWarningLine,
+                onSelectPaymentMethod = onSelectPaymentMethod,
+                onHold = onHold,
+                onCheckout = onCheckout,
+                onSubmit = onSubmit,
+                onClose = onClose,
+            )
         }
     }
 }
@@ -294,7 +427,7 @@ private fun EmptyOrderState(shiftOpen: Boolean?) {
 }
 
 @Composable
-private fun DraftOrderLineRow(
+internal fun DraftOrderLineRow(
     line: DraftItem,
     estimateItem: EstimateItem?,
     canSell: Boolean,
@@ -420,7 +553,7 @@ private fun DraftOrderLineRow(
 }
 
 @Composable
-private fun AllocationLineRow(allocation: Allocation) {
+internal fun AllocationLineRow(allocation: Allocation) {
     val qty = maxOf(1, allocation.allocatedQuantity ?: 1)
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -470,6 +603,7 @@ private fun OrderPanelFooter(
     discounts: List<Discount>,
     checkDiscountVnd: Long,
     canCheckout: Boolean,
+    onSelectPaymentMethod: (PaymentMethod) -> Unit,
     onHold: () -> Unit,
     onCheckout: () -> Unit,
     onSubmit: () -> Unit,
@@ -519,6 +653,41 @@ private fun OrderPanelFooter(
 
             when (phase) {
                 PosPhase.DRAFTING -> {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        PosChoiceTile(
+                            selected = state.preferredPaymentMethod == PaymentMethod.CASH,
+                            enabled = !state.busy,
+                            role = Role.RadioButton,
+                            minHeight = PosSpacing.touchTarget,
+                            onClick = { onSelectPaymentMethod(PaymentMethod.CASH) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.payment_method_cash),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        PosChoiceTile(
+                            selected = state.preferredPaymentMethod == PaymentMethod.MANUAL_QR,
+                            enabled = !state.busy,
+                            role = Role.RadioButton,
+                            minHeight = PosSpacing.touchTarget,
+                            onClick = { onSelectPaymentMethod(PaymentMethod.MANUAL_QR) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.payment_method_vietqr),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                         modifier = Modifier.fillMaxWidth(),

@@ -1,9 +1,10 @@
 package com.laffy.openpos.feature.sales.rules
 
 data class PayPayload(
+    val method: PaymentMethod = PaymentMethod.CASH,
     val checkId: String,
     val appliedVnd: Long,
-    val tenderedVnd: Long,
+    val tenderedVnd: Long = 0L,
 )
 
 class CheckoutIds(private val mint: () -> String) {

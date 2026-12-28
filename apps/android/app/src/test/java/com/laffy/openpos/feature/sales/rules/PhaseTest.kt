@@ -9,6 +9,7 @@ import com.laffy.openpos.core.network.Order
 import com.laffy.openpos.core.network.Payment
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.Refund
+import com.laffy.openpos.core.network.RefundCompletion
 import com.laffy.openpos.core.network.SelectedOption
 import com.laffy.openpos.core.network.ServiceSession
 import org.junit.Assert.assertEquals
@@ -385,6 +386,24 @@ class PhaseTest {
     }
 
     @Test
+    fun canAbandonAllowsRefundWithCompletionEvenWhenStateIsNull() {
+        val refundedByCompletion = check(
+            totalAppliedVnd = 60_000L,
+            totalRefundedVnd = 60_000L,
+            effectiveReceivedVnd = 0L,
+            refunds = listOf(
+                Refund(
+                    id = "r1",
+                    amountVnd = 60_000L,
+                    state = null,
+                    completion = RefundCompletion(id = "rc1"),
+                ),
+            ),
+        )
+        assertTrue(canAbandon(session(checks = listOf(refundedByCompletion))))
+    }
+
+    @Test
     fun canAbandonRefusesWhileRefundIsPendingOwedBack() {
         val owed = check(effectiveReceivedVnd = 0L, pendingRefundVnd = 60_000L)
         assertFalse(canAbandon(session(checks = listOf(owed))))
@@ -395,14 +414,14 @@ class PhaseTest {
         val unfinished = check(
             effectiveReceivedVnd = 0L,
             pendingRefundVnd = 0L,
-            refunds = listOf(Refund(id = "r1", amountVnd = 60_000L, state = "PENDING")),
+            refunds = listOf(Refund(id = "r1", amountVnd = 60_000L, state = "PENDING", completion = null)),
         )
         assertFalse(canAbandon(session(checks = listOf(unfinished))))
 
         val unknownState = check(
             effectiveReceivedVnd = 0L,
             pendingRefundVnd = 0L,
-            refunds = listOf(Refund(id = "r2", amountVnd = 60_000L, state = null)),
+            refunds = listOf(Refund(id = "r2", amountVnd = 60_000L, state = null, completion = null)),
         )
         assertFalse(canAbandon(session(checks = listOf(unknownState))))
     }

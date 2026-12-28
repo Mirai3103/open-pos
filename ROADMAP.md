@@ -114,7 +114,7 @@ KDS, sales history, and audit.
 | Part | Scope | Status | Design |
 | :--- | :--- | :--- | :--- |
 | **1** | Server connection, PIN sign-in and lock, takeaway orders, cash payment, pending takeaway orders | Delivered | [spec](docs/superpowers/specs/2026-12-28-android-pos-part-1-takeaway-design.md) |
-| **2** | Dine-in: floor, extra rounds, table changes, merge, check split; VietQR | Remaining | not yet designed |
+| **2** | Dine-in: floor, extra rounds, table changes, merge, queued unit cancel; offline VietQR | Delivered (manual device UAT pending) | [spec](docs/superpowers/specs/2026-12-28-android-pos-part-2-dine-in-vietqr-design.md) |
 | **3** | Sales Shift: open, close, cash count, cash movements | Remaining | not yet designed |
 | **4** | Peripherals: receipts, kitchen tickets, cup labels, cash drawer | Remaining | not yet designed |
 

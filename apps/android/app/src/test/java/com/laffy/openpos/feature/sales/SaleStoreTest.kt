@@ -13,9 +13,18 @@ import com.laffy.openpos.core.network.ModifierOption
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.SelectedOption
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.SessionTable
+import com.laffy.openpos.core.network.StoreProfile
+import com.laffy.openpos.core.network.TableOccupant
+import com.laffy.openpos.core.network.TableOverviewRow
+import com.laffy.openpos.core.network.VietQrBeneficiary
 import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.feature.sales.rules.FollowNoticeData
+import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PickerConfig
+import com.laffy.openpos.feature.sales.rules.ServiceMode
 import com.laffy.openpos.feature.sales.rules.openDraftLine
+import com.laffy.openpos.feature.tables.rules.TableCardState
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,6 +60,26 @@ private fun takeawaySession(
     state = state,
     createdAt = "2026-12-28T06:00:00Z",
     draft = if (draftState != null) Draft(id = "d-1", state = draftState, items = items) else null,
+)
+
+private fun dineInSession(
+    id: String = "d-1",
+    serviceNumber: String = "B01",
+    state: String = "ACTIVE",
+    mergedInto: String? = null,
+    tables: List<SessionTable> = emptyList(),
+    items: List<DraftItem> = emptyList(),
+    draftState: String? = "EDITABLE",
+    createdAt: String = "2026-12-28T06:00:00Z",
+) = ServiceSession(
+    id = id,
+    serviceNumber = serviceNumber,
+    serviceMode = "DINE_IN",
+    state = state,
+    createdAt = createdAt,
+    mergedInto = mergedInto,
+    tables = tables,
+    draft = if (draftState != null) Draft(id = "draft-$id", state = draftState, items = items) else null,
 )
 
 private fun sampleItem(
@@ -439,11 +468,11 @@ class SaleStoreTest {
         assertNull(store.state.value.session)
         assertEquals(R.string.sale_order_gone, store.state.value.notice)
 
-        // Case 2: DINE_IN
+        // Case 2: ABANDONED
         store.dismissNotice()
         prefs.activeSessionId = "s-2"
         store.applySession(takeawaySession(id = "s-2"))
-        api.onSession = { takeawaySession(id = "s-2", state = "ACTIVE", serviceMode = "DINE_IN") }
+        api.onSession = { takeawaySession(id = "s-2", state = "ABANDONED") }
         store.refresh(setOf("sales"))
         assertNull(prefs.activeSessionId)
         assertNull(store.state.value.session)
@@ -553,7 +582,7 @@ class SaleStoreTest {
         api.onSellableMenu = { emptyList() }
 
         store.refresh(setOf("sales"))
-        assertEquals(setOf("sessions", "session s-1"), api.calls.toSet())
+        assertEquals(setOf("sessions", "tablesOverview", "session s-1"), api.calls.toSet())
         api.calls.clear()
 
         store.refresh(setOf("preparation"))
@@ -569,7 +598,7 @@ class SaleStoreTest {
         api.calls.clear()
 
         store.refresh(setOf("guest_orders", "tables"))
-        assertTrue(api.calls.isEmpty())
+        assertEquals(listOf("tablesOverview"), api.calls)
     }
 
     @Test
@@ -865,5 +894,535 @@ class SaleStoreTest {
         assertEquals("s-2", prefs.activeSessionId)
         assertEquals(other, store.state.value.session)
         assertNull(store.state.value.notice)
+    }
+
+    @Test
+    fun refreshTablesFetchesTablesOverviewWithoutRefetchingMenu() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        api.onTablesOverview = {
+            listOf(
+                TableOverviewRow(id = "t-1", name = "Bàn 1", available = true),
+                TableOverviewRow(
+                    id = "t-2",
+                    name = "Bàn 2",
+                    available = true,
+                    currentServiceSessions = listOf(TableOccupant("s-2", "B02")),
+                ),
+            )
+        }
+        api.onSellableMenu = { throw AssertionError("sellableMenu must not be fetched") }
+
+        store.refresh(setOf("tables"))
+
+        assertEquals(listOf("tablesOverview"), api.calls)
+        assertTrue(store.state.value.tablesLoaded)
+        assertEquals(2, store.state.value.tables.size)
+        assertEquals(TableCardState.FREE, store.state.value.tables[0].state)
+        assertEquals(TableCardState.OCCUPIED, store.state.value.tables[1].state)
+        assertTrue(store.state.value.connected)
+    }
+
+    @Test
+    fun refreshAllTopicsFetchesStoreProfileAndPopulatesUnassigned() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val fixedNowMs = java.time.Instant.parse("2026-12-28T06:15:00Z").toEpochMilli()
+        val store = SaleStore(
+            api = { api },
+            prefs = prefs,
+            scope = backgroundScope,
+            newId = idSequence(),
+            nowMs = { fixedNowMs },
+        )
+        val profile = StoreProfile(
+            storeName = "Quán Mẫu",
+            transferPrefix = "QM",
+            vietqr = VietQrBeneficiary(
+                bankBin = "970436",
+                bankShortName = "VCB",
+                accountNumber = "0123456789",
+                accountName = "QUAN MAU",
+            ),
+        )
+        val unassignedOlder = dineInSession(
+            id = "u-1",
+            serviceNumber = "B01",
+            tables = emptyList(),
+            createdAt = "2026-12-28T06:00:00Z",
+        )
+        val unassignedNewer = dineInSession(
+            id = "u-2",
+            serviceNumber = "B02",
+            tables = emptyList(),
+            createdAt = "2026-12-28T06:10:00Z",
+        )
+        val seated = dineInSession(
+            id = "d-3",
+            serviceNumber = "B03",
+            tables = listOf(SessionTable("t-3", "Bàn 3")),
+            createdAt = "2026-12-28T06:05:00Z",
+        )
+        val takeaway = takeawaySession(id = "t-1")
+
+        api.onSellableMenu = { listOf(sampleCategory()) }
+        api.onCurrentShift = { CurrentShift(id = "shift-1", state = "OPEN") }
+        api.onTablesOverview = { listOf(TableOverviewRow(id = "t-3", name = "Bàn 3", available = true)) }
+        api.onStoreProfile = { profile }
+        api.onSessions = { listOf(unassignedNewer, seated, takeaway, unassignedOlder) }
+
+        store.refresh(ALL_TOPICS)
+
+        assertEquals(
+            setOf("sellableMenu", "currentShift", "tablesOverview", "storeProfile", "sessions"),
+            api.calls.toSet(),
+        )
+        assertEquals(profile, store.state.value.storeProfile)
+        assertTrue(store.state.value.tablesLoaded)
+        assertEquals(listOf(unassignedNewer, seated, takeaway, unassignedOlder), store.state.value.sessions)
+        assertEquals(listOf("u-1", "u-2"), store.state.value.unassigned.map { it.sessionId })
+        assertEquals(15L, store.state.value.unassigned[0].minutes)
+        assertEquals(5L, store.state.value.unassigned[1].minutes)
+        assertTrue(store.state.value.connected)
+    }
+
+    @Test
+    fun switchModeDineInWhenIdleUpdatesPreferredModeAndStartsDineIn() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val started = dineInSession(id = "d-10", tables = emptyList())
+        val afterAdd = dineInSession(
+            id = "d-10",
+            tables = emptyList(),
+            items = listOf(DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê sữa đá", quantity = 1)),
+        )
+        api.onStartDineIn = { tableIds, _ ->
+            assertTrue(tableIds.isEmpty())
+            started
+        }
+        api.onAddItem = { _, _, _ -> afterAdd }
+
+        val switched = store.switchMode(ServiceMode.DINE_IN)
+
+        assertTrue(switched)
+        assertTrue(api.calls.isEmpty())
+        assertEquals(ServiceMode.DINE_IN, store.state.value.preferredMode)
+        assertEquals(ServiceMode.DINE_IN, store.state.value.activeMode)
+
+        val added = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertTrue(added)
+        assertEquals(listOf("startDineIn [] req-1", "addItem d-10 item-1 req-2"), api.calls)
+        assertEquals("d-10", prefs.activeSessionId)
+        assertEquals(afterAdd, store.state.value.session)
+        assertEquals(ServiceMode.DINE_IN, store.state.value.activeMode)
+    }
+
+    @Test
+    fun switchModeDineInOnUncommittedTakeawayCallsSetServiceMode() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val takeaway = takeawaySession(id = "s-1")
+        val converted = dineInSession(id = "s-1", serviceNumber = "M01", tables = emptyList())
+        store.applySession(takeaway)
+        api.onSetServiceMode = { sessionId, mode, _ ->
+            assertEquals("s-1", sessionId)
+            assertEquals("DINE_IN", mode)
+            converted
+        }
+
+        val ok = store.switchMode(ServiceMode.DINE_IN)
+
+        assertTrue(ok)
+        assertEquals(listOf("setServiceMode s-1 DINE_IN req-1"), api.calls)
+        assertEquals(converted, store.state.value.session)
+        assertEquals(ServiceMode.DINE_IN, store.state.value.activeMode)
+
+        store.setPreferredPaymentMethod(PaymentMethod.MANUAL_QR)
+        assertEquals(PaymentMethod.MANUAL_QR, store.state.value.preferredPaymentMethod)
+    }
+
+    @Test
+    fun addItemBetweenDineInRoundsCallsStartNewDraftFirst() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val betweenRounds = dineInSession(
+            id = "d-1",
+            tables = listOf(SessionTable("t-1", "Bàn 1")),
+            draftState = null,
+        )
+        val withNewDraft = betweenRounds.copy(draft = Draft(id = "draft-2", state = "EDITABLE"))
+        val afterAdd = withNewDraft.copy(
+            draft = Draft(
+                id = "draft-2",
+                state = "EDITABLE",
+                items = listOf(DraftItem(id = "line-2", menuItemId = "item-1", name = "Cà phê", quantity = 1)),
+            ),
+        )
+        store.applySession(betweenRounds)
+        api.onStartNewDraft = { _, _ -> withNewDraft }
+        api.onAddItem = { _, _, _ -> afterAdd }
+
+        val ok = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertTrue(ok)
+        assertEquals(listOf("startNewDraft d-1 req-1", "addItem d-1 item-1 req-2"), api.calls)
+        assertEquals(afterAdd, store.state.value.session)
+    }
+
+    @Test
+    fun addItemRetriesAfterNewOrderDraftNotAvailable() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val betweenRounds = dineInSession(
+            id = "d-1",
+            tables = listOf(SessionTable("t-1", "Bàn 1")),
+            draftState = null,
+        )
+        val alreadyOpenedElsewhere = betweenRounds.copy(draft = Draft(id = "draft-2", state = "EDITABLE"))
+        val afterAdd = alreadyOpenedElsewhere.copy(
+            draft = Draft(
+                id = "draft-2",
+                state = "EDITABLE",
+                items = listOf(DraftItem(id = "line-2", menuItemId = "item-1", name = "Cà phê", quantity = 1)),
+            ),
+        )
+        store.applySession(betweenRounds)
+        api.onStartNewDraft = { _, _ ->
+            throw PosApiException(409, "NEW_ORDER_DRAFT_NOT_AVAILABLE", "already open")
+        }
+        api.onSession = { alreadyOpenedElsewhere }
+        api.onAddItem = { _, _, _ -> afterAdd }
+
+        val ok = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertTrue(ok)
+        assertEquals(listOf("startNewDraft d-1 req-1", "session d-1", "addItem d-1 item-1 req-2"), api.calls)
+        assertEquals(afterAdd, store.state.value.session)
+    }
+
+    @Test
+    fun activeDineInSessionStaysAliveAcrossRefreshes() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val activeDineIn = dineInSession(
+            id = "d-1",
+            tables = listOf(SessionTable("t-4", "Bàn 4")),
+        )
+        store.applySession(activeDineIn)
+        api.onSession = { activeDineIn }
+        api.onSessions = { listOf(activeDineIn) }
+        api.onTablesOverview = { emptyList() }
+
+        store.refresh(setOf("sales"))
+
+        assertEquals("d-1", prefs.activeSessionId)
+        assertEquals(activeDineIn, store.state.value.session)
+        assertNull(store.state.value.notice)
+    }
+
+    @Test
+    fun refreshFollowsMergedSessionAndSetsFollowNoticeExcludingAbsorbedTable() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val activeBeforeMerge = dineInSession(
+            id = "s1",
+            tables = listOf(SessionTable("t-4", "Bàn 4")),
+        )
+        val merged = dineInSession(
+            id = "s1",
+            state = "MERGED",
+            mergedInto = "s2",
+            tables = emptyList(),
+            draftState = null,
+        )
+        val survivor = dineInSession(
+            id = "s2",
+            tables = listOf(SessionTable("t-3", "Bàn 3"), SessionTable("t-4", "Bàn 4")),
+            draftState = null,
+        )
+        store.applySession(activeBeforeMerge)
+        api.onSessions = { listOf(survivor) }
+        api.onTablesOverview = { emptyList() }
+        api.onSession = { id -> if (id == "s1") merged else survivor }
+
+        store.refresh(setOf("sales"))
+
+        assertEquals("s2", prefs.activeSessionId)
+        assertEquals(survivor, store.state.value.session)
+        assertEquals(FollowNoticeData(fromLabel = "Bàn 4", intoLabel = "Bàn 3"), store.state.value.followNotice)
+        assertNull(store.state.value.notice)
+
+        store.dismissFollowNotice()
+        assertNull(store.state.value.followNotice)
+    }
+
+    @Test
+    fun conflictRereadFollowsMergedSessionAndSetsFollowNotice() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
+        val activeBeforeMerge = dineInSession(
+            id = "s1",
+            tables = listOf(SessionTable("t-4", "Bàn 4")),
+            items = listOf(line),
+        )
+        val merged = dineInSession(
+            id = "s1",
+            state = "MERGED",
+            mergedInto = "s2",
+            tables = emptyList(),
+            draftState = null,
+        )
+        val survivor = dineInSession(
+            id = "s2",
+            tables = listOf(SessionTable("t-3", "Bàn 3"), SessionTable("t-4", "Bàn 4")),
+            draftState = null,
+        )
+        store.applySession(activeBeforeMerge)
+        api.onSetQuantity = { _, _, _, _ -> throw PosApiException(409, "CONFLICT", "merged") }
+        api.onSession = { id -> if (id == "s1") merged else survivor }
+
+        val ok = store.setQuantity(line, 2)
+
+        assertFalse(ok)
+        assertEquals("s2", prefs.activeSessionId)
+        assertEquals(survivor, store.state.value.session)
+        assertEquals(FollowNoticeData(fromLabel = "Bàn 4", intoLabel = "Bàn 3"), store.state.value.followNotice)
+    }
+
+    @Test
+    fun addItemFollowsMergedSessionAndRetriesOnceOnSurvivor() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val activeBeforeMerge = dineInSession(
+            id = "s1",
+            tables = listOf(SessionTable("t-4", "Bàn 4")),
+        )
+        val merged = dineInSession(
+            id = "s1",
+            state = "MERGED",
+            mergedInto = "s2",
+            tables = emptyList(),
+            draftState = null,
+        )
+        val survivor = dineInSession(
+            id = "s2",
+            tables = listOf(SessionTable("t-3", "Bàn 3"), SessionTable("t-4", "Bàn 4")),
+            draftState = "EDITABLE",
+        )
+        val survivorAfterAdd = survivor.copy(
+            draft = Draft(
+                id = "draft-s2",
+                state = "EDITABLE",
+                items = listOf(DraftItem(id = "line-9", menuItemId = "item-1", name = "Cà phê", quantity = 1)),
+            ),
+        )
+        store.applySession(activeBeforeMerge)
+        api.onAddItem = { sessionId, _, _ ->
+            if (sessionId == "s1") {
+                throw PosApiException(409, "CONFLICT", "session merged")
+            }
+            survivorAfterAdd
+        }
+        api.onSession = { id -> if (id == "s1") merged else survivor }
+
+        val ok = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertTrue(ok)
+        assertEquals(
+            listOf("addItem s1 item-1 req-1", "session s1", "session s2", "addItem s2 item-1 req-2"),
+            api.calls,
+        )
+        assertEquals("s2", prefs.activeSessionId)
+        assertEquals(survivorAfterAdd, store.state.value.session)
+        assertEquals(FollowNoticeData(fromLabel = "Bàn 4", intoLabel = "Bàn 3"), store.state.value.followNotice)
+        assertNull(store.state.value.notice)
+    }
+
+    @Test
+    fun ensureStoreProfileFetchesOnceWhenMissingAndOpenMergedSurvivorUpdatesImmediately() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val profile = StoreProfile(storeName = "Quán A")
+        api.onStoreProfile = { profile }
+
+        store.ensureStoreProfile()
+        store.ensureStoreProfile()
+        assertEquals(listOf("storeProfile"), api.calls)
+        assertEquals(profile, store.state.value.storeProfile)
+
+        val survivor = dineInSession(id = "s2", tables = listOf(SessionTable("t-2", "Bàn 2")))
+        store.openMergedSurvivor(survivor)
+        assertEquals("s2", prefs.activeSessionId)
+        assertEquals(survivor, store.state.value.session)
+        assertNull(store.state.value.followNotice)
+    }
+
+    @Test
+    fun applySessionHandlesMergedFollowAndAbandonForwardsReason() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
+        val activeBeforeMerge = dineInSession(id = "s1", tables = listOf(SessionTable("t-4", "Bàn 4")))
+        val merged = dineInSession(id = "s1", state = "MERGED", mergedInto = "s2", tables = emptyList())
+        val survivor = dineInSession(id = "s2", tables = listOf(SessionTable("t-3", "Bàn 3"), SessionTable("t-4", "Bàn 4")))
+        store.applySession(activeBeforeMerge)
+        api.onSession = { survivor }
+
+        store.applySession(merged)
+        advanceUntilIdle()
+
+        assertEquals("s2", prefs.activeSessionId)
+        assertEquals(survivor, store.state.value.session)
+        assertEquals(FollowNoticeData(fromLabel = "Bàn 4", intoLabel = "Bàn 3"), store.state.value.followNotice)
+
+        api.calls.clear()
+        api.onAbandonWithReason = { _, _, reason ->
+            assertEquals("WRONG_TABLE", reason)
+            survivor.copy(state = "ABANDONED", draft = null)
+        }
+        assertTrue(store.abandon(reason = "WRONG_TABLE"))
+        assertEquals(listOf("abandon s2 req-1 WRONG_TABLE"), api.calls)
+        assertNull(prefs.activeSessionId)
+    }
+
+    @Test
+    fun refreshTablesAndSessionsUpdatesBoth() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        api.onTablesOverview = { listOf(TableOverviewRow(id = "t-1", name = "Bàn 1")) }
+        api.onSessions = { listOf(dineInSession(id = "u-1", tables = emptyList())) }
+
+        store.refreshTablesAndSessions()
+
+        assertEquals(setOf("tablesOverview", "sessions"), api.calls.toSet())
+        assertTrue(store.state.value.tablesLoaded)
+        assertEquals(1, store.state.value.tables.size)
+        assertEquals(1, store.state.value.unassigned.size)
+    }
+
+    @Test
+    fun addItemReturnsFalseWhenStartNewDraftReturnsClosedSession() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        store.applySession(dineInSession(id = "d-1", draftState = null))
+        api.onStartNewDraft = { _, _ -> dineInSession(id = "d-1", state = "CLOSED", draftState = null) }
+        api.onAddItem = { _, _, _ -> throw AssertionError("addItem must not be called") }
+
+        val ok = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertFalse(ok)
+        assertNull(prefs.activeSessionId)
+        assertNull(store.state.value.session)
+        assertEquals(R.string.sale_order_gone, store.state.value.notice)
+    }
+
+    @Test
+    fun addItemReturnsFalseWhenRetryHopMergesAgainDuringStartNewDraft() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val s1 = dineInSession(id = "s1", tables = listOf(SessionTable("t-4", "Bàn 4")))
+        val s1Merged = dineInSession(id = "s1", state = "MERGED", mergedInto = "s2", draftState = null)
+        val s2BetweenRounds = dineInSession(id = "s2", tables = listOf(SessionTable("t-3", "Bàn 3")), draftState = null)
+        val s2Merged = dineInSession(id = "s2", state = "MERGED", mergedInto = "s3", draftState = null)
+        val s3 = dineInSession(id = "s3", tables = listOf(SessionTable("t-1", "Bàn 1")), draftState = null)
+        store.applySession(s1)
+        store.showNotice(R.string.error_conflict)
+        api.onAddItem = { sessionId, _, _ ->
+            if (sessionId == "s1") throw PosApiException(409, "CONFLICT", "merged")
+            throw AssertionError("addItem must not be called on $sessionId")
+        }
+        api.onStartNewDraft = { sessionId, _ ->
+            assertEquals("s2", sessionId)
+            s2Merged
+        }
+        api.onSession = { id ->
+            when (id) {
+                "s1" -> s1Merged
+                "s2" -> s2BetweenRounds
+                else -> s3
+            }
+        }
+
+        val ok = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertFalse(ok)
+        assertEquals("s3", prefs.activeSessionId)
+        assertEquals(s3, store.state.value.session)
+        assertEquals(R.string.error_conflict, store.state.value.notice)
+    }
+
+    @Test
+    fun addItemReturnsFalseWhenAddItemReturnsClosedSession() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        store.applySession(takeawaySession(id = "s-1"))
+        api.onAddItem = { _, _, _ -> takeawaySession(id = "s-1", state = "CLOSED", draftState = null) }
+
+        val ok = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertFalse(ok)
+        assertNull(prefs.activeSessionId)
+        assertNull(store.state.value.session)
+        assertEquals(R.string.sale_order_gone, store.state.value.notice)
+    }
+
+    @Test
+    fun addItemReturnsFalseWhenNewOrderDraftNotAvailableRereadFindsClosedSession() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        store.applySession(dineInSession(id = "d-1", draftState = null))
+        api.onStartNewDraft = { _, _ ->
+            throw PosApiException(409, "NEW_ORDER_DRAFT_NOT_AVAILABLE", "session closed")
+        }
+        api.onSession = { dineInSession(id = "d-1", state = "CLOSED", draftState = null) }
+        api.onAddItem = { _, _, _ -> throw AssertionError("addItem must not be called") }
+
+        val ok = store.addItem(sampleItem(), PickerConfig(null, emptyList(), "", 1))
+
+        assertFalse(ok)
+        assertNull(prefs.activeSessionId)
+        assertNull(store.state.value.session)
+        assertEquals(R.string.sale_order_gone, store.state.value.notice)
+    }
+
+    @Test
+    fun refreshAllTopicsKeepsConnectedWhenStoreProfileFailsAndRetriesLazily() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs()
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val profile = StoreProfile(storeName = "Quán Mẫu")
+
+        api.onSellableMenu = { listOf(sampleCategory()) }
+        api.onCurrentShift = { CurrentShift(id = "shift-1", state = "OPEN") }
+        api.onTablesOverview = { listOf(TableOverviewRow(id = "t-1", name = "Bàn 1", available = true)) }
+        api.onSessions = { emptyList() }
+        api.onStoreProfile = { throw PosApiException(500, "INTERNAL_ERROR", "profile down") }
+
+        store.refresh(ALL_TOPICS)
+
+        assertTrue(store.state.value.connected)
+        assertTrue(store.state.value.canSell)
+        assertNull(store.state.value.storeProfile)
+
+        api.onStoreProfile = { profile }
+        store.ensureStoreProfile()
+        assertEquals(profile, store.state.value.storeProfile)
     }
 }

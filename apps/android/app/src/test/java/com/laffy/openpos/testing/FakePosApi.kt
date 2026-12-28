@@ -10,6 +10,8 @@ import com.laffy.openpos.core.network.NewDraftItem
 import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.SignInResult
+import com.laffy.openpos.core.network.StoreProfile
+import com.laffy.openpos.core.network.TableOverviewRow
 
 /**
  * Reusable test double for [PosApi]. Records every call in order in [calls]
@@ -30,11 +32,19 @@ class FakePosApi : PosApi {
     var onActivity: suspend () -> Unit = {}
     var onSellableMenu: suspend () -> List<MenuCategory> = { emptyList() }
     var onCurrentShift: suspend () -> CurrentShift? = { null }
+    var onTablesOverview: suspend () -> List<TableOverviewRow> = { emptyList() }
+    var onStoreProfile: suspend () -> StoreProfile = { StoreProfile(storeName = "") }
     var onSessions: suspend () -> List<ServiceSession> = { emptyList() }
     var onSession: suspend (id: String) -> ServiceSession = { id -> unscripted("session $id") }
     var onStartTakeaway: suspend (requestId: String) -> ServiceSession = { reqId ->
         unscripted("startTakeaway $reqId")
     }
+    var onStartDineIn: suspend (tableIds: List<String>, requestId: String) -> ServiceSession =
+        { tableIds, reqId -> unscripted("startDineIn $tableIds $reqId") }
+    var onSetSessionTables: suspend (sessionId: String, tableIds: List<String>, requestId: String) -> ServiceSession =
+        { sessionId, tableIds, reqId -> unscripted("setSessionTables $sessionId $tableIds $reqId") }
+    var onSetServiceMode: suspend (sessionId: String, serviceMode: String, requestId: String) -> ServiceSession =
+        { sessionId, serviceMode, reqId -> unscripted("setServiceMode $sessionId $serviceMode $reqId") }
     var onAddItem: suspend (sessionId: String, item: NewDraftItem, requestId: String) -> ServiceSession =
         { sessionId, item, reqId -> unscripted("addItem $sessionId ${item.menuItemId} $reqId") }
     var onSetQuantity: suspend (sessionId: String, itemId: String, quantity: Int, requestId: String) -> ServiceSession =
@@ -50,14 +60,29 @@ class FakePosApi : PosApi {
     var onCommit: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
         unscripted("commit $sessionId $reqId")
     }
+    var onStartNewDraft: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
+        unscripted("startNewDraft $sessionId $reqId")
+    }
+    var onClearDraft: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
+        unscripted("clearDraft $sessionId $reqId")
+    }
+    var onWithdrawRound: suspend (sessionId: String, reason: String, note: String?, requestId: String) -> ServiceSession =
+        { sessionId, reason, _, reqId -> unscripted("withdrawRound $sessionId $reason $reqId") }
+    var onMergeSessions: suspend (absorbedSessionId: String, intoSessionId: String, requestId: String) -> ServiceSession =
+        { absorbed, into, reqId -> unscripted("mergeSessions $absorbed $into $reqId") }
     var onPayCash: suspend (checkId: String, appliedVnd: Long, tenderedVnd: Long, requestId: String) -> ServiceSession =
         { checkId, applied, tendered, reqId -> unscripted("payCash $checkId $applied $tendered $reqId") }
+    var onPayManualQr: suspend (checkId: String, appliedVnd: Long, requestId: String) -> ServiceSession =
+        { checkId, applied, reqId -> unscripted("payManualQr $checkId $applied $reqId") }
     var onSubmit: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
         unscripted("submit $sessionId $reqId")
     }
+    var onCancelPreparationUnit: suspend (unitId: String, reason: String, note: String?, requestId: String) -> Unit =
+        { unitId, reason, _, reqId -> unscripted("cancelPreparationUnit $unitId $reason $reqId") }
     var onAbandon: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
         unscripted("abandon $sessionId $reqId")
     }
+    var onAbandonWithReason: (suspend (sessionId: String, requestId: String, reason: String) -> ServiceSession)? = null
     var onClose: suspend (sessionId: String, requestId: String) -> CompletedSale = { sessionId, reqId ->
         unscripted("close $sessionId $reqId")
     }
@@ -113,6 +138,16 @@ class FakePosApi : PosApi {
         return onCurrentShift()
     }
 
+    override suspend fun tablesOverview(): List<TableOverviewRow> {
+        calls += "tablesOverview"
+        return onTablesOverview()
+    }
+
+    override suspend fun storeProfile(): StoreProfile {
+        calls += "storeProfile"
+        return onStoreProfile()
+    }
+
     override suspend fun sessions(): List<ServiceSession> {
         calls += "sessions"
         return onSessions()
@@ -126,6 +161,29 @@ class FakePosApi : PosApi {
     override suspend fun startTakeaway(requestId: String): ServiceSession {
         calls += "startTakeaway $requestId"
         return onStartTakeaway(requestId)
+    }
+
+    override suspend fun startDineIn(tableIds: List<String>, requestId: String): ServiceSession {
+        calls += "startDineIn $tableIds $requestId"
+        return onStartDineIn(tableIds, requestId)
+    }
+
+    override suspend fun setSessionTables(
+        sessionId: String,
+        tableIds: List<String>,
+        requestId: String,
+    ): ServiceSession {
+        calls += "setSessionTables $sessionId $tableIds $requestId"
+        return onSetSessionTables(sessionId, tableIds, requestId)
+    }
+
+    override suspend fun setServiceMode(
+        sessionId: String,
+        serviceMode: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "setServiceMode $sessionId $serviceMode $requestId"
+        return onSetServiceMode(sessionId, serviceMode, requestId)
     }
 
     override suspend fun addItem(sessionId: String, item: NewDraftItem, requestId: String): ServiceSession {
@@ -183,6 +241,35 @@ class FakePosApi : PosApi {
         return onCommit(sessionId, requestId)
     }
 
+    override suspend fun startNewDraft(sessionId: String, requestId: String): ServiceSession {
+        calls += "startNewDraft $sessionId $requestId"
+        return onStartNewDraft(sessionId, requestId)
+    }
+
+    override suspend fun clearDraft(sessionId: String, requestId: String): ServiceSession {
+        calls += "clearDraft $sessionId $requestId"
+        return onClearDraft(sessionId, requestId)
+    }
+
+    override suspend fun withdrawRound(
+        sessionId: String,
+        reason: String,
+        note: String?,
+        requestId: String,
+    ): ServiceSession {
+        calls += "withdrawRound $sessionId $reason $requestId"
+        return onWithdrawRound(sessionId, reason, note, requestId)
+    }
+
+    override suspend fun mergeSessions(
+        absorbedSessionId: String,
+        intoSessionId: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "mergeSessions $absorbedSessionId $intoSessionId $requestId"
+        return onMergeSessions(absorbedSessionId, intoSessionId, requestId)
+    }
+
     override suspend fun payCash(
         checkId: String,
         appliedVnd: Long,
@@ -193,14 +280,33 @@ class FakePosApi : PosApi {
         return onPayCash(checkId, appliedVnd, tenderedVnd, requestId)
     }
 
+    override suspend fun payManualQr(
+        checkId: String,
+        appliedVnd: Long,
+        requestId: String,
+    ): ServiceSession {
+        calls += "payManualQr $checkId $appliedVnd $requestId"
+        return onPayManualQr(checkId, appliedVnd, requestId)
+    }
+
     override suspend fun submit(sessionId: String, requestId: String): ServiceSession {
         calls += "submit $sessionId $requestId"
         return onSubmit(sessionId, requestId)
     }
 
-    override suspend fun abandon(sessionId: String, requestId: String): ServiceSession {
-        calls += "abandon $sessionId $requestId"
-        return onAbandon(sessionId, requestId)
+    override suspend fun cancelPreparationUnit(
+        unitId: String,
+        reason: String,
+        note: String?,
+        requestId: String,
+    ) {
+        calls += "cancelPreparationUnit $unitId $reason $requestId"
+        onCancelPreparationUnit(unitId, reason, note, requestId)
+    }
+
+    override suspend fun abandon(sessionId: String, requestId: String, reason: String): ServiceSession {
+        calls += "abandon $sessionId $requestId $reason"
+        return onAbandonWithReason?.invoke(sessionId, requestId, reason) ?: onAbandon(sessionId, requestId)
     }
 
     override suspend fun close(sessionId: String, requestId: String): CompletedSale {

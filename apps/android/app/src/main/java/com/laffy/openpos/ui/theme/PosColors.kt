@@ -48,6 +48,21 @@ data class PosStateColors(
     }
 }
 
+/**
+ * High-contrast optical colours for QR matrices (always black modules on a pure white
+ * quiet zone regardless of Light/Dark theme so camera scanners decode reliably).
+ */
+@Immutable
+data class PosQrColors(
+    val foreground: Color,
+    val background: Color,
+)
+
+private val OpticalQrColors = PosQrColors(
+    foreground = Color(0xFF000000),
+    background = Color(0xFFFFFFFF),
+)
+
 private val LightStatusColors = PosStatusColors(
     successContainer = Color(0xFFD7EFDC),
     onSuccessContainer = Color(0xFF1B5E20),
@@ -86,4 +101,6 @@ object PosTheme {
 
     val state: PosStateColors
         @Composable @ReadOnlyComposable get() = LocalPosStateColors.current
+
+    val qr: PosQrColors = OpticalQrColors
 }

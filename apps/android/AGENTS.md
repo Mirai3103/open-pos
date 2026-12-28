@@ -7,13 +7,15 @@ dependencies, or UI here.
 
 Kotlin + Jetpack Compose + Material 3 Expressive client for Android POS terminals,
 talking to the authoritative Core POS server over the staff LAN. Current state:
-**Part 1 takeaway cash sales implemented** — server connection (`GET /health`
-and `ACCESS_LOCAL_NETWORK` on Android 17+), PIN sign-in/lock (`cashier` workspace),
-menu browsing and search, takeaway order building with modifiers/notes, cash
-checkout with idempotent `request_id` retries, pending takeaway orders, live
-updates via `GET /changes` long-poll, and landscape orientation guard. Dine-in
-& VietQR (Part 2), Sales Shift management (Part 3), and peripherals (Part 4)
-follow in separate specs.
+**Part 1 takeaway cash sales and Part 2 dine-in & offline VietQR implemented** —
+server connection (`GET /health` and `ACCESS_LOCAL_NETWORK` on Android 17+), PIN
+sign-in/lock (`cashier` workspace), menu browsing and search, takeaway and
+dine-in service modes, floor table map and unassigned orders, multi-round
+ordering (send to bar, draft clear, withdraw round, cancel queued unit), table
+changes and session merge with follow notices, cash and offline VietQR checkout
+with idempotent `request_id` retries, unified pending orders, live updates via
+`GET /changes` long-poll, and landscape orientation guard. Sales Shift
+management (Part 3) and peripherals (Part 4) follow in separate specs.
 
 Application id is fixed at `com.laffy.openpos` (Android ids cannot contain `-`, so
 `com.laffy.open-pos` is not valid) and is never driven by brand config.
@@ -44,6 +46,7 @@ Hard constraints:
 | Release R8 | `isMinifyEnabled = true`, `isShrinkResources = true` | Never disable to chase a build failure; add a keep rule |
 | OkHttp | `5.5.1` | Resolves `okhttp-android` (minSdk 21, minCompileSdk 37) + `androidx.startup` |
 | Coil | `3.7.0` | `coil-compose` + `coil-network-okhttp` (minSdk 24); shares unauthenticated `OkHttpClient` |
+| qrcodegen | `1.8.0` | `io.nayuki:qrcodegen` (pure Java); offline VietQR matrix drawn on Compose `Canvas` (no offscreen `Bitmap`) |
 | kotlinx.serialization | `1.13.0` | JSON; plugin `org.jetbrains.kotlin.plugin.serialization` 2.5.0 |
 | kotlinx.coroutines | `1.11.0` | Android dispatcher |
 
@@ -123,7 +126,7 @@ Keep it lean:
 | `app/build.gradle.kts` | Single `:app` module: SDK levels, desugaring, release R8, Compose/Coil/OkHttp deps. |
 | `gradle/libs.versions.toml` | Version catalog; bump versions here only. |
 | `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Single entry activity: `enableEdgeToEdge()`, sticky-immersive fullscreen (`hideSystemBars()`), touch-activity forwarding, hosts `OpenPosApp`. |
-| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`) and `OpenPosApp` (top-level routing, `OrientationGuard`, `SecureWindowEffect`, foreground `GET /changes` loop). |
+| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`, `SaleStore`, `CheckoutController`, `DineInController`) and `OpenPosApp` (top-level routing, 2-tab `Bán hàng`/`Bàn` shell with shared `PosTopBar`, `OrientationGuard`, `SecureWindowEffect`, foreground `GET /changes` loop). |
 | `app/src/main/java/com/laffy/openpos/core/command/` | `RequestId.kt` — UUIDv7 generator for idempotent command `request_id`s. |
 | `app/src/main/java/com/laffy/openpos/core/error/` | `ErrorMessages.kt` — maps known server error codes to Vietnamese copy (matching the web app). |
 | `app/src/main/java/com/laffy/openpos/core/format/` | `Money.kt` — pure `formatVnd(Long)` -> `35.000 đ` (unit-tested). |
@@ -132,10 +135,13 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/core/storage/` | `AppPrefs.kt` — app-private `SharedPreferences` for server URL, bearer token, last login code, and active Service Session id (never PIN). |
 | `app/src/main/java/com/laffy/openpos/feature/connect/` | `ConnectScreen`, `ConnectController`, `ServerAddress` normalization, and `LocalNetworkPermission` (`ACCESS_LOCAL_NETWORK` on API 37+). |
 | `app/src/main/java/com/laffy/openpos/feature/auth/` | `SessionManager` (sign-in, `cashier` workspace, lock/unlock without clearing session on wrong PIN `401`, throttled `/auth/activity`), `SignInScreen`, `LockScreen`, `PinPad`. |
-| `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections, command serialization, staleness guard), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DraftEdit`, `DraftItemWarning`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `ItemPickerDialog`). |
-| `app/src/main/java/com/laffy/openpos/feature/checkout/` | `CheckoutController` (commit → pay → submit with preserved `request_id`s) and `PaymentDialog` (cash tender pad, change, resubmit). |
-| `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersSheet` (takeaway sessions sorted like web) and `CompletedSaleDialog`. |
-| `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosDialog` with `PosScrim`/`PosDialogSurface`/`PosDialogFooter`/`PosConfirmDialog`, `PosSetupScreen`, `PosSummaryRow`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner`, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. Each has a `@Preview`. |
+| `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections for menu/shift/tables/store profile/sessions, command serialization, staleness guard, merge-follow tracking), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DineIn`, `DineInIds`, `SessionActions`, `WithdrawRound`, `CancelUnit`, `DraftEdit`, `DraftItemWarning`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `ItemPickerDialog`). |
+| `app/src/main/java/com/laffy/openpos/feature/tables/` | Floor map & unassigned dine-in orders: `rules/` (`Floor`, `Unassigned`) and `ui/` (`TablesScreen`, `TableCard`, `OpenTableDialog`, `SessionPickerDialog`). |
+| `app/src/main/java/com/laffy/openpos/feature/dinein/` | `DineInController` (send to bar, open/change tables, clear draft, abandon, merge, withdraw round, cancel queued unit with preserved `request_id`s) and `ui/` (`DineInPanel`, `DineInHeader`, `ServiceModeSwitch`, `ChangeTablesDialog`, `MergeSessionDialog`, `WithdrawRoundDialog`, `CancelUnitDialog`). |
+| `app/src/main/java/com/laffy/openpos/feature/vietqr/` | Offline EMVCo/NAPAS VietQR payload builder (`VietQr`), payment state & confirmation guard (`PaymentQr`, `QrConfirm`), and Compose `Canvas` renderer (`VietQrCode`) backed by `io.nayuki:qrcodegen`. |
+| `app/src/main/java/com/laffy/openpos/feature/checkout/` | Unified `CheckoutController` (takeaway & dine-in, cash & manual VietQR with preserved `request_id`s) and 2-tab `PaymentDialog` (`Tiền mặt` / `VietQR`, 1s confirm guard, change, resubmit). |
+| `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersSheet` (unified takeaway & dine-in sessions sorted like web) and `CompletedSaleDialog` (shows table names for dine-in). |
+| `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosTopBar`, `PosDialog` with `PosScrim`/`PosDialogSurface`/`PosDialogFooter`/`PosConfirmDialog`, `PosSetupScreen`, `PosSummaryRow`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner` with `Error`/`Warning`/`Success`/`Info` tones, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. Each has a `@Preview`. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Theme.kt` | `MaterialExpressiveTheme` wrapper using Material default color schemes (`MotionScheme.expressive()`), `OpenPosTypography`, and the `PosTheme` composition locals. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Fonts.kt` | Bundled `BeVietnamPro` (UI) and `JetBrainsMono` (money/codes) families, `OpenPosTypography` (SemiBold titles). |
 | `app/src/main/java/com/laffy/openpos/ui/theme/PosColors.kt` | `PosStatusColors`/`PosStateColors` plus the `PosTheme` accessors for roles M3 does not name. |
@@ -184,7 +190,10 @@ variable fonts need API 26+. Keep `apps/android/licenses/*-OFL.txt` with the fon
 
 `PosApiClient(baseUrl)` targets the staff-LAN Core POS server (e.g.
 `http://192.168.1.10:8080`) using OkHttp + kotlinx.serialization, covering
-`GET /health` and the Part 1 endpoints under `/api/v1`. Failures surface as
+`GET /health` and the Part 1 & Part 2 endpoints under `/api/v1` (auth, catalog,
+shifts, `tables/overview`, `store/profile`, service sessions, dine-in open/table
+assignment/mode switch, draft/round mutations, session merge, cash and manual QR
+payments, queued preparation unit cancel, and `/changes` long-poll). Failures surface as
 `PosApiException` (HTTP status, error code, `isOutcomeUnknown`) or `IOException`.
 Default timeouts: connect 3s, read 5s, call 10s. The `GET /changes` long-poll
 derives a client via `httpClient.newBuilder()` with **15s read / 20s call**

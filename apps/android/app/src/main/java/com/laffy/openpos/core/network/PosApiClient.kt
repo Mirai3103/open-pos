@@ -126,6 +126,16 @@ class PosApiClient(
         dataSerializer = CurrentShift.serializer(),
     )
 
+    override suspend fun tablesOverview(): List<TableOverviewRow> = get(
+        url = apiUrl("tables", "overview"),
+        dataSerializer = ListSerializer(TableOverviewRow.serializer()),
+    )
+
+    override suspend fun storeProfile(): StoreProfile = get(
+        url = apiUrl("store", "profile"),
+        dataSerializer = StoreProfile.serializer(),
+    )
+
     override suspend fun sessions(): List<ServiceSession> = get(
         url = apiUrl("sales", "service-sessions"),
         dataSerializer = ListSerializer(ServiceSession.serializer()),
@@ -139,6 +149,44 @@ class PosApiClient(
     override suspend fun startTakeaway(requestId: String): ServiceSession = post(
         url = apiUrl("sales", "service-sessions", "takeaway"),
         body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun startDineIn(
+        tableIds: List<String>,
+        requestId: String,
+    ): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", "dine-in"),
+        body = json.encodeToString(
+            TableIdsBody.serializer(),
+            TableIdsBody(requestId = requestId, tableIds = tableIds),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setSessionTables(
+        sessionId: String,
+        tableIds: List<String>,
+        requestId: String,
+    ): ServiceSession = put(
+        url = apiUrl("sales", "service-sessions", sessionId, "tables"),
+        body = json.encodeToString(
+            TableIdsBody.serializer(),
+            TableIdsBody(requestId = requestId, tableIds = tableIds),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setServiceMode(
+        sessionId: String,
+        serviceMode: String,
+        requestId: String,
+    ): ServiceSession = put(
+        url = apiUrl("sales", "service-sessions", sessionId, "service-mode"),
+        body = json.encodeToString(
+            SetServiceModeBody.serializer(),
+            SetServiceModeBody(requestId = requestId, serviceMode = serviceMode),
+        ),
         dataSerializer = ServiceSession.serializer(),
     )
 
@@ -236,6 +284,52 @@ class PosApiClient(
         dataSerializer = ServiceSession.serializer(),
     )
 
+    override suspend fun startNewDraft(sessionId: String, requestId: String): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft"),
+        body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun clearDraft(sessionId: String, requestId: String): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "clear"),
+        body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun withdrawRound(
+        sessionId: String,
+        reason: String,
+        note: String?,
+        requestId: String,
+    ): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", sessionId, "withdraw-round"),
+        body = json.encodeToString(
+            WithdrawRoundBody.serializer(),
+            WithdrawRoundBody(
+                requestId = requestId,
+                reason = reason,
+                note = note?.ifBlank { null },
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun mergeSessions(
+        absorbedSessionId: String,
+        intoSessionId: String,
+        requestId: String,
+    ): ServiceSession = post(
+        url = apiUrl("sales", "service-sessions", absorbedSessionId, "merge"),
+        body = json.encodeToString(
+            MergeSessionsBody.serializer(),
+            MergeSessionsBody(
+                requestId = requestId,
+                intoServiceSessionId = intoSessionId,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
     override suspend fun payCash(
         checkId: String,
         appliedVnd: Long,
@@ -254,17 +348,59 @@ class PosApiClient(
         dataSerializer = ServiceSession.serializer(),
     )
 
+    override suspend fun payManualQr(
+        checkId: String,
+        appliedVnd: Long,
+        requestId: String,
+    ): ServiceSession = post(
+        url = apiUrl("sales", "checks", checkId, "payments", "manual-qr"),
+        body = json.encodeToString(
+            PayManualQrBody.serializer(),
+            PayManualQrBody(
+                requestId = requestId,
+                appliedAmountVnd = appliedVnd,
+                receiptObservedInBankApp = true,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
     override suspend fun submit(sessionId: String, requestId: String): ServiceSession = post(
         url = apiUrl("sales", "service-sessions", sessionId, "submit"),
         body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
         dataSerializer = ServiceSession.serializer(),
     )
 
-    override suspend fun abandon(sessionId: String, requestId: String): ServiceSession = post(
+    override suspend fun cancelPreparationUnit(
+        unitId: String,
+        reason: String,
+        note: String?,
+        requestId: String,
+    ) {
+        postUnit(
+            url = apiUrl("preparation", "units", "cancel"),
+            body = json.encodeToString(
+                CancelPreparationUnitsBody.serializer(),
+                CancelPreparationUnitsBody(
+                    requestId = requestId,
+                    preparationUnitIds = listOf(unitId),
+                    kind = "CANCELLATION",
+                    reason = reason,
+                    note = note?.ifBlank { null },
+                ),
+            ),
+        )
+    }
+
+    override suspend fun abandon(
+        sessionId: String,
+        requestId: String,
+        reason: String,
+    ): ServiceSession = post(
         url = apiUrl("sales", "service-sessions", sessionId, "abandon"),
         body = json.encodeToString(
             AbandonBody.serializer(),
-            AbandonBody(requestId = requestId, reason = "CUSTOMER_REQUEST"),
+            AbandonBody(requestId = requestId, reason = reason),
         ),
         dataSerializer = ServiceSession.serializer(),
     )
@@ -371,6 +507,16 @@ class PosApiClient(
         authenticate: Boolean = true,
     ): T {
         val (request, tokenUsed) = buildRequest(url, authenticate) { patch(jsonBody(body)) }
+        return executeEnvelope(httpClient, request, dataSerializer, tokenUsed)
+    }
+
+    private suspend fun <T> put(
+        url: HttpUrl,
+        body: String,
+        dataSerializer: KSerializer<T>,
+        authenticate: Boolean = true,
+    ): T {
+        val (request, tokenUsed) = buildRequest(url, authenticate) { put(jsonBody(body)) }
         return executeEnvelope(httpClient, request, dataSerializer, tokenUsed)
     }
 
@@ -544,6 +690,47 @@ class PosApiClient(
     @Serializable
     private data class RequestIdBody(
         @SerialName("request_id") val requestId: String,
+    )
+
+    @Serializable
+    private data class TableIdsBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("table_ids") val tableIds: List<String>,
+    )
+
+    @Serializable
+    private data class SetServiceModeBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("service_mode") val serviceMode: String,
+    )
+
+    @Serializable
+    private data class WithdrawRoundBody(
+        @SerialName("request_id") val requestId: String,
+        val reason: String,
+        val note: String? = null,
+    )
+
+    @Serializable
+    private data class MergeSessionsBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("into_service_session_id") val intoServiceSessionId: String,
+    )
+
+    @Serializable
+    private data class PayManualQrBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("applied_amount_vnd") val appliedAmountVnd: Long,
+        @SerialName("receipt_observed_in_bank_app") val receiptObservedInBankApp: Boolean,
+    )
+
+    @Serializable
+    private data class CancelPreparationUnitsBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("preparation_unit_ids") val preparationUnitIds: List<String>,
+        val kind: String,
+        val reason: String,
+        val note: String? = null,
     )
 
     @Serializable

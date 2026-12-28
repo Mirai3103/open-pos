@@ -26,7 +26,7 @@ import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 
-enum class PosNoticeTone { Error, Warning, Success }
+enum class PosNoticeTone { Error, Warning, Success, Info }
 
 @Composable
 private fun PosNoticeTone.containerColors(): Pair<Color, Color> = when (this) {
@@ -36,6 +36,8 @@ private fun PosNoticeTone.containerColors(): Pair<Color, Color> = when (this) {
         PosTheme.status.warningContainer to PosTheme.status.onWarningContainer
     PosNoticeTone.Success ->
         PosTheme.status.successContainer to PosTheme.status.onSuccessContainer
+    PosNoticeTone.Info ->
+        PosTheme.status.infoContainer to PosTheme.status.onInfoContainer
 }
 
 /**
@@ -192,6 +194,7 @@ private fun PosNoticeBannerPreview() {
             PosNoticeBanner(text = "Mất kết nối máy chủ.", showWarningIcon = true)
             PosNoticeBanner(text = "Đơn đang chờ gửi bếp.", tone = PosNoticeTone.Warning)
             PosNoticeBanner(text = "Đã gửi bếp.", tone = PosNoticeTone.Success)
+            PosNoticeBanner(text = "Bàn 1 đã gộp vào Bàn 2.", tone = PosNoticeTone.Info)
             PosNoticeBanner(
                 title = "Ca bán hàng chưa mở",
                 body = "Vui lòng mở ca trên trang quản trị.",

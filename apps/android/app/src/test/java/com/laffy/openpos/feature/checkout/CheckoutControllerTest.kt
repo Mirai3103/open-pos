@@ -9,10 +9,16 @@ import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.Payment
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.StoreProfile
+import com.laffy.openpos.core.network.SessionTable
+import com.laffy.openpos.core.network.VietQrBeneficiary
 import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
 import com.laffy.openpos.feature.sales.rules.PayPayload
+import com.laffy.openpos.feature.sales.rules.PaymentMethod
+import com.laffy.openpos.feature.vietqr.PaymentQr
+import com.laffy.openpos.feature.vietqr.buildVietQrPayload
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +40,18 @@ private class FakeCheckoutPrefs(
     override var lastLoginCode: String? = "TH01",
     override var activeSessionId: String? = "s-1",
 ) : AppPrefs
+
+private val testBeneficiary = VietQrBeneficiary(
+    bankBin = "970436",
+    bankShortName = "VCB",
+    accountNumber = "0123456789",
+    accountName = "QUAN CA PHE",
+)
+
+private val testStoreProfile = StoreProfile(
+    storeName = "Quán Cà Phê",
+    vietqr = testBeneficiary,
+)
 
 private fun draftingSession(
     id: String = "s-1",
@@ -63,11 +81,15 @@ private fun awaitingPaymentSession(
     id: String = "s-1",
     checkId: String = "c-1",
     balanceVnd: Long = 166_000L,
+    serviceMode: String = "TAKEAWAY",
+    transferReference: String? = "CF01",
+    tables: List<SessionTable> = emptyList(),
 ) = ServiceSession(
     id = id,
     serviceNumber = "M01",
-    serviceMode = "TAKEAWAY",
+    serviceMode = serviceMode,
     state = "ACTIVE",
+    tables = tables,
     draft = Draft(id = "d-1", state = "COMMITTED"),
     checks = listOf(
         Check(
@@ -75,6 +97,7 @@ private fun awaitingPaymentSession(
             state = "OPEN",
             balanceVnd = balanceVnd,
             chargeVnd = balanceVnd,
+            transferReference = transferReference,
             allocations = listOf(Allocation(id = "a-1", name = "Cà phê sữa đá", allocatedQuantity = 1, submitted = false)),
         ),
     ),
@@ -87,11 +110,15 @@ private fun settledAwaitingSubmitSession(
     tenderedVnd: Long? = 200_000L,
     changeDueVnd: Long? = 34_000L,
     withPayment: Boolean = true,
+    method: String = "CASH",
+    serviceMode: String = "TAKEAWAY",
+    tables: List<SessionTable> = emptyList(),
 ) = ServiceSession(
     id = id,
     serviceNumber = "M01",
-    serviceMode = "TAKEAWAY",
+    serviceMode = serviceMode,
     state = "ACTIVE",
+    tables = tables,
     draft = Draft(id = "d-1", state = "COMMITTED"),
     checks = listOf(
         Check(
@@ -105,7 +132,7 @@ private fun settledAwaitingSubmitSession(
                 listOf(
                     Payment(
                         id = "p-1",
-                        method = "CASH",
+                        method = method,
                         receivedAt = "2026-12-28T07:00:00Z",
                         appliedAmountVnd = appliedVnd,
                         cashTenderedVnd = tenderedVnd,
@@ -126,6 +153,7 @@ private fun submittedSession(
     tenderedVnd: Long? = 200_000L,
     changeDueVnd: Long? = 34_000L,
     withPayment: Boolean = true,
+    method: String = "CASH",
 ) = ServiceSession(
     id = id,
     serviceNumber = "M01",
@@ -144,7 +172,7 @@ private fun submittedSession(
                 listOf(
                     Payment(
                         id = "p-1",
-                        method = "CASH",
+                        method = method,
                         receivedAt = "2026-12-28T07:00:00Z",
                         appliedAmountVnd = appliedVnd,
                         cashTenderedVnd = tenderedVnd,
@@ -170,10 +198,14 @@ class CheckoutControllerTest {
         initialSession: ServiceSession?,
         api: FakePosApi = FakePosApi(),
         prefs: FakeCheckoutPrefs = FakeCheckoutPrefs(activeSessionId = initialSession?.id),
+        storeProfile: StoreProfile? = testStoreProfile,
     ): Triple<FakePosApi, SaleStore, CheckoutController> {
         api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSellableMenu = { emptyList() }
         api.onSessions = { listOfNotNull(initialSession) }
+        api.onStoreProfile = {
+            storeProfile ?: throw PosApiException(statusCode = 500, code = "INTERNAL_ERROR", message = "profile unavailable")
+        }
         if (initialSession != null) {
             api.onSession = { initialSession }
         }
@@ -197,14 +229,26 @@ class CheckoutControllerTest {
 
         controller.open()
         assertEquals(
-            CheckoutState.Collecting(166_000L, 0L, working = false, outcomeUnknown = false, message = null),
+            CheckoutState.Collecting(
+                isDineIn = false,
+                serviceNumber = "M01",
+                tableLabel = null,
+                method = PaymentMethod.CASH,
+                isCommitted = false,
+                totalVnd = 166_000L,
+                tenderedVnd = 0L,
+                qr = PaymentQr.NeedsCommit,
+                working = false,
+                outcomeUnknown = false,
+                message = null,
+            ),
             controller.state.value,
         )
         controller.setTender(200_000L)
         controller.confirm()
 
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
         assertEquals(3, api.calls.size)
@@ -263,7 +307,7 @@ class CheckoutControllerTest {
         assertTrue(api.calls[0].startsWith("commit s-1 "))
         assertTrue(api.calls[1].startsWith("submit s-1 "))
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 0L, changeVnd = 0L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 0L, changeVnd = 0L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -315,7 +359,7 @@ class CheckoutControllerTest {
         assertEquals(payIds[0], payIds[1])
         assertEquals(1, api.calls.count { it.startsWith("commit ") })
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -338,7 +382,7 @@ class CheckoutControllerTest {
         assertEquals(1, api.calls.count { it.startsWith("payCash ") })
         assertEquals(1, api.calls.count { it.startsWith("submit ") })
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -394,7 +438,7 @@ class CheckoutControllerTest {
         assertEquals(2, payIds.size)
         assertNotEquals(payIds[0], payIds[1])
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -452,7 +496,7 @@ class CheckoutControllerTest {
         assertEquals(2, submitIds.size)
         assertEquals(submitIds[0], submitIds[1])
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -473,7 +517,7 @@ class CheckoutControllerTest {
         controller.confirm()
 
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -552,7 +596,7 @@ class CheckoutControllerTest {
         assertEquals(1, api.calls.count { it.startsWith("payCash ") })
         assertEquals(1, api.calls.count { it.startsWith("submit ") })
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -585,12 +629,12 @@ class CheckoutControllerTest {
         val controller = CheckoutController(store = store, ids = ids, scope = backgroundScope)
         runCurrent()
 
-        val oldPayId = ids.payId(PayPayload("c-1", 166_000L, 200_000L))
+        val oldPayId = ids.payId(PayPayload(PaymentMethod.CASH, "c-1", 166_000L, 200_000L))
         prefs.activeSessionId = "s-2"
         store.applySession(s2)
         runCurrent()
 
-        val newPayId = ids.payId(PayPayload("c-1", 166_000L, 200_000L))
+        val newPayId = ids.payId(PayPayload(PaymentMethod.CASH, "c-1", 166_000L, 200_000L))
         assertNotEquals(oldPayId, newPayId)
     }
 
@@ -697,7 +741,7 @@ class CheckoutControllerTest {
         assertEquals(2, payIds.size)
         assertEquals(payIds[0], payIds[1])
         assertEquals(
-            CheckoutState.Paid(appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
+            CheckoutState.Paid(isDineIn = false, method = PaymentMethod.CASH, appliedVnd = 166_000L, changeVnd = 34_000L, submit = SubmitStatus.SENT, submitError = null),
             controller.state.value,
         )
     }
@@ -715,5 +759,737 @@ class CheckoutControllerTest {
         runCurrent()
 
         assertEquals(CheckoutState.Closed, controller.state.value)
+    }
+
+    @Test
+    fun paymentSnapshotStaleChecksIdAndBalance() {
+        val snapshot = PaymentSnapshot(checkId = "c-1", balanceVnd = 45_000L)
+        val same = Check(id = "c-1", state = "OPEN", balanceVnd = 45_000L)
+        val changedBalance = Check(id = "c-1", state = "OPEN", balanceVnd = 60_000L)
+        val changedId = Check(id = "c-2", state = "OPEN", balanceVnd = 45_000L)
+
+        assertFalse(isPaymentSnapshotStale(null, null))
+        assertFalse(isPaymentSnapshotStale(null, changedBalance))
+        assertFalse(isPaymentSnapshotStale(snapshot, same))
+        assertTrue(isPaymentSnapshotStale(snapshot, changedBalance))
+        assertTrue(isPaymentSnapshotStale(snapshot, changedId))
+        assertTrue(isPaymentSnapshotStale(snapshot, null))
+    }
+
+    @Test
+    fun takeawayVietQrPreparesThenPaysAndSubmits() = runTest {
+        val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 45_000L))
+        api.onCommit = { _, _ ->
+            awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45")
+        }
+        api.onPayManualQr = { _, applied, _ ->
+            settledAwaitingSubmitSession(
+                appliedVnd = applied,
+                tenderedVnd = null,
+                changeDueVnd = null,
+                method = "MANUAL_QR",
+            )
+        }
+        api.onSubmit = { _, _ ->
+            submittedSession(
+                appliedVnd = 45_000L,
+                tenderedVnd = null,
+                changeDueVnd = null,
+                method = "MANUAL_QR",
+            )
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        val opened = controller.state.value as CheckoutState.Collecting
+        assertFalse(opened.isDineIn)
+        assertFalse(opened.isCommitted)
+        assertEquals(PaymentMethod.MANUAL_QR, opened.method)
+        assertEquals(PaymentQr.NeedsCommit, opened.qr)
+
+        controller.prepareQr()
+        assertEquals(1, api.calls.size)
+        assertTrue(api.calls[0].startsWith("commit s-1 "))
+        val prepared = controller.state.value as CheckoutState.Collecting
+        assertTrue(prepared.isCommitted)
+        assertEquals(45_000L, prepared.totalVnd)
+        val ready = prepared.qr as PaymentQr.Ready
+        assertEquals("CF45", ready.reference)
+        assertEquals(45_000L, ready.amountVnd)
+        assertEquals(
+            buildVietQrPayload(
+                bin = testBeneficiary.bankBin,
+                accountNumber = testBeneficiary.accountNumber,
+                amountVnd = 45_000L,
+                reference = "CF45",
+            ),
+            ready.payload,
+        )
+
+        controller.confirm()
+        assertEquals(3, api.calls.size)
+        assertEquals(1, api.calls.count { it.startsWith("commit ") })
+        assertTrue(api.calls[1].startsWith("payManualQr c-1 45000 "))
+        assertTrue(api.calls[2].startsWith("submit s-1 "))
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 45_000L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun takeawayVietQrPrepareZeroBillSkipsQrAndSubmits() = runTest {
+        val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 0L))
+        api.onCommit = { _, _ ->
+            settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
+        }
+        api.onSubmit = { _, _ ->
+            submittedSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        controller.prepareQr()
+
+        assertEquals(2, api.calls.size)
+        assertTrue(api.calls[0].startsWith("commit s-1 "))
+        assertTrue(api.calls[1].startsWith("submit s-1 "))
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 0L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun takeawayVietQrUnknownOutcomeRetriesSameId() = runTest {
+        val (api, _, controller) = setupReadyStore(
+            backgroundScope,
+            awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45"),
+        )
+        val qrIds = mutableListOf<String>()
+        api.onSession = { awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45") }
+        api.onPayManualQr = { _, applied, reqId ->
+            qrIds += reqId
+            if (qrIds.size == 1) {
+                throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+            }
+            settledAwaitingSubmitSession(
+                appliedVnd = applied,
+                tenderedVnd = null,
+                changeDueVnd = null,
+                method = "MANUAL_QR",
+            )
+        }
+        api.onSubmit = { _, _ ->
+            submittedSession(appliedVnd = 45_000L, tenderedVnd = null, changeDueVnd = null, method = "MANUAL_QR")
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        controller.confirm()
+
+        val unknown = controller.state.value as CheckoutState.Collecting
+        assertTrue(unknown.outcomeUnknown)
+        assertEquals(R.string.checkout_unknown_outcome, unknown.message)
+        controller.selectMethod(PaymentMethod.CASH)
+        assertEquals(PaymentMethod.MANUAL_QR, (controller.state.value as CheckoutState.Collecting).method)
+
+        controller.confirm()
+
+        assertEquals(2, qrIds.size)
+        assertEquals(qrIds[0], qrIds[1])
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 45_000L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun takeawayVietQrUnknownOutcomeRecoversOnBackgroundRefresh() = runTest {
+        val (api, store, controller) = setupReadyStore(
+            backgroundScope,
+            awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45"),
+        )
+        api.onSession = { awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45") }
+        api.onPayManualQr = { _, _, _ ->
+            throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+        }
+        api.onSubmit = { _, _ ->
+            submittedSession(appliedVnd = 45_000L, tenderedVnd = null, changeDueVnd = null, method = "MANUAL_QR")
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        controller.confirm()
+        assertTrue((controller.state.value as CheckoutState.Collecting).outcomeUnknown)
+
+        store.applySession(
+            settledAwaitingSubmitSession(
+                appliedVnd = 45_000L,
+                tenderedVnd = null,
+                changeDueVnd = null,
+                method = "MANUAL_QR",
+            ),
+        )
+        runCurrent()
+
+        assertEquals(1, api.calls.count { it.startsWith("payManualQr ") })
+        assertEquals(1, api.calls.count { it.startsWith("submit ") })
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 45_000L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun switchingMethodOnCommittedCheckMintsFreshPayRequestId() = runTest {
+        val (api, store, controller) = setupReadyStore(
+            backgroundScope,
+            awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45"),
+        )
+        val payIds = mutableListOf<String>()
+        api.onSession = { awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45") }
+        api.onPayCash = { _, _, _, reqId ->
+            payIds += reqId
+            throw PosApiException(statusCode = 409, code = "CONFLICT", message = "refused")
+        }
+        api.onPayManualQr = { _, applied, reqId ->
+            payIds += reqId
+            settledAwaitingSubmitSession(
+                appliedVnd = applied,
+                tenderedVnd = null,
+                changeDueVnd = null,
+                method = "MANUAL_QR",
+            )
+        }
+        api.onSubmit = { _, _ ->
+            submittedSession(appliedVnd = 45_000L, tenderedVnd = null, changeDueVnd = null, method = "MANUAL_QR")
+        }
+
+        controller.open(PaymentMethod.CASH)
+        controller.setTender(50_000L)
+        controller.confirm()
+        assertFalse((controller.state.value as CheckoutState.Collecting).outcomeUnknown)
+
+        controller.selectMethod(PaymentMethod.MANUAL_QR)
+        assertEquals(PaymentMethod.MANUAL_QR, store.state.value.preferredPaymentMethod)
+        controller.confirm()
+
+        assertEquals(2, payIds.size)
+        assertNotEquals(payIds[0], payIds[1])
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 45_000L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun dineInCashPaysWithoutCommitOrSubmit() = runTest {
+        val tables = listOf(SessionTable(id = "t-1", name = "Bàn 3"))
+        val session = awaitingPaymentSession(
+            balanceVnd = 75_000L,
+            serviceMode = "DINE_IN",
+            transferReference = "B03",
+            tables = tables,
+        )
+        val (api, _, controller) = setupReadyStore(backgroundScope, session)
+        api.onPayCash = { _, applied, tendered, _ ->
+            settledAwaitingSubmitSession(
+                appliedVnd = applied,
+                tenderedVnd = tendered,
+                changeDueVnd = 25_000L,
+                serviceMode = "DINE_IN",
+                tables = tables,
+            )
+        }
+
+        controller.open(PaymentMethod.CASH)
+        val opened = controller.state.value as CheckoutState.Collecting
+        assertTrue(opened.isDineIn)
+        assertEquals("Bàn 3", opened.tableLabel)
+        assertTrue(opened.isCommitted)
+        assertEquals(75_000L, opened.totalVnd)
+
+        controller.setTender(100_000L)
+        controller.confirm()
+
+        assertEquals(1, api.calls.size)
+        assertTrue(api.calls[0].startsWith("payCash c-1 75000 100000 "))
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = true,
+                method = PaymentMethod.CASH,
+                appliedVnd = 75_000L,
+                changeVnd = 25_000L,
+                submit = null,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+        controller.resubmit()
+        assertEquals(0, api.calls.count { it.startsWith("submit ") })
+    }
+
+    @Test
+    fun dineInVietQrStartsReadyAndPaysWithoutCommitOrSubmit() = runTest {
+        val tables = listOf(SessionTable(id = "t-2", name = "Bàn 5"))
+        val session = awaitingPaymentSession(
+            balanceVnd = 88_000L,
+            serviceMode = "DINE_IN",
+            transferReference = "B05",
+            tables = tables,
+        )
+        val (api, _, controller) = setupReadyStore(backgroundScope, session)
+        api.onPayManualQr = { _, applied, _ ->
+            settledAwaitingSubmitSession(
+                appliedVnd = applied,
+                tenderedVnd = null,
+                changeDueVnd = null,
+                method = "MANUAL_QR",
+                serviceMode = "DINE_IN",
+                tables = tables,
+            )
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        val opened = controller.state.value as CheckoutState.Collecting
+        assertTrue(opened.isDineIn)
+        assertTrue(opened.isCommitted)
+        val ready = opened.qr as PaymentQr.Ready
+        assertEquals(88_000L, ready.amountVnd)
+        assertEquals("B05", ready.reference)
+        assertEquals(
+            buildVietQrPayload(
+                bin = testBeneficiary.bankBin,
+                accountNumber = testBeneficiary.accountNumber,
+                amountVnd = 88_000L,
+                reference = "B05",
+            ),
+            ready.payload,
+        )
+
+        controller.confirm()
+
+        assertEquals(1, api.calls.size)
+        assertTrue(api.calls[0].startsWith("payManualQr c-1 88000 "))
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = true,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 88_000L,
+                changeVnd = 0L,
+                submit = null,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun dineInStaleSnapshotFreezesDuringRefreshThenRefusesOnConfirm() = runTest {
+        val tables = listOf(SessionTable(id = "t-1", name = "Bàn 1"))
+        val initial = awaitingPaymentSession(
+            balanceVnd = 50_000L,
+            serviceMode = "DINE_IN",
+            transferReference = "B01",
+            tables = tables,
+        )
+        val (api, store, controller) = setupReadyStore(backgroundScope, initial)
+        api.onPayManualQr = { _, applied, _ ->
+            settledAwaitingSubmitSession(
+                appliedVnd = applied,
+                tenderedVnd = null,
+                changeDueVnd = null,
+                method = "MANUAL_QR",
+                serviceMode = "DINE_IN",
+                tables = tables,
+            )
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        controller.setTender(50_000L)
+        val qrBefore = (controller.state.value as CheckoutState.Collecting).qr as PaymentQr.Ready
+        assertEquals(50_000L, qrBefore.amountVnd)
+
+        // Another terminal adds a round raising balance to 90_000
+        store.applySession(
+            awaitingPaymentSession(
+                balanceVnd = 90_000L,
+                serviceMode = "DINE_IN",
+                transferReference = "B01",
+                tables = tables,
+            ),
+        )
+        runCurrent()
+
+        // Routine refresh must NOT redraw totalVnd or qr while customer may be scanning
+        val frozen = controller.state.value as CheckoutState.Collecting
+        assertEquals(50_000L, frozen.totalVnd)
+        assertEquals(50_000L, (frozen.qr as PaymentQr.Ready).amountVnd)
+        assertNull(frozen.message)
+
+        // Cashier taps confirm -> refused, tender cleared, totalVnd/qr updated to 90_000
+        controller.confirm()
+        assertEquals(0, api.calls.count { it.startsWith("payManualQr ") })
+        val refreshed = controller.state.value as CheckoutState.Collecting
+        assertEquals(90_000L, refreshed.totalVnd)
+        assertEquals(0L, refreshed.tenderedVnd)
+        assertEquals(90_000L, (refreshed.qr as PaymentQr.Ready).amountVnd)
+        assertEquals(R.string.checkout_dine_in_total_changed, refreshed.message)
+    }
+
+    @Test
+    fun openTriggersLazyStoreProfileFetchAndUpdatesQr() = runTest {
+        val session = awaitingPaymentSession(
+            balanceVnd = 60_000L,
+            serviceMode = "DINE_IN",
+            transferReference = "B06",
+            tables = listOf(SessionTable(id = "t-6", name = "Bàn 6")),
+        )
+        val (api, store, controller) = setupReadyStore(
+            scope = backgroundScope,
+            initialSession = session,
+            storeProfile = null,
+        )
+        assertNull(store.state.value.storeProfile)
+        api.onStoreProfile = { testStoreProfile }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        assertEquals(PaymentQr.Unconfigured, (controller.state.value as CheckoutState.Collecting).qr)
+
+        runCurrent()
+
+        assertEquals(1, api.calls.count { it == "storeProfile" })
+        assertNotNull(store.state.value.storeProfile)
+        val ready = (controller.state.value as CheckoutState.Collecting).qr as PaymentQr.Ready
+        assertEquals(60_000L, ready.amountVnd)
+        assertEquals("B06", ready.reference)
+    }
+
+    @Test
+    fun definiteTakeawayQrFailureAfterBalanceDriftSyncsQrTotalAndMessage() = runTest {
+        val (api, _, controller) = setupReadyStore(
+            backgroundScope,
+            awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45"),
+        )
+        api.onPayManualQr = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "CONFLICT", message = "changed")
+        }
+        api.onSession = {
+            awaitingPaymentSession(balanceVnd = 50_000L, transferReference = "CF45")
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        assertEquals(45_000L, ((controller.state.value as CheckoutState.Collecting).qr as PaymentQr.Ready).amountVnd)
+
+        controller.confirm()
+
+        val state = controller.state.value as CheckoutState.Collecting
+        assertFalse(state.working)
+        assertFalse(state.outcomeUnknown)
+        assertEquals(50_000L, state.totalVnd)
+        assertEquals(0L, state.tenderedVnd)
+        val ready = state.qr as PaymentQr.Ready
+        assertEquals(50_000L, ready.amountVnd)
+        assertEquals(
+            buildVietQrPayload(
+                bin = testBeneficiary.bankBin,
+                accountNumber = testBeneficiary.accountNumber,
+                amountVnd = 50_000L,
+                reference = "CF45",
+            ),
+            ready.payload,
+        )
+        assertEquals(R.string.checkout_total_changed, state.message)
+    }
+
+    @Test
+    fun definiteTakeawayCashFailureAfterBalanceDriftClearsTenderAndSyncsQr() = runTest {
+        val (api, _, controller) = setupReadyStore(
+            backgroundScope,
+            awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45"),
+        )
+        api.onPayCash = { _, _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "CONFLICT", message = "changed")
+        }
+        api.onSession = {
+            awaitingPaymentSession(balanceVnd = 60_000L, transferReference = "CF45")
+        }
+
+        controller.open(PaymentMethod.CASH)
+        controller.setTender(50_000L)
+        controller.confirm()
+
+        val state = controller.state.value as CheckoutState.Collecting
+        assertFalse(state.working)
+        assertFalse(state.outcomeUnknown)
+        assertEquals(60_000L, state.totalVnd)
+        assertEquals(0L, state.tenderedVnd)
+        assertEquals(60_000L, (state.qr as PaymentQr.Ready).amountVnd)
+        assertEquals(R.string.checkout_total_changed, state.message)
+    }
+
+    @Test
+    fun definiteTakeawayFailureRefreshesQrWhenStoreProfileArrivedMidFlight() = runTest {
+        val (api, store, controller) = setupReadyStore(
+            scope = backgroundScope,
+            initialSession = awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45"),
+            storeProfile = null,
+        )
+        assertNull(store.state.value.storeProfile)
+        api.onStoreProfile = { testStoreProfile }
+        api.onSession = { awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45") }
+        val profileGate = CompletableDeferred<Unit>()
+        api.onPayManualQr = { _, _, _ ->
+            profileGate.await()
+            throw PosApiException(statusCode = 409, code = "CONFLICT", message = "refused")
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        // Ensure initial lazy fetch finishes or runs during pay; reset storeProfile before confirm
+        // so we can load it specifically while executePay holds inFlight = true.
+        api.onStoreProfile = { throw PosApiException(statusCode = 500, code = "INTERNAL_ERROR", message = "down") }
+        runCurrent()
+        assertEquals(PaymentQr.Unconfigured, (controller.state.value as CheckoutState.Collecting).qr)
+
+        val confirmJob = async { controller.confirm() }
+        runCurrent()
+        assertEquals(1, api.calls.count { it.startsWith("payManualQr ") })
+        api.onStoreProfile = { testStoreProfile }
+        store.ensureStoreProfile()
+        assertNotNull(store.state.value.storeProfile)
+        profileGate.complete(Unit)
+        confirmJob.await()
+
+        val state = controller.state.value as CheckoutState.Collecting
+        assertEquals(45_000L, state.totalVnd)
+        assertEquals(45_000L, (state.qr as PaymentQr.Ready).amountVnd)
+        assertEquals(R.string.error_conflict, state.message)
+    }
+
+    @Test
+    fun payRequestIdIsPreservedAcrossRetryWhenSessionChangesToNullOrMergedWhileOutcomeUnknown() = runTest {
+        // Case 1: session drops to null during unknown outcome (e.g. reread 404/CLOSED)
+        val prefs1 = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val (api1, store1, controller1) = setupReadyStore(
+            scope = backgroundScope,
+            initialSession = awaitingPaymentSession(id = "s-1", balanceVnd = 50_000L, transferReference = "CF50"),
+            prefs = prefs1,
+        )
+        val payIds1 = mutableListOf<String>()
+        api1.onSession = { throw PosApiException(statusCode = 404, code = "SERVICE_SESSION_NOT_FOUND", message = "gone") }
+        api1.onPayManualQr = { _, applied, reqId ->
+            payIds1 += reqId
+            if (payIds1.size == 1) {
+                throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+            }
+            settledAwaitingSubmitSession(id = "s-1", appliedVnd = applied, tenderedVnd = null, changeDueVnd = null, method = "MANUAL_QR")
+        }
+        api1.onSubmit = { _, _ ->
+            submittedSession(id = "s-1", appliedVnd = 50_000L, tenderedVnd = null, changeDueVnd = null, method = "MANUAL_QR")
+        }
+
+        controller1.open(PaymentMethod.MANUAL_QR)
+        controller1.confirm()
+        assertNull(store1.state.value.session)
+        assertTrue((controller1.state.value as CheckoutState.Collecting).outcomeUnknown)
+
+        controller1.confirm()
+        assertEquals(2, payIds1.size)
+        assertEquals(payIds1[0], payIds1[1])
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 50_000L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller1.state.value,
+        )
+
+        // Case 2: session moves to merged survivor s-2 while pay is inFlight and then fails with network error
+        val prefs2 = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val (api2, store2, controller2) = setupReadyStore(
+            scope = backgroundScope,
+            initialSession = awaitingPaymentSession(id = "s-1", balanceVnd = 75_000L, serviceMode = "DINE_IN", transferReference = "B01"),
+            prefs = prefs2,
+        )
+        val payIds2 = mutableListOf<String>()
+        val payGate = CompletableDeferred<Unit>()
+        api2.onPayCash = { _, applied, tendered, reqId ->
+            payIds2 += reqId
+            if (payIds2.size == 1) {
+                payGate.await()
+                throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+            }
+            settledAwaitingSubmitSession(id = "s-1", appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 25_000L, serviceMode = "DINE_IN")
+        }
+        api2.onSession = { id ->
+            if (id == "s-1") {
+                awaitingPaymentSession(id = "s-1", balanceVnd = 75_000L, serviceMode = "DINE_IN").copy(state = "MERGED", mergedInto = "s-2")
+            } else {
+                awaitingPaymentSession(id = "s-2", checkId = "c-2", balanceVnd = 120_000L, serviceMode = "DINE_IN")
+            }
+        }
+
+        controller2.open(PaymentMethod.CASH)
+        controller2.setTender(100_000L)
+        val firstConfirm = async { controller2.confirm() }
+        runCurrent()
+        // Simulate external merge switching store.state.session to s-2 while payCash is in flight
+        prefs2.activeSessionId = "s-2"
+        store2.applySession(awaitingPaymentSession(id = "s-2", checkId = "c-2", balanceVnd = 120_000L, serviceMode = "DINE_IN"))
+        runCurrent()
+        payGate.complete(Unit)
+        firstConfirm.await()
+
+        assertTrue((controller2.state.value as CheckoutState.Collecting).outcomeUnknown)
+        controller2.confirm()
+        assertEquals(2, payIds2.size)
+        assertEquals(payIds2[0], payIds2[1])
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = true,
+                method = PaymentMethod.CASH,
+                appliedVnd = 75_000L,
+                changeVnd = 25_000L,
+                submit = null,
+                submitError = null,
+            ),
+            controller2.state.value,
+        )
+    }
+
+    @Test
+    fun definiteDineInPayFailureWithBalanceDriftRecapturesSnapshotUpdatesQrAndClearsTender() = runTest {
+        val tables = listOf(SessionTable(id = "t-1", name = "Bàn 1"))
+        val initial = awaitingPaymentSession(
+            balanceVnd = 50_000L,
+            serviceMode = "DINE_IN",
+            transferReference = "B01",
+            tables = tables,
+        )
+        val (api, _, controller) = setupReadyStore(backgroundScope, initial)
+        api.onPayCash = { _, _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "CONFLICT", message = "balance changed")
+        }
+        api.onSession = {
+            awaitingPaymentSession(
+                balanceVnd = 90_000L,
+                serviceMode = "DINE_IN",
+                transferReference = "B01",
+                tables = tables,
+            )
+        }
+
+        controller.open(PaymentMethod.CASH)
+        controller.setTender(50_000L)
+        controller.confirm()
+
+        val state = controller.state.value as CheckoutState.Collecting
+        assertFalse(state.working)
+        assertFalse(state.outcomeUnknown)
+        assertEquals(90_000L, state.totalVnd)
+        assertEquals(0L, state.tenderedVnd)
+        assertEquals(90_000L, (state.qr as PaymentQr.Ready).amountVnd)
+        assertEquals(R.string.checkout_dine_in_total_changed, state.message)
+    }
+
+    @Test
+    fun definiteDineInPayFailureClosesWhenSessionGoneOrHasMultipleOpenChecks() = runTest {
+        val tables = listOf(SessionTable(id = "t-1", name = "Bàn 1"))
+        val initial = awaitingPaymentSession(
+            balanceVnd = 50_000L,
+            serviceMode = "DINE_IN",
+            transferReference = "B01",
+            tables = tables,
+        )
+
+        // Session becomes null on reread
+        val (api1, _, controller1) = setupReadyStore(backgroundScope, initial)
+        api1.onPayManualQr = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "CONFLICT", message = "closed")
+        }
+        api1.onSession = { throw PosApiException(statusCode = 404, code = "SERVICE_SESSION_NOT_FOUND", message = "gone") }
+        controller1.open(PaymentMethod.MANUAL_QR)
+        controller1.confirm()
+        assertEquals(CheckoutState.Closed, controller1.state.value)
+
+        // Reread returns split checks (multiple open checks)
+        val splitSession = initial.copy(
+            checks = listOf(
+                Check(id = "c-1", state = "OPEN", balanceVnd = 25_000L, chargeVnd = 25_000L),
+                Check(id = "c-2", state = "OPEN", balanceVnd = 25_000L, chargeVnd = 25_000L),
+            ),
+        )
+        val (api2, _, controller2) = setupReadyStore(backgroundScope, initial)
+        api2.onPayManualQr = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "CONFLICT", message = "split")
+        }
+        api2.onSession = { splitSession }
+        controller2.open(PaymentMethod.MANUAL_QR)
+        controller2.confirm()
+        assertEquals(CheckoutState.Closed, controller2.state.value)
+    }
+
+    @Test
+    fun midDialogMultipleOpenChecksClosesDineInDialogAndBlocksPayment() = runTest {
+        val tables = listOf(SessionTable(id = "t-1", name = "Bàn 1"))
+        val initial = awaitingPaymentSession(
+            balanceVnd = 50_000L,
+            serviceMode = "DINE_IN",
+            transferReference = "B01",
+            tables = tables,
+        )
+        val splitSession = initial.copy(
+            checks = listOf(
+                Check(id = "c-1", state = "OPEN", balanceVnd = 25_000L, chargeVnd = 25_000L),
+                Check(id = "c-2", state = "OPEN", balanceVnd = 25_000L, chargeVnd = 25_000L),
+            ),
+        )
+        val (api, store, controller) = setupReadyStore(backgroundScope, initial)
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        assertTrue(controller.state.value is CheckoutState.Collecting)
+
+        store.applySession(splitSession)
+        runCurrent()
+
+        assertEquals(CheckoutState.Closed, controller.state.value)
+        controller.confirm()
+        assertEquals(0, api.calls.count { it.startsWith("payManualQr ") || it.startsWith("payCash ") })
     }
 }

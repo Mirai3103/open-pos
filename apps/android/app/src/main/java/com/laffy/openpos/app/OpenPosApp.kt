@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -53,6 +54,7 @@ import com.laffy.openpos.core.image.LocalMenuImageLoader
 import com.laffy.openpos.core.image.LocalMenuServerUrl
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.LockScreen
 import com.laffy.openpos.feature.auth.SignInScreen
@@ -60,21 +62,29 @@ import com.laffy.openpos.feature.checkout.CheckoutState
 import com.laffy.openpos.feature.checkout.PaymentDialog
 import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
+import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.pending.CompletedSaleDialog
 import com.laffy.openpos.feature.pending.PendingOrdersSheet
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
+import com.laffy.openpos.feature.tables.rules.TableCardState
+import com.laffy.openpos.feature.tables.ui.TablesScreen
 import com.laffy.openpos.ui.components.LocalUserActivity
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosSetupScreen
+import com.laffy.openpos.ui.components.PosTab
+import com.laffy.openpos.ui.components.PosTopBar
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodySmall
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val SERVICE_MODE_DINE_IN = "DINE_IN"
 
 @Composable
 fun OpenPosApp(
@@ -86,6 +96,7 @@ fun OpenPosApp(
     val authState by container.sessionManager.state.collectAsStateWithLifecycle()
     val refreshError by container.sessionManager.refreshError.collectAsStateWithLifecycle()
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
+    val dineInState by container.dineInController.state.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val authRefreshJob = remember { mutableStateOf<Job?>(null) }
@@ -93,8 +104,21 @@ fun OpenPosApp(
         authRefreshJob.value?.cancel()
         authRefreshJob.value = scope.launch { container.sessionManager.refresh() }
     }
+    var activeTab by remember(serverUrl) { mutableStateOf(PosTab.SALES) }
     var pendingOpen by remember(serverUrl) { mutableStateOf(false) }
     var completedSale by remember(serverUrl) { mutableStateOf<CompletedSale?>(null) }
+
+    val openTableAndEnter: suspend (List<String>, String) -> Result<ServiceSession> =
+        remember(container) {
+            { tableIds, requestId ->
+                container.dineInController.openTable(tableIds, requestId).onSuccess { session ->
+                    container.saleStore.open(session.id)
+                    container.saleStore.applySession(session)
+                    activeTab = PosTab.SALES
+                }
+            }
+        }
+
     val salesActions = remember(container, scope, serverUrl) {
         SalesActions(
             onAddItem = container.saleStore::addItem,
@@ -106,11 +130,22 @@ fun OpenPosApp(
                 scope.launch { container.saleStore.removeLine(line) }
             },
             onHold = container.saleStore::hold,
-            onAbandon = {
-                scope.launch { container.saleStore.abandon() }
+            onAbandon = { reason ->
+                scope.launch { container.saleStore.abandon(reason) }
+            },
+            onAbandonTable = {
+                scope.launch {
+                    val hadTables = container.saleStore.state.value.session?.tables?.isNotEmpty() == true
+                    val abandoned = container.dineInController.abandonTable()
+                    if (abandoned && hadTables) {
+                        activeTab = PosTab.TABLES
+                    }
+                }
+            },
+            onClearDraft = {
+                scope.launch { container.dineInController.clearDraft() }
             },
             onCheckout = container.checkoutController::open,
-            onOpenPending = { pendingOpen = true },
             onSubmit = {
                 container.scope.launch { container.checkoutController.submitActiveOrder() }
             },
@@ -122,15 +157,24 @@ fun OpenPosApp(
                     }
                 }
             },
-            onLock = {
-                scope.launch {
-                    val error = container.sessionManager.lock()
-                    if (error != null) {
-                        container.saleStore.showNotice(messageRes(error))
-                    }
-                }
-            },
             onDismissNotice = container.saleStore::dismissNotice,
+            onDismissFollowNotice = container.saleStore::dismissFollowNotice,
+            onSelectMode = { mode ->
+                scope.launch { container.saleStore.switchMode(mode) }
+            },
+            onSelectPaymentMethod = container.saleStore::setPreferredPaymentMethod,
+            onSendToBar = {
+                scope.launch { container.dineInController.sendToBar() }
+            },
+            onSetTables = container.dineInController::setTables,
+            onOpenTable = openTableAndEnter,
+            onMergeInto = container.dineInController::mergeInto,
+            onWithdrawRound = container.dineInController::withdrawRound,
+            onCancelUnit = container.dineInController::cancelUnit,
+            onLeaveToFloor = {
+                container.saleStore.hold()
+                activeTab = PosTab.TABLES
+            },
         )
     }
     val connectController = remember(container) {
@@ -178,6 +222,7 @@ fun OpenPosApp(
 
     LaunchedEffect(authState) {
         if (authState is AuthState.SignedOut) {
+            activeTab = PosTab.SALES
             pendingOpen = false
             completedSale = null
         }
@@ -199,18 +244,44 @@ fun OpenPosApp(
             onSignIn = container.sessionManager::signIn,
             onUnlock = container.sessionManager::unlock,
             onSignOut = container.sessionManager::signOut,
+            onLock = {
+                scope.launch {
+                    val error = container.sessionManager.lock()
+                    if (error != null) {
+                        container.saleStore.showNotice(messageRes(error))
+                    }
+                }
+            },
+            activeTab = activeTab,
+            onSelectTab = { activeTab = it },
             saleState = saleState,
+            dineInState = dineInState,
             salesActions = salesActions,
+            onOpenTable = openTableAndEnter,
+            onEnterSession = { sessionId ->
+                container.saleStore.open(sessionId)
+                activeTab = PosTab.SALES
+            },
             pendingOpen = pendingOpen,
+            onOpenPending = { pendingOpen = true },
             onPendingSelect = { sessionId ->
                 pendingOpen = false
                 container.saleStore.open(sessionId)
+                activeTab = PosTab.SALES
             },
             onPendingDismiss = { pendingOpen = false },
             completedSale = completedSale,
-            onCompletedSaleDismiss = { completedSale = null },
+            onCompletedSaleDismiss = {
+                val sale = completedSale
+                completedSale = null
+                if (sale != null && sale.serviceMode == SERVICE_MODE_DINE_IN && sale.tableNames.isNotEmpty()) {
+                    activeTab = PosTab.TABLES
+                }
+            },
             checkoutState = checkoutState,
+            onCheckoutSelectMethod = container.checkoutController::selectMethod,
             onCheckoutSetTender = container.checkoutController::setTender,
+            onCheckoutPrepareQr = { container.scope.launch { container.checkoutController.prepareQr() } },
             onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
             onCheckoutResubmit = { container.scope.launch { container.checkoutController.resubmit() } },
             onCheckoutClose = container.checkoutController::close,
@@ -234,15 +305,24 @@ private fun OpenPosApp(
     onSignIn: suspend (code: String, pin: String) -> PosApiException?,
     onUnlock: suspend (pin: String) -> PosApiException?,
     onSignOut: suspend () -> Unit,
+    onLock: () -> Unit,
+    activeTab: PosTab,
+    onSelectTab: (PosTab) -> Unit,
     saleState: SaleState,
+    dineInState: DineInUiState,
     salesActions: SalesActions,
+    onOpenTable: suspend (tableIds: List<String>, requestId: String) -> Result<ServiceSession>,
+    onEnterSession: (sessionId: String) -> Unit,
     pendingOpen: Boolean,
+    onOpenPending: () -> Unit,
     onPendingSelect: (String) -> Unit,
     onPendingDismiss: () -> Unit,
     completedSale: CompletedSale?,
     onCompletedSaleDismiss: () -> Unit,
     checkoutState: CheckoutState,
+    onCheckoutSelectMethod: (PaymentMethod) -> Unit,
     onCheckoutSetTender: (Long) -> Unit,
+    onCheckoutPrepareQr: () -> Unit,
     onCheckoutConfirm: () -> Unit,
     onCheckoutResubmit: () -> Unit,
     onCheckoutClose: () -> Unit,
@@ -286,10 +366,14 @@ private fun OpenPosApp(
                     val isLocked = authState is AuthState.Locked
                     val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
                     val isPendingOpen = !isLocked && isLandscape && pendingOpen
+                    val workspaceDialogsEnabled = !isLocked && isLandscape && !isPendingOpen
                     val activeIdentity = (authState as? AuthState.Active) ?: lastActive
+                    val occupiedTableCount = remember(saleState.tables) {
+                        saleState.tables.count { it.state == TableCardState.OCCUPIED }
+                    }
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (activeIdentity != null) {
-                            Box(
+                            Scaffold(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .then(
@@ -299,16 +383,64 @@ private fun OpenPosApp(
                                             Modifier
                                         },
                                     ),
-                            ) {
-                                CompositionLocalProvider(
-                                    LocalMenuImageLoader provides imageLoader,
-                                    LocalMenuServerUrl provides serverUrl,
+                            ) { innerPadding ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(innerPadding),
                                 ) {
-                                    SalesScreen(
-                                        state = saleState,
+                                    PosTopBar(
+                                        activeTab = activeTab,
+                                        occupiedTableCount = occupiedTableCount,
+                                        pendingCount = saleState.pending.size,
                                         staffName = activeIdentity.displayName,
-                                        actions = salesActions,
+                                        onSelectTab = onSelectTab,
+                                        onOpenPending = onOpenPending,
+                                        onLock = onLock,
                                     )
+                                    if (!saleState.connected) {
+                                        PosNoticeBanner(
+                                            text = stringResource(R.string.sales_disconnected_banner),
+                                            tone = PosNoticeTone.Error,
+                                            fullBleed = true,
+                                            showWarningIcon = true,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                    ) {
+                                        when (activeTab) {
+                                            PosTab.SALES -> {
+                                                CompositionLocalProvider(
+                                                    LocalMenuImageLoader provides imageLoader,
+                                                    LocalMenuServerUrl provides serverUrl,
+                                                ) {
+                                                    SalesScreen(
+                                                        state = saleState,
+                                                        dineInState = dineInState,
+                                                        actions = salesActions,
+                                                        dialogsEnabled = workspaceDialogsEnabled,
+                                                    )
+                                                }
+                                            }
+
+                                            PosTab.TABLES -> {
+                                                TablesScreen(
+                                                    tables = saleState.tables,
+                                                    tablesLoaded = saleState.tablesLoaded,
+                                                    unassigned = saleState.unassigned,
+                                                    shiftOpen = saleState.shiftOpen,
+                                                    connected = saleState.connected,
+                                                    busy = saleState.busy || dineInState.sending || dineInState.mutating,
+                                                    onOpenTable = onOpenTable,
+                                                    onEnterSession = onEnterSession,
+                                                    dialogsEnabled = workspaceDialogsEnabled,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -336,6 +468,8 @@ private fun OpenPosApp(
                                 onResubmit = onCheckoutResubmit,
                                 onClose = onCheckoutClose,
                                 onNextCustomer = onCheckoutNextCustomer,
+                                onSelectMethod = onCheckoutSelectMethod,
+                                onPrepareQr = onCheckoutPrepareQr,
                             )
                         }
                         if (!isLocked && isLandscape && completedSale != null) {

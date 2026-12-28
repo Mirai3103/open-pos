@@ -111,6 +111,37 @@ internal data class SellableMenuResponse(
 )
 
 @Serializable
+data class TableOccupant(
+    @SerialName("service_session_id") val serviceSessionId: String,
+    @SerialName("service_number") val serviceNumber: String = "",
+)
+
+@Serializable
+data class TableOverviewRow(
+    val id: String,
+    val name: String,
+    val available: Boolean = true,
+    @SerialName("current_service_sessions") val currentServiceSessions: List<TableOccupant> = emptyList(),
+)
+
+@Serializable
+data class VietQrBeneficiary(
+    @SerialName("bank_bin") val bankBin: String,
+    @SerialName("bank_short_name") val bankShortName: String = "",
+    @SerialName("account_number") val accountNumber: String,
+    @SerialName("account_name") val accountName: String = "",
+)
+
+@Serializable
+data class StoreProfile(
+    @SerialName("store_name") val storeName: String,
+    val address: String = "",
+    val hotline: String = "",
+    @SerialName("transfer_prefix") val transferPrefix: String = "",
+    val vietqr: VietQrBeneficiary? = null,
+)
+
+@Serializable
 data class ServiceSession(
     val id: String,
     @SerialName("service_number") val serviceNumber: String? = null,
@@ -212,6 +243,32 @@ data class Check(
     val allocations: List<Allocation> = emptyList(),
     val payments: List<Payment> = emptyList(),
     val refunds: List<Refund> = emptyList(),
+    val discounts: List<CheckDiscount> = emptyList(),
+    @SerialName("charge_adjustments") val chargeAdjustments: List<ChargeAdjustment> = emptyList(),
+)
+
+@Serializable
+data class CheckDiscountShare(
+    @SerialName("charge_allocation_id") val chargeAllocationId: String,
+    @SerialName("amount_vnd") val amountVnd: Long = 0,
+)
+
+@Serializable
+data class CheckDiscount(
+    val id: String,
+    @SerialName("promotion_name") val promotionName: String = "",
+    val scope: String = "",
+    @SerialName("amount_vnd") val amountVnd: Long = 0,
+    val allocations: List<CheckDiscountShare> = emptyList(),
+)
+
+@Serializable
+data class ChargeAdjustment(
+    val id: String,
+    val kind: String = "",
+    val scope: String = "",
+    @SerialName("charge_allocation_id") val chargeAllocationId: String? = null,
+    @SerialName("amount_vnd") val amountVnd: Long = 0,
 )
 
 @Serializable
@@ -224,6 +281,14 @@ data class Allocation(
     @SerialName("preparation_note") val preparationNote: String? = null,
     val submitted: Boolean = false,
     val withdrawn: Boolean = false,
+    @SerialName("committed_item_id") val committedItemId: String? = null,
+)
+
+@Serializable
+data class PaymentVoid(
+    val id: String,
+    @SerialName("amount_vnd") val amountVnd: Long = 0,
+    val reason: String? = null,
 )
 
 @Serializable
@@ -234,6 +299,14 @@ data class Payment(
     @SerialName("applied_amount_vnd") val appliedAmountVnd: Long = 0,
     @SerialName("cash_tendered_vnd") val cashTenderedVnd: Long? = null,
     @SerialName("change_due_vnd") val changeDueVnd: Long? = null,
+    @SerialName("transaction_reference") val transactionReference: String? = null,
+    val void: PaymentVoid? = null,
+)
+
+@Serializable
+data class RefundCompletion(
+    val id: String,
+    @SerialName("completed_at") val completedAt: String? = null,
 )
 
 @Serializable
@@ -244,6 +317,7 @@ data class Refund(
     val state: String? = null,
     val reason: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    val completion: RefundCompletion? = null,
 )
 
 @Serializable
@@ -267,6 +341,7 @@ data class PreparationUnit(
     @SerialName("item_name") val itemName: String? = null,
     @SerialName("size_name") val sizeName: String? = null,
     @SerialName("unit_number") val unitNumber: Int? = null,
+    @SerialName("order_item_id") val orderItemId: String? = null,
 )
 
 @Serializable
@@ -278,6 +353,7 @@ data class CompletedSale(
     val state: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
     val checks: List<CompletedSaleCheck> = emptyList(),
+    @SerialName("table_names") val tableNames: List<String> = emptyList(),
 )
 
 @Serializable

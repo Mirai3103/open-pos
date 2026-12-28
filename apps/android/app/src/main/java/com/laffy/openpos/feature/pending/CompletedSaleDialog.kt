@@ -34,6 +34,7 @@ fun CompletedSaleDialog(
     } else {
         stringResource(R.string.completed_sale_title_plain)
     }
+    val tableNames = sale.tableNames.filter { it.isNotBlank() }
 
     PosModalDialog(
         onDismiss = onDismiss,
@@ -44,12 +45,28 @@ fun CompletedSaleDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(PosSpacing.xl),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                if (tableNames.isNotEmpty()) {
+                    Text(
+                        text = stringResource(
+                            R.string.completed_sale_tables,
+                            tableNames.joinToString(", "),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
 
             Surface(
                 shape = MaterialTheme.shapes.medium,

@@ -13,6 +13,7 @@ import com.laffy.openpos.core.storage.SharedAppPrefs
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.SessionManager
 import com.laffy.openpos.feature.checkout.CheckoutController
+import com.laffy.openpos.feature.dinein.DineInController
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
 import kotlinx.coroutines.CoroutineScope
@@ -52,12 +53,19 @@ class AppContainer(context: Context) {
         scope = scope,
     )
 
+    val dineInController: DineInController = DineInController(
+        store = saleStore,
+        newId = ::newRequestId,
+        scope = scope,
+    )
+
     init {
         scope.launch {
             sessionManager.state.collect { auth ->
                 if (auth is AuthState.SignedOut) {
                     saleStore.clearInMemoryState()
                     checkoutController.reset()
+                    dineInController.reset()
                 }
             }
         }

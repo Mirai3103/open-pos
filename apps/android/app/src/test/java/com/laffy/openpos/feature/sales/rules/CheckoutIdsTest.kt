@@ -68,6 +68,35 @@ class CheckoutIdsTest {
     }
 
     @Test
+    fun payIdMintsFreshWhenMethodSwitchesAndReusesOnRetry() {
+        val ids = CheckoutIds(counter())
+
+        val cashPayload = PayPayload(
+            method = PaymentMethod.CASH,
+            checkId = "c1",
+            appliedVnd = 45_000L,
+            tenderedVnd = 0L,
+        )
+        val qrPayload = PayPayload(
+            method = PaymentMethod.MANUAL_QR,
+            checkId = "c1",
+            appliedVnd = 45_000L,
+            tenderedVnd = 0L,
+        )
+
+        val cashId1 = ids.payId(cashPayload)
+        val cashId2 = ids.payId(cashPayload)
+        assertEquals("id-1", cashId1)
+        assertEquals(cashId1, cashId2)
+
+        val qrId1 = ids.payId(qrPayload)
+        val qrId2 = ids.payId(qrPayload)
+        assertEquals("id-2", qrId1)
+        assertNotEquals(cashId1, qrId1)
+        assertEquals(qrId1, qrId2)
+    }
+
+    @Test
     fun resetForgetsEveryId() {
         val ids = CheckoutIds(counter())
         val payload = PayPayload(checkId = "c1", appliedVnd = 50_000L, tenderedVnd = 50_000L)

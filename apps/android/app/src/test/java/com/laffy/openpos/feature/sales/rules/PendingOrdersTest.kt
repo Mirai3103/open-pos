@@ -4,10 +4,13 @@ import com.laffy.openpos.core.network.Allocation
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.Draft
 import com.laffy.openpos.core.network.DraftItem
+import com.laffy.openpos.core.network.Order
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.SessionTable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -21,7 +24,9 @@ class PendingOrdersTest {
         createdAt: String? = null,
         draft: Draft? = null,
         checks: List<Check> = emptyList(),
+        orders: List<Order> = emptyList(),
         preparationUnits: List<PreparationUnit> = emptyList(),
+        tables: List<SessionTable> = emptyList(),
     ) = ServiceSession(
         id = id,
         serviceNumber = serviceNumber,
@@ -30,7 +35,9 @@ class PendingOrdersTest {
         createdAt = createdAt,
         draft = draft,
         checks = checks,
+        orders = orders,
         preparationUnits = preparationUnits,
+        tables = tables,
     )
 
     private fun paid(submitted: Boolean) = listOf(
@@ -43,14 +50,52 @@ class PendingOrdersTest {
     )
 
     @Test
-    fun dineInSessionsAreLeftOut() {
+    fun includesBothTakeawayAndDineInSessionsWithTableLabelsAndDineInPhase() {
         val orders = toPendingOrders(
             listOf(
-                s(id = "t", serviceMode = "TAKEAWAY"),
-                s(id = "d", serviceMode = "DINE_IN"),
+                s(
+                    id = "takeaway",
+                    serviceMode = "TAKEAWAY",
+                    createdAt = "2026-09-25T01:00:00Z",
+                    checks = paid(false),
+                ),
+                s(
+                    id = "dine-in-seated",
+                    serviceMode = "DINE_IN",
+                    createdAt = "2026-09-25T02:00:00Z",
+                    tables = listOf(SessionTable(id = "t3", name = "Bàn 3")),
+                    checks = paid(true),
+                    orders = listOf(Order(id = "o1")),
+                    preparationUnits = listOf(PreparationUnit(id = "u1", state = "FULFILLED")),
+                ),
+                s(
+                    id = "dine-in-unassigned",
+                    serviceMode = "DINE_IN",
+                    createdAt = "2026-09-25T01:30:00Z",
+                    tables = emptyList(),
+                    checks = listOf(
+                        Check(
+                            id = "c-open",
+                            state = "OPEN",
+                            balanceVnd = 30_000L,
+                            chargeVnd = 30_000L,
+                            allocations = listOf(Allocation(id = "a2", name = "Bạc xỉu", submitted = true)),
+                        ),
+                    ),
+                    orders = listOf(Order(id = "o2")),
+                    preparationUnits = listOf(PreparationUnit(id = "u2", state = "QUEUED")),
+                ),
             ),
         )
-        assertEquals(listOf("t"), orders.map { it.sessionId })
+        // Ready-to-close dine-in comes first, then awaiting-submit takeaway, then awaiting-payment dine-in
+        assertEquals(listOf("dine-in-seated", "takeaway", "dine-in-unassigned"), orders.map { it.sessionId })
+        assertEquals(
+            listOf(PosPhase.READY_TO_CLOSE, PosPhase.AWAITING_SUBMIT, PosPhase.AWAITING_PAYMENT),
+            orders.map { it.phase },
+        )
+        assertEquals("Bàn 3", orders[0].tableLabel)
+        assertNull(orders[1].tableLabel)
+        assertEquals("Chưa có bàn", orders[2].tableLabel)
     }
 
     @Test

@@ -267,6 +267,29 @@ private fun PendingOrderRow(
                 }
             }
 
+            val isDineInOrder = order.tableLabel != null
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = if (isDineInOrder) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                contentColor = if (isDineInOrder) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) {
+                Text(
+                    text = order.tableLabel ?: stringResource(R.string.pending_mode_takeaway),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
+                )
+            }
+
             Text(
                 text = itemSummary,
                 style = MaterialTheme.typography.bodyMedium,

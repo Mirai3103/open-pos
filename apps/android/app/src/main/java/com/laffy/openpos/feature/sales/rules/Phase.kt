@@ -132,7 +132,9 @@ fun canAbandon(session: ServiceSession?): Boolean {
     return session.checks.all { check ->
         check.effectiveReceivedVnd == 0L &&
             check.pendingRefundVnd == 0L &&
-            check.refunds.all { refund -> refund.state == REFUND_COMPLETED }
+            check.refunds.all { refund ->
+                refund.completion != null || refund.state == REFUND_COMPLETED
+            }
     }
 }
 

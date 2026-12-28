@@ -12,9 +12,9 @@ data class PendingOrder(
     val isEstimate: Boolean,
     val itemNames: List<String>,
     val createdAt: String,
+    val tableLabel: String? = null,
 )
 
-private const val SERVICE_MODE_DINE_IN = "DINE_IN"
 private const val DRAFT_EDITABLE = "EDITABLE"
 private const val DEFAULT_PRIORITY = 2
 private const val MILLIS_PER_MINUTE = 60_000L
@@ -45,17 +45,19 @@ private fun pendingTotalVnd(session: ServiceSession): Long {
 
 fun toPendingOrders(sessions: List<ServiceSession>): List<PendingOrder> {
     return sessions
-        .filter { it.id.isNotBlank() && it.serviceMode != SERVICE_MODE_DINE_IN }
+        .filter { it.id.isNotBlank() }
         .map { session ->
+            val dineIn = isDineIn(session)
             PendingOrder(
                 sessionId = session.id,
                 serviceNumber = session.serviceNumber.orEmpty(),
-                phase = derivePosPhase(session),
+                phase = if (dineIn) dineInPhase(deriveDineInStatus(session)) else derivePosPhase(session),
                 progress = preparationProgress(session),
                 totalVnd = pendingTotalVnd(session),
                 isEstimate = session.draft?.state == DRAFT_EDITABLE,
                 itemNames = itemNames(session).filter { it.isNotEmpty() },
                 createdAt = session.createdAt.orEmpty(),
+                tableLabel = if (dineIn) sessionTableLabel(session) else null,
             )
         }
         .sortedWith { a, b ->
