@@ -55,4 +55,20 @@
     <string name="error_network">Không kết nối được máy chủ. Kiểm tra mạng nội bộ rồi thử lại.</string>
     <string name="error_server">Máy chủ gặp lỗi. Thử lại sau giây lát.</string>
     <string name="error_generic">Không thực hiện được. Thử lại hoặc báo quản lý.</string>
+    <string name="connect_title">Kết nối máy chủ</string>
+    <string name="connect_subtitle">Nhập địa chỉ máy chủ Open POS trong mạng nội bộ của quán.</string>
+    <string name="connect_address_label">Địa chỉ máy chủ</string>
+    <string name="connect_address_placeholder">192.168.1.10:8080</string>
+    <string name="connect_button">Kết nối</string>
+    <string name="connect_checking">Đang kết nối…</string>
+    <string name="connect_permission_rationale">Ứng dụng cần quyền truy cập mạng nội bộ để kết nối máy chủ của quán.</string>
+    <string name="connect_permission_denied">Chưa có quyền truy cập mạng nội bộ.</string>
+    <string name="connect_open_settings">Mở cài đặt</string>
+    <string name="connect_problem_invalid_address">Địa chỉ không hợp lệ.</string>
+    <string name="connect_problem_no_answer">Không có máy nào trả lời ở địa chỉ này. Kiểm tra địa chỉ và Wi-Fi.</string>
+    <string name="connect_problem_not_open_pos">Địa chỉ này không phải máy chủ Open POS.</string>
+    <string name="connect_problem_not_ready">Máy chủ đang chạy nhưng chưa sẵn sàng. Thử lại sau giây lát.</string>
+    <string name="connected_server_label">Đã kết nối máy chủ</string>
+    <string name="change_server">Đổi máy chủ</string>
+    <string name="rotate_to_landscape">Xoay ngang máy để bán hàng</string>
 </resources>
