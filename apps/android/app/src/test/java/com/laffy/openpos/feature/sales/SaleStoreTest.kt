@@ -754,4 +754,77 @@ class SaleStoreTest {
         assertNull(store.state.value.session)
         assertEquals("s-1", prefs.activeSessionId)
     }
+
+    @Test
+    fun lostCloseAnswerReusesTheRequestId() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
+        store.applySession(takeawaySession(id = "s-1", draftState = null))
+        val closeIds = mutableListOf<String>()
+        var attempts = 0
+        val expectedSale = CompletedSale(id = "sale-1", serviceSessionId = "s-1", serviceNumber = "010")
+        api.onClose = { _, reqId ->
+            closeIds += reqId
+            attempts += 1
+            if (attempts == 1) throw PosApiException(null, "NETWORK_ERROR", "lost")
+            expectedSale
+        }
+        api.onSession = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+
+        assertNull(store.close())
+        runCurrent()
+        val sale = store.close()
+        assertEquals(expectedSale, sale)
+        assertEquals(2, closeIds.size)
+        assertEquals(closeIds[0], closeIds[1])
+        assertNull(prefs.activeSessionId)
+        assertNull(store.state.value.session)
+        assertNull(store.state.value.notice)
+    }
+
+    @Test
+    fun closeRefusalKeepsTheOrder() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val active = takeawaySession(id = "s-1", draftState = null)
+        store.applySession(active)
+        api.onClose = { _, _ ->
+            throw PosApiException(409, "UNFULFILLED_PREPARATION_FOR_CLOSURE", "items not done")
+        }
+        api.onSession = { active }
+
+        val sale = store.close()
+
+        assertNull(sale)
+        assertEquals("s-1", prefs.activeSessionId)
+        assertEquals(active, store.state.value.session)
+        assertEquals(R.string.error_unfulfilled_preparation_for_closure, store.state.value.notice)
+    }
+
+    @Test
+    fun openingAnotherOrderKeepsTheCurrentDraft() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
+        val draft = takeawaySession(
+            id = "s-1",
+            items = listOf(DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê sữa đá", quantity = 1)),
+        )
+        val other = takeawaySession(id = "s-2", draftState = null)
+        store.applySession(draft)
+        api.onSession = { id ->
+            assertEquals("s-2", id)
+            other
+        }
+
+        store.open("s-2")
+        advanceUntilIdle()
+
+        assertEquals(listOf("session s-2"), api.calls)
+        assertEquals("s-2", prefs.activeSessionId)
+        assertEquals(other, store.state.value.session)
+        assertNull(store.state.value.notice)
+    }
 }

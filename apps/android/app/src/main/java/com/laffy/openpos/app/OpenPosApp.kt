@@ -51,6 +51,7 @@ import coil3.ImageLoader
 import com.laffy.openpos.R
 import com.laffy.openpos.core.image.LocalMenuImageLoader
 import com.laffy.openpos.core.image.LocalMenuServerUrl
+import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.LockScreen
@@ -59,6 +60,8 @@ import com.laffy.openpos.feature.checkout.CheckoutState
 import com.laffy.openpos.feature.checkout.PaymentDialog
 import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
+import com.laffy.openpos.feature.pending.CompletedSaleDialog
+import com.laffy.openpos.feature.pending.PendingOrdersSheet
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
@@ -79,7 +82,9 @@ fun OpenPosApp(
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val salesActions = remember(container, scope) {
+    var pendingOpen by remember(serverUrl) { mutableStateOf(false) }
+    var completedSale by remember(serverUrl) { mutableStateOf<CompletedSale?>(null) }
+    val salesActions = remember(container, scope, serverUrl) {
         SalesActions(
             onAddItem = container.saleStore::addItem,
             onEditLine = container.saleStore::editLine,
@@ -94,12 +99,17 @@ fun OpenPosApp(
                 scope.launch { container.saleStore.abandon() }
             },
             onCheckout = container.checkoutController::open,
-            onOpenPending = {},
+            onOpenPending = { pendingOpen = true },
             onSubmit = {
                 container.scope.launch { container.checkoutController.submitActiveOrder() }
             },
             onClose = {
-                scope.launch { container.saleStore.close() }
+                scope.launch {
+                    val sale = container.saleStore.close()
+                    if (sale != null) {
+                        completedSale = sale
+                    }
+                }
             },
             onLock = {
                 scope.launch { container.sessionManager.lock() }
@@ -148,6 +158,13 @@ fun OpenPosApp(
         (authState is AuthState.SignedOut || authState is AuthState.Locked)
     SecureWindowEffect(enabled = isPinScreenVisible)
 
+    LaunchedEffect(authState) {
+        if (authState is AuthState.SignedOut) {
+            pendingOpen = false
+            completedSale = null
+        }
+    }
+
     OpenPosApp(
         serverUrl = serverUrl,
         connectController = connectController,
@@ -165,6 +182,14 @@ fun OpenPosApp(
         onSignOut = container.sessionManager::signOut,
         saleState = saleState,
         salesActions = salesActions,
+        pendingOpen = pendingOpen,
+        onPendingSelect = { sessionId ->
+            pendingOpen = false
+            container.saleStore.open(sessionId)
+        },
+        onPendingDismiss = { pendingOpen = false },
+        completedSale = completedSale,
+        onCompletedSaleDismiss = { completedSale = null },
         checkoutState = checkoutState,
         onCheckoutSetTender = container.checkoutController::setTender,
         onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
@@ -199,6 +224,11 @@ fun OpenPosApp(
         onSignOut = {},
         saleState = SaleState(),
         salesActions = SalesActions(),
+        pendingOpen = false,
+        onPendingSelect = {},
+        onPendingDismiss = {},
+        completedSale = null,
+        onCompletedSaleDismiss = {},
         checkoutState = CheckoutState.Closed,
         onCheckoutSetTender = {},
         onCheckoutConfirm = {},
@@ -225,6 +255,11 @@ private fun OpenPosApp(
     onSignOut: suspend () -> Unit,
     saleState: SaleState,
     salesActions: SalesActions,
+    pendingOpen: Boolean,
+    onPendingSelect: (String) -> Unit,
+    onPendingDismiss: () -> Unit,
+    completedSale: CompletedSale?,
+    onCompletedSaleDismiss: () -> Unit,
     checkoutState: CheckoutState,
     onCheckoutSetTender: (Long) -> Unit,
     onCheckoutConfirm: () -> Unit,
@@ -288,6 +323,15 @@ private fun OpenPosApp(
                                 }
                             }
                         }
+                        val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
+                        if (!isLocked && isLandscape && pendingOpen) {
+                            PendingOrdersSheet(
+                                orders = saleState.pending,
+                                activeSessionId = saleState.session?.id,
+                                onSelect = onPendingSelect,
+                                onDismiss = onPendingDismiss,
+                            )
+                        }
                         if (authState is AuthState.Locked) {
                             LockScreen(
                                 displayName = authState.displayName,
@@ -296,7 +340,6 @@ private fun OpenPosApp(
                                 onSignOut = onSignOut,
                             )
                         }
-                        val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
                         if (!isLocked && isLandscape && checkoutState !is CheckoutState.Closed) {
                             PaymentDialog(
                                 state = checkoutState,
@@ -305,6 +348,12 @@ private fun OpenPosApp(
                                 onResubmit = onCheckoutResubmit,
                                 onClose = onCheckoutClose,
                                 onNextCustomer = onCheckoutNextCustomer,
+                            )
+                        }
+                        if (!isLocked && isLandscape && completedSale != null) {
+                            CompletedSaleDialog(
+                                sale = completedSale,
+                                onDismiss = onCompletedSaleDismiss,
                             )
                         }
                     }
