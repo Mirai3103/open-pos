@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -407,6 +408,7 @@ fun OrientationGuard(
 
 @Composable
 private fun PortraitCover(modifier: Modifier = Modifier) {
+    BackHandler(enabled = true) {}
     val message = stringResource(R.string.rotate_to_landscape)
     Surface(
         modifier = modifier

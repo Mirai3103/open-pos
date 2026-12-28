@@ -467,7 +467,7 @@ class PosApiClient(
         client: OkHttpClient,
         request: Request,
         block: (Response, String) -> T,
-    ): T {
+    ): T = withContext(ioDispatcher) {
         val response = try {
             client.newCall(request).await()
         } catch (error: IOException) {
@@ -478,20 +478,18 @@ class PosApiClient(
                 cause = error,
             )
         }
-        return withContext(ioDispatcher) {
-            response.use { res ->
-                val body = try {
-                    res.body.string()
-                } catch (error: IOException) {
-                    throw PosApiException(
-                        statusCode = null,
-                        code = "NETWORK_ERROR",
-                        message = error.message ?: "Network error",
-                        cause = error,
-                    )
-                }
-                block(res, body)
+        response.use { res ->
+            val body = try {
+                res.body.string()
+            } catch (error: IOException) {
+                throw PosApiException(
+                    statusCode = null,
+                    code = "NETWORK_ERROR",
+                    message = error.message ?: "Network error",
+                    cause = error,
+                )
             }
+            block(res, body)
         }
     }
 

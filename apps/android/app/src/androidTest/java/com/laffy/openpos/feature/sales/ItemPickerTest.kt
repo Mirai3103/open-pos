@@ -1,6 +1,7 @@
 package com.laffy.openpos.feature.sales
 
 import android.content.res.Configuration
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +12,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,12 +28,13 @@ import com.laffy.openpos.feature.sales.rules.openDraftLine
 import com.laffy.openpos.feature.sales.ui.ItemPickerDialog
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
 class ItemPickerTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun caPheDenDa(): MenuItem = MenuItem(
         id = "item-den-da",
@@ -234,6 +236,7 @@ class ItemPickerTest {
     @Test
     fun portraitCoverHidesItemPickerAndPreservesSelection() {
         val item = caPheDenDa()
+        var dismissCount = 0
         var config by mutableStateOf(
             Configuration().apply {
                 orientation = Configuration.ORIENTATION_LANDSCAPE
@@ -252,7 +255,7 @@ class ItemPickerTest {
                             edit = null,
                             enabled = true,
                             onConfirm = {},
-                            onDismiss = {},
+                            onDismiss = { dismissCount += 1 },
                         )
                     }
                 }
@@ -275,6 +278,13 @@ class ItemPickerTest {
         composeRule.onNodeWithText("Size M", substring = true).assertDoesNotExist()
 
         composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        assertFalse(composeRule.activity.isFinishing)
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithText("Xoay ngang máy để bán hàng").assertIsDisplayed()
+
+        composeRule.runOnIdle {
             config = Configuration().apply {
                 orientation = Configuration.ORIENTATION_LANDSCAPE
                 screenWidthDp = 1280
@@ -285,5 +295,6 @@ class ItemPickerTest {
         composeRule.onNodeWithText("Size M", substring = true).assertIsSelected()
         composeRule.onNodeWithText("Trân châu trắng", substring = true).assertIsSelected()
         composeRule.onNodeWithText("Thêm vào đơn, 34.000 đ").assertIsDisplayed()
+        assertEquals(0, dismissCount)
     }
 }
