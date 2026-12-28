@@ -112,6 +112,7 @@ mock.module("../api/use-pos", () => ({
 // use-checkout.test.ts and use-dine-in.test.ts assert on them, and
 // useDineInFlow (unmocked inside PosView) builds on them.
 mock.module("../api/use-checkout", () => ({
+  isZeroDiscountUnconfirmedError: () => false,
   useCheckoutFlow: () => ({
     isPaymentOpen: false,
     isPaying: false,
@@ -125,6 +126,9 @@ mock.module("../api/use-checkout", () => ({
     submitStatus: "idle",
     submitError: null,
     submitOrder: async () => {},
+    zeroConfirm: null,
+    confirmZeroCommit: async () => {},
+    dismissZeroCommit: () => {},
   }),
 }));
 

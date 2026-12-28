@@ -1,9 +1,11 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { SalesPayCashCommand, SalesServiceSessionResponse } from "@/api/generated/models";
+import { ApiError } from "@/lib/unwrap";
 import {
   COMMIT_FAILURE_CODES,
   COMMITTED_TOTAL_CHANGED_MESSAGE,
   SUBMIT_ALREADY_DONE_CODES,
+  isZeroDiscountUnconfirmedError,
   runCheckoutCashPayment,
   runCheckoutPrepareQr,
   settleAfterCheckout,
@@ -511,4 +513,12 @@ describe("one coordinated settle per takeaway checkout", () => {
       expectOneSettle(h);
     });
   }
+});
+
+describe("isZeroDiscountUnconfirmedError", () => {
+  it("recognizes DISCOUNT_ZERO_UNCONFIRMED ApiError only", () => {
+    expect(isZeroDiscountUnconfirmedError(new ApiError(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm"))).toBe(true);
+    expect(isZeroDiscountUnconfirmedError(new ApiError(409, "CHECK_DISCOUNTS_LOCKED", "locked"))).toBe(false);
+    expect(isZeroDiscountUnconfirmedError(new Error("DISCOUNT_ZERO_UNCONFIRMED"))).toBe(false);
+  });
 });

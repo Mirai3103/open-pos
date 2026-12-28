@@ -8,6 +8,7 @@
 import type { SalesChargeAdjustmentResponse } from './salesChargeAdjustmentResponse';
 import type { SalesChargeAllocationResponse } from './salesChargeAllocationResponse';
 import type { SalesCheckDiscountResponse } from './salesCheckDiscountResponse';
+import type { SalesManualDiscountResponse } from './salesManualDiscountResponse';
 import type { SalesPaymentResponse } from './salesPaymentResponse';
 import type { SalesRefundResponse } from './salesRefundResponse';
 
@@ -22,6 +23,7 @@ export interface SalesCheckResponse {
   discounts?: SalesCheckDiscountResponse[];
   effective_received_vnd?: number;
   id?: string;
+  manual_discount?: SalesManualDiscountResponse;
   merged_into_check_id?: string;
   payments?: SalesPaymentResponse[];
   pending_refund_vnd?: number;

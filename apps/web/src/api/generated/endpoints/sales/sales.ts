@@ -25,7 +25,15 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  DeleteSalesChecksCheckIdDiscount200,
+  DeleteSalesChecksCheckIdDiscountParams,
+  DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount200,
+  DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountParams,
+  DeleteSalesServiceSessionsIdDraftDiscount200,
+  DeleteSalesServiceSessionsIdDraftDiscountParams,
   DeleteSalesServiceSessionsIdDraftItemsItemId200,
+  DeleteSalesServiceSessionsIdDraftItemsItemIdDiscount200,
+  DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountParams,
   DeleteSalesServiceSessionsIdDraftItemsItemIdParams,
   GetSalesCompletedSales200,
   GetSalesCompletedSalesId200,
@@ -57,7 +65,12 @@ import type {
   PostSalesServiceSessionsIdWithdrawRound200,
   PostSalesServiceSessionsTakeaway201,
   PostSalesWastesWasteIdComp201,
+  PutSalesChecksCheckIdDiscount200,
+  PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount200,
   PutSalesServiceSessionsIdDraftCheckTarget200,
+  PutSalesServiceSessionsIdDraftDiscount200,
+  PutSalesServiceSessionsIdDraftItemsItemIdDiscount200,
+  PutSalesServiceSessionsIdNote200,
   PutSalesServiceSessionsIdServiceMode200,
   PutSalesServiceSessionsIdTables200,
   ResponseAPIResponse,
@@ -73,12 +86,21 @@ import type {
   SalesPayCashCommand,
   SalesPayManualQRCommand,
   SalesRecordRefundCommand,
+  SalesRemoveCheckDiscountCommand,
+  SalesRemoveCommittedItemDiscountCommand,
+  SalesRemoveDraftBillDiscountCommand,
   SalesRemoveDraftItemCommand,
+  SalesRemoveDraftItemDiscountCommand,
+  SalesSetCheckDiscountCommand,
   SalesSetCheckTargetCommand,
+  SalesSetCommittedItemDiscountCommand,
+  SalesSetDraftBillDiscountCommand,
+  SalesSetDraftItemDiscountCommand,
   SalesSetDraftItemModifiersCommand,
   SalesSetDraftItemNoteCommand,
   SalesSetDraftItemQuantityCommand,
   SalesSetDraftItemSizeCommand,
+  SalesSetOrderNoteCommand,
   SalesSetServiceModeCommand,
   SalesSetSessionTablesCommand,
   SalesSplitCheckCommand,
@@ -112,6 +134,146 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 /**
+ * Removes the manual bill discount from an unlocked Check. request_id may be sent as a query parameter instead of in the body.
+ * @summary Remove a Check's manual bill discount
+ */
+export const deleteSalesChecksCheckIdDiscount = (
+    checkId: string,
+    salesRemoveCheckDiscountCommand?: SalesRemoveCheckDiscountCommand,
+    params?: DeleteSalesChecksCheckIdDiscountParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<DeleteSalesChecksCheckIdDiscount200>(
+      {url: `/sales/checks/${checkId}/discount`, method: 'DELETE',
+      headers: {'Content-Type': 'application/json', },
+      data: salesRemoveCheckDiscountCommand,
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getDeleteSalesChecksCheckIdDiscountMutationKey = () => ['deleteSalesChecksCheckIdDiscount'] as const;
+
+export const getDeleteSalesChecksCheckIdDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesChecksCheckIdDiscount>>, TError,DeleteSalesChecksCheckIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSalesChecksCheckIdDiscount>>, TError,DeleteSalesChecksCheckIdDiscountMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSalesChecksCheckIdDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSalesChecksCheckIdDiscount>>, DeleteSalesChecksCheckIdDiscountMutationVariables> = (props) => {
+          const {checkId,data,params} = props ?? {};
+
+          return  deleteSalesChecksCheckIdDiscount(checkId,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSalesChecksCheckIdDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSalesChecksCheckIdDiscount>>>
+    export type DeleteSalesChecksCheckIdDiscountMutationBody = SalesRemoveCheckDiscountCommand | undefined
+    export type DeleteSalesChecksCheckIdDiscountMutationError = ResponseAPIResponse
+    export type DeleteSalesChecksCheckIdDiscountMutationVariables = {checkId: string;data?: SalesRemoveCheckDiscountCommand;params?: DeleteSalesChecksCheckIdDiscountParams}
+
+    /**
+ * @summary Remove a Check's manual bill discount
+ */
+export const useDeleteSalesChecksCheckIdDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesChecksCheckIdDiscount>>, TError,DeleteSalesChecksCheckIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSalesChecksCheckIdDiscount>>,
+        TError,
+        DeleteSalesChecksCheckIdDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSalesChecksCheckIdDiscountMutationOptions(options), queryClient);
+    }
+    /**
+ * Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) bill discount on an unlocked Check. Reason is required (trimmed, 1-200 characters). If the discount brings the Check to 0, confirm_zero must be true and no order draft with items may target this Check.
+ * @summary Set a Check's manual bill discount
+ */
+export const putSalesChecksCheckIdDiscount = (
+    checkId: string,
+    salesSetCheckDiscountCommand: SalesSetCheckDiscountCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PutSalesChecksCheckIdDiscount200>(
+      {url: `/sales/checks/${checkId}/discount`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: salesSetCheckDiscountCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPutSalesChecksCheckIdDiscountMutationKey = () => ['putSalesChecksCheckIdDiscount'] as const;
+
+export const getPutSalesChecksCheckIdDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesChecksCheckIdDiscount>>, TError,PutSalesChecksCheckIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putSalesChecksCheckIdDiscount>>, TError,PutSalesChecksCheckIdDiscountMutationVariables, TContext> => {
+
+const mutationKey = getPutSalesChecksCheckIdDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putSalesChecksCheckIdDiscount>>, PutSalesChecksCheckIdDiscountMutationVariables> = (props) => {
+          const {checkId,data} = props ?? {};
+
+          return  putSalesChecksCheckIdDiscount(checkId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutSalesChecksCheckIdDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof putSalesChecksCheckIdDiscount>>>
+    export type PutSalesChecksCheckIdDiscountMutationBody = SalesSetCheckDiscountCommand
+    export type PutSalesChecksCheckIdDiscountMutationError = ResponseAPIResponse
+    export type PutSalesChecksCheckIdDiscountMutationVariables = {checkId: string;data: SalesSetCheckDiscountCommand}
+
+    /**
+ * @summary Set a Check's manual bill discount
+ */
+export const usePutSalesChecksCheckIdDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesChecksCheckIdDiscount>>, TError,PutSalesChecksCheckIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putSalesChecksCheckIdDiscount>>,
+        TError,
+        PutSalesChecksCheckIdDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutSalesChecksCheckIdDiscountMutationOptions(options), queryClient);
+    }
+    /**
  * Applies cash to an open Check. The applied amount may not exceed the Check's balance, and the cash tendered may not be below the applied amount. When the Payment brings the balance to zero the Check settles in the same transaction. A replayed response reproduces the original outcome, so it may show a balance that a later Payment has since reduced.
  * @summary Record a Cash Payment
  */
@@ -1173,6 +1335,148 @@ export const usePostSalesServiceSessionsIdClose = <TError = ResponseAPIResponse,
       return useMutation(getPostSalesServiceSessionsIdCloseMutationOptions(options), queryClient);
     }
     /**
+ * Removes the manual line discount from a Committed Item across every live Check holding it. Refused with CHECK_DISCOUNTS_LOCKED if any affected Check is locked or settled. request_id may be sent as a query parameter instead of in the body.
+ * @summary Remove a committed item's manual discount
+ */
+export const deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount = (
+    id: string,
+    committedItemId: string,
+    salesRemoveCommittedItemDiscountCommand?: SalesRemoveCommittedItemDiscountCommand,
+    params?: DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount200>(
+      {url: `/sales/service-sessions/${id}/committed-items/${committedItemId}/discount`, method: 'DELETE',
+      headers: {'Content-Type': 'application/json', },
+      data: salesRemoveCommittedItemDiscountCommand,
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationKey = () => ['deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount'] as const;
+
+export const getDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, TError,DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, TError,DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables> = (props) => {
+          const {id,committedItemId,data,params} = props ?? {};
+
+          return  deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount(id,committedItemId,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>>
+    export type DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationBody = SalesRemoveCommittedItemDiscountCommand | undefined
+    export type DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationError = ResponseAPIResponse
+    export type DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables = {id: string;committedItemId: string;data?: SalesRemoveCommittedItemDiscountCommand;params?: DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountParams}
+
+    /**
+ * @summary Remove a committed item's manual discount
+ */
+export const useDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, TError,DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>,
+        TError,
+        DeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationOptions(options), queryClient);
+    }
+    /**
+ * Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) line discount on a Committed Item across every live Check holding it. Refused with CHECK_DISCOUNTS_LOCKED if any affected Check is locked or settled. Reason is required (trimmed, 1-200 characters).
+ * @summary Set a committed item's manual discount
+ */
+export const putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount = (
+    id: string,
+    committedItemId: string,
+    salesSetCommittedItemDiscountCommand: SalesSetCommittedItemDiscountCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount200>(
+      {url: `/sales/service-sessions/${id}/committed-items/${committedItemId}/discount`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: salesSetCommittedItemDiscountCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationKey = () => ['putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount'] as const;
+
+export const getPutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, TError,PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, TError,PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables, TContext> => {
+
+const mutationKey = getPutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables> = (props) => {
+          const {id,committedItemId,data} = props ?? {};
+
+          return  putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount(id,committedItemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>>
+    export type PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationBody = SalesSetCommittedItemDiscountCommand
+    export type PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationError = ResponseAPIResponse
+    export type PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables = {id: string;committedItemId: string;data: SalesSetCommittedItemDiscountCommand}
+
+    /**
+ * @summary Set a committed item's manual discount
+ */
+export const usePutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>, TError,PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount>>,
+        TError,
+        PutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscountMutationOptions(options), queryClient);
+    }
+    /**
  * Returns the immutable Completed Sale of one Service Session with its Checks, Orders, Preparation Units, and the recorded preparation history. A Session that has not closed has no Completed Sale and answers 404.
  * @summary Get a Service Session's Completed Sale
  */
@@ -1542,6 +1846,146 @@ export const usePostSalesServiceSessionsIdDraftCommit = <TError = ResponseAPIRes
       return useMutation(getPostSalesServiceSessionsIdDraftCommitMutationOptions(options), queryClient);
     }
     /**
+ * Removes the manual bill discount from the editable Order Draft. Refused if the draft targets a locked Check. request_id may be sent as a query parameter instead of in the body.
+ * @summary Remove the Order Draft's manual bill discount
+ */
+export const deleteSalesServiceSessionsIdDraftDiscount = (
+    id: string,
+    salesRemoveDraftBillDiscountCommand?: SalesRemoveDraftBillDiscountCommand,
+    params?: DeleteSalesServiceSessionsIdDraftDiscountParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<DeleteSalesServiceSessionsIdDraftDiscount200>(
+      {url: `/sales/service-sessions/${id}/draft/discount`, method: 'DELETE',
+      headers: {'Content-Type': 'application/json', },
+      data: salesRemoveDraftBillDiscountCommand,
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getDeleteSalesServiceSessionsIdDraftDiscountMutationKey = () => ['deleteSalesServiceSessionsIdDraftDiscount'] as const;
+
+export const getDeleteSalesServiceSessionsIdDraftDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftDiscount>>, TError,DeleteSalesServiceSessionsIdDraftDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftDiscount>>, TError,DeleteSalesServiceSessionsIdDraftDiscountMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSalesServiceSessionsIdDraftDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftDiscount>>, DeleteSalesServiceSessionsIdDraftDiscountMutationVariables> = (props) => {
+          const {id,data,params} = props ?? {};
+
+          return  deleteSalesServiceSessionsIdDraftDiscount(id,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSalesServiceSessionsIdDraftDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftDiscount>>>
+    export type DeleteSalesServiceSessionsIdDraftDiscountMutationBody = SalesRemoveDraftBillDiscountCommand | undefined
+    export type DeleteSalesServiceSessionsIdDraftDiscountMutationError = ResponseAPIResponse
+    export type DeleteSalesServiceSessionsIdDraftDiscountMutationVariables = {id: string;data?: SalesRemoveDraftBillDiscountCommand;params?: DeleteSalesServiceSessionsIdDraftDiscountParams}
+
+    /**
+ * @summary Remove the Order Draft's manual bill discount
+ */
+export const useDeleteSalesServiceSessionsIdDraftDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftDiscount>>, TError,DeleteSalesServiceSessionsIdDraftDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftDiscount>>,
+        TError,
+        DeleteSalesServiceSessionsIdDraftDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSalesServiceSessionsIdDraftDiscountMutationOptions(options), queryClient);
+    }
+    /**
+ * Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) bill discount on the editable Order Draft. Reason is required (trimmed, 1-200 characters). Refused if the draft is empty or targets an existing Check.
+ * @summary Set the Order Draft's manual bill discount
+ */
+export const putSalesServiceSessionsIdDraftDiscount = (
+    id: string,
+    salesSetDraftBillDiscountCommand: SalesSetDraftBillDiscountCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PutSalesServiceSessionsIdDraftDiscount200>(
+      {url: `/sales/service-sessions/${id}/draft/discount`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: salesSetDraftBillDiscountCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPutSalesServiceSessionsIdDraftDiscountMutationKey = () => ['putSalesServiceSessionsIdDraftDiscount'] as const;
+
+export const getPutSalesServiceSessionsIdDraftDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftDiscount>>, TError,PutSalesServiceSessionsIdDraftDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftDiscount>>, TError,PutSalesServiceSessionsIdDraftDiscountMutationVariables, TContext> => {
+
+const mutationKey = getPutSalesServiceSessionsIdDraftDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftDiscount>>, PutSalesServiceSessionsIdDraftDiscountMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  putSalesServiceSessionsIdDraftDiscount(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutSalesServiceSessionsIdDraftDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftDiscount>>>
+    export type PutSalesServiceSessionsIdDraftDiscountMutationBody = SalesSetDraftBillDiscountCommand
+    export type PutSalesServiceSessionsIdDraftDiscountMutationError = ResponseAPIResponse
+    export type PutSalesServiceSessionsIdDraftDiscountMutationVariables = {id: string;data: SalesSetDraftBillDiscountCommand}
+
+    /**
+ * @summary Set the Order Draft's manual bill discount
+ */
+export const usePutSalesServiceSessionsIdDraftDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftDiscount>>, TError,PutSalesServiceSessionsIdDraftDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftDiscount>>,
+        TError,
+        PutSalesServiceSessionsIdDraftDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutSalesServiceSessionsIdDraftDiscountMutationOptions(options), queryClient);
+    }
+    /**
  * Adds one unit of a configured Menu Item, merging into an existing line of the same composition. Omit modifier_option_ids to apply the menu's default options; send an empty array to apply none. The draft accepts an incomplete configuration (unfinished selections stay allowed), but returns 409 MODIFIER_GROUP_RETIRED or MODIFIER_GROUP_UNAVAILABLE when a required Modifier Group is retired or has fewer orderable options than required. Completeness is checked at Commit in Phase 5B.
  * @summary Add an Order Draft item
  */
@@ -1681,6 +2125,148 @@ export const useDeleteSalesServiceSessionsIdDraftItemsItemId = <TError = Respons
         TContext
       > => {
       return useMutation(getDeleteSalesServiceSessionsIdDraftItemsItemIdMutationOptions(options), queryClient);
+    }
+    /**
+ * Removes the manual discount from one Order Draft item. If an identical undiscounted line exists in the same draft, the two merge. request_id may be sent as a query parameter instead of in the body.
+ * @summary Remove a draft item's manual discount
+ */
+export const deleteSalesServiceSessionsIdDraftItemsItemIdDiscount = (
+    id: string,
+    itemId: string,
+    salesRemoveDraftItemDiscountCommand?: SalesRemoveDraftItemDiscountCommand,
+    params?: DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountParams,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<DeleteSalesServiceSessionsIdDraftItemsItemIdDiscount200>(
+      {url: `/sales/service-sessions/${id}/draft/items/${itemId}/discount`, method: 'DELETE',
+      headers: {'Content-Type': 'application/json', },
+      data: salesRemoveDraftItemDiscountCommand,
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getDeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationKey = () => ['deleteSalesServiceSessionsIdDraftItemsItemIdDiscount'] as const;
+
+export const getDeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftItemsItemIdDiscount>>, TError,DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftItemsItemIdDiscount>>, TError,DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftItemsItemIdDiscount>>, DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables> = (props) => {
+          const {id,itemId,data,params} = props ?? {};
+
+          return  deleteSalesServiceSessionsIdDraftItemsItemIdDiscount(id,itemId,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftItemsItemIdDiscount>>>
+    export type DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationBody = SalesRemoveDraftItemDiscountCommand | undefined
+    export type DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationError = ResponseAPIResponse
+    export type DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables = {id: string;itemId: string;data?: SalesRemoveDraftItemDiscountCommand;params?: DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountParams}
+
+    /**
+ * @summary Remove a draft item's manual discount
+ */
+export const useDeleteSalesServiceSessionsIdDraftItemsItemIdDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftItemsItemIdDiscount>>, TError,DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSalesServiceSessionsIdDraftItemsItemIdDiscount>>,
+        TError,
+        DeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSalesServiceSessionsIdDraftItemsItemIdDiscountMutationOptions(options), queryClient);
+    }
+    /**
+ * Attaches or replaces a manual PERCENT (1-100) or FIXED (positive whole VND) discount on one Order Draft item. Reason is required (trimmed, 1-200 characters). The discounted line is isolated from composition merges until the discount is removed.
+ * @summary Set a draft item's manual discount
+ */
+export const putSalesServiceSessionsIdDraftItemsItemIdDiscount = (
+    id: string,
+    itemId: string,
+    salesSetDraftItemDiscountCommand: SalesSetDraftItemDiscountCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PutSalesServiceSessionsIdDraftItemsItemIdDiscount200>(
+      {url: `/sales/service-sessions/${id}/draft/items/${itemId}/discount`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: salesSetDraftItemDiscountCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationKey = () => ['putSalesServiceSessionsIdDraftItemsItemIdDiscount'] as const;
+
+export const getPutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftItemsItemIdDiscount>>, TError,PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftItemsItemIdDiscount>>, TError,PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables, TContext> => {
+
+const mutationKey = getPutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftItemsItemIdDiscount>>, PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables> = (props) => {
+          const {id,itemId,data} = props ?? {};
+
+          return  putSalesServiceSessionsIdDraftItemsItemIdDiscount(id,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationResult = NonNullable<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftItemsItemIdDiscount>>>
+    export type PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationBody = SalesSetDraftItemDiscountCommand
+    export type PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationError = ResponseAPIResponse
+    export type PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables = {id: string;itemId: string;data: SalesSetDraftItemDiscountCommand}
+
+    /**
+ * @summary Set a draft item's manual discount
+ */
+export const usePutSalesServiceSessionsIdDraftItemsItemIdDiscount = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftItemsItemIdDiscount>>, TError,PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putSalesServiceSessionsIdDraftItemsItemIdDiscount>>,
+        TError,
+        PutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutSalesServiceSessionsIdDraftItemsItemIdDiscountMutationOptions(options), queryClient);
     }
     /**
  * Replaces one Order Draft item's selected Modifier Options. Unlike adding an item, the list is taken literally: an empty modifier_option_ids selects no options and no defaults are applied. If the edit makes the item identical in composition to another line of the same draft, the two MERGE: the pre-existing line's quantity grows by this one's, this line's id is deleted, and the returned projection reflects the merge. A merged quantity above 9999 is rejected. Returns the whole Service Session projection.
@@ -2030,6 +2616,75 @@ export const usePostSalesServiceSessionsIdMerge = <TError = ResponseAPIResponse,
         TContext
       > => {
       return useMutation(getPostSalesServiceSessionsIdMergeMutationOptions(options), queryClient);
+    }
+    /**
+ * Sets or clears the Service Session's single order note. Trimmed and capped at 200 characters; blank clears to null. Editable until the Session is closed, including after full payment. Editing the note does not reprint kitchen tickets.
+ * @summary Set a Service Session's order note
+ */
+export const putSalesServiceSessionsIdNote = (
+    id: string,
+    salesSetOrderNoteCommand: SalesSetOrderNoteCommand,
+ options?: SecondParameter<typeof customAxiosInstance>,signal?: AbortSignal
+) => {
+
+
+      return customAxiosInstance<PutSalesServiceSessionsIdNote200>(
+      {url: `/sales/service-sessions/${id}/note`, method: 'PUT',
+      headers: {'Content-Type': 'application/json', },
+      data: salesSetOrderNoteCommand, signal
+    },
+      options);
+    }
+
+
+
+
+export const getPutSalesServiceSessionsIdNoteMutationKey = () => ['putSalesServiceSessionsIdNote'] as const;
+
+export const getPutSalesServiceSessionsIdNoteMutationOptions = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdNote>>, TError,PutSalesServiceSessionsIdNoteMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdNote>>, TError,PutSalesServiceSessionsIdNoteMutationVariables, TContext> => {
+
+const mutationKey = getPutSalesServiceSessionsIdNoteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putSalesServiceSessionsIdNote>>, PutSalesServiceSessionsIdNoteMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  putSalesServiceSessionsIdNote(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutSalesServiceSessionsIdNoteMutationResult = NonNullable<Awaited<ReturnType<typeof putSalesServiceSessionsIdNote>>>
+    export type PutSalesServiceSessionsIdNoteMutationBody = SalesSetOrderNoteCommand
+    export type PutSalesServiceSessionsIdNoteMutationError = ResponseAPIResponse
+    export type PutSalesServiceSessionsIdNoteMutationVariables = {id: string;data: SalesSetOrderNoteCommand}
+
+    /**
+ * @summary Set a Service Session's order note
+ */
+export const usePutSalesServiceSessionsIdNote = <TError = ResponseAPIResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSalesServiceSessionsIdNote>>, TError,PutSalesServiceSessionsIdNoteMutationVariables, TContext>, request?: SecondParameter<typeof customAxiosInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putSalesServiceSessionsIdNote>>,
+        TError,
+        PutSalesServiceSessionsIdNoteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutSalesServiceSessionsIdNoteMutationOptions(options), queryClient);
     }
     /**
  * Changes an active Service Session between DINE_IN and TAKEAWAY before any Check or Order exists. Switching to TAKEAWAY releases any current Table assignments.

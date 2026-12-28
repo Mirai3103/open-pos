@@ -46,6 +46,7 @@ export function PosPaymentDialog({
     return (
       <PaymentDialog
         isOpen={dineIn.isPaymentOpen}
+        hotkeysDisabled={Boolean(dineIn.zeroConfirm)}
         serviceNumber={session?.service_number}
         modeLabel="Tại chỗ"
         totalVnd={dineIn.paymentTotalVnd}
@@ -86,6 +87,7 @@ export function PosPaymentDialog({
   return (
     <PaymentDialog
       isOpen={checkout.isPaymentOpen}
+      hotkeysDisabled={Boolean(checkout.zeroConfirm)}
       serviceNumber={session?.service_number}
       modeLabel="Đơn mang về"
       totalVnd={totalVnd}

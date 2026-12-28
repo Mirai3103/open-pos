@@ -5,6 +5,7 @@ import type {
   SalesDraftItemResponse,
 } from "@/api/generated/models";
 import { getDraftItemWarning } from "../lib/draft-item-status";
+import { formatManualDiscountSummary } from "../lib/manual-discount";
 import { calculateItemUnitPrice, calculateLineTotal } from "../lib/pricing";
 import { findCatalogItem } from "../lib/selection";
 import { cn, formatVND } from "@/lib/utils";
@@ -25,6 +26,8 @@ interface DraftItemRowProps {
   onEdit: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemove: (itemId: string) => void;
+  onEditDiscount?: (item: SalesDraftItemResponse) => void;
+  onRemoveDiscount?: (itemId: string) => void;
   disabled?: boolean;
 }
 
@@ -35,6 +38,8 @@ export function DraftItemRow({
   onEdit,
   onQuantityChange,
   onRemove,
+  onEditDiscount,
+  onRemoveDiscount,
   disabled = false,
 }: DraftItemRowProps) {
   const basePrice = item.price_vnd ?? 0;
@@ -46,10 +51,15 @@ export function DraftItemRow({
   const lineTotal = calculateLineTotal(unitPrice, quantity);
   // Ignored unless it was priced for this same line total, as while an edit is in flight.
   const estimated = estimateItems?.find((entry) => entry.draft_item_id === item.id);
-  const discountVnd =
-    estimated && (estimated.net_vnd ?? 0) + (estimated.discount_vnd ?? 0) === lineTotal
-      ? (estimated.discount_vnd ?? 0)
-      : 0;
+  const estimateFresh =
+    estimated != null &&
+    (estimated.net_vnd ?? 0) +
+      (estimated.discount_vnd ?? 0) +
+      (estimated.manual_discount_vnd ?? 0) ===
+      lineTotal;
+  const promoDiscountVnd = estimateFresh ? (estimated.discount_vnd ?? 0) : 0;
+  const manualDiscountVnd = estimateFresh ? (estimated.manual_discount_vnd ?? 0) : 0;
+  const discountVnd = promoDiscountVnd + manualDiscountVnd;
   const canEdit = !menu || findCatalogItem(menu, item.menu_item_id) !== null;
   const warning = getDraftItemWarning(item, canEdit);
   // Editing cannot fix the line, so it is neither tappable nor countable.
@@ -131,6 +141,59 @@ export function DraftItemRow({
 
         <LinePrice menuVnd={lineTotal} discountVnd={discountVnd} className="text-sm font-bold text-foreground" />
       </div>
+
+      {/* Automatic promotion and manual discount lines (server-calculated) */}
+      {(promoDiscountVnd > 0 || (onEditDiscount && (!mustRemove || item.manual_discount))) && (
+        <div className="space-y-0.5 pl-1 text-2xs">
+          {promoDiscountVnd > 0 && (
+            <div className="flex items-baseline justify-between gap-2 text-success">
+              <span className="truncate">Giảm giá món</span>
+              <span className="font-mono tabular-nums shrink-0">{`-${formatVND(promoDiscountVnd)}`}</span>
+            </div>
+          )}
+          {onEditDiscount && item.manual_discount && (
+            <div className="flex items-center justify-between gap-2 text-success">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{`Giảm tay ${formatManualDiscountSummary(item.manual_discount)}`}</span>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onEditDiscount(item)}
+                  className="shrink-0 font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  sửa
+                </button>
+                {onRemoveDiscount && item.id && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onRemoveDiscount(item.id!)}
+                    className="shrink-0 font-semibold text-destructive hover:underline disabled:opacity-50"
+                  >
+                    bỏ
+                  </button>
+                )}
+              </span>
+              {manualDiscountVnd > 0 && (
+                <span className="font-mono tabular-nums shrink-0">{`-${formatVND(manualDiscountVnd)}`}</span>
+              )}
+            </div>
+          )}
+          {onEditDiscount && !item.manual_discount && !mustRemove && (
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <span>Giảm tay</span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onEditDiscount(item)}
+                className="font-semibold text-primary hover:underline disabled:opacity-50"
+              >
+                + Giảm giá
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Bottom Row: unit price, delete, stepper. Wraps rather than clips on a narrow panel. */}
       <div className="flex flex-wrap items-center justify-between gap-1 pt-1.5 border-t border-border/50">

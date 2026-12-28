@@ -15,4 +15,5 @@ export interface SalesCheckDiscountResponse {
   promotion_id?: string;
   promotion_name?: string;
   scope?: string;
+  source?: string;
 }

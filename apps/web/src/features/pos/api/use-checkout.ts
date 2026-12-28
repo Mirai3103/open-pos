@@ -34,6 +34,7 @@ import {
   submitId,
 } from "../lib/checkout-ids";
 import { draftExpectedChargeVnd } from "../lib/discounts";
+import { zeroConfirmDiscountAmountVnd } from "../lib/manual-discount";
 import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
 import type {
   SalesPayCashCommand,
@@ -220,16 +221,24 @@ export async function runCheckoutCashPayment(deps: CheckoutCashDeps): Promise<Ch
  * the only figure the following payment may apply. Client-side pricing is a
  * display estimate and must never reach the wire.
  */
+/** True when the server refused a Check or Commit because it drops the Check to 0 ₫ without confirmation. */
+export function isZeroDiscountUnconfirmedError(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "DISCOUNT_ZERO_UNCONFIRMED";
+}
+
 export function useCommitDraft(sessionId: string) {
   const queryClient = useQueryClient();
   const mutation = usePostSalesServiceSessionsIdDraftCommit();
 
   return {
     ...mutation,
-    commitDraft: async (requestId?: string, targetSessionId?: string) => {
+    commitDraft: async (requestId?: string, targetSessionId?: string, confirmZero?: boolean) => {
       const sid = targetSessionId || sessionId;
       const rid = requestId ?? newRequestId();
-      const res = await mutation.mutateAsync({ id: sid, data: { request_id: rid } });
+      const res = await mutation.mutateAsync({
+        id: sid,
+        data: { request_id: rid, ...(confirmZero ? { confirm_zero: true } : {}) },
+      });
       const data = unwrap(res);
       queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
       return data;
@@ -383,6 +392,10 @@ export interface CheckoutFlow {
   submitError: string | null;
   /** Submits a paid session that has not reached the bar ("Gửi bếp", F9). */
   submitOrder: () => Promise<void>;
+  /** Pending zero-check confirmation when Commit returned DISCOUNT_ZERO_UNCONFIRMED. */
+  zeroConfirm: { discountAmountVnd: number } | null;
+  confirmZeroCommit: () => Promise<void>;
+  dismissZeroCommit: () => void;
 }
 
 /**
@@ -420,13 +433,21 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
   // The rules for when each id is minted, kept or dropped live in
   // ../lib/checkout-ids; the ref only holds the current state.
   const idsRef = React.useRef(EMPTY_CHECKOUT_IDS);
+  const pendingZeroCommitRef = React.useRef<{
+    mode: "cash" | "qr";
+    tenderedVnd: number;
+    discountAmountVnd: number;
+  } | null>(null);
+  const [zeroConfirm, setZeroConfirm] = React.useState<{ discountAmountVnd: number } | null>(null);
   const [submitStatus, setSubmitStatus] = React.useState<SubmitStatus>("idle");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   // Another session carries other work: forget every request id of this one.
   React.useEffect(() => {
     idsRef.current = sessionChanged(idsRef.current);
+    pendingZeroCommitRef.current = null;
     // oxlint-disable-next-line react/set-state-in-effect
+    setZeroConfirm(null);
     setSubmitStatus("idle");
     setSubmitError(null);
   }, [activeSessionId]);
@@ -534,7 +555,7 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
    * client-side subtotal: commit revalidates and freezes prices, so the Check
    * is the only authority on what is owed.
    */
-  const confirmPayment = async (tenderedVnd: number) => {
+  const runConfirmPayment = async (tenderedVnd: number, confirmZero?: boolean) => {
     if (!activeSessionId) return;
     setPaymentError(null);
     setIsPaying(true);
@@ -546,7 +567,8 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
         phase,
         tenderedVnd,
         expectedTotalVnd,
-        commitDraft: () => commitDraft(idsRef.current.commit ?? undefined, activeSessionId),
+        commitDraft: () =>
+          commitDraft(idsRef.current.commit ?? undefined, activeSessionId, confirmZero),
         payCash: (checkId, command) => {
           const cashPay = payId(idsRef.current, "CASH", newRequestId);
           idsRef.current = cashPay.ids;
@@ -563,6 +585,12 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
         setPaymentError(result.message);
       }
     } catch (err) {
+      if (isZeroDiscountUnconfirmedError(err) && !confirmZero) {
+        const discountAmountVnd = zeroConfirmDiscountAmountVnd(session);
+        pendingZeroCommitRef.current = { mode: "cash", tenderedVnd, discountAmountVnd };
+        setZeroConfirm({ discountAmountVnd });
+        return;
+      }
       // A failed commit leaves the draft editable, so the cashier belongs back
       // on the bill to fix whatever the server rejected.
       handlePaymentFailure(err);
@@ -571,23 +599,53 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     }
   };
 
-  const prepareQr = async () => {
+  const confirmPayment = async (tenderedVnd: number) => runConfirmPayment(tenderedVnd, false);
+
+  const runPrepareQr = async (confirmZero?: boolean) => {
     if (!activeSessionId || phase !== "DRAFTING" || isPaying) return;
     setPaymentError(null);
     setIsPaying(true);
     try {
       await runCheckoutPrepareQr({
-        commitDraft: () => commitDraft(idsRef.current.commit ?? undefined, activeSessionId),
+        commitDraft: () =>
+          commitDraft(idsRef.current.commit ?? undefined, activeSessionId, confirmZero),
         runSubmit: (submitOptions) => runSubmit(activeSessionId, submitOptions),
         onCheckoutSettled,
         onSettledZero: () => showResult("MANUAL_QR", 0, 0),
         onSuccess: playSuccessChirp,
       });
     } catch (err) {
+      if (isZeroDiscountUnconfirmedError(err) && !confirmZero) {
+        const discountAmountVnd = zeroConfirmDiscountAmountVnd(session);
+        pendingZeroCommitRef.current = { mode: "qr", tenderedVnd: 0, discountAmountVnd };
+        setZeroConfirm({ discountAmountVnd });
+        return;
+      }
       handlePaymentFailure(err);
     } finally {
       setIsPaying(false);
     }
+  };
+
+  const prepareQr = async () => runPrepareQr(false);
+
+  const confirmZeroCommit = async () => {
+    const pending = pendingZeroCommitRef.current;
+    if (!pending) return;
+    pendingZeroCommitRef.current = null;
+    setZeroConfirm(null);
+    // Confirming zero settlement is a new command intent: always mint a new request_id.
+    idsRef.current = { ...idsRef.current, commit: newRequestId() };
+    if (pending.mode === "cash") {
+      await runConfirmPayment(pending.tenderedVnd, true);
+    } else {
+      await runPrepareQr(true);
+    }
+  };
+
+  const dismissZeroCommit = () => {
+    pendingZeroCommitRef.current = null;
+    setZeroConfirm(null);
   };
 
   const confirmQrPayment = async () => {
@@ -651,5 +709,8 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     submitStatus,
     submitError,
     submitOrder,
+    zeroConfirm,
+    confirmZeroCommit,
+    dismissZeroCommit,
   };
 }

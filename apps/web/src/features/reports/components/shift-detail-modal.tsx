@@ -15,6 +15,7 @@ import {
   ShiftDetailKpiGrid,
   ShiftOrdersList,
   ShiftPaymentMethodsCard,
+  ShiftManualDiscountsCard,
   ShiftPromotionsCard,
   ShiftServiceModesCard,
   ShiftUnpaidPanel,
@@ -263,6 +264,7 @@ export function ShiftDetailModalContent({
                   <div className="space-y-4 lg:col-span-5">
                     <ShiftServiceModesCard serviceModes={detail.service_modes} />
                     <ShiftPromotionsCard promotions={detail.promotions} />
+                    <ShiftManualDiscountsCard manualDiscounts={detail.manual_discounts} />
                   </div>
                 </div>
 

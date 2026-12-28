@@ -8,6 +8,7 @@
 import type { ReportsHandoverCashMovement } from './reportsHandoverCashMovement';
 import type { ReportsHandoverReconciliation } from './reportsHandoverReconciliation';
 import type { ReportsHandoverShiftInfo } from './reportsHandoverShiftInfo';
+import type { ReportsManualDiscountStaffRow } from './reportsManualDiscountStaffRow';
 import type { ReportsPaymentMethodBreakdown } from './reportsPaymentMethodBreakdown';
 import type { ReportsServiceModeBreakdown } from './reportsServiceModeBreakdown';
 import type { ReportsShiftCategoryBreakdown } from './reportsShiftCategoryBreakdown';
@@ -20,6 +21,7 @@ export interface ReportsShiftDetailResponse {
   cash_movements?: ReportsHandoverCashMovement[];
   categories?: ReportsShiftCategoryBreakdown[];
   drawer?: ReportsHandoverReconciliation;
+  manual_discounts?: ReportsManualDiscountStaffRow[];
   orders?: ReportsShiftOrderRow[];
   payment_methods?: ReportsPaymentMethodBreakdown[];
   promotions?: ReportsShiftPromotionsSummary;

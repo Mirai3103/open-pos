@@ -9,5 +9,6 @@
 export interface SalesDraftEstimateItem {
   discount_vnd?: number;
   draft_item_id?: string;
+  manual_discount_vnd?: number;
   net_vnd?: number;
 }

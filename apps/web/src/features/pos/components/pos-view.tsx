@@ -2,6 +2,8 @@ import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Printer, Tag } from "lucide-react";
 import type {
+  SalesDraftItemResponse,
+  SalesManualDiscountResponse,
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
@@ -31,6 +33,10 @@ import { usePosSession } from "../api/use-pos-session";
 import { useCheckoutFlow, type CheckoutSettledOutcome } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
 import { useDineInFlow } from "../api/use-dine-in";
+import {
+  executeManualDiscountSubmit,
+  useManualDiscountMutations,
+} from "../api/use-manual-discount";
 import { CANCEL_UNIT_REASON_LABELS, useSessionActions } from "../api/use-session-actions";
 import { useChangeTables } from "../hooks/use-change-tables";
 import { useMergeSessions } from "../hooks/use-merge-sessions";
@@ -40,6 +46,11 @@ import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
 import { canSwitchMode, deriveDineInStatus, isDineIn as isDineInSession, type ServiceMode } from "../lib/dine-in";
 import { confirmCopyFor } from "../lib/confirm-copy";
 import { quantityByMenuItem } from "../lib/draft-quantities";
+import {
+  resolveBillDiscountTarget,
+  type ManualDiscountKind,
+  type ManualDiscountScope,
+} from "../lib/manual-discount";
 import { derivePosPhase } from "../lib/phase";
 import {
   canWithdrawRound,
@@ -60,7 +71,10 @@ import { PendingOrdersDrawer } from "./pending-orders-drawer";
 import { PosMenuLoading, PosMenuError } from "./pos-menu-status";
 import { PosOrderPanel } from "./pos-order-panel";
 import { PosPaymentDialog } from "./pos-payment-dialog";
+import { ManualDiscountDialog } from "./manual-discount-dialog";
 import { WithdrawRoundDialog } from "./withdraw-round-dialog";
+import { ZeroDiscountConfirmDialog } from "./zero-discount-confirm-dialog";
+import { isConflictError } from "@/lib/unwrap";
 
 /** True only when a post-submit banner belongs to the currently active Session. */
 // oxlint-disable-next-line react/only-export-components
@@ -355,6 +369,182 @@ export function PosView() {
   // The one confirm shared by Hủy đơn, Xóa món and Hủy bàn: which button asked
   // (the surface decides the abandon reason) and the command it will run.
   const sessionActions = useSessionActions(activeSessionId ?? "");
+  const manualDiscount = useManualDiscountMutations(activeSessionId ?? "");
+
+  type ManualDiscountTarget = {
+    sessionId: string;
+    scope: ManualDiscountScope;
+    kind: "DRAFT_ITEM" | "DRAFT_BILL" | "CHECK" | "COMMITTED_ITEM";
+    targetId: string;
+    current: SalesManualDiscountResponse | null;
+    error: string | null;
+  };
+  const [manualDiscountTarget, setManualDiscountTarget] = React.useState<ManualDiscountTarget | null>(null);
+  if (manualDiscountTarget && manualDiscountTarget.sessionId !== activeSessionId) {
+    setManualDiscountTarget(null);
+  }
+
+  const [zeroDiscountConfirm, setZeroDiscountConfirm] = React.useState<{
+    sessionId: string;
+    discountAmountVnd: number;
+    retry: () => Promise<void>;
+  } | null>(null);
+  if (zeroDiscountConfirm && zeroDiscountConfirm.sessionId !== activeSessionId) {
+    setZeroDiscountConfirm(null);
+  }
+
+  const openDraftItemDiscount = (item: SalesDraftItemResponse) => {
+    if (!activeSessionId || !item.id) return;
+    setManualDiscountTarget({
+      sessionId: activeSessionId,
+      scope: "ITEM",
+      kind: "DRAFT_ITEM",
+      targetId: item.id,
+      current: item.manual_discount ?? null,
+      error: null,
+    });
+  };
+
+  const openCommittedItemDiscount = (
+    committedItemId: string,
+    current: SalesManualDiscountResponse | null,
+  ) => {
+    if (!activeSessionId || !committedItemId) return;
+    setManualDiscountTarget({
+      sessionId: activeSessionId,
+      scope: "ITEM",
+      kind: "COMMITTED_ITEM",
+      targetId: committedItemId,
+      current,
+      error: null,
+    });
+  };
+
+  const openBillDiscount = (explicitCheckId?: string, explicitCurrent?: SalesManualDiscountResponse | null) => {
+    if (!activeSessionId) return;
+    if (typeof explicitCheckId === "string" && explicitCheckId.length > 0) {
+      setManualDiscountTarget({
+        sessionId: activeSessionId,
+        scope: "BILL",
+        kind: "CHECK",
+        targetId: explicitCheckId,
+        current: explicitCurrent ?? null,
+        error: null,
+      });
+      return;
+    }
+    const target = resolveBillDiscountTarget(session);
+    if (target.kind === "CHECK") {
+      setManualDiscountTarget({
+        sessionId: activeSessionId,
+        scope: "BILL",
+        kind: "CHECK",
+        targetId: target.checkId,
+        current: target.current,
+        error: null,
+      });
+    } else if (target.kind === "DRAFT") {
+      setManualDiscountTarget({
+        sessionId: activeSessionId,
+        scope: "BILL",
+        kind: "DRAFT_BILL",
+        targetId: activeSessionId,
+        current: target.current,
+        error: null,
+      });
+    }
+  };
+
+  const runManualDiscountError = (err: unknown, keepDialog: boolean) => {
+    const message = messageForError(err);
+    if (isConflictError(err)) void manualDiscount.refetchSession();
+    if (keepDialog) {
+      setManualDiscountTarget((prev) => (prev ? { ...prev, error: message } : null));
+    } else {
+      setErrorMessage(message);
+    }
+  };
+
+  const submitManualDiscount = async (
+    target: ManualDiscountTarget,
+    input: { kind: ManualDiscountKind; value: number; reason: string },
+  ) =>
+    executeManualDiscountSubmit(
+      {
+        session,
+        setDraftItemDiscount: manualDiscount.setDraftItemDiscount,
+        setDraftBillDiscount: manualDiscount.setDraftBillDiscount,
+        setCheckDiscount: manualDiscount.setCheckDiscount,
+        setCommittedItemDiscount: manualDiscount.setCommittedItemDiscount,
+        onSuccess: () => setManualDiscountTarget(null),
+        onZeroConfirm: ({ discountAmountVnd, retry }) => {
+          setManualDiscountTarget(null);
+          setZeroDiscountConfirm({
+            sessionId: target.sessionId,
+            discountAmountVnd,
+            retry,
+          });
+        },
+        onError: (err, confirmZero) => runManualDiscountError(err, !confirmZero),
+      },
+      target,
+      input,
+    );
+
+  const removeManualDiscount = async (target: ManualDiscountTarget) => {
+    try {
+      switch (target.kind) {
+        case "DRAFT_ITEM":
+          await manualDiscount.removeDraftItemDiscount(target.targetId);
+          break;
+        case "DRAFT_BILL":
+          await manualDiscount.removeDraftBillDiscount();
+          break;
+        case "CHECK":
+          await manualDiscount.removeCheckDiscount(target.targetId);
+          break;
+        case "COMMITTED_ITEM":
+          await manualDiscount.removeCommittedItemDiscount(target.targetId);
+          break;
+      }
+      setManualDiscountTarget(null);
+    } catch (err) {
+      runManualDiscountError(err, true);
+    }
+  };
+
+  const removeDraftItemDiscountDirect = async (itemId: string) => {
+    try {
+      await manualDiscount.removeDraftItemDiscount(itemId);
+    } catch (err) {
+      runManualDiscountError(err, false);
+    }
+  };
+
+  const removeCommittedItemDiscountDirect = async (committedItemId: string) => {
+    try {
+      await manualDiscount.removeCommittedItemDiscount(committedItemId);
+    } catch (err) {
+      runManualDiscountError(err, false);
+    }
+  };
+
+  const removeBillDiscountDirect = async (explicitCheckId?: string) => {
+    try {
+      if (typeof explicitCheckId === "string" && explicitCheckId.length > 0) {
+        await manualDiscount.removeCheckDiscount(explicitCheckId);
+        return;
+      }
+      const target = resolveBillDiscountTarget(session);
+      if (target.kind === "CHECK") {
+        await manualDiscount.removeCheckDiscount(target.checkId);
+      } else if (target.kind === "DRAFT") {
+        await manualDiscount.removeDraftBillDiscount();
+      }
+    } catch (err) {
+      runManualDiscountError(err, false);
+    }
+  };
   const [cancelRequest, setCancelRequest] = React.useState<{
     sessionId: string;
     surface: CancelSurface;
@@ -533,6 +723,10 @@ export function PosView() {
       cancelRequest !== null ||
       withdrawRequest !== null ||
       cancelUnitRequest !== null ||
+      manualDiscountTarget !== null ||
+      zeroDiscountConfirm !== null ||
+      Boolean(checkout.zeroConfirm) ||
+      Boolean(dineIn.zeroConfirm) ||
       closeFlow.completedSale !== null,
     isDrawerOpen: pendingOrders.isOpen,
     onCheckout: checkout.openPaymentDialog,
@@ -685,6 +879,12 @@ export function PosView() {
           : undefined
       }
       onRequestCancelUnit={requestCancelUnit}
+      onEditItemDiscount={isShiftOpen ? openDraftItemDiscount : undefined}
+      onRemoveItemDiscount={isShiftOpen ? (itemId) => void removeDraftItemDiscountDirect(itemId) : undefined}
+      onEditCommittedItemDiscount={isShiftOpen ? openCommittedItemDiscount : undefined}
+      onRemoveCommittedItemDiscount={isShiftOpen ? (id) => void removeCommittedItemDiscountDirect(id) : undefined}
+      onEditBillDiscount={isShiftOpen ? (checkId, current) => openBillDiscount(checkId, current) : undefined}
+      onRemoveBillDiscount={isShiftOpen ? (checkId) => void removeBillDiscountDirect(checkId) : undefined}
       onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
       onPrintReceipt={
         session
@@ -916,6 +1116,49 @@ export function PosView() {
         isPending={sessionActions.isPending}
         onConfirm={(reason, note) => void confirmCancelUnit(reason, note)}
         onClose={() => setCancelUnitRequest(null)}
+      />
+
+      <ManualDiscountDialog
+        open={manualDiscountTarget !== null}
+        scope={manualDiscountTarget?.scope ?? "ITEM"}
+        current={manualDiscountTarget?.current ?? null}
+        isPending={manualDiscount.isPending}
+        error={manualDiscountTarget?.error ?? null}
+        onSubmit={(input) => {
+          if (manualDiscountTarget) void submitManualDiscount(manualDiscountTarget, input);
+        }}
+        onRemove={() => {
+          if (manualDiscountTarget) void removeManualDiscount(manualDiscountTarget);
+        }}
+        onClose={() => setManualDiscountTarget(null)}
+      />
+
+      <ZeroDiscountConfirmDialog
+        open={zeroDiscountConfirm !== null}
+        discountAmountVnd={zeroDiscountConfirm?.discountAmountVnd ?? 0}
+        isPending={manualDiscount.isPending}
+        onConfirm={() => {
+          const pending = zeroDiscountConfirm;
+          setZeroDiscountConfirm(null);
+          if (pending) void pending.retry();
+        }}
+        onClose={() => setZeroDiscountConfirm(null)}
+      />
+
+      <ZeroDiscountConfirmDialog
+        open={Boolean(checkout.zeroConfirm)}
+        discountAmountVnd={checkout.zeroConfirm?.discountAmountVnd ?? 0}
+        isPending={checkout.isPaying}
+        onConfirm={() => void checkout.confirmZeroCommit()}
+        onClose={checkout.dismissZeroCommit}
+      />
+
+      <ZeroDiscountConfirmDialog
+        open={Boolean(dineIn.zeroConfirm)}
+        discountAmountVnd={dineIn.zeroConfirm?.discountAmountVnd ?? 0}
+        isPending={dineIn.isSending}
+        onConfirm={() => void dineIn.confirmZeroSend()}
+        onClose={dineIn.dismissZeroSend}
       />
 
       {postSubmitBanner &&

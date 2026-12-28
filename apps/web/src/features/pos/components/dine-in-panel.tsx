@@ -2,6 +2,7 @@ import { AlertCircle, AlertTriangle, Tag, Trash2 } from "lucide-react";
 import type {
   CatalogSellableCategoryResponse,
   SalesDraftItemResponse,
+  SalesManualDiscountResponse,
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
@@ -17,6 +18,11 @@ import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
 import { summaryDeductions, checkHasDiscounts, itemDiscounts, itemDiscountVnd } from "@/lib/discounts";
 import { estimateDiscounts } from "../lib/discounts";
+import {
+  formatManualDiscountSummary,
+  isCheckDiscountsLocked,
+  resolveBillDiscountTarget,
+} from "../lib/manual-discount";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import type { DineInStatus, ServiceMode } from "../lib/dine-in";
@@ -40,6 +46,12 @@ export interface DineInPanelProps {
   onEditItem: (item: SalesDraftItemResponse) => void;
   onQuantityChange: (itemId: string, nextQty: number) => void;
   onRemoveItem: (itemId: string) => void;
+  onEditItemDiscount?: (item: SalesDraftItemResponse) => void;
+  onRemoveItemDiscount?: (itemId: string) => void;
+  onEditCommittedItemDiscount?: (committedItemId: string, current: SalesManualDiscountResponse | null) => void;
+  onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
+  onEditBillDiscount?: () => void;
+  onRemoveBillDiscount?: () => void;
   onSend: () => void;
   onCollect: () => void;
   onClose: () => void;
@@ -105,6 +117,13 @@ export function DineInPanel(props: DineInPanelProps) {
   const hasExistingCheckCharge = draftEstimate != null && checkChargeVnd !== addedChargeVnd;
   const showDraftEstimate = draftEstimate != null && (estDiscounts.length > 0 || hasExistingCheckCharge);
   const estimateDimClass = props.isEstimatePending ? " opacity-50" : "";
+  const billTarget = resolveBillDiscountTarget(session);
+  const showBillDiscountControl =
+    Boolean(props.onEditBillDiscount) &&
+    (billTarget.kind === "CHECK" ||
+      (billTarget.kind === "DRAFT" && (draftItems.length > 0 || Boolean(billTarget.current))));
+  const billManualDiscount =
+    billTarget.kind === "CHECK" || billTarget.kind === "DRAFT" ? billTarget.current : null;
   const { done, total } = status.progress;
   const clearDraftAction = cancelActionFor(session, "draft");
   const submittedOrders = (session.orders ?? []).filter((o) => Boolean(o.id));
@@ -150,7 +169,18 @@ export function DineInPanel(props: DineInPanelProps) {
           )}
           {draftItems.length > 0 ? (
             draftItems.map((item) => (
-              <DraftItemRow key={item.id} item={item} estimateItems={session?.draft?.estimate?.items} menu={props.menu} onEdit={props.onEditItem} onQuantityChange={props.onQuantityChange} onRemove={props.onRemoveItem} disabled={!props.isShiftOpen} />
+              <DraftItemRow
+                key={item.id}
+                item={item}
+                estimateItems={session?.draft?.estimate?.items}
+                menu={props.menu}
+                onEdit={props.onEditItem}
+                onQuantityChange={props.onQuantityChange}
+                onRemove={props.onRemoveItem}
+                onEditDiscount={props.onEditItemDiscount}
+                onRemoveDiscount={props.onRemoveItemDiscount}
+                disabled={!props.isShiftOpen}
+              />
             ))
           ) : (
             status.canOrder && <p className="text-xs text-muted-foreground">Chọn món để bắt đầu lượt mới</p>
@@ -196,15 +226,66 @@ export function DineInPanel(props: DineInPanelProps) {
               <h3 className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">Đã gửi bếp</h3>
               {total > 0 && <span className="font-mono text-2xs tabular-nums text-muted-foreground">{`${done}/${total} món xong`}</span>}
             </div>
-            {allocations.map(({ check, allocation: a }) => (
-              <div key={a.id} className="rounded-xl border border-border bg-card p-3 space-y-0.5">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold">{`${a.allocated_quantity ?? 0} × ${a.name ?? ""}`}</span>
-                  <LinePrice menuVnd={a.amount_vnd ?? 0} discountVnd={itemDiscountVnd(check, a.id ?? "")} className="text-sm" />
+            {allocations.map(({ check, allocation: a }) => {
+              const canEditCheckItem =
+                !isCheckDiscountsLocked(check) &&
+                Boolean(props.onEditCommittedItemDiscount) &&
+                Boolean(a.committed_item_id);
+              return (
+                <div key={a.id} className="rounded-xl border border-border bg-card p-3 space-y-0.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-sm font-semibold">{`${a.allocated_quantity ?? 0} × ${a.name ?? ""}`}</span>
+                    <LinePrice menuVnd={a.amount_vnd ?? 0} discountVnd={itemDiscountVnd(check, a.id ?? "")} className="text-sm" />
+                  </div>
+                  <DiscountLines lines={itemDiscounts(check, a.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
+                  {canEditCheckItem && (
+                    <div className="flex items-center gap-1.5 pl-2 pt-0.5 text-2xs">
+                      <span className="text-muted-foreground">
+                        {a.manual_discount
+                          ? `Giảm tay ${formatManualDiscountSummary(a.manual_discount)}`
+                          : "Giảm tay"}
+                      </span>
+                      {a.manual_discount ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!props.isShiftOpen}
+                            onClick={() =>
+                              props.onEditCommittedItemDiscount?.(
+                                a.committed_item_id!,
+                                a.manual_discount ?? null,
+                              )
+                            }
+                            className="font-semibold text-primary hover:underline disabled:opacity-50"
+                          >
+                            sửa
+                          </button>
+                          {props.onRemoveCommittedItemDiscount && (
+                            <button
+                              type="button"
+                              disabled={!props.isShiftOpen}
+                              onClick={() => props.onRemoveCommittedItemDiscount?.(a.committed_item_id!)}
+                              className="font-semibold text-destructive hover:underline disabled:opacity-50"
+                            >
+                              bỏ
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!props.isShiftOpen}
+                          onClick={() => props.onEditCommittedItemDiscount?.(a.committed_item_id!, null)}
+                          className="font-semibold text-primary hover:underline disabled:opacity-50"
+                        >
+                          + Giảm giá
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <DiscountLines lines={itemDiscounts(check, a.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
-              </div>
-            ))}
+              );
+            })}
 
             {showReprintControls && (
               <div className="space-y-1.5 pt-1">
@@ -284,6 +365,48 @@ export function DineInPanel(props: DineInPanelProps) {
       )}
 
       <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0">
+        {showBillDiscountControl && (
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate text-muted-foreground">
+              {billManualDiscount
+                ? `Chiết khấu đơn ${formatManualDiscountSummary(billManualDiscount)}`
+                : "Chiết khấu đơn"}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              {billManualDiscount ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={!props.isShiftOpen}
+                    onClick={() => props.onEditBillDiscount?.()}
+                    className="font-semibold text-primary hover:underline disabled:opacity-50"
+                  >
+                    sửa
+                  </button>
+                  {props.onRemoveBillDiscount && (
+                    <button
+                      type="button"
+                      disabled={!props.isShiftOpen}
+                      onClick={() => props.onRemoveBillDiscount?.()}
+                      className="font-semibold text-destructive hover:underline disabled:opacity-50"
+                    >
+                      bỏ
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!props.isShiftOpen}
+                  onClick={() => props.onEditBillDiscount?.()}
+                  className="font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  + Giảm giá
+                </button>
+              )}
+            </span>
+          </div>
+        )}
         {hasAnyCheckDiscounts ? (
           <>
             <div className="flex items-baseline justify-between text-xs text-muted-foreground">

@@ -37,6 +37,7 @@ const {
   ShiftCashMovementsList,
   ShiftCategoriesTable,
   ShiftDetailKpiGrid,
+  ShiftManualDiscountsCard,
   ShiftOrdersList,
   ShiftPaymentMethodsCard,
   ShiftPromotionsCard,
@@ -556,5 +557,20 @@ describe("Shift breakdown section components", () => {
     expect(renderToStaticMarkup(<ShiftServiceModesCard serviceModes={[]} />)).toContain("Chưa có đơn hàng");
     expect(renderToStaticMarkup(<ShiftPromotionsCard promotions={{ promotions: [] }} />)).toContain("Không có CTKM");
     expect(renderToStaticMarkup(<ShiftCategoriesTable categories={[]} />)).toContain("Chưa có dữ liệu");
+  });
+
+  it("renders Giảm tay staff table when manual_discounts are present and hides it when empty", () => {
+    expect(renderToStaticMarkup(<ShiftManualDiscountsCard manualDiscounts={[]} />)).toBe("");
+    const html = renderToStaticMarkup(
+      <ShiftManualDiscountsCard
+        manualDiscounts={[
+          { staff_identity_id: "s1", display_name: "Trần Bình", bill_count: 3, discount_vnd: 50_000 },
+        ]}
+      />,
+    );
+    expect(html).toContain("Giảm tay");
+    expect(html).toContain("Trần Bình");
+    expect(html).toContain(">3<");
+    expect(html).toContain("50.000");
   });
 });

@@ -6,11 +6,13 @@
  * OpenAPI spec version: 1.0
  */
 import type { SalesDraftItemResponseUnavailableReason } from './salesDraftItemResponseUnavailableReason';
+import type { SalesManualDiscountResponse } from './salesManualDiscountResponse';
 import type { SalesSelectedModifierOptionResponse } from './salesSelectedModifierOptionResponse';
 
 export interface SalesDraftItemResponse {
   available?: boolean;
   id?: string;
+  manual_discount?: SalesManualDiscountResponse | null;
   menu_item_id?: string;
   name?: string;
   preparation_note?: string;

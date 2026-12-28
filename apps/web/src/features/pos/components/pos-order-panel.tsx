@@ -1,4 +1,6 @@
 import type {
+  SalesDraftItemResponse,
+  SalesManualDiscountResponse,
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
@@ -46,6 +48,12 @@ export interface PosOrderPanelProps {
   onPrintPreCheck?: () => void;
   onPrintReceipt?: () => void;
   receiptPrinted?: boolean;
+  onEditItemDiscount?: (item: SalesDraftItemResponse) => void;
+  onRemoveItemDiscount?: (itemId: string) => void;
+  onEditCommittedItemDiscount?: (committedItemId: string, current: SalesManualDiscountResponse | null) => void;
+  onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
+  onEditBillDiscount?: (checkId?: string, current?: SalesManualDiscountResponse | null) => void;
+  onRemoveBillDiscount?: (checkId?: string) => void;
 }
 
 /**
@@ -82,6 +90,12 @@ export function PosOrderPanel({
   onPrintPreCheck,
   onPrintReceipt,
   receiptPrinted = false,
+  onEditItemDiscount,
+  onRemoveItemDiscount,
+  onEditCommittedItemDiscount,
+  onRemoveCommittedItemDiscount,
+  onEditBillDiscount,
+  onRemoveBillDiscount,
 }: PosOrderPanelProps) {
   if (isDineIn && session) {
     return (
@@ -97,6 +111,12 @@ export function PosOrderPanel({
         onEditItem={editor.editDraftItem}
         onQuantityChange={editor.changeQuantity}
         onRemoveItem={editor.removeItem}
+        onEditItemDiscount={onEditItemDiscount}
+        onRemoveItemDiscount={onRemoveItemDiscount}
+        onEditCommittedItemDiscount={onEditCommittedItemDiscount}
+        onRemoveCommittedItemDiscount={onRemoveCommittedItemDiscount}
+        onEditBillDiscount={onEditBillDiscount ? () => onEditBillDiscount() : undefined}
+        onRemoveBillDiscount={onRemoveBillDiscount ? () => onRemoveBillDiscount() : undefined}
         onSend={() => void dineIn.sendToBar()}
         onCollect={dineIn.openPaymentDialog}
         onClose={() => void closeFlow.closeSession()}
@@ -150,6 +170,10 @@ export function PosOrderPanel({
         onRequestCancelUnit={onRequestCancelUnit}
         onPrintPreCheck={onPrintPreCheck}
         onPrintReceipt={onPrintReceipt}
+        onEditCommittedItemDiscount={onEditCommittedItemDiscount}
+        onRemoveCommittedItemDiscount={onRemoveCommittedItemDiscount}
+        onEditBillDiscount={onEditBillDiscount}
+        onRemoveBillDiscount={onRemoveBillDiscount}
         className="w-full h-full flex-1"
       />
     );
@@ -164,6 +188,10 @@ export function PosOrderPanel({
       onEditItem={editor.editDraftItem}
       onQuantityChange={editor.changeQuantity}
       onRemoveItem={editor.removeItem}
+      onEditItemDiscount={onEditItemDiscount}
+      onRemoveItemDiscount={onRemoveItemDiscount}
+      onEditBillDiscount={onEditBillDiscount ? () => onEditBillDiscount() : undefined}
+      onRemoveBillDiscount={onRemoveBillDiscount ? () => onRemoveBillDiscount() : undefined}
       onCheckout={checkout.openPaymentDialog}
       canCheckout={isShiftOpen && (session?.draft?.items ?? []).length > 0}
       cancelAction={cancelActionFor(session, "draft")}
