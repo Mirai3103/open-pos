@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicLong
 
 data class PendingOrdersNotice(
     val tone: PosNoticeTone,
@@ -46,7 +45,7 @@ class PendingOrdersController(
     val state: StateFlow<PendingOrdersUiState> = _state.asStateFlow()
 
     private val lock = Any()
-    private val epoch = AtomicLong(0L)
+    private var epoch: Long = 0L
     private val inFlightCounts = LinkedHashMap<String, Int>()
     private val closeRequestIds = LinkedHashMap<String, String>()
     private var activeCloseSessionId: String? = null
@@ -55,7 +54,7 @@ class PendingOrdersController(
         val uniqueIds = unitIds.asSequence().filter { it.isNotBlank() }.distinct().toList()
         if (uniqueIds.isEmpty()) return
 
-        val epochAtStart = epoch.get()
+        val epochAtStart = synchronized(lock) { epoch }
         val job = scope.launch {
             addInFlightUnits(uniqueIds, epochAtStart)
             try {
@@ -68,7 +67,7 @@ class PendingOrdersController(
                     outcomes += result.outcomes
                 }
 
-                if (epoch.get() != epochAtStart) return@launch
+                if (!isCurrentEpoch(epochAtStart)) return@launch
                 val fulfilledCount = outcomes.count { it.status == STATUS_FULFILLED }
                 val failedCount = outcomes.count { it.status == STATUS_FAILED }
                 val invalidTransitionCount = outcomes.count {
@@ -100,7 +99,7 @@ class PendingOrdersController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                if (epoch.get() == epochAtStart) {
+                if (isCurrentEpoch(epochAtStart)) {
                     val kdsActive = e is PosApiException &&
                         e.statusCode == HTTP_CONFLICT &&
                         e.code == CODE_KDS_MODE_ACTIVE
@@ -123,7 +122,7 @@ class PendingOrdersController(
                 }
             } finally {
                 removeInFlightUnits(uniqueIds, epochAtStart)
-                if (epoch.get() == epochAtStart) {
+                if (isCurrentEpoch(epochAtStart)) {
                     onRefreshSessions()
                 }
             }
@@ -133,102 +132,131 @@ class PendingOrdersController(
 
     suspend fun closeSession(sessionId: String, serviceNumber: String) {
         if (sessionId.isBlank()) return
-        val epochAtStart = epoch.get()
-        val requestId = synchronized(lock) {
+        val epochAtStart: Long
+        val requestId: String
+        synchronized(lock) {
             if (activeCloseSessionId != null) return
+            epochAtStart = epoch
             activeCloseSessionId = sessionId
-            closeRequestIds.getOrPut(sessionId) { newId() }
+            requestId = closeRequestIds.getOrPut(sessionId) { newId() }
+            _state.update { it.copy(closingSessionId = sessionId) }
         }
-        _state.update { it.copy(closingSessionId = sessionId) }
 
-        val job = scope.launch {
-            try {
-                api().close(sessionId, requestId)
-                if (epoch.get() != epochAtStart) return@launch
-                synchronized(lock) { closeRequestIds.remove(sessionId) }
-                onSessionClosed(sessionId)
-                onRefreshSessions()
-                val trimmedNumber = serviceNumber.trim()
-                val notice = if (trimmedNumber.isNotEmpty()) {
-                    PendingOrdersNotice(
-                        tone = PosNoticeTone.Success,
-                        messageRes = R.string.pending_close_success,
-                        args = listOf(trimmedNumber),
-                    )
-                } else {
-                    PendingOrdersNotice(
-                        tone = PosNoticeTone.Success,
-                        messageRes = R.string.pending_close_success_plain,
-                    )
-                }
-                setNotice(epochAtStart, notice)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                if (epoch.get() == epochAtStart) {
-                    if (e is PosApiException && e.statusCode == HTTP_CONFLICT) {
-                        if (e.code == CODE_SESSION_ALREADY_CLOSED) {
-                            synchronized(lock) { closeRequestIds.remove(sessionId) }
-                            onSessionClosed(sessionId)
-                        }
-                        onRefreshSessions()
+        val job = try {
+            scope.launch {
+                try {
+                    api().close(sessionId, requestId)
+                    val stillCurrent = synchronized(lock) {
+                        if (epoch != epochAtStart) return@synchronized false
+                        closeRequestIds.remove(sessionId)
+                        true
                     }
-                    setNotice(
-                        epochAtStart,
+                    if (!stillCurrent) return@launch
+                    onSessionClosed(sessionId)
+                    onRefreshSessions()
+                    val trimmedNumber = serviceNumber.trim()
+                    val notice = if (trimmedNumber.isNotEmpty()) {
                         PendingOrdersNotice(
-                            tone = PosNoticeTone.Error,
-                            messageRes = messageRes(e),
-                        ),
-                    )
-                }
-            } finally {
-                synchronized(lock) {
-                    if (activeCloseSessionId == sessionId) {
-                        activeCloseSessionId = null
+                            tone = PosNoticeTone.Success,
+                            messageRes = R.string.pending_close_success,
+                            args = listOf(trimmedNumber),
+                        )
+                    } else {
+                        PendingOrdersNotice(
+                            tone = PosNoticeTone.Success,
+                            messageRes = R.string.pending_close_success_plain,
+                        )
                     }
-                }
-                if (epoch.get() == epochAtStart) {
-                    _state.update { current ->
-                        if (current.closingSessionId == sessionId) {
-                            current.copy(closingSessionId = null)
-                        } else {
-                            current
+                    setNotice(epochAtStart, notice)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    if (isCurrentEpoch(epochAtStart)) {
+                        if (e is PosApiException && e.statusCode == HTTP_CONFLICT) {
+                            if (e.code == CODE_SESSION_ALREADY_CLOSED) {
+                                val stillCurrent = synchronized(lock) {
+                                    if (epoch != epochAtStart) return@synchronized false
+                                    closeRequestIds.remove(sessionId)
+                                    true
+                                }
+                                if (stillCurrent) {
+                                    onSessionClosed(sessionId)
+                                }
+                            }
+                            if (isCurrentEpoch(epochAtStart)) {
+                                onRefreshSessions()
+                            }
                         }
+                        setNotice(
+                            epochAtStart,
+                            PendingOrdersNotice(
+                                tone = PosNoticeTone.Error,
+                                messageRes = messageRes(e),
+                            ),
+                        )
                     }
+                } finally {
+                    releaseCloseSession(sessionId, epochAtStart)
                 }
             }
+        } catch (e: Throwable) {
+            releaseCloseSession(sessionId, epochAtStart)
+            throw e
         }
+        job.invokeOnCompletion { releaseCloseSession(sessionId, epochAtStart) }
         job.join()
     }
 
     fun dismissNotice() {
-        _state.update { it.copy(notice = null) }
+        synchronized(lock) {
+            _state.update { it.copy(notice = null) }
+        }
     }
 
     fun reset() {
-        epoch.incrementAndGet()
         synchronized(lock) {
+            epoch += 1L
             inFlightCounts.clear()
             closeRequestIds.clear()
             activeCloseSessionId = null
+            _state.value = PendingOrdersUiState()
         }
-        _state.value = PendingOrdersUiState()
+    }
+
+    private fun isCurrentEpoch(epochAtStart: Long): Boolean = synchronized(lock) {
+        epoch == epochAtStart
+    }
+
+    private fun releaseCloseSession(sessionId: String, epochAtStart: Long) {
+        synchronized(lock) {
+            if (epoch != epochAtStart) return
+            if (activeCloseSessionId == sessionId) {
+                activeCloseSessionId = null
+            }
+            _state.update { current ->
+                if (current.closingSessionId == sessionId) {
+                    current.copy(closingSessionId = null)
+                } else {
+                    current
+                }
+            }
+        }
     }
 
     private fun addInFlightUnits(unitIds: List<String>, epochAtStart: Long) {
-        val snapshot = synchronized(lock) {
-            if (epoch.get() != epochAtStart) return
+        synchronized(lock) {
+            if (epoch != epochAtStart) return
             for (id in unitIds) {
                 inFlightCounts[id] = (inFlightCounts[id] ?: 0) + 1
             }
-            inFlightCounts.keys.toSet()
+            val snapshot = inFlightCounts.keys.toSet()
+            _state.update { it.copy(pendingUnitIds = snapshot) }
         }
-        _state.update { it.copy(pendingUnitIds = snapshot) }
     }
 
     private fun removeInFlightUnits(unitIds: List<String>, epochAtStart: Long) {
-        val snapshot = synchronized(lock) {
-            if (epoch.get() != epochAtStart) return
+        synchronized(lock) {
+            if (epoch != epochAtStart) return
             for (id in unitIds) {
                 val next = (inFlightCounts[id] ?: 0) - 1
                 if (next <= 0) {
@@ -237,20 +265,24 @@ class PendingOrdersController(
                     inFlightCounts[id] = next
                 }
             }
-            inFlightCounts.keys.toSet()
+            val snapshot = inFlightCounts.keys.toSet()
+            _state.update { it.copy(pendingUnitIds = snapshot) }
         }
-        _state.update { it.copy(pendingUnitIds = snapshot) }
     }
 
     private fun setNotice(epochAtStart: Long, notice: PendingOrdersNotice) {
-        if (epoch.get() != epochAtStart) return
-        _state.update { it.copy(notice = notice) }
+        synchronized(lock) {
+            if (epoch != epochAtStart) return
+            _state.update { it.copy(notice = notice) }
+        }
     }
 
     private fun clearErrorNotice(epochAtStart: Long) {
-        if (epoch.get() != epochAtStart) return
-        _state.update { current ->
-            if (current.notice?.tone == PosNoticeTone.Error) current.copy(notice = null) else current
+        synchronized(lock) {
+            if (epoch != epochAtStart) return
+            _state.update { current ->
+                if (current.notice?.tone == PosNoticeTone.Error) current.copy(notice = null) else current
+            }
         }
     }
 
