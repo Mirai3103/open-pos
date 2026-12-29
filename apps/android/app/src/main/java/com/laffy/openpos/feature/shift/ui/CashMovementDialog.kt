@@ -79,6 +79,7 @@ fun CashMovementDialog(
     store: ShiftStore,
     onApprovalVisibleChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onRecorded: () -> Unit = {},
 ) {
     val ids = remember(shiftId) { RetryableIntentId<CashMovementIntent>(::newRequestId) }
 
@@ -467,6 +468,7 @@ fun CashMovementDialog(
                         is ShiftCommandResult.Success -> {
                             ids.reset()
                             showApproval = false
+                            onRecorded()
                             onDismiss()
                             ManagerApprovalOutcome.Approved
                         }

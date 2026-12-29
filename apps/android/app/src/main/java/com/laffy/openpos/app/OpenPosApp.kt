@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,8 @@ import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
+import com.laffy.openpos.feature.shift.ShiftDetailState
+import com.laffy.openpos.feature.shift.ShiftDetailStore
 import com.laffy.openpos.feature.shift.ShiftState
 import com.laffy.openpos.feature.shift.ShiftStore
 import com.laffy.openpos.feature.shift.ui.ClosedShiftSummaryDialog
@@ -95,6 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val SERVICE_MODE_DINE_IN = "DINE_IN"
+private const val SHIFT_STATE_OPEN = "OPEN"
 private const val SHIFT_STATE_CLOSING = "CLOSING"
 private const val ROLE_MANAGER = "MANAGER"
 
@@ -109,6 +113,7 @@ fun OpenPosApp(
     val refreshError by container.sessionManager.refreshError.collectAsStateWithLifecycle()
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
     val shiftState by container.shiftStore.state.collectAsStateWithLifecycle()
+    val shiftDetailState by container.shiftDetailStore.state.collectAsStateWithLifecycle()
     val dineInState by container.dineInController.state.collectAsStateWithLifecycle()
     val manualDiscountState by container.manualDiscountController.state.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
@@ -121,6 +126,7 @@ fun OpenPosApp(
         authRefreshJob.value = scope.launch { container.sessionManager.refresh() }
     }
     var activeTab by remember(serverUrl) { mutableStateOf(PosTab.SALES) }
+    val latestActiveTab by rememberUpdatedState(activeTab)
     var completedSale by remember(serverUrl) { mutableStateOf<CompletedSale?>(null) }
     var closedShiftSummary by remember(serverUrl) { mutableStateOf<ClosedShiftDetail?>(null) }
     var managerApprovalVisible by remember(serverUrl) { mutableStateOf(false) }
@@ -233,6 +239,27 @@ fun OpenPosApp(
     }
 
     val isActiveCashier = serverUrl != null && authState is AuthState.Active
+    val blindCountOn = storeFeaturesState.blindShiftCountEnabled
+    val currentShiftId = shiftState.shift?.id
+    val currentShiftState = shiftState.shift?.state
+
+    LaunchedEffect(isActiveCashier, currentShiftId, currentShiftState, blindCountOn) {
+        if (!isActiveCashier || currentShiftId == null || currentShiftState != SHIFT_STATE_OPEN || blindCountOn) {
+            container.shiftDetailStore.clear()
+        }
+    }
+
+    LaunchedEffect(isActiveCashier, activeTab, currentShiftId, currentShiftState, blindCountOn) {
+        if (isActiveCashier &&
+            activeTab == PosTab.SHIFT &&
+            currentShiftId != null &&
+            currentShiftState == SHIFT_STATE_OPEN &&
+            !blindCountOn
+        ) {
+            container.shiftDetailStore.refresh(currentShiftId)
+        }
+    }
+
     LaunchedEffect(lifecycleOwner, isActiveCashier, serverUrl, connectionEpoch) {
         if (!isActiveCashier) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -247,6 +274,15 @@ fun OpenPosApp(
                     }
                     if (SaleStore.TOPIC_FEATURES in topics) {
                         launch { container.storeFeaturesStore.refresh() }
+                    }
+                    val activeShift = container.shiftStore.state.value.shift
+                    if (latestActiveTab == PosTab.SHIFT &&
+                        activeShift != null &&
+                        activeShift.state == SHIFT_STATE_OPEN &&
+                        !container.storeFeaturesStore.state.value.blindShiftCountEnabled &&
+                        topics.any { it in ShiftDetailStore.REFRESH_TOPICS }
+                    ) {
+                        launch { container.shiftDetailStore.refresh(activeShift.id) }
                     }
                     container.saleStore.refresh(topics, includeShift = false)
                 },
@@ -302,6 +338,20 @@ fun OpenPosApp(
             saleState = saleState,
             shiftState = shiftState,
             shiftStore = container.shiftStore,
+            shiftDetailState = shiftDetailState,
+            blindCountOn = blindCountOn,
+            onRefreshShiftDetail = { id ->
+                scope.launch {
+                    val activeShift = container.shiftStore.state.value.shift
+                    if (!container.storeFeaturesStore.state.value.blindShiftCountEnabled &&
+                        activeShift?.id == id &&
+                        activeShift.state == SHIFT_STATE_OPEN
+                    ) {
+                        container.shiftDetailStore.refresh(id)
+                    }
+                }
+            },
+            onLoadCompletedSale = { id -> container.api().completedSale(id) },
             dineInState = dineInState,
             manualDiscountState = manualDiscountState,
             salesActions = salesActions,
@@ -367,6 +417,10 @@ private fun OpenPosApp(
     saleState: SaleState,
     shiftState: ShiftState,
     shiftStore: ShiftStore,
+    shiftDetailState: ShiftDetailState,
+    blindCountOn: Boolean,
+    onRefreshShiftDetail: (String) -> Unit,
+    onLoadCompletedSale: suspend (String) -> CompletedSale,
     dineInState: DineInUiState,
     manualDiscountState: ManualDiscountUiState,
     salesActions: SalesActions,
@@ -542,6 +596,8 @@ private fun OpenPosApp(
                                                 ShiftScreen(
                                                     state = shiftState,
                                                     store = shiftStore,
+                                                    detailState = shiftDetailState,
+                                                    blindCountOn = blindCountOn,
                                                     connected = saleState.connected,
                                                     managerPrefillCode = if (ROLE_MANAGER in activeIdentity.roles) {
                                                         activeIdentity.loginCode
@@ -551,6 +607,9 @@ private fun OpenPosApp(
                                                     dialogsEnabled = workspaceDialogsEnabled,
                                                     onApprovalVisibleChanged = onManagerApprovalVisibleChanged,
                                                     onShowClosedSummary = onShowClosedShiftSummary,
+                                                    onRefreshDetail = onRefreshShiftDetail,
+                                                    onLoadCompletedSale = onLoadCompletedSale,
+                                                    onEnterSession = onEnterSession,
                                                 )
                                             }
                                         }

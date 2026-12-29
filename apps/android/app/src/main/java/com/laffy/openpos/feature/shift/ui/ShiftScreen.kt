@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.network.ClosedShiftDetail
+import com.laffy.openpos.core.network.CompletedSale
+import com.laffy.openpos.feature.shift.ShiftDetailState
 import com.laffy.openpos.feature.shift.ShiftState
 import com.laffy.openpos.feature.shift.ShiftStore
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
@@ -53,6 +55,8 @@ private sealed interface ShiftDialog {
     data class CashCount(val shiftId: String, val mode: CashCountMode) : ShiftDialog
     data class QrObservation(val shiftId: String) : ShiftDialog
     data class CloseShift(val shiftId: String) : ShiftDialog
+    data class ShiftDetail(val shiftId: String) : ShiftDialog
+    data class CompletedSaleDetail(val shiftId: String, val completedSaleId: String) : ShiftDialog
 }
 
 /**
@@ -64,11 +68,16 @@ private sealed interface ShiftDialog {
 fun ShiftScreen(
     state: ShiftState,
     store: ShiftStore,
+    detailState: ShiftDetailState,
+    blindCountOn: Boolean,
     connected: Boolean,
     managerPrefillCode: String,
     dialogsEnabled: Boolean,
     onApprovalVisibleChanged: (Boolean) -> Unit,
     onShowClosedSummary: (ClosedShiftDetail) -> Unit,
+    onRefreshDetail: (String) -> Unit,
+    onLoadCompletedSale: suspend (String) -> CompletedSale,
+    onEnterSession: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -81,6 +90,14 @@ fun ShiftScreen(
     LaunchedEffect(shiftId, shiftState) {
         activeDialog = null
         onApprovalVisibleChanged(false)
+    }
+
+    LaunchedEffect(blindCountOn) {
+        if (blindCountOn &&
+            (activeDialog is ShiftDialog.ShiftDetail || activeDialog is ShiftDialog.CompletedSaleDetail)
+        ) {
+            activeDialog = null
+        }
     }
 
     val validDialog = activeDialog?.takeIf { dialog ->
@@ -99,9 +116,18 @@ fun ShiftScreen(
                 shiftId == dialog.shiftId &&
                     shiftState == SHIFT_STATE_CLOSING &&
                     shift.reconciliation != null
+            is ShiftDialog.ShiftDetail ->
+                !blindCountOn && shiftId == dialog.shiftId && shiftState == SHIFT_STATE_OPEN
+            is ShiftDialog.CompletedSaleDetail ->
+                !blindCountOn && shiftId == dialog.shiftId && shiftState == SHIFT_STATE_OPEN
         }
     }
     val overlayOpen = dialogsEnabled && validDialog != null
+    val currentShiftDetailState = if (shiftId != null && detailState.shiftId == shiftId) {
+        detailState
+    } else {
+        ShiftDetailState()
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -162,6 +188,8 @@ fun ShiftScreen(
                                     shift = shift,
                                     connected = connected,
                                     busy = state.busy,
+                                    blindCountOn = blindCountOn,
+                                    detailState = currentShiftDetailState,
                                     onPayInClick = {
                                         store.dismissNotice()
                                         activeDialog = ShiftDialog.CashMovement(
@@ -182,6 +210,24 @@ fun ShiftScreen(
                                             shiftId = shift.id,
                                             mode = CashCountMode.START_RECONCILIATION,
                                         )
+                                    },
+                                    onOpenDetailClick = {
+                                        if (!blindCountOn) {
+                                            activeDialog = ShiftDialog.ShiftDetail(shift.id)
+                                        }
+                                    },
+                                    onOrderClick = { saleId ->
+                                        if (!blindCountOn) {
+                                            activeDialog = ShiftDialog.CompletedSaleDetail(
+                                                shiftId = shift.id,
+                                                completedSaleId = saleId,
+                                            )
+                                        }
+                                    },
+                                    onRetryDetailClick = {
+                                        if (!blindCountOn) {
+                                            onRefreshDetail(shift.id)
+                                        }
                                     },
                                 )
                             }
@@ -245,13 +291,34 @@ fun ShiftScreen(
                         store = store,
                         onApprovalVisibleChanged = onApprovalVisibleChanged,
                         onDismiss = { activeDialog = null },
+                        onRecorded = {
+                            if (!blindCountOn) {
+                                onRefreshDetail(validDialog.shiftId)
+                            }
+                        },
                     )
                 }
                 is ShiftDialog.CashCount -> {
+                    val expectedCashVnd = when (validDialog.mode) {
+                        CashCountMode.START_RECONCILIATION ->
+                            if (!blindCountOn && detailState.shiftId == validDialog.shiftId) {
+                                detailState.detail?.drawer?.expectedCashVnd
+                            } else {
+                                null
+                            }
+                        CashCountMode.RECOUNT ->
+                            if (!blindCountOn) {
+                                shift?.reconciliation?.expectedCashVnd
+                            } else {
+                                null
+                            }
+                    }
                     CashCountDialog(
                         shiftId = validDialog.shiftId,
                         mode = validDialog.mode,
                         store = store,
+                        guided = !blindCountOn,
+                        expectedCashVnd = expectedCashVnd,
                         onDismiss = { activeDialog = null },
                     )
                 }
@@ -262,6 +329,9 @@ fun ShiftScreen(
                         initialReceivedVnd = latestQr?.observedReceivedVnd ?: 0L,
                         initialRefundedVnd = latestQr?.observedRefundedVnd ?: 0L,
                         store = store,
+                        guided = !blindCountOn,
+                        expectedReceivedVnd = shift?.reconciliation?.expectedManualQrReceivedVnd,
+                        expectedRefundedVnd = shift?.reconciliation?.manualQrRefundVnd,
                         onDismiss = { activeDialog = null },
                     )
                 }
@@ -281,6 +351,25 @@ fun ShiftScreen(
                             onDismiss = { activeDialog = null },
                         )
                     }
+                }
+                is ShiftDialog.ShiftDetail -> {
+                    ShiftDetailDialog(
+                        shiftId = validDialog.shiftId,
+                        state = currentShiftDetailState,
+                        onRefresh = { onRefreshDetail(validDialog.shiftId) },
+                        onEnterSession = { sessionId ->
+                            activeDialog = null
+                            onEnterSession(sessionId)
+                        },
+                        onDismiss = { activeDialog = null },
+                    )
+                }
+                is ShiftDialog.CompletedSaleDetail -> {
+                    CompletedSaleDetailDialog(
+                        completedSaleId = validDialog.completedSaleId,
+                        loadSale = onLoadCompletedSale,
+                        onDismiss = { activeDialog = null },
+                    )
                 }
             }
         }
