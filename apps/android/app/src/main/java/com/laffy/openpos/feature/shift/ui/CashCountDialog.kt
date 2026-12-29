@@ -103,7 +103,13 @@ fun CashCountDialog(
     val canConfirm = !submitting && isValidShiftAmount(totalVnd, allowZero = true)
 
     val title = when (mode) {
-        CashCountMode.START_RECONCILIATION -> stringResource(R.string.shift_start_reconciliation_title)
+        CashCountMode.START_RECONCILIATION -> stringResource(
+            if (showGuided) {
+                R.string.shift_start_reconciliation_guided_title
+            } else {
+                R.string.shift_start_reconciliation_title
+            },
+        )
         CashCountMode.RECOUNT -> stringResource(R.string.shift_closing_cash_recount_title, nextAttemptNumber)
     }
     val confirmLabel = when {
@@ -225,43 +231,48 @@ fun CashCountDialog(
                     totalLabel = stringResource(R.string.shift_amount_total_label),
                     enabled = !submitting,
                 )
-
-                if (showGuided) {
-                    GuidedCashDiffStrip(
-                        countedVnd = totalVnd,
-                        expectedCashVnd = guidedExpectedCash,
-                    )
-                }
             }
 
             PosDialogFooter(divider = true) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        enabled = !submitting,
-                        modifier = Modifier
-                            .widthIn(min = 112.dp)
-                            .heightIn(min = 56.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shift_cancel),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    if (showGuided) {
+                        GuidedCashDiffStrip(
+                            countedVnd = totalVnd,
+                            expectedCashVnd = guidedExpectedCash,
                         )
                     }
 
-                    PosPrimaryButton(
-                        text = confirmLabel,
-                        loadingText = stringResource(R.string.checkout_working),
-                        onClick = ::submit,
-                        enabled = canConfirm,
-                        loading = submitting,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            enabled = !submitting,
+                            modifier = Modifier
+                                .widthIn(min = 112.dp)
+                                .heightIn(min = 56.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.shift_cancel),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        PosPrimaryButton(
+                            text = confirmLabel,
+                            loadingText = stringResource(R.string.checkout_working),
+                            onClick = ::submit,
+                            enabled = canConfirm,
+                            loading = submitting,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
