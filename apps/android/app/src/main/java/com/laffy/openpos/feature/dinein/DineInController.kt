@@ -5,6 +5,7 @@ import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.checkout.CheckoutController
+import com.laffy.openpos.feature.discount.ManualDiscountController
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.DineInIds
@@ -18,6 +19,7 @@ import com.laffy.openpos.feature.sales.rules.sendFailed
 import com.laffy.openpos.feature.sales.rules.sessionChanged
 import com.laffy.openpos.feature.sales.rules.submitDone
 import com.laffy.openpos.feature.sales.rules.submitId
+import com.laffy.openpos.feature.sales.rules.zeroConfirmDiscountAmountVnd
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,7 @@ data class DineInUiState(
     val sending: Boolean = false,
     @StringRes val sendError: Int? = null,
     val mutating: Boolean = false,
+    val pendingZeroConfirmVnd: Long? = null,
 )
 
 /**
@@ -62,11 +65,29 @@ class DineInController(
         }
     }
 
-    suspend fun sendToBar(): Boolean {
-        val session = store.state.value.session ?: return false
+    suspend fun sendToBar(): Boolean = executeSendToBar(confirmZero = false)
+
+    suspend fun confirmZeroSend(): Boolean {
+        if (_state.value.pendingZeroConfirmVnd == null) return false
+        return executeSendToBar(confirmZero = true)
+    }
+
+    fun dismissZeroSend() {
+        _state.update { it.copy(pendingZeroConfirmVnd = null) }
+    }
+
+    private suspend fun executeSendToBar(confirmZero: Boolean): Boolean {
+        val session = store.state.value.session
+        if (session == null) {
+            if (confirmZero) _state.update { it.copy(pendingZeroConfirmVnd = null) }
+            return false
+        }
         val sessionId = session.id
         val plan = planSendToBar(deriveDineInStatus(session))
-        if (!plan.submit) return false
+        if (!plan.submit) {
+            if (confirmZero) _state.update { it.copy(pendingZeroConfirmVnd = null) }
+            return false
+        }
         if (!inFlight.compareAndSet(false, true)) return false
 
         var sent = false
@@ -74,12 +95,25 @@ class DineInController(
             val prevSendError = _state.value.sendError
             try {
                 if (!isCurrentSession(sessionId)) return@launch
-                _state.update { it.copy(sending = true, sendError = null) }
+                _state.update {
+                    it.copy(
+                        sending = true,
+                        sendError = null,
+                        pendingZeroConfirmVnd = if (confirmZero) null else it.pendingZeroConfirmVnd,
+                    )
+                }
                 if (plan.commit) {
+                    if (confirmZero) {
+                        synchronized(stateLock) {
+                            if (lastSessionId == sessionId) {
+                                ids = commitDone(ids)
+                            }
+                        }
+                    }
                     if (!isCurrentSession(sessionId)) return@launch
                     val commitResult = store.command { api ->
-                        val reqId = obtainCommitId(sessionId)
-                        api.commit(sessionId, reqId)
+                        val reqId = obtainCommitId(sessionId, confirmZero)
+                        api.commit(sessionId, reqId, confirmZero)
                     }
                     if (commitResult == null) {
                         if (isCurrentSession(sessionId)) {
@@ -89,6 +123,24 @@ class DineInController(
                     }
                     val committed = commitResult.getOrElse { error ->
                         if (error is SessionSwitchedException) return@launch
+                        if (
+                            error is PosApiException &&
+                            error.code == ManualDiscountController.CODE_DISCOUNT_ZERO_UNCONFIRMED &&
+                            !confirmZero
+                        ) {
+                            synchronized(stateLock) {
+                                if (lastSessionId == sessionId) {
+                                    ids = commitDone(ids)
+                                }
+                            }
+                            if (isCurrentSession(sessionId)) {
+                                val freshSession = store.state.value.session ?: session
+                                _state.update {
+                                    it.copy(pendingZeroConfirmVnd = zeroConfirmDiscountAmountVnd(freshSession))
+                                }
+                            }
+                            return@launch
+                        }
                         handleSendFailure(sessionId, error, allowAlreadyDone = false)
                         return@launch
                     }
@@ -358,11 +410,11 @@ class DineInController(
         return false
     }
 
-    private fun obtainCommitId(sessionId: String): String = synchronized(stateLock) {
+    private fun obtainCommitId(sessionId: String, confirmZero: Boolean = false): String = synchronized(stateLock) {
         if (lastSessionId != sessionId || store.state.value.session?.id != sessionId) {
             throw SessionSwitchedException()
         }
-        val next = commitId(ids, newId)
+        val next = commitId(ids, newId, confirmZero)
         ids = next.ids
         next.id
     }
@@ -389,7 +441,7 @@ class DineInController(
             }
         }
         if (changed) {
-            _state.update { it.copy(sendError = null) }
+            _state.update { it.copy(sendError = null, pendingZeroConfirmVnd = null) }
         }
     }
 

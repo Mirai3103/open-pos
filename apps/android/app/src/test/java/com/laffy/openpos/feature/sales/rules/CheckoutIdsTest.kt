@@ -111,4 +111,44 @@ class CheckoutIdsTest {
         assertNotEquals(pay, ids.payId(payload))
         assertNotEquals(submit, ids.submitId())
     }
+
+    @Test
+    fun resetCommitIdMintsNewCommitIdAndLeavesSubmitIdUntouched() {
+        val ids = CheckoutIds(counter())
+
+        val commit1 = ids.commitId()
+        val submit1 = ids.submitId()
+
+        ids.resetCommitId()
+
+        val commit2 = ids.commitId()
+        assertNotEquals(commit1, commit2)
+        assertEquals(submit1, ids.submitId())
+    }
+
+    @Test
+    fun commitIdReusesSameConfirmZeroFlagAndMintsFreshWhenFlagDiffers() {
+        val ids = CheckoutIds(counter())
+
+        val unconfirmed1 = ids.commitId(confirmZero = false)
+        val unconfirmed2 = ids.commitId(confirmZero = false)
+        assertEquals("id-1", unconfirmed1)
+        assertEquals(unconfirmed1, unconfirmed2)
+
+        val confirmed1 = ids.commitId(confirmZero = true)
+        val confirmed2 = ids.commitId(confirmZero = true)
+        assertEquals("id-2", confirmed1)
+        assertNotEquals(unconfirmed1, confirmed1)
+        assertEquals(confirmed1, confirmed2)
+
+        // Switching back to confirmZero = false must mint a fresh id to avoid 409 REQUEST_CONFLICT
+        val unconfirmedAfter = ids.commitId(confirmZero = false)
+        assertEquals("id-3", unconfirmedAfter)
+        assertNotEquals(confirmed1, unconfirmedAfter)
+
+        // Reset clears confirmZero state too
+        ids.commitId(confirmZero = true)
+        ids.resetCommitId()
+        assertEquals("id-5", ids.commitId(confirmZero = true))
+    }
 }

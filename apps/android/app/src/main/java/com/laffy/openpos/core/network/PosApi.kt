@@ -55,7 +55,48 @@ interface PosApi {
     suspend fun setNote(sessionId: String, itemId: String, note: String, requestId: String): ServiceSession
     suspend fun setSize(sessionId: String, itemId: String, sizeId: String?, requestId: String): ServiceSession
     suspend fun removeItem(sessionId: String, itemId: String, requestId: String): ServiceSession
-    suspend fun commit(sessionId: String, requestId: String): ServiceSession
+    suspend fun commit(sessionId: String, requestId: String, confirmZero: Boolean = false): ServiceSession
+    suspend fun setOrderNote(sessionId: String, note: String, requestId: String): ServiceSession
+    suspend fun setDraftItemDiscount(
+        sessionId: String,
+        itemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ): ServiceSession
+    suspend fun removeDraftItemDiscount(sessionId: String, itemId: String, requestId: String): ServiceSession
+    suspend fun setDraftBillDiscount(
+        sessionId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ): ServiceSession
+    suspend fun removeDraftBillDiscount(sessionId: String, requestId: String): ServiceSession
+    suspend fun setCommittedItemDiscount(
+        sessionId: String,
+        committedItemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean = false,
+    ): ServiceSession
+    suspend fun removeCommittedItemDiscount(
+        sessionId: String,
+        committedItemId: String,
+        requestId: String,
+    ): ServiceSession
+    suspend fun setCheckDiscount(
+        checkId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean = false,
+    ): ServiceSession
+    suspend fun removeCheckDiscount(checkId: String, requestId: String): ServiceSession
     suspend fun startNewDraft(sessionId: String, requestId: String): ServiceSession
     suspend fun clearDraft(sessionId: String, requestId: String): ServiceSession
     suspend fun withdrawRound(sessionId: String, reason: String, note: String?, requestId: String): ServiceSession

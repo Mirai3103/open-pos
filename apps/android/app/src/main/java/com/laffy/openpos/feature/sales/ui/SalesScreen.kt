@@ -9,10 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,6 +25,7 @@ import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.image.LocalMenuImageLoader
 import com.laffy.openpos.core.image.LocalMenuServerUrl
 import com.laffy.openpos.core.network.DraftItem
+import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.MenuCategory
 import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.PosApiException
@@ -33,8 +36,15 @@ import com.laffy.openpos.feature.dinein.ui.CancelUnitDialog
 import com.laffy.openpos.feature.dinein.ui.ChangeTablesDialog
 import com.laffy.openpos.feature.dinein.ui.MergeSessionDialog
 import com.laffy.openpos.feature.dinein.ui.WithdrawRoundDialog
+import com.laffy.openpos.feature.discount.ManualDiscountOutcome
+import com.laffy.openpos.feature.discount.ManualDiscountTarget
+import com.laffy.openpos.feature.discount.ManualDiscountUiState
+import com.laffy.openpos.feature.discount.ui.ManualDiscountDialog
+import com.laffy.openpos.feature.discount.ui.ZeroDiscountConfirmDialog
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.rules.BillDiscountTarget
 import com.laffy.openpos.feature.sales.rules.DraftLineEdit
+import com.laffy.openpos.feature.sales.rules.ManualDiscountKind
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PickerConfig
 import com.laffy.openpos.feature.sales.rules.PosPhase
@@ -44,6 +54,7 @@ import com.laffy.openpos.feature.sales.rules.initialConfig
 import com.laffy.openpos.feature.sales.rules.isDineIn
 import com.laffy.openpos.feature.sales.rules.needsPicker
 import com.laffy.openpos.feature.sales.rules.openDraftLine
+import com.laffy.openpos.feature.sales.rules.resolveBillDiscountTarget
 import com.laffy.openpos.feature.sales.rules.sessionTableLabel
 import com.laffy.openpos.feature.sales.rules.takeawayAbandonReason
 import com.laffy.openpos.feature.sales.rules.withdrawRoundIsPaid
@@ -88,6 +99,21 @@ class SalesActions(
         { _, _, _ -> Result.failure(IllegalStateException("Not wired")) },
     val onLeaveToFloor: () -> Unit = {},
     val onGoToShift: () -> Unit = {},
+    val onSaveOrderNote: suspend (String) -> Result<ServiceSession> =
+        { Result.failure(IllegalStateException("Not wired")) },
+    val onApplyManualDiscount: suspend (
+        target: ManualDiscountTarget,
+        kind: ManualDiscountKind,
+        value: Long,
+        reason: String,
+    ) -> ManualDiscountOutcome = { _, _, _, _ -> ManualDiscountOutcome.Failed(R.string.error_generic) },
+    val onRemoveManualDiscount: suspend (ManualDiscountTarget) -> Result<ServiceSession> =
+        { Result.failure(IllegalStateException("Not wired")) },
+    val onConfirmZeroManualDiscount: () -> Unit = {},
+    val onDismissZeroManualDiscount: () -> Unit = {},
+    val onConfirmZeroSend: () -> Unit = {},
+    val onDismissZeroSend: () -> Unit = {},
+    val onShowNotice: (Int) -> Unit = {},
 )
 
 private sealed interface PickerTarget {
@@ -120,6 +146,12 @@ private data class CancelUnitTarget(
     val unit: PreparationUnit,
 )
 
+private data class DiscountDialogRequest(
+    val sessionId: String,
+    val target: ManualDiscountTarget,
+    val current: ManualDiscount?,
+)
+
 @Composable
 fun SalesScreen(
     state: SaleState,
@@ -127,9 +159,11 @@ fun SalesScreen(
     actions: SalesActions,
     modifier: Modifier = Modifier,
     dialogsEnabled: Boolean = true,
+    manualDiscountState: ManualDiscountUiState = ManualDiscountUiState(),
 ) {
     val scope = rememberCoroutineScope()
     val currentSessionId = state.session?.id
+    val latestSessionId by rememberUpdatedState(currentSessionId)
     val dineInStatus = remember(state.session) { deriveDineInStatus(state.session) }
     val sessionIsDineIn = isDineIn(state.session)
 
@@ -161,6 +195,15 @@ fun SalesScreen(
     var openTableIdleResetKey by remember { mutableIntStateOf(0) }
     var openTableIdleBusy by remember { mutableStateOf(false) }
 
+    var discountDialogRequest by remember { mutableStateOf<DiscountDialogRequest?>(null) }
+    var discountDialogErrorRes by remember { mutableStateOf<Int?>(null) }
+    var discountDialogBusy by remember { mutableStateOf(false) }
+    var inlineDiscountBusy by remember { mutableStateOf(false) }
+
+    var orderNoteDialogSessionId by remember { mutableStateOf<String?>(null) }
+    var orderNoteErrorRes by remember { mutableStateOf<Int?>(null) }
+    var orderNoteBusy by remember { mutableStateOf(false) }
+
     LaunchedEffect(currentSessionId) {
         confirmCancelRequest = null
         changeTablesSessionId = null
@@ -176,6 +219,13 @@ fun SalesScreen(
         cancelUnitTarget = null
         cancelUnitErrorRes = null
         cancelUnitBusy = false
+        discountDialogRequest = null
+        discountDialogErrorRes = null
+        discountDialogBusy = false
+        inlineDiscountBusy = false
+        orderNoteDialogSessionId = null
+        orderNoteErrorRes = null
+        orderNoteBusy = false
         if (pickerTarget is PickerTarget.Edit) {
             pickerTarget = null
         }
@@ -199,6 +249,7 @@ fun SalesScreen(
     val serverUrl = LocalMenuServerUrl.current
 
     val canPickFromMenu = state.canSell && !dineInState.sending && !dineInState.mutating &&
+        !manualDiscountState.mutating &&
         if (sessionIsDineIn) {
             dineInStatus.canOrder
         } else {
@@ -230,6 +281,14 @@ fun SalesScreen(
         session != null && it.sessionId == currentSessionId
     }
     val showOpenTableIdle = openTableIdleOpen && session == null && state.preferredMode == ServiceMode.DINE_IN
+    val activeDiscountRequest = discountDialogRequest?.takeIf {
+        session != null && it.sessionId == currentSessionId
+    }
+    val activeOrderNoteSession = session?.takeIf { orderNoteDialogSessionId == currentSessionId }
+    val activeZeroManualDiscount = manualDiscountState.pendingZeroConfirm?.takeIf {
+        session != null && it.target.sessionId == currentSessionId
+    }
+    val activeZeroSendVnd = dineInState.pendingZeroConfirmVnd
 
     val overlayOpen = dialogsEnabled && (
         activePickerTarget != null ||
@@ -238,9 +297,32 @@ fun SalesScreen(
             activeMergeSession != null ||
             activeWithdrawSession != null ||
             activeCancelUnitTarget != null ||
-            showOpenTableIdle
+            showOpenTableIdle ||
+            activeDiscountRequest != null ||
+            activeOrderNoteSession != null ||
+            activeZeroManualDiscount != null ||
+            activeZeroSendVnd != null
         )
-    val dialogBusy = state.busy || dineInState.sending || dineInState.mutating
+    val dialogBusy = state.busy || dineInState.sending || dineInState.mutating || manualDiscountState.mutating
+    val discountBusy = manualDiscountState.mutating || discountDialogBusy || inlineDiscountBusy || orderNoteBusy
+
+    fun removeInlineDiscount(target: ManualDiscountTarget) {
+        if (inlineDiscountBusy || discountBusy || dialogBusy) return
+        inlineDiscountBusy = true
+        scope.launch {
+            try {
+                actions.onRemoveManualDiscount(target).onFailure { err ->
+                    if (latestSessionId == target.sessionId) {
+                        actions.onShowNotice(messageRes(err))
+                    }
+                }
+            } finally {
+                if (latestSessionId == target.sessionId) {
+                    inlineDiscountBusy = false
+                }
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -398,6 +480,86 @@ fun SalesScreen(
                     },
                     onBackToFloor = actions.onLeaveToFloor,
                     onGoToShift = actions.onGoToShift,
+                    onEditOrderNoteClick = {
+                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
+                        currentSessionId?.let { id ->
+                            orderNoteErrorRes = null
+                            orderNoteDialogSessionId = id
+                        }
+                    },
+                    onEditDraftItemDiscount = { line ->
+                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
+                        currentSessionId?.let { id ->
+                            discountDialogErrorRes = null
+                            discountDialogRequest = DiscountDialogRequest(
+                                sessionId = id,
+                                target = ManualDiscountTarget.DraftItem(id, line.id),
+                                current = line.manualDiscount,
+                            )
+                        }
+                    },
+                    onRemoveDraftItemDiscount = { line ->
+                        currentSessionId?.let { id ->
+                            removeInlineDiscount(ManualDiscountTarget.DraftItem(id, line.id))
+                        }
+                    },
+                    onEditCommittedItemDiscount = { committedItemId, current ->
+                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
+                        currentSessionId?.let { id ->
+                            discountDialogErrorRes = null
+                            discountDialogRequest = DiscountDialogRequest(
+                                sessionId = id,
+                                target = ManualDiscountTarget.CommittedItem(id, committedItemId),
+                                current = current,
+                            )
+                        }
+                    },
+                    onRemoveCommittedItemDiscount = { committedItemId ->
+                        currentSessionId?.let { id ->
+                            removeInlineDiscount(ManualDiscountTarget.CommittedItem(id, committedItemId))
+                        }
+                    },
+                    onEditBillDiscount = {
+                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
+                        when (val resolved = resolveBillDiscountTarget(session)) {
+                            is BillDiscountTarget.CheckTarget -> currentSessionId?.let { id ->
+                                discountDialogErrorRes = null
+                                discountDialogRequest = DiscountDialogRequest(
+                                    sessionId = id,
+                                    target = ManualDiscountTarget.CheckBill(id, resolved.checkId),
+                                    current = resolved.current,
+                                )
+                            }
+
+                            is BillDiscountTarget.DraftTarget -> {
+                                discountDialogErrorRes = null
+                                discountDialogRequest = DiscountDialogRequest(
+                                    sessionId = resolved.sessionId,
+                                    target = ManualDiscountTarget.DraftBill(resolved.sessionId),
+                                    current = resolved.current,
+                                )
+                            }
+
+                            BillDiscountTarget.Locked, BillDiscountTarget.None -> Unit
+                        }
+                    },
+                    onRemoveBillDiscount = {
+                        val target = when (val resolved = resolveBillDiscountTarget(session)) {
+                            is BillDiscountTarget.CheckTarget -> currentSessionId?.let { id ->
+                                ManualDiscountTarget.CheckBill(id, resolved.checkId)
+                            }
+
+                            is BillDiscountTarget.DraftTarget -> ManualDiscountTarget.DraftBill(resolved.sessionId)
+                            BillDiscountTarget.Locked, BillDiscountTarget.None -> null
+                        } ?: return@OrderPanel
+                        removeInlineDiscount(target)
+                    },
+                    onRemoveStrandedDraftDiscount = {
+                        currentSessionId?.let { id ->
+                            removeInlineDiscount(ManualDiscountTarget.DraftBill(id))
+                        }
+                    },
+                    discountBusy = discountBusy,
                 )
             }
         }
@@ -695,6 +857,134 @@ fun SalesScreen(
                         openTableIdleErrorRes = null
                     }
                 },
+            )
+        }
+
+        if (dialogsEnabled && activeDiscountRequest != null) {
+            val req = activeDiscountRequest
+            key(req) {
+                ManualDiscountDialog(
+                    scope = req.target.scope,
+                    current = req.current,
+                    busy = discountDialogBusy || manualDiscountState.mutating,
+                    errorRes = discountDialogErrorRes,
+                    onSubmit = { kind, value, reason ->
+                        if (discountDialogBusy || dialogBusy) return@ManualDiscountDialog
+                        discountDialogBusy = true
+                        discountDialogErrorRes = null
+                        scope.launch {
+                            val outcome = try {
+                                actions.onApplyManualDiscount(req.target, kind, value, reason)
+                            } finally {
+                                if (discountDialogRequest == req) {
+                                    discountDialogBusy = false
+                                }
+                            }
+                            if (discountDialogRequest != req) return@launch
+                            when (outcome) {
+                                ManualDiscountOutcome.Applied,
+                                is ManualDiscountOutcome.NeedsZeroConfirm,
+                                -> {
+                                    discountDialogRequest = null
+                                    discountDialogErrorRes = null
+                                }
+
+                                is ManualDiscountOutcome.Failed -> {
+                                    discountDialogErrorRes = outcome.errorRes
+                                }
+                            }
+                        }
+                    },
+                    onRemove = {
+                        if (discountDialogBusy || dialogBusy) return@ManualDiscountDialog
+                        discountDialogBusy = true
+                        discountDialogErrorRes = null
+                        scope.launch {
+                            val result = try {
+                                actions.onRemoveManualDiscount(req.target)
+                            } finally {
+                                if (discountDialogRequest == req) {
+                                    discountDialogBusy = false
+                                }
+                            }
+                            if (discountDialogRequest != req) return@launch
+                            result.fold(
+                                onSuccess = {
+                                    discountDialogRequest = null
+                                    discountDialogErrorRes = null
+                                },
+                                onFailure = { error ->
+                                    discountDialogErrorRes = messageRes(error)
+                                },
+                            )
+                        }
+                    },
+                    onDismiss = {
+                        if (!discountDialogBusy && !manualDiscountState.mutating) {
+                            discountDialogRequest = null
+                            discountDialogErrorRes = null
+                        }
+                    },
+                )
+            }
+        }
+
+        if (dialogsEnabled && activeOrderNoteSession != null) {
+            val targetSessionId = activeOrderNoteSession.id
+            key(targetSessionId) {
+                OrderNoteDialog(
+                    initialNote = activeOrderNoteSession.orderNote.orEmpty(),
+                    busy = orderNoteBusy,
+                    errorRes = orderNoteErrorRes,
+                    onSave = { note ->
+                        if (orderNoteBusy || dialogBusy) return@OrderNoteDialog
+                        orderNoteBusy = true
+                        orderNoteErrorRes = null
+                        scope.launch {
+                            val result = try {
+                                actions.onSaveOrderNote(note)
+                            } finally {
+                                if (orderNoteDialogSessionId == targetSessionId) {
+                                    orderNoteBusy = false
+                                }
+                            }
+                            if (orderNoteDialogSessionId != targetSessionId) return@launch
+                            result.fold(
+                                onSuccess = {
+                                    orderNoteDialogSessionId = null
+                                    orderNoteErrorRes = null
+                                },
+                                onFailure = { error ->
+                                    orderNoteErrorRes = messageRes(error)
+                                },
+                            )
+                        }
+                    },
+                    onDismiss = {
+                        if (!orderNoteBusy) {
+                            orderNoteDialogSessionId = null
+                            orderNoteErrorRes = null
+                        }
+                    },
+                )
+            }
+        }
+
+        if (dialogsEnabled && activeZeroManualDiscount != null) {
+            ZeroDiscountConfirmDialog(
+                discountAmountVnd = activeZeroManualDiscount.discountAmountVnd,
+                busy = manualDiscountState.mutating,
+                errorRes = manualDiscountState.zeroConfirmErrorRes,
+                onConfirm = actions.onConfirmZeroManualDiscount,
+                onDismiss = actions.onDismissZeroManualDiscount,
+            )
+        } else if (dialogsEnabled && activeZeroSendVnd != null) {
+            ZeroDiscountConfirmDialog(
+                discountAmountVnd = activeZeroSendVnd,
+                busy = dineInState.sending,
+                errorRes = null,
+                onConfirm = actions.onConfirmZeroSend,
+                onDismiss = actions.onDismissZeroSend,
             )
         }
     }

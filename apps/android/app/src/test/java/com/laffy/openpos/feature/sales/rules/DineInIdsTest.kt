@@ -145,4 +145,35 @@ class DineInIdsTest {
     fun sessionChangedEqualsEmptyState() {
         assertEquals(EMPTY_DINE_IN_IDS, sessionChanged())
     }
+
+    @Test
+    fun commitIdTracksConfirmZeroAndResetsFlagWhenCleared() {
+        val mint = counter()
+        val unconfirmed1 = commitId(EMPTY_DINE_IN_IDS, mint, confirmZero = false)
+        assertEquals("id-1", unconfirmed1.id)
+        assertEquals(false, unconfirmed1.ids.commitConfirmZero)
+
+        val unconfirmed2 = commitId(unconfirmed1.ids, mint, confirmZero = false)
+        assertEquals("id-1", unconfirmed2.id)
+
+        val confirmed1 = commitId(unconfirmed2.ids, mint, confirmZero = true)
+        assertEquals("id-2", confirmed1.id)
+        assertEquals(true, confirmed1.ids.commitConfirmZero)
+
+        val confirmed2 = commitId(confirmed1.ids, mint, confirmZero = true)
+        assertEquals("id-2", confirmed2.id)
+
+        // Replaying with confirmZero = false after confirmZero = true mints a fresh id
+        val unconfirmedAfter = commitId(confirmed2.ids, mint, confirmZero = false)
+        assertEquals("id-3", unconfirmedAfter.id)
+        assertEquals(false, unconfirmedAfter.ids.commitConfirmZero)
+
+        val clearedByDone = commitDone(confirmed2.ids)
+        assertNull(clearedByDone.commit)
+        assertEquals(false, clearedByDone.commitConfirmZero)
+
+        val clearedByDraftFail = sendFailed(confirmed2.ids, SendFailureKind.DRAFT)
+        assertNull(clearedByDraftFail.commit)
+        assertEquals(false, clearedByDraftFail.commitConfirmZero)
+    }
 }

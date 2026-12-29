@@ -3,6 +3,7 @@ package com.laffy.openpos.feature.sales.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
@@ -30,34 +32,52 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.Allocation
+import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.Discount
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.EstimateItem
+import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.dinein.ui.DineInPanel
 import com.laffy.openpos.feature.dinein.ui.ServiceModeSwitch
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.rules.BillDiscountTarget
+import com.laffy.openpos.feature.sales.rules.DiscountDisplayLine
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.ServiceMode
 import com.laffy.openpos.feature.sales.rules.amountDue
 import com.laffy.openpos.feature.sales.rules.canAbandon
 import com.laffy.openpos.feature.sales.rules.canSwitchMode
+import com.laffy.openpos.feature.sales.rules.draftSubtotal
+import com.laffy.openpos.feature.sales.rules.formatManualDiscountSummary
+import com.laffy.openpos.feature.sales.rules.hasMultipleOpenChecks
 import com.laffy.openpos.feature.sales.rules.holdsMoneyWithoutOrder
+import com.laffy.openpos.feature.sales.rules.isCheckDiscountsLocked
 import com.laffy.openpos.feature.sales.rules.isDineIn
+import com.laffy.openpos.feature.sales.rules.isEstimateFreshForLine
 import com.laffy.openpos.feature.sales.rules.isPostPaymentPhase
+import com.laffy.openpos.feature.sales.rules.itemDiscountVnd
+import com.laffy.openpos.feature.sales.rules.itemDiscounts
+import com.laffy.openpos.feature.sales.rules.latestOpenCheck
 import com.laffy.openpos.feature.sales.rules.lineWarning
 import com.laffy.openpos.feature.sales.rules.listLiveChecks
 import com.laffy.openpos.feature.sales.rules.preparationProgress
+import com.laffy.openpos.feature.sales.rules.resolveBillDiscountTarget
+import com.laffy.openpos.feature.sales.rules.strandedDraftDiscount
+import com.laffy.openpos.feature.sales.rules.summaryDeductions
 import com.laffy.openpos.ui.components.PosChoiceTile
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
@@ -72,6 +92,7 @@ import com.laffy.openpos.ui.theme.monoLabelSmall
 import com.laffy.openpos.ui.theme.monoTitleSmall
 
 val ORDER_PANEL_WIDTH = 372.dp
+private const val CHECK_OPEN = "OPEN"
 
 @Composable
 fun OrderPanel(
@@ -101,6 +122,15 @@ fun OrderPanel(
     onAbandonTableClick: () -> Unit = onAbandonClick,
     onBackToFloor: () -> Unit = {},
     onGoToShift: () -> Unit = {},
+    onEditOrderNoteClick: () -> Unit = {},
+    onEditDraftItemDiscount: (DraftItem) -> Unit = {},
+    onRemoveDraftItemDiscount: (DraftItem) -> Unit = {},
+    onEditCommittedItemDiscount: (committedItemId: String, current: ManualDiscount?) -> Unit = { _, _ -> },
+    onRemoveCommittedItemDiscount: (committedItemId: String) -> Unit = {},
+    onEditBillDiscount: () -> Unit = {},
+    onRemoveBillDiscount: () -> Unit = {},
+    onRemoveStrandedDraftDiscount: () -> Unit = {},
+    discountBusy: Boolean = false,
 ) {
     val session = state.session
     Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
@@ -132,6 +162,15 @@ fun OrderPanel(
                     onBackToFloor = onBackToFloor,
                     onDismissNotice = onDismissNotice,
                     onGoToShift = onGoToShift,
+                    onEditOrderNoteClick = onEditOrderNoteClick,
+                    onEditDraftItemDiscount = onEditDraftItemDiscount,
+                    onRemoveDraftItemDiscount = onRemoveDraftItemDiscount,
+                    onEditCommittedItemDiscount = onEditCommittedItemDiscount,
+                    onRemoveCommittedItemDiscount = onRemoveCommittedItemDiscount,
+                    onEditBillDiscount = onEditBillDiscount,
+                    onRemoveBillDiscount = onRemoveBillDiscount,
+                    onRemoveStrandedDraftDiscount = onRemoveStrandedDraftDiscount,
+                    discountBusy = discountBusy,
                 )
             } else {
                 TakeawayOrderPanelContent(
@@ -150,6 +189,15 @@ fun OrderPanel(
                     onClose = onClose,
                     onDismissNotice = onDismissNotice,
                     onGoToShift = onGoToShift,
+                    onEditOrderNoteClick = onEditOrderNoteClick,
+                    onEditDraftItemDiscount = onEditDraftItemDiscount,
+                    onRemoveDraftItemDiscount = onRemoveDraftItemDiscount,
+                    onEditCommittedItemDiscount = onEditCommittedItemDiscount,
+                    onRemoveCommittedItemDiscount = onRemoveCommittedItemDiscount,
+                    onEditBillDiscount = onEditBillDiscount,
+                    onRemoveBillDiscount = onRemoveBillDiscount,
+                    onRemoveStrandedDraftDiscount = onRemoveStrandedDraftDiscount,
+                    discountBusy = discountBusy,
                 )
             }
         }
@@ -173,36 +221,45 @@ private fun TakeawayOrderPanelContent(
     onClose: () -> Unit,
     onDismissNotice: () -> Unit,
     onGoToShift: () -> Unit,
+    onEditOrderNoteClick: () -> Unit,
+    onEditDraftItemDiscount: (DraftItem) -> Unit,
+    onRemoveDraftItemDiscount: (DraftItem) -> Unit,
+    onEditCommittedItemDiscount: (committedItemId: String, current: ManualDiscount?) -> Unit,
+    onRemoveCommittedItemDiscount: (committedItemId: String) -> Unit,
+    onEditBillDiscount: () -> Unit,
+    onRemoveBillDiscount: () -> Unit,
+    onRemoveStrandedDraftDiscount: () -> Unit,
+    discountBusy: Boolean,
 ) {
     val session = state.session
     val phase = state.phase
     val draftItems = if (phase == PosPhase.DRAFTING) session?.draft?.items.orEmpty() else emptyList()
-    val estimateByLineId = session?.draft?.estimate?.items.orEmpty().associateBy { it.draftItemId }
+    val draftEstimate = if (phase == PosPhase.DRAFTING) session?.draft?.estimate else null
+    val estimateByLineId = draftEstimate?.items.orEmpty().associateBy { it.draftItemId }
     val draftDiscounts = if (phase == PosPhase.DRAFTING) {
-        session?.draft?.estimate?.discounts.orEmpty().filter { it.amountVnd > 0L }
+        draftEstimate?.discounts.orEmpty().filter { it.amountVnd > 0L }
     } else {
         emptyList()
     }
     val liveChecks = listLiveChecks(session)
-    val checkDiscountsTotal = if (phase != PosPhase.DRAFTING) {
-        liveChecks.sumOf { it.discountVnd }
-    } else {
-        0L
-    }
-    val allocations = if (phase != PosPhase.DRAFTING && phase != PosPhase.NO_SESSION) {
-        liveChecks.flatMap { it.allocations }.filter { !it.withdrawn }
+    val allocationEntries = if (phase != PosPhase.DRAFTING && phase != PosPhase.NO_SESSION) {
+        liveChecks.flatMap { check ->
+            check.allocations.filter { !it.withdrawn }.map { check to it }
+        }
     } else {
         emptyList()
     }
     val totalItemCount = when (phase) {
         PosPhase.DRAFTING -> draftItems.sumOf { maxOf(1, it.quantity) }
         PosPhase.NO_SESSION -> 0
-        else -> allocations.sumOf { maxOf(1, it.allocatedQuantity ?: 1) }
+        else -> allocationEntries.sumOf { (_, alloc) -> maxOf(1, alloc.allocatedQuantity ?: 1) }
     }
     val hasWarningLine = draftItems.any { lineWarning(it) != null }
     val blockedRefund = holdsMoneyWithoutOrder(session)
     val showAbandon = canAbandon(session) || blockedRefund
-    val abandonEnabled = state.connected && !state.busy && !blockedRefund
+    val effectiveBusy = state.busy || discountBusy
+    val canAct = state.canSell && !discountBusy
+    val abandonEnabled = state.connected && !effectiveBusy && !blockedRefund
     val modeLocked = !canSwitchMode(session)
     val showSelectTableButton = session == null && state.preferredMode == ServiceMode.DINE_IN
     val orderTitle = when {
@@ -211,28 +268,22 @@ private fun TakeawayOrderPanelContent(
         !session.serviceNumber.isNullOrBlank() -> stringResource(R.string.sales_order_number, session.serviceNumber)
         else -> stringResource(R.string.sales_order_takeaway)
     }
+    val multipleOpenChecks = hasMultipleOpenChecks(session)
 
     Column(modifier = Modifier.fillMaxHeight()) {
         ServiceModeSwitch(
             mode = state.activeMode,
             locked = modeLocked,
-            enabled = state.connected && !state.busy,
+            enabled = state.connected && !effectiveBusy,
             onSelectMode = onSelectMode,
             trailing = if (showAbandon) {
                 {
-                    TextButton(
+                    CompactTextAction(
+                        text = stringResource(R.string.sales_action_abandon),
                         onClick = onAbandonClick,
                         enabled = abandonEnabled,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sales_action_abandon),
-                            maxLines = 1,
-                        )
-                    }
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             } else {
                 null
@@ -251,18 +302,21 @@ private fun TakeawayOrderPanelContent(
             horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
                 .padding(
-                    start = PosSpacing.lg,
-                    end = PosSpacing.md,
-                    top = PosSpacing.xs,
-                    bottom = PosSpacing.xs,
+                    start = PosSpacing.md,
+                    end = PosSpacing.xs,
+                    top = 2.dp,
+                    bottom = 4.dp,
                 ),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.weight(1f),
+            ) {
                 Text(
                     text = orderTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -272,20 +326,41 @@ private fun TakeawayOrderPanelContent(
                         text = stringResource(R.string.sales_order_item_count, totalItemCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                     )
                 }
             }
             if (showSelectTableButton) {
-                OutlinedButton(
-                    onClick = onSelectTableClick,
-                    enabled = !state.busy,
-                    modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(
+                            enabled = !effectiveBusy,
+                            role = Role.Button,
+                            onClick = onSelectTableClick,
+                        ),
                 ) {
                     Text(
                         text = stringResource(R.string.dine_in_select_table),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (!effectiveBusy) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            PosTheme.state.disabledContent
+                        },
                         maxLines = 1,
+                        modifier = Modifier.padding(horizontal = PosSpacing.md, vertical = 6.dp),
                     )
                 }
+            } else if (session != null && session.orderNote.isNullOrBlank()) {
+                CompactTextAction(
+                    text = stringResource(R.string.order_note_add),
+                    onClick = onEditOrderNoteClick,
+                    enabled = canAct,
+                )
             }
         }
 
@@ -331,6 +406,16 @@ private fun TakeawayOrderPanelContent(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
+            if (session != null && !session.orderNote.isNullOrBlank()) {
+                item(key = "order-note") {
+                    OrderNoteRow(
+                        note = session.orderNote,
+                        enabled = canAct,
+                        onEditClick = onEditOrderNoteClick,
+                    )
+                }
+            }
+
             when (phase) {
                 PosPhase.NO_SESSION -> {
                     item(key = "no-session") {
@@ -356,11 +441,15 @@ private fun TakeawayOrderPanelContent(
                             DraftOrderLineRow(
                                 line = line,
                                 estimateItem = estimateByLineId[line.id],
-                                canSell = state.canSell,
-                                canMutate = state.canSell,
+                                canSell = canAct,
+                                canMutate = canAct,
                                 onClick = { onLineClick(line) },
                                 onSetQuantity = { qty -> onSetQuantity(line, qty) },
                                 onRemove = { onRemoveLine(line) },
+                                showDiscountControls = true,
+                                discountEnabled = canAct,
+                                onEditDiscount = { onEditDraftItemDiscount(line) },
+                                onRemoveDiscount = { onRemoveDraftItemDiscount(line) },
                             )
                             HorizontalDivider()
                         }
@@ -373,10 +462,26 @@ private fun TakeawayOrderPanelContent(
                 PosPhase.READY_TO_CLOSE,
                 -> {
                     items(
-                        items = allocations.withIndex().toList(),
-                        key = { (index, alloc) -> alloc.id ?: "alloc-$index" },
-                    ) { (_, allocation) ->
-                        AllocationLineRow(allocation = allocation)
+                        items = allocationEntries.withIndex().toList(),
+                        key = { (index, pair) -> pair.second.id ?: "alloc-$index" },
+                    ) { (_, pair) ->
+                        val (check, allocation) = pair
+                        val showLineDiscountControls = !multipleOpenChecks &&
+                            !isCheckDiscountsLocked(check)
+                        AllocationLineRow(
+                            allocation = allocation,
+                            check = check,
+                            showDiscountControls = showLineDiscountControls,
+                            discountEnabled = canAct,
+                            onEditDiscount = {
+                                allocation.committedItemId?.let { id ->
+                                    onEditCommittedItemDiscount(id, allocation.manualDiscount)
+                                }
+                            },
+                            onRemoveDiscount = {
+                                allocation.committedItemId?.let(onRemoveCommittedItemDiscount)
+                            },
+                        )
                         HorizontalDivider()
                     }
                 }
@@ -393,11 +498,17 @@ private fun TakeawayOrderPanelContent(
             OrderPanelFooter(
                 state = state,
                 phase = phase,
+                draftItems = draftItems,
+                draftDiscounts = draftDiscounts,
+                liveChecks = liveChecks,
                 totalVnd = footerTotalVnd,
-                discounts = draftDiscounts,
-                checkDiscountVnd = checkDiscountsTotal,
-                canCheckout = state.canSell && draftItems.isNotEmpty() && !hasWarningLine,
+                effectiveBusy = effectiveBusy,
+                canAct = canAct,
+                canCheckout = canAct && draftItems.isNotEmpty() && !hasWarningLine,
                 onSelectPaymentMethod = onSelectPaymentMethod,
+                onEditBillDiscount = onEditBillDiscount,
+                onRemoveBillDiscount = onRemoveBillDiscount,
+                onRemoveStrandedDraftDiscount = onRemoveStrandedDraftDiscount,
                 onHold = onHold,
                 onCheckout = onCheckout,
                 onSubmit = onSubmit,
@@ -500,6 +611,194 @@ internal fun ShiftStatusActionBanner(
 }
 
 @Composable
+internal fun CompactTextAction(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) color else PosTheme.state.disabledContent,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+internal fun StrandedDraftDiscountRow(
+    discount: ManualDiscount,
+    enabled: Boolean,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = stringResource(
+                R.string.manual_discount_stranded_label,
+                formatManualDiscountSummary(discount),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = PosTheme.status.onWarningContainer,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        CompactTextAction(
+            text = stringResource(R.string.manual_discount_action_remove),
+            onClick = onRemove,
+            enabled = enabled,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+internal fun BillDiscountControlRow(
+    current: ManualDiscount?,
+    enabled: Boolean,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (current != null) {
+        ManualDiscountActionRow(
+            label = stringResource(
+                R.string.manual_discount_bill_summary,
+                formatManualDiscountSummary(current),
+            ),
+            amountVnd = 0L,
+            enabled = enabled,
+            onEdit = onEdit,
+            onRemove = onRemove,
+            modifier = modifier,
+        )
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(R.string.manual_discount_title_bill),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            CompactTextAction(
+                text = stringResource(R.string.manual_discount_action_add),
+                onClick = onEdit,
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DiscountDisplayRows(lines: List<DiscountDisplayLine>) {
+    for (line in lines) {
+        val label = line.labelRes?.let { stringResource(it) } ?: line.label.orEmpty()
+        val valueColor = if (line.isAdjustment) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            PosTheme.status.onSuccessContainer
+        }
+        PosSummaryRow(
+            label = label,
+            value = stringResource(R.string.sales_discount_amount, formatVnd(line.amountVnd)),
+            labelStyle = MaterialTheme.typography.bodySmall,
+            labelColor = valueColor,
+            valueStyle = MaterialTheme.typography.monoBodySmall,
+            valueColor = valueColor,
+        )
+    }
+}
+
+@Composable
+private fun ManualDiscountActionRow(
+    label: String,
+    amountVnd: Long,
+    enabled: Boolean,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = PosTheme.status.successContainer,
+            contentColor = PosTheme.status.onSuccessContainer,
+            modifier = Modifier
+                .weight(1f)
+                .clip(MaterialTheme.shapes.small)
+                .clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onEdit,
+                ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = 6.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PosTheme.status.onSuccessContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (amountVnd > 0L) {
+                    Text(
+                        text = stringResource(R.string.sales_discount_amount, formatVnd(amountVnd)),
+                        style = MaterialTheme.typography.monoLabelSmall,
+                        color = PosTheme.status.onSuccessContainer,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.manual_discount_action_edit),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PosTheme.status.onSuccessContainer,
+                    maxLines = 1,
+                )
+            }
+        }
+        CompactTextAction(
+            text = stringResource(R.string.manual_discount_action_remove),
+            onClick = onRemove,
+            enabled = enabled,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
 internal fun DraftOrderLineRow(
     line: DraftItem,
     estimateItem: EstimateItem?,
@@ -508,12 +807,24 @@ internal fun DraftOrderLineRow(
     onClick: () -> Unit,
     onSetQuantity: (Int) -> Unit,
     onRemove: () -> Unit,
+    showDiscountControls: Boolean = false,
+    discountEnabled: Boolean = false,
+    onEditDiscount: () -> Unit = {},
+    onRemoveDiscount: () -> Unit = {},
 ) {
     val warning = lineWarning(line)
     val basePrice = line.priceVnd ?: 0L
     val surcharges = line.selectedOptions.sumOf { it.surchargeVnd }
     val fallbackTotal = (basePrice + surcharges) * maxOf(1, line.quantity)
-    val lineNetPrice = estimateItem?.netVnd ?: fallbackTotal
+    val isFresh = isEstimateFreshForLine(line, estimateItem)
+    val promoDiscountVnd = if (isFresh && estimateItem != null) estimateItem.discountVnd else 0L
+    val manualDiscountVnd = if (isFresh && estimateItem != null) estimateItem.manualDiscountVnd else 0L
+    val totalLineDiscountVnd = promoDiscountVnd + manualDiscountVnd
+    val lineNetPrice = if (isFresh && estimateItem != null) {
+        estimateItem.netVnd
+    } else {
+        fallbackTotal
+    }
     val choiceSummary = buildList {
         line.sizeName?.takeIf { it.isNotBlank() }?.let(::add)
         line.selectedOptions.mapNotNull { it.name.takeIf(String::isNotBlank) }.forEach(::add)
@@ -525,7 +836,7 @@ internal fun DraftOrderLineRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = canOpenPicker, onClick = onClick)
-            .padding(horizontal = PosSpacing.lg, vertical = 10.dp),
+            .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
@@ -538,11 +849,21 @@ internal fun DraftOrderLineRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = formatVnd(lineNetPrice),
-                style = MaterialTheme.typography.monoTitleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                if (totalLineDiscountVnd > 0L) {
+                    Text(
+                        text = formatVnd(fallbackTotal),
+                        style = MaterialTheme.typography.monoLabelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textDecoration = TextDecoration.LineThrough,
+                    )
+                }
+                Text(
+                    text = formatVnd(lineNetPrice),
+                    style = MaterialTheme.typography.monoTitleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
 
         if (choiceSummary.isNotEmpty()) {
@@ -562,11 +883,27 @@ internal fun DraftOrderLineRow(
             )
         }
 
-        if (estimateItem != null && estimateItem.discountVnd > 0L) {
-            Text(
-                text = stringResource(R.string.sales_line_discount, formatVnd(estimateItem.discountVnd)),
-                style = MaterialTheme.typography.monoLabelSmall,
-                color = PosTheme.status.onSuccessContainer,
+        if (promoDiscountVnd > 0L) {
+            PosSummaryRow(
+                label = stringResource(R.string.sales_discount_item_auto),
+                value = stringResource(R.string.sales_discount_amount, formatVnd(promoDiscountVnd)),
+                labelStyle = MaterialTheme.typography.labelSmall,
+                labelColor = PosTheme.status.onSuccessContainer,
+                valueStyle = MaterialTheme.typography.monoLabelSmall,
+                valueColor = PosTheme.status.onSuccessContainer,
+            )
+        }
+
+        if (line.manualDiscount != null) {
+            ManualDiscountActionRow(
+                label = stringResource(
+                    R.string.manual_discount_item_summary,
+                    formatManualDiscountSummary(line.manualDiscount),
+                ),
+                amountVnd = manualDiscountVnd,
+                enabled = discountEnabled,
+                onEdit = onEditDiscount,
+                onRemove = onRemoveDiscount,
             )
         }
 
@@ -596,9 +933,7 @@ internal fun DraftOrderLineRow(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = PosSpacing.xs),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             PosQuantityStepper(
                 quantity = maxOf(1, line.quantity),
@@ -607,32 +942,78 @@ internal fun DraftOrderLineRow(
                 enabled = canMutate,
                 minQuantity = 0,
             )
-            IconButton(
-                onClick = onRemove,
-                enabled = canMutate,
-                modifier = Modifier.sizeIn(
-                    minWidth = PosSpacing.touchTarget,
-                    minHeight = PosSpacing.touchTarget,
-                ),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = stringResource(R.string.sales_line_remove),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+                if (line.manualDiscount == null && showDiscountControls && warning?.mustRemove != true) {
+                    TextButton(
+                        onClick = onEditDiscount,
+                        enabled = discountEnabled,
+                        contentPadding = PaddingValues(horizontal = PosSpacing.sm),
+                        modifier = Modifier
+                            .widthIn(min = PosSpacing.touchTarget)
+                            .heightIn(min = PosSpacing.touchTarget),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.manual_discount_action_add),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onRemove,
+                    enabled = canMutate,
+                    modifier = Modifier.sizeIn(
+                        minWidth = PosSpacing.touchTarget,
+                        minHeight = PosSpacing.touchTarget,
+                    ),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = stringResource(R.string.sales_line_remove),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun AllocationLineRow(allocation: Allocation) {
+internal fun AllocationLineRow(
+    allocation: Allocation,
+    check: Check? = null,
+    showDiscountControls: Boolean = false,
+    discountEnabled: Boolean = false,
+    onEditDiscount: () -> Unit = {},
+    onRemoveDiscount: () -> Unit = {},
+) {
     val qty = maxOf(1, allocation.allocatedQuantity ?: 1)
+    val lineDiscounts = if (check != null && allocation.id != null) {
+        itemDiscounts(check, allocation.id)
+    } else {
+        emptyList()
+    }
+    val lineDiscountTotal = if (check != null && allocation.id != null) {
+        itemDiscountVnd(check, allocation.id)
+    } else {
+        0L
+    }
+    val netAmountVnd = maxOf(0L, allocation.amountVnd - lineDiscountTotal)
+
+    val showAddDiscountInline = showDiscountControls &&
+        allocation.committedItemId != null &&
+        allocation.manualDiscount == null
+    val sizeText = allocation.sizeName?.takeIf { it.isNotBlank() }
+    val noteText = allocation.preparationNote?.takeIf { it.isNotBlank() }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = PosSpacing.lg, vertical = 10.dp),
+            .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
@@ -645,24 +1026,69 @@ internal fun AllocationLineRow(allocation: Allocation) {
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = formatVnd(allocation.amountVnd),
-                style = MaterialTheme.typography.monoTitleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                if (lineDiscountTotal > 0L) {
+                    Text(
+                        text = formatVnd(allocation.amountVnd),
+                        style = MaterialTheme.typography.monoLabelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textDecoration = TextDecoration.LineThrough,
+                    )
+                }
+                Text(
+                    text = formatVnd(netAmountVnd),
+                    style = MaterialTheme.typography.monoTitleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
-        allocation.sizeName?.takeIf { it.isNotBlank() }?.let { size ->
-            Text(
-                text = size,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (sizeText != null || noteText != null || showAddDiscountInline) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (sizeText != null) {
+                        Text(
+                            text = sizeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (noteText != null) {
+                        Text(
+                            text = stringResource(R.string.sales_line_note, noteText),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (showAddDiscountInline) {
+                    CompactTextAction(
+                        text = stringResource(R.string.manual_discount_action_add),
+                        onClick = onEditDiscount,
+                        enabled = discountEnabled,
+                    )
+                }
+            }
         }
-        allocation.preparationNote?.takeIf { it.isNotBlank() }?.let { note ->
-            Text(
-                text = stringResource(R.string.sales_line_note, note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (lineDiscounts.isNotEmpty()) {
+            DiscountDisplayRows(lines = lineDiscounts)
+        }
+        if (showDiscountControls && allocation.committedItemId != null && allocation.manualDiscount != null) {
+            ManualDiscountActionRow(
+                label = stringResource(
+                    R.string.manual_discount_item_summary,
+                    formatManualDiscountSummary(allocation.manualDiscount),
+                ),
+                amountVnd = 0L,
+                enabled = discountEnabled,
+                onEdit = onEditDiscount,
+                onRemove = onRemoveDiscount,
             )
         }
     }
@@ -672,57 +1098,188 @@ internal fun AllocationLineRow(allocation: Allocation) {
 private fun OrderPanelFooter(
     state: SaleState,
     phase: PosPhase,
+    draftItems: List<DraftItem>,
+    draftDiscounts: List<Discount>,
+    liveChecks: List<Check>,
     totalVnd: Long,
-    discounts: List<Discount>,
-    checkDiscountVnd: Long,
+    effectiveBusy: Boolean,
+    canAct: Boolean,
     canCheckout: Boolean,
     onSelectPaymentMethod: (PaymentMethod) -> Unit,
+    onEditBillDiscount: () -> Unit,
+    onRemoveBillDiscount: () -> Unit,
+    onRemoveStrandedDraftDiscount: () -> Unit,
     onHold: () -> Unit,
     onCheckout: () -> Unit,
     onSubmit: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val session = state.session
+    val estimate = session?.draft?.estimate
+    val billTarget = resolveBillDiscountTarget(session)
+    val billManualDiscount = when (billTarget) {
+        is BillDiscountTarget.CheckTarget -> billTarget.current
+        is BillDiscountTarget.DraftTarget -> billTarget.current
+        BillDiscountTarget.Locked, BillDiscountTarget.None -> null
+    }
+    val strandedDiscount = strandedDraftDiscount(session)
+
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
+                .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
         ) {
-            for (discount in discounts) {
-                PosSummaryRow(
-                    label = discount.promotionName?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.sales_discount_default),
-                    value = stringResource(
-                        R.string.sales_discount_amount,
-                        formatVnd(discount.amountVnd),
-                    ),
-                    valueStyle = MaterialTheme.typography.monoBodySmall,
-                    valueColor = PosTheme.status.onSuccessContainer,
-                )
-            }
-            if (checkDiscountVnd > 0L) {
-                PosSummaryRow(
-                    label = stringResource(R.string.sales_discount_default),
-                    value = stringResource(
-                        R.string.sales_discount_amount,
-                        formatVnd(checkDiscountVnd),
-                    ),
-                    valueStyle = MaterialTheme.typography.monoBodySmall,
-                    valueColor = PosTheme.status.onSuccessContainer,
-                )
-            }
+            if (phase == PosPhase.DRAFTING) {
+                val showEstimate = estimate != null && (
+                    draftDiscounts.isNotEmpty() ||
+                        (estimate.checkChargeVnd != null && estimate.checkChargeVnd != estimate.addedChargeVnd)
+                    )
+                val showSubtotal = draftItems.isNotEmpty() ||
+                    showEstimate ||
+                    billManualDiscount != null ||
+                    strandedDiscount != null
+                if (showSubtotal) {
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_subtotal_label),
+                        value = formatVnd(estimate?.draftSubtotalVnd ?: draftSubtotal(draftItems)),
+                        valueStyle = MaterialTheme.typography.monoBodySmall,
+                    )
+                }
+                if (strandedDiscount != null) {
+                    StrandedDraftDiscountRow(
+                        discount = strandedDiscount,
+                        enabled = canAct,
+                        onRemove = onRemoveStrandedDraftDiscount,
+                    )
+                }
+                if (
+                    billTarget !is BillDiscountTarget.Locked &&
+                    billTarget !is BillDiscountTarget.None &&
+                    (draftItems.isNotEmpty() || billManualDiscount != null)
+                ) {
+                    BillDiscountControlRow(
+                        current = billManualDiscount,
+                        enabled = canAct,
+                        onEdit = onEditBillDiscount,
+                        onRemove = onRemoveBillDiscount,
+                    )
+                }
+                for (discount in draftDiscounts) {
+                    PosSummaryRow(
+                        label = discount.promotionName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.sales_discount_default),
+                        value = stringResource(
+                            R.string.sales_discount_amount,
+                            formatVnd(discount.amountVnd),
+                        ),
+                        valueStyle = MaterialTheme.typography.monoBodySmall,
+                        valueColor = PosTheme.status.onSuccessContainer,
+                    )
+                }
+                if (showEstimate) {
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_expected_total_label),
+                        value = formatVnd(estimate.addedChargeVnd),
+                        labelStyle = MaterialTheme.typography.titleMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+                        valueColor = PosTheme.status.onSuccessContainer,
+                    )
+                    if (estimate.checkChargeVnd != null && estimate.checkChargeVnd != estimate.addedChargeVnd) {
+                        PosSummaryRow(
+                            label = stringResource(R.string.dine_in_projected_bill),
+                            value = formatVnd(estimate.checkChargeVnd),
+                            labelStyle = MaterialTheme.typography.titleSmall,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            valueStyle = MaterialTheme.typography.monoTitleSmall,
+                        )
+                    }
+                } else {
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_total_label),
+                        value = formatVnd(totalVnd),
+                        labelStyle = MaterialTheme.typography.titleMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+                    )
+                }
+            } else {
+                val activeCheck = latestOpenCheck(session) ?: liveChecks.lastOrNull()
+                val showBillDiscountControl = activeCheck != null &&
+                    !hasMultipleOpenChecks(session) &&
+                    !isCheckDiscountsLocked(activeCheck)
+                if (showBillDiscountControl) {
+                    BillDiscountControlRow(
+                        current = activeCheck.manualDiscount,
+                        enabled = canAct,
+                        onEdit = onEditBillDiscount,
+                        onRemove = onRemoveBillDiscount,
+                    )
+                }
 
-            PosSummaryRow(
-                label = stringResource(R.string.sales_total_label),
-                value = formatVnd(totalVnd),
-                labelStyle = MaterialTheme.typography.titleMedium,
-                labelColor = MaterialTheme.colorScheme.onSurface,
-                valueStyle = MaterialTheme.typography.monoHeadlineSmall,
-            )
+                val baseChargeVnd = liveChecks.sumOf { it.baseChargeVnd ?: it.chargeVnd }
+                val totalChargeVnd = liveChecks.sumOf { it.chargeVnd }
+                val totalAppliedVnd = liveChecks.sumOf { it.totalAppliedVnd }
+                val owedVnd = liveChecks.filter { it.state == CHECK_OPEN }.sumOf { it.balanceVnd }
+                val changeDueVnd = liveChecks
+                    .flatMap { it.payments }
+                    .filter { it.void == null }
+                    .sumOf { it.changeDueVnd ?: 0L }
+                val deductions = summaryDeductions(liveChecks)
+
+                if (deductions.isNotEmpty()) {
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_subtotal_label),
+                        value = formatVnd(baseChargeVnd),
+                        valueStyle = MaterialTheme.typography.monoBodySmall,
+                    )
+                    DiscountDisplayRows(lines = deductions)
+                }
+
+                if (isPostPaymentPhase(phase)) {
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_payable_label),
+                        value = formatVnd(totalChargeVnd),
+                        labelStyle = MaterialTheme.typography.titleMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+                    )
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_paid_label),
+                        value = formatVnd(totalAppliedVnd),
+                        valueStyle = MaterialTheme.typography.monoBodySmall,
+                    )
+                    if (changeDueVnd > 0L) {
+                        PosSummaryRow(
+                            label = stringResource(R.string.sales_change_label),
+                            value = formatVnd(changeDueVnd),
+                            valueStyle = MaterialTheme.typography.monoBodySmall,
+                        )
+                    }
+                } else {
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_payable_label),
+                        value = formatVnd(if (totalAppliedVnd > 0L) totalChargeVnd else owedVnd),
+                        labelStyle = MaterialTheme.typography.titleMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+                    )
+                    if (totalAppliedVnd > 0L) {
+                        PosSummaryRow(
+                            label = stringResource(R.string.dine_in_owed_label),
+                            value = formatVnd(owedVnd),
+                            labelStyle = MaterialTheme.typography.titleSmall,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            valueStyle = MaterialTheme.typography.monoTitleSmall,
+                        )
+                    }
+                }
+            }
 
             when (phase) {
                 PosPhase.DRAFTING -> {
@@ -732,9 +1289,9 @@ private fun OrderPanelFooter(
                     ) {
                         PosChoiceTile(
                             selected = state.preferredPaymentMethod == PaymentMethod.CASH,
-                            enabled = !state.busy,
+                            enabled = !effectiveBusy,
                             role = Role.RadioButton,
-                            minHeight = PosSpacing.touchTarget,
+                            minHeight = 38.dp,
                             onClick = { onSelectPaymentMethod(PaymentMethod.CASH) },
                             modifier = Modifier.weight(1f),
                         ) {
@@ -747,9 +1304,9 @@ private fun OrderPanelFooter(
                         }
                         PosChoiceTile(
                             selected = state.preferredPaymentMethod == PaymentMethod.MANUAL_QR,
-                            enabled = !state.busy,
+                            enabled = !effectiveBusy,
                             role = Role.RadioButton,
-                            minHeight = PosSpacing.touchTarget,
+                            minHeight = 38.dp,
                             onClick = { onSelectPaymentMethod(PaymentMethod.MANUAL_QR) },
                             modifier = Modifier.weight(1f),
                         ) {
@@ -767,12 +1324,13 @@ private fun OrderPanelFooter(
                     ) {
                         OutlinedButton(
                             onClick = onHold,
-                            enabled = !state.busy,
-                            modifier = Modifier.heightIn(min = 56.dp),
+                            enabled = !effectiveBusy,
+                            contentPadding = PaddingValues(horizontal = PosSpacing.md, vertical = PosSpacing.xs),
+                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
                         ) {
                             Text(
                                 text = stringResource(R.string.sales_action_hold),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                             )
                         }
@@ -780,6 +1338,7 @@ private fun OrderPanelFooter(
                             text = stringResource(R.string.sales_action_checkout),
                             onClick = onCheckout,
                             enabled = canCheckout,
+                            minHeight = PosSpacing.touchTarget,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -789,7 +1348,8 @@ private fun OrderPanelFooter(
                     PosPrimaryButton(
                         text = stringResource(R.string.sales_action_checkout),
                         onClick = onCheckout,
-                        enabled = state.canSell,
+                        enabled = canAct,
+                        minHeight = PosSpacing.touchTarget,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -798,7 +1358,8 @@ private fun OrderPanelFooter(
                     PosPrimaryButton(
                         text = stringResource(R.string.sales_action_submit),
                         onClick = onSubmit,
-                        enabled = state.canSell,
+                        enabled = canAct,
+                        minHeight = PosSpacing.touchTarget,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -834,7 +1395,8 @@ private fun OrderPanelFooter(
                     PosPrimaryButton(
                         text = stringResource(R.string.sales_action_close),
                         onClick = onClose,
-                        enabled = state.connected && !state.busy,
+                        enabled = state.connected && !effectiveBusy,
+                        minHeight = PosSpacing.touchTarget,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

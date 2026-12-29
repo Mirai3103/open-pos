@@ -98,6 +98,14 @@ private val ERROR_CODE_RESOURCES: Map<String, Int> = mapOf(
     "INVALID_INPUT" to R.string.error_invalid_input,
     "KDS_MODE_ACTIVE" to R.string.error_kds_mode_active,
     "FEATURE_DISABLED" to R.string.error_feature_disabled,
+    "INVALID_ORDER_NOTE" to R.string.error_invalid_order_note,
+    "DISCOUNT_ZERO_UNCONFIRMED" to R.string.error_discount_zero_unconfirmed,
+    "DRAFT_DISCOUNT_CONFLICT" to R.string.error_draft_discount_conflict,
+    "CHECK_DISCOUNTS_LOCKED" to R.string.error_check_discounts_locked,
+    "INVALID_MANUAL_DISCOUNT" to R.string.error_invalid_manual_discount,
+    "DISCOUNT_REASON_REQUIRED" to R.string.error_discount_reason_required,
+    "DRAFT_DISCOUNT_TARGETS_CHECK" to R.string.error_draft_discount_targets_check,
+    "DISCOUNT_WOULD_CLOSE_PENDING_BILL" to R.string.error_discount_would_close_pending_bill,
 )
 
 /** Maps API and transport errors to Vietnamese string resources without exposing raw server text. */

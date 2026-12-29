@@ -83,6 +83,21 @@ fun CompletedSaleDialog(
                 )
             }
 
+            if (!sale.orderNote.isNullOrBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.pending_order_note_label, sale.orderNote.trim()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = PosSpacing.lg, vertical = PosSpacing.sm),
+                    )
+                }
+            }
+
             PosPrimaryButton(
                 text = stringResource(R.string.completed_sale_close),
                 onClick = onDismiss,

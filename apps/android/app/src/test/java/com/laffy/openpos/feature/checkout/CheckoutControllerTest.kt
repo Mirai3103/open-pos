@@ -33,6 +33,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 private class FakeCheckoutPrefs(
     override var serverUrl: String? = "http://192.168.1.10:8080",
@@ -56,6 +57,7 @@ private val testStoreProfile = StoreProfile(
 private fun draftingSession(
     id: String = "s-1",
     totalVnd: Long = 166_000L,
+    draftSubtotalVnd: Long = totalVnd,
 ) = ServiceSession(
     id = id,
     serviceNumber = "M01",
@@ -69,11 +71,11 @@ private fun draftingSession(
                 id = "line-1",
                 menuItemId = "item-1",
                 name = "Cà phê sữa đá",
-                priceVnd = totalVnd,
+                priceVnd = draftSubtotalVnd,
                 quantity = 1,
             ),
         ),
-        estimate = Estimate(draftSubtotalVnd = totalVnd, addedChargeVnd = totalVnd),
+        estimate = Estimate(draftSubtotalVnd = draftSubtotalVnd, addedChargeVnd = totalVnd),
     ),
 )
 
@@ -1491,5 +1493,242 @@ class CheckoutControllerTest {
         assertEquals(CheckoutState.Closed, controller.state.value)
         controller.confirm()
         assertEquals(0, api.calls.count { it.startsWith("payManualQr ") || it.startsWith("payCash ") })
+    }
+
+    @Test
+    fun takeawayCashZeroUnconfirmedPromptsThenConfirmsWithFreshCommitIdAndSubmits() = runTest {
+        val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val (api, _, controller) = setupReadyStore(backgroundScope, zeroDraft)
+        val commitCalls = mutableListOf<Pair<String, Boolean>>()
+        api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+            commitCalls += reqId to confirmZero
+            if (!confirmZero) {
+                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            }
+            settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
+        }
+        api.onSubmit = { _, _ ->
+            submittedSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
+        }
+
+        controller.open(PaymentMethod.CASH)
+        controller.confirm()
+
+        val pending = controller.state.value as CheckoutState.Collecting
+        assertEquals(70_000L, pending.pendingZeroConfirmVnd)
+        assertFalse(pending.working)
+        assertNull(pending.message)
+        assertEquals(1, commitCalls.size)
+        assertFalse(commitCalls[0].second)
+        assertEquals(0, api.calls.count { it.startsWith("submit ") })
+
+        controller.confirmZeroCommit()
+
+        assertEquals(2, commitCalls.size)
+        assertNotEquals(commitCalls[0].first, commitCalls[1].first)
+        assertTrue(commitCalls[1].second)
+        assertEquals(1, api.calls.count { it.startsWith("submit ") })
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.CASH,
+                appliedVnd = 0L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun takeawayPrepareQrZeroUnconfirmedPromptsThenConfirmsAndSubmitsWithoutQrScan() = runTest {
+        val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val (api, _, controller) = setupReadyStore(backgroundScope, zeroDraft)
+        val commitCalls = mutableListOf<Pair<String, Boolean>>()
+        api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+            commitCalls += reqId to confirmZero
+            if (!confirmZero) {
+                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            }
+            settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
+        }
+        api.onSubmit = { _, _ ->
+            submittedSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        controller.prepareQr()
+
+        val pending = controller.state.value as CheckoutState.Collecting
+        assertEquals(70_000L, pending.pendingZeroConfirmVnd)
+        assertFalse(pending.working)
+        assertNull(pending.message)
+        assertEquals(1, commitCalls.size)
+        assertFalse(commitCalls[0].second)
+
+        controller.confirmZeroCommit()
+
+        assertEquals(2, commitCalls.size)
+        assertNotEquals(commitCalls[0].first, commitCalls[1].first)
+        assertTrue(commitCalls[1].second)
+        assertEquals(0, api.calls.count { it.startsWith("payManualQr ") })
+        assertEquals(1, api.calls.count { it.startsWith("submit ") })
+        assertEquals(
+            CheckoutState.Paid(
+                isDineIn = false,
+                method = PaymentMethod.MANUAL_QR,
+                appliedVnd = 0L,
+                changeVnd = 0L,
+                submit = SubmitStatus.SENT,
+                submitError = null,
+            ),
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun dismissZeroCommitClearsPromptAndInteractionsAreBlockedWhilePending() = runTest {
+        val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val (api, store, controller) = setupReadyStore(backgroundScope, zeroDraft)
+        api.onCommitWithConfirmZero = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+        }
+
+        controller.open(PaymentMethod.CASH)
+        controller.confirm()
+        val beforeInteractions = api.calls.size
+
+        controller.selectMethod(PaymentMethod.MANUAL_QR)
+        controller.setTender(100_000L)
+        controller.close()
+        controller.nextCustomer()
+        controller.prepareQr()
+        controller.confirm()
+
+        val stillPending = controller.state.value as CheckoutState.Collecting
+        assertEquals(70_000L, stillPending.pendingZeroConfirmVnd)
+        assertEquals(PaymentMethod.CASH, stillPending.method)
+        assertEquals(0L, stillPending.tenderedVnd)
+        assertEquals(beforeInteractions, api.calls.size)
+        assertNotNull(store.state.value.session)
+
+        controller.dismissZeroCommit()
+        assertNull((controller.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+
+        controller.close()
+        assertEquals(CheckoutState.Closed, controller.state.value)
+    }
+
+    @Test
+    fun draftDiscountConflictDuringCashConfirmOrPrepareQrClosesDialogAndShowsNotice() = runTest {
+        val draft = draftingSession(totalVnd = 70_000L)
+
+        // Cash confirm
+        val (api1, store1, controller1) = setupReadyStore(backgroundScope, draft)
+        api1.onCommitWithConfirmZero = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "DRAFT_DISCOUNT_CONFLICT", message = "conflict")
+        }
+        controller1.open(PaymentMethod.CASH)
+        controller1.setTender(70_000L)
+        controller1.confirm()
+        assertEquals(CheckoutState.Closed, controller1.state.value)
+        assertEquals(R.string.error_draft_discount_conflict, store1.state.value.notice)
+
+        // Prepare QR
+        val (api2, store2, controller2) = setupReadyStore(backgroundScope, draft)
+        api2.onCommitWithConfirmZero = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "DRAFT_DISCOUNT_CONFLICT", message = "conflict")
+        }
+        controller2.open(PaymentMethod.MANUAL_QR)
+        controller2.prepareQr()
+        assertEquals(CheckoutState.Closed, controller2.state.value)
+        assertEquals(R.string.error_draft_discount_conflict, store2.state.value.notice)
+    }
+
+    @Test
+    fun totalChangeWhileZeroConfirmPendingClearsPrompt() = runTest {
+        val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val (api, store, controller) = setupReadyStore(backgroundScope, zeroDraft)
+        api.onCommitWithConfirmZero = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+        }
+
+        controller.open(PaymentMethod.CASH)
+        controller.confirm()
+        assertEquals(70_000L, (controller.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+
+        store.applySession(draftingSession(totalVnd = 35_000L, draftSubtotalVnd = 70_000L))
+        runCurrent()
+
+        val updated = controller.state.value as CheckoutState.Collecting
+        assertNull(updated.pendingZeroConfirmVnd)
+        assertEquals(35_000L, updated.totalVnd)
+        assertEquals(R.string.checkout_total_changed, updated.message)
+    }
+
+    @Test
+    fun confirmZeroCommitTransientIoExceptionThenRetryMintsFreshCommitId() = runTest {
+        val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+
+        // Cash path: confirm() -> 409 zero unconfirmed -> confirmZeroCommit() throws IOException -> confirm()
+        val (cashApi, _, cashController) = setupReadyStore(backgroundScope, zeroDraft)
+        val cashCommitCalls = mutableListOf<Pair<String, Boolean>>()
+        cashApi.onSession = { zeroDraft }
+        cashApi.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+            cashCommitCalls += reqId to confirmZero
+            when (cashCommitCalls.size) {
+                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                2 -> throw IOException("network drop")
+                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            }
+        }
+
+        cashController.open(PaymentMethod.CASH)
+        cashController.confirm()
+        assertEquals(70_000L, (cashController.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+
+        cashController.confirmZeroCommit()
+        val afterCashIo = cashController.state.value as CheckoutState.Collecting
+        assertNull(afterCashIo.pendingZeroConfirmVnd)
+        assertFalse(afterCashIo.working)
+
+        cashController.confirm()
+        assertEquals(3, cashCommitCalls.size)
+        assertEquals(false, cashCommitCalls[0].second)
+        assertEquals(true, cashCommitCalls[1].second)
+        assertEquals(false, cashCommitCalls[2].second)
+        assertNotEquals(cashCommitCalls[1].first, cashCommitCalls[2].first)
+        assertNotEquals(cashCommitCalls[0].first, cashCommitCalls[1].first)
+
+        // Prepare QR path: prepareQr() -> 409 zero unconfirmed -> confirmZeroCommit() throws IOException -> prepareQr()
+        val (qrApi, _, qrController) = setupReadyStore(backgroundScope, zeroDraft)
+        val qrCommitCalls = mutableListOf<Pair<String, Boolean>>()
+        qrApi.onSession = { zeroDraft }
+        qrApi.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+            qrCommitCalls += reqId to confirmZero
+            when (qrCommitCalls.size) {
+                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                2 -> throw IOException("network drop")
+                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            }
+        }
+
+        qrController.open(PaymentMethod.MANUAL_QR)
+        qrController.prepareQr()
+        assertEquals(70_000L, (qrController.state.value as CheckoutState.Collecting).pendingZeroConfirmVnd)
+
+        qrController.confirmZeroCommit()
+        val afterQrIo = qrController.state.value as CheckoutState.Collecting
+        assertNull(afterQrIo.pendingZeroConfirmVnd)
+        assertFalse(afterQrIo.working)
+
+        qrController.prepareQr()
+        assertEquals(3, qrCommitCalls.size)
+        assertEquals(false, qrCommitCalls[0].second)
+        assertEquals(true, qrCommitCalls[1].second)
+        assertEquals(false, qrCommitCalls[2].second)
+        assertNotEquals(qrCommitCalls[1].first, qrCommitCalls[2].first)
+        assertNotEquals(qrCommitCalls[0].first, qrCommitCalls[1].first)
     }
 }

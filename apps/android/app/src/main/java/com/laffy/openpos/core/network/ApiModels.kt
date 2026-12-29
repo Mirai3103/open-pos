@@ -309,10 +309,18 @@ data class SessionTable(
 )
 
 @Serializable
+data class ManualDiscount(
+    val kind: String,
+    val value: Long,
+    val reason: String,
+)
+
+@Serializable
 data class Draft(
     val id: String? = null,
     val state: String? = null,
     @SerialName("check_target") val checkTarget: String? = null,
+    @SerialName("manual_discount") val manualDiscount: ManualDiscount? = null,
     val items: List<DraftItem> = emptyList(),
     val estimate: Estimate? = null,
 )
@@ -329,6 +337,7 @@ data class DraftItem(
     val quantity: Int = 0,
     @SerialName("preparation_note") val preparationNote: String? = null,
     @SerialName("selected_modifier_options") val selectedOptions: List<SelectedOption> = emptyList(),
+    @SerialName("manual_discount") val manualDiscount: ManualDiscount? = null,
     val available: Boolean = true,
     @SerialName("unavailable_reason") val unavailableReason: String? = null,
 )
@@ -357,12 +366,14 @@ data class Discount(
     @SerialName("amount_vnd") val amountVnd: Long = 0,
     @SerialName("promotion_name") val promotionName: String? = null,
     val scope: String? = null,
+    val source: String? = null,
 )
 
 @Serializable
 data class EstimateItem(
     @SerialName("draft_item_id") val draftItemId: String,
     @SerialName("discount_vnd") val discountVnd: Long = 0,
+    @SerialName("manual_discount_vnd") val manualDiscountVnd: Long = 0,
     @SerialName("net_vnd") val netVnd: Long = 0,
 )
 
@@ -382,6 +393,8 @@ data class Check(
     @SerialName("effective_received_vnd") val effectiveReceivedVnd: Long = 0,
     @SerialName("pending_refund_vnd") val pendingRefundVnd: Long = 0,
     @SerialName("transfer_reference") val transferReference: String? = null,
+    @SerialName("discounts_locked") val discountsLocked: Boolean = false,
+    @SerialName("manual_discount") val manualDiscount: ManualDiscount? = null,
     val allocations: List<Allocation> = emptyList(),
     val payments: List<Payment> = emptyList(),
     val refunds: List<Refund> = emptyList(),
@@ -400,6 +413,7 @@ data class CheckDiscount(
     val id: String,
     @SerialName("promotion_name") val promotionName: String = "",
     val scope: String = "",
+    val source: String = "",
     @SerialName("amount_vnd") val amountVnd: Long = 0,
     val allocations: List<CheckDiscountShare> = emptyList(),
 )
@@ -432,6 +446,7 @@ data class Allocation(
     val submitted: Boolean = false,
     val withdrawn: Boolean = false,
     @SerialName("committed_item_id") val committedItemId: String? = null,
+    @SerialName("manual_discount") val manualDiscount: ManualDiscount? = null,
 )
 
 @Serializable
@@ -517,6 +532,7 @@ data class CompletedSale(
     @SerialName("service_number") val serviceNumber: String? = null,
     @SerialName("service_mode") val serviceMode: String? = null,
     val state: String? = null,
+    @SerialName("order_note") val orderNote: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
     val checks: List<CompletedSaleCheck> = emptyList(),
     @SerialName("table_names") val tableNames: List<String> = emptyList(),

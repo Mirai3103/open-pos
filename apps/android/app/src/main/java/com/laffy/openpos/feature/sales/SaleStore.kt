@@ -135,6 +135,15 @@ class SaleStore(
     private var pendingCloseRequestId: String? = null
 
     @Volatile
+    private var pendingOrderNoteSessionId: String? = null
+
+    @Volatile
+    private var pendingOrderNoteValue: String? = null
+
+    @Volatile
+    private var pendingOrderNoteRequestId: String? = null
+
+    @Volatile
     private var selfClosedSessionId: String? = null
 
     fun applyShift(shift: CurrentShift?) {
@@ -728,6 +737,34 @@ class SaleStore(
         }
     }
 
+    suspend fun setOrderNote(note: String): Result<ServiceSession> {
+        val sessionId = currentActiveSessionId()
+            ?: return Result.failure(IllegalStateException("No active session"))
+        val trimmed = note.trim()
+        val outcome = runCommandWithEpoch { client, epochAtStart ->
+            val reqId = pendingOrderNoteRequestId?.takeIf {
+                pendingOrderNoteSessionId == sessionId && pendingOrderNoteValue == trimmed
+            } ?: newId().also {
+                pendingOrderNoteSessionId = sessionId
+                pendingOrderNoteValue = trimmed
+                pendingOrderNoteRequestId = it
+            }
+            val updated = client.setOrderNote(sessionId, trimmed, reqId)
+            if (epoch.get() == epochAtStart) {
+                pendingOrderNoteSessionId = null
+                pendingOrderNoteValue = null
+                pendingOrderNoteRequestId = null
+                applyActiveIfMatches(sessionId, updated, epochAtStart)
+            }
+            updated
+        } ?: return Result.failure(IllegalStateException("Another command is already running"))
+        val (result, epochAtStart) = outcome
+        if (epoch.get() != epochAtStart) {
+            return Result.failure(CancellationException("Session reset"))
+        }
+        return result
+    }
+
     fun hold() {
         prefs.activeSessionId = null
         clearPendingOrderIds()
@@ -1146,6 +1183,9 @@ class SaleStore(
         pendingAbandonReason = null
         pendingCloseSessionId = null
         pendingCloseRequestId = null
+        pendingOrderNoteSessionId = null
+        pendingOrderNoteValue = null
+        pendingOrderNoteRequestId = null
     }
 
     private fun clearPendingOrderIdsFor(sessionId: String?) {
@@ -1158,6 +1198,11 @@ class SaleStore(
         if (pendingCloseSessionId == sessionId) {
             pendingCloseSessionId = null
             pendingCloseRequestId = null
+        }
+        if (pendingOrderNoteSessionId == sessionId) {
+            pendingOrderNoteSessionId = null
+            pendingOrderNoteValue = null
+            pendingOrderNoteRequestId = null
         }
     }
 

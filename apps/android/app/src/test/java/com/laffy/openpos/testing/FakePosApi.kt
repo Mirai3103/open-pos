@@ -116,6 +116,77 @@ class FakePosApi : PosApi {
     var onCommit: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
         unscripted("commit $sessionId $reqId")
     }
+    var onCommitWithConfirmZero: (
+        suspend (sessionId: String, requestId: String, confirmZero: Boolean) -> ServiceSession
+    )? = null
+    var onSetOrderNote: suspend (sessionId: String, note: String, requestId: String) -> ServiceSession =
+        { sessionId, note, reqId -> unscripted("setOrderNote $sessionId $note $reqId") }
+    var onSetDraftItemDiscount: suspend (
+        sessionId: String,
+        itemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ) -> ServiceSession = { sessionId, itemId, kind, value, _, reqId ->
+        unscripted("setDraftItemDiscount $sessionId $itemId $kind $value $reqId")
+    }
+    var onRemoveDraftItemDiscount: suspend (
+        sessionId: String,
+        itemId: String,
+        requestId: String,
+    ) -> ServiceSession = { sessionId, itemId, reqId ->
+        unscripted("removeDraftItemDiscount $sessionId $itemId $reqId")
+    }
+    var onSetDraftBillDiscount: suspend (
+        sessionId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ) -> ServiceSession = { sessionId, kind, value, _, reqId ->
+        unscripted("setDraftBillDiscount $sessionId $kind $value $reqId")
+    }
+    var onRemoveDraftBillDiscount: suspend (
+        sessionId: String,
+        requestId: String,
+    ) -> ServiceSession = { sessionId, reqId ->
+        unscripted("removeDraftBillDiscount $sessionId $reqId")
+    }
+    var onSetCommittedItemDiscount: suspend (
+        sessionId: String,
+        committedItemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ) -> ServiceSession = { sessionId, committedItemId, kind, value, _, reqId, confirmZero ->
+        unscripted("setCommittedItemDiscount $sessionId $committedItemId $kind $value $reqId $confirmZero")
+    }
+    var onRemoveCommittedItemDiscount: suspend (
+        sessionId: String,
+        committedItemId: String,
+        requestId: String,
+    ) -> ServiceSession = { sessionId, committedItemId, reqId ->
+        unscripted("removeCommittedItemDiscount $sessionId $committedItemId $reqId")
+    }
+    var onSetCheckDiscount: suspend (
+        checkId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ) -> ServiceSession = { checkId, kind, value, _, reqId, confirmZero ->
+        unscripted("setCheckDiscount $checkId $kind $value $reqId $confirmZero")
+    }
+    var onRemoveCheckDiscount: suspend (
+        checkId: String,
+        requestId: String,
+    ) -> ServiceSession = { checkId, reqId ->
+        unscripted("removeCheckDiscount $checkId $reqId")
+    }
     var onStartNewDraft: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
         unscripted("startNewDraft $sessionId $reqId")
     }
@@ -379,9 +450,121 @@ class FakePosApi : PosApi {
         return onRemoveItem(sessionId, itemId, requestId)
     }
 
-    override suspend fun commit(sessionId: String, requestId: String): ServiceSession {
-        calls += "commit $sessionId $requestId"
-        return onCommit(sessionId, requestId)
+    override suspend fun commit(
+        sessionId: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ): ServiceSession {
+        calls += if (confirmZero) "commit $sessionId $requestId confirmZero" else "commit $sessionId $requestId"
+        return onCommitWithConfirmZero?.invoke(sessionId, requestId, confirmZero)
+            ?: onCommit(sessionId, requestId)
+    }
+
+    override suspend fun setOrderNote(
+        sessionId: String,
+        note: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "setOrderNote $sessionId $note $requestId"
+        return onSetOrderNote(sessionId, note, requestId)
+    }
+
+    override suspend fun setDraftItemDiscount(
+        sessionId: String,
+        itemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "setDraftItemDiscount $sessionId $itemId $kind $value $requestId"
+        return onSetDraftItemDiscount(sessionId, itemId, kind, value, reason, requestId)
+    }
+
+    override suspend fun removeDraftItemDiscount(
+        sessionId: String,
+        itemId: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "removeDraftItemDiscount $sessionId $itemId $requestId"
+        return onRemoveDraftItemDiscount(sessionId, itemId, requestId)
+    }
+
+    override suspend fun setDraftBillDiscount(
+        sessionId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "setDraftBillDiscount $sessionId $kind $value $requestId"
+        return onSetDraftBillDiscount(sessionId, kind, value, reason, requestId)
+    }
+
+    override suspend fun removeDraftBillDiscount(
+        sessionId: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "removeDraftBillDiscount $sessionId $requestId"
+        return onRemoveDraftBillDiscount(sessionId, requestId)
+    }
+
+    override suspend fun setCommittedItemDiscount(
+        sessionId: String,
+        committedItemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ): ServiceSession {
+        calls += if (confirmZero) {
+            "setCommittedItemDiscount $sessionId $committedItemId $kind $value $requestId confirmZero"
+        } else {
+            "setCommittedItemDiscount $sessionId $committedItemId $kind $value $requestId"
+        }
+        return onSetCommittedItemDiscount(
+            sessionId,
+            committedItemId,
+            kind,
+            value,
+            reason,
+            requestId,
+            confirmZero,
+        )
+    }
+
+    override suspend fun removeCommittedItemDiscount(
+        sessionId: String,
+        committedItemId: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "removeCommittedItemDiscount $sessionId $committedItemId $requestId"
+        return onRemoveCommittedItemDiscount(sessionId, committedItemId, requestId)
+    }
+
+    override suspend fun setCheckDiscount(
+        checkId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ): ServiceSession {
+        calls += if (confirmZero) {
+            "setCheckDiscount $checkId $kind $value $requestId confirmZero"
+        } else {
+            "setCheckDiscount $checkId $kind $value $requestId"
+        }
+        return onSetCheckDiscount(checkId, kind, value, reason, requestId, confirmZero)
+    }
+
+    override suspend fun removeCheckDiscount(
+        checkId: String,
+        requestId: String,
+    ): ServiceSession {
+        calls += "removeCheckDiscount $checkId $requestId"
+        return onRemoveCheckDiscount(checkId, requestId)
     }
 
     override suspend fun startNewDraft(sessionId: String, requestId: String): ServiceSession {

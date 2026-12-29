@@ -15,6 +15,7 @@ import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.SessionManager
 import com.laffy.openpos.feature.checkout.CheckoutController
 import com.laffy.openpos.feature.dinein.DineInController
+import com.laffy.openpos.feature.discount.ManualDiscountController
 import com.laffy.openpos.feature.pending.PendingOrdersController
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
@@ -67,6 +68,12 @@ class AppContainer(context: Context) {
         scope = scope,
     )
 
+    val manualDiscountController: ManualDiscountController = ManualDiscountController(
+        store = saleStore,
+        newId = ::newRequestId,
+        scope = scope,
+    )
+
     val storeFeaturesStore: StoreFeaturesStore = StoreFeaturesStore(
         api = ::api,
     )
@@ -88,6 +95,7 @@ class AppContainer(context: Context) {
                     shiftStore.reset()
                     checkoutController.reset()
                     dineInController.reset()
+                    manualDiscountController.reset()
                     storeFeaturesStore.reset()
                     pendingOrdersController.reset()
                 }

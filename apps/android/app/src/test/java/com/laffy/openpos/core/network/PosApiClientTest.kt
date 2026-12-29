@@ -20,6 +20,7 @@ class PosApiClientTest {
         val path: String,
         val authHeader: String?,
         val body: String,
+        val query: String? = null,
     )
 
     @Before
@@ -55,6 +56,7 @@ class PosApiClientTest {
                 path = exchange.requestURI.rawPath,
                 authHeader = exchange.requestHeaders.getFirst("Authorization"),
                 body = requestBody,
+                query = exchange.requestURI.rawQuery,
             )
             val bytes = body.encodeToByteArray()
             exchange.responseHeaders.add("Content-Type", "application/json")
@@ -1155,5 +1157,287 @@ class PosApiClientTest {
         assertEquals("Quầy pha chế", unit.stationName)
         assertEquals("Ít ngọt", unit.preparationNote)
         assertEquals(listOf(UnitModifier("Topping", "Kem muối")), unit.modifiers)
+    }
+
+    @Test
+    fun commitOmitsConfirmZeroWhenFalseAndSerializesTrueWhenConfirmed() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/s-1/draft/commit",
+            200,
+            """{"success":true,"data":{"id":"s-1"}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking { client.commit("s-1", "req-c1") }
+        runBlocking { client.commit("s-1", "req-c2", confirmZero = false) }
+        runBlocking { client.commit("s-1", "req-c3", confirmZero = true) }
+
+        assertEquals(3, captured.size)
+        assertEquals("POST", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/draft/commit", captured[0].path)
+        assertEquals("""{"request_id":"req-c1"}""", captured[0].body)
+        assertEquals("""{"request_id":"req-c2"}""", captured[1].body)
+        assertEquals("""{"request_id":"req-c3","confirm_zero":true}""", captured[2].body)
+    }
+
+    @Test
+    fun setOrderNoteUsesPutAndSendsNoteIncludingEmptyString() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/s-1/note",
+            200,
+            """{"success":true,"data":{"id":"s-1","order_note":"Giao sau"}}""",
+        )
+        val client = authenticatedClient()
+
+        val updated = runBlocking { client.setOrderNote("s-1", "Giao sau", "req-n1") }
+        runBlocking { client.setOrderNote("s-1", "", "req-n2") }
+
+        assertEquals(2, captured.size)
+        assertEquals("PUT", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/note", captured[0].path)
+        assertEquals("""{"request_id":"req-n1","note":"Giao sau"}""", captured[0].body)
+        assertEquals("""{"request_id":"req-n2","note":""}""", captured[1].body)
+        assertEquals("Giao sau", updated.orderNote)
+    }
+
+    @Test
+    fun draftItemDiscountPutAndDeleteUseExactRoutesAndPayloads() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/s-1/draft/items/di-1/discount",
+            200,
+            """{"success":true,"data":{"id":"s-1"}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking {
+            client.setDraftItemDiscount("s-1", "di-1", "PERCENT", 15L, "Khách quen", "req-di-set")
+            client.removeDraftItemDiscount("s-1", "di-1", "req-di-del")
+        }
+
+        assertEquals(2, captured.size)
+        assertEquals("PUT", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/draft/items/di-1/discount", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-di-set","kind":"PERCENT","value":15,"reason":"Khách quen"}""",
+            captured[0].body,
+        )
+        assertEquals("DELETE", captured[1].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/draft/items/di-1/discount", captured[1].path)
+        assertEquals("request_id=req-di-del", captured[1].query)
+    }
+
+    @Test
+    fun draftBillDiscountPutAndDeleteUseExactRoutesAndPayloads() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/s-1/draft/discount",
+            200,
+            """{"success":true,"data":{"id":"s-1"}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking {
+            client.setDraftBillDiscount("s-1", "FIXED", 10_000L, "Voucher giấy", "req-db-set")
+            client.removeDraftBillDiscount("s-1", "req-db-del")
+        }
+
+        assertEquals(2, captured.size)
+        assertEquals("PUT", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/draft/discount", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-db-set","kind":"FIXED","value":10000,"reason":"Voucher giấy"}""",
+            captured[0].body,
+        )
+        assertEquals("DELETE", captured[1].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/draft/discount", captured[1].path)
+        assertEquals("request_id=req-db-del", captured[1].query)
+    }
+
+    @Test
+    fun committedItemDiscountPutAndDeleteUseExactRoutesAndOptionalConfirmZero() {
+        val captured = serveCapture(
+            "/api/v1/sales/service-sessions/s-1/committed-items/ci-1/discount",
+            200,
+            """{"success":true,"data":{"id":"s-1"}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking {
+            client.setCommittedItemDiscount("s-1", "ci-1", "PERCENT", 100L, "Mời khách", "req-ci-1")
+            client.setCommittedItemDiscount(
+                "s-1",
+                "ci-1",
+                "PERCENT",
+                100L,
+                "Mời khách",
+                "req-ci-2",
+                confirmZero = true,
+            )
+            client.removeCommittedItemDiscount("s-1", "ci-1", "req-ci-del")
+        }
+
+        assertEquals(3, captured.size)
+        assertEquals("PUT", captured[0].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/committed-items/ci-1/discount", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-ci-1","kind":"PERCENT","value":100,"reason":"Mời khách"}""",
+            captured[0].body,
+        )
+        assertEquals(
+            """{"request_id":"req-ci-2","kind":"PERCENT","value":100,"reason":"Mời khách","confirm_zero":true}""",
+            captured[1].body,
+        )
+        assertEquals("DELETE", captured[2].method)
+        assertEquals("/api/v1/sales/service-sessions/s-1/committed-items/ci-1/discount", captured[2].path)
+        assertEquals("request_id=req-ci-del", captured[2].query)
+    }
+
+    @Test
+    fun checkDiscountPutAndDeleteUseExactRoutesAndOptionalConfirmZero() {
+        val captured = serveCapture(
+            "/api/v1/sales/checks/chk-1/discount",
+            200,
+            """{"success":true,"data":{"id":"s-1"}}""",
+        )
+        val client = authenticatedClient()
+
+        runBlocking {
+            client.setCheckDiscount("chk-1", "FIXED", 50_000L, "Khách VIP", "req-ck-1")
+            client.setCheckDiscount(
+                "chk-1",
+                "FIXED",
+                50_000L,
+                "Khách VIP",
+                "req-ck-2",
+                confirmZero = true,
+            )
+            client.removeCheckDiscount("chk-1", "req-ck-del")
+        }
+
+        assertEquals(3, captured.size)
+        assertEquals("PUT", captured[0].method)
+        assertEquals("/api/v1/sales/checks/chk-1/discount", captured[0].path)
+        assertEquals(
+            """{"request_id":"req-ck-1","kind":"FIXED","value":50000,"reason":"Khách VIP"}""",
+            captured[0].body,
+        )
+        assertEquals(
+            """{"request_id":"req-ck-2","kind":"FIXED","value":50000,"reason":"Khách VIP","confirm_zero":true}""",
+            captured[1].body,
+        )
+        assertEquals("DELETE", captured[2].method)
+        assertEquals("/api/v1/sales/checks/chk-1/discount", captured[2].path)
+        assertEquals("request_id=req-ck-del", captured[2].query)
+    }
+
+    @Test
+    fun sessionAndCloseDecodeManualDiscountFieldsAndBackwardCompatibleDefaults() {
+        server.createContext("/api/v1/sales/service-sessions/s-disc") { exchange ->
+            val bytes = """
+                {
+                  "success": true,
+                  "data": {
+                    "id": "s-disc",
+                    "draft": {
+                      "id": "d-1",
+                      "state": "EDITABLE",
+                      "manual_discount": {"kind": "FIXED", "value": 10000, "reason": "Bù trễ"},
+                      "items": [
+                        {
+                          "id": "di-1",
+                          "menu_item_id": "m-1",
+                          "name": "Bạc xỉu",
+                          "quantity": 1,
+                          "price_vnd": 35000,
+                          "manual_discount": {"kind": "PERCENT", "value": 20, "reason": "Khách quen"}
+                        }
+                      ],
+                      "estimate": {
+                        "draft_subtotal_vnd": 35000,
+                        "added_charge_vnd": 18000,
+                        "discounts": [
+                          {"amount_vnd": 7000, "promotion_name": "Khách quen", "scope": "ITEM", "source": "MANUAL"}
+                        ],
+                        "items": [
+                          {"draft_item_id": "di-1", "discount_vnd": 0, "manual_discount_vnd": 7000, "net_vnd": 28000}
+                        ]
+                      }
+                    },
+                    "checks": [
+                      {
+                        "id": "chk-1",
+                        "state": "OPEN",
+                        "discounts_locked": true,
+                        "manual_discount": {"kind": "PERCENT", "value": 10, "reason": "Tri ân"},
+                        "discounts": [
+                          {
+                            "id": "cd-1",
+                            "promotion_name": "Tri ân",
+                            "scope": "BILL",
+                            "source": "MANUAL",
+                            "amount_vnd": 5000
+                          }
+                        ],
+                        "allocations": [
+                          {
+                            "id": "a-1",
+                            "name": "Trà sữa",
+                            "manual_discount": {"kind": "FIXED", "value": 5000, "reason": "Đổi ý"}
+                          }
+                        ]
+                      },
+                      {
+                        "id": "chk-legacy",
+                        "state": "OPEN",
+                        "discounts": [{"id": "cd-2", "promotion_name": "KM", "scope": "BILL", "amount_vnd": 2000}],
+                        "allocations": [{"id": "a-2", "name": "Trà đá"}]
+                      }
+                    ]
+                  }
+                }
+            """.trimIndent().encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/sales/service-sessions/s-disc/close") { exchange ->
+            val bytes = """
+                {
+                  "success": true,
+                  "data": {
+                    "id": "sale-disc",
+                    "service_session_id": "s-disc",
+                    "order_note": "Không lấy ống hút"
+                  }
+                }
+            """.trimIndent().encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(201, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = authenticatedClient()
+
+        val session = runBlocking { client.session("s-disc") }
+        val sale = runBlocking { client.close("s-disc", "req-close-note") }
+
+        val draft = session.draft!!
+        assertEquals(ManualDiscount("FIXED", 10_000L, "Bù trễ"), draft.manualDiscount)
+        assertEquals(ManualDiscount("PERCENT", 20L, "Khách quen"), draft.items.single().manualDiscount)
+        assertEquals("MANUAL", draft.estimate!!.discounts.single().source)
+        assertEquals(7_000L, draft.estimate.items.single().manualDiscountVnd)
+
+        val check = session.checks[0]
+        assertTrue(check.discountsLocked)
+        assertEquals(ManualDiscount("PERCENT", 10L, "Tri ân"), check.manualDiscount)
+        assertEquals("MANUAL", check.discounts.single().source)
+        assertEquals(ManualDiscount("FIXED", 5_000L, "Đổi ý"), check.allocations.single().manualDiscount)
+
+        val legacyCheck = session.checks[1]
+        assertFalse(legacyCheck.discountsLocked)
+        assertNull(legacyCheck.manualDiscount)
+        assertEquals("", legacyCheck.discounts.single().source)
+        assertNull(legacyCheck.allocations.single().manualDiscount)
+
+        assertEquals("Không lấy ống hút", sale.orderNote)
     }
 }

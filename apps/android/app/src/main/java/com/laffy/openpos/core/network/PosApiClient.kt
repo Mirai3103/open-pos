@@ -391,18 +391,162 @@ class PosApiClient(
         sessionId: String,
         itemId: String,
         requestId: String,
-    ): ServiceSession {
-        val url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId)
-            .newBuilder()
-            .addQueryParameter("request_id", requestId)
-            .build()
-        val (request, tokenUsed) = buildRequest(url, authenticate = true) { delete() }
-        return executeEnvelope(httpClient, request, ServiceSession.serializer(), tokenUsed)
-    }
+    ): ServiceSession = deleteWithRequestId(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId),
+        requestId = requestId,
+        dataSerializer = ServiceSession.serializer(),
+    )
 
-    override suspend fun commit(sessionId: String, requestId: String): ServiceSession = post(
+    override suspend fun commit(
+        sessionId: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ): ServiceSession = post(
         url = apiUrl("sales", "service-sessions", sessionId, "draft", "commit"),
-        body = json.encodeToString(RequestIdBody.serializer(), RequestIdBody(requestId)),
+        body = json.encodeToString(
+            CommitBody.serializer(),
+            CommitBody(
+                requestId = requestId,
+                confirmZero = if (confirmZero) true else null,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setOrderNote(
+        sessionId: String,
+        note: String,
+        requestId: String,
+    ): ServiceSession = put(
+        url = apiUrl("sales", "service-sessions", sessionId, "note"),
+        body = json.encodeToString(
+            SetOrderNoteBody.serializer(),
+            SetOrderNoteBody(requestId = requestId, note = note),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setDraftItemDiscount(
+        sessionId: String,
+        itemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ): ServiceSession = put(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId, "discount"),
+        body = json.encodeToString(
+            ManualDiscountBody.serializer(),
+            ManualDiscountBody(
+                requestId = requestId,
+                kind = kind,
+                value = value,
+                reason = reason,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun removeDraftItemDiscount(
+        sessionId: String,
+        itemId: String,
+        requestId: String,
+    ): ServiceSession = deleteWithRequestId(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "items", itemId, "discount"),
+        requestId = requestId,
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setDraftBillDiscount(
+        sessionId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+    ): ServiceSession = put(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "discount"),
+        body = json.encodeToString(
+            ManualDiscountBody.serializer(),
+            ManualDiscountBody(
+                requestId = requestId,
+                kind = kind,
+                value = value,
+                reason = reason,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun removeDraftBillDiscount(
+        sessionId: String,
+        requestId: String,
+    ): ServiceSession = deleteWithRequestId(
+        url = apiUrl("sales", "service-sessions", sessionId, "draft", "discount"),
+        requestId = requestId,
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setCommittedItemDiscount(
+        sessionId: String,
+        committedItemId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ): ServiceSession = put(
+        url = apiUrl("sales", "service-sessions", sessionId, "committed-items", committedItemId, "discount"),
+        body = json.encodeToString(
+            ManualDiscountBody.serializer(),
+            ManualDiscountBody(
+                requestId = requestId,
+                kind = kind,
+                value = value,
+                reason = reason,
+                confirmZero = if (confirmZero) true else null,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun removeCommittedItemDiscount(
+        sessionId: String,
+        committedItemId: String,
+        requestId: String,
+    ): ServiceSession = deleteWithRequestId(
+        url = apiUrl("sales", "service-sessions", sessionId, "committed-items", committedItemId, "discount"),
+        requestId = requestId,
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun setCheckDiscount(
+        checkId: String,
+        kind: String,
+        value: Long,
+        reason: String,
+        requestId: String,
+        confirmZero: Boolean,
+    ): ServiceSession = put(
+        url = apiUrl("sales", "checks", checkId, "discount"),
+        body = json.encodeToString(
+            ManualDiscountBody.serializer(),
+            ManualDiscountBody(
+                requestId = requestId,
+                kind = kind,
+                value = value,
+                reason = reason,
+                confirmZero = if (confirmZero) true else null,
+            ),
+        ),
+        dataSerializer = ServiceSession.serializer(),
+    )
+
+    override suspend fun removeCheckDiscount(
+        checkId: String,
+        requestId: String,
+    ): ServiceSession = deleteWithRequestId(
+        url = apiUrl("sales", "checks", checkId, "discount"),
+        requestId = requestId,
         dataSerializer = ServiceSession.serializer(),
     )
 
@@ -657,6 +801,19 @@ class PosApiClient(
         return executeEnvelope(httpClient, request, dataSerializer, tokenUsed)
     }
 
+    private suspend fun <T> deleteWithRequestId(
+        url: HttpUrl,
+        requestId: String,
+        dataSerializer: KSerializer<T>,
+        authenticate: Boolean = true,
+    ): T {
+        val deleteUrl = url.newBuilder()
+            .addQueryParameter("request_id", requestId)
+            .build()
+        val (request, tokenUsed) = buildRequest(deleteUrl, authenticate) { delete() }
+        return executeEnvelope(httpClient, request, dataSerializer, tokenUsed)
+    }
+
     private suspend fun <T> executeEnvelope(
         client: OkHttpClient,
         request: Request,
@@ -829,6 +986,27 @@ class PosApiClient(
     @Serializable
     private data class RequestIdBody(
         @SerialName("request_id") val requestId: String,
+    )
+
+    @Serializable
+    private data class CommitBody(
+        @SerialName("request_id") val requestId: String,
+        @SerialName("confirm_zero") val confirmZero: Boolean? = null,
+    )
+
+    @Serializable
+    private data class SetOrderNoteBody(
+        @SerialName("request_id") val requestId: String,
+        val note: String,
+    )
+
+    @Serializable
+    private data class ManualDiscountBody(
+        @SerialName("request_id") val requestId: String,
+        val kind: String,
+        val value: Long,
+        val reason: String,
+        @SerialName("confirm_zero") val confirmZero: Boolean? = null,
     )
 
     @Serializable

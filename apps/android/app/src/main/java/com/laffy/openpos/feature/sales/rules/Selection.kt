@@ -112,6 +112,7 @@ fun findLostSelection(opened: MenuItem, live: MenuItem, config: PickerConfig): L
 }
 
 fun matchesDraftItem(line: DraftItem, menuItemId: String, config: PickerConfig): Boolean {
+    if (line.manualDiscount != null) return false
     if (line.menuItemId != menuItemId) return false
 
     val itemSizeId = line.sizeId?.takeIf { it.isNotEmpty() }

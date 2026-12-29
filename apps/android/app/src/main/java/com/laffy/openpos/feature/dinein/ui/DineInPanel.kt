@@ -32,10 +32,12 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.Estimate
+import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.rules.BillDiscountTarget
 import com.laffy.openpos.feature.sales.rules.CancelAction
 import com.laffy.openpos.feature.sales.rules.CancelSurface
 import com.laffy.openpos.feature.sales.rules.ServiceMode
@@ -43,14 +45,25 @@ import com.laffy.openpos.feature.sales.rules.cancelActionFor
 import com.laffy.openpos.feature.sales.rules.canCollect
 import com.laffy.openpos.feature.sales.rules.canSwitchMode
 import com.laffy.openpos.feature.sales.rules.canWithdrawRound
+import com.laffy.openpos.feature.sales.rules.checkHasDiscounts
 import com.laffy.openpos.feature.sales.rules.deriveDineInStatus
+import com.laffy.openpos.feature.sales.rules.draftSubtotal
+import com.laffy.openpos.feature.sales.rules.isCheckDiscountsLocked
 import com.laffy.openpos.feature.sales.rules.lineWarning
 import com.laffy.openpos.feature.sales.rules.listLiveChecks
 import com.laffy.openpos.feature.sales.rules.planSendToBar
+import com.laffy.openpos.feature.sales.rules.resolveBillDiscountTarget
 import com.laffy.openpos.feature.sales.rules.selectCancellableQueuedUnits
+import com.laffy.openpos.feature.sales.rules.strandedDraftDiscount
+import com.laffy.openpos.feature.sales.rules.summaryDeductions
 import com.laffy.openpos.feature.sales.ui.AllocationLineRow
+import com.laffy.openpos.feature.sales.ui.BillDiscountControlRow
+import com.laffy.openpos.feature.sales.ui.CompactTextAction
+import com.laffy.openpos.feature.sales.ui.DiscountDisplayRows
 import com.laffy.openpos.feature.sales.ui.DraftOrderLineRow
+import com.laffy.openpos.feature.sales.ui.OrderNoteRow
 import com.laffy.openpos.feature.sales.ui.ShiftStatusActionBanner
+import com.laffy.openpos.feature.sales.ui.StrandedDraftDiscountRow
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
@@ -94,10 +107,19 @@ fun DineInPanel(
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
     onGoToShift: () -> Unit = {},
+    onEditOrderNoteClick: () -> Unit = {},
+    onEditDraftItemDiscount: (DraftItem) -> Unit = {},
+    onRemoveDraftItemDiscount: (DraftItem) -> Unit = {},
+    onEditCommittedItemDiscount: (committedItemId: String, current: ManualDiscount?) -> Unit = { _, _ -> },
+    onRemoveCommittedItemDiscount: (committedItemId: String) -> Unit = {},
+    onEditBillDiscount: () -> Unit = {},
+    onRemoveBillDiscount: () -> Unit = {},
+    onRemoveStrandedDraftDiscount: () -> Unit = {},
+    discountBusy: Boolean = false,
 ) {
     val status = deriveDineInStatus(session)
     val sendPlan = planSendToBar(status)
-    val busy = state.busy || dineInState.sending || dineInState.mutating
+    val busy = state.busy || dineInState.sending || dineInState.mutating || discountBusy
     val canMutateDraft = state.connected && !busy && state.shiftOpen == true
     val modeLocked = !canSwitchMode(session)
 
@@ -107,12 +129,12 @@ fun DineInPanel(
     val hasWarningLine = draftItems.any { lineWarning(it) != null }
 
     val liveChecks = listLiveChecks(session)
-    val unsubmittedAllocations = liveChecks
-        .flatMap { it.allocations }
-        .filter { !it.submitted && !it.withdrawn }
-    val submittedAllocations = liveChecks
-        .flatMap { it.allocations }
-        .filter { it.submitted && !it.withdrawn }
+    val unsubmittedAllocationEntries = liveChecks.flatMap { check ->
+        check.allocations.filter { !it.submitted && !it.withdrawn }.map { check to it }
+    }
+    val submittedAllocationEntries = liveChecks.flatMap { check ->
+        check.allocations.filter { it.submitted && !it.withdrawn }.map { check to it }
+    }
     val cancellableUnits = selectCancellableQueuedUnits(session)
 
     val showClearDraft = cancelActionFor(session, CancelSurface.DRAFT) == CancelAction.CLEAR_DRAFT
@@ -120,8 +142,25 @@ fun DineInPanel(
     val showWithdrawRound = canWithdrawRound(session, hasSendError = dineInState.sendError != null)
 
     val baseChargeVnd = liveChecks.sumOf { it.baseChargeVnd ?: it.chargeVnd }
-    val checkDiscountsVnd = liveChecks.sumOf { it.discountVnd }
+    val totalChargeVnd = liveChecks.sumOf { it.chargeVnd }
+    val totalAppliedVnd = liveChecks.sumOf { it.totalAppliedVnd }
     val owedVnd = liveChecks.filter { it.state == CHECK_OPEN }.sumOf { it.balanceVnd }
+    val deductions = summaryDeductions(liveChecks)
+    val hasAnyCheckDiscounts = liveChecks.any(::checkHasDiscounts) || deductions.isNotEmpty()
+    val nothingBilledYet = draftItems.isNotEmpty() && baseChargeVnd == 0L && totalAppliedVnd == 0L
+    val addedChargeVnd = draftEstimate?.addedChargeVnd ?: draftSubtotal(draftItems)
+    val strandedDiscount = strandedDraftDiscount(session)
+    val billTarget = resolveBillDiscountTarget(session)
+    val billDiscountCurrent = when (billTarget) {
+        is BillDiscountTarget.CheckTarget -> billTarget.current
+        is BillDiscountTarget.DraftTarget -> billTarget.current
+        BillDiscountTarget.Locked, BillDiscountTarget.None -> null
+    }
+    val showBillDiscountControl = when (billTarget) {
+        is BillDiscountTarget.CheckTarget -> !status.hasMultipleOpenChecks
+        is BillDiscountTarget.DraftTarget -> draftItems.isNotEmpty() || billTarget.current != null
+        BillDiscountTarget.Locked, BillDiscountTarget.None -> false
+    }
 
     val canSend = canMutateDraft && sendPlan.submit && !(sendPlan.commit && hasWarningLine)
     val canPay = canMutateDraft && canCollect(status)
@@ -139,6 +178,11 @@ fun DineInPanel(
             onNewOrder = onNewOrder,
             onChangeTables = onChangeTablesClick,
             onMerge = onMergeClick,
+            showClearDraft = showClearDraft,
+            onClearDraft = onClearDraftClick,
+            showAddOrderNote = session.orderNote.isNullOrBlank(),
+            orderNoteEnabled = canMutateDraft,
+            onEditOrderNoteClick = onEditOrderNoteClick,
         )
 
         HorizontalDivider()
@@ -185,30 +229,14 @@ fun DineInPanel(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            // Section 1: Lượt đang gọi
-            item(key = "section-drafting-header") {
-                SectionHeaderRow(
-                    title = stringResource(R.string.dine_in_round_drafting),
-                    trailing = if (showClearDraft) {
-                        {
-                            TextButton(
-                                onClick = onClearDraftClick,
-                                enabled = state.connected && !busy,
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                ),
-                                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.sales_action_abandon),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                )
+            if (!session.orderNote.isNullOrBlank()) {
+                item(key = "order-note") {
+                    OrderNoteRow(
+                        note = session.orderNote,
+                        enabled = canMutateDraft,
+                        onEditClick = onEditOrderNoteClick,
+                    )
+                }
             }
 
             if (!status.canOrder) {
@@ -225,7 +253,7 @@ fun DineInPanel(
                 }
             }
 
-            if (draftItems.isEmpty() && unsubmittedAllocations.isEmpty()) {
+            if (draftItems.isEmpty() && unsubmittedAllocationEntries.isEmpty()) {
                 item(key = "empty-draft-round") {
                     Text(
                         text = stringResource(R.string.dine_in_empty_round),
@@ -246,11 +274,15 @@ fun DineInPanel(
                         onClick = { onLineClick(line) },
                         onSetQuantity = { qty -> onSetQuantity(line, qty) },
                         onRemove = { onRemoveLine(line) },
+                        showDiscountControls = true,
+                        discountEnabled = canMutateDraft,
+                        onEditDiscount = { onEditDraftItemDiscount(line) },
+                        onRemoveDiscount = { onRemoveDraftItemDiscount(line) },
                     )
                     HorizontalDivider()
                 }
 
-                if (unsubmittedAllocations.isNotEmpty()) {
+                if (unsubmittedAllocationEntries.isNotEmpty()) {
                     item(key = "unsubmitted-label") {
                         Text(
                             text = stringResource(R.string.pending_phase_awaiting_submit),
@@ -262,23 +294,34 @@ fun DineInPanel(
                         )
                     }
                     items(
-                        items = unsubmittedAllocations.withIndex().toList(),
-                        key = { (index, alloc) -> "unsent-${alloc.id ?: index}" },
-                    ) { (_, allocation) ->
-                        AllocationLineRow(allocation = allocation)
+                        items = unsubmittedAllocationEntries.withIndex().toList(),
+                        key = { (index, pair) -> "unsent-${pair.second.id ?: index}" },
+                    ) { (_, pair) ->
+                        val (check, allocation) = pair
+                        AllocationLineRow(
+                            allocation = allocation,
+                            check = check,
+                        )
                         HorizontalDivider()
                     }
                 }
             }
 
-            if (draftEstimate != null && draftItems.isNotEmpty()) {
+            val showDraftEstimateSummary = draftEstimate != null &&
+                draftItems.isNotEmpty() &&
+                (
+                    draftEstimate.discounts.any { it.amountVnd > 0L } ||
+                        (draftEstimate.checkChargeVnd != null && draftEstimate.checkChargeVnd != draftEstimate.addedChargeVnd) ||
+                        !nothingBilledYet
+                    )
+            if (showDraftEstimateSummary) {
                 item(key = "draft-estimate-summary") {
                     DraftEstimateSummary(estimate = draftEstimate)
                 }
             }
 
             // Section 2: Đã gửi bếp
-            if (submittedAllocations.isNotEmpty() || status.progress.total > 0 || cancellableUnits.isNotEmpty()) {
+            if (submittedAllocationEntries.isNotEmpty() || status.progress.total > 0 || cancellableUnits.isNotEmpty()) {
                 item(key = "section-sent-divider") {
                     HorizontalDivider(modifier = Modifier.padding(top = PosSpacing.sm))
                 }
@@ -327,10 +370,25 @@ fun DineInPanel(
                 }
 
                 items(
-                    items = submittedAllocations.withIndex().toList(),
-                    key = { (index, alloc) -> "sent-${alloc.id ?: index}" },
-                ) { (_, allocation) ->
-                    AllocationLineRow(allocation = allocation)
+                    items = submittedAllocationEntries.withIndex().toList(),
+                    key = { (index, pair) -> "sent-${pair.second.id ?: index}" },
+                ) { (_, pair) ->
+                    val (check, allocation) = pair
+                    AllocationLineRow(
+                        allocation = allocation,
+                        check = check,
+                        showDiscountControls = !isCheckDiscountsLocked(check) &&
+                            !status.hasMultipleOpenChecks,
+                        discountEnabled = canMutateDraft,
+                        onEditDiscount = {
+                            allocation.committedItemId?.let { id ->
+                                onEditCommittedItemDiscount(id, allocation.manualDiscount)
+                            }
+                        },
+                        onRemoveDiscount = {
+                            allocation.committedItemId?.let(onRemoveCommittedItemDiscount)
+                        },
+                    )
                     HorizontalDivider()
                 }
 
@@ -356,28 +414,59 @@ fun DineInPanel(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
+                    .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
             ) {
-                if (liveChecks.isNotEmpty()) {
+                if (strandedDiscount != null) {
+                    StrandedDraftDiscountRow(
+                        discount = strandedDiscount,
+                        enabled = canMutateDraft,
+                        onRemove = onRemoveStrandedDraftDiscount,
+                    )
+                }
+                if (showBillDiscountControl) {
+                    BillDiscountControlRow(
+                        current = billDiscountCurrent,
+                        enabled = canMutateDraft,
+                        onEdit = onEditBillDiscount,
+                        onRemove = onRemoveBillDiscount,
+                    )
+                }
+                if (hasAnyCheckDiscounts) {
                     PosSummaryRow(
-                        label = stringResource(R.string.sales_total_label),
+                        label = stringResource(R.string.sales_subtotal_label),
                         value = formatVnd(baseChargeVnd),
                         valueStyle = MaterialTheme.typography.monoBodySmall,
                     )
-                    if (checkDiscountsVnd > 0L) {
+                    DiscountDisplayRows(lines = deductions)
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_payable_label),
+                        value = formatVnd(if (totalAppliedVnd > 0L) totalChargeVnd else owedVnd),
+                        labelStyle = MaterialTheme.typography.titleMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+                    )
+                    if (totalAppliedVnd > 0L) {
                         PosSummaryRow(
-                            label = stringResource(R.string.sales_discount_default),
-                            value = stringResource(
-                                R.string.sales_discount_amount,
-                                formatVnd(checkDiscountsVnd),
-                            ),
-                            valueStyle = MaterialTheme.typography.monoBodySmall,
-                            valueColor = PosTheme.status.onSuccessContainer,
+                            label = stringResource(R.string.dine_in_owed_label),
+                            value = formatVnd(owedVnd),
+                            labelStyle = MaterialTheme.typography.titleSmall,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            valueStyle = MaterialTheme.typography.monoTitleSmall,
                         )
                     }
+                } else if (nothingBilledYet) {
+                    PosSummaryRow(
+                        label = stringResource(R.string.sales_expected_total_label),
+                        value = formatVnd(addedChargeVnd),
+                        labelStyle = MaterialTheme.typography.titleMedium,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+                        valueColor = PosTheme.status.onSuccessContainer,
+                    )
+                } else if (liveChecks.isNotEmpty()) {
                     PosSummaryRow(
                         label = stringResource(R.string.dine_in_owed_label),
                         value = formatVnd(owedVnd),
@@ -471,30 +560,6 @@ private fun SendErrorBanner(
 }
 
 @Composable
-private fun SectionHeaderRow(
-    title: String,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = PosSpacing.lg, end = PosSpacing.sm, top = PosSpacing.xs),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        if (trailing != null) {
-            trailing()
-        }
-    }
-}
-
-@Composable
 private fun DraftEstimateSummary(estimate: Estimate) {
     val discounts = estimate.discounts.filter { it.amountVnd > 0L }
     Surface(
@@ -509,9 +574,9 @@ private fun DraftEstimateSummary(estimate: Estimate) {
             modifier = Modifier.padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
         ) {
             PosSummaryRow(
-                label = stringResource(R.string.dine_in_round_drafting),
-                value = formatVnd(estimate.addedChargeVnd),
-                valueStyle = MaterialTheme.typography.monoTitleSmall,
+                label = stringResource(R.string.sales_subtotal_label),
+                value = formatVnd(estimate.draftSubtotalVnd),
+                valueStyle = MaterialTheme.typography.monoBodySmall,
             )
             for (discount in discounts) {
                 PosSummaryRow(
@@ -525,7 +590,15 @@ private fun DraftEstimateSummary(estimate: Estimate) {
                     valueColor = PosTheme.status.onSuccessContainer,
                 )
             }
-            if (estimate.checkChargeVnd != null) {
+            PosSummaryRow(
+                label = stringResource(R.string.sales_expected_total_label),
+                value = formatVnd(estimate.addedChargeVnd),
+                labelStyle = MaterialTheme.typography.titleSmall,
+                labelColor = MaterialTheme.colorScheme.onSurface,
+                valueStyle = MaterialTheme.typography.monoTitleSmall,
+                valueColor = PosTheme.status.onSuccessContainer,
+            )
+            if (estimate.checkChargeVnd != null && estimate.checkChargeVnd != estimate.addedChargeVnd) {
                 PosSummaryRow(
                     label = stringResource(R.string.dine_in_projected_bill),
                     value = formatVnd(estimate.checkChargeVnd),
@@ -613,7 +686,7 @@ private fun DineInActions(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (showSend) {
@@ -659,30 +732,18 @@ private fun DineInActions(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (showAbandon) {
-                TextButton(
+                CompactTextAction(
+                    text = abandonLabel,
                     onClick = onAbandonTableClick,
                     enabled = abandonEnabled,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-                ) {
-                    Text(
-                        text = abandonLabel,
-                        maxLines = 1,
-                    )
-                }
-            }
-            TextButton(
-                onClick = onBackToFloor,
-                enabled = backEnabled,
-                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-            ) {
-                Text(
-                    text = stringResource(R.string.dine_in_back_to_floor),
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
+            CompactTextAction(
+                text = stringResource(R.string.dine_in_back_to_floor),
+                onClick = onBackToFloor,
+                enabled = backEnabled,
+            )
         }
     }
 }
@@ -701,19 +762,21 @@ private fun ActionSlot(
             onClick = onClick,
             enabled = enabled,
             loading = loading,
+            minHeight = PosSpacing.touchTarget,
             modifier = Modifier.fillMaxWidth(),
         )
     } else {
         OutlinedButton(
             onClick = onClick,
             enabled = enabled && !loading,
+            contentPadding = PaddingValues(horizontal = PosSpacing.md, vertical = PosSpacing.xs),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = PosSpacing.touchTarget),
+                .heightIn(min = 42.dp),
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
             )
         }

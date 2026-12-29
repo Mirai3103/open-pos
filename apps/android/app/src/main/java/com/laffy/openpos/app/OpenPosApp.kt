@@ -64,6 +64,8 @@ import com.laffy.openpos.feature.checkout.PaymentDialog
 import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
 import com.laffy.openpos.feature.dinein.DineInUiState
+import com.laffy.openpos.feature.discount.ManualDiscountUiState
+import com.laffy.openpos.feature.discount.ui.ZeroDiscountConfirmDialog
 import com.laffy.openpos.feature.pending.CompletedSaleDialog
 import com.laffy.openpos.feature.pending.PendingOrdersUiState
 import com.laffy.openpos.feature.pending.ui.PendingOrdersScreen
@@ -108,6 +110,7 @@ fun OpenPosApp(
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
     val shiftState by container.shiftStore.state.collectAsStateWithLifecycle()
     val dineInState by container.dineInController.state.collectAsStateWithLifecycle()
+    val manualDiscountState by container.manualDiscountController.state.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val storeFeaturesState by container.storeFeaturesStore.state.collectAsStateWithLifecycle()
     val pendingOrdersState by container.pendingOrdersController.state.collectAsStateWithLifecycle()
@@ -190,6 +193,18 @@ fun OpenPosApp(
                 activeTab = PosTab.TABLES
             },
             onGoToShift = { activeTab = PosTab.SHIFT },
+            onSaveOrderNote = container.saleStore::setOrderNote,
+            onApplyManualDiscount = container.manualDiscountController::applyDiscount,
+            onRemoveManualDiscount = container.manualDiscountController::removeDiscount,
+            onConfirmZeroManualDiscount = {
+                container.scope.launch { container.manualDiscountController.confirmZeroDiscount() }
+            },
+            onDismissZeroManualDiscount = container.manualDiscountController::dismissZeroConfirm,
+            onConfirmZeroSend = {
+                container.scope.launch { container.dineInController.confirmZeroSend() }
+            },
+            onDismissZeroSend = container.dineInController::dismissZeroSend,
+            onShowNotice = container.saleStore::showNotice,
         )
     }
     val connectController = remember(container) {
@@ -284,6 +299,7 @@ fun OpenPosApp(
             shiftState = shiftState,
             shiftStore = container.shiftStore,
             dineInState = dineInState,
+            manualDiscountState = manualDiscountState,
             salesActions = salesActions,
             onOpenTable = openTableAndEnter,
             onEnterSession = { sessionId ->
@@ -317,6 +333,8 @@ fun OpenPosApp(
             onCheckoutSetTender = container.checkoutController::setTender,
             onCheckoutPrepareQr = { container.scope.launch { container.checkoutController.prepareQr() } },
             onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
+            onCheckoutConfirmZero = { container.scope.launch { container.checkoutController.confirmZeroCommit() } },
+            onCheckoutDismissZero = container.checkoutController::dismissZeroCommit,
             onCheckoutResubmit = { container.scope.launch { container.checkoutController.resubmit() } },
             onCheckoutClose = container.checkoutController::close,
             onCheckoutNextCustomer = container.checkoutController::nextCustomer,
@@ -346,6 +364,7 @@ private fun OpenPosApp(
     shiftState: ShiftState,
     shiftStore: ShiftStore,
     dineInState: DineInUiState,
+    manualDiscountState: ManualDiscountUiState,
     salesActions: SalesActions,
     onOpenTable: suspend (tableIds: List<String>, requestId: String) -> Result<ServiceSession>,
     onEnterSession: (sessionId: String) -> Unit,
@@ -366,6 +385,8 @@ private fun OpenPosApp(
     onCheckoutSetTender: (Long) -> Unit,
     onCheckoutPrepareQr: () -> Unit,
     onCheckoutConfirm: () -> Unit,
+    onCheckoutConfirmZero: () -> Unit,
+    onCheckoutDismissZero: () -> Unit,
     onCheckoutResubmit: () -> Unit,
     onCheckoutClose: () -> Unit,
     onCheckoutNextCustomer: () -> Unit,
@@ -475,6 +496,7 @@ private fun OpenPosApp(
                                                         dineInState = dineInState,
                                                         actions = salesActions,
                                                         dialogsEnabled = workspaceDialogsEnabled,
+                                                        manualDiscountState = manualDiscountState,
                                                     )
                                                 }
                                             }
@@ -486,7 +508,10 @@ private fun OpenPosApp(
                                                     unassigned = saleState.unassigned,
                                                     shiftOpen = saleState.shiftOpen,
                                                     connected = saleState.connected,
-                                                    busy = saleState.busy || dineInState.sending || dineInState.mutating,
+                                                    busy = saleState.busy ||
+                                                        dineInState.sending ||
+                                                        dineInState.mutating ||
+                                                        manualDiscountState.mutating,
                                                     onOpenTable = onOpenTable,
                                                     onEnterSession = onEnterSession,
                                                     dialogsEnabled = workspaceDialogsEnabled,
@@ -548,6 +573,17 @@ private fun OpenPosApp(
                                 onSelectMethod = onCheckoutSelectMethod,
                                 onPrepareQr = onCheckoutPrepareQr,
                             )
+                            if (checkoutState is CheckoutState.Collecting &&
+                                checkoutState.pendingZeroConfirmVnd != null
+                            ) {
+                                ZeroDiscountConfirmDialog(
+                                    discountAmountVnd = checkoutState.pendingZeroConfirmVnd,
+                                    busy = checkoutState.working,
+                                    errorRes = null,
+                                    onConfirm = onCheckoutConfirmZero,
+                                    onDismiss = onCheckoutDismissZero,
+                                )
+                            }
                         }
                         if (isCompletedSaleOpen) {
                             CompletedSaleDialog(

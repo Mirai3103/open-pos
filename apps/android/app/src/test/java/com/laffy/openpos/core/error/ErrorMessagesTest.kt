@@ -121,4 +121,33 @@ class ErrorMessagesTest {
         assertNotEquals(R.string.error_generic, kdsRes)
         assertNotEquals(R.string.error_generic, disabledRes)
     }
+
+    @Test
+    fun part3BManualDiscountAndOrderNoteErrorCodesMapToDistinctNonGenericResources() {
+        val expected = mapOf(
+            "INVALID_ORDER_NOTE" to R.string.error_invalid_order_note,
+            "DISCOUNT_ZERO_UNCONFIRMED" to R.string.error_discount_zero_unconfirmed,
+            "DRAFT_DISCOUNT_CONFLICT" to R.string.error_draft_discount_conflict,
+            "CHECK_DISCOUNTS_LOCKED" to R.string.error_check_discounts_locked,
+            "INVALID_MANUAL_DISCOUNT" to R.string.error_invalid_manual_discount,
+            "DISCOUNT_REASON_REQUIRED" to R.string.error_discount_reason_required,
+            "DRAFT_DISCOUNT_TARGETS_CHECK" to R.string.error_draft_discount_targets_check,
+            "DISCOUNT_WOULD_CLOSE_PENDING_BILL" to R.string.error_discount_would_close_pending_bill,
+        )
+
+        val resolved = expected.map { (code, expectedResId) ->
+            val resId = messageRes(PosApiException(409, code, "raw server text"))
+            assertEquals("Unexpected resource mapping for $code", expectedResId, resId)
+            assertNotEquals("Expected non-generic mapping for $code", R.string.error_generic, resId)
+            assertNotEquals("Expected non-network mapping for $code", R.string.error_network, resId)
+            assertNotEquals("Expected non-server mapping for $code", R.string.error_server, resId)
+            resId
+        }
+
+        assertEquals(
+            "All 8 Part 3B error codes should map to distinct string resources",
+            8,
+            resolved.toSet().size,
+        )
+    }
 }

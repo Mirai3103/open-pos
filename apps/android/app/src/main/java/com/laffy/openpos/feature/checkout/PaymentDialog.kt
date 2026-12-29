@@ -74,7 +74,8 @@ fun PaymentDialog(
     if (state is CheckoutState.Closed) return
 
     val canDismiss = when (state) {
-        is CheckoutState.Collecting -> !state.working && !state.outcomeUnknown
+        is CheckoutState.Collecting ->
+            !state.working && !state.outcomeUnknown && state.pendingZeroConfirmVnd == null
         is CheckoutState.Paid -> state.submit != SubmitStatus.SENDING
         CheckoutState.Closed -> true
     }
@@ -118,7 +119,7 @@ private fun CollectingContent(
     onConfirm: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val editable = !state.working && !state.outcomeUnknown
+    val editable = !state.working && !state.outcomeUnknown && state.pendingZeroConfirmVnd == null
     val isZeroBill = state.totalVnd == 0L
     val isQrTab = !isZeroBill && state.method == PaymentMethod.MANUAL_QR
 

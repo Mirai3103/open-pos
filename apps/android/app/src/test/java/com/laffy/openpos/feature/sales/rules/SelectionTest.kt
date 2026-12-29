@@ -1,6 +1,7 @@
 package com.laffy.openpos.feature.sales.rules
 
 import com.laffy.openpos.core.network.DraftItem
+import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.MenuSize
 import com.laffy.openpos.core.network.ModifierGroup
@@ -214,6 +215,27 @@ class SelectionTest {
         assertFalse(matchesDraftItem(baseItem, "cf-1", PickerConfig("sz-l", listOf("opt-1", "opt-2"), "it da", 1)))
         assertFalse(matchesDraftItem(baseItem, "cf-1", PickerConfig("sz-m", listOf("opt-1", "opt-2"), "nhieu da", 1)))
         assertFalse(matchesDraftItem(baseItem, "cf-1", PickerConfig("sz-m", listOf("opt-1", "opt-3"), "it da", 1)))
+    }
+
+    @Test
+    fun matchesDraftItemIgnoresLinesWithManualDiscount() {
+        val discounted = DraftItem(
+            id = "line-discounted",
+            menuItemId = "cf-1",
+            name = "Ca phe",
+            sizeId = "sz-m",
+            preparationNote = "it da",
+            selectedOptions = listOf(SelectedOption(id = "opt-1", name = "A")),
+            manualDiscount = ManualDiscount(kind = "PERCENT", value = 10L, reason = "Khách quen"),
+        )
+
+        assertFalse(
+            matchesDraftItem(
+                discounted,
+                "cf-1",
+                PickerConfig("sz-m", listOf("opt-1"), "it da", 1),
+            ),
+        )
     }
 
     @Test

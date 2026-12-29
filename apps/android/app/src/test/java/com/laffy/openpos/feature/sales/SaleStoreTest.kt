@@ -5,6 +5,7 @@ import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.CurrentShift
 import com.laffy.openpos.core.network.Draft
 import com.laffy.openpos.core.network.DraftItem
+import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.MenuCategory
 import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.MenuSize
@@ -1531,5 +1532,120 @@ class SaleStoreTest {
         api.onSession = { throw PosApiException(404, "SERVICE_SESSION_NOT_FOUND", "gone") }
         store.refresh()
         assertNull(store.state.value.notice)
+    }
+
+    @Test
+    fun setOrderNoteTrimsInputUpdatesSessionAndClearsRetryIdOnSuccess() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        store.applySession(takeawaySession(id = "s-1"))
+
+        val recorded = mutableListOf<Pair<String, String>>()
+        api.onSetOrderNote = { sessionId, note, reqId ->
+            recorded += note to reqId
+            takeawaySession(id = sessionId).copy(orderNote = note.ifEmpty { null })
+        }
+
+        val first = store.setOrderNote("  Ít đường cả bàn  ")
+        assertTrue(first.isSuccess)
+        assertEquals("Ít đường cả bàn", store.state.value.session?.orderNote)
+        assertNull(store.state.value.notice)
+
+        // Applying the same note again after success must mint a fresh request_id
+        val second = store.setOrderNote("Ít đường cả bàn")
+        assertTrue(second.isSuccess)
+        assertEquals(2, recorded.size)
+        assertEquals("Ít đường cả bàn", recorded[0].first)
+        assertEquals("Ít đường cả bàn", recorded[1].first)
+        assertEquals("req-1", recorded[0].second)
+        assertEquals("req-2", recorded[1].second)
+    }
+
+    @Test
+    fun setOrderNoteReusesRequestIdOnRetryAndDoesNotSetNoticeOnFailure() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        store.applySession(takeawaySession(id = "s-1"))
+
+        val requestIds = mutableListOf<String>()
+        var attempts = 0
+        api.onSetOrderNote = { sessionId, note, reqId ->
+            requestIds += reqId
+            attempts += 1
+            if (attempts == 1) {
+                throw PosApiException(null, "NETWORK_ERROR", "connection reset")
+            }
+            takeawaySession(id = sessionId).copy(orderNote = note)
+        }
+        api.onSession = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+
+        val first = store.setOrderNote("  Giao quầy trước  ")
+        assertTrue(first.isFailure)
+        assertNull(store.state.value.notice)
+
+        val second = store.setOrderNote("Giao quầy trước")
+        assertTrue(second.isSuccess)
+        assertEquals("Giao quầy trước", store.state.value.session?.orderNote)
+        assertEquals(2, requestIds.size)
+        assertEquals(requestIds[0], requestIds[1])
+
+        // Different note text after success must mint a new request_id
+        val third = store.setOrderNote("Không ống hút")
+        assertTrue(third.isSuccess)
+        assertEquals(3, requestIds.size)
+        assertFalse(requestIds[2] == requestIds[1])
+    }
+
+    @Test
+    fun addItemWithQuantityTwoWhenIdenticalDiscountedLineExistsTargetsNewUndiscountedLine() = runTest {
+        val api = FakePosApi()
+        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
+        val discountedLine = DraftItem(
+            id = "line-disc",
+            menuItemId = "item-1",
+            name = "Cà phê sữa đá",
+            sizeId = "size-m",
+            quantity = 3,
+            preparationNote = "Ít đá",
+            selectedOptions = listOf(SelectedOption(id = "opt-1", name = "Trân châu")),
+            manualDiscount = ManualDiscount(kind = "PERCENT", value = 20L, reason = "Khách quen"),
+        )
+        val newLine = DraftItem(
+            id = "line-new",
+            menuItemId = "item-1",
+            name = "Cà phê sữa đá",
+            sizeId = "size-m",
+            quantity = 1,
+            preparationNote = "Ít đá",
+            selectedOptions = listOf(SelectedOption(id = "opt-1", name = "Trân châu")),
+        )
+        store.applySession(takeawaySession(id = "s-1", items = listOf(discountedLine)))
+        api.onAddItem = { _, _, _ ->
+            takeawaySession(id = "s-1", items = listOf(discountedLine, newLine))
+        }
+        api.onSetQuantity = { _, itemId, qty, _ ->
+            assertEquals("line-new", itemId)
+            assertEquals(2, qty)
+            takeawaySession(id = "s-1", items = listOf(discountedLine, newLine.copy(quantity = qty)))
+        }
+
+        val ok = store.addItem(
+            sampleItem(),
+            PickerConfig(sizeId = "size-m", optionIds = listOf("opt-1"), note = "  Ít đá  ", quantity = 2),
+        )
+
+        assertTrue(ok)
+        assertEquals(
+            listOf(
+                "addItem s-1 item-1 req-1",
+                "setQuantity s-1 line-new 2 req-2",
+            ),
+            api.calls,
+        )
+        assertEquals(3, store.state.value.session?.draft?.items?.first { it.id == "line-disc" }?.quantity)
+        assertEquals(2, store.state.value.session?.draft?.items?.first { it.id == "line-new" }?.quantity)
     }
 }

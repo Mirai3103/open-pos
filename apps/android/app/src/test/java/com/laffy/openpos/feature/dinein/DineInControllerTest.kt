@@ -28,6 +28,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 private class FakeDineInPrefs(
     override var serverUrl: String? = "http://192.168.1.10:8080",
@@ -42,6 +43,7 @@ private fun dineInDraftSession(
     tableId: String = "t-1",
     tableName: String = "Bàn 1",
     totalVnd: Long = 55_000L,
+    draftSubtotalVnd: Long = totalVnd,
 ) = ServiceSession(
     id = id,
     serviceNumber = serviceNumber,
@@ -56,11 +58,11 @@ private fun dineInDraftSession(
                 id = "line-1",
                 menuItemId = "item-1",
                 name = "Trà đào",
-                priceVnd = totalVnd,
+                priceVnd = draftSubtotalVnd,
                 quantity = 1,
             ),
         ),
-        estimate = Estimate(draftSubtotalVnd = totalVnd, addedChargeVnd = totalVnd),
+        estimate = Estimate(draftSubtotalVnd = draftSubtotalVnd, addedChargeVnd = totalVnd),
     ),
 )
 
@@ -645,5 +647,134 @@ class DineInControllerTest {
         runCurrent()
         assertFalse(h.api.calls.any { it == "tablesOverview" })
         assertFalse(h.api.calls.any { it == "sessions" })
+    }
+
+    @Test
+    fun sendToBarZeroUnconfirmedPromptsThenConfirmZeroSendMintsFreshCommitIdAndSubmits() = runTest {
+        val zeroDraft = dineInDraftSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val h = setup(backgroundScope, zeroDraft)
+        val commitCalls = mutableListOf<Pair<String, Boolean>>()
+        val submitIds = mutableListOf<String>()
+        h.api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+            commitCalls += reqId to confirmZero
+            if (!confirmZero) {
+                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            }
+            dineInCommittedUnsentSession(balanceVnd = 0L)
+        }
+        h.api.onSubmit = { _, reqId ->
+            submitIds += reqId
+            dineInSubmittedSession(balanceVnd = 0L)
+        }
+
+        assertFalse(h.controller.sendToBar())
+        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+        assertNull(h.controller.state.value.sendError)
+        assertNull(h.store.state.value.notice)
+        assertEquals(1, commitCalls.size)
+        assertFalse(commitCalls[0].second)
+        assertEquals(0, submitIds.size)
+
+        assertTrue(h.controller.confirmZeroSend())
+        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
+        assertEquals(2, commitCalls.size)
+        assertNotEquals(commitCalls[0].first, commitCalls[1].first)
+        assertTrue(commitCalls[1].second)
+        assertEquals(1, submitIds.size)
+    }
+
+    @Test
+    fun dismissZeroSendAndSessionSwitchClearPendingZeroConfirm() = runTest {
+        val zeroDraft = dineInDraftSession(id = "s-1", totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val h = setup(backgroundScope, zeroDraft)
+        h.api.onCommitWithConfirmZero = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+        }
+
+        assertFalse(h.controller.sendToBar())
+        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+
+        h.controller.dismissZeroSend()
+        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
+
+        assertFalse(h.controller.sendToBar())
+        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+
+        h.prefs.activeSessionId = "s-2"
+        h.store.applySession(dineInDraftSession(id = "s-2", totalVnd = 50_000L))
+        runCurrent()
+        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
+    }
+
+    @Test
+    fun sendToBarDraftDiscountConflictClearsCommitIdAndSurfacesNotice() = runTest {
+        val h = setup(backgroundScope, dineInDraftSession())
+        val commitIds = mutableListOf<String>()
+        h.api.onCommitWithConfirmZero = { _, reqId, _ ->
+            commitIds += reqId
+            if (commitIds.size == 1) {
+                throw PosApiException(statusCode = 409, code = "DRAFT_DISCOUNT_CONFLICT", message = "conflict")
+            }
+            dineInCommittedUnsentSession()
+        }
+        h.api.onSubmit = { _, _ -> dineInSubmittedSession() }
+
+        assertFalse(h.controller.sendToBar())
+        assertEquals(R.string.error_draft_discount_conflict, h.store.state.value.notice)
+        assertNull(h.controller.state.value.sendError)
+        assertEquals(1, commitIds.size)
+
+        assertTrue(h.controller.sendToBar())
+        assertEquals(2, commitIds.size)
+        assertNotEquals(commitIds[0], commitIds[1])
+        assertNull(h.store.state.value.notice)
+    }
+
+    @Test
+    fun confirmZeroSendTransientIoExceptionThenSendToBarMintsFreshCommitId() = runTest {
+        val zeroDraft = dineInDraftSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val h = setup(backgroundScope, zeroDraft)
+        val commitCalls = mutableListOf<Pair<String, Boolean>>()
+        h.api.onSession = { zeroDraft }
+        h.api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+            commitCalls += reqId to confirmZero
+            when (commitCalls.size) {
+                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                2 -> throw IOException("network drop")
+                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            }
+        }
+
+        assertFalse(h.controller.sendToBar())
+        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+
+        assertFalse(h.controller.confirmZeroSend())
+        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
+        assertFalse(h.controller.state.value.sending)
+
+        assertFalse(h.controller.sendToBar())
+        assertEquals(3, commitCalls.size)
+        assertEquals(false, commitCalls[0].second)
+        assertEquals(true, commitCalls[1].second)
+        assertEquals(false, commitCalls[2].second)
+        assertNotEquals(commitCalls[0].first, commitCalls[1].first)
+        assertNotEquals(commitCalls[1].first, commitCalls[2].first)
+    }
+
+    @Test
+    fun confirmZeroSendClearsPendingZeroConfirmWhenSessionNoLongerSubmittable() = runTest {
+        val zeroDraft = dineInDraftSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
+        val h = setup(backgroundScope, zeroDraft)
+        h.api.onCommitWithConfirmZero = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+        }
+
+        assertFalse(h.controller.sendToBar())
+        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+
+        // Concurrent terminal submits the round so plan.submit is now false
+        h.store.applySession(dineInSubmittedSession(balanceVnd = 0L))
+        assertFalse(h.controller.confirmZeroSend())
+        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
     }
 }
