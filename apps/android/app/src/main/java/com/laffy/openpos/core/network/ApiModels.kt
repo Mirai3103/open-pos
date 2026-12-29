@@ -202,6 +202,189 @@ data class ClosedShiftDetail(
 )
 
 @Serializable
+data class ShiftDetailHeader(
+    val id: String,
+    val state: String,
+    @SerialName("opened_at") val openedAt: String? = null,
+    @SerialName("closed_at") val closedAt: String? = null,
+    val opener: ShiftStaffSummary? = null,
+    val closer: ShiftStaffSummary? = null,
+    val approver: ShiftStaffSummary? = null,
+)
+
+@Serializable
+data class ShiftDetailSalesSummary(
+    @SerialName("completed_sales_count") val completedSalesCount: Long = 0,
+    @SerialName("units_sold") val unitsSold: Long = 0,
+    @SerialName("gross_sales_vnd") val grossSalesVnd: Long = 0,
+    @SerialName("discount_vnd") val discountVnd: Long = 0,
+    @SerialName("comp_vnd") val compVnd: Long = 0,
+    @SerialName("prior_shift_comp_vnd") val priorShiftCompVnd: Long = 0,
+    @SerialName("cancelled_vnd") val cancelledVnd: Long = 0,
+    @SerialName("refunded_vnd") val refundedVnd: Long = 0,
+    @SerialName("net_revenue_vnd") val netRevenueVnd: Long = 0,
+    @SerialName("average_order_value_vnd") val averageOrderValueVnd: Long? = null,
+    @SerialName("cancelled_units") val cancelledUnits: Long = 0,
+    @SerialName("wasted_units") val wastedUnits: Long = 0,
+    @SerialName("remake_units") val remakeUnits: Long = 0,
+)
+
+@Serializable
+data class ShiftDetailDrawer(
+    @SerialName("opening_float_vnd") val openingFloatVnd: Long = 0,
+    @SerialName("pay_in_vnd") val payInVnd: Long = 0,
+    @SerialName("pay_out_vnd") val payOutVnd: Long = 0,
+    @SerialName("cash_payment_vnd") val cashPaymentVnd: Long = 0,
+    @SerialName("cash_payment_void_vnd") val cashPaymentVoidVnd: Long = 0,
+    @SerialName("cash_refund_vnd") val cashRefundVnd: Long = 0,
+    @SerialName("expected_cash_vnd") val expectedCashVnd: Long = 0,
+    @SerialName("observed_cash_vnd") val observedCashVnd: Long? = null,
+    @SerialName("cash_difference_vnd") val cashDifferenceVnd: Long? = null,
+    @SerialName("manual_qr_payment_vnd") val manualQrPaymentVnd: Long = 0,
+    @SerialName("manual_qr_payment_void_vnd") val manualQrPaymentVoidVnd: Long = 0,
+    @SerialName("expected_manual_qr_received_vnd") val expectedManualQrReceivedVnd: Long = 0,
+    @SerialName("observed_manual_qr_received_vnd") val observedManualQrReceivedVnd: Long? = null,
+    @SerialName("manual_qr_received_difference_vnd") val manualQrReceivedDifferenceVnd: Long? = null,
+    @SerialName("manual_qr_refund_vnd") val manualQrRefundVnd: Long = 0,
+    @SerialName("observed_manual_qr_refunded_vnd") val observedManualQrRefundedVnd: Long? = null,
+    @SerialName("manual_qr_refunded_difference_vnd") val manualQrRefundedDifferenceVnd: Long? = null,
+)
+
+@Serializable
+data class ShiftPaymentMethodBreakdown(
+    val method: String = "",
+    @SerialName("received_vnd") val receivedVnd: Long = 0,
+    @SerialName("received_count") val receivedCount: Long = 0,
+    @SerialName("refunded_vnd") val refundedVnd: Long = 0,
+    @SerialName("refunded_count") val refundedCount: Long = 0,
+    @SerialName("net_collected_vnd") val netCollectedVnd: Long = 0,
+    @SerialName("share_pct") val sharePct: Double? = null,
+)
+
+@Serializable
+data class ShiftServiceModeBreakdown(
+    @SerialName("service_mode") val serviceMode: String = "",
+    @SerialName("sales_count") val salesCount: Long = 0,
+    @SerialName("units_sold") val unitsSold: Long = 0,
+    @SerialName("net_revenue_vnd") val netRevenueVnd: Long = 0,
+    @SerialName("average_order_value_vnd") val averageOrderValueVnd: Long? = null,
+    @SerialName("share_pct") val sharePct: Double? = null,
+)
+
+@Serializable
+data class ShiftCategoryItemRow(
+    @SerialName("item_name") val itemName: String = "",
+    @SerialName("units_sold") val unitsSold: Long = 0,
+    @SerialName("gross_revenue_vnd") val grossRevenueVnd: Long = 0,
+    @SerialName("discount_vnd") val discountVnd: Long = 0,
+    @SerialName("comp_vnd") val compVnd: Long = 0,
+    @SerialName("net_revenue_vnd") val netRevenueVnd: Long = 0,
+)
+
+@Serializable
+data class ShiftCategoryBreakdown(
+    @SerialName("category_name") val categoryName: String = "",
+    @SerialName("units_sold") val unitsSold: Long = 0,
+    @SerialName("gross_revenue_vnd") val grossRevenueVnd: Long = 0,
+    @SerialName("discount_vnd") val discountVnd: Long = 0,
+    @SerialName("comp_vnd") val compVnd: Long = 0,
+    @SerialName("net_revenue_vnd") val netRevenueVnd: Long = 0,
+    @SerialName("share_pct") val sharePct: Double? = null,
+    val items: List<ShiftCategoryItemRow> = emptyList(),
+)
+
+@Serializable
+data class ShiftPromotionRow(
+    @SerialName("promotion_id") val promotionId: String = "",
+    @SerialName("promotion_name") val promotionName: String = "",
+    @SerialName("bill_count") val billCount: Long = 0,
+    @SerialName("discount_vnd") val discountVnd: Long = 0,
+)
+
+@Serializable
+data class ShiftPromotionsSummary(
+    val promotions: List<ShiftPromotionRow> = emptyList(),
+    @SerialName("no_promotion_sales_count") val noPromotionSalesCount: Long = 0,
+    @SerialName("no_promotion_net_revenue_vnd") val noPromotionNetRevenueVnd: Long = 0,
+)
+
+@Serializable
+data class ShiftManualDiscountStaffRow(
+    @SerialName("staff_identity_id") val staffIdentityId: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("bill_count") val billCount: Long = 0,
+    @SerialName("discount_vnd") val discountVnd: Long = 0,
+)
+
+@Serializable
+data class ShiftDetailCashMovement(
+    val id: String = "",
+    @SerialName("occurred_at") val occurredAt: String? = null,
+    val method: String = "",
+    @SerialName("amount_vnd") val amountVnd: Long = 0,
+    val reason: String = "",
+    val note: String? = null,
+    @SerialName("initiated_by") val initiatedBy: ShiftStaffSummary? = null,
+    @SerialName("approved_by") val approvedBy: ShiftStaffSummary? = null,
+)
+
+@Serializable
+data class ShiftDetailOrderRow(
+    @SerialName("completed_sale_id") val completedSaleId: String = "",
+    @SerialName("service_session_id") val serviceSessionId: String = "",
+    @SerialName("service_number") val serviceNumber: String = "",
+    @SerialName("service_mode") val serviceMode: String = "",
+    @SerialName("table_names") val tableNames: List<String> = emptyList(),
+    @SerialName("net_total_vnd") val netTotalVnd: Long = 0,
+    @SerialName("post_sale_comp_vnd") val postSaleCompVnd: Long = 0,
+    @SerialName("payment_methods") val paymentMethods: List<String> = emptyList(),
+    @SerialName("completed_at") val completedAt: String? = null,
+)
+
+@Serializable
+data class ShiftUnpaidItemRow(
+    @SerialName("item_name") val itemName: String = "",
+    @SerialName("size_name") val sizeName: String? = null,
+    val quantity: Long = 0,
+    @SerialName("line_total_vnd") val lineTotalVnd: Long = 0,
+)
+
+@Serializable
+data class ShiftUnpaidSessionRow(
+    @SerialName("service_session_id") val serviceSessionId: String = "",
+    @SerialName("service_number") val serviceNumber: String = "",
+    @SerialName("service_mode") val serviceMode: String = "",
+    @SerialName("table_names") val tableNames: List<String> = emptyList(),
+    @SerialName("opened_at") val openedAt: String? = null,
+    @SerialName("unpaid_total_vnd") val unpaidTotalVnd: Long = 0,
+    @SerialName("items_count") val itemsCount: Long = 0,
+    val items: List<ShiftUnpaidItemRow> = emptyList(),
+)
+
+@Serializable
+data class ShiftUnpaidSummary(
+    @SerialName("sessions_count") val sessionsCount: Long = 0,
+    @SerialName("items_count") val itemsCount: Long = 0,
+    @SerialName("unpaid_total_vnd") val unpaidTotalVnd: Long = 0,
+    val sessions: List<ShiftUnpaidSessionRow> = emptyList(),
+)
+
+@Serializable
+data class ShiftDetail(
+    val shift: ShiftDetailHeader,
+    @SerialName("sales_summary") val salesSummary: ShiftDetailSalesSummary = ShiftDetailSalesSummary(),
+    val drawer: ShiftDetailDrawer = ShiftDetailDrawer(),
+    @SerialName("payment_methods") val paymentMethods: List<ShiftPaymentMethodBreakdown> = emptyList(),
+    @SerialName("service_modes") val serviceModes: List<ShiftServiceModeBreakdown> = emptyList(),
+    val categories: List<ShiftCategoryBreakdown> = emptyList(),
+    val promotions: ShiftPromotionsSummary = ShiftPromotionsSummary(),
+    @SerialName("manual_discounts") val manualDiscounts: List<ShiftManualDiscountStaffRow> = emptyList(),
+    @SerialName("cash_movements") val cashMovements: List<ShiftDetailCashMovement> = emptyList(),
+    val orders: List<ShiftDetailOrderRow> = emptyList(),
+    val unpaid: ShiftUnpaidSummary = ShiftUnpaidSummary(),
+)
+
+@Serializable
 data class MenuCategory(
     val id: String,
     val name: String,
@@ -425,6 +608,8 @@ data class ChargeAdjustment(
     val scope: String = "",
     @SerialName("charge_allocation_id") val chargeAllocationId: String? = null,
     @SerialName("amount_vnd") val amountVnd: Long = 0,
+    val reason: String? = null,
+    val note: String? = null,
 )
 
 @Serializable
@@ -454,6 +639,7 @@ data class PaymentVoid(
     val id: String,
     @SerialName("amount_vnd") val amountVnd: Long = 0,
     val reason: String? = null,
+    val note: String? = null,
 )
 
 @Serializable
@@ -472,6 +658,7 @@ data class Payment(
 data class RefundCompletion(
     val id: String,
     @SerialName("completed_at") val completedAt: String? = null,
+    @SerialName("transaction_reference") val transactionReference: String? = null,
 )
 
 @Serializable
@@ -526,6 +713,23 @@ data class FulfillUnitsResult(
 )
 
 @Serializable
+data class PostSaleComp(
+    val id: String,
+    @SerialName("amount_vnd") val amountVnd: Long = 0,
+    val reason: String? = null,
+    val note: String? = null,
+    @SerialName("occurred_at") val occurredAt: String? = null,
+)
+
+@Serializable
+data class PostSaleCorrection(
+    val adjustment: ChargeAdjustment,
+    val comp: PostSaleComp,
+    val refunds: List<Refund> = emptyList(),
+    @SerialName("outstanding_refund_vnd") val outstandingRefundVnd: Long = 0,
+)
+
+@Serializable
 data class CompletedSale(
     val id: String? = null,
     @SerialName("service_session_id") val serviceSessionId: String? = null,
@@ -533,9 +737,12 @@ data class CompletedSale(
     @SerialName("service_mode") val serviceMode: String? = null,
     val state: String? = null,
     @SerialName("order_note") val orderNote: String? = null,
+    @SerialName("service_session_opened_at") val serviceSessionOpenedAt: String? = null,
+    @SerialName("completed_by_display_name") val completedByName: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
     val checks: List<CompletedSaleCheck> = emptyList(),
     @SerialName("table_names") val tableNames: List<String> = emptyList(),
+    @SerialName("post_sale_corrections") val postSaleCorrections: List<PostSaleCorrection> = emptyList(),
 )
 
 @Serializable
@@ -545,11 +752,16 @@ data class CompletedSaleCheck(
     @SerialName("charge_vnd") val chargeVnd: Long = 0,
     @SerialName("base_charge_vnd") val baseChargeVnd: Long? = null,
     @SerialName("discount_vnd") val discountVnd: Long = 0,
+    val discounts: List<CheckDiscount> = emptyList(),
+    @SerialName("total_applied_vnd") val totalAppliedVnd: Long = 0,
+    @SerialName("total_voided_vnd") val totalVoidedVnd: Long = 0,
+    @SerialName("total_refunded_vnd") val totalRefundedVnd: Long = 0,
     @SerialName("effective_received_vnd") val effectiveReceivedVnd: Long = 0,
     @SerialName("balance_vnd") val balanceVnd: Long = 0,
     @SerialName("pending_refund_vnd") val pendingRefundVnd: Long = 0,
     val allocations: List<Allocation> = emptyList(),
     val payments: List<Payment> = emptyList(),
+    @SerialName("charge_adjustments") val chargeAdjustments: List<ChargeAdjustment> = emptyList(),
     val refunds: List<Refund> = emptyList(),
 )
 

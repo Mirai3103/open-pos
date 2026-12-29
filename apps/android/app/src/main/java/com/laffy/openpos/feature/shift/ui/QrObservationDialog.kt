@@ -1,5 +1,6 @@
 package com.laffy.openpos.feature.shift.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,10 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,11 +35,11 @@ import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
-import com.laffy.openpos.feature.shift.rules.MAX_SHIFT_AMOUNT_VND
 import com.laffy.openpos.feature.shift.rules.QrObservationIntent
 import com.laffy.openpos.feature.shift.rules.RetryableIntentId
 import com.laffy.openpos.feature.shift.rules.appendShiftAmountDigit
 import com.laffy.openpos.feature.shift.rules.appendTripleZero
+import com.laffy.openpos.feature.shift.rules.clampGuidedAmount
 import com.laffy.openpos.feature.shift.rules.isValidShiftAmount
 import com.laffy.openpos.ui.components.PosChoiceTile
 import com.laffy.openpos.ui.components.PosDialogFooter
@@ -47,6 +50,7 @@ import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosNumericKeypad
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.theme.PosSpacing
+import com.laffy.openpos.ui.theme.monoBodySmall
 import com.laffy.openpos.ui.theme.monoHeadlineSmall
 import kotlinx.coroutines.launch
 
@@ -54,7 +58,9 @@ private enum class QrObservationField { RECEIVED, REFUNDED }
 
 /**
  * Dialog for recording observed VietQR totals (received and refunded) from the
- * store's banking app during shift reconciliation.
+ * store's banking app during shift reconciliation. When [guided] is `true` and
+ * [expectedReceivedVnd] / [expectedRefundedVnd] are provided, shows expected hints
+ * and a quick-fill action.
  *
  * Local amount fields are initialized once per [shiftId] on open so background
  * polling refreshes never overwrite digits the cashier is typing.
@@ -66,6 +72,9 @@ fun QrObservationDialog(
     initialRefundedVnd: Long,
     store: ShiftStore,
     onDismiss: () -> Unit,
+    guided: Boolean = false,
+    expectedReceivedVnd: Long? = null,
+    expectedRefundedVnd: Long? = null,
 ) {
     val scope = rememberCoroutineScope()
     val ids = remember(shiftId) { RetryableIntentId<QrObservationIntent>(::newRequestId) }
@@ -74,11 +83,15 @@ fun QrObservationDialog(
         (observations.lastOrNull()?.sequence ?: observations.size) + 1
     }
 
+    val guidedExpectedReceived = expectedReceivedVnd
+    val guidedExpectedRefunded = expectedRefundedVnd
+    val showGuided = guided && guidedExpectedReceived != null && guidedExpectedRefunded != null
+
     var receivedVnd by remember(shiftId) {
-        mutableLongStateOf(initialReceivedVnd.coerceIn(0L, MAX_SHIFT_AMOUNT_VND))
+        mutableLongStateOf(clampGuidedAmount(initialReceivedVnd))
     }
     var refundedVnd by remember(shiftId) {
-        mutableLongStateOf(initialRefundedVnd.coerceIn(0L, MAX_SHIFT_AMOUNT_VND))
+        mutableLongStateOf(clampGuidedAmount(initialRefundedVnd))
     }
     var activeField by remember(shiftId) { mutableStateOf(QrObservationField.RECEIVED) }
     var submitting by remember(shiftId) { mutableStateOf(false) }
@@ -164,9 +177,21 @@ fun QrObservationDialog(
                         .weight(1.1f)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    if (showGuided) {
+                        GuidedQrHintBar(
+                            enabled = !submitting,
+                            onFillClick = {
+                                receivedVnd = clampGuidedAmount(guidedExpectedReceived)
+                                refundedVnd = clampGuidedAmount(guidedExpectedRefunded)
+                                clearError()
+                            },
+                        )
+                    }
+
                     QrAmountCard(
                         label = stringResource(R.string.shift_closing_qr_received_label),
                         amountVnd = receivedVnd,
+                        expectedHintVnd = if (showGuided) guidedExpectedReceived else null,
                         selected = activeField == QrObservationField.RECEIVED,
                         enabled = !submitting,
                         onClick = { activeField = QrObservationField.RECEIVED },
@@ -175,6 +200,7 @@ fun QrObservationDialog(
                     QrAmountCard(
                         label = stringResource(R.string.shift_closing_qr_refunded_label),
                         amountVnd = refundedVnd,
+                        expectedHintVnd = if (showGuided) guidedExpectedRefunded else null,
                         selected = activeField == QrObservationField.REFUNDED,
                         enabled = !submitting,
                         onClick = { activeField = QrObservationField.REFUNDED },
@@ -262,9 +288,59 @@ fun QrObservationDialog(
 }
 
 @Composable
+private fun GuidedQrHintBar(
+    enabled: Boolean,
+    onFillClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
+        ) {
+            Text(
+                text = stringResource(R.string.shift_guided_qr_hint_bar),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+                onClick = onFillClick,
+                enabled = enabled,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                ),
+                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+            ) {
+                Text(
+                    text = stringResource(R.string.shift_guided_fill_qr),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun QrAmountCard(
     label: String,
     amountVnd: Long,
+    expectedHintVnd: Long?,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -299,6 +375,22 @@ private fun QrAmountCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (expectedHintVnd != null) {
+                Text(
+                    text = stringResource(
+                        R.string.shift_guided_expected_inline,
+                        formatVnd(expectedHintVnd),
+                    ),
+                    style = MaterialTheme.typography.monoBodySmall,
+                    color = if (selected) {
+                        LocalContentColor.current.copy(alpha = 0.8f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

@@ -19,6 +19,7 @@ import com.laffy.openpos.feature.discount.ManualDiscountController
 import com.laffy.openpos.feature.pending.PendingOrdersController
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
+import com.laffy.openpos.feature.shift.ShiftDetailStore
 import com.laffy.openpos.feature.shift.ShiftStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,11 @@ class AppContainer(context: Context) {
         api = ::api,
     )
 
+    val shiftDetailStore: ShiftDetailStore = ShiftDetailStore(
+        api = ::api,
+        onForbidden = storeFeaturesStore::refresh,
+    )
+
     val pendingOrdersController: PendingOrdersController = PendingOrdersController(
         api = ::api,
         onRefreshFeatures = storeFeaturesStore::refresh,
@@ -93,6 +99,7 @@ class AppContainer(context: Context) {
                 if (auth is AuthState.SignedOut) {
                     saleStore.clearInMemoryState()
                     shiftStore.reset()
+                    shiftDetailStore.clear()
                     checkoutController.reset()
                     dineInController.reset()
                     manualDiscountController.reset()

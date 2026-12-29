@@ -40,6 +40,8 @@ interface PosApi {
         managerPin: String?,
         requestId: String,
     ): ClosedShiftDetail
+    suspend fun shiftDetail(shiftId: String): ShiftDetail
+    suspend fun completedSale(completedSaleId: String): CompletedSale
     suspend fun tablesOverview(): List<TableOverviewRow>
     suspend fun storeProfile(): StoreProfile
     suspend fun features(): Map<String, Boolean>
