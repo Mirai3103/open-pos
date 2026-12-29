@@ -1078,6 +1078,47 @@ class CheckoutController(
         }
 
         store.applySession(paidSession)
+        val updatedCheck = findCheckById(paidSession, payload.checkId)
+        if (updatedCheck != null && (updatedCheck.state != "SETTLED" || updatedCheck.balanceVnd > 0L)) {
+            lastPayPayload = null
+            ids.paymentDone()
+            if (store.state.value.session?.id != paidSession.id) {
+                clearTransientState()
+                flushPendingIdsReset()
+                _state.value = CheckoutState.Closed
+                return
+            }
+            val beneficiary = store.state.value.storeProfile?.vietqr
+            lastBeneficiary = beneficiary
+            if (currentState.isDineIn) {
+                dineInSnapshot = PaymentSnapshot(
+                    checkId = updatedCheck.id,
+                    balanceVnd = updatedCheck.balanceVnd,
+                )
+            }
+            val qrCheck = if (currentState.isDineIn) {
+                withSnapshotAmount(updatedCheck, updatedCheck.balanceVnd)
+            } else {
+                updatedCheck
+            }
+            _state.value = currentState.copy(
+                method = payload.method,
+                isCommitted = true,
+                totalVnd = updatedCheck.balanceVnd,
+                tenderedVnd = 0L,
+                qr = buildPaymentQr(beneficiary, qrCheck, isCommitted = true),
+                working = false,
+                outcomeUnknown = false,
+                message = if (currentState.isDineIn) {
+                    R.string.checkout_dine_in_total_changed
+                } else {
+                    R.string.checkout_total_changed
+                },
+            )
+            flushPendingIdsReset()
+            return
+        }
+
         lastPayPayload = null
         dineInSnapshot = null
         lastBeneficiary = null

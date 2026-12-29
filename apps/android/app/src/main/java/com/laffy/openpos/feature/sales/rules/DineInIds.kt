@@ -61,14 +61,16 @@ fun commitId(
     )
 }
 
-fun commitDone(ids: DineInIds): DineInIds = ids.copy(commit = null, commitConfirmZero = false)
+fun commitDone(ids: DineInIds): DineInIds =
+    ids.copy(commit = null, commitConfirmZero = false, submit = null)
 
 fun submitId(ids: DineInIds, mint: () -> String): DineInIdResult {
     val id = ids.submit?.takeIf { it.isNotEmpty() } ?: mint()
     return DineInIdResult(ids = ids.copy(submit = id), id = id)
 }
 
-fun submitDone(ids: DineInIds): DineInIds = ids.copy(submit = null)
+fun submitDone(ids: DineInIds): DineInIds =
+    ids.copy(commit = null, commitConfirmZero = false, submit = null)
 
 /** Clears commit on draft failures so editing starts a fresh intent; keeps ids for retries. */
 fun sendFailed(ids: DineInIds, kind: SendFailureKind): DineInIds =

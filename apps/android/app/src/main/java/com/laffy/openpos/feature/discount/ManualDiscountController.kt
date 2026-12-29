@@ -117,7 +117,7 @@ class ManualDiscountController(
                         if (isCurrentSession(target.sessionId)) {
                             synchronized(stateLock) {
                                 if (lastSessionId == target.sessionId) {
-                                    applyIds.clear()
+                                    clearRetryableIds()
                                 }
                             }
                             store.applySession(updated)
@@ -217,7 +217,7 @@ class ManualDiscountController(
                         if (isCurrentSession(pending.target.sessionId)) {
                             synchronized(stateLock) {
                                 if (lastSessionId == pending.target.sessionId) {
-                                    applyIds.clear()
+                                    clearRetryableIds()
                                 }
                             }
                             _state.update { it.copy(pendingZeroConfirm = null, zeroConfirmErrorRes = null) }
@@ -294,7 +294,7 @@ class ManualDiscountController(
                         if (isCurrentSession(target.sessionId)) {
                             synchronized(stateLock) {
                                 if (lastSessionId == target.sessionId) {
-                                    removeIds.clear()
+                                    clearRetryableIds()
                                 }
                             }
                             store.applySession(updated)

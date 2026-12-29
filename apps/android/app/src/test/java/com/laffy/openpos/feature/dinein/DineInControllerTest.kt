@@ -777,4 +777,73 @@ class DineInControllerTest {
         assertFalse(h.controller.confirmZeroSend())
         assertNull(h.controller.state.value.pendingZeroConfirmVnd)
     }
+
+    @Test
+    fun round2MintsFreshCommitIdAfterRound1CommitTimedOutThenSubmitted() = runTest {
+        val h = setup(backgroundScope, dineInDraftSession())
+        val commitIds = mutableListOf<String>()
+        val submitIds = mutableListOf<String>()
+        h.api.onSession = { dineInCommittedUnsentSession() }
+        h.api.onCommit = { _, reqId ->
+            commitIds += reqId
+            if (commitIds.size == 1) {
+                throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+            }
+            dineInCommittedUnsentSession()
+        }
+        h.api.onSubmit = { _, reqId ->
+            submitIds += reqId
+            dineInSubmittedSession()
+        }
+
+        // Round 1: commit times out (actually landed on server), reread shows committed-unsent
+        assertFalse(h.controller.sendToBar())
+        assertEquals(1, commitIds.size)
+        assertEquals(0, submitIds.size)
+
+        // Round 1 retry: plan.commit is false, only submit runs and succeeds (must also clear stale commitId)
+        assertTrue(h.controller.sendToBar())
+        assertEquals(1, commitIds.size)
+        assertEquals(1, submitIds.size)
+
+        // Round 2: new editable draft must mint a fresh commitId instead of replaying Round 1's commitId
+        h.store.applySession(dineInDraftSession())
+        assertTrue(h.controller.sendToBar())
+        assertEquals(2, commitIds.size)
+        assertNotEquals(commitIds[0], commitIds[1])
+        assertEquals(2, submitIds.size)
+        assertNotEquals(submitIds[0], submitIds[1])
+    }
+
+    @Test
+    fun round2MintsFreshSubmitIdAfterRound1SubmitTimedOutThenRecovered() = runTest {
+        val h = setup(backgroundScope, dineInDraftSession())
+        val commitIds = mutableListOf<String>()
+        val submitIds = mutableListOf<String>()
+        h.api.onSession = { dineInSubmittedSession() }
+        h.api.onCommit = { _, reqId ->
+            commitIds += reqId
+            dineInCommittedUnsentSession()
+        }
+        h.api.onSubmit = { _, reqId ->
+            submitIds += reqId
+            if (submitIds.size == 1) {
+                throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
+            }
+            dineInSubmittedSession()
+        }
+
+        // Round 1: commit succeeds, submit times out (actually landed on server), reread shows submitted
+        assertFalse(h.controller.sendToBar())
+        assertEquals(1, commitIds.size)
+        assertEquals(1, submitIds.size)
+
+        // Round 2: new draft commits (must clear stale submitId from Round 1) and submits with a fresh submitId
+        h.store.applySession(dineInDraftSession())
+        assertTrue(h.controller.sendToBar())
+        assertEquals(2, commitIds.size)
+        assertNotEquals(commitIds[0], commitIds[1])
+        assertEquals(2, submitIds.size)
+        assertNotEquals(submitIds[0], submitIds[1])
+    }
 }

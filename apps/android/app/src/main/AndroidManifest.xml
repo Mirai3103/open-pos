@@ -13,6 +13,7 @@
         allowBackup=false: no POS data lives on the device; the server is authoritative.
     -->
     <application
+        android:name=".OpenPosApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

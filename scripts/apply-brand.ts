@@ -213,32 +213,40 @@ export function applyBrand(options: ApplyBrandOptions = {}): { changed: string[]
     repoRoot,
   );
   if (extname(brand.assets.logoMark).toLowerCase() !== ".svg") {
-    throw new Error(
-      `apps/android launcher icons require assets.logoMark to be an SVG (got ${brand.assets.logoMark})`,
+    console.warn(
+      `Skipping apps/android launcher vector sync: assets.logoMark is not an SVG (${brand.assets.logoMark})`,
     );
+  } else {
+    let androidIcons: ReturnType<typeof renderAndroidLauncherIcons> | undefined;
+    try {
+      androidIcons = renderAndroidLauncherIcons(readFileSync(brand.assets.logoMark, "utf8"));
+    } catch (err) {
+      console.warn(`Skipping apps/android launcher vector sync: ${(err as Error).message}`);
+    }
+    if (androidIcons) {
+      syncTextFile(
+        resolve(androidRes, "drawable/ic_launcher_foreground.xml"),
+        androidIcons.foreground,
+        check,
+        changed,
+        repoRoot,
+      );
+      syncTextFile(
+        resolve(androidRes, "mipmap-anydpi/ic_launcher.xml"),
+        androidIcons.legacy,
+        check,
+        changed,
+        repoRoot,
+      );
+      syncTextFile(
+        resolve(androidRes, "mipmap-anydpi-v26/ic_launcher.xml"),
+        androidIcons.adaptive,
+        check,
+        changed,
+        repoRoot,
+      );
+    }
   }
-  const androidIcons = renderAndroidLauncherIcons(readFileSync(brand.assets.logoMark, "utf8"));
-  syncTextFile(
-    resolve(androidRes, "drawable/ic_launcher_foreground.xml"),
-    androidIcons.foreground,
-    check,
-    changed,
-    repoRoot,
-  );
-  syncTextFile(
-    resolve(androidRes, "mipmap-anydpi/ic_launcher.xml"),
-    androidIcons.legacy,
-    check,
-    changed,
-    repoRoot,
-  );
-  syncTextFile(
-    resolve(androidRes, "mipmap-anydpi-v26/ic_launcher.xml"),
-    androidIcons.adaptive,
-    check,
-    changed,
-    repoRoot,
-  );
 
   return { changed };
 }

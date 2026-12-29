@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.hideSystemBars()
-        container = AppContainer(applicationContext)
+        container = (application as OpenPosApplication).container
         setContent {
             OpenPosTheme {
                 OpenPosApp(container = container)
@@ -37,12 +37,5 @@ class MainActivity : ComponentActivity() {
             container.sessionManager.onUserTouch()
         }
         return super.dispatchTouchEvent(ev)
-    }
-
-    override fun onDestroy() {
-        if (::container.isInitialized) {
-            container.close()
-        }
-        super.onDestroy()
     }
 }

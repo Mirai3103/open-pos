@@ -301,18 +301,61 @@ class SessionManagerTest {
     @Test
     fun staleUnauthorizedCallbackKeepsNewerToken() = runTest {
         val api = FakePosApi()
+        api.onAuthSession = { AuthSession(state = "signed_out") }
         val prefs = FakeAppPrefs(token = "tok-new")
-        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = backgroundScope)
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = this)
 
         manager.onAuthFailure("tok-old", PosApiException(401, "UNAUTHORIZED", "stale"))
+        advanceUntilIdle()
 
         assertEquals("tok-new", prefs.token)
         assertEquals(AuthState.Checking, manager.state.value)
 
         manager.onAuthFailure("tok-new", PosApiException(401, "UNAUTHORIZED", "current"))
+        advanceUntilIdle()
 
         assertNull(prefs.token)
-        assertTrue(manager.state.value is AuthState.SignedOut)
+        assertEquals(AuthState.SignedOut(R.string.error_unauthorized), manager.state.value)
+    }
+
+    @Test
+    fun unauthorizedReconcilesLockedSessionToLockScreenInsteadOfSigningOut() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = this)
+        manager.refresh()
+        assertEquals(AuthState.Active("Lan", "TH01"), manager.state.value)
+
+        // Simulate in-flight command receiving 401 from reloadAuthority after idle/manual lock
+        api.onAuthSession = {
+            AuthSession(state = "locked", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        manager.onAuthFailure("tok-1", PosApiException(401, "UNAUTHORIZED", "session locked"))
+        advanceUntilIdle()
+
+        assertEquals("tok-1", prefs.token)
+        assertEquals(AuthState.Locked("Lan", "TH01"), manager.state.value)
+    }
+
+    @Test
+    fun unauthorizedWhenAuthSessionFailsStillSignsOutWithNotice() = runTest {
+        val api = FakePosApi()
+        api.onAuthSession = {
+            AuthSession(state = "authenticated", displayName = "Lan", loginCode = "TH01", workspace = "cashier")
+        }
+        val prefs = FakeAppPrefs(token = "tok-1")
+        val manager = SessionManager(api = { api }, prefs = prefs, nowMs = { 0L }, scope = this)
+        manager.refresh()
+
+        api.onAuthSession = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+        manager.onAuthFailure("tok-1", PosApiException(401, "UNAUTHORIZED", "expired"))
+        advanceUntilIdle()
+
+        assertNull(prefs.token)
+        assertEquals(AuthState.SignedOut(R.string.error_unauthorized), manager.state.value)
     }
 
     @Test

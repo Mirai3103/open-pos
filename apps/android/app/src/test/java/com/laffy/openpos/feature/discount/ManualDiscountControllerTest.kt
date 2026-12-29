@@ -642,4 +642,50 @@ class ManualDiscountControllerTest {
             assertNull(h.store.state.value.session)
         }
     }
+
+    @Test
+    fun oppositeMutationSuccessClearsBothApplyAndRemoveRetryIds() = runTest {
+        val h = setup(backgroundScope)
+        val applyIds = mutableListOf<String>()
+        val removeIds = mutableListOf<String>()
+        val target = ManualDiscountTarget.CheckBill("s-1", "c-1")
+
+        h.api.onSetCheckDiscount = { _, _, _, _, reqId, _ ->
+            applyIds += reqId
+            if (applyIds.size == 1) {
+                throw IOException("timeout after server applied")
+            }
+            discountSession(checkManualDiscount = ManualDiscount("PERCENT", 10L, "VIP"))
+        }
+        h.api.onRemoveCheckDiscount = { _, reqId ->
+            removeIds += reqId
+            if (removeIds.size == 2) {
+                throw IOException("timeout after server removed")
+            }
+            discountSession()
+        }
+        h.api.onSession = { discountSession() }
+
+        // 1. Apply times out (keeps applyId) -> remove succeeds (must clear applyId) -> re-apply same discount mints fresh id
+        assertTrue(
+            h.controller.applyDiscount(target, ManualDiscountKind.PERCENT, 10L, "VIP") is ManualDiscountOutcome.Failed,
+        )
+        assertTrue(h.controller.removeDiscount(target).isSuccess)
+        assertEquals(
+            ManualDiscountOutcome.Applied,
+            h.controller.applyDiscount(target, ManualDiscountKind.PERCENT, 10L, "VIP"),
+        )
+        assertEquals(2, applyIds.size)
+        assertNotEquals(applyIds[0], applyIds[1])
+
+        // 2. Remove times out (keeps removeId) -> apply succeeds (must clear removeId) -> remove again mints fresh id
+        assertTrue(h.controller.removeDiscount(target).isFailure)
+        assertEquals(
+            ManualDiscountOutcome.Applied,
+            h.controller.applyDiscount(target, ManualDiscountKind.PERCENT, 20L, "VIP"),
+        )
+        assertTrue(h.controller.removeDiscount(target).isSuccess)
+        assertEquals(3, removeIds.size)
+        assertNotEquals(removeIds[1], removeIds[2])
+    }
 }

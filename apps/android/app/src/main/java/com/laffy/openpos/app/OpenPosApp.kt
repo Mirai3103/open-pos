@@ -252,6 +252,10 @@ fun OpenPosApp(
                 },
                 setConnected = container.saleStore::setConnected,
                 pause = { ms -> delay(ms) },
+                onForbidden = {
+                    container.sessionManager.refresh()
+                    container.sessionManager.state.value !is AuthState.Active
+                },
             )
         }
     }

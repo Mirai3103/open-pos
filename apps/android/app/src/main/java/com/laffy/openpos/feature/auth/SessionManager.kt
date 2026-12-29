@@ -228,12 +228,50 @@ class SessionManager(
 
         when (error.statusCode) {
             HTTP_UNAUTHORIZED -> {
-                dropTokenAndSignOut(R.string.error_unauthorized)
+                scope.launch {
+                    reconcileForUnauthorized(failingToken)
+                }
             }
             HTTP_FORBIDDEN -> {
                 scope.launch {
                     refreshForForbidden(failingToken)
                 }
+            }
+        }
+    }
+
+    private suspend fun reconcileForUnauthorized(failingToken: String) = runAuthOp {
+        if (prefs.token != failingToken || _state.value is AuthState.SignedOut) return@runAuthOp
+        val session = try {
+            api().authSession()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: PosApiException) {
+            if (isCurrentToken(failingToken)) {
+                dropTokenAndSignOut(R.string.error_unauthorized)
+            }
+            return@runAuthOp
+        }
+        if (!isCurrentToken(failingToken)) return@runAuthOp
+        when (session.state) {
+            STATE_LOCKED -> {
+                _refreshError.value = null
+                _state.value = AuthState.Locked(
+                    displayName = session.displayName ?: currentName(),
+                    loginCode = session.loginCode ?: currentCode(),
+                    roles = session.roles.ifEmpty { currentRoles() },
+                )
+            }
+            STATE_AUTHENTICATED -> {
+                applySession(
+                    session = session,
+                    fallbackName = currentName(),
+                    fallbackCode = currentCode(),
+                    fallbackRoles = currentRoles(),
+                )
+            }
+            else -> {
+                dropTokenAndSignOut(R.string.error_unauthorized)
             }
         }
     }

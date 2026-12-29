@@ -1731,4 +1731,112 @@ class CheckoutControllerTest {
         assertNotEquals(qrCommitCalls[1].first, qrCommitCalls[2].first)
         assertNotEquals(qrCommitCalls[0].first, qrCommitCalls[1].first)
     }
+
+    @Test
+    fun partialPaymentOnTakeawayStaysCollectingWithNewBalanceAndFreshPayIdWithoutSubmitting() = runTest {
+        val (api, _, controller) = setupReadyStore(backgroundScope, awaitingPaymentSession(balanceVnd = 50_000L))
+        val payIds = mutableListOf<String>()
+        var submitCalled = false
+        api.onPayCash = { checkId, applied, tendered, reqId ->
+            payIds += reqId
+            if (payIds.size == 1) {
+                // Server had a higher balance (80_000) so 50_000 only partially settled the check (30_000 left).
+                awaitingPaymentSession(checkId = checkId, balanceVnd = 30_000L)
+            } else {
+                settledAwaitingSubmitSession(
+                    checkId = checkId,
+                    appliedVnd = applied,
+                    tenderedVnd = tendered,
+                    changeDueVnd = tendered - applied,
+                )
+            }
+        }
+        api.onSubmit = { _, _ ->
+            submitCalled = true
+            submittedSession(appliedVnd = 30_000L, tenderedVnd = 50_000L, changeDueVnd = 20_000L)
+        }
+
+        controller.open(PaymentMethod.CASH)
+        controller.setTender(50_000L)
+        controller.confirm()
+
+        assertFalse(submitCalled)
+        val partialState = controller.state.value as CheckoutState.Collecting
+        assertEquals(30_000L, partialState.totalVnd)
+        assertEquals(0L, partialState.tenderedVnd)
+        assertFalse(partialState.working)
+        assertFalse(partialState.outcomeUnknown)
+        assertEquals(R.string.checkout_total_changed, partialState.message)
+
+        // Collecting the remaining balance mints a fresh pay id and settles + submits.
+        controller.setTender(50_000L)
+        controller.confirm()
+
+        assertTrue(submitCalled)
+        assertEquals(2, payIds.size)
+        assertNotEquals(payIds[0], payIds[1])
+        val paid = controller.state.value as CheckoutState.Paid
+        assertEquals(30_000L, paid.appliedVnd)
+        assertEquals(20_000L, paid.changeVnd)
+        assertEquals(SubmitStatus.SENT, paid.submit)
+    }
+
+    @Test
+    fun partialPaymentOnDineInStaysCollectingWithUpdatedSnapshotAndQr() = runTest {
+        val initial = awaitingPaymentSession(
+            checkId = "c-1",
+            balanceVnd = 50_000L,
+            serviceMode = "DINE_IN",
+            tables = listOf(SessionTable(id = "t-1", name = "Bàn 1")),
+        )
+        val (api, _, controller) = setupReadyStore(backgroundScope, initial)
+        val payIds = mutableListOf<String>()
+        api.onPayManualQr = { checkId, applied, reqId ->
+            payIds += reqId
+            if (payIds.size == 1) {
+                awaitingPaymentSession(
+                    checkId = checkId,
+                    balanceVnd = 25_000L,
+                    serviceMode = "DINE_IN",
+                    tables = listOf(SessionTable(id = "t-1", name = "Bàn 1")),
+                )
+            } else {
+                settledAwaitingSubmitSession(
+                    checkId = checkId,
+                    appliedVnd = applied,
+                    tenderedVnd = null,
+                    changeDueVnd = 0L,
+                    method = "MANUAL_QR",
+                    serviceMode = "DINE_IN",
+                    tables = listOf(SessionTable(id = "t-1", name = "Bàn 1")),
+                )
+            }
+        }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        controller.confirm()
+
+        val partialState = controller.state.value as CheckoutState.Collecting
+        assertTrue(partialState.isDineIn)
+        assertEquals(25_000L, partialState.totalVnd)
+        assertEquals(0L, partialState.tenderedVnd)
+        assertEquals(R.string.checkout_dine_in_total_changed, partialState.message)
+        val expectedQrPayload = buildVietQrPayload(
+            bin = testBeneficiary.bankBin,
+            accountNumber = testBeneficiary.accountNumber,
+            amountVnd = 25_000L,
+            reference = "CF01",
+        )
+        assertEquals(expectedQrPayload, (partialState.qr as PaymentQr.Ready).payload)
+
+        // Second confirm accepts the updated snapshot and settles with a fresh pay id
+        controller.confirm()
+        assertEquals(2, payIds.size)
+        assertNotEquals(payIds[0], payIds[1])
+        val paid = controller.state.value as CheckoutState.Paid
+        assertTrue(paid.isDineIn)
+        assertEquals(25_000L, paid.appliedVnd)
+        assertEquals(PaymentMethod.MANUAL_QR, paid.method)
+        assertNull(paid.submit)
+    }
 }

@@ -53,14 +53,16 @@ class DineInIdsTest {
     }
 
     @Test
-    fun commitDoneAndSubmitDoneEachClearOnlyTheirOwnId() {
+    fun commitDoneAndSubmitDoneClearBothCommitAndSubmitWhileKeepingPay() {
         val ids = DineInIds(
             commit = "c",
+            commitConfirmZero = true,
             submit = "s",
             pay = DineInPayState(id = "p", method = PaymentMethod.CASH, checkId = "k"),
         )
-        assertEquals(ids.copy(commit = null), commitDone(ids))
-        assertEquals(ids.copy(submit = null), submitDone(ids))
+        val expected = ids.copy(commit = null, commitConfirmZero = false, submit = null)
+        assertEquals(expected, commitDone(ids))
+        assertEquals(expected, submitDone(ids))
     }
 
     @Test

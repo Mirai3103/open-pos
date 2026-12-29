@@ -25,7 +25,8 @@ private const val HTTP_FORBIDDEN = 403
 private const val HTTP_NOT_FOUND = 404
 
 /**
- * Long-polls `GET /changes` until cancelled or stopped by `401`/`403`.
+ * Long-polls `GET /changes` until cancelled, stopped by `401`, or stopped by a
+ * `403` that [onForbidden] confirms makes the session unusable (e.g., locked).
  *
  * A failed poll keeps the previous cursor so the next attempt catches up,
  * backs off (1s, 2s, 5s, 10s...), and refreshes [ALL_TOPICS] on recovery
@@ -36,6 +37,7 @@ suspend fun runChangeLoop(
     onTopics: suspend (Set<String>) -> Unit,
     setConnected: (Boolean) -> Unit,
     pause: suspend (Long) -> Unit,
+    onForbidden: suspend (PosApiException) -> Boolean = { true },
 ) {
     var cursor: String? = null
     var failures = 0
@@ -62,10 +64,13 @@ suspend fun runChangeLoop(
             throw e
         } catch (e: PosApiException) {
             setConnected(false)
-            if (e.statusCode == HTTP_UNAUTHORIZED || e.statusCode == HTTP_FORBIDDEN) {
+            if (e.statusCode == HTTP_UNAUTHORIZED) {
                 return
             }
-            if (e.statusCode == HTTP_NOT_FOUND) {
+            if (e.statusCode == HTTP_FORBIDDEN) {
+                if (onForbidden(e)) return
+                nextBackoff()
+            } else if (e.statusCode == HTTP_NOT_FOUND) {
                 OLD_SERVER_RETRY_MS
             } else {
                 nextBackoff()

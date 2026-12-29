@@ -257,4 +257,60 @@ describe("applyBrand", () => {
     });
     expect(missing.status).toBe(2);
   });
+
+  test("skips Android launcher icon sync with a warning when logoMark is PNG or uses non-path SVG shapes", () => {
+    const root = makeTempRepo();
+    const res = join(root, "apps/android/app/src/main/res");
+    const originalForeground = readFileSync(join(res, "drawable/ic_launcher_foreground.xml"), "utf8");
+    const fakePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x05, 0x06]);
+    writeFileSync(join(root, "custom-mark.png"), fakePng);
+    writeFileSync(
+      join(root, "brand.local.json"),
+      JSON.stringify({
+        app: { name: "Png Cafe" },
+        assets: { logoMark: "custom-mark.png", logoFull: "custom-mark.png" },
+      }),
+    );
+
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "));
+    };
+    try {
+      const pngRes = applyBrand({ repoRoot: root, envBrandConfig: "" });
+      expect(pngRes.changed).toContain("apps/android/app/src/main/res/values/brand.xml");
+      expect(readFileSync(join(res, "values/brand.xml"), "utf8")).toContain(
+        '<string name="app_name">Png Cafe</string>',
+      );
+      expect(readFileSync(join(res, "drawable/ic_launcher_foreground.xml"), "utf8")).toBe(
+        originalForeground,
+      );
+      expect(warnings.some((w) => w.includes("not an SVG"))).toBe(true);
+      expect(applyBrand({ repoRoot: root, check: true, envBrandConfig: "" }).changed).toEqual([]);
+
+      // Also tolerate SVG logoMark containing non-<path> primitives such as <circle>
+      warnings.length = 0;
+      writeFileSync(
+        join(root, "circle-mark.svg"),
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" /></svg>',
+      );
+      writeFileSync(
+        join(root, "brand.local.json"),
+        JSON.stringify({
+          app: { name: "Circle Cafe" },
+          assets: { logoMark: "circle-mark.svg", logoFull: "circle-mark.svg" },
+        }),
+      );
+      const circleRes = applyBrand({ repoRoot: root, envBrandConfig: "" });
+      expect(circleRes.changed).toContain("apps/android/app/src/main/res/values/brand.xml");
+      expect(readFileSync(join(res, "drawable/ic_launcher_foreground.xml"), "utf8")).toBe(
+        originalForeground,
+      );
+      expect(warnings.some((w) => w.includes("supports only <path>"))).toBe(true);
+      expect(applyBrand({ repoRoot: root, check: true, envBrandConfig: "" }).changed).toEqual([]);
+    } finally {
+      console.warn = origWarn;
+    }
+  });
 });

@@ -187,4 +187,30 @@ class ChangeLoopTest {
         assertEquals(listOf(60_000L), pauses)
         assertFalse(pauses.isEmpty())
     }
+
+    @Test
+    fun retries403WhenSessionStillUsableAndStopsWhenUnusable() = runTest {
+        val pauses = mutableListOf<Long>()
+        val connectedStates = mutableListOf<Boolean>()
+        var calls = 0
+
+        runChangeLoop(
+            fetch = {
+                calls += 1
+                when (calls) {
+                    1 -> throw PosApiException(403, "FORBIDDEN", "temporary capability refusal")
+                    2 -> ChangeSignal(cursor = "c2", topics = listOf("sales"), reset = false)
+                    else -> throw PosApiException(403, "FORBIDDEN", "session locked")
+                }
+            },
+            onTopics = {},
+            setConnected = { connectedStates += it },
+            pause = { ms -> pauses += ms },
+            onForbidden = { calls >= 3 },
+        )
+
+        assertEquals(3, calls)
+        assertEquals(listOf(false, true, false), connectedStates)
+        assertEquals(listOf(1_000L, 200L), pauses)
+    }
 }
