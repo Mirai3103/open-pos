@@ -164,7 +164,7 @@ spacing:
 > Supersedes the "Crisp Emerald" edition. The HTML mockups in `pages/` and `index.html` still show the emerald palette and are kept as historical layout references only.
 
 **Skill:** stitch-design-taste  
-**Source of truth for tokens:** `apps/web/src/themes/the-may.css` (`:root` for light, `.dark` for dark); shared defaults and the Tailwind mapping are in `apps/web/src/index.css`  
+**Source of truth for tokens:** `apps/web/src/themes/the-may-rounded.css` (`:root` for light, `.dark` for dark); shared defaults and the Tailwind mapping are in `apps/web/src/index.css`  
 **Reference Architecture:** Light and dark POS touchscreen terminal  
 
 ---
@@ -207,6 +207,7 @@ The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `a
 | `mark` | Ring and "MAY" (no small lettering) | Headers, favicon, anything under ~48px |
 
 - Always single colour via `currentColor`; the default colour is `text-brand`.
+- `--brand` is fixed to The MAY's logo colours in `apps/web/src/index.css` (`#4a2310` light, `#f3e9dc` dark); presets never override it, so the logo keeps the same colour in every theme.
 - Never textured: no mask, filter, gradient, pattern, `<text>` element or remote font.
 - Never recoloured outside `brand`, `foreground` or `primary-foreground` (the last only when the logo sits on a `primary` fill).
 - The lucide `Coffee` icon is content (menu item placeholder, catalog nav, category icons), never a stand-in for the logo.
@@ -215,7 +216,7 @@ The logo is rendered by `<BrandLogo variant="full" | "mark" className?>` from `a
 
 ## Colour roles
 
-Every colour in the app comes from a semantic token. Values below are The MAY preset, the default: the light / dark pairs from `apps/web/src/themes/the-may.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour.)
+Every colour in the app comes from a semantic token. Values below are the default preset, The May Rounded: the light / dark pairs from `apps/web/src/themes/the-may-rounded.css`; the full maps are `colors-light` and `colors-dark` in the frontmatter. (`--radius`, `0.75rem`, lives in the same blocks but is not a colour. The May Sharp uses the same colours with `0rem` corners and the sans display face.)
 
 | Token | Light | Dark |
 |---|---|---|
@@ -245,7 +246,7 @@ Map by **role**, never by colour name. When to use each:
 - **Surface:** `bg-card` for cards, bill paper and dialogs; `bg-background` for the page.
 - **Secondary surface:** `bg-muted` (hover `hover:bg-muted`) for inactive pills, image wells and table card headers.
 - **Border:** `border-border`; inputs use `border-input`.
-- **Selected:** the active state of back-office tabs, segmented controls and filter chips is `bg-selected text-selected-foreground` (a counter inside it: `bg-selected-foreground/15 text-selected-foreground`). The MAY sets it to its ink colour; other presets default to `primary`. Used by manage tabs, catalog nav, the recipes segment, the gross-profit range chip, the POS mode switch and the KDS category filter. The POS top nav and the POS category rail are the exception: their active state is Brand, `bg-primary text-primary-foreground`.
+- **Selected:** the active state of back-office tabs, segmented controls and filter chips is `bg-selected text-selected-foreground` (a counter inside it: `bg-selected-foreground/15 text-selected-foreground`). Both The May presets set it to their ink colour; other presets default to `primary`. Used by manage tabs, catalog nav, the recipes segment, the gross-profit range chip, the POS mode switch and the KDS category filter. The POS top nav and the POS category rail are the exception: their active state is Brand, `bg-primary text-primary-foreground`.
 - **Scrim:** modal overlays are `bg-scrim/40..60` or `bg-scrim/80`. `scrim` is espresso in both themes, so overlays never turn cream in dark mode.
 - **Text on fill:** text on any coloured fill uses that fill's `*-foreground`.
 - **Dark mode:** tokens switch themselves. Do not add `dark:` variants that restate the light mapping; keep a `dark:` variant only where the role genuinely changes, and then only with tokens. This rule applies to feature code: the shadcn primitives in `apps/web/src/components/ui` keep their own token-based `dark:` variants.
@@ -276,7 +277,7 @@ Staff pick a preset per terminal in Cài đặt → Giao diện. To add one:
 
 Tokens a shadcn block does not have get defaults in `index.css`. A preset may set any of them, in both blocks when the colour differs between light and dark:
 
-- `--primary-hover`, `--primary-soft`, `--selected`, `--selected-foreground`, `--brand` (derived from the preset's colours), `--scrim`
+- `--primary-hover`, `--primary-soft`, `--selected`, `--selected-foreground`, `--scrim` — never `--brand`: the logo keeps The MAY's colours
 - `--success`, `--warning`, `--info`, each with `-foreground` and `-soft`; `--destructive-foreground`, `--destructive-soft`
 - `--shadow-ink`, `--shadow-ink-surface` (cards and modals): shadow tint; `transparent` removes shadows
 - `--preset-font-sans`, `--preset-font-heading`, `--preset-font-display`, `--preset-font-mono` (import the font files in `index.css`)
@@ -294,7 +295,7 @@ The typographic hierarchy strictly segregates operational text from financial/nu
   - All currency values formatted in whole Vietnamese Dong with dot thousand-separators (e.g., `35.000 đ`, `105.000 đ`).
   - Real-time digital clock (`HH:mm:ss`), table session timers (`01:24:10`), order and item codes, keyboard shortcuts (`[F1]`, `[Enter]`).
   - Strict tabular figures prevent visual jitter when totals update during multi-item ordering.
-- **Display:** `Cormorant Garamond` in The MAY; other presets default to the sans face (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
+- **Display:** `Cormorant Garamond` in The May Rounded; The May Sharp and other presets use the sans face (`font-display`, weights 500 and 600, self-hosted with the Vietnamese subset; token `display-xl`). Use it only for:
   - the store name and greeting on sign-in, lock and workspace picker;
   - the page-level title, where a page has one (catalog, settings).
   - Never in POS order panes, KDS tickets, dialogs, cards or buttons.

@@ -1,0 +1,103 @@
+/* Catppuccin (catppuccin/shadcn-ui, mauve accent): Latte light / Mocha dark. Some status and
+   chart whites are darkened in Latte to keep 4.5:1 text and 3:1 graphics contrast. */
+:root[data-preset="catppuccin"] {
+  --background: #eff1f5;
+  --foreground: #4c4f69;
+  --card: #eff1f5;
+  --card-foreground: #4c4f69;
+  --popover: #eff1f5;
+  --popover-foreground: #4c4f69;
+  --primary: #8839ef;
+  --primary-foreground: #eff1f5;
+  --primary-hover: #7430cb;
+  --primary-soft: #f3ebfd;
+  --secondary: #ccd0da;
+  --secondary-foreground: #4c4f69;
+  --muted: #ccd0da;
+  --muted-foreground: #54576c;
+  --accent: #ccd0da;
+  --accent-foreground: #4c4f69;
+  --destructive: #b00d30;
+  --destructive-foreground: #eff1f5;
+  --destructive-soft: #e7d6dd;
+  --success: #28641b;
+  --success-foreground: #eff1f5;
+  --success-soft: #d7e0db;
+  --warning: #7b4e10;
+  --warning-foreground: #eff1f5;
+  --warning-soft: #e1ddda;
+  --info: #094cd0;
+  --info-foreground: #eff1f5;
+  --info-soft: #d3ddf1;
+  --border: #bcc0cc;
+  --input: #bcc0cc;
+  --ring: #4c4f69;
+  --scrim: #11111b;
+  --radius: 0.625rem;
+  --shadow-ink-surface: #4c4f69;
+  --chart-1: #d20f39;
+  --chart-2: #179299;
+  --chart-3: #1e66f5;
+  --chart-4: #bc7718;
+  --chart-5: #3d9929;
+
+  --sidebar: #e6e9ef;
+  --sidebar-foreground: #4c4f69;
+  --sidebar-primary: #8839ef;
+  --sidebar-primary-foreground: #eff1f5;
+  --sidebar-accent: #eff1f5;
+  --sidebar-accent-foreground: #4c4f69;
+  --sidebar-border: #bcc0cc;
+  --sidebar-ring: #bcc0cc;
+}
+
+/* Catppuccin: Mocha. */
+.dark[data-preset="catppuccin"] {
+  --background: #1e1e2e;
+  --foreground: #cdd6f4;
+  --card: #1e1e2e;
+  --card-foreground: #cdd6f4;
+  --popover: #1e1e2e;
+  --popover-foreground: #cdd6f4;
+  --primary: #cba6f7;
+  --primary-foreground: #1e1e2e;
+  --primary-hover: #d8b6fb;
+  --primary-soft: #332e46;
+  --secondary: #313244;
+  --secondary-foreground: #cdd6f4;
+  --muted: #313244;
+  --muted-foreground: #bac2de;
+  --accent: #313244;
+  --accent-foreground: #cdd6f4;
+  --destructive: #f38ba8;
+  --destructive-foreground: #1e1e2e;
+  --destructive-soft: #443244;
+  --success: #a6e3a1;
+  --success-foreground: #1e1e2e;
+  --success-soft: #364143;
+  --warning: #f9e2af;
+  --warning-foreground: #1e1e2e;
+  --warning-soft: #454145;
+  --info: #89b4fa;
+  --info-foreground: #1e1e2e;
+  --info-soft: #313953;
+  --border: #45475a;
+  --input: #45475a;
+  --ring: #cdd6f4;
+  --scrim: #11111b;
+  --shadow-ink-surface: #11111b;
+  --chart-1: #f38ba8;
+  --chart-2: #94e2d5;
+  --chart-3: #89b4fa;
+  --chart-4: #f9e2af;
+  --chart-5: #a6e3a1;
+
+  --sidebar: #181825;
+  --sidebar-foreground: #cdd6f4;
+  --sidebar-primary: #cba6f7;
+  --sidebar-primary-foreground: #1e1e2e;
+  --sidebar-accent: #1e1e2e;
+  --sidebar-accent-foreground: #cdd6f4;
+  --sidebar-border: #45475a;
+  --sidebar-ring: #45475a;
+}

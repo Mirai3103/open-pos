@@ -42,9 +42,20 @@ describe("theme shape", () => {
     expect(css).toMatch(new RegExp(`--shadow-${k}:[^;]*var\\(--shadow-ink-surface\\)`));
   });
 
-  it("keeps the serif display face to The MAY", () => {
+  it("keeps the logo in The MAY brand colour in every preset", () => {
+    expect(css).toContain("--brand: #4a2310;");
+    expect(css).toMatch(/\.dark\s*\{[^}]*--brand: #f3e9dc;/);
+    for (const f of readdirSync(join(SRC, "themes")).filter((f) => f.endsWith(".css"))) {
+      expect(readFileSync(join(SRC, "themes", f), "utf8")).not.toContain("--brand");
+    }
+  });
+
+  it("keeps the serif display face to The May Rounded", () => {
     expect(css).toContain("--preset-font-display: var(--preset-font-sans);");
-    expect(readFileSync(join(SRC, "themes/the-may.css"), "utf8")).toContain("--preset-font-display: 'Cormorant Garamond'");
+    expect(readFileSync(join(SRC, "themes/the-may-rounded.css"), "utf8")).toContain(
+      "--preset-font-display: 'Cormorant Garamond'",
+    );
+    expect(readFileSync(join(SRC, "themes/the-may-sharp.css"), "utf8")).not.toContain("--preset-font-display");
   });
 
   it("prints QR cards without on-screen theme colours", () => {
