@@ -191,11 +191,19 @@ class SaleStore(
 
     suspend fun ensureStoreProfile() {
         if (_state.value.storeProfile != null) return
+        refreshStoreProfile()
+    }
+
+    /**
+     * Fetches the latest Store Profile (including VietQR beneficiary) from the server.
+     * Preserves any existing cached profile if the network request fails.
+     */
+    suspend fun refreshStoreProfile() {
         val epochAtStart = epoch.get()
         val profile = readCatching { api().storeProfile() }.getOrNull() ?: return
         if (epoch.get() != epochAtStart) return
         _state.update { current ->
-            if (current.storeProfile == null) current.copy(storeProfile = profile) else current
+            if (current.storeProfile == profile) current else current.copy(storeProfile = profile)
         }
     }
 

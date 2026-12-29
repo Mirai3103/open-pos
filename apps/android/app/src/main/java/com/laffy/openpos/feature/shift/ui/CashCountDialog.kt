@@ -230,6 +230,7 @@ fun CashCountDialog(
                     },
                     totalLabel = stringResource(R.string.shift_amount_total_label),
                     enabled = !submitting,
+                    showTotalBanner = !(showGuided && cashState.mode == GuidedCashMode.DIRECT),
                 )
             }
 

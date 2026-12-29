@@ -53,6 +53,7 @@ fun CashAmountEditor(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     quickPresets: List<Long> = emptyList(),
+    showTotalBanner: Boolean = true,
 ) {
     val safeDirectAmount = directAmountVnd.coerceAtLeast(0L)
     val effectiveTotal = when (mode) {
@@ -179,21 +180,23 @@ fun CashAmountEditor(
             }
         }
 
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = PosTheme.status.successContainer,
-            contentColor = PosTheme.status.onSuccessContainer,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            PosSummaryRow(
-                label = totalLabel,
-                value = formatVnd(effectiveTotal),
-                labelStyle = MaterialTheme.typography.titleMedium,
-                valueStyle = MaterialTheme.typography.monoHeadlineSmall,
-                labelColor = PosTheme.status.onSuccessContainer,
-                valueColor = PosTheme.status.onSuccessContainer,
-                modifier = Modifier.padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
-            )
+        if (showTotalBanner) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = PosTheme.status.successContainer,
+                contentColor = PosTheme.status.onSuccessContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                PosSummaryRow(
+                    label = totalLabel,
+                    value = formatVnd(effectiveTotal),
+                    labelStyle = MaterialTheme.typography.titleMedium,
+                    valueStyle = MaterialTheme.typography.monoHeadlineSmall,
+                    labelColor = PosTheme.status.onSuccessContainer,
+                    valueColor = PosTheme.status.onSuccessContainer,
+                    modifier = Modifier.padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
+                )
+            }
         }
     }
 }

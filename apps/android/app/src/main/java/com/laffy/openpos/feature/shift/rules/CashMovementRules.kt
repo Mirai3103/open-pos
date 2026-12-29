@@ -12,6 +12,21 @@ enum class CashMovementReason {
     OTHER,
 }
 
+fun reasonsForCashMovementMethod(method: CashMovementMethod): List<CashMovementReason> = when (method) {
+    CashMovementMethod.PAY_IN -> listOf(
+        CashMovementReason.ADD_CHANGE_FUND,
+        CashMovementReason.OTHER,
+    )
+    CashMovementMethod.PAY_OUT -> listOf(
+        CashMovementReason.REMOVE_EXCESS_FLOAT,
+        CashMovementReason.SAFE_DROP,
+        CashMovementReason.OTHER,
+    )
+}
+
+fun defaultReasonForCashMovementMethod(method: CashMovementMethod): CashMovementReason =
+    reasonsForCashMovementMethod(method).first()
+
 enum class CashMovementValidationError {
     AMOUNT_INVALID,
     NOTE_REQUIRED,

@@ -1,5 +1,7 @@
 package com.laffy.openpos.feature.shift.rules
 
+import com.laffy.openpos.core.network.Allocation
+import com.laffy.openpos.core.network.CompletedSaleCheck
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.ZoneId
@@ -59,5 +61,35 @@ class ShiftDetailFormattingTest {
         assertEquals("09:15", formatShiftTimeOnly("2026-12-29T02:15:00Z", vn))
         assertEquals("—", formatShiftTimeOnly(null, vn))
         assertEquals("bad", formatShiftTimeOnly("bad", vn))
+    }
+
+    @Test
+    fun visibleCompletedSaleChecksOmitsEmptyMergedSourceShells() {
+        val active = CompletedSaleCheck(
+            id = "chk-1",
+            baseChargeVnd = 179_000L,
+            chargeVnd = 179_000L,
+            allocations = listOf(Allocation(id = "a-1", name = "Cà phê dừa", amountVnd = 39_000L)),
+        )
+        val emptyShell1 = CompletedSaleCheck(id = "chk-2", baseChargeVnd = 0L, chargeVnd = 0L)
+        val emptyShell2 = CompletedSaleCheck(
+            id = "chk-3",
+            baseChargeVnd = 0L,
+            chargeVnd = 0L,
+            allocations = listOf(Allocation(id = "a-w", name = "Withdrawn", withdrawn = true)),
+        )
+
+        assertEquals(
+            listOf(active),
+            visibleCompletedSaleChecks(listOf(active, emptyShell1, emptyShell2)),
+        )
+        assertEquals(
+            listOf(emptyShell1),
+            visibleCompletedSaleChecks(listOf(emptyShell1)),
+        )
+        assertEquals(
+            listOf(emptyShell1, emptyShell2),
+            visibleCompletedSaleChecks(listOf(emptyShell1, emptyShell2)),
+        )
     }
 }

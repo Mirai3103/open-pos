@@ -47,7 +47,9 @@ import com.laffy.openpos.feature.shift.rules.RetryableIntentId
 import com.laffy.openpos.feature.shift.rules.appendShiftAmountDigit
 import com.laffy.openpos.feature.shift.rules.appendTripleZero
 import com.laffy.openpos.feature.shift.rules.codePointLength
+import com.laffy.openpos.feature.shift.rules.defaultReasonForCashMovementMethod
 import com.laffy.openpos.feature.shift.rules.normalizeShiftNote
+import com.laffy.openpos.feature.shift.rules.reasonsForCashMovementMethod
 import com.laffy.openpos.feature.shift.rules.validateCashMovementInput
 import com.laffy.openpos.ui.components.PosChoiceTile
 import com.laffy.openpos.ui.components.PosDialogFooter
@@ -86,14 +88,9 @@ fun CashMovementDialog(
     var method by remember(shiftId, initialMethod) { mutableStateOf(initialMethod) }
     var amountVnd by remember(shiftId) { mutableLongStateOf(0L) }
     var reason by remember(shiftId, initialMethod) {
-        mutableStateOf(
-            if (initialMethod == CashMovementMethod.PAY_IN) {
-                CashMovementReason.ADD_CHANGE_FUND
-            } else {
-                CashMovementReason.REMOVE_EXCESS_FLOAT
-            },
-        )
+        mutableStateOf(defaultReasonForCashMovementMethod(initialMethod))
     }
+    val availableReasons = remember(method) { reasonsForCashMovementMethod(method) }
     var note by remember(shiftId) { mutableStateOf("") }
     var errorRes by remember(shiftId) { mutableStateOf<Int?>(null) }
     var outcomeUnknown by remember(shiftId) { mutableStateOf(false) }
@@ -186,7 +183,12 @@ fun CashMovementDialog(
                                 role = Role.RadioButton,
                                 minHeight = PosSpacing.touchTarget,
                                 onClick = {
-                                    method = CashMovementMethod.PAY_IN
+                                    if (method != CashMovementMethod.PAY_IN) {
+                                        method = CashMovementMethod.PAY_IN
+                                        if (reason !in reasonsForCashMovementMethod(CashMovementMethod.PAY_IN)) {
+                                            reason = defaultReasonForCashMovementMethod(CashMovementMethod.PAY_IN)
+                                        }
+                                    }
                                     clearError()
                                 },
                                 modifier = Modifier.weight(1f),
@@ -204,7 +206,12 @@ fun CashMovementDialog(
                                 role = Role.RadioButton,
                                 minHeight = PosSpacing.touchTarget,
                                 onClick = {
-                                    method = CashMovementMethod.PAY_OUT
+                                    if (method != CashMovementMethod.PAY_OUT) {
+                                        method = CashMovementMethod.PAY_OUT
+                                        if (reason !in reasonsForCashMovementMethod(CashMovementMethod.PAY_OUT)) {
+                                            reason = defaultReasonForCashMovementMethod(CashMovementMethod.PAY_OUT)
+                                        }
+                                    }
                                     clearError()
                                 },
                                 modifier = Modifier.weight(1f),
@@ -305,7 +312,7 @@ fun CashMovementDialog(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            CashMovementReason.entries.forEach { option ->
+                            availableReasons.forEach { option ->
                                 PosChoiceTile(
                                     selected = reason == option,
                                     enabled = !showApproval,

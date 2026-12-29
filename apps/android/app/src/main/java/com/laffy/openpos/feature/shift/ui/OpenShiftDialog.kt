@@ -15,7 +15,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,10 +27,15 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.rules.GuidedCashCountState
+import com.laffy.openpos.feature.shift.rules.GuidedCashMode
 import com.laffy.openpos.feature.shift.rules.OpenShiftIntent
 import com.laffy.openpos.feature.shift.rules.RetryableIntentId
-import com.laffy.openpos.feature.shift.rules.calculateDenominationTotal
+import com.laffy.openpos.feature.shift.rules.effectiveCashCountTotal
 import com.laffy.openpos.feature.shift.rules.isValidShiftAmount
+import com.laffy.openpos.feature.shift.rules.switchGuidedCashMode
+import com.laffy.openpos.feature.shift.rules.updateGuidedDenominationCounts
+import com.laffy.openpos.feature.shift.rules.updateGuidedDirectAmount
 import com.laffy.openpos.ui.components.PosDialogFooter
 import com.laffy.openpos.ui.components.PosDialogHeader
 import com.laffy.openpos.ui.components.PosInTreeDialog
@@ -55,17 +59,14 @@ fun OpenShiftDialog(
     val scope = rememberCoroutineScope()
     val ids = remember { RetryableIntentId<OpenShiftIntent>(::newRequestId) }
 
-    var mode by remember { mutableStateOf(CashInputMode.DIRECT) }
-    var directAmountVnd by remember { mutableLongStateOf(0L) }
-    var counts by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
+    var cashState by remember {
+        mutableStateOf(GuidedCashCountState(mode = GuidedCashMode.DIRECT))
+    }
     var submitting by remember { mutableStateOf(false) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
     var outcomeUnknown by remember { mutableStateOf(false) }
 
-    val totalVnd = when (mode) {
-        CashInputMode.DIRECT -> directAmountVnd.coerceAtLeast(0L)
-        CashInputMode.DENOMINATION -> calculateDenominationTotal(counts)
-    }
+    val totalVnd = effectiveCashCountTotal(cashState)
     val canConfirm = !submitting && isValidShiftAmount(totalVnd, allowZero = true)
 
     fun clearError() {
@@ -132,19 +133,28 @@ fun OpenShiftDialog(
                     .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
             ) {
                 CashAmountEditor(
-                    mode = mode,
+                    mode = if (cashState.mode == GuidedCashMode.DIRECT) {
+                        CashInputMode.DIRECT
+                    } else {
+                        CashInputMode.DENOMINATION
+                    },
                     onModeChange = { nextMode ->
-                        mode = nextMode
+                        val targetMode = if (nextMode == CashInputMode.DIRECT) {
+                            GuidedCashMode.DIRECT
+                        } else {
+                            GuidedCashMode.DENOMINATION
+                        }
+                        cashState = switchGuidedCashMode(cashState, targetMode)
                         clearError()
                     },
-                    directAmountVnd = directAmountVnd,
+                    directAmountVnd = cashState.directAmountVnd,
                     onDirectAmountChange = { nextAmount ->
-                        directAmountVnd = nextAmount
+                        cashState = updateGuidedDirectAmount(cashState, nextAmount)
                         clearError()
                     },
-                    counts = counts,
+                    counts = cashState.counts,
                     onCountsChange = { nextCounts ->
-                        counts = nextCounts
+                        cashState = updateGuidedDenominationCounts(cashState, nextCounts)
                         clearError()
                     },
                     totalLabel = stringResource(R.string.shift_open_float_label),

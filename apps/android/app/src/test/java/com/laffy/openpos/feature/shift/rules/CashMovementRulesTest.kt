@@ -101,4 +101,28 @@ class CashMovementRulesTest {
             validateCashMovementInput(10_000L, CashMovementReason.OTHER, tooLongEmoji),
         )
     }
+
+    @Test
+    fun filtersReasonsAndDefaultsByCashMovementMethod() {
+        assertEquals(
+            listOf(CashMovementReason.ADD_CHANGE_FUND, CashMovementReason.OTHER),
+            reasonsForCashMovementMethod(CashMovementMethod.PAY_IN),
+        )
+        assertEquals(
+            listOf(
+                CashMovementReason.REMOVE_EXCESS_FLOAT,
+                CashMovementReason.SAFE_DROP,
+                CashMovementReason.OTHER,
+            ),
+            reasonsForCashMovementMethod(CashMovementMethod.PAY_OUT),
+        )
+        assertEquals(
+            CashMovementReason.ADD_CHANGE_FUND,
+            defaultReasonForCashMovementMethod(CashMovementMethod.PAY_IN),
+        )
+        assertEquals(
+            CashMovementReason.REMOVE_EXCESS_FLOAT,
+            defaultReasonForCashMovementMethod(CashMovementMethod.PAY_OUT),
+        )
+    }
 }

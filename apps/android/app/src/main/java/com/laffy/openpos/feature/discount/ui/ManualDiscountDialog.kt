@@ -35,6 +35,7 @@ import com.laffy.openpos.feature.sales.rules.ManualDiscountScope
 import com.laffy.openpos.feature.sales.rules.ManualDiscountValidation
 import com.laffy.openpos.feature.sales.rules.QUICK_PERCENT_PRESETS
 import com.laffy.openpos.feature.sales.rules.validateManualDiscount
+import com.laffy.openpos.feature.sales.rules.validateManualDiscountValue
 import com.laffy.openpos.ui.components.PosChoiceTile
 import com.laffy.openpos.ui.components.PosDialogFooter
 import com.laffy.openpos.ui.components.PosDialogHeader
@@ -68,12 +69,19 @@ fun ManualDiscountDialog(
     var touched by remember { mutableStateOf(false) }
 
     val validation = validateManualDiscount(kind = kind, rawValue = rawValue, reason = reason)
+    val valueErrorRes = validateManualDiscountValue(kind = kind, rawValue = rawValue)
     val reasonCodePoints = reason.codePointCount(0, reason.length)
     val reasonOverLimit = reasonCodePoints > MAX_MANUAL_DISCOUNT_REASON_LENGTH
     val invalidErrorRes = (validation as? ManualDiscountValidation.Invalid)?.errorRes
     val isReasonError = invalidErrorRes == R.string.manual_discount_error_reason_required ||
         invalidErrorRes == R.string.manual_discount_error_reason_too_long
-    val isValueError = invalidErrorRes != null && !isReasonError
+    val isValueError = (rawValue.isNotBlank() && valueErrorRes != null) ||
+        (invalidErrorRes != null && !isReasonError)
+    val inlineErrorRes = when {
+        touched && rawValue.isNotBlank() && valueErrorRes != null -> valueErrorRes
+        touched && invalidErrorRes != null -> invalidErrorRes
+        else -> null
+    }
 
     val titleRes = when (scope) {
         ManualDiscountScope.BILL -> R.string.manual_discount_title_bill
@@ -120,6 +128,7 @@ fun ManualDiscountDialog(
                         onClick = {
                             if (kind != ManualDiscountKind.PERCENT) {
                                 kind = ManualDiscountKind.PERCENT
+                                rawValue = ""
                                 touched = false
                             }
                         },
@@ -139,6 +148,7 @@ fun ManualDiscountDialog(
                         onClick = {
                             if (kind != ManualDiscountKind.FIXED) {
                                 kind = ManualDiscountKind.FIXED
+                                rawValue = ""
                                 touched = false
                             }
                         },
@@ -229,9 +239,9 @@ fun ManualDiscountDialog(
                     }
                 }
 
-                if (touched && validation is ManualDiscountValidation.Invalid) {
+                if (inlineErrorRes != null) {
                     Text(
-                        text = stringResource(validation.errorRes),
+                        text = stringResource(inlineErrorRes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )

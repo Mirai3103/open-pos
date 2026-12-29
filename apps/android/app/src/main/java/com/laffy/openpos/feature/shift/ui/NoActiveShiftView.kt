@@ -35,6 +35,7 @@ fun NoActiveShiftView(
     busy: Boolean,
     onOpenShiftClick: () -> Unit,
     modifier: Modifier = Modifier,
+    blindCountOn: Boolean = true,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -78,12 +79,14 @@ fun NoActiveShiftView(
                     )
                 }
 
-                PosNoticeBanner(
-                    title = stringResource(R.string.shift_blind_notice_title),
-                    body = stringResource(R.string.shift_blind_notice_body),
-                    tone = PosNoticeTone.Info,
-                    showWarningIcon = false,
-                )
+                if (blindCountOn) {
+                    PosNoticeBanner(
+                        title = stringResource(R.string.shift_blind_notice_title),
+                        body = stringResource(R.string.shift_blind_notice_body),
+                        tone = PosNoticeTone.Info,
+                        showWarningIcon = false,
+                    )
+                }
 
                 PosPrimaryButton(
                     text = stringResource(R.string.shift_open_action),

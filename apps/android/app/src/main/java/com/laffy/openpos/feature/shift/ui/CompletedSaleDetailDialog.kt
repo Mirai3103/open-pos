@@ -46,6 +46,7 @@ import com.laffy.openpos.core.network.PostSaleCorrection
 import com.laffy.openpos.core.network.Refund
 import com.laffy.openpos.feature.shift.rules.formatOrderNumber
 import com.laffy.openpos.feature.shift.rules.formatShiftPlaceLabel
+import com.laffy.openpos.feature.shift.rules.visibleCompletedSaleChecks
 import com.laffy.openpos.ui.components.PosDialogFooter
 import com.laffy.openpos.ui.components.PosDialogHeader
 import com.laffy.openpos.ui.components.PosInTreeDialog
@@ -286,11 +287,12 @@ private fun SaleDetailLoadedBody(
             )
         }
 
-        sale.checks.forEachIndexed { index, check ->
+        val visibleChecks = remember(sale.checks) { visibleCompletedSaleChecks(sale.checks) }
+        visibleChecks.forEachIndexed { index, check ->
             SaleDetailCheckCard(
                 check = check,
                 checkNumber = index + 1,
-                showHeading = sale.checks.size > 1,
+                showHeading = visibleChecks.size > 1,
             )
         }
 

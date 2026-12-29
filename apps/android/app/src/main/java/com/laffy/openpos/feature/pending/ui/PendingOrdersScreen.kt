@@ -201,7 +201,7 @@ fun PendingOrdersScreen(
                         onValueChange = { searchQuery = it },
                         placeholder = stringResource(R.string.pending_search_placeholder),
                         clearContentDescription = stringResource(R.string.pending_search_clear),
-                        modifier = Modifier.widthIn(min = 220.dp, max = 280.dp),
+                        modifier = Modifier.widthIn(min = 240.dp, max = 320.dp),
                     )
                 }
 
