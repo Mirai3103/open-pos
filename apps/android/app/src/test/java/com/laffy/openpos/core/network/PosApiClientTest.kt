@@ -1440,4 +1440,261 @@ class PosApiClientTest {
 
         assertEquals("Không lấy ống hút", sale.orderNote)
     }
+
+    @Test
+    fun shiftDetailGetsReportEndpointAndParsesFullPayload() {
+        val captured = serveCapture(
+            "/api/v1/reports/shifts/sh-1/detail",
+            200,
+            """
+            {
+              "success": true,
+              "data": {
+                "shift": {
+                  "id": "sh-1",
+                  "state": "OPEN",
+                  "opened_at": "2026-12-29T08:00:00+07:00",
+                  "closed_at": null,
+                  "opener": {"id": "u-1", "display_name": "Lan", "login_code": "TH01"},
+                  "closer": null,
+                  "approver": null
+                },
+                "sales_summary": {
+                  "completed_sales_count": 2,
+                  "units_sold": 3,
+                  "gross_sales_vnd": 120000,
+                  "discount_vnd": 10000,
+                  "comp_vnd": 0,
+                  "prior_shift_comp_vnd": 5000,
+                  "cancelled_vnd": 25000,
+                  "refunded_vnd": 0,
+                  "net_revenue_vnd": 110000,
+                  "average_order_value_vnd": 55000,
+                  "cancelled_units": 1,
+                  "wasted_units": 0,
+                  "remake_units": 0
+                },
+                "drawer": {
+                  "opening_float_vnd": 1000000,
+                  "pay_in_vnd": 200000,
+                  "pay_out_vnd": 50000,
+                  "cash_payment_vnd": 70000,
+                  "cash_payment_void_vnd": 0,
+                  "cash_refund_vnd": 0,
+                  "expected_cash_vnd": 1220000,
+                  "observed_cash_vnd": null,
+                  "cash_difference_vnd": null,
+                  "manual_qr_payment_vnd": 40000,
+                  "manual_qr_payment_void_vnd": 0,
+                  "expected_manual_qr_received_vnd": 40000,
+                  "observed_manual_qr_received_vnd": null,
+                  "manual_qr_received_difference_vnd": null,
+                  "manual_qr_refund_vnd": 0,
+                  "observed_manual_qr_refunded_vnd": null,
+                  "manual_qr_refunded_difference_vnd": null
+                },
+                "payment_methods": [
+                  {"method": "CASH", "received_vnd": 70000, "received_count": 1, "refunded_vnd": 0, "refunded_count": 0, "net_collected_vnd": 70000, "share_pct": 63.6},
+                  {"method": "MANUAL_QR", "received_vnd": 40000, "received_count": 1, "refunded_vnd": 0, "refunded_count": 0, "net_collected_vnd": 40000, "share_pct": 36.4}
+                ],
+                "service_modes": [
+                  {"service_mode": "DINE_IN", "sales_count": 1, "units_sold": 2, "net_revenue_vnd": 70000, "average_order_value_vnd": 70000, "share_pct": 63.6},
+                  {"service_mode": "TAKEAWAY", "sales_count": 1, "units_sold": 1, "net_revenue_vnd": 40000, "average_order_value_vnd": 40000, "share_pct": 36.4}
+                ],
+                "categories": [
+                  {
+                    "category_name": "Cà phê",
+                    "units_sold": 3,
+                    "gross_revenue_vnd": 120000,
+                    "discount_vnd": 10000,
+                    "comp_vnd": 0,
+                    "net_revenue_vnd": 110000,
+                    "share_pct": 100.0,
+                    "items": [
+                      {"item_name": "Bạc xỉu", "units_sold": 2, "gross_revenue_vnd": 80000, "discount_vnd": 10000, "comp_vnd": 0, "net_revenue_vnd": 70000}
+                    ]
+                  }
+                ],
+                "promotions": {
+                  "promotions": [
+                    {"promotion_id": "p-1", "promotion_name": "Giờ vàng", "bill_count": 1, "discount_vnd": 5000}
+                  ],
+                  "no_promotion_sales_count": 1,
+                  "no_promotion_net_revenue_vnd": 40000
+                },
+                "manual_discounts": [
+                  {"staff_identity_id": "u-1", "display_name": "Lan", "bill_count": 1, "discount_vnd": 5000}
+                ],
+                "cash_movements": [
+                  {
+                    "id": "cm-1",
+                    "occurred_at": "2026-12-29T09:00:00+07:00",
+                    "method": "PAY_IN",
+                    "amount_vnd": 200000,
+                    "reason": "ADD_CHANGE_FUND",
+                    "note": "Đổi tiền lẻ",
+                    "initiated_by": {"id": "u-1", "display_name": "Lan", "login_code": "TH01"},
+                    "approved_by": {"id": "u-2", "display_name": "Minh", "login_code": "QL01"}
+                  }
+                ],
+                "orders": [
+                  {
+                    "completed_sale_id": "sale-1",
+                    "service_session_id": "sess-1",
+                    "service_number": "S00012",
+                    "service_mode": "DINE_IN",
+                    "table_names": ["Bàn 2"],
+                    "net_total_vnd": 70000,
+                    "post_sale_comp_vnd": 0,
+                    "payment_methods": ["CASH"],
+                    "completed_at": "2026-12-29T09:15:00+07:00"
+                  }
+                ],
+                "unpaid": {
+                  "sessions_count": 1,
+                  "items_count": 2,
+                  "unpaid_total_vnd": 65000,
+                  "sessions": [
+                    {
+                      "service_session_id": "sess-9",
+                      "service_number": "S00015",
+                      "service_mode": "DINE_IN",
+                      "table_names": ["Bàn 4"],
+                      "opened_at": "2026-12-29T09:20:00+07:00",
+                      "unpaid_total_vnd": 65000,
+                      "items_count": 2,
+                      "items": [
+                        {"item_name": "Trà đào", "size_name": "L", "quantity": 2, "line_total_vnd": 65000}
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val detail = runBlocking { client.shiftDetail("sh-1") }
+
+        assertEquals(1, captured.size)
+        assertEquals("GET", captured[0].method)
+        assertEquals("/api/v1/reports/shifts/sh-1/detail", captured[0].path)
+        assertEquals("OPEN", detail.shift.state)
+        assertEquals(1_220_000L, detail.drawer.expectedCashVnd)
+        assertEquals(55_000L, detail.salesSummary.averageOrderValueVnd)
+        assertEquals(5_000L, detail.salesSummary.priorShiftCompVnd)
+        assertEquals(1, detail.categories.size)
+        assertEquals("Bạc xỉu", detail.categories[0].items[0].itemName)
+        assertEquals(1, detail.manualDiscounts.size)
+        assertEquals("Lan", detail.manualDiscounts[0].displayName)
+        assertEquals(1, detail.orders.size)
+        assertEquals("sale-1", detail.orders[0].completedSaleId)
+        assertEquals(1, detail.unpaid.sessionsCount)
+        assertEquals("Trà đào", detail.unpaid.sessions[0].items[0].itemName)
+    }
+
+    @Test
+    fun shiftDetailHandlesEmptyShiftAndNullAverageOrderValue() {
+        serveCapture(
+            "/api/v1/reports/shifts/sh-empty/detail",
+            200,
+            """
+            {
+              "success": true,
+              "data": {
+                "shift": {"id": "sh-empty", "state": "OPEN", "opened_at": "2026-12-29T08:00:00+07:00", "opener": {"id": "u-1", "display_name": "Lan", "login_code": "TH01"}},
+                "sales_summary": {"completed_sales_count": 0, "net_revenue_vnd": 0, "average_order_value_vnd": null},
+                "drawer": {"opening_float_vnd": 500000, "expected_cash_vnd": 500000},
+                "payment_methods": [],
+                "service_modes": [],
+                "categories": [],
+                "promotions": {"promotions": [], "no_promotion_sales_count": 0, "no_promotion_net_revenue_vnd": 0},
+                "manual_discounts": [],
+                "cash_movements": [],
+                "orders": [],
+                "unpaid": {"sessions_count": 0, "items_count": 0, "unpaid_total_vnd": 0, "sessions": []}
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val detail = runBlocking { client.shiftDetail("sh-empty") }
+
+        assertNull(detail.salesSummary.averageOrderValueVnd)
+        assertTrue(detail.orders.isEmpty())
+        assertTrue(detail.manualDiscounts.isEmpty())
+        assertTrue(detail.unpaid.sessions.isEmpty())
+    }
+
+    @Test
+    fun completedSaleGetsReadOnlyDetailEndpointAndParsesCorrections() {
+        val captured = serveCapture(
+            "/api/v1/sales/completed-sales/sale-1",
+            200,
+            """
+            {
+              "success": true,
+              "data": {
+                "id": "sale-1",
+                "state": "COMPLETED",
+                "service_session_id": "sess-1",
+                "service_number": "S00012",
+                "service_mode": "TAKEAWAY",
+                "order_note": "Ít đá toàn bộ",
+                "table_names": [],
+                "completed_by_display_name": "Lan",
+                "completed_at": "2026-12-29T09:15:00+07:00",
+                "checks": [
+                  {
+                    "id": "chk-1",
+                    "state": "SETTLED",
+                    "base_charge_vnd": 50000,
+                    "discount_vnd": 5000,
+                    "discounts": [
+                      {"id": "d-1", "promotion_name": "Giảm tay: Khách quen", "scope": "BILL", "source": "MANUAL", "amount_vnd": 5000}
+                    ],
+                    "charge_vnd": 45000,
+                    "charge_adjustments": [
+                      {"id": "adj-1", "kind": "COMP", "scope": "LIVE", "amount_vnd": 0, "reason": "BARISTA_ERROR", "note": "Làm nhầm"}
+                    ],
+                    "allocations": [
+                      {"id": "al-1", "name": "Cà phê sữa", "allocated_quantity": 1, "amount_vnd": 50000, "size_name": "M"}
+                    ],
+                    "payments": [
+                      {"id": "pay-1", "method": "CASH", "applied_amount_vnd": 45000, "void": {"id": "v-1", "amount_vnd": 45000, "reason": "WRONG_METHOD", "note": "Nhập nhầm"}}
+                    ],
+                    "refunds": [
+                      {"id": "ref-1", "amount_vnd": 10000, "method": "MANUAL_QR", "state": "COMPLETED", "reason": "POST_SALE_COMP", "completion": {"id": "rc-1", "transaction_reference": "TX123"}}
+                    ]
+                  }
+                ],
+                "post_sale_corrections": [
+                  {
+                    "adjustment": {"id": "adj-2", "kind": "COMP", "scope": "POST_SALE", "amount_vnd": 10000},
+                    "comp": {"id": "cmp-1", "amount_vnd": 10000, "reason": "CUSTOMER_COMPLAINT", "note": "Đồ nguội", "occurred_at": "2026-12-29T09:30:00+07:00"},
+                    "refunds": [],
+                    "outstanding_refund_vnd": 10000
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = authenticatedClient()
+
+        val sale = runBlocking { client.completedSale("sale-1") }
+
+        assertEquals(1, captured.size)
+        assertEquals("GET", captured[0].method)
+        assertEquals("/api/v1/sales/completed-sales/sale-1", captured[0].path)
+        assertEquals("Lan", sale.completedByName)
+        assertEquals("Ít đá toàn bộ", sale.orderNote)
+        assertEquals(1, sale.checks[0].discounts.size)
+        assertEquals("Nhập nhầm", sale.checks[0].payments[0].void?.note)
+        assertEquals("TX123", sale.checks[0].refunds[0].completion?.transactionReference)
+        assertEquals(1, sale.postSaleCorrections.size)
+        assertEquals(10_000L, sale.postSaleCorrections[0].outstandingRefundVnd)
+    }
 }

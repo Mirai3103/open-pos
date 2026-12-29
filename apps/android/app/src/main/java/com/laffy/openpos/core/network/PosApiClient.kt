@@ -243,6 +243,16 @@ class PosApiClient(
         dataSerializer = ClosedShiftDetail.serializer(),
     )
 
+    override suspend fun shiftDetail(shiftId: String): ShiftDetail = get(
+        url = apiUrl("reports", "shifts", shiftId, "detail"),
+        dataSerializer = ShiftDetail.serializer(),
+    )
+
+    override suspend fun completedSale(completedSaleId: String): CompletedSale = get(
+        url = apiUrl("sales", "completed-sales", completedSaleId),
+        dataSerializer = CompletedSale.serializer(),
+    )
+
     override suspend fun tablesOverview(): List<TableOverviewRow> = get(
         url = apiUrl("tables", "overview"),
         dataSerializer = ListSerializer(TableOverviewRow.serializer()),

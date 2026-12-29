@@ -9,10 +9,15 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicLong
 
 const val FEATURE_KDS = "kds"
+const val FEATURE_BLIND_SHIFT_COUNT = "blind_shift_count"
 
 /** Fail-closed: KDS is treated as enabled until the server explicitly returns `false`. */
 fun isKdsEnabled(features: Map<String, Boolean>?): Boolean =
     features?.get(FEATURE_KDS) != false
+
+/** Fail-closed: blind shift count stays ON until the server explicitly returns `false`. */
+fun isBlindShiftCountEnabled(features: Map<String, Boolean>?): Boolean =
+    features?.get(FEATURE_BLIND_SHIFT_COUNT) != false
 
 data class StoreFeaturesState(
     val features: Map<String, Boolean>? = null,
@@ -20,6 +25,9 @@ data class StoreFeaturesState(
 ) {
     val kdsEnabled: Boolean
         get() = isKdsEnabled(features)
+
+    val blindShiftCountEnabled: Boolean
+        get() = isBlindShiftCountEnabled(features)
 }
 
 /**

@@ -16,6 +16,7 @@ import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.QrObservationResult
 import com.laffy.openpos.core.network.SalesShiftOpened
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.ShiftDetail
 import com.laffy.openpos.core.network.ShiftDiscrepancyInput
 import com.laffy.openpos.core.network.SignInResult
 import com.laffy.openpos.core.network.StoreProfile
@@ -86,6 +87,12 @@ class FakePosApi : PosApi {
         requestId: String,
     ) -> ClosedShiftDetail = { shiftId, cashId, qrId, _, _, _, reqId ->
         unscripted("closeShift $shiftId $cashId $qrId $reqId")
+    }
+    var onShiftDetail: suspend (shiftId: String) -> ShiftDetail = { id ->
+        unscripted("shiftDetail $id")
+    }
+    var onCompletedSale: suspend (completedSaleId: String) -> CompletedSale = { id ->
+        unscripted("completedSale $id")
     }
     var onTablesOverview: suspend () -> List<TableOverviewRow> = { emptyList() }
     var onStoreProfile: suspend () -> StoreProfile = { StoreProfile(storeName = "") }
@@ -345,6 +352,16 @@ class FakePosApi : PosApi {
             managerPin,
             requestId,
         )
+    }
+
+    override suspend fun shiftDetail(shiftId: String): ShiftDetail {
+        calls += "shiftDetail $shiftId"
+        return onShiftDetail(shiftId)
+    }
+
+    override suspend fun completedSale(completedSaleId: String): CompletedSale {
+        calls += "completedSale $completedSaleId"
+        return onCompletedSale(completedSaleId)
     }
 
     override suspend fun tablesOverview(): List<TableOverviewRow> {

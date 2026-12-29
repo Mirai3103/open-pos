@@ -77,4 +77,36 @@ class StoreFeaturesStoreTest {
         assertFalse(store.state.value.loaded)
         assertNull(store.state.value.features)
     }
+
+    @Test
+    fun isBlindShiftCountEnabledFailsClosedUntilExplicitFalse() {
+        assertTrue(isBlindShiftCountEnabled(null))
+        assertTrue(isBlindShiftCountEnabled(emptyMap()))
+        assertTrue(isBlindShiftCountEnabled(mapOf(FEATURE_KDS to false)))
+        assertTrue(isBlindShiftCountEnabled(mapOf(FEATURE_BLIND_SHIFT_COUNT to true)))
+        assertFalse(isBlindShiftCountEnabled(mapOf(FEATURE_BLIND_SHIFT_COUNT to false)))
+    }
+
+    @Test
+    fun refreshUpdatesBlindShiftCountAndResetFailsClosed() = runTest {
+        val api = FakePosApi()
+        api.onFeatures = { mapOf(FEATURE_KDS to true, FEATURE_BLIND_SHIFT_COUNT to false) }
+        val store = StoreFeaturesStore(api = { api })
+
+        assertTrue(store.state.value.blindShiftCountEnabled)
+
+        store.refresh()
+        assertFalse(store.state.value.blindShiftCountEnabled)
+
+        api.onFeatures = { mapOf(FEATURE_KDS to true, FEATURE_BLIND_SHIFT_COUNT to true) }
+        store.refresh()
+        assertTrue(store.state.value.blindShiftCountEnabled)
+
+        api.onFeatures = { mapOf(FEATURE_KDS to true, FEATURE_BLIND_SHIFT_COUNT to false) }
+        store.refresh()
+        assertFalse(store.state.value.blindShiftCountEnabled)
+
+        store.reset()
+        assertTrue(store.state.value.blindShiftCountEnabled)
+    }
 }
