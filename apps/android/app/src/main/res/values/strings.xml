@@ -618,13 +618,16 @@
     <string name="shift_guided_qr_hint_bar">Gợi ý theo số hệ thống</string>
     <string name="shift_guided_fill_qr">Điền theo dự kiến</string>
     <string name="shift_guided_expected_inline">Dự kiến: %1$s</string>
+    <string name="shift_detail_state_open">Đang mở</string>
     <string name="sale_detail_title">Hóa đơn %1$s</string>
+    <string name="sale_detail_title_plain">Chi tiết hóa đơn</string>
     <string name="sale_detail_loading">Đang tải chi tiết hóa đơn…</string>
     <string name="sale_detail_cashier">Thu ngân: %1$s</string>
     <string name="sale_detail_completed_at">Hoàn tất: %1$s</string>
     <string name="sale_detail_check_heading">Phiếu #%1$d</string>
     <string name="sale_detail_items_section">Món đã gọi</string>
     <string name="sale_detail_summary_section">Tổng kết tiền</string>
+    <string name="sale_detail_final_total">Thành tiền</string>
     <string name="sale_detail_payments_section">Thanh toán</string>
     <string name="sale_detail_refunds_section">Hoàn tiền</string>
     <string name="sale_detail_corrections_section">Điều chỉnh sau bán</string>
@@ -635,5 +638,15 @@
     <string name="sale_detail_refund_completed">Đã hoàn</string>
     <string name="sale_detail_refund_pending">Chưa hoàn</string>
     <string name="sale_detail_outstanding_refund">Còn phải hoàn: %1$s</string>
+    <string name="sale_detail_void_reason_duplicate_payment">Thu trùng</string>
+    <string name="sale_detail_void_reason_wrong_amount">Sai số tiền</string>
+    <string name="sale_detail_void_reason_wrong_method">Sai phương thức</string>
+    <string name="sale_detail_void_reason_recorded_in_error">Ghi nhận nhầm</string>
+    <string name="sale_detail_refund_reason_customer_request">Khách yêu cầu</string>
+    <string name="sale_detail_refund_reason_item_unavailable">Hết món</string>
+    <string name="sale_detail_reason_cafe_error">Lỗi của quán</string>
+    <string name="sale_detail_comp_reason_quality_failure">Không đạt chất lượng</string>
+    <string name="sale_detail_comp_reason_service_recovery">Bù đắp phục vụ</string>
+    <string name="sale_detail_reason_other">Lý do khác</string>
     <string name="sale_detail_close">Đóng</string>
 </resources>
