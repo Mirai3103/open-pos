@@ -33,6 +33,7 @@ describe("resolveBrandConfig", () => {
     expect(cfg.app.name).toBe(BRAND.app.name);
     expect(cfg.app.desktop.description).toBe(BRAND.app.desktop.description);
     expect(cfg.app.launcher.name).toBe(BRAND.app.launcher.name);
+    expect(cfg.app.android.name).toBe(BRAND.app.android.name);
     expect(cfg.assets.logoMonochrome).toBe(true);
     expect(cfg.assets.logoFull.endsWith("logo-full.svg")).toBe(true);
     expect(getBrandValue(cfg, "store.name")).toBe("The MAY Coffee");
@@ -59,6 +60,7 @@ describe("resolveBrandConfig", () => {
     expect(cfg.app.desktop.name).toBe("Sun POS");
     expect(cfg.app.desktop.description).toBe("Sun POS desktop app");
     expect(cfg.app.launcher.name).toBe("Sun POS Launcher");
+    expect(cfg.app.android.name).toBe("Sun POS");
     // Single logoFull falls back to logoMark and favicon; PNG disables monochrome.
     expect(cfg.assets.logoFull).toBe(join(root, "custom-logo.png"));
     expect(cfg.assets.logoMark).toBe(join(root, "custom-logo.png"));

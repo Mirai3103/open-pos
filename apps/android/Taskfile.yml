@@ -1,0 +1,40 @@
+version: '3'
+
+vars:
+  GRADLE: '{{if eq OS "windows"}}cmd /c gradlew.bat{{else}}./gradlew{{end}}'
+
+tasks:
+  build:
+    desc: Build debug and release APKs (release is R8-minified and resource-shrunk)
+    cmds:
+      - '{{.GRADLE}} :app:assembleDebug :app:assembleRelease'
+
+  debug:
+    desc: Build the debug APK
+    cmds:
+      - '{{.GRADLE}} :app:assembleDebug'
+
+  release:
+    desc: Build the release APK
+    cmds:
+      - '{{.GRADLE}} :app:assembleRelease'
+
+  install:
+    desc: Install the debug APK on the connected device or emulator
+    cmds:
+      - '{{.GRADLE}} :app:installDebug'
+
+  test:
+    desc: Run JVM unit tests
+    cmds:
+      - '{{.GRADLE}} :app:testDebugUnitTest'
+
+  lint:
+    desc: Run Android lint on the debug variant
+    cmds:
+      - '{{.GRADLE}} :app:lintDebug'
+
+  clean:
+    desc: Delete Gradle build outputs
+    cmds:
+      - '{{.GRADLE}} clean'

@@ -17,6 +17,9 @@
       "name": "The MAY Launcher",
       "description": "The MAY Launcher",
       "windowTitle": "The MAY Launcher"
+    },
+    "android": {
+      "name": "The MAY Coffee"
     }
   },
   "assets": {

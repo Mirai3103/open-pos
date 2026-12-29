@@ -9,7 +9,7 @@ The product boundary covering the cafe's menu, orders, checkout, payment records
 _Avoid_: Cafe management system, all-in-one F&B platform
 
 **Supported POS Client**:
-A browser device on the cafe's staff LAN that uses the authoritative local Core POS service and authenticates each staff member through their own PIN. The cashier station and Preparation Queue display are the primary clients; staff phones reached through the local access QR are supported secondary clients, but no client owns an offline transaction queue.
+A browser or the native Android POS app, running on a device on the cafe's staff LAN that uses the authoritative local Core POS service and authenticates each staff member through their own PIN. The cashier station and Preparation Queue display are the primary clients; staff phones reached through the local access QR are supported secondary clients, but no client owns an offline transaction queue.
 _Avoid_: Independent offline register, trusted device identity, guest-network access
 
 **Local Access QR**:

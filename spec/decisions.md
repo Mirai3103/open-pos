@@ -1436,3 +1436,19 @@ CREATE TABLE idempotency_keys (
   * *Printing `reason` or `order_note` on customer slips or exposing them to Guest QR:* both are internal operational/staff notes.
   * *Reporting manual discounts under the collecting cashier or mixing them into Promotion totals:* misattributes who granted the discount and obscures Campaign ROI.
 * **Consequences:** All existing charge invariants, net refund rules, and lock orders (`Check → Session → Shift` for Check commands; `Session → Draft → Checks` for Commit) remain intact. Merging Checks can produce multiple bill rows on one Check, each attributed to its original staff member and reason; entering a new bill discount on that Check replaces all of them. Staff-facing and customer-facing views cleanly separate internal reasons/notes from printed labels (`"Giảm giá"`, `"Chiết khấu đơn"`).
+
+---
+
+## ADR-103: A native Android client for the cashier
+
+* **Decision Date:** 2026-12-28
+* **Status:** Accepted.
+* **Context:** The cafe intends to use an Android tablet as its cashier POS station. The web app already covers every screen and runs in a tablet browser, but a browser engine consumes significant RAM on low-cost tablets and is less reliable for talking to local peripherals such as thermal printers and cash drawers.
+* **Decision:**
+* Build a native Android POS client (`apps/android`, Kotlin + Jetpack Compose + Material 3, `minSdk 24`, `targetSdk 37`, no Google Play Services) scoped to the cashier station only. Part 1 covers server connection, PIN sign-in and lock, takeaway orders, cash payment, and pending takeaway orders; dine-in/VietQR (Part 2), Sales Shift management (Part 3), and peripherals (Part 4) follow in separate specs.
+* Keep the Core POS server authoritative with no offline write queue: every mutation carries a UUIDv7 `request_id`, retries only cover idempotent requests, and no sale state machine lives on the device.
+* Make **no server changes** for Part 1; the app consumes the existing `/api/v1` endpoints, `/health`, and `/media/catalog/`.
+* Keep the web app as the permanent home for everything outside cashier checkout: menu, staff and promotion management, inventory and recipes, reports, the KDS (Preparation Queue), sales history, and audit.
+* Widen the `CONTEXT.md` definition of Supported POS Client to include the native Android POS app while preserving individual PIN authentication, no device trust, and no offline transaction queue.
+* **Rejected:** Wrapping the web app in a WebView shell (would reuse every screen, but still runs a browser engine on low-RAM hardware, defeating the primary reason for a dedicated Android app).
+* **Consequences:** The cashier station can run within a tight RAM budget (target PSS < 250 MB) and is ready for direct peripheral integration in Part 4 without maintaining a second full admin/KDS client. Features must stay strictly in sync with server projections and error codes, and every dependency must remain compatible with `minSdk 24` and AOSP without Google Services.

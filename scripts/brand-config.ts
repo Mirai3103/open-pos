@@ -21,6 +21,9 @@ export interface RawBrandConfig {
       description?: string;
       windowTitle?: string;
     };
+    android?: {
+      name?: string;
+    };
   };
   assets?: {
     logoFull?: string;
@@ -50,6 +53,9 @@ export interface ResolvedBrandConfig {
       name: string;
       description: string;
       windowTitle: string;
+    };
+    android: {
+      name: string;
     };
   };
   assets: {
@@ -228,6 +234,14 @@ export function resolveBrandConfig(options: ResolveBrandOptions = {}): ResolvedB
     (appNameOverridden ? launcherName : base.app?.launcher?.windowTitle ?? launcherName)
   ).trim();
 
+  const androidName = (
+    override.app?.android?.name ??
+    (appNameOverridden ? appName : base.app?.android?.name ?? appName)
+  ).trim();
+  if (androidName.length < 1 || androidName.length > 80) {
+    throw new Error(`app.android.name must be 1–80 characters (got "${androidName}")`);
+  }
+
   // Assets with smart cross-fallbacks
   const ovAssets = override.assets ?? {};
   const baseAssets = base.assets ?? {};
@@ -297,6 +311,7 @@ export function resolveBrandConfig(options: ResolveBrandOptions = {}): ResolvedB
       copyright,
       desktop: { name: desktopName, description: desktopDesc, windowTitle: desktopWindowTitle },
       launcher: { name: launcherName, description: launcherDesc, windowTitle: launcherWindowTitle },
+      android: { name: androidName },
     },
     assets: {
       logoFull,
