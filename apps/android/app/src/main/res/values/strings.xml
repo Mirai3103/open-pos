@@ -126,6 +126,7 @@
     <string name="auth_sign_in_button">Đăng nhập</string>
     <string name="auth_signing_in">Đang đăng nhập…</string>
     <string name="auth_lock_title">Màn hình đang khóa</string>
+    <string name="auth_invalid_credentials">Mã nhân viên hoặc mã PIN không đúng.</string>
     <string name="auth_wrong_pin">Mã PIN không đúng.</string>
     <string name="auth_unlock_button">Mở khóa</string>
     <string name="auth_unlocking">Đang mở khóa…</string>
@@ -174,6 +175,7 @@
     <string name="sales_shift_closing_body">Hoàn tất đối soát kết ca để mở ca mới và tiếp tục bán hàng.</string>
     <string name="sales_order_loading">Đang kiểm tra ca bán hàng…</string>
     <string name="sales_order_empty">Chạm món bên trái để bắt đầu đơn mang về.</string>
+    <string name="sales_order_empty_dine_in">Chạm món bên trái để bắt đầu đơn tại chỗ.</string>
     <string name="sales_order_takeaway">Đơn mang về</string>
     <string name="sales_order_number">Đơn #%1$s</string>
     <string name="sales_order_item_count">%1$d món</string>
@@ -338,6 +340,7 @@
     <string name="dine_in_send_first_hint">Gửi bếp lượt trước để gọi thêm</string>
     <string name="dine_in_empty_round">Chọn món để bắt đầu lượt mới</string>
     <string name="dine_in_clear_draft_title">Xóa các món đang soạn?</string>
+    <string name="dine_in_clear_draft_action">Xóa nháp</string>
     <string name="dine_in_abandon_table">Hủy bàn</string>
     <string name="dine_in_abandon_session">Hủy cả đơn</string>
     <string name="dine_in_abandon_table_title">Hủy %1$s? Bàn sẽ được trả trống.</string>
@@ -533,9 +536,9 @@
     <string name="manual_discount_item_summary">Giảm tay %1$s</string>
     <string name="manual_discount_bill_summary">Chiết khấu đơn %1$s</string>
     <string name="manual_discount_stranded_label">Chiết khấu đơn (món chưa gửi) %1$s</string>
-    <string name="zero_discount_title">Xác nhận giảm giá về 0đ</string>
+    <string name="zero_discount_title">Xác nhận giảm giá về 0 đ</string>
     <string name="zero_discount_body">Hóa đơn sẽ được giảm %1$s. Số tiền còn phải thanh toán: %2$s.</string>
-    <string name="zero_discount_irreversible">Sau khi tất toán ở mức 0đ, hóa đơn không thể mở lại.</string>
+    <string name="zero_discount_irreversible">Sau khi tất toán ở mức 0 đ, hóa đơn không thể mở lại.</string>
     <string name="zero_discount_cancel">Hủy</string>
     <string name="zero_discount_confirm">Xác nhận</string>
     <string name="zero_discount_working">Đang xử lý…</string>
@@ -572,7 +575,7 @@
     <string name="shift_detail_back_overview">Quay lại tổng quan</string>
     <string name="shift_detail_drill_pay_in">Chi tiết khoản Thu</string>
     <string name="shift_detail_drill_pay_out">Chi tiết khoản Chi</string>
-    <string name="shift_detail_drill_unpaid">Món chưa thanh toán</string>
+    <string name="shift_detail_drill_unpaid">Đơn chưa thanh toán</string>
     <string name="shift_detail_kpi_opening">Số dư đầu</string>
     <string name="shift_detail_kpi_gross">Doanh thu gộp (Gross)</string>
     <string name="shift_detail_kpi_discount">Giảm giá</string>
@@ -587,10 +590,10 @@
     <string name="shift_detail_kpi_pay_out">Chi</string>
     <string name="shift_detail_kpi_drawer">Tiền trong két</string>
     <string name="shift_detail_kpi_expected_hint">Dự kiến</string>
-    <string name="shift_detail_unpaid_title">Món chưa thanh toán</string>
+    <string name="shift_detail_unpaid_title">Đơn chưa thanh toán</string>
     <string name="shift_detail_unpaid_none">Không có</string>
-    <string name="shift_detail_unpaid_summary">%1$d món · %2$s</string>
-    <string name="shift_detail_unpaid_empty">Không có món chưa thanh toán trong ca hiện tại.</string>
+    <string name="shift_detail_unpaid_summary">%1$d đơn · %2$s</string>
+    <string name="shift_detail_unpaid_empty">Không có đơn chưa thanh toán trong ca hiện tại.</string>
     <string name="shift_detail_unpaid_opened_at">Mở lúc %1$s</string>
     <string name="shift_detail_unpaid_open_session">Mở đơn</string>
     <string name="shift_detail_payment_methods_title">Phương thức thanh toán</string>

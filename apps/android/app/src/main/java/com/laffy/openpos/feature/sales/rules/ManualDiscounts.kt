@@ -31,6 +31,42 @@ sealed interface ManualDiscountValidation {
     data class Invalid(@StringRes val errorRes: Int) : ManualDiscountValidation
 }
 
+/**
+ * Validates only the numeric discount value for [kind], returning the matching
+ * error string resource or `null` when valid. Useful for immediate per-field
+ * feedback even while the reason field is still empty.
+ */
+@StringRes
+fun validateManualDiscountValue(
+    kind: ManualDiscountKind,
+    rawValue: String,
+): Int? {
+    val trimmedValue = rawValue.trim()
+    if (trimmedValue.isEmpty()) {
+        return R.string.manual_discount_error_value_required
+    }
+    if (!trimmedValue.all { it in '0'..'9' }) {
+        return when (kind) {
+            ManualDiscountKind.PERCENT -> R.string.manual_discount_error_percent_format
+            ManualDiscountKind.FIXED -> R.string.manual_discount_error_fixed_format
+        }
+    }
+
+    val parsed = trimmedValue.toLongOrNull()
+    if (parsed == null || parsed <= 0L) {
+        return when (kind) {
+            ManualDiscountKind.PERCENT -> R.string.manual_discount_error_percent_range
+            ManualDiscountKind.FIXED -> R.string.manual_discount_error_fixed_positive
+        }
+    }
+
+    if (kind == ManualDiscountKind.PERCENT && parsed > 100L) {
+        return R.string.manual_discount_error_percent_range
+    }
+
+    return null
+}
+
 fun validateManualDiscount(
     kind: ManualDiscountKind,
     rawValue: String,
@@ -44,32 +80,12 @@ fun validateManualDiscount(
         return ManualDiscountValidation.Invalid(R.string.manual_discount_error_reason_too_long)
     }
 
-    val trimmedValue = rawValue.trim()
-    if (trimmedValue.isEmpty()) {
-        return ManualDiscountValidation.Invalid(R.string.manual_discount_error_value_required)
-    }
-    if (!trimmedValue.all { it in '0'..'9' }) {
-        val formatError = when (kind) {
-            ManualDiscountKind.PERCENT -> R.string.manual_discount_error_percent_format
-            ManualDiscountKind.FIXED -> R.string.manual_discount_error_fixed_format
-        }
-        return ManualDiscountValidation.Invalid(formatError)
+    val valueError = validateManualDiscountValue(kind, rawValue)
+    if (valueError != null) {
+        return ManualDiscountValidation.Invalid(valueError)
     }
 
-    val parsed = trimmedValue.toLongOrNull()
-    if (parsed == null || parsed <= 0L) {
-        val rangeError = when (kind) {
-            ManualDiscountKind.PERCENT -> R.string.manual_discount_error_percent_range
-            ManualDiscountKind.FIXED -> R.string.manual_discount_error_fixed_positive
-        }
-        return ManualDiscountValidation.Invalid(rangeError)
-    }
-
-    if (kind == ManualDiscountKind.PERCENT && parsed > 100L) {
-        return ManualDiscountValidation.Invalid(R.string.manual_discount_error_percent_range)
-    }
-
-    return ManualDiscountValidation.Valid(value = parsed, reason = trimmedReason)
+    return ManualDiscountValidation.Valid(value = rawValue.trim().toLong(), reason = trimmedReason)
 }
 
 sealed interface OrderNoteValidation {

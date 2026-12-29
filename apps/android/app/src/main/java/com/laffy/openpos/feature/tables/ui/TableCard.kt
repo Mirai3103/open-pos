@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,10 +71,11 @@ fun TableCard(
         }
         TableCardState.UNAVAILABLE -> MaterialTheme.colorScheme.outlineVariant
     }
-    val titleColor = if (table.state == TableCardState.UNAVAILABLE) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        MaterialTheme.colorScheme.onSurface
+    val isFreeDisabled = table.state == TableCardState.FREE && !enabled
+    val titleColor = when {
+        table.state == TableCardState.UNAVAILABLE -> MaterialTheme.colorScheme.onSurfaceVariant
+        isFreeDisabled -> PosTheme.state.disabledContent
+        else -> MaterialTheme.colorScheme.onSurface
     }
 
     Surface(
@@ -113,6 +115,7 @@ fun TableCard(
                     label = statusLabel,
                     containerColor = chipBg,
                     contentColor = chipFg,
+                    modifier = if (isFreeDisabled) Modifier.alpha(0.55f) else Modifier,
                 )
             }
 
@@ -165,11 +168,13 @@ private fun StatusChip(
     label: String,
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = containerColor,
         contentColor = contentColor,
+        modifier = modifier,
     ) {
         Text(
             text = label,

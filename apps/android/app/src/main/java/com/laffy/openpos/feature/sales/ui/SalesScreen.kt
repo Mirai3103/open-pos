@@ -619,7 +619,7 @@ fun SalesScreen(
 
                 ConfirmCancelKind.CLEAR_DRAFT -> {
                     titleText = stringResource(R.string.dine_in_clear_draft_title)
-                    confirmText = stringResource(R.string.sales_action_abandon)
+                    confirmText = stringResource(R.string.dine_in_clear_draft_action)
                     onConfirmAction = actions.onClearDraft
                 }
 

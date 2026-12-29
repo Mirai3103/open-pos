@@ -177,6 +177,7 @@ fun ShiftScreen(
                                 NoActiveShiftView(
                                     connected = connected,
                                     busy = state.busy,
+                                    blindCountOn = blindCountOn,
                                     onOpenShiftClick = {
                                         store.dismissNotice()
                                         activeDialog = ShiftDialog.OpenShift

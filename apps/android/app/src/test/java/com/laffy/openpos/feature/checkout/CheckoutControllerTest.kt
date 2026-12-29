@@ -1200,6 +1200,35 @@ class CheckoutControllerTest {
     }
 
     @Test
+    fun openRefreshesCachedUnconfiguredStoreProfileWhenVietQrAddedExternally() = runTest {
+        val session = awaitingPaymentSession(
+            balanceVnd = 39_000L,
+            serviceMode = "TAKEAWAY",
+            transferReference = "MAY01",
+        )
+        val unconfiguredProfile = StoreProfile(storeName = "The MAY Coffee", vietqr = null)
+        val (api, store, controller) = setupReadyStore(
+            scope = backgroundScope,
+            initialSession = session,
+            storeProfile = unconfiguredProfile,
+        )
+        assertEquals(unconfiguredProfile, store.state.value.storeProfile)
+        api.calls.clear()
+        api.onStoreProfile = { testStoreProfile }
+
+        controller.open(PaymentMethod.MANUAL_QR)
+        assertEquals(PaymentQr.Unconfigured, (controller.state.value as CheckoutState.Collecting).qr)
+
+        runCurrent()
+
+        assertEquals(1, api.calls.count { it == "storeProfile" })
+        assertEquals(testStoreProfile, store.state.value.storeProfile)
+        val ready = (controller.state.value as CheckoutState.Collecting).qr as PaymentQr.Ready
+        assertEquals(39_000L, ready.amountVnd)
+        assertEquals("MAY01", ready.reference)
+    }
+
+    @Test
     fun definiteTakeawayQrFailureAfterBalanceDriftSyncsQrTotalAndMessage() = runTest {
         val (api, _, controller) = setupReadyStore(
             backgroundScope,

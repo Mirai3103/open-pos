@@ -197,8 +197,8 @@ class CheckoutController(
             )
         }
 
-        if (sale.storeProfile == null) {
-            scope.launch { store.ensureStoreProfile() }
+        if (sale.storeProfile?.vietqr == null) {
+            scope.launch { store.refreshStoreProfile() }
         }
     }
 
@@ -211,6 +211,9 @@ class CheckoutController(
             method = method,
             message = null,
         )
+        if (method == PaymentMethod.MANUAL_QR && store.state.value.storeProfile?.vietqr == null) {
+            scope.launch { store.refreshStoreProfile() }
+        }
     }
 
     fun setTender(vnd: Long) {

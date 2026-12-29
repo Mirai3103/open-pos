@@ -104,6 +104,24 @@ class ManualDiscountsTest {
     }
 
     @Test
+    fun validateManualDiscountValueChecksValueIndependentlyOfReason() {
+        assertNull(validateManualDiscountValue(ManualDiscountKind.PERCENT, "10"))
+        assertNull(validateManualDiscountValue(ManualDiscountKind.FIXED, "5000"))
+        assertEquals(
+            R.string.manual_discount_error_percent_range,
+            validateManualDiscountValue(ManualDiscountKind.PERCENT, "101"),
+        )
+        assertEquals(
+            R.string.manual_discount_error_fixed_positive,
+            validateManualDiscountValue(ManualDiscountKind.FIXED, "0"),
+        )
+        assertEquals(
+            R.string.manual_discount_error_value_required,
+            validateManualDiscountValue(ManualDiscountKind.PERCENT, " "),
+        )
+    }
+
+    @Test
     fun validateOrderNoteAllowsBlankTrimsAndCountsCodePoints() {
         assertEquals(OrderNoteValidation.Valid(""), validateOrderNote("   "))
         assertEquals(OrderNoteValidation.Valid("Không lấy ống hút"), validateOrderNote("  Không lấy ống hút  "))

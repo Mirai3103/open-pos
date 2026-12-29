@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -189,8 +188,6 @@ private fun MetadataGrid(
                     secondaryIsMono = true,
                     modifier = Modifier.weight(1f),
                 )
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }

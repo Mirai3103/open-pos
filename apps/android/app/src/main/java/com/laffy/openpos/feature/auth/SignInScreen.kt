@@ -43,6 +43,17 @@ import com.laffy.openpos.ui.theme.monoBodySmall
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+private const val HTTP_UNAUTHORIZED = 401
+private const val CODE_UNAUTHORIZED = "UNAUTHORIZED"
+
+@StringRes
+internal fun signInErrorMessageRes(error: PosApiException): Int =
+    if (error.statusCode == HTTP_UNAUTHORIZED || error.code == CODE_UNAUTHORIZED) {
+        R.string.auth_invalid_credentials
+    } else {
+        messageRes(error)
+    }
+
 @Composable
 fun SignInScreen(
     serverUrl: String,
@@ -76,7 +87,7 @@ fun SignInScreen(
             }
             if (error != null) {
                 pin = ""
-                errorRes = messageRes(error)
+                errorRes = signInErrorMessageRes(error)
             }
         }
     }

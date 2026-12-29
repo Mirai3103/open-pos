@@ -206,7 +206,7 @@ fun DineInHeader(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.sales_action_abandon),
+                            text = stringResource(R.string.dine_in_clear_draft_action),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (tableControlsEnabled) {
                                 MaterialTheme.colorScheme.error

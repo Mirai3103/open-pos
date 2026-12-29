@@ -420,6 +420,7 @@ private fun TakeawayOrderPanelContent(
                 PosPhase.NO_SESSION -> {
                     item(key = "no-session") {
                         EmptyOrderState(
+                            mode = state.activeMode,
                             shiftOpen = state.shiftOpen,
                             shiftClosing = state.shiftClosing,
                             onGoToShift = onGoToShift,
@@ -431,6 +432,7 @@ private fun TakeawayOrderPanelContent(
                     if (draftItems.isEmpty()) {
                         item(key = "empty-draft") {
                             EmptyOrderState(
+                                mode = state.activeMode,
                                 shiftOpen = state.shiftOpen,
                                 shiftClosing = state.shiftClosing,
                                 onGoToShift = onGoToShift,
@@ -520,6 +522,7 @@ private fun TakeawayOrderPanelContent(
 
 @Composable
 private fun EmptyOrderState(
+    mode: ServiceMode,
     shiftOpen: Boolean?,
     shiftClosing: Boolean,
     onGoToShift: () -> Unit,
@@ -548,8 +551,13 @@ private fun EmptyOrderState(
             }
 
             else -> {
+                val emptyTextRes = if (mode == ServiceMode.DINE_IN) {
+                    R.string.sales_order_empty_dine_in
+                } else {
+                    R.string.sales_order_empty
+                }
                 Text(
-                    text = stringResource(R.string.sales_order_empty),
+                    text = stringResource(emptyTextRes),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -762,7 +770,7 @@ private fun ManualDiscountActionRow(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                 modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = 6.dp),
             ) {
                 Text(
@@ -981,6 +989,11 @@ internal fun DraftOrderLineRow(
     }
 }
 
+internal fun formatAllocationChoiceSummary(allocation: Allocation): String = buildList {
+    allocation.sizeName?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+    allocation.modifiers.mapNotNull { it.optionName.trim().takeIf(String::isNotEmpty) }.forEach(::add)
+}.joinToString(", ")
+
 @Composable
 internal fun AllocationLineRow(
     allocation: Allocation,
@@ -1006,7 +1019,7 @@ internal fun AllocationLineRow(
     val showAddDiscountInline = showDiscountControls &&
         allocation.committedItemId != null &&
         allocation.manualDiscount == null
-    val sizeText = allocation.sizeName?.takeIf { it.isNotBlank() }
+    val choiceSummary = formatAllocationChoiceSummary(allocation).ifEmpty { null }
     val noteText = allocation.preparationNote?.takeIf { it.isNotBlank() }
 
     Column(
@@ -1042,7 +1055,7 @@ internal fun AllocationLineRow(
                 )
             }
         }
-        if (sizeText != null || noteText != null || showAddDiscountInline) {
+        if (choiceSummary != null || noteText != null || showAddDiscountInline) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
@@ -1052,9 +1065,9 @@ internal fun AllocationLineRow(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    if (sizeText != null) {
+                    if (choiceSummary != null) {
                         Text(
-                            text = sizeText,
+                            text = choiceSummary,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
