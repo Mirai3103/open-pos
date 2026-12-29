@@ -138,13 +138,14 @@ fun CompletedSaleDetailDialog(
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+            val currentErrorRes = errorRes
             when {
                 loading && loadedSale == null -> {
                     SaleDetailLoadingState()
                 }
-                errorRes != null && loadedSale == null -> {
+                currentErrorRes != null && loadedSale == null -> {
                     SaleDetailErrorState(
-                        errorRes = errorRes!!,
+                        errorRes = currentErrorRes,
                         onRetry = { reloadTick++ },
                     )
                 }

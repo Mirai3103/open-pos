@@ -638,60 +638,98 @@ private fun ShiftKpiTile(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier
-            .heightIn(min = PosSpacing.touchTarget)
-            .then(
-                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-            ),
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
+    val tileModifier = modifier.heightIn(min = PosSpacing.touchTarget)
+    val tileShape = MaterialTheme.shapes.medium
+    val tileBorder = BorderStroke(1.dp, borderColor)
+
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = tileShape,
+            color = containerColor,
+            border = tileBorder,
+            modifier = tileModifier,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = labelColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onClick != null) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = labelColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+            ShiftKpiTileContent(
+                label = label,
+                value = value,
+                hint = hint,
+                labelColor = labelColor,
+                valueColor = valueColor,
+                showChevron = true,
+            )
+        }
+    } else {
+        Surface(
+            shape = tileShape,
+            color = containerColor,
+            border = tileBorder,
+            modifier = tileModifier,
+        ) {
+            ShiftKpiTileContent(
+                label = label,
+                value = value,
+                hint = hint,
+                labelColor = labelColor,
+                valueColor = valueColor,
+                showChevron = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShiftKpiTileContent(
+    label: String,
+    value: String,
+    hint: String?,
+    labelColor: Color,
+    valueColor: Color,
+    showChevron: Boolean,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Text(
-                text = value,
-                style = MaterialTheme.typography.monoTitleMedium,
-                color = valueColor,
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = labelColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (showChevron) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = labelColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.monoTitleMedium,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!hint.isNullOrBlank()) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.monoLabelSmall,
+                color = labelColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!hint.isNullOrBlank()) {
-                Text(
-                    text = hint,
-                    style = MaterialTheme.typography.monoLabelSmall,
-                    color = labelColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -1013,7 +1051,7 @@ fun ShiftPromotionsCard(
                     )
                 }
                 Text(
-                    text = "-${formatVnd(promo.discountVnd)}",
+                    text = formatDiscountVnd(promo.discountVnd),
                     style = MaterialTheme.typography.monoTitleSmall,
                     color = PosTheme.status.onSuccessContainer,
                     maxLines = 1,
@@ -1091,7 +1129,7 @@ fun ShiftManualDiscountsCard(
                     )
                 }
                 Text(
-                    text = "-${formatVnd(row.discountVnd)}",
+                    text = formatDiscountVnd(row.discountVnd),
                     style = MaterialTheme.typography.monoTitleSmall,
                     color = PosTheme.status.onWarningContainer,
                     maxLines = 1,
@@ -1317,6 +1355,9 @@ private fun ShiftPillBadge(
         )
     }
 }
+
+private fun formatDiscountVnd(amount: Long): String =
+    if (amount > 0L) "-${formatVnd(amount)}" else formatVnd(amount)
 
 @Composable
 private fun ShiftEmptyStateMessage(

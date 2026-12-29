@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -265,7 +266,12 @@ private fun LiveOpenShiftContent(
     val openerName = shift.opener?.displayName?.takeIf { it.isNotBlank() } ?: PLACEHOLDER_DASH
     val openerCode = shift.opener?.loginCode?.takeIf { it.isNotBlank() }
     val actionsEnabled = connected && !busy
-    val detail = detailState.detail
+    val scopedDetailState = if (detailState.shiftId == null || detailState.shiftId == shift.id) {
+        detailState
+    } else {
+        ShiftDetailState(shiftId = shift.id, loading = true)
+    }
+    val detail = scopedDetailState.detail
     var activeTab by remember(shift.id) { mutableStateOf(OpenShiftActivityTab.ORDERS) }
 
     Box(
@@ -400,7 +406,7 @@ private fun LiveOpenShiftContent(
             }
 
             LiveActivityPanel(
-                detailState = detailState,
+                detailState = scopedDetailState,
                 activeTab = activeTab,
                 onSelectTab = { activeTab = it },
                 onOrderClick = onOrderClick,
@@ -437,6 +443,7 @@ private fun LiveActivityPanel(
                 horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .selectableGroup()
                     .padding(PosSpacing.md),
             ) {
                 PosChoiceTile(

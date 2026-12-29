@@ -330,8 +330,16 @@ fun ShiftScreen(
                         initialRefundedVnd = latestQr?.observedRefundedVnd ?: 0L,
                         store = store,
                         guided = !blindCountOn,
-                        expectedReceivedVnd = shift?.reconciliation?.expectedManualQrReceivedVnd,
-                        expectedRefundedVnd = shift?.reconciliation?.manualQrRefundVnd,
+                        expectedReceivedVnd = if (!blindCountOn) {
+                            shift?.reconciliation?.expectedManualQrReceivedVnd
+                        } else {
+                            null
+                        },
+                        expectedRefundedVnd = if (!blindCountOn) {
+                            shift?.reconciliation?.manualQrRefundVnd
+                        } else {
+                            null
+                        },
                         onDismiss = { activeDialog = null },
                     )
                 }

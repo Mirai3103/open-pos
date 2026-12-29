@@ -44,6 +44,9 @@ class ShiftDetailStore(
         val generation = refreshGeneration.incrementAndGet()
 
         _state.update { current ->
+            if (epoch.get() != epochAtStart || refreshGeneration.get() != generation) {
+                return@update current
+            }
             val sameShift = current.shiftId == shiftId && current.detail != null
             if (sameShift) {
                 current.copy(
@@ -64,6 +67,18 @@ class ShiftDetailStore(
         val result = try {
             Result.success(api().shiftDetail(shiftId))
         } catch (e: CancellationException) {
+            if (epoch.get() == epochAtStart && refreshGeneration.get() == generation) {
+                _state.update { current ->
+                    if (current.shiftId != shiftId) {
+                        current
+                    } else {
+                        current.copy(
+                            loading = false,
+                            refreshing = false,
+                        )
+                    }
+                }
+            }
             throw e
         } catch (e: Throwable) {
             Result.failure(e)
@@ -84,7 +99,7 @@ class ShiftDetailStore(
             return
         }
 
-        val error = result.exceptionOrNull()!!
+        val error = result.exceptionOrNull() ?: return
         if (error is PosApiException && error.statusCode == HTTP_FORBIDDEN) {
             clear()
             onForbidden()
