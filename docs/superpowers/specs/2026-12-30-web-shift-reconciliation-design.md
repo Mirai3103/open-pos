@@ -112,7 +112,7 @@ export interface ShiftMetadata {
 }
 
 export interface ShiftCashCount {
-  id?: string;
+  id: string;
   sequence?: number;
   counted_cash_vnd?: number;
   counted_at?: string;
@@ -120,7 +120,7 @@ export interface ShiftCashCount {
 }
 
 export interface ShiftQRObservation {
-  id?: string;
+  id: string;
   sequence?: number;
   observed_received_vnd?: number;
   observed_refunded_vnd?: number;
