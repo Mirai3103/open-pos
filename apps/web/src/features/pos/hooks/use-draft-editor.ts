@@ -1,28 +1,18 @@
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   CatalogSellableCategoryResponse,
   CatalogSellableItemResponse,
-  SalesAddDraftItemCommand,
   SalesDraftItemResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
 import { messageForError } from "@/lib/error-messages";
 import {
-  useAddDraftItem,
-  useRemoveDraftItem,
-  useUpdateDraftItemModifiers,
-  useUpdateDraftItemPreparationNote,
-  useUpdateDraftItemQuantity,
-  useUpdateDraftItemSize,
-} from "../api/use-pos";
+  createDraftEditorController,
+  type DraftLineEdit,
+} from "../api/sales-session-command";
 import type { ItemPickerConfig, ItemPickerDialogProps } from "../components/item-picker-dialog";
-import { applyDraftEdits, openDraftLine, type DraftLineEdit } from "../lib/draft-edit";
-import {
-  findCatalogItem,
-  matchesDraftItemConfig,
-  resolvePickerItem,
-} from "../lib/selection";
-import { runWithSurvivorRetry } from "../lib/survivor-retry";
+import { findCatalogItem, resolvePickerItem } from "../lib/selection";
 
 export interface DraftEditorOptions {
   activeSessionId: string | null;
@@ -56,11 +46,12 @@ export interface DraftEditor {
 
 /**
  * Edits the Order Draft: the item picker (adding a configured item or
- * changing an existing line) and the inline quantity/remove controls.
+ * changing an existing line) and the inline quantity/remove controls. Command
+ * intents and cache reconciliation live in DraftEditorController; this hook
+ * owns only picker state and the page-level error toast.
  */
 export function useDraftEditor({
   activeSessionId,
-  session,
   categories,
   isShiftOpen,
   ensureSessionId,
@@ -68,38 +59,38 @@ export function useDraftEditor({
   followIfMerged,
   setErrorMessage,
 }: DraftEditorOptions): DraftEditor {
-  const { addDraftItem, isPending: isAddingItem } = useAddDraftItem(activeSessionId ?? "");
-  const { updateQuantity, isPending: isUpdatingQuantity } = useUpdateDraftItemQuantity(activeSessionId ?? "");
-  const { updateSize, isPending: isUpdatingSize } = useUpdateDraftItemSize(activeSessionId ?? "");
-  const { updateModifiers, isPending: isUpdatingModifiers } = useUpdateDraftItemModifiers(activeSessionId ?? "");
-  const { updatePreparationNote, isPending: isUpdatingNote } = useUpdateDraftItemPreparationNote(activeSessionId ?? "");
-  const { removeDraftItem, isPending: isRemovingItem } = useRemoveDraftItem(activeSessionId ?? "");
+  const queryClient = useQueryClient();
+  const orchestrationRef = React.useRef({ ensureSessionId, ensureDraft, followIfMerged });
+  React.useEffect(() => {
+    orchestrationRef.current = { ensureSessionId, ensureDraft, followIfMerged };
+  });
+
+  const [controller] = React.useState(() =>
+    createDraftEditorController({
+      client: queryClient,
+      ensureSessionId: () => orchestrationRef.current.ensureSessionId(),
+      ensureDraft: (sessionId) => orchestrationRef.current.ensureDraft(sessionId),
+      followIfMerged: (sessionId) => orchestrationRef.current.followIfMerged(sessionId),
+    }),
+  );
 
   const [pickerItem, setPickerItem] = React.useState<CatalogSellableItemResponse | null>(null);
   const [editingDraftItemId, setEditingDraftItemId] = React.useState<string | null>(null);
   const [lineEdit, setLineEdit] = React.useState<DraftLineEdit | undefined>(undefined);
   const [isPickerOpen, setIsPickerOpen] = React.useState(false);
-  const [isSubmittingPicker, setIsSubmittingPicker] = React.useState(false);
+  const [pendingCount, setPendingCount] = React.useState(0);
 
   // The menu refreshes under an open picker, so prices and options stay current.
   const picker = resolvePickerItem(categories, pickerItem);
 
-  /**
-   * Opens the round and adds the item on `sid`; if another terminal merged
-   * that Session, adds it on the survivor instead (runWithSurvivorRetry).
-   * addDraftItem mints a new request id per call, so the retry is its own
-   * intent. Quantity, size and remove edits do not retry: they act on a line
-   * of the dead Session.
-   */
-  const addOnSession = (sid: string, command: SalesAddDraftItemCommand) =>
-    runWithSurvivorRetry(
-      sid,
-      async (target) => {
-        await ensureDraft(target);
-        return await addDraftItem(command, undefined, target);
-      },
-      followIfMerged,
-    );
+  const track = async <T,>(operation: () => Promise<T>): Promise<T> => {
+    setPendingCount((count) => count + 1);
+    try {
+      return await operation();
+    } finally {
+      setPendingCount((count) => count - 1);
+    }
+  };
 
   const selectItem = async (item: CatalogSellableItemResponse) => {
     if (!isShiftOpen || !item.id) return;
@@ -110,9 +101,9 @@ export function useDraftEditor({
 
     // Simple item: 1-tap direct add
     if (!hasSizes && !hasModifiers) {
+      const itemId = item.id;
       try {
-        const sid = await ensureSessionId();
-        await addOnSession(sid, { menu_item_id: item.id });
+        await track(() => controller.addItem(itemId));
       } catch (err) {
         setErrorMessage(messageForError(err));
       }
@@ -135,79 +126,42 @@ export function useDraftEditor({
 
     setPickerItem(catalogItem);
     setEditingDraftItemId(draftItem.id ?? null);
-    setLineEdit(openDraftLine(catalogItem, draftItem));
+    setLineEdit(controller.openLine(catalogItem, draftItem));
     setIsPickerOpen(true);
   };
 
-  /** Applies only the attributes that changed on an existing draft line. */
-  const applyEdits = async (draftItemId: string, config: ItemPickerConfig) => {
-    if (!lineEdit) return;
-    await applyDraftEdits(
-      {
-        updateQuantity: (quantity) => updateQuantity(draftItemId, { quantity }),
-        updateModifiers: (ids) => updateModifiers(draftItemId, { modifier_option_ids: ids }),
-        updateNote: (note) => updatePreparationNote(draftItemId, { preparation_note: note }),
-        updateSize: (sizeId) => updateSize(draftItemId, { size_id: sizeId }),
-      },
-      lineEdit.stored,
-      config,
-    );
-  };
-
-  const addConfiguredItem = async (menuItemId: string, config: ItemPickerConfig) => {
-    const prevItem = session?.draft?.items?.find((it) =>
-      matchesDraftItemConfig(it, menuItemId, config),
-    );
-    const first = await ensureSessionId();
-    const { sessionId: sid, retried, value: updatedSession } = await addOnSession(first, {
-      menu_item_id: menuItemId,
-      size_id: config.sizeId,
-      modifier_option_ids: config.selectedOptionIds,
-      preparation_note: config.preparationNote || undefined,
-    });
-
-    // Preflight ruling: if quantity > 1 on add, update quantity so user choice is preserved
-    if (config.quantity > 1 && updatedSession?.draft?.items) {
-      const targetItem =
-        updatedSession.draft.items
-          .slice()
-          .reverse()
-          .find((it) => matchesDraftItemConfig(it, menuItemId, config)) ??
-        updatedSession.draft.items.slice(-1)[0];
-
-      if (targetItem?.id) {
-        // On the survivor the line count came from another Session, so read it
-        // back from the answer: the add put one unit on top of what was there.
-        const prevQty = retried ? (targetItem.quantity ?? 1) - 1 : (prevItem?.quantity ?? 0);
-        const targetQty = prevQty + config.quantity;
-        await updateQuantity(targetItem.id, { quantity: targetQty }, undefined, sid);
-      }
-    }
-  };
-
   const confirmPicker = async (config: ItemPickerConfig) => {
-    if (!pickerItem?.id) return;
+    const pickerItemId = pickerItem?.id;
+    if (!pickerItemId) return;
     setErrorMessage(null);
-    setIsSubmittingPicker(true);
 
-    try {
-      if (editingDraftItemId) {
-        await applyEdits(editingDraftItemId, config);
-      } else {
-        await addConfiguredItem(pickerItem.id, config);
+    await track(async () => {
+      try {
+        if (editingDraftItemId) {
+          if (!lineEdit) {
+            setIsPickerOpen(false);
+            return;
+          }
+          await controller.editItem(
+            activeSessionId ?? "",
+            editingDraftItemId,
+            lineEdit.stored,
+            config,
+          );
+        } else {
+          await controller.addItem(pickerItemId, config);
+        }
+        setIsPickerOpen(false);
+      } catch (err) {
+        setErrorMessage(messageForError(err));
       }
-      setIsPickerOpen(false);
-    } catch (err) {
-      setErrorMessage(messageForError(err));
-    } finally {
-      setIsSubmittingPicker(false);
-    }
+    });
   };
 
   const changeQuantity = async (itemId: string, nextQty: number) => {
     setErrorMessage(null);
     try {
-      await updateQuantity(itemId, { quantity: nextQty });
+      await track(() => controller.changeQuantity(activeSessionId ?? "", itemId, nextQty));
     } catch (err) {
       setErrorMessage(messageForError(err));
     }
@@ -216,7 +170,7 @@ export function useDraftEditor({
   const removeItem = async (itemId: string) => {
     setErrorMessage(null);
     try {
-      await removeDraftItem(itemId);
+      await track(() => controller.removeItem(activeSessionId ?? "", itemId));
     } catch (err) {
       setErrorMessage(messageForError(err));
     }
@@ -232,18 +186,11 @@ export function useDraftEditor({
       isOpen: isPickerOpen,
       onClose: () => setIsPickerOpen(false),
       onConfirm: confirmPicker,
-      isSubmitting: isAddingItem || isSubmittingPicker,
+      isSubmitting: pendingCount > 0,
       confirmLabel: editingDraftItemId ? "Cập nhật món" : "Thêm vào đơn",
     },
     isPickerOpen,
-    isEditing:
-      isAddingItem ||
-      isUpdatingQuantity ||
-      isUpdatingSize ||
-      isUpdatingModifiers ||
-      isUpdatingNote ||
-      isRemovingItem ||
-      isSubmittingPicker,
+    isEditing: pendingCount > 0,
     selectItem,
     editDraftItem,
     changeQuantity,

@@ -51,6 +51,16 @@ export function withRequestId<T extends Record<string, unknown>>(
 
 export type CommandResult<T> = { ok: true; value: T } | { ok: false; code: string; message: string; error: unknown };
 
+export interface CommandFeedback {
+  success: () => void;
+  error: () => void;
+}
+
+export const defaultCommandFeedback: CommandFeedback = {
+  success: playSuccessChirp,
+  error: playErrorBuzz,
+};
+
 export interface RunCommandOptions {
   /** Refetch what the command may have changed. */
   invalidate?: () => Promise<unknown>;
@@ -58,6 +68,8 @@ export interface RunCommandOptions {
   invalidateOn?: "always" | "success";
   /** Per-code wording that wins over the shared ERROR_MESSAGES. */
   messages?: Record<string, string>;
+  /** Injectable sound feedback; defaults to the app chirps. */
+  feedback?: CommandFeedback;
 }
 
 /**
@@ -68,15 +80,15 @@ export interface RunCommandOptions {
  * Feature switch one notice window later (spec §8.1).
  */
 export async function runCommand<T>(send: () => Promise<T>, options: RunCommandOptions = {}): Promise<CommandResult<T>> {
-  const { invalidate, invalidateOn = "always", messages } = options;
+  const { invalidate, invalidateOn = "always", messages, feedback = defaultCommandFeedback } = options;
   let result: CommandResult<T>;
   let refresh = true;
   try {
     const value = await send();
-    playSuccessChirp();
+    feedback.success();
     result = { ok: true, value };
   } catch (error) {
-    playErrorBuzz();
+    feedback.error();
     if (isFeatureDisabledError(error)) {
       refresh = false;
     }

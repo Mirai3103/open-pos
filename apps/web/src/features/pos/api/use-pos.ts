@@ -10,12 +10,6 @@ import {
   usePutSalesServiceSessionsIdNote,
   usePutSalesServiceSessionsIdServiceMode,
   usePostSalesServiceSessionsIdDraft,
-  usePostSalesServiceSessionsIdDraftItems,
-  usePatchSalesServiceSessionsIdDraftItemsItemIdQuantity,
-  usePatchSalesServiceSessionsIdDraftItemsItemIdSize,
-  usePatchSalesServiceSessionsIdDraftItemsItemIdModifiers,
-  usePatchSalesServiceSessionsIdDraftItemsItemIdPreparationNote,
-  useDeleteSalesServiceSessionsIdDraftItemsItemId,
 } from "@/api/generated/endpoints/sales/sales";
 import { getGetPreparationQueueQueryKey } from "@/api/generated/endpoints/preparation/preparation";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
@@ -23,14 +17,7 @@ import { unwrap, unwrapNullable } from "@/lib/unwrap";
 import { shouldPollSession, type ServiceMode } from "../lib/dine-in";
 import { newRequestId } from "@/lib/command";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
-import type {
-  SalesServiceSessionResponse,
-  SalesAddDraftItemCommand,
-  SalesSetDraftItemQuantityCommand,
-  SalesSetDraftItemSizeCommand,
-  SalesSetDraftItemModifiersCommand,
-  SalesSetDraftItemNoteCommand,
-} from "@/api/generated/models";
+import type { SalesServiceSessionResponse } from "@/api/generated/models";
 
 /** The menu's fallback poll while change signals are not arriving. */
 export const SELLABLE_MENU_POLL_MS = 30_000;
@@ -138,178 +125,6 @@ export function useStartTakeawaySession() {
       if (data.id) {
         queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(data.id), res);
       }
-      return data;
-    },
-  };
-}
-
-/**
- * Mutation to add an Order Draft item.
- */
-export function useAddDraftItem(sessionId: string) {
-  const queryClient = useQueryClient();
-  const mutation = usePostSalesServiceSessionsIdDraftItems();
-
-  return {
-    ...mutation,
-    addDraftItem: async (
-      command: SalesAddDraftItemCommand,
-      requestId?: string,
-      targetSessionId?: string,
-    ) => {
-      const sid = targetSessionId || sessionId;
-      const rid = requestId ?? command.request_id ?? newRequestId();
-      const res = await mutation.mutateAsync({
-        id: sid,
-        data: { ...command, request_id: rid },
-      });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
-    },
-  };
-}
-
-/**
- * Mutation to update draft item quantity.
- */
-export function useUpdateDraftItemQuantity(sessionId: string) {
-  const queryClient = useQueryClient();
-  const mutation = usePatchSalesServiceSessionsIdDraftItemsItemIdQuantity();
-
-  return {
-    ...mutation,
-    updateQuantity: async (
-      itemId: string,
-      command: SalesSetDraftItemQuantityCommand,
-      requestId?: string,
-      targetSessionId?: string,
-    ) => {
-      const sid = targetSessionId || sessionId;
-      const rid = requestId ?? command.request_id ?? newRequestId();
-      const res = await mutation.mutateAsync({
-        id: sid,
-        itemId,
-        data: { ...command, request_id: rid },
-      });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
-    },
-  };
-}
-
-/**
- * Mutation to update draft item size.
- */
-export function useUpdateDraftItemSize(sessionId: string) {
-  const queryClient = useQueryClient();
-  const mutation = usePatchSalesServiceSessionsIdDraftItemsItemIdSize();
-
-  return {
-    ...mutation,
-    updateSize: async (
-      itemId: string,
-      command: SalesSetDraftItemSizeCommand,
-      requestId?: string,
-      targetSessionId?: string,
-    ) => {
-      const sid = targetSessionId || sessionId;
-      const rid = requestId ?? command.request_id ?? newRequestId();
-      const res = await mutation.mutateAsync({
-        id: sid,
-        itemId,
-        data: { ...command, request_id: rid },
-      });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
-    },
-  };
-}
-
-/**
- * Mutation to update draft item modifier options.
- */
-export function useUpdateDraftItemModifiers(sessionId: string) {
-  const queryClient = useQueryClient();
-  const mutation = usePatchSalesServiceSessionsIdDraftItemsItemIdModifiers();
-
-  return {
-    ...mutation,
-    updateModifiers: async (
-      itemId: string,
-      command: SalesSetDraftItemModifiersCommand,
-      requestId?: string,
-      targetSessionId?: string,
-    ) => {
-      const sid = targetSessionId || sessionId;
-      const rid = requestId ?? command.request_id ?? newRequestId();
-      const res = await mutation.mutateAsync({
-        id: sid,
-        itemId,
-        data: { ...command, request_id: rid },
-      });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
-    },
-  };
-}
-
-/**
- * Mutation to update draft item preparation note.
- */
-export function useUpdateDraftItemPreparationNote(sessionId: string) {
-  const queryClient = useQueryClient();
-  const mutation = usePatchSalesServiceSessionsIdDraftItemsItemIdPreparationNote();
-
-  return {
-    ...mutation,
-    updatePreparationNote: async (
-      itemId: string,
-      command: SalesSetDraftItemNoteCommand,
-      requestId?: string,
-      targetSessionId?: string,
-    ) => {
-      const sid = targetSessionId || sessionId;
-      const rid = requestId ?? command.request_id ?? newRequestId();
-      const res = await mutation.mutateAsync({
-        id: sid,
-        itemId,
-        data: { ...command, request_id: rid },
-      });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
-    },
-  };
-}
-
-/**
- * Mutation to remove one draft item.
- */
-export function useRemoveDraftItem(sessionId: string) {
-  const queryClient = useQueryClient();
-  const mutation = useDeleteSalesServiceSessionsIdDraftItemsItemId();
-
-  return {
-    ...mutation,
-    removeDraftItem: async (
-      itemId: string,
-      requestId?: string,
-      targetSessionId?: string,
-    ) => {
-      const sid = targetSessionId || sessionId;
-      const rid = requestId ?? newRequestId();
-      const res = await mutation.mutateAsync({
-        id: sid,
-        itemId,
-        data: { request_id: rid },
-        params: { request_id: rid },
-      });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
       return data;
     },
   };
