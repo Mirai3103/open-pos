@@ -1028,7 +1028,7 @@ class PosApiClientTest {
             }
         }
         assertEquals(403, cashErr.statusCode)
-        assertEquals("MANAGER_APPROVAL_UNAVAILABLE", cashErr.code)
+        assertEquals(ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE, cashErr.code)
         assertEquals(0, authFailures)
 
         val closeErr = assertThrows(PosApiException::class.java) {
@@ -1045,7 +1045,7 @@ class PosApiClientTest {
             }
         }
         assertEquals(403, closeErr.statusCode)
-        assertEquals("MANAGER_APPROVAL_UNAVAILABLE", closeErr.code)
+        assertEquals(ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE, closeErr.code)
         assertEquals(0, authFailures)
 
         val forbiddenErr = assertThrows(PosApiException::class.java) {
@@ -1054,7 +1054,7 @@ class PosApiClientTest {
             }
         }
         assertEquals(403, forbiddenErr.statusCode)
-        assertEquals("FORBIDDEN", forbiddenErr.code)
+        assertEquals(ServerErrorCodes.FORBIDDEN, forbiddenErr.code)
         assertEquals(1, authFailures)
     }
 
@@ -1118,7 +1118,7 @@ class PosApiClientTest {
         }
 
         assertEquals(403, error.statusCode)
-        assertEquals("FEATURE_DISABLED", error.code)
+        assertEquals(ServerErrorCodes.FEATURE_DISABLED, error.code)
         assertEquals(0, authFailures)
     }
 

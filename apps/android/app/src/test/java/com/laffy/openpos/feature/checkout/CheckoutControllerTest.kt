@@ -8,6 +8,7 @@ import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.Payment
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.StoreProfile
 import com.laffy.openpos.core.network.SessionTable
@@ -1332,7 +1333,7 @@ class CheckoutControllerTest {
             prefs = prefs1,
         )
         val payIds1 = mutableListOf<String>()
-        api1.onSession = { throw PosApiException(statusCode = 404, code = "SERVICE_SESSION_NOT_FOUND", message = "gone") }
+        api1.onSession = { throw PosApiException(statusCode = 404, code = ServerErrorCodes.SERVICE_SESSION_NOT_FOUND, message = "gone") }
         api1.onPayManualQr = { _, applied, reqId ->
             payIds1 += reqId
             if (payIds1.size == 1) {
@@ -1467,7 +1468,7 @@ class CheckoutControllerTest {
         api1.onPayManualQr = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = "CONFLICT", message = "closed")
         }
-        api1.onSession = { throw PosApiException(statusCode = 404, code = "SERVICE_SESSION_NOT_FOUND", message = "gone") }
+        api1.onSession = { throw PosApiException(statusCode = 404, code = ServerErrorCodes.SERVICE_SESSION_NOT_FOUND, message = "gone") }
         controller1.open(PaymentMethod.MANUAL_QR)
         controller1.confirm()
         assertEquals(CheckoutState.Closed, controller1.state.value)
@@ -1525,7 +1526,7 @@ class CheckoutControllerTest {
         api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             if (!confirmZero) {
-                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
             settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
         }
@@ -1571,7 +1572,7 @@ class CheckoutControllerTest {
         api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             if (!confirmZero) {
-                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
             settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
         }
@@ -1614,7 +1615,7 @@ class CheckoutControllerTest {
         val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val (api, store, controller) = setupReadyStore(backgroundScope, zeroDraft)
         api.onCommit = { _, _, _ ->
-            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
         controller.open(PaymentMethod.CASH)
@@ -1673,7 +1674,7 @@ class CheckoutControllerTest {
         val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val (api, store, controller) = setupReadyStore(backgroundScope, zeroDraft)
         api.onCommit = { _, _, _ ->
-            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
         controller.open(PaymentMethod.CASH)
@@ -1700,9 +1701,9 @@ class CheckoutControllerTest {
         cashApi.onCommit = { _, reqId, confirmZero ->
             cashCommitCalls += reqId to confirmZero
             when (cashCommitCalls.size) {
-                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                1 -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
                 2 -> throw IOException("network drop")
-                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                else -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
         }
 
@@ -1730,9 +1731,9 @@ class CheckoutControllerTest {
         qrApi.onCommit = { _, reqId, confirmZero ->
             qrCommitCalls += reqId to confirmZero
             when (qrCommitCalls.size) {
-                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                1 -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
                 2 -> throw IOException("network drop")
-                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                else -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
         }
 

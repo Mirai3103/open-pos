@@ -12,6 +12,7 @@ import com.laffy.openpos.core.network.MenuSize
 import com.laffy.openpos.core.network.ModifierGroup
 import com.laffy.openpos.core.network.ModifierOption
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.SelectedOption
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.SessionTable
@@ -476,7 +477,7 @@ class SaleStoreTest {
         store.dismissNotice()
         prefs.activeSessionId = "s-3"
         store.applySession(takeawaySession(id = "s-3"))
-        api.onSession = { throw PosApiException(404, "SERVICE_SESSION_NOT_FOUND", "gone") }
+        api.onSession = { throw PosApiException(404, ServerErrorCodes.SERVICE_SESSION_NOT_FOUND, "gone") }
         store.refresh(setOf("sales"))
         assertNull(prefs.activeSessionId)
         assertNull(store.state.value.session)
@@ -1088,7 +1089,7 @@ class SaleStoreTest {
         )
         store.applySession(betweenRounds)
         api.onStartNewDraft = { _, _ ->
-            throw PosApiException(409, "NEW_ORDER_DRAFT_NOT_AVAILABLE", "already open")
+            throw PosApiException(409, ServerErrorCodes.NEW_ORDER_DRAFT_NOT_AVAILABLE, "already open")
         }
         api.onSession = { alreadyOpenedElsewhere }
         api.onAddItem = { _, _, _ -> afterAdd }
@@ -1383,7 +1384,7 @@ class SaleStoreTest {
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(dineInSession(id = "d-1", draftState = null))
         api.onStartNewDraft = { _, _ ->
-            throw PosApiException(409, "NEW_ORDER_DRAFT_NOT_AVAILABLE", "session closed")
+            throw PosApiException(409, ServerErrorCodes.NEW_ORDER_DRAFT_NOT_AVAILABLE, "session closed")
         }
         api.onSession = { dineInSession(id = "d-1", state = "CLOSED", draftState = null) }
         api.onAddItem = { _, _, _ -> throw AssertionError("addItem must not be called") }
@@ -1522,7 +1523,7 @@ class SaleStoreTest {
         assertNull(store.state.value.notice)
 
         api.onSessions = { emptyList() }
-        api.onSession = { throw PosApiException(404, "SERVICE_SESSION_NOT_FOUND", "gone") }
+        api.onSession = { throw PosApiException(404, ServerErrorCodes.SERVICE_SESSION_NOT_FOUND, "gone") }
         store.refresh()
         assertNull(store.state.value.notice)
     }

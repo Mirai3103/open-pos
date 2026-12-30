@@ -8,6 +8,7 @@ import com.laffy.openpos.core.network.Draft
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.SessionTable
 import com.laffy.openpos.testing.FakeAppPrefs
@@ -651,7 +652,7 @@ class DineInControllerTest {
         h.api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             if (!confirmZero) {
-                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
             dineInCommittedUnsentSession(balanceVnd = 0L)
         }
@@ -681,7 +682,7 @@ class DineInControllerTest {
         val zeroDraft = dineInDraftSession(id = "s-1", totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val h = setup(backgroundScope, zeroDraft)
         h.api.onCommit = { _, _, _ ->
-            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
         assertFalse(h.controller.sendToBar())
@@ -732,9 +733,9 @@ class DineInControllerTest {
         h.api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             when (commitCalls.size) {
-                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                1 -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
                 2 -> throw IOException("network drop")
-                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                else -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
         }
 
@@ -759,7 +760,7 @@ class DineInControllerTest {
         val zeroDraft = dineInDraftSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val h = setup(backgroundScope, zeroDraft)
         h.api.onCommit = { _, _, _ ->
-            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+            throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
         assertFalse(h.controller.sendToBar())
