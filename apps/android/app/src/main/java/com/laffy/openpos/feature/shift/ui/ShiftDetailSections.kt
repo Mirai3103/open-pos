@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,6 +62,7 @@ import com.laffy.openpos.feature.shift.rules.formatMovementReasonText
 import com.laffy.openpos.feature.shift.rules.formatOrderNumber
 import com.laffy.openpos.feature.shift.rules.formatShiftPlaceLabel
 import com.laffy.openpos.feature.shift.rules.formatShiftTimeOnly
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoBodyMedium
@@ -147,6 +150,7 @@ fun ShiftOrdersList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShiftOrderRow(
     order: ShiftDetailOrderRow,
@@ -166,90 +170,38 @@ private fun ShiftOrderRow(
         order.paymentMethods.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
     val canOpen = order.completedSaleId.isNotBlank()
+    val compact = rememberCompactWidth()
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 60.dp)
+        .clickable(enabled = canOpen, onClick = onClick)
+        .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md)
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .clickable(enabled = canOpen, onClick = onClick)
-            .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
-    ) {
+    if (compact) {
         Column(
             verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-            modifier = Modifier.weight(1f),
+            modifier = rowModifier,
         ) {
+            ShiftOrderHeading(
+                orderNumber = formatOrderNumber(order.serviceNumber),
+                modeLabel = modeLabel,
+                serviceMode = order.serviceMode,
+                placeLabel = placeLabel,
+                completedTime = completedTime,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                if (!modeLabel.isNullOrBlank()) {
-                    val isTakeaway = order.serviceMode == SERVICE_MODE_TAKEAWAY
-                    ShiftPillBadge(
-                        text = modeLabel,
-                        containerColor = if (isTakeaway) {
-                            PosTheme.status.infoContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        },
-                        contentColor = if (isTakeaway) {
-                            PosTheme.status.onInfoContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                    )
-                }
-                Text(
-                    text = formatOrderNumber(order.serviceNumber),
-                    style = MaterialTheme.typography.monoTitleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-            ) {
-                Text(
-                    text = placeLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = completedTime,
-                    style = MaterialTheme.typography.monoBodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            ) {
-                distinctMethods.forEach { method ->
-                    val label = shiftPaymentMethodLabelRes(method)?.let { stringResource(it) } ?: method
-                    ShiftPillBadge(
-                        text = label,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    ShiftOrderMethodBadges(methods = distinctMethods)
                 }
                 Text(
                     text = formatVnd(order.netTotalVnd),
@@ -258,6 +210,7 @@ private fun ShiftOrderRow(
                     maxLines = 1,
                 )
             }
+
             if (order.postSaleCompVnd > 0L) {
                 Text(
                     text = stringResource(
@@ -266,10 +219,138 @@ private fun ShiftOrderRow(
                     ),
                     style = MaterialTheme.typography.monoLabelSmall,
                     color = PosTheme.status.onWarningContainer,
+                    textAlign = TextAlign.End,
                     maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = rowModifier,
+        ) {
+            ShiftOrderHeading(
+                orderNumber = formatOrderNumber(order.serviceNumber),
+                modeLabel = modeLabel,
+                serviceMode = order.serviceMode,
+                placeLabel = placeLabel,
+                completedTime = completedTime,
+                modifier = Modifier.weight(1f),
+            )
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                ) {
+                    ShiftOrderMethodBadges(methods = distinctMethods)
+                    Text(
+                        text = formatVnd(order.netTotalVnd),
+                        style = MaterialTheme.typography.monoTitleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+                if (order.postSaleCompVnd > 0L) {
+                    Text(
+                        text = stringResource(
+                            R.string.shift_orders_post_sale_comp,
+                            formatVnd(order.postSaleCompVnd),
+                        ),
+                        style = MaterialTheme.typography.monoLabelSmall,
+                        color = PosTheme.status.onWarningContainer,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShiftOrderHeading(
+    orderNumber: String,
+    modeLabel: String?,
+    serviceMode: String?,
+    placeLabel: String,
+    completedTime: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+        ) {
+            if (!modeLabel.isNullOrBlank()) {
+                val isTakeaway = serviceMode == SERVICE_MODE_TAKEAWAY
+                ShiftPillBadge(
+                    text = modeLabel,
+                    containerColor = if (isTakeaway) {
+                        PosTheme.status.infoContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    contentColor = if (isTakeaway) {
+                        PosTheme.status.onInfoContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                )
+            }
+            Text(
+                text = orderNumber,
+                style = MaterialTheme.typography.monoTitleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        ) {
+            Text(
+                text = placeLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = "·",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = completedTime,
+                style = MaterialTheme.typography.monoBodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShiftOrderMethodBadges(methods: List<String>) {
+    methods.forEach { method ->
+        val label = shiftPaymentMethodLabelRes(method)?.let { stringResource(it) } ?: method
+        ShiftPillBadge(
+            text = label,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -412,198 +493,151 @@ fun ShiftDetailKpiGrid(
     onSelectPayOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val compact = rememberCompactWidth()
     val sales = detail.salesSummary
     val drawer = detail.drawer
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val emphasizedValueColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val revenueItems = listOf(
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_opening),
+            value = formatVnd(drawer.openingFloatVnd),
+            valueColor = onSurface,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_gross),
+            value = formatVnd(sales.grossSalesVnd),
+            valueColor = onSurface,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_discount),
+            value = formatVnd(sales.discountVnd),
+            valueColor = onSurface,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_comp),
+            value = formatVnd(sales.compVnd),
+            hint = if (sales.priorShiftCompVnd > 0L) {
+                stringResource(
+                    R.string.shift_detail_kpi_prior_comp_hint,
+                    formatVnd(sales.priorShiftCompVnd),
+                )
+            } else {
+                null
+            },
+            valueColor = onSurface,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_refund),
+            value = formatVnd(sales.refundedVnd),
+            hint = if (sales.cancelledVnd > 0L) {
+                stringResource(
+                    R.string.shift_detail_kpi_cancelled_hint,
+                    formatVnd(sales.cancelledVnd),
+                )
+            } else {
+                null
+            },
+            valueColor = onSurface,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_net),
+            value = formatVnd(sales.netRevenueVnd),
+            emphasized = true,
+            valueColor = emphasizedValueColor,
+        ),
+    )
+    val activityItems = listOf(
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_sales_count),
+            value = sales.completedSalesCount.toString(),
+            valueColor = onSurface,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_aov),
+            value = sales.averageOrderValueVnd?.let(::formatVnd) ?: PLACEHOLDER_DASH,
+            valueColor = onSurface,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_pay_in),
+            value = formatVnd(drawer.payInVnd),
+            valueColor = PosTheme.status.onSuccessContainer,
+            onClick = onSelectPayIn,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_pay_out),
+            value = formatVnd(drawer.payOutVnd),
+            valueColor = MaterialTheme.colorScheme.error,
+            onClick = onSelectPayOut,
+        ),
+        ShiftKpiItem(
+            label = stringResource(R.string.shift_detail_kpi_drawer),
+            value = formatVnd(drawer.expectedCashVnd),
+            hint = stringResource(R.string.shift_detail_kpi_expected_hint),
+            emphasized = true,
+            valueColor = emphasizedValueColor,
+        ),
+    )
 
     Column(
         verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-        ) {
-            ShiftKpiTile(
-                label = stringResource(R.string.shift_detail_kpi_opening),
-                value = formatVnd(drawer.openingFloatVnd),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            ShiftKpiTile(
-                label = stringResource(R.string.shift_detail_kpi_gross),
-                value = formatVnd(sales.grossSalesVnd),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            ShiftKpiTile(
-                label = stringResource(R.string.shift_detail_kpi_discount),
-                value = formatVnd(sales.discountVnd),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-        ) {
-            ShiftKpiTile(
-                label = stringResource(R.string.shift_detail_kpi_comp),
-                value = formatVnd(sales.compVnd),
-                hint = if (sales.priorShiftCompVnd > 0L) {
-                    stringResource(
-                        R.string.shift_detail_kpi_prior_comp_hint,
-                        formatVnd(sales.priorShiftCompVnd),
-                    )
+        if (compact) {
+            (revenueItems + activityItems).chunked(2).forEach { rowItems ->
+                ShiftKpiRow(items = rowItems, compact = true)
+            }
+        } else {
+            revenueItems.chunked(3).forEach { rowItems ->
+                ShiftKpiRow(items = rowItems, compact = false)
+            }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useSingleRow = maxWidth >= KPI_FIVE_COLUMN_MIN_WIDTH
+                if (useSingleRow) {
+                    ShiftKpiRow(items = activityItems, compact = false)
                 } else {
-                    null
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            ShiftKpiTile(
-                label = stringResource(R.string.shift_detail_kpi_refund),
-                value = formatVnd(sales.refundedVnd),
-                hint = if (sales.cancelledVnd > 0L) {
-                    stringResource(
-                        R.string.shift_detail_kpi_cancelled_hint,
-                        formatVnd(sales.cancelledVnd),
-                    )
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-            ShiftKpiTile(
-                label = stringResource(R.string.shift_detail_kpi_net),
-                value = formatVnd(sales.netRevenueVnd),
-                emphasized = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
-        }
-
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val useSingleRow = maxWidth >= KPI_FIVE_COLUMN_MIN_WIDTH
-            if (useSingleRow) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                ) {
-                    ShiftKpiTile(
-                        label = stringResource(R.string.shift_detail_kpi_sales_count),
-                        value = sales.completedSalesCount.toString(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    ShiftKpiTile(
-                        label = stringResource(R.string.shift_detail_kpi_aov),
-                        value = sales.averageOrderValueVnd?.let(::formatVnd) ?: PLACEHOLDER_DASH,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    ShiftKpiTile(
-                        label = stringResource(R.string.shift_detail_kpi_pay_in),
-                        value = formatVnd(drawer.payInVnd),
-                        valueColor = PosTheme.status.onSuccessContainer,
-                        onClick = onSelectPayIn,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    ShiftKpiTile(
-                        label = stringResource(R.string.shift_detail_kpi_pay_out),
-                        value = formatVnd(drawer.payOutVnd),
-                        valueColor = MaterialTheme.colorScheme.error,
-                        onClick = onSelectPayOut,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    ShiftKpiTile(
-                        label = stringResource(R.string.shift_detail_kpi_drawer),
-                        value = formatVnd(drawer.expectedCashVnd),
-                        hint = stringResource(R.string.shift_detail_kpi_expected_hint),
-                        emphasized = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                    ) {
-                        ShiftKpiTile(
-                            label = stringResource(R.string.shift_detail_kpi_sales_count),
-                            value = sales.completedSalesCount.toString(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                        ShiftKpiTile(
-                            label = stringResource(R.string.shift_detail_kpi_aov),
-                            value = sales.averageOrderValueVnd?.let(::formatVnd) ?: PLACEHOLDER_DASH,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                        ShiftKpiTile(
-                            label = stringResource(R.string.shift_detail_kpi_pay_in),
-                            value = formatVnd(drawer.payInVnd),
-                            valueColor = PosTheme.status.onSuccessContainer,
-                            onClick = onSelectPayIn,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                    ) {
-                        ShiftKpiTile(
-                            label = stringResource(R.string.shift_detail_kpi_pay_out),
-                            value = formatVnd(drawer.payOutVnd),
-                            valueColor = MaterialTheme.colorScheme.error,
-                            onClick = onSelectPayOut,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                        ShiftKpiTile(
-                            label = stringResource(R.string.shift_detail_kpi_drawer),
-                            value = formatVnd(drawer.expectedCashVnd),
-                            hint = stringResource(R.string.shift_detail_kpi_expected_hint),
-                            emphasized = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
+                    activityItems.chunked(3).forEach { rowItems ->
+                        ShiftKpiRow(items = rowItems, compact = false)
                     }
                 }
             }
+        }
+    }
+}
+
+private data class ShiftKpiItem(
+    val label: String,
+    val value: String,
+    val valueColor: Color,
+    val hint: String? = null,
+    val emphasized: Boolean = false,
+    val onClick: (() -> Unit)? = null,
+)
+
+@Composable
+private fun ShiftKpiRow(
+    items: List<ShiftKpiItem>,
+    compact: Boolean,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+    ) {
+        items.forEach { item ->
+            ShiftKpiTile(
+                label = item.label,
+                value = item.value,
+                hint = item.hint,
+                emphasized = item.emphasized,
+                valueColor = item.valueColor,
+                onClick = item.onClick,
+                compact = compact,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
         }
     }
 }
@@ -621,6 +655,7 @@ private fun ShiftKpiTile(
         MaterialTheme.colorScheme.onSurface
     },
     onClick: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     val containerColor = if (emphasized) {
         MaterialTheme.colorScheme.primaryContainer
@@ -657,6 +692,7 @@ private fun ShiftKpiTile(
                 labelColor = labelColor,
                 valueColor = valueColor,
                 showChevron = true,
+                compact = compact,
             )
         }
     } else {
@@ -673,6 +709,7 @@ private fun ShiftKpiTile(
                 labelColor = labelColor,
                 valueColor = valueColor,
                 showChevron = false,
+                compact = compact,
             )
         }
     }
@@ -686,6 +723,7 @@ private fun ShiftKpiTileContent(
     labelColor: Color,
     valueColor: Color,
     showChevron: Boolean,
+    compact: Boolean,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
@@ -715,21 +753,39 @@ private fun ShiftKpiTileContent(
                 )
             }
         }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.monoTitleMedium,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (!hint.isNullOrBlank()) {
+        if (compact) {
             Text(
-                text = hint,
-                style = MaterialTheme.typography.monoLabelSmall,
-                color = labelColor,
+                text = value,
+                style = MaterialTheme.typography.monoTitleMedium,
+                color = valueColor,
+                maxLines = 2,
+            )
+        } else {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.monoTitleMedium,
+                color = valueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (!hint.isNullOrBlank()) {
+            if (compact) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.monoLabelSmall,
+                    color = labelColor,
+                    maxLines = 2,
+                )
+            } else {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.monoLabelSmall,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -805,6 +861,7 @@ fun ShiftCategoriesTable(
     modifier: Modifier = Modifier,
 ) {
     var collapsedCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val compact = rememberCompactWidth()
 
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -831,133 +888,234 @@ fun ShiftCategoriesTable(
                 return@Column
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.shift_detail_categories_col_name),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_detail_categories_col_qty),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(CATEGORY_QTY_COL_WIDTH),
-                )
-                Text(
-                    text = stringResource(R.string.shift_detail_categories_col_revenue),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(CATEGORY_REVENUE_COL_WIDTH),
-                )
-            }
-
-            categories.forEach { category ->
-                val isExpanded = category.categoryName !in collapsedCategories
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
+            if (!compact) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .heightIn(min = PosSpacing.touchTarget)
-                        .clickable {
-                            collapsedCategories = if (isExpanded) {
-                                collapsedCategories + category.categoryName
-                            } else {
-                                collapsedCategories - category.categoryName
-                            }
-                        }
-                        .padding(
-                            start = PosSpacing.md,
-                            end = PosSpacing.lg,
-                            top = PosSpacing.sm,
-                            bottom = PosSpacing.sm,
-                        ),
+                        .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.sm),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .graphicsLayer { rotationZ = if (isExpanded) 90f else 0f },
-                    )
                     Text(
-                        text = category.categoryName.ifBlank { PLACEHOLDER_DASH },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = stringResource(R.string.shift_detail_categories_col_name),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = category.unitsSold.toString(),
-                        style = MaterialTheme.typography.monoTitleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = stringResource(R.string.shift_detail_categories_col_qty),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End,
-                        maxLines = 1,
                         modifier = Modifier.width(CATEGORY_QTY_COL_WIDTH),
                     )
                     Text(
-                        text = formatVnd(category.netRevenueVnd),
-                        style = MaterialTheme.typography.monoTitleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = stringResource(R.string.shift_detail_categories_col_revenue),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.End,
-                        maxLines = 1,
                         modifier = Modifier.width(CATEGORY_REVENUE_COL_WIDTH),
                     )
                 }
+            }
 
-                if (isExpanded) {
-                    category.items.forEach { item ->
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            categories.forEach { category ->
+                val isExpanded = category.categoryName !in collapsedCategories
+                val onToggleCategory = {
+                    collapsedCategories = if (isExpanded) {
+                        collapsedCategories + category.categoryName
+                    } else {
+                        collapsedCategories - category.categoryName
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                if (compact) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .heightIn(min = PosSpacing.touchTarget)
+                            .clickable(onClick = onToggleCategory)
+                            .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.sm),
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    start = PosSpacing.xl + PosSpacing.md,
-                                    end = PosSpacing.lg,
-                                    top = PosSpacing.sm,
-                                    bottom = PosSpacing.sm,
-                                ),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer { rotationZ = if (isExpanded) 90f else 0f },
+                            )
                             Text(
-                                text = item.itemName.ifBlank { PLACEHOLDER_DASH },
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = category.categoryName.ifBlank { PLACEHOLDER_DASH },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             Text(
-                                text = item.unitsSold.toString(),
-                                style = MaterialTheme.typography.monoBodyMedium,
+                                text = "${stringResource(R.string.shift_detail_categories_col_qty)}: ${category.unitsSold}",
+                                style = MaterialTheme.typography.monoBodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.End,
                                 maxLines = 1,
-                                modifier = Modifier.width(CATEGORY_QTY_COL_WIDTH),
+                                modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = formatVnd(item.netRevenueVnd),
-                                style = MaterialTheme.typography.monoBodyMedium,
+                                text = formatVnd(category.netRevenueVnd),
+                                style = MaterialTheme.typography.monoTitleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.End,
                                 maxLines = 1,
-                                modifier = Modifier.width(CATEGORY_REVENUE_COL_WIDTH),
                             )
+                        }
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .heightIn(min = PosSpacing.touchTarget)
+                            .clickable(onClick = onToggleCategory)
+                            .padding(
+                                start = PosSpacing.md,
+                                end = PosSpacing.lg,
+                                top = PosSpacing.sm,
+                                bottom = PosSpacing.sm,
+                            ),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer { rotationZ = if (isExpanded) 90f else 0f },
+                        )
+                        Text(
+                            text = category.categoryName.ifBlank { PLACEHOLDER_DASH },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = category.unitsSold.toString(),
+                            style = MaterialTheme.typography.monoTitleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            modifier = Modifier.width(CATEGORY_QTY_COL_WIDTH),
+                        )
+                        Text(
+                            text = formatVnd(category.netRevenueVnd),
+                            style = MaterialTheme.typography.monoTitleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            modifier = Modifier.width(CATEGORY_REVENUE_COL_WIDTH),
+                        )
+                    }
+                }
+
+                if (isExpanded) {
+                    category.items.forEach { item ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (compact) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = PosSpacing.xl,
+                                        end = PosSpacing.lg,
+                                        top = PosSpacing.sm,
+                                        bottom = PosSpacing.sm,
+                                    ),
+                            ) {
+                                Text(
+                                    text = item.itemName.ifBlank { PLACEHOLDER_DASH },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "${stringResource(R.string.shift_detail_categories_col_qty)}: ${item.unitsSold}",
+                                        style = MaterialTheme.typography.monoBodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = formatVnd(item.netRevenueVnd),
+                                        style = MaterialTheme.typography.monoBodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = PosSpacing.xl + PosSpacing.md,
+                                        end = PosSpacing.lg,
+                                        top = PosSpacing.sm,
+                                        bottom = PosSpacing.sm,
+                                    ),
+                            ) {
+                                Text(
+                                    text = item.itemName.ifBlank { PLACEHOLDER_DASH },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = item.unitsSold.toString(),
+                                    style = MaterialTheme.typography.monoBodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.End,
+                                    maxLines = 1,
+                                    modifier = Modifier.width(CATEGORY_QTY_COL_WIDTH),
+                                )
+                                Text(
+                                    text = formatVnd(item.netRevenueVnd),
+                                    style = MaterialTheme.typography.monoBodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.End,
+                                    maxLines = 1,
+                                    modifier = Modifier.width(CATEGORY_REVENUE_COL_WIDTH),
+                                )
+                            }
                         }
                     }
                 }
@@ -1200,6 +1358,7 @@ private fun ShiftUnpaidSessionCard(
         dineInLabel = dineInLabel,
     )
     val openedTime = remember(session.openedAt) { formatShiftTimeOnly(session.openedAt) }
+    val compact = rememberCompactWidth()
 
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -1213,18 +1372,15 @@ private fun ShiftUnpaidSessionCard(
                 .fillMaxWidth()
                 .padding(PosSpacing.lg),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            if (compact) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
                             text = formatOrderNumber(session.serviceNumber),
@@ -1238,6 +1394,7 @@ private fun ShiftUnpaidSessionCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                     Text(
@@ -1246,14 +1403,58 @@ private fun ShiftUnpaidSessionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
+                    Text(
+                        text = formatVnd(session.unpaidTotalVnd),
+                        style = MaterialTheme.typography.monoTitleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        ) {
+                            Text(
+                                text = formatOrderNumber(session.serviceNumber),
+                                style = MaterialTheme.typography.monoTitleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = placeLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.shift_detail_unpaid_opened_at, openedTime),
+                            style = MaterialTheme.typography.monoBodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
 
-                Text(
-                    text = formatVnd(session.unpaidTotalVnd),
-                    style = MaterialTheme.typography.monoTitleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
+                    Text(
+                        text = formatVnd(session.unpaidTotalVnd),
+                        style = MaterialTheme.typography.monoTitleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
             }
 
             if (session.items.isNotEmpty()) {
