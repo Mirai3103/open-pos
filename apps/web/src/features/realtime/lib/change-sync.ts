@@ -242,17 +242,19 @@ export function createChangeInvalidator(client: QueryClient): ChangeInvalidator 
 }
 
 function sleepFor(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve();
-  const { promise, resolve } = Promise.withResolvers<void>();
-  let timer: ReturnType<typeof setTimeout>;
-  const wake = () => {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", wake);
-    resolve();
-  };
-  timer = setTimeout(wake, ms);
-  signal.addEventListener("abort", wake);
-  return promise;
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const wake = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", wake);
+      resolve();
+    };
+    const timer = setTimeout(wake, ms);
+    signal.addEventListener("abort", wake);
+  });
 }
 
 /**
