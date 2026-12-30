@@ -1,7 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getChanges } from "@/api/generated/endpoints/changes/changes";
-import { resolveForbidden } from "@/lib/query-client";
 import { unwrap } from "@/lib/unwrap";
 import { useDesktopStore } from "@/stores/use-desktop-store";
 import { useRealtimeStore } from "@/stores/use-realtime-store";
@@ -22,8 +21,8 @@ async function fetchChanges(cursor: string | undefined, signal: AbortSignal): Pr
   return { cursor: data.cursor ?? "", topics: data.topics ?? [], reset: data.reset ?? false };
 }
 
-async function isSessionUnusable(error: unknown): Promise<boolean> {
-  await resolveForbidden(error);
+async function isSessionUnusable(): Promise<boolean> {
+  // The transport recovery seam awaited the session probe before /changes rejected.
   return useSessionStore.getState().state !== "authenticated";
 }
 
