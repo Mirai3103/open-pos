@@ -142,21 +142,32 @@ describe("usePreparationActions", () => {
   it("stamps and runs every action, then chirps and invalidates the queue", async () => {
     const actions = usePreparationActions();
 
-    expect(await actions.advanceUnit("unit-1", "IN_PREPARATION")).toEqual({ id: "unit-1" });
-    expect(await actions.advanceMany(["unit-1", "unit-2"], "READY")).toEqual([
-      { preparation_unit_id: "unit-1", status: "ADVANCED" },
-      { preparation_unit_id: "unit-2", status: "ADVANCED" },
-    ]);
+    expect(await actions.advanceUnit("unit-1", "IN_PREPARATION")).toEqual({
+      ok: true,
+      value: { id: "unit-1" },
+    });
+    expect(await actions.advanceMany(["unit-1", "unit-2"], "READY")).toEqual({
+      ok: true,
+      value: [
+        { preparation_unit_id: "unit-1", status: "ADVANCED" },
+        { preparation_unit_id: "unit-2", status: "ADVANCED" },
+      ],
+    });
     expect(await actions.wasteUnit("unit-1", "SPILLED", "Đổ đồ uống")).toEqual({
-      id: "waste-1",
+      ok: true,
+      value: { id: "waste-1" },
     });
     expect(await actions.remakeWaste("waste-1", "REMAKE", "Làm lại")).toEqual({
-      id: "remake-1",
+      ok: true,
+      value: { id: "remake-1" },
     });
     expect(
       await actions.correctState("unit-1", "QUEUED", "MISTAKE", "1234", "Chọn nhầm"),
-    ).toEqual([{ correction_id: "correction-1" }]);
-    expect(await actions.acknowledgeAlert("alert-1")).toEqual({ id: "alert-1" });
+    ).toEqual({ ok: true, value: [{ correction_id: "correction-1" }] });
+    expect(await actions.acknowledgeAlert("alert-1")).toEqual({
+      ok: true,
+      value: { id: "alert-1" },
+    });
 
     expect(requestPayloads).toHaveLength(6);
     expect(mutationCalls.advance[0]).toEqual({
@@ -203,10 +214,16 @@ describe("usePreparationActions", () => {
     const actions = usePreparationActions();
     const unitIds = Array.from({ length: 120 }, (_, i) => `unit-${i + 1}`);
 
-    const outcomes = await actions.advanceMany(unitIds, "READY");
+    const result = await actions.advanceMany(unitIds, "READY");
 
-    expect(outcomes).toHaveLength(120);
-    expect(outcomes[119]).toEqual({ preparation_unit_id: "unit-120", status: "ADVANCED" });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toHaveLength(120);
+      expect(result.value[119]).toEqual({
+        preparation_unit_id: "unit-120",
+        status: "ADVANCED",
+      });
+    }
     expect(mutationCalls.advanceMany).toHaveLength(3);
     expect(mutationCalls.advanceMany[0].data.preparation_unit_ids).toHaveLength(50);
     expect(mutationCalls.advanceMany[1].data.preparation_unit_ids).toHaveLength(50);
@@ -220,24 +237,28 @@ describe("usePreparationActions", () => {
     expect(successChirps).toBe(1);
   });
 
-  it("buzzes and rethrows without invalidating when a mutation fails", async () => {
+  it("buzzes and returns the failure without invalidating when a mutation fails", async () => {
     rejectedMutation = "waste";
     const actions = usePreparationActions();
 
-    await expect(actions.wasteUnit("unit-1", "SPILLED")).rejects.toBe(rejection);
+    const result = await actions.wasteUnit("unit-1", "SPILLED");
 
+    expect(result).toMatchObject({ ok: false, code: "UNKNOWN" });
+    expect(result.ok === false && result.error).toBe(rejection);
     expect(successChirps).toBe(0);
     expect(errorBuzzes).toBe(1);
     expect(invalidations).toHaveLength(0);
   });
 
-  it("rethrows a FEATURE_DISABLED refusal without invalidating the queue or features", async () => {
+  it("returns a FEATURE_DISABLED failure without invalidating the queue or features", async () => {
     rejectedMutation = "advance";
     rejection = new ApiError(403, "FEATURE_DISABLED", "off");
     const actions = usePreparationActions();
 
-    await expect(actions.advanceUnit("unit-1", "IN_PREPARATION")).rejects.toBe(rejection);
+    const result = await actions.advanceUnit("unit-1", "IN_PREPARATION");
 
+    expect(result).toMatchObject({ ok: false, code: "FEATURE_DISABLED" });
+    expect(result.ok === false && result.error).toBe(rejection);
     expect(successChirps).toBe(0);
     expect(errorBuzzes).toBe(1);
     expect(invalidations).toEqual([]);

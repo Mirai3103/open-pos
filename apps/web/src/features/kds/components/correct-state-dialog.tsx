@@ -3,7 +3,6 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { messageForError } from "@/lib/error-messages";
 import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
 import { usePreparationActions } from "../api/use-preparation-actions";
 import { CORRECT_TARGET, type BoardUnit, type ColumnKey } from "../lib/board";
@@ -77,23 +76,30 @@ function CorrectStateDialogForm({
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const { managerPin } = await promptApproval({
+      const approval = await promptApproval({
         title: "Duyệt hoàn tác thao tác",
         description: `Hoàn tác "${unit.itemName}" #${unit.unitNumber} về trạng thái trước đó.`,
         confirmLabel: "Xác nhận hoàn tác",
       });
-      if (!activeRef.current) return;
+      if (!activeRef.current || approval.status !== "approved") return;
 
-      await correctState(unit.id, targetState, reason, managerPin, note.trim() || undefined);
+      const result = await correctState(
+        unit.id,
+        targetState,
+        reason,
+        approval.credentials.managerPin,
+        note.trim() || undefined,
+      );
       if (!activeRef.current) return;
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
 
       setNote("");
       setReason(CORRECTION_REASONS[0].value);
       setError(null);
       onClose();
-    } catch (err) {
-      if (!activeRef.current || isApprovalDismissal(err)) return;
-      setError(messageForError(err));
     } finally {
       submittingRef.current = false;
       if (activeRef.current) setIsSubmitting(false);
@@ -186,10 +192,3 @@ function CorrectStateDialogForm({
   );
 }
 
-function isApprovalDismissal(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.message === "MANAGER_APPROVAL_CANCELLED" ||
-      error.message === "MANAGER_APPROVAL_SUPERSEDED")
-  );
-}

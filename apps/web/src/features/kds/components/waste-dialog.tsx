@@ -3,7 +3,6 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { messageForError } from "@/lib/error-messages";
 import { usePreparationActions } from "../api/use-preparation-actions";
 import type { BoardUnit } from "../lib/board";
 
@@ -55,14 +54,16 @@ function WasteDialogForm({ unit, onClose }: { unit: BoardUnit; onClose: () => vo
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      await wasteUnit(unit.id, reason, note.trim() || undefined);
+      const result = await wasteUnit(unit.id, reason, note.trim() || undefined);
       if (!activeRef.current) return;
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
       setNote("");
       setReason(WASTE_REASONS[0].value);
       setError(null);
       onClose();
-    } catch (err) {
-      if (activeRef.current) setError(messageForError(err));
     } finally {
       submittingRef.current = false;
       if (activeRef.current) setIsSubmitting(false);

@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { Lock, Unlock } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { isApprovalDismissed } from "@/lib/command";
 import { useStaffCommands } from "../api/use-staff";
 import type { StaffRow } from "../lib/staff";
 
@@ -86,8 +87,8 @@ export function ToggleEnabledDialog({ row, onClose }: { row: StaffRow | null; on
     setBusy(true);
     const result = await setEnabled(row, !row.enabled);
     setBusy(false);
-    if (result.status === "done") close();
-    else if (result.status === "failed") setError(result.error.message);
+    if (result.ok) close();
+    else if (!isApprovalDismissed(result)) setError(result.message);
   };
 
   return <ToggleEnabledPanel name={row.displayName} enabling={!row.enabled} busy={busy} error={error} onConfirm={() => void confirm()} onClose={close} />;

@@ -65,16 +65,12 @@ export function useInvalidateCatalog(): () => Promise<void> {
 }
 
 async function requestManagerPin(): Promise<string | null> {
-  try {
-    const creds = await useManagerApprovalStore.getState().promptApproval({
-      title: "Xác nhận thay đổi giá",
-      description: "Thay đổi này có giá bán. Nhập PIN Quản lý để lưu.",
-      confirmLabel: "Xác nhận & Lưu",
-    });
-    return creds.managerPin;
-  } catch {
-    return null;
-  }
+  const approval = await useManagerApprovalStore.getState().promptApproval({
+    title: "Xác nhận thay đổi giá",
+    description: "Thay đổi này có giá bán. Nhập PIN Quản lý để lưu.",
+    confirmLabel: "Xác nhận & Lưu",
+  });
+  return approval.status === "approved" ? approval.credentials.managerPin : null;
 }
 
 /**

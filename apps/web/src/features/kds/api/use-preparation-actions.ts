@@ -9,7 +9,7 @@ import {
   getGetPreparationQueueQueryKey,
 } from "@/api/generated/endpoints/preparation/preparation";
 import { unwrap } from "@/lib/unwrap";
-import { runCommand, withRequestId } from "@/lib/command";
+import { runCommand, withRequestId, type CommandResult } from "@/lib/command";
 import type {
   PreparationUnitResponse,
   PreparationBulkAdvanceOutcome,
@@ -21,21 +21,32 @@ import type {
 
 export interface PreparationActions {
   isPending: boolean;
-  advanceUnit: (unitId: string, targetState: string) => Promise<PreparationUnitResponse>;
+  advanceUnit: (
+    unitId: string,
+    targetState: string,
+  ) => Promise<CommandResult<PreparationUnitResponse>>;
   advanceMany: (
     unitIds: string[],
     targetState: string,
-  ) => Promise<PreparationBulkAdvanceOutcome[]>;
-  wasteUnit: (unitId: string, reason: string, note?: string) => Promise<PreparationWasteResponse>;
-  remakeWaste: (wasteId: string, reason: string, note?: string) => Promise<PreparationRemakeResponse>;
+  ) => Promise<CommandResult<PreparationBulkAdvanceOutcome[]>>;
+  wasteUnit: (
+    unitId: string,
+    reason: string,
+    note?: string,
+  ) => Promise<CommandResult<PreparationWasteResponse>>;
+  remakeWaste: (
+    wasteId: string,
+    reason: string,
+    note?: string,
+  ) => Promise<CommandResult<PreparationRemakeResponse>>;
   correctState: (
     unitId: string,
     targetState: string,
     reason: string,
     managerPin: string,
     note?: string,
-  ) => Promise<PreparationCorrectStateOutcome[]>;
-  acknowledgeAlert: (alertId: string) => Promise<PreparationAlertResponse>;
+  ) => Promise<CommandResult<PreparationCorrectStateOutcome[]>>;
+  acknowledgeAlert: (alertId: string) => Promise<CommandResult<PreparationAlertResponse>>;
 }
 
 /** The backend caps one bulk advance at 50 ids (internal/preparation/bulk_advance.go). */
@@ -43,8 +54,8 @@ const BULK_ADVANCE_BATCH_SIZE = 50;
 
 /**
  * Every mutation the KDS screen makes, each stamped with its own request_id
- * and invalidating the queue query on success. Errors are rethrown for the
- * caller to turn into a Vietnamese message via messageForError.
+ * and invalidating the queue query on success. Failures return runCommand's
+ * CommandResult directly so callers read the mapped message and original error.
  */
 export function usePreparationActions(): PreparationActions {
   const queryClient = useQueryClient();
@@ -66,16 +77,12 @@ export function usePreparationActions(): PreparationActions {
     correctStateMutation.isPending ||
     acknowledgeMutation.isPending;
 
-  async function run<T>(mutate: () => Promise<T>): Promise<T> {
+  function run<T>(mutate: () => Promise<T>): Promise<CommandResult<T>> {
     // The refetch is fired, not awaited: the caller's tap resolves as soon as the mutation does.
-    const result = await runCommand(mutate, {
+    return runCommand(mutate, {
       invalidate: async () => void invalidateQueue(),
       invalidateOn: "success",
     });
-    if (!result.ok) {
-      throw result.error;
-    }
-    return result.value;
   }
 
   return {

@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { ItemPickerDialog, ItemPickerBody, PickerStockNotice } from "./item-picker-dialog";
 import type { CatalogSellableItemResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
-import type { DroppedSelection } from "../lib/draft-edit";
+import type { DroppedSelection } from "../api/sales-session-command";
 
 const mockItemWithSizesAndModifiers: CatalogSellableItemResponse = {
   id: "item-1",

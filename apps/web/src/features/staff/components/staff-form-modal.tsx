@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { UserRound } from "lucide-react";
+import { isApprovalDismissed } from "@/lib/command";
 import { useStaffCommands } from "../api/use-staff";
 import {
   emptyForm,
@@ -152,10 +153,10 @@ export function StaffFormModal({ row, open, onClose }: { row: StaffRow | null; o
     setBusy(true);
     const result = row ? await update(row, form) : await create(form);
     setBusy(false);
-    if (result.status === "done") onClose();
-    else if (result.status === "failed") {
-      if (result.error.code === "CONFLICT") setErrors({ loginCode: result.error.message });
-      else setFormError(result.error.message);
+    if (result.ok) onClose();
+    else if (!isApprovalDismissed(result)) {
+      if (result.code === "CONFLICT") setErrors({ loginCode: result.message });
+      else setFormError(result.message);
     }
   };
 

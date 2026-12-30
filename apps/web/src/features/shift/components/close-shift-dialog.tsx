@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useCloseShift } from "@/features/shift/api/use-shift";
-import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
+import type { ManagerApprovalCredentials } from "@/stores/use-manager-approval-store";
 import {
   DIMENSION_LABELS,
   REASON_LABELS,
@@ -17,10 +17,9 @@ import {
   type ClosingShift,
   type ShiftCloseDiscrepancyInputReason,
 } from "@/features/shift/lib/shift-reconciliation";
-import { useRetryableRequestId } from "@/lib/command";
+import { isApprovalDismissed, runCommand, useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
-import { playClick, playSuccess, playError } from "@/lib/sound";
-import { messageForError } from "@/lib/error-messages";
+import { playClick, playError } from "@/lib/sound";
 
 export interface CloseShiftDialogProps {
   shift: ClosingShift;
@@ -47,7 +46,6 @@ function closePayloadErrorMessage(error: CloseShiftPayloadError): string {
 export function CloseShiftDialog({ shift, isOpen, onClose, onClosed }: CloseShiftDialogProps) {
   const shiftId = shift.id;
   const { closeShift, isPending } = useCloseShift(shiftId);
-  const promptApproval = useManagerApprovalStore((s) => s.promptApproval);
 
   const recon = shift.reconciliation;
   const readiness = evaluateCloseReadiness(recon);
@@ -72,39 +70,32 @@ export function CloseShiftDialog({ shift, isOpen, onClose, onClosed }: CloseShif
       return;
     }
 
-    try {
-      let approverLoginCode: string | undefined;
-      let managerPin: string | undefined;
-
-      if (hasDiscrepancy) {
-        // Collect Manager approval
-        const creds = await promptApproval({
-          title: "Duyệt Kết Ca Có Chênh Lệch",
-          description: "Ca làm việc có chênh lệch tiền mặt hoặc VietQR. Cần Quản lý xác nhận đóng ca.",
-          confirmLabel: "Xác nhận đóng ca lệch",
-        });
-        approverLoginCode = creds.approverLoginCode;
-        managerPin = creds.managerPin;
-      }
-
-      await closeShift({
+    const sendClose = (credentials?: ManagerApprovalCredentials) =>
+      closeShift({
         request_id: requestId.idFor(result.payload),
         ...result.payload,
-        approver_login_code: approverLoginCode,
-        manager_pin: managerPin,
+        approver_login_code: credentials?.approverLoginCode,
+        manager_pin: credentials?.managerPin,
       });
-      requestId.reset();
 
-      playSuccess();
-      onClosed?.(shiftId);
-      onClose();
-    } catch (err: unknown) {
-      playError();
-      if (err instanceof Error && err.message === "MANAGER_APPROVAL_CANCELLED") {
-        return;
-      }
-      setError(messageForError(err));
+    const outcome = hasDiscrepancy
+      ? await runCommand((credentials) => sendClose(credentials), {
+          approval: {
+            title: "Duyệt Kết Ca Có Chênh Lệch",
+            description: "Ca làm việc có chênh lệch tiền mặt hoặc VietQR. Cần Quản lý xác nhận đóng ca.",
+            confirmLabel: "Xác nhận đóng ca lệch",
+          },
+        })
+      : await runCommand(() => sendClose());
+    if (!outcome.ok) {
+      if (isApprovalDismissed(outcome)) return;
+      setError(outcome.message);
+      return;
     }
+
+    requestId.reset();
+    onClosed?.(shiftId);
+    onClose();
   };
 
   return (

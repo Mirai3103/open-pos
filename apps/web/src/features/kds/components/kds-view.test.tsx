@@ -36,12 +36,12 @@ mock.module("../api/use-preparation-queue", () => ({
 mock.module("../api/use-preparation-actions", () => ({
   usePreparationActions: () => ({
     isPending: false,
-    advanceUnit: async () => ({}),
-    advanceMany: async () => [],
-    wasteUnit: async () => ({}),
-    remakeWaste: async () => ({}),
-    correctState: async () => [],
-    acknowledgeAlert: async () => ({}),
+    advanceUnit: async () => ({ ok: true, value: {} }),
+    advanceMany: async () => ({ ok: true, value: [] }),
+    wasteUnit: async () => ({ ok: true, value: {} }),
+    remakeWaste: async () => ({ ok: true, value: {} }),
+    correctState: async () => ({ ok: true, value: [] }),
+    acknowledgeAlert: async () => ({ ok: true, value: {} }),
   }),
 }));
 
