@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -115,7 +116,7 @@ fun ZeroDiscountConfirmDialog(
                     onClick = onDismiss,
                     enabled = !busy,
                     modifier = Modifier
-                        .weight(1f)
+                        .widthIn(min = 96.dp)
                         .heightIn(min = PosSpacing.touchTarget),
                 ) {
                     Text(

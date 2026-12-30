@@ -4,10 +4,13 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -44,10 +47,12 @@ import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosOutlinedTextField
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoLabelMedium
 import com.laffy.openpos.ui.theme.monoTitleMedium
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ManualDiscountDialog(
     scope: ManualDiscountScope,
@@ -68,6 +73,7 @@ fun ManualDiscountDialog(
     var reason by remember { mutableStateOf(current?.reason.orEmpty()) }
     var touched by remember { mutableStateOf(false) }
 
+    val compact = rememberCompactWidth()
     val validation = validateManualDiscount(kind = kind, rawValue = rawValue, reason = reason)
     val valueErrorRes = validateManualDiscountValue(kind = kind, rawValue = rawValue)
     val reasonCodePoints = reason.codePointCount(0, reason.length)
@@ -163,28 +169,57 @@ fun ManualDiscountDialog(
                 }
 
                 if (kind == ManualDiscountKind.PERCENT) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        for (preset in QUICK_PERCENT_PRESETS) {
-                            PosChoiceTile(
-                                selected = rawValue.trim() == preset.toString(),
-                                enabled = !busy,
-                                role = Role.RadioButton,
-                                minHeight = PosSpacing.touchTarget,
-                                onClick = {
-                                    rawValue = preset.toString()
-                                    touched = true
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.manual_discount_percent_chip, preset),
-                                    style = MaterialTheme.typography.monoLabelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                    if (compact) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            for (preset in QUICK_PERCENT_PRESETS) {
+                                PosChoiceTile(
+                                    selected = rawValue.trim() == preset.toString(),
+                                    enabled = !busy,
+                                    role = Role.RadioButton,
+                                    minHeight = PosSpacing.touchTarget,
+                                    onClick = {
+                                        rawValue = preset.toString()
+                                        touched = true
+                                    },
+                                    modifier = Modifier.widthIn(min = PosSpacing.touchTarget),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.manual_discount_percent_chip, preset),
+                                        style = MaterialTheme.typography.monoLabelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            for (preset in QUICK_PERCENT_PRESETS) {
+                                PosChoiceTile(
+                                    selected = rawValue.trim() == preset.toString(),
+                                    enabled = !busy,
+                                    role = Role.RadioButton,
+                                    minHeight = PosSpacing.touchTarget,
+                                    onClick = {
+                                        rawValue = preset.toString()
+                                        touched = true
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.manual_discount_percent_chip, preset),
+                                        style = MaterialTheme.typography.monoLabelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
@@ -260,35 +295,42 @@ fun ManualDiscountDialog(
                     verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            enabled = !busy,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = PosSpacing.touchTarget),
+                    if (compact) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = stringResource(R.string.manual_discount_close),
-                                maxLines = 1,
+                            ManualDiscountCancelButton(
+                                busy = busy,
+                                onDismiss = onDismiss,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            ManualDiscountApplyButton(
+                                busy = busy,
+                                kind = kind,
+                                validation = validation,
+                                onSubmit = onSubmit,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        PosPrimaryButton(
-                            text = stringResource(R.string.manual_discount_apply),
-                            loadingText = stringResource(R.string.manual_discount_saving),
-                            loading = busy,
-                            enabled = validation is ManualDiscountValidation.Valid && !busy,
-                            minHeight = PosSpacing.touchTarget,
-                            onClick = {
-                                if (validation is ManualDiscountValidation.Valid) {
-                                    onSubmit(kind, validation.value, validation.reason)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ManualDiscountCancelButton(
+                                busy = busy,
+                                onDismiss = onDismiss,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ManualDiscountApplyButton(
+                                busy = busy,
+                                kind = kind,
+                                validation = validation,
+                                onSubmit = onSubmit,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
 
                     if (current != null) {
@@ -320,4 +362,45 @@ fun ManualDiscountDialog(
             }
         }
     }
+}
+
+@Composable
+private fun ManualDiscountCancelButton(
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onDismiss,
+        enabled = !busy,
+        modifier = modifier.heightIn(min = PosSpacing.touchTarget),
+    ) {
+        Text(
+            text = stringResource(R.string.manual_discount_close),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ManualDiscountApplyButton(
+    busy: Boolean,
+    kind: ManualDiscountKind,
+    validation: ManualDiscountValidation,
+    onSubmit: (kind: ManualDiscountKind, value: Long, reason: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PosPrimaryButton(
+        text = stringResource(R.string.manual_discount_apply),
+        loadingText = stringResource(R.string.manual_discount_saving),
+        loading = busy,
+        enabled = validation is ManualDiscountValidation.Valid && !busy,
+        minHeight = PosSpacing.touchTarget,
+        onClick = {
+            if (validation is ManualDiscountValidation.Valid) {
+                onSubmit(kind, validation.value, validation.reason)
+            }
+        },
+        modifier = modifier,
+    )
 }
