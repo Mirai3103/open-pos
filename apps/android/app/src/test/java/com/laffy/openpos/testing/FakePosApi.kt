@@ -120,12 +120,8 @@ class FakePosApi : PosApi {
         { sessionId, itemId, sizeId, reqId -> unscripted("setSize $sessionId $itemId $sizeId $reqId") }
     var onRemoveItem: suspend (sessionId: String, itemId: String, requestId: String) -> ServiceSession =
         { sessionId, itemId, reqId -> unscripted("removeItem $sessionId $itemId $reqId") }
-    var onCommit: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
-        unscripted("commit $sessionId $reqId")
-    }
-    var onCommitWithConfirmZero: (
-        suspend (sessionId: String, requestId: String, confirmZero: Boolean) -> ServiceSession
-    )? = null
+    var onCommit: suspend (sessionId: String, requestId: String, confirmZero: Boolean) -> ServiceSession =
+        { sessionId, reqId, _ -> unscripted("commit $sessionId $reqId") }
     var onSetOrderNote: suspend (sessionId: String, note: String, requestId: String) -> ServiceSession =
         { sessionId, note, reqId -> unscripted("setOrderNote $sessionId $note $reqId") }
     var onSetDraftItemDiscount: suspend (
@@ -218,10 +214,8 @@ class FakePosApi : PosApi {
     }
     var onCancelPreparationUnit: suspend (unitId: String, reason: String, note: String?, requestId: String) -> Unit =
         { unitId, reason, _, reqId -> unscripted("cancelPreparationUnit $unitId $reason $reqId") }
-    var onAbandon: suspend (sessionId: String, requestId: String) -> ServiceSession = { sessionId, reqId ->
-        unscripted("abandon $sessionId $reqId")
-    }
-    var onAbandonWithReason: (suspend (sessionId: String, requestId: String, reason: String) -> ServiceSession)? = null
+    var onAbandon: suspend (sessionId: String, requestId: String, reason: String) -> ServiceSession =
+        { sessionId, reqId, _ -> unscripted("abandon $sessionId $reqId") }
     var onClose: suspend (sessionId: String, requestId: String) -> CompletedSale = { sessionId, reqId ->
         unscripted("close $sessionId $reqId")
     }
@@ -473,8 +467,7 @@ class FakePosApi : PosApi {
         confirmZero: Boolean,
     ): ServiceSession {
         calls += if (confirmZero) "commit $sessionId $requestId confirmZero" else "commit $sessionId $requestId"
-        return onCommitWithConfirmZero?.invoke(sessionId, requestId, confirmZero)
-            ?: onCommit(sessionId, requestId)
+        return onCommit(sessionId, requestId, confirmZero)
     }
 
     override suspend fun setOrderNote(
@@ -657,7 +650,7 @@ class FakePosApi : PosApi {
 
     override suspend fun abandon(sessionId: String, requestId: String, reason: String): ServiceSession {
         calls += "abandon $sessionId $requestId $reason"
-        return onAbandonWithReason?.invoke(sessionId, requestId, reason) ?: onAbandon(sessionId, requestId)
+        return onAbandon(sessionId, requestId, reason)
     }
 
     override suspend fun close(sessionId: String, requestId: String): CompletedSale {

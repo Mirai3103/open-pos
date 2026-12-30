@@ -152,7 +152,7 @@ class DineInControllerTest {
         val commitIds = mutableListOf<String>()
         val submitIds = mutableListOf<String>()
         h.api.onSession = { dineInDraftSession() }
-        h.api.onCommit = { _, reqId ->
+        h.api.onCommit = { _, reqId, _ ->
             commitIds += reqId
             when (commitIds.size) {
                 1 -> throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
@@ -194,7 +194,7 @@ class DineInControllerTest {
     fun sendToBarWhenCommitSucceedsAndSubmitFailsRetriesSubmitOnlyWithSameId() = runTest {
         val h = setup(backgroundScope, dineInDraftSession())
         val submitIds = mutableListOf<String>()
-        h.api.onCommit = { _, _ -> dineInCommittedUnsentSession() }
+        h.api.onCommit = { _, _, _ -> dineInCommittedUnsentSession() }
         h.api.onSubmit = { _, reqId ->
             submitIds += reqId
             if (submitIds.size == 1) {
@@ -389,7 +389,7 @@ class DineInControllerTest {
         val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
         val commitIds = mutableListOf<String>()
         val withdrawIds = mutableListOf<String>()
-        h.api.onCommit = { _, reqId ->
+        h.api.onCommit = { _, reqId, _ ->
             commitIds += reqId
             throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
         }
@@ -435,7 +435,7 @@ class DineInControllerTest {
             assertEquals("req-tables", reqId)
             updated
         }
-        h.api.onAbandon = { _, _ -> updated.copy(state = "ABANDONED") }
+        h.api.onAbandon = { _, _, _ -> updated.copy(state = "ABANDONED") }
 
         val openRes = h.controller.openTable(listOf("t-9"), "req-open")
         assertEquals(opened, openRes.getOrNull())
@@ -464,7 +464,7 @@ class DineInControllerTest {
         val h = setup(backgroundScope, dineInDraftSession())
         val gate = CompletableDeferred<Unit>()
         val commitIds = mutableListOf<String>()
-        h.api.onCommit = { _, reqId ->
+        h.api.onCommit = { _, reqId, _ ->
             commitIds += reqId
             dineInCommittedUnsentSession()
         }
@@ -492,7 +492,7 @@ class DineInControllerTest {
     fun doubleSendToBarCommitsOnceAndClearSendErrorAndResetWork() = runTest {
         val h = setup(backgroundScope, dineInDraftSession())
         val gate = CompletableDeferred<Unit>()
-        h.api.onCommit = { _, _ ->
+        h.api.onCommit = { _, _, _ ->
             gate.await()
             dineInCommittedUnsentSession()
         }
@@ -554,7 +554,7 @@ class DineInControllerTest {
         // Switch before launched sendToBar executes commit
         val h1 = setup(backgroundScope, dineInDraftSession(id = "s-1"))
         val commitCalls = mutableListOf<String>()
-        h1.api.onCommit = { sessionId, reqId ->
+        h1.api.onCommit = { sessionId, reqId, _ ->
             commitCalls += "$sessionId:$reqId"
             throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
         }
@@ -577,7 +577,7 @@ class DineInControllerTest {
         val gate = CompletableDeferred<Unit>()
         val h2CommitCalls = mutableListOf<String>()
         val h2SubmitCalls = mutableListOf<String>()
-        h2.api.onCommit = { sessionId, reqId ->
+        h2.api.onCommit = { sessionId, reqId, _ ->
             h2CommitCalls += "$sessionId:$reqId"
             if (sessionId == "s-1") {
                 gate.await()
@@ -648,7 +648,7 @@ class DineInControllerTest {
         val h = setup(backgroundScope, zeroDraft)
         val commitCalls = mutableListOf<Pair<String, Boolean>>()
         val submitIds = mutableListOf<String>()
-        h.api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+        h.api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             if (!confirmZero) {
                 throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
@@ -680,7 +680,7 @@ class DineInControllerTest {
     fun dismissZeroSendAndSessionSwitchClearPendingZeroConfirm() = runTest {
         val zeroDraft = dineInDraftSession(id = "s-1", totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val h = setup(backgroundScope, zeroDraft)
-        h.api.onCommitWithConfirmZero = { _, _, _ ->
+        h.api.onCommit = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
         }
 
@@ -703,7 +703,7 @@ class DineInControllerTest {
     fun sendToBarDraftDiscountConflictClearsCommitIdAndSurfacesNotice() = runTest {
         val h = setup(backgroundScope, dineInDraftSession())
         val commitIds = mutableListOf<String>()
-        h.api.onCommitWithConfirmZero = { _, reqId, _ ->
+        h.api.onCommit = { _, reqId, _ ->
             commitIds += reqId
             if (commitIds.size == 1) {
                 throw PosApiException(statusCode = 409, code = "DRAFT_DISCOUNT_CONFLICT", message = "conflict")
@@ -729,7 +729,7 @@ class DineInControllerTest {
         val h = setup(backgroundScope, zeroDraft)
         val commitCalls = mutableListOf<Pair<String, Boolean>>()
         h.api.onSession = { zeroDraft }
-        h.api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+        h.api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             when (commitCalls.size) {
                 1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
@@ -758,7 +758,7 @@ class DineInControllerTest {
     fun confirmZeroSendClearsPendingZeroConfirmWhenSessionNoLongerSubmittable() = runTest {
         val zeroDraft = dineInDraftSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val h = setup(backgroundScope, zeroDraft)
-        h.api.onCommitWithConfirmZero = { _, _, _ ->
+        h.api.onCommit = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
         }
 
@@ -777,7 +777,7 @@ class DineInControllerTest {
         val commitIds = mutableListOf<String>()
         val submitIds = mutableListOf<String>()
         h.api.onSession = { dineInCommittedUnsentSession() }
-        h.api.onCommit = { _, reqId ->
+        h.api.onCommit = { _, reqId, _ ->
             commitIds += reqId
             if (commitIds.size == 1) {
                 throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
@@ -814,7 +814,7 @@ class DineInControllerTest {
         val commitIds = mutableListOf<String>()
         val submitIds = mutableListOf<String>()
         h.api.onSession = { dineInSubmittedSession() }
-        h.api.onCommit = { _, reqId ->
+        h.api.onCommit = { _, reqId, _ ->
             commitIds += reqId
             dineInCommittedUnsentSession()
         }

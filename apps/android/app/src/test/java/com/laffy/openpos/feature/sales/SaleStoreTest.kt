@@ -667,7 +667,7 @@ class SaleStoreTest {
         val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1"))
-        api.onAbandon = { _, _ -> takeawaySession(id = "s-1", state = "ABANDONED", draftState = null) }
+        api.onAbandon = { _, _, _ -> takeawaySession(id = "s-1", state = "ABANDONED", draftState = null) }
 
         val ok = store.abandon()
 
@@ -685,7 +685,7 @@ class SaleStoreTest {
         store.applySession(takeawaySession(id = "s-1"))
         val abandonIds = mutableListOf<String>()
         var attempts = 0
-        api.onAbandon = { _, reqId ->
+        api.onAbandon = { _, reqId, _ ->
             abandonIds += reqId
             attempts += 1
             if (attempts == 1) throw PosApiException(null, "NETWORK_ERROR", "lost")
@@ -1282,7 +1282,7 @@ class SaleStoreTest {
         assertEquals(FollowNoticeData(fromLabel = "Bàn 4", intoLabel = "Bàn 3"), store.state.value.followNotice)
 
         api.calls.clear()
-        api.onAbandonWithReason = { _, _, reason ->
+        api.onAbandon = { _, _, reason ->
             assertEquals("WRONG_TABLE", reason)
             survivor.copy(state = "ABANDONED", draft = null)
         }
