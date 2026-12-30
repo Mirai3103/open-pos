@@ -17,6 +17,12 @@ export type LabelPaperSize = (typeof LABEL_PAPER_SIZES)[number];
 export const RECEIPT_PAPER_SIZES = ["80mm", "58mm"] as const;
 export type ReceiptPaperSize = (typeof RECEIPT_PAPER_SIZES)[number];
 
+export const HANDOVER_PAPER_SIZES = ["80mm", "a4"] as const;
+export type HandoverPaperSize = (typeof HANDOVER_PAPER_SIZES)[number];
+
+/** Legacy standalone key from before handoverPaper moved into pos_preferences. */
+export const LEGACY_HANDOVER_PAPER_STORAGE_KEY = "open-pos.print.handoverPaper";
+
 /**
  * Per-device preferences shown on the "Cài đặt" screen. They belong to the
  * terminal, not to the signed-in staff member, so they live in localStorage.
@@ -34,6 +40,7 @@ export interface PreferencesState {
   receiptAutoPrint: boolean;
   receiptPaper: ReceiptPaperSize;
   receiptShowQr: boolean;
+  handoverPaper: HandoverPaperSize;
   setSoundEnabled: (enabled: boolean) => void;
   setNewOrderChime: (enabled: boolean) => void;
   setZoom: (zoom: ZoomLevel) => void;
@@ -45,6 +52,7 @@ export interface PreferencesState {
   setReceiptAutoPrint: (enabled: boolean) => void;
   setReceiptPaper: (paper: ReceiptPaperSize) => void;
   setReceiptShowQr: (show: boolean) => void;
+  setHandoverPaper: (paper: HandoverPaperSize) => void;
 }
 
 function resolveKitchenAutoPrintMode(value: unknown, fallback: KitchenAutoPrintMode): KitchenAutoPrintMode {
@@ -67,11 +75,37 @@ function resolveBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
+function resolveHandoverPaperSize(
+  value: unknown,
+  fallback: HandoverPaperSize,
+): HandoverPaperSize {
+  return value === "80mm" || value === "a4" ? value : fallback;
+}
+
+/** Reads the legacy standalone localStorage key safely; only synchronous string values migrate. */
+function readLegacyHandoverPaper(storage?: StateStorage): string | undefined {
+  try {
+    const raw = storage
+      ? storage.getItem(LEGACY_HANDOVER_PAPER_STORAGE_KEY)
+      : typeof window !== "undefined" && window.localStorage
+        ? window.localStorage.getItem(LEGACY_HANDOVER_PAPER_STORAGE_KEY)
+        : null;
+    return typeof raw === "string" ? raw : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Restores saved preferences; unknown or corrupt values safely fall back to defaults. */
-export function mergePreferences(persisted: unknown, current: PreferencesState): PreferencesState {
+export function mergePreferences(
+  persisted: unknown,
+  current: PreferencesState,
+  legacyHandoverPaper?: unknown,
+): PreferencesState {
   const saved = (
     persisted !== null && typeof persisted === "object" && !Array.isArray(persisted) ? persisted : {}
   ) as Partial<PreferencesState>;
+  const hasSavedHandoverPaper = Object.prototype.hasOwnProperty.call(saved, "handoverPaper");
   return {
     ...current,
     ...saved,
@@ -83,10 +117,14 @@ export function mergePreferences(persisted: unknown, current: PreferencesState):
     receiptAutoPrint: resolveBoolean(saved.receiptAutoPrint, current.receiptAutoPrint),
     receiptPaper: resolveReceiptPaperSize(saved.receiptPaper, current.receiptPaper),
     receiptShowQr: resolveBoolean(saved.receiptShowQr, current.receiptShowQr),
+    handoverPaper: hasSavedHandoverPaper
+      ? resolveHandoverPaperSize(saved.handoverPaper, current.handoverPaper)
+      : resolveHandoverPaperSize(legacyHandoverPaper, current.handoverPaper),
   };
 }
 
 export function createPreferencesStore(storage?: StateStorage) {
+  const legacyHandoverPaper = readLegacyHandoverPaper(storage);
   return create<PreferencesState>()(
     persist(
       (set) => ({
@@ -101,6 +139,7 @@ export function createPreferencesStore(storage?: StateStorage) {
         receiptAutoPrint: false,
         receiptPaper: "80mm",
         receiptShowQr: true,
+        handoverPaper: "80mm",
         setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
         setNewOrderChime: (newOrderChime) => set({ newOrderChime }),
         setZoom: (zoom) => set({ zoom }),
@@ -112,10 +151,11 @@ export function createPreferencesStore(storage?: StateStorage) {
         setReceiptAutoPrint: (receiptAutoPrint) => set({ receiptAutoPrint }),
         setReceiptPaper: (receiptPaper) => set({ receiptPaper }),
         setReceiptShowQr: (receiptShowQr) => set({ receiptShowQr }),
+        setHandoverPaper: (handoverPaper) => set({ handoverPaper }),
       }),
       {
         name: "pos_preferences",
-        merge: mergePreferences,
+        merge: (persisted, current) => mergePreferences(persisted, current, legacyHandoverPaper),
         ...(storage ? { storage: createJSONStorage(() => storage) } : {}),
       },
     ),

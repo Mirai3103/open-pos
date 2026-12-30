@@ -6,9 +6,9 @@ import type { ReportsShiftHandoverResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { buildShiftHandoverDocument } from "@/lib/printing/builders/shift-handover";
 import { printService } from "@/lib/printing/service";
-import type { PrintPaperSize } from "@/lib/printing/types";
 import { unwrap } from "@/lib/unwrap";
 import { cn } from "@/lib/utils";
+import { usePreferencesStore, type HandoverPaperSize } from "@/stores/use-preferences-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { reportErrorMessage } from "../api/use-reports";
 
@@ -19,7 +19,7 @@ export interface PrintHandoverButtonProps {
   className?: string;
 }
 
-const PAPER_OPTIONS: readonly { value: PrintPaperSize; label: string }[] = [
+const PAPER_OPTIONS: readonly { value: HandoverPaperSize; label: string }[] = [
   { value: "80mm", label: "80mm" },
   { value: "a4", label: "A4" },
 ];
@@ -34,15 +34,11 @@ export function PrintHandoverButton({
   compact = false,
   className,
 }: PrintHandoverButtonProps): ReactElement {
-  const [paper, setPaper] = useState<PrintPaperSize>(() => printService.getHandoverPaper());
+  const paper = usePreferencesStore((s) => s.handoverPaper);
+  const setHandoverPaper = usePreferencesStore((s) => s.setHandoverPaper);
   const [isPrinting, setIsPrinting] = useState(false);
   const displayName = useSessionStore((s) => s.displayName);
   const loginCode = useSessionStore((s) => s.loginCode);
-
-  const handlePaperChange = (next: PrintPaperSize) => {
-    setPaper(next);
-    printService.setHandoverPaper(next);
-  };
 
   const handlePrint = async () => {
     if (!shiftId || isPrinting) return;
@@ -90,7 +86,7 @@ export function PrintHandoverButton({
               key={option.value}
               type="button"
               aria-pressed={active}
-              onClick={() => handlePaperChange(option.value)}
+              onClick={() => setHandoverPaper(option.value)}
               disabled={isPrinting}
               className={cn(
                 "inline-flex h-full items-center justify-center rounded-lg px-3 text-xs font-bold transition outline-none select-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",

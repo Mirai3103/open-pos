@@ -181,6 +181,107 @@ describe("usePreferencesStore", () => {
       receiptShowQr: true,
     });
   });
+
+  it("defaults handoverPaper to 80mm, updates it, and persists it", async () => {
+    expect(usePreferencesStore.getInitialState().handoverPaper).toBe("80mm");
+
+    const backing = new Map<string, string>();
+    const memoryStorage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      },
+    };
+
+    const storeA = createPreferencesStore(memoryStorage);
+    storeA.getState().setHandoverPaper("a4");
+    const parsed = JSON.parse(backing.get("pos_preferences")!) as { state: Record<string, unknown> };
+    expect(parsed.state).toMatchObject({ handoverPaper: "a4" });
+
+    const storeB = createPreferencesStore(memoryStorage);
+    await storeB.persist.rehydrate();
+    expect(storeB.getState().handoverPaper).toBe("a4");
+  });
+
+  it("migrates a valid legacy open-pos.print.handoverPaper value when preferences lack handoverPaper", async () => {
+    const backing = new Map<string, string>();
+    backing.set("open-pos.print.handoverPaper", "a4");
+    const memoryStorage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      },
+    };
+
+    const fresh = createPreferencesStore(memoryStorage);
+    await fresh.persist.rehydrate();
+    expect(fresh.getState().handoverPaper).toBe("a4");
+
+    backing.set(
+      "pos_preferences",
+      JSON.stringify({ state: { kitchenPaper: "58mm" }, version: 0 }),
+    );
+    const existing = createPreferencesStore(memoryStorage);
+    await existing.persist.rehydrate();
+    expect(existing.getState()).toMatchObject({ handoverPaper: "a4", kitchenPaper: "58mm" });
+  });
+
+  it("falls back to 80mm for missing/invalid legacy values and lets persisted handoverPaper win", async () => {
+    const makeStorage = (entries: Record<string, string>) => {
+      const backing = new Map<string, string>(Object.entries(entries));
+      return {
+        backing,
+        storage: {
+          getItem: (k: string) => backing.get(k) ?? null,
+          setItem: (k: string, v: string) => {
+            backing.set(k, v);
+          },
+          removeItem: (k: string) => {
+            backing.delete(k);
+          },
+        },
+      };
+    };
+
+    const invalid = makeStorage({ "open-pos.print.handoverPaper": "letter" });
+    const storeInvalid = createPreferencesStore(invalid.storage);
+    await storeInvalid.persist.rehydrate();
+    expect(storeInvalid.getState().handoverPaper).toBe("80mm");
+
+    const missing = makeStorage({});
+    const storeMissing = createPreferencesStore(missing.storage);
+    await storeMissing.persist.rehydrate();
+    expect(storeMissing.getState().handoverPaper).toBe("80mm");
+
+    const persistedWins = makeStorage({
+      "open-pos.print.handoverPaper": "80mm",
+      pos_preferences: JSON.stringify({ state: { handoverPaper: "a4" }, version: 0 }),
+    });
+    const storePersisted = createPreferencesStore(persistedWins.storage);
+    await storePersisted.persist.rehydrate();
+    expect(storePersisted.getState().handoverPaper).toBe("a4");
+
+    const throwingStorage = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => {
+        throw new Error("SecurityError");
+      },
+    };
+    const storeThrowing = createPreferencesStore(throwingStorage);
+    await storeThrowing.persist.rehydrate();
+    expect(storeThrowing.getState().handoverPaper).toBe("80mm");
+  });
 });
 
 describe("mergePreferences", () => {
@@ -297,6 +398,16 @@ describe("mergePreferences", () => {
       receiptAutoPrint: false,
       receiptPaper: "80mm",
       receiptShowQr: true,
+    });
+  });
+
+  it("restores valid handoverPaper, falls back on invalid, and adopts a valid legacy value", () => {
+    expect(mergePreferences({ handoverPaper: "a4" }, current)).toMatchObject({ handoverPaper: "a4" });
+    expect(mergePreferences({ handoverPaper: "letter" }, current)).toMatchObject({ handoverPaper: "80mm" });
+    expect(mergePreferences({}, current, "a4")).toMatchObject({ handoverPaper: "a4" });
+    expect(mergePreferences({}, current, "letter")).toMatchObject({ handoverPaper: "80mm" });
+    expect(mergePreferences({ handoverPaper: "80mm" }, current, "a4")).toMatchObject({
+      handoverPaper: "80mm",
     });
   });
 });
