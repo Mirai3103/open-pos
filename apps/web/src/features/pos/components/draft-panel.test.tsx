@@ -15,6 +15,7 @@ import { NoShiftNotice } from "./no-shift-notice";
 import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { DraftPanel } from "./draft-panel";
+import { BillDiscountControl } from "./manual-discount-controls";
 import * as paymentMethodStore from "../lib/payment-method";
 import type { SalesDraftItemResponse, SalesServiceSessionResponse } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
@@ -709,6 +710,11 @@ describe("DraftPanel server estimate", () => {
         } else if (isValidElement<{ children?: ReactNode; onClick?: (e: unknown) => void }>(node)) {
           if (node.type === "button" && node.props.children === label && typeof node.props.onClick === "function") {
             out.push(node.props.onClick);
+          }
+          if (node.type === BillDiscountControl) {
+            const render = node.type as (props: unknown) => ReactNode;
+            findButtons(render(node.props), label, out);
+            return out;
           }
           findButtons(node.props.children, label, out);
         }

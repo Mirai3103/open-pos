@@ -2,6 +2,7 @@ import { describe, expect, it, mock } from "bun:test";
 import { isValidElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { DineInPanel } from "./dine-in-panel";
+import { BillDiscountControl, ItemDiscountControl } from "./manual-discount-controls";
 import { deriveDineInStatus } from "../lib/dine-in";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 
@@ -603,6 +604,11 @@ describe("DineInPanel", () => {
         } else if (isValidElement<{ children?: ReactNode; onClick?: (e: unknown) => void }>(node)) {
           if (node.type === "button" && node.props.children === label && typeof node.props.onClick === "function") {
             out.push(node.props.onClick);
+          }
+          if (node.type === BillDiscountControl || node.type === ItemDiscountControl) {
+            const render = node.type as (props: unknown) => ReactNode;
+            findButtons(render(node.props), label, out);
+            return out;
           }
           findButtons(node.props.children, label, out);
         }

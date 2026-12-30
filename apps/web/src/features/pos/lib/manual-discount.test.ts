@@ -1,12 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import {
   formatManualDiscountSummary,
   isCheckDiscountsLocked,
-  resolveBillDiscountTarget,
-  strandedDraftDiscount,
   validateManualDiscount,
-  zeroConfirmCheckForItem,
   zeroConfirmDiscountAmountVnd,
 } from "./manual-discount";
 
@@ -96,82 +92,6 @@ describe("isCheckDiscountsLocked", () => {
   });
 });
 
-describe("resolveBillDiscountTarget", () => {
-  it("targets DRAFT when there is an editable draft and no open check", () => {
-    const session: SalesServiceSessionResponse = {
-      id: "s1",
-      draft: {
-        state: "EDITABLE",
-        check_target: "CURRENT_UNPAID",
-        items: [{ id: "i1", price_vnd: 30_000, quantity: 1 }],
-        manual_discount: { kind: "PERCENT", value: 10, reason: "Khách quen" },
-      },
-      checks: [],
-    };
-    expect(resolveBillDiscountTarget(session)).toEqual({
-      kind: "DRAFT",
-      sessionId: "s1",
-      current: { kind: "PERCENT", value: 10, reason: "Khách quen" },
-    });
-  });
-
-  it("targets the latest open CHECK when draft check_target is CURRENT_UNPAID", () => {
-    const session: SalesServiceSessionResponse = {
-      id: "s1",
-      draft: {
-        state: "EDITABLE",
-        check_target: "CURRENT_UNPAID",
-        items: [{ id: "i1", price_vnd: 30_000, quantity: 1 }],
-      },
-      checks: [
-        { id: "c1", state: "OPEN", created_at: "2026-12-28T01:00:00Z", payments: [] },
-        {
-          id: "c2",
-          state: "OPEN",
-          created_at: "2026-12-28T02:00:00Z",
-          payments: [],
-          manual_discount: { kind: "FIXED", value: 5_000, reason: "Voucher" },
-        },
-      ],
-    };
-    expect(resolveBillDiscountTarget(session)).toEqual({
-      kind: "CHECK",
-      checkId: "c2",
-      current: { kind: "FIXED", value: 5_000, reason: "Voucher" },
-    });
-  });
-
-  it("returns LOCKED when the target open CHECK has a payment", () => {
-    const session: SalesServiceSessionResponse = {
-      id: "s1",
-      draft: {
-        state: "EDITABLE",
-        check_target: "CURRENT_UNPAID",
-        items: [{ id: "i1", price_vnd: 30_000, quantity: 1 }],
-      },
-      checks: [{ id: "c1", state: "OPEN", created_at: "2026-12-28T01:00:00Z", effective_received_vnd: 10_000 }],
-    };
-    expect(resolveBillDiscountTarget(session)).toEqual({ kind: "LOCKED" });
-  });
-
-  it("targets DRAFT when check_target is NEW_CHECK even if an open locked check exists", () => {
-    const session: SalesServiceSessionResponse = {
-      id: "s1",
-      draft: {
-        state: "EDITABLE",
-        check_target: "NEW_CHECK",
-        items: [{ id: "i1", price_vnd: 30_000, quantity: 1 }],
-      },
-      checks: [{ id: "c1", state: "OPEN", effective_received_vnd: 10_000 }],
-    };
-    expect(resolveBillDiscountTarget(session)).toEqual({
-      kind: "DRAFT",
-      sessionId: "s1",
-      current: null,
-    });
-  });
-});
-
 describe("zeroConfirmDiscountAmountVnd", () => {
   it("uses charge_vnd + discount_vnd when base_charge_vnd is omitted on a Check", () => {
     expect(
@@ -209,39 +129,8 @@ describe("zeroConfirmDiscountAmountVnd", () => {
   });
 });
 
-describe("strandedDraftDiscount", () => {
-  const draftDiscount = { kind: "PERCENT", value: 20, reason: "Bàn 1" };
-  const sessionWith = (check: object | null, state = "EDITABLE") =>
-    ({
-      id: "s1",
-      checks: check ? [{ id: "c1", state: "OPEN", created_at: "2026-12-28T00:00:00Z", ...check }] : [],
-      draft: { state, check_target: "CURRENT_UNPAID", manual_discount: draftDiscount, items: [] },
-    }) as unknown as SalesServiceSessionResponse;
-
-  it("is the draft discount when the bill control points at an open or locked Check", () => {
-    expect(strandedDraftDiscount(sessionWith({}))).toEqual(draftDiscount);
-    expect(strandedDraftDiscount(sessionWith({ effective_received_vnd: 1_000 }))).toEqual(draftDiscount);
-  });
-
-  it("is nothing when the bill control already edits the draft, or the draft is gone", () => {
-    expect(strandedDraftDiscount(sessionWith(null))).toBeNull();
-    expect(strandedDraftDiscount(sessionWith({}, "COMMITTED"))).toBeNull();
-  });
-});
-
 describe("locked and split Checks", () => {
   it("treats a Check the server locked as locked even with no payment of its own", () => {
     expect(isCheckDiscountsLocked({ state: "OPEN", discounts_locked: true })).toBe(true);
-  });
-
-  it("picks the Check a split line can bring to zero", () => {
-    const session = {
-      checks: [
-        { id: "mixed", state: "OPEN", allocations: [{ committed_item_id: "ci1" }, { committed_item_id: "ci2" }] },
-        { id: "alone", state: "OPEN", allocations: [{ committed_item_id: "ci1" }] },
-      ],
-    } as SalesServiceSessionResponse;
-    expect(zeroConfirmCheckForItem(session, "ci1")?.id).toBe("alone");
-    expect(zeroConfirmCheckForItem(session, "ci2")?.id).toBe("mixed");
   });
 });

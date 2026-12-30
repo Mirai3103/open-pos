@@ -19,12 +19,10 @@ import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
 import { summaryDeductions, checkHasDiscounts, itemDiscounts, itemDiscountVnd } from "@/lib/discounts";
 import { estimateDiscounts } from "../lib/discounts";
-import {
-  formatManualDiscountSummary,
-  isCheckDiscountsLocked,
-  resolveBillDiscountTarget,
-  strandedDraftDiscount,
-} from "../lib/manual-discount";
+import { resolveBillDiscountTarget, strandedDraftDiscount } from "../api/manual-discount-workflow";
+import { isCheckDiscountsLocked } from "../lib/manual-discount";
+import { CheckTotalBreakdown, type CheckTotalRow } from "./check-total-breakdown";
+import { BillDiscountControl, ItemDiscountControl } from "./manual-discount-controls";
 import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
@@ -143,6 +141,45 @@ export function DineInPanel(props: DineInPanelProps) {
     submittedOrders.length > 0 &&
     ((props.canPrintKitchen && Boolean(props.onReprintKitchen)) ||
       (props.canPrintLabels && Boolean(props.onReprintLabels)));
+  const totalRows: CheckTotalRow[] = hasAnyCheckDiscounts
+    ? [
+        {
+          label: "Phải trả",
+          valueVnd: totalApplied > 0 ? totalCharge : owed,
+          variant: "total",
+          tone: owed > 0 ? "warning" : "foreground",
+          divider: true,
+        },
+        ...(totalApplied > 0
+          ? [
+              {
+                label: "Còn phải thu",
+                valueVnd: owed,
+                variant: "secondary" as const,
+                tone: owed > 0 ? ("warning" as const) : ("foreground" as const),
+                weight: "bold" as const,
+              },
+            ]
+          : []),
+      ]
+    : nothingBilledYet
+      ? [
+          {
+            label: "Dự kiến phải trả",
+            valueVnd: addedChargeVnd,
+            variant: "total",
+            tone: "success",
+            dimmed: props.isEstimatePending === true,
+          },
+        ]
+      : [
+          {
+            label: "Còn phải thu",
+            valueVnd: owed,
+            variant: "total",
+            tone: owed > 0 ? "warning" : "foreground",
+          },
+        ];
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${className ?? ""}`}>
@@ -261,49 +298,21 @@ export function DineInPanel(props: DineInPanelProps) {
                   </div>
                   <DiscountLines lines={itemDiscounts(check, a.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
                   {canEditCheckItem && (
-                    <div className="flex items-center gap-1.5 pl-2 pt-0.5 text-2xs">
-                      <span className="text-muted-foreground">
-                        {a.manual_discount
-                          ? `Giảm tay ${formatManualDiscountSummary(a.manual_discount)}`
-                          : "Giảm tay"}
-                      </span>
-                      {a.manual_discount ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={!props.isShiftOpen}
-                            onClick={() =>
-                              props.onEditCommittedItemDiscount?.(
-                                a.committed_item_id!,
-                                a.manual_discount ?? null,
-                              )
-                            }
-                            className="font-semibold text-primary hover:underline disabled:opacity-50"
-                          >
-                            sửa
-                          </button>
-                          {props.onRemoveCommittedItemDiscount && (
-                            <button
-                              type="button"
-                              disabled={!props.isShiftOpen}
-                              onClick={() => props.onRemoveCommittedItemDiscount?.(a.committed_item_id!)}
-                              className="font-semibold text-destructive hover:underline disabled:opacity-50"
-                            >
-                              bỏ
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!props.isShiftOpen}
-                          onClick={() => props.onEditCommittedItemDiscount?.(a.committed_item_id!, null)}
-                          className="font-semibold text-primary hover:underline disabled:opacity-50"
-                        >
-                          + Giảm giá
-                        </button>
-                      )}
-                    </div>
+                    <ItemDiscountControl
+                      manualDiscount={a.manual_discount ?? null}
+                      disabled={!props.isShiftOpen}
+                      onEdit={() =>
+                        props.onEditCommittedItemDiscount?.(
+                          a.committed_item_id!,
+                          a.manual_discount ?? null,
+                        )
+                      }
+                      onRemove={
+                        props.onRemoveCommittedItemDiscount
+                          ? () => props.onRemoveCommittedItemDiscount?.(a.committed_item_id!)
+                          : undefined
+                      }
+                    />
                   )}
                 </div>
               );
@@ -395,82 +404,20 @@ export function DineInPanel(props: DineInPanelProps) {
           />
         )}
         {showBillDiscountControl && (
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate text-muted-foreground">
-              {billManualDiscount
-                ? `Chiết khấu đơn ${formatManualDiscountSummary(billManualDiscount)}`
-                : "Chiết khấu đơn"}
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              {billManualDiscount ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={!props.isShiftOpen}
-                    onClick={() => props.onEditBillDiscount?.()}
-                    className="font-semibold text-primary hover:underline disabled:opacity-50"
-                  >
-                    sửa
-                  </button>
-                  {props.onRemoveBillDiscount && (
-                    <button
-                      type="button"
-                      disabled={!props.isShiftOpen}
-                      onClick={() => props.onRemoveBillDiscount?.()}
-                      className="font-semibold text-destructive hover:underline disabled:opacity-50"
-                    >
-                      bỏ
-                    </button>
-                  )}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!props.isShiftOpen}
-                  onClick={() => props.onEditBillDiscount?.()}
-                  className="font-semibold text-primary hover:underline disabled:opacity-50"
-                >
-                  + Giảm giá
-                </button>
-              )}
-            </span>
-          </div>
+          <BillDiscountControl
+            discount={billManualDiscount}
+            disabled={!props.isShiftOpen}
+            onEdit={() => props.onEditBillDiscount?.()}
+            onRemove={
+              props.onRemoveBillDiscount ? () => props.onRemoveBillDiscount?.() : undefined
+            }
+          />
         )}
-        {hasAnyCheckDiscounts ? (
-          <>
-            <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-              <span>Tạm tính</span>
-              <span className="font-mono font-semibold text-foreground tabular-nums">
-                {formatVND(totalBaseCharge)}
-              </span>
-            </div>
-            <DiscountLines lines={deductions} />
-            <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
-              <span className="text-sm font-bold">Phải trả</span>
-              <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>
-                {formatVND(totalApplied > 0 ? totalCharge : owed)}
-              </span>
-            </div>
-            {totalApplied > 0 && (
-              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-                <span>Còn phải thu</span>
-                <span className={`font-mono font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>
-                  {formatVND(owed)}
-                </span>
-              </div>
-            )}
-          </>
-        ) : nothingBilledYet ? (
-          <div className={`flex items-baseline justify-between transition-opacity${estimateDimClass}`}>
-            <span className="text-sm font-bold">Dự kiến phải trả</span>
-            <span className="font-mono text-2xl font-bold tabular-nums text-success">{formatVND(addedChargeVnd)}</span>
-          </div>
-        ) : (
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm font-bold">Còn phải thu</span>
-            <span className={`font-mono text-2xl font-bold tabular-nums ${owed > 0 ? "text-warning" : "text-foreground"}`}>{formatVND(owed)}</span>
-          </div>
-        )}
+        <CheckTotalBreakdown
+          subtotal={hasAnyCheckDiscounts ? { valueVnd: totalBaseCharge } : undefined}
+          discountLines={hasAnyCheckDiscounts ? deductions : []}
+          rows={totalRows}
+        />
       </div>
 
       <DineInActions

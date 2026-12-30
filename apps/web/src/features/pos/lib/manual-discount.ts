@@ -4,7 +4,6 @@ import type {
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
-import { listLiveChecks } from "./phase";
 
 export type ManualDiscountKind = "PERCENT" | "FIXED";
 export type ManualDiscountScope = "ITEM" | "BILL";
@@ -91,87 +90,6 @@ export function isCheckDiscountsLocked(
 }
 
 /**
- * Finds the latest OPEN Check that a `CURRENT_UNPAID` draft commits onto,
- * matching the server's `LockCurrentOpenCheck` ordering (`created_at DESC`).
- */
-export function latestOpenCheck(
-  session: SalesServiceSessionResponse | null | undefined,
-): SalesCheckResponse | null {
-  const open = listLiveChecks(session).filter((check) => check.state === "OPEN");
-  if (open.length === 0) return null;
-  return open.reduce((latest, candidate) => {
-    const latestAt = latest.created_at ?? "";
-    const candidateAt = candidate.created_at ?? "";
-    if (candidateAt !== "" && latestAt !== "" && candidateAt >= latestAt) {
-      return candidate;
-    }
-    if (latestAt === "" && candidateAt !== "") return candidate;
-    return latestAt === "" && candidateAt === "" ? candidate : latest;
-  });
-}
-
-export type BillDiscountTarget =
-  | { kind: "CHECK"; checkId: string; current: SalesManualDiscountResponse | null }
-  | { kind: "DRAFT"; sessionId: string; current: SalesManualDiscountResponse | null }
-  | { kind: "LOCKED" }
-  | { kind: "NONE" };
-
-/**
- * Decides which resource the POS bill discount control targets:
- * - An editable draft with NO open target Check edits the draft bill discount.
- * - An editable draft targeting an open Check (or a session with an open Check
- *   and no editable draft) edits that Check, or is LOCKED if it has a payment.
- */
-export function resolveBillDiscountTarget(
-  session: SalesServiceSessionResponse | null | undefined,
-): BillDiscountTarget {
-  if (!session?.id) return { kind: "NONE" };
-  const draft = session.draft;
-  const hasEditableDraft = draft?.state === "EDITABLE";
-  const targetsExistingCheck =
-    !hasEditableDraft || (draft?.check_target ?? "CURRENT_UNPAID") === "CURRENT_UNPAID";
-
-  if (targetsExistingCheck) {
-    const targetCheck = latestOpenCheck(session);
-    if (targetCheck?.id) {
-      if (isCheckDiscountsLocked(targetCheck)) return { kind: "LOCKED" };
-      return {
-        kind: "CHECK",
-        checkId: targetCheck.id,
-        current: targetCheck.manual_discount ?? null,
-      };
-    }
-  }
-
-  if (hasEditableDraft) {
-    return {
-      kind: "DRAFT",
-      sessionId: session.id,
-      current: draft?.manual_discount ?? null,
-    };
-  }
-
-  return { kind: "NONE" };
-}
-
-/**
- * The Check a line discount would bring to zero, among those holding the item:
- * only one with nothing else on it can get there.
- */
-export function zeroConfirmCheckForItem(
-  session: SalesServiceSessionResponse | null | undefined,
-  committedItemId: string,
-): SalesCheckResponse | null {
-  const holding = listLiveChecks(session).filter((check) =>
-    (check.allocations ?? []).some((a) => a.committed_item_id === committedItemId),
-  );
-  const alone = holding.find((check) =>
-    (check.allocations ?? []).every((a) => a.withdrawn || a.committed_item_id === committedItemId),
-  );
-  return alone ?? holding[0] ?? null;
-}
-
-/**
  * Server-derived discount amount shown in the zero-check confirmation dialog.
  * Never computes prices from catalog data.
  */
@@ -191,18 +109,4 @@ export function zeroConfirmDiscountAmountVnd(
     return Math.max(0, estimate.draft_subtotal_vnd - added);
   }
   return 0;
-}
-
-/**
- * The bill discount still held by the unsent items while the bill control points
- * at a Check (typically after a table merge). Commit may refuse it, so the
- * cashier needs its own way to remove it.
- */
-export function strandedDraftDiscount(
-  session: SalesServiceSessionResponse | null | undefined,
-): SalesManualDiscountResponse | null {
-  if (session?.draft?.state !== "EDITABLE") return null;
-  const target = resolveBillDiscountTarget(session);
-  if (target.kind !== "CHECK" && target.kind !== "LOCKED") return null;
-  return session.draft.manual_discount ?? null;
 }

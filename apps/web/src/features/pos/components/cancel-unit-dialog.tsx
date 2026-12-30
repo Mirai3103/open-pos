@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { SalesPreparationUnitResponse } from "@/api/generated/models";
 import { Modal } from "@/components/ui/modal";
-import { CANCEL_UNIT_REASONS } from "../api/use-session-actions";
+import { CANCEL_UNIT_REASONS } from "../api/session-corrections";
 
 export interface CancelUnitDialogProps {
   unit: SalesPreparationUnitResponse | null;
