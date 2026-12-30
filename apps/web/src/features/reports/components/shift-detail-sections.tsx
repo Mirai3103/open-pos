@@ -2,11 +2,13 @@ import { Fragment, useState, type ReactElement } from "react";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import type {
   ReportsHandoverCashMovement,
+  ReportsHandoverSalesSummary,
   ReportsManualDiscountStaffRow,
   ReportsPaymentMethodBreakdown,
   ReportsServiceModeBreakdown,
   ReportsShiftCategoryBreakdown,
   ReportsShiftDetailResponse,
+  ReportsShiftDetailSalesSummary,
   ReportsShiftOrderRow,
   ReportsShiftPromotionsSummary,
   ReportsShiftUnpaidSummary,
@@ -19,7 +21,7 @@ import {
   formatServiceModeLabel,
 } from "@/lib/printing/builders/labels";
 import { cn, formatVND } from "@/lib/utils";
-import { formatReportTimestamp } from "../lib/period";
+import { formatReportTimestamp } from "../lib/format";
 
 const CARD_SURFACE = "rounded-2xl border border-border bg-card p-4 shadow-2xs";
 const SECTION_TITLE = "text-sm font-bold text-foreground";
@@ -74,6 +76,74 @@ export function formatShiftPlaceLabel(
   if (names.length > 0) return names.join(", ");
   if (serviceMode === "DINE_IN") return "Tại chỗ";
   return "—";
+}
+
+const SUMMARY_LABEL = "text-2xs font-bold tracking-wide text-muted-foreground uppercase";
+
+/** Compact shift revenue breakdown showing discount beside comp, order count, and AOV. */
+export function ShiftSalesSummarySection({
+  summary,
+}: {
+  summary: ReportsHandoverSalesSummary | ReportsShiftDetailSalesSummary;
+}): ReactElement {
+  const aov = summary.average_order_value_vnd;
+  const formattedAov = aov != null && Number.isFinite(aov) ? formatVND(aov) : "—";
+
+  return (
+    <section className="space-y-2 border-t border-border pt-4">
+      <h3 className={SUMMARY_LABEL}>Tổng quan bán hàng trong ca</h3>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl border border-border bg-card p-3 text-xs">
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Doanh thu gộp</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.gross_sales_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Doanh thu thuần</dt>
+          <dd className="font-mono font-bold text-foreground">
+            {formatVND(summary.net_revenue_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Giảm giá</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.discount_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Miễn tính tiền</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.comp_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Hoàn tiền</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.refunded_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Hủy món</dt>
+          <dd className="font-mono font-semibold text-foreground">
+            {formatVND(summary.cancelled_vnd ?? 0)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Số hóa đơn</dt>
+          <dd className="font-mono font-semibold tabular-nums text-foreground">
+            {summary.completed_sales_count ?? 0}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-muted-foreground">Trung bình hóa đơn</dt>
+          <dd className="font-mono font-semibold tabular-nums text-foreground">
+            {formattedAov}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
 }
 
 function formatNullableMoney(amount?: number | null): string {

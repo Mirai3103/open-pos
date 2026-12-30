@@ -1,19 +1,11 @@
 import { useMemo, useState, type ReactElement } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
 import type { InventoryGrossProfitResponse } from "@/api/generated/models";
 import {
-  GrossProfitKpis,
-  ReportItemsTable,
-  ReportWarnings,
-} from "@/features/inventory/components/gross-profit-report";
+  ReportPageShell,
+  useReportPage,
+  useReportShell,
+} from "@/components/reports/report-page-shell";
 import { formatPct } from "@/features/inventory/lib/costing";
-import {
-  fillDays,
-  toFigures,
-  toReportItems,
-  type DayPoint,
-} from "@/features/inventory/lib/report-range";
 import {
   ChartMetricSwitch,
   HorizontalRankChart,
@@ -21,27 +13,16 @@ import {
   type HorizontalRankItem,
   type TimeSeriesDatum,
 } from "@/features/reports/components/charts";
-import { ReportsToolbar } from "@/features/reports/components/reports-toolbar";
-import {
-  currentDate,
-  formatFullDateKey,
-  resolveReportRange,
-  resolveReportView,
-  type ReportSearchParams,
-  type ReportViewMode,
-  type ResolvedReportRange,
-} from "@/features/reports/lib/period";
-import { useMidnightRollover } from "@/features/reports/lib/use-midnight-rollover";
-import { useStoreProfile } from "@/features/store/api/use-store-profile";
+import { formatFullDateKey, type ReportViewMode, type ResolvedReportRange } from "@/lib/date-range";
 import { buildGrossProfitPrintDocument } from "@/lib/printing/builders/inventory-report";
-import { printService } from "@/lib/printing/service";
 import { cn, formatVND } from "@/lib/utils";
-import { useSessionStore } from "@/stores/use-session-store";
 import {
-  downloadInventoryReportsXLSX,
   inventoryReportErrorMessage,
+  inventoryReportExportConfig,
   useGrossProfitReport,
 } from "../api/use-inventory-reports";
+import { fillDays, toFigures, toReportItems, type DayPoint } from "../lib/report-data";
+import { GrossProfitKpis, ReportItemsTable, ReportWarnings } from "./gross-profit-sections";
 
 const NUM_CELL = "px-4 py-2.5 text-right font-mono tabular-nums text-foreground whitespace-nowrap";
 
@@ -223,96 +204,27 @@ export function GrossProfitReportPanel({
 }
 
 export function GrossProfitReportView(): ReactElement {
-  useMidnightRollover();
-  const search = useSearch({ from: "/_app/manage/reports" });
-  const navigate = useNavigate({ from: "/manage/reports/gross-profit" });
-  const resolved = resolveReportRange(search, currentDate());
-  const range = resolved.ok ? resolved.range : null;
-
-  const { report, isPending, isFetching, error, refetch } = useGrossProfitReport(range);
-  const { profile } = useStoreProfile();
-  const displayName = useSessionStore((s) => s.displayName);
-  const loginCode = useSessionStore((s) => s.loginCode);
-  const [isPrinting, setIsPrinting] = useState(false);
-
-  const handleSearchChange = (next: ReportSearchParams) => {
-    void navigate({ search: next, replace: true });
-  };
-
-  const handlePrint = async () => {
-    if (!report || !range || isFetching || isPrinting) return;
-    setIsPrinting(true);
-    try {
-      const doc = buildGrossProfitPrintDocument({
-        storeName: profile?.store_name || "Cửa hàng",
-        storeAddress: profile?.address,
-        storeHotline: profile?.hotline,
-        periodLabel: range.label,
-        printedBy: displayName || loginCode || "Nhân viên",
-        report,
-      });
-      await printService.print(doc, "a4");
-    } catch {
-      toast.error("Không thể mở bản in. Vui lòng thử lại.");
-    } finally {
-      setIsPrinting(false);
-    }
-  };
+  const page = useReportPage("/manage/reports/gross-profit");
+  const query = useGrossProfitReport(page.range);
+  const shell = useReportShell(page, query, {
+    errorMessage: inventoryReportErrorMessage,
+    exportConfig: inventoryReportExportConfig(
+      "gross_profit",
+      "Lãi gộp theo món & theo ngày (2 sheet)",
+    ),
+    buildPrintDocument: (context) => buildGrossProfitPrintDocument(context),
+  });
 
   return (
-    <div className="space-y-4">
-      <ReportsToolbar
-        exportConfig={{
-          allLabel: "Xuất toàn bộ báo cáo Kho",
-          allHint: "Nhập–Xuất–Tồn, Lãi gộp, Nhập hàng & Hao hụt (5 sheet)",
-          sectionLabel: "Xuất tab hiện tại",
-          sectionHint: "Lãi gộp theo món & theo ngày (2 sheet)",
-          onDownload: (target) => {
-            if (!range) {
-              return Promise.reject(new Error("Khoảng thời gian báo cáo không hợp lệ."));
-            }
-            return downloadInventoryReportsXLSX(
-              range,
-              target === "all" ? "all" : "gross_profit",
-            );
-          },
-        }}
-        range={range}
-        search={search}
-        onSearchChange={handleSearchChange}
-        rangeError={resolved.ok ? null : resolved.error}
-        isFetching={isFetching}
-        onRefresh={() => void refetch()}
-        onPrint={report ? () => void handlePrint() : undefined}
-        isPrinting={isPrinting}
-      />
-
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
-        >
-          <span>{inventoryReportErrorMessage(error)}</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="min-h-[48px] font-bold underline"
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Đang tải báo cáo…
-        </p>
-      ) : (
+    <ReportPageShell {...shell}>
+      {({ report, range }) => (
         <GrossProfitReportPanel
           range={range}
           report={report}
-          isFetching={isFetching}
-          view={resolveReportView(search)}
+          isFetching={query.isFetching}
+          view={page.view}
         />
       )}
-    </div>
+    </ReportPageShell>
   );
 }

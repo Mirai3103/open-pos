@@ -1,11 +1,8 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { BarChart3, ChevronDown, Download, FileSpreadsheet, Printer, RefreshCw, Table2 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Chip, INPUT_CLASS } from "@/features/catalog/components/form-bits";
-import { cn } from "@/lib/utils";
-import { downloadReportsXLSX, type ReportExportSection } from "../api/use-reports";
 import {
   REPORT_PRESETS,
   currentDate,
@@ -16,72 +13,52 @@ import {
   type ReportSearchParams,
   type ReportViewMode,
   type ResolvedReportRange,
-} from "../lib/period";
+} from "@/lib/date-range";
+import { cn } from "@/lib/utils";
 
 function isCompleteDateInput(value: string): boolean {
   const parsed = parseDateKey(value);
   return parsed !== null && parsed.getFullYear() >= 1000;
 }
 
-const SECTION_EXPORT_META: Record<
-  Exclude<ReportExportSection, "all">,
-  { label: string; hint: string }
-> = {
-  overview: { label: "Xuất tab hiện tại", hint: "Tổng quan, theo ngày & theo giờ (3 sheet)" },
-  products: { label: "Xuất tab hiện tại", hint: "Thực đơn, món bán & topping" },
-  shifts: { label: "Xuất tab hiện tại", hint: "Ca làm việc & đối soát" },
-  operations: { label: "Xuất tab hiện tại", hint: "Vận hành, KDS & thất thoát" },
-  promotions: { label: "Xuất tab hiện tại", hint: "Chương trình khuyến mãi" },
-};
-
 export interface ReportsToolbarExportConfig {
   allLabel: string;
   allHint: string;
   sectionLabel: string;
   sectionHint: string;
-  onDownload: (target: "all" | "section") => Promise<string>;
 }
 
-interface ReportsToolbarCommonProps {
+export interface ReportsToolbarProps {
   range: ResolvedReportRange | null;
   search: ReportSearchParams;
   onSearchChange: (next: ReportSearchParams) => void;
   rangeError: string | null;
   isFetching: boolean;
+  isExporting: boolean;
   onRefresh: () => void;
   onPrint?: () => void;
   isPrinting?: boolean;
+  exportConfig: ReportsToolbarExportConfig;
+  onExport: (target: "all" | "section") => void;
 }
 
-export type ReportsToolbarProps = ReportsToolbarCommonProps &
-  (
-    | {
-        section: Exclude<ReportExportSection, "all">;
-        exportConfig?: never;
-      }
-    | {
-        section?: never;
-        exportConfig: ReportsToolbarExportConfig;
-      }
-  );
-
 export function ReportsToolbar({
-  section,
-  exportConfig,
   range,
   search,
   onSearchChange,
   rangeError,
   isFetching,
+  isExporting,
   onRefresh,
   onPrint,
   isPrinting = false,
+  exportConfig,
+  onExport,
 }: ReportsToolbarProps): ReactElement {
   const activePreset: ReportPreset = search.preset ?? "today";
   const activeView = resolveReportView(search);
   const preservedView = search.view === "table" ? ({ view: "table" as const }) : {};
   const [exportOpen, setExportOpen] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
   const [draftFrom, setDraftFrom] = useState(search.from ?? "");
   const [draftTo, setDraftTo] = useState(search.to ?? "");
 
@@ -157,34 +134,6 @@ export function ReportsToolbar({
     if (next === activeView) return;
     const { view: _prev, ...rest } = search;
     onSearchChange(next === "table" ? { ...rest, view: "table" } : rest);
-  };
-
-  const resolvedExport: ReportsToolbarExportConfig =
-    exportConfig ?? {
-      allLabel: "Xuất toàn bộ kỳ (7 sheet)",
-      allHint: "Tổng quan, ngày, giờ, món, ca, vận hành & khuyến mãi",
-      sectionLabel: SECTION_EXPORT_META[section].label,
-      sectionHint: SECTION_EXPORT_META[section].hint,
-      onDownload: (target) => {
-        if (!range) {
-          return Promise.reject(new Error("Khoảng thời gian báo cáo không hợp lệ."));
-        }
-        return downloadReportsXLSX(range, target === "all" ? "all" : section);
-      },
-    };
-
-  const handleExport = async (target: "all" | "section") => {
-    if (!range || isExporting) return;
-    setExportOpen(false);
-    setIsExporting(true);
-    try {
-      const filename = await resolvedExport.onDownload(target);
-      toast.success(`Đã tải xuống ${filename}`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Không thể xuất file Excel. Vui lòng thử lại.");
-    } finally {
-      setIsExporting(false);
-    }
   };
 
   return (
@@ -321,24 +270,30 @@ export function ReportsToolbar({
             <PopoverContent align="end" sideOffset={6} className="w-72 gap-1 p-1.5">
               <button
                 type="button"
-                onClick={() => void handleExport("all")}
+                onClick={() => {
+                  setExportOpen(false);
+                  onExport("all");
+                }}
                 className="flex min-h-[48px] w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-foreground">{resolvedExport.allLabel}</div>
-                  <div className="text-2xs text-muted-foreground">{resolvedExport.allHint}</div>
+                  <div className="text-xs font-bold text-foreground">{exportConfig.allLabel}</div>
+                  <div className="text-2xs text-muted-foreground">{exportConfig.allHint}</div>
                 </div>
               </button>
               <button
                 type="button"
-                onClick={() => void handleExport("section")}
+                onClick={() => {
+                  setExportOpen(false);
+                  onExport("section");
+                }}
                 className="flex min-h-[48px] w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Download className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-foreground">{resolvedExport.sectionLabel}</div>
-                  <div className="text-2xs text-muted-foreground">{resolvedExport.sectionHint}</div>
+                  <div className="text-xs font-bold text-foreground">{exportConfig.sectionLabel}</div>
+                  <div className="text-2xs text-muted-foreground">{exportConfig.sectionHint}</div>
                 </div>
               </button>
             </PopoverContent>

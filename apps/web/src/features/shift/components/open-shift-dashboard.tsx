@@ -20,7 +20,7 @@ import { Modal } from "@/components/ui/modal";
 import { SaleDetailSheet } from "@/features/history/components/sale-detail-sheet";
 import { selectPosSession } from "@/features/pos";
 import { reportErrorMessage, useShiftDetail } from "@/features/reports/api/use-reports";
-import { ShiftDetailModal } from "@/features/reports/components/shift-detail-modal";
+import { SalesShiftInspector } from "@/features/reports/components/shift-inspector";
 import {
   ShiftCashMovementsList,
   ShiftOrdersList,
@@ -625,9 +625,10 @@ export function OpenShiftDashboard({ shift }: OpenShiftDashboardProps) {
 
       {/* Live Shift Detail Modal (unmounts immediately when blind count turns ON) */}
       {!blindCountOn && detailModalOpen && (
-        <ShiftDetailModal
+        <SalesShiftInspector
           shiftId={shift.id}
           live
+          presentation="modal"
           onClose={() => setDetailModalOpen(false)}
           onNavigateSession={handleNavigateSession}
         />

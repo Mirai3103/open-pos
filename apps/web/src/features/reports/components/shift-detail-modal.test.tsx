@@ -32,7 +32,7 @@ mock.module("@/features/reports/api/use-reports", () => ({
   },
 }));
 
-const { ShiftDetailModal, ShiftDetailModalContent } = await import("./shift-detail-modal");
+const { SalesShiftInspector, SalesShiftInspectorContent } = await import("./shift-inspector");
 const {
   ShiftCashMovementsList,
   ShiftCategoriesTable,
@@ -220,11 +220,12 @@ function makeOpenShiftDetail(overrides?: Partial<ReportsShiftDetailResponse>): R
   };
 }
 
-describe("ShiftDetailModalContent", () => {
+describe("SalesShiftInspectorContent (modal)", () => {
   it("renders full 11 KPIs, breakdowns, nested items, unpaid card, and zero forbidden placeholders for an OPEN shift", () => {
     const detail = makeOpenShiftDetail();
     const html = renderToStaticMarkup(
-      <ShiftDetailModalContent
+      <SalesShiftInspectorContent
+        presentation="modal"
         shiftId={detail.shift!.id!}
         detail={detail}
         isPending={false}
@@ -307,7 +308,8 @@ describe("ShiftDetailModalContent", () => {
     const detail = makeOpenShiftDetail();
 
     const payInHtml = renderToStaticMarkup(
-      <ShiftDetailModalContent
+      <SalesShiftInspectorContent
+        presentation="modal"
         shiftId={detail.shift!.id!}
         detail={detail}
         isPending={false}
@@ -322,7 +324,8 @@ describe("ShiftDetailModalContent", () => {
     expect(payInHtml).not.toContain("Mua đá viên");
 
     const payOutHtml = renderToStaticMarkup(
-      <ShiftDetailModalContent
+      <SalesShiftInspectorContent
+        presentation="modal"
         shiftId={detail.shift!.id!}
         detail={detail}
         isPending={false}
@@ -338,7 +341,8 @@ describe("ShiftDetailModalContent", () => {
     expect(payOutHtml).not.toContain("Đổi tiền lẻ");
 
     const unpaidHtml = renderToStaticMarkup(
-      <ShiftDetailModalContent
+      <SalesShiftInspectorContent
+        presentation="modal"
         shiftId={detail.shift!.id!}
         detail={detail}
         isPending={false}
@@ -388,7 +392,8 @@ describe("ShiftDetailModalContent", () => {
     });
 
     const html = renderToStaticMarkup(
-      <ShiftDetailModalContent
+      <SalesShiftInspectorContent
+        presentation="modal"
         shiftId={closedDetail.shift!.id!}
         detail={closedDetail}
         isPending={false}
@@ -411,7 +416,8 @@ describe("ShiftDetailModalContent", () => {
   it("preserves loaded detail with inline alert during transient poll error, and replaces body when error has no detail", () => {
     const detail = makeOpenShiftDetail();
     const withDetailHtml = renderToStaticMarkup(
-      <ShiftDetailModalContent
+      <SalesShiftInspectorContent
+        presentation="modal"
         shiftId={detail.shift!.id!}
         detail={detail}
         isPending={false}
@@ -428,7 +434,8 @@ describe("ShiftDetailModalContent", () => {
     );
 
     const noDetailHtml = renderToStaticMarkup(
-      <ShiftDetailModalContent
+      <SalesShiftInspectorContent
+        presentation="modal"
         shiftId={detail.shift!.id!}
         detail={null}
         isPending={false}
@@ -441,7 +448,7 @@ describe("ShiftDetailModalContent", () => {
   });
 });
 
-describe("ShiftDetailModal", () => {
+describe("SalesShiftInspector (open modal)", () => {
   beforeEach(() => {
     lastHookArgs = null;
     mockShiftDetailState = {
@@ -454,7 +461,7 @@ describe("ShiftDetailModal", () => {
   });
 
   it("returns null when shiftId is null", () => {
-    const html = renderToStaticMarkup(<ShiftDetailModal shiftId={null} onClose={() => {}} />);
+    const html = renderToStaticMarkup(<SalesShiftInspector shiftId={null} presentation="modal" onClose={() => {}} />);
     expect(html).toBe("");
     expect(lastHookArgs).toBeNull();
   });
@@ -470,7 +477,7 @@ describe("ShiftDetailModal", () => {
     };
 
     const html = renderToStaticMarkup(
-      <ShiftDetailModal shiftId={detail.shift!.id!} live onClose={() => {}} />,
+      <SalesShiftInspector shiftId={detail.shift!.id!} live presentation="modal" onClose={() => {}} />,
     );
 
     expect(lastHookArgs).toEqual({

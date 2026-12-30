@@ -1,4 +1,3 @@
-import { keepPreviousData, type QueryObserverResult } from "@tanstack/react-query";
 import {
   getInventoryReportsExportXlsx,
   useGetInventoryReportsGrossProfit,
@@ -17,18 +16,14 @@ import type {
   InventoryShrinkageReportResponse,
   InventoryStockMovementReportResponse,
 } from "@/api/generated/models";
-import { toReportApiParams, type ResolvedReportRange } from "@/features/reports/lib/period";
+import type { ReportExportConfig } from "@/components/reports/report-page-shell";
+import { toReportApiParams, type DateRange } from "@/lib/date-range";
+import { downloadBlobFile } from "@/lib/download-blob";
 import { messageForError } from "@/lib/error-messages";
+import { reportQueryOptions, reportQueryParams, useReportQuery } from "@/lib/report-query";
 import { ApiError, unwrap } from "@/lib/unwrap";
 
 export type InventoryReportExportSection = GetInventoryReportsExportXlsxSection;
-
-const REPORT_QUERY_OPTIONS = {
-  staleTime: 30_000,
-  refetchOnWindowFocus: false,
-} as const;
-
-const EMPTY_PARAMS = { from: "", to: "" } as const;
 
 const selectStockMovement = (
   res: GetInventoryReportsStockMovement200,
@@ -42,40 +37,6 @@ const selectPurchasing = (
 const selectShrinkage = (
   res: GetInventoryReportsShrinkage200,
 ): InventoryShrinkageReportResponse => unwrap(res);
-
-function reportQueryParams(range: ResolvedReportRange | null) {
-  return range ? toReportApiParams(range) : EMPTY_PARAMS;
-}
-
-function buildQueryConfig<TEnvelope, TData>(
-  range: ResolvedReportRange | null,
-  select: (res: TEnvelope) => TData,
-) {
-  return {
-    query: {
-      ...REPORT_QUERY_OPTIONS,
-      enabled: range !== null,
-      select,
-      placeholderData: keepPreviousData,
-    },
-  };
-}
-
-function toReportResult<TData>(query: {
-  data: TData | undefined;
-  isPending: boolean;
-  isFetching: boolean;
-  error: ApiError | null;
-  refetch: () => Promise<QueryObserverResult<TData, ApiError>>;
-}) {
-  return {
-    report: query.data ?? null,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    error: query.error ?? null,
-    refetch: () => query.refetch(),
-  };
-}
 
 /** Translates inventory report API errors (including opaque blob HTTP errors) to Vietnamese messages. */
 export function inventoryReportErrorMessage(error: unknown): string {
@@ -100,44 +61,63 @@ export function inventoryReportErrorMessage(error: unknown): string {
 }
 
 /** Fetches the stock movement (nhập – xuất – tồn) inventory report for a resolved range. */
-export function useStockMovementReport(range: ResolvedReportRange | null) {
-  const query = useGetInventoryReportsStockMovement<
-    InventoryStockMovementReportResponse,
-    ApiError
-  >(reportQueryParams(range), buildQueryConfig(range, selectStockMovement));
-  return toReportResult(query);
+export function useStockMovementReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetInventoryReportsStockMovement<InventoryStockMovementReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectStockMovement),
+    ),
+  );
 }
 
 /** Fetches the gross-profit and COGS report for a resolved range. */
-export function useGrossProfitReport(range: ResolvedReportRange | null) {
-  const query = useGetInventoryReportsGrossProfit<
-    InventoryGrossProfitResponse,
-    ApiError
-  >(reportQueryParams(range), buildQueryConfig(range, selectGrossProfit));
-  return toReportResult(query);
+export function useGrossProfitReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetInventoryReportsGrossProfit<InventoryGrossProfitResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectGrossProfit),
+    ),
+  );
 }
 
 /** Fetches the ingredient purchasing spend report for a resolved range. */
-export function usePurchasingReport(range: ResolvedReportRange | null) {
-  const query = useGetInventoryReportsPurchasing<
-    InventoryPurchasingReportResponse,
-    ApiError
-  >(reportQueryParams(range), buildQueryConfig(range, selectPurchasing));
-  return toReportResult(query);
+export function usePurchasingReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetInventoryReportsPurchasing<InventoryPurchasingReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectPurchasing),
+    ),
+  );
 }
 
 /** Fetches the shrinkage and stock-adjustment report for a resolved range. */
-export function useShrinkageReport(range: ResolvedReportRange | null) {
-  const query = useGetInventoryReportsShrinkage<
-    InventoryShrinkageReportResponse,
-    ApiError
-  >(reportQueryParams(range), buildQueryConfig(range, selectShrinkage));
-  return toReportResult(query);
+export function useShrinkageReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetInventoryReportsShrinkage<InventoryShrinkageReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectShrinkage),
+    ),
+  );
+}
+
+/** Export config for one inventory report tab; all-sections export is shared across the slice. */
+export function inventoryReportExportConfig(
+  section: Exclude<InventoryReportExportSection, "all">,
+  sectionHint: string,
+): ReportExportConfig {
+  return {
+    allLabel: "Xuất toàn bộ báo cáo Kho",
+    allHint: "Nhập–Xuất–Tồn, Lãi gộp, Nhập hàng & Hao hụt (5 sheet)",
+    sectionLabel: "Xuất tab hiện tại",
+    sectionHint,
+    download: (range, target) =>
+      downloadInventoryReportsXLSX(range, target === "all" ? "all" : section),
+  };
 }
 
 /** Builds the .xlsx download filename for a resolved range and inventory report section. */
 export function inventoryReportExportFilename(
-  range: ResolvedReportRange,
+  range: DateRange,
   section: InventoryReportExportSection,
 ): string {
   const prefix = section === "all" ? "bao-cao-kho" : `bao-cao-kho-${section}`;
@@ -146,7 +126,7 @@ export function inventoryReportExportFilename(
 
 /** Downloads an inventory report Excel (.xlsx) workbook and triggers browser file download. */
 export async function downloadInventoryReportsXLSX(
-  range: ResolvedReportRange,
+  range: DateRange,
   section: InventoryReportExportSection = "all",
 ): Promise<string> {
   const filename = inventoryReportExportFilename(range, section);
@@ -159,22 +139,6 @@ export async function downloadInventoryReportsXLSX(
   } catch (error) {
     throw new Error(inventoryReportErrorMessage(error), { cause: error });
   }
-
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    throw new Error("Trình duyệt không hỗ trợ tải xuống tập tin Excel.");
-  }
-
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  try {
-    anchor.click();
-  } finally {
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-  }
+  downloadBlobFile(blob, filename);
   return filename;
 }

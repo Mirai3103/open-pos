@@ -5,7 +5,7 @@ import { useProductions, useReceipts } from "../api/use-inventory";
 import { inventoryErrorMessage } from "../lib/errors";
 import { displayQuantity, type StockItem } from "../lib/stock";
 import { formatQty, unitLabel } from "../lib/units";
-import { RangePicker } from "./gross-profit-report";
+import { RangePicker } from "./range-picker";
 import { usePeriod } from "./use-period";
 import { VoidDialog, productionVoidTarget, receiptVoidTarget, type VoidTarget } from "./void-dialog";
 

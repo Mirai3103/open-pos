@@ -1,28 +1,15 @@
-import { useEffect, useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 import type { FeaturesInterval } from "@/api/generated/models";
-import { Chip, INPUT_CLASS } from "@/features/catalog/components/form-bits";
+import { bareSizeName, formatPct } from "@/features/inventory/lib/costing";
 import { cn, formatVND } from "@/lib/utils";
-import { useGrossProfit } from "../api/use-inventory";
-import { bareSizeName, formatPct } from "../lib/costing";
-import { inventoryErrorMessage } from "../lib/errors";
 import {
-  RANGE_PRESETS,
   REFUND_NOTE,
   completenessWarning,
-  currentDate,
-  dateKey,
   disabledNotices,
-  fillDays,
-  rangeForDates,
-  rangeForPreset,
-  toFigures,
-  toReportItems,
   type Figures,
-  type RangePreset,
   type ReportItemRow,
-} from "../lib/report-range";
-import { GrossProfitChart } from "./gross-profit-chart";
+} from "../lib/report-data";
 
 function Kpi({ label, value, hint, loss = false }: { label: string; value: string; hint?: string; loss?: boolean }): ReactElement {
   return (
@@ -140,106 +127,5 @@ function ItemRows({ item }: { item: ReportItemRow }): ReactElement {
         </tr>
       ))}
     </>
-  );
-}
-
-export interface RangePickerProps {
-  preset: RangePreset;
-  customFrom: string;
-  customTo: string;
-  error: string | null;
-  onPreset: (p: RangePreset) => void;
-  onCustom: (from: string, to: string) => void;
-}
-
-export function RangePicker({ preset, customFrom, customTo, error, onPreset, onCustom }: RangePickerProps): ReactElement {
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {RANGE_PRESETS.map((p) => (
-          <Chip key={p.key} active={preset === p.key} inverse onClick={() => onPreset(p.key)}>
-            {p.label}
-          </Chip>
-        ))}
-        {preset === "custom" && (
-          <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-            <input
-              type="date"
-              aria-label="Từ ngày"
-              value={customFrom}
-              onChange={(e) => onCustom(e.target.value, customTo)}
-              className={cn(INPUT_CLASS, "w-auto")}
-            />
-            <span>đến</span>
-            <input
-              type="date"
-              aria-label="Đến ngày"
-              value={customTo}
-              onChange={(e) => onCustom(customFrom, e.target.value)}
-              className={cn(INPUT_CLASS, "w-auto")}
-            />
-          </div>
-        )}
-      </div>
-      {error && (
-        <p role="alert" className="text-xs font-semibold text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Re-renders just after local midnight, so a report left open moves its presets to the new day. */
-function useMidnightRollover(): void {
-  const [day, setDay] = useState(() => dateKey(currentDate()));
-  useEffect(() => {
-    const now = currentDate();
-    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const id = setTimeout(() => setDay(dateKey(currentDate())), next.getTime() - now.getTime() + 1000);
-    return () => clearTimeout(id);
-  }, [day]);
-}
-
-/** Báo cáo lãi gộp (spec §7.2, §8.2). */
-export function GrossProfitReport(): ReactElement {
-  useMidnightRollover();
-  const [preset, setPreset] = useState<RangePreset>("today");
-  const [custom, setCustom] = useState(() => {
-    const today = dateKey(new Date());
-    return { from: today, to: today };
-  });
-  const customRange = rangeForDates(custom.from, custom.to);
-  const range = preset === "custom" ? (customRange.ok ? customRange.range : null) : rangeForPreset(preset, currentDate());
-  const { report, isPending, isFetching, error, refetch } = useGrossProfit(range);
-
-  return (
-    <div className="space-y-4">
-      <RangePicker
-        preset={preset}
-        customFrom={custom.from}
-        customTo={custom.to}
-        error={preset === "custom" && !customRange.ok ? customRange.error : null}
-        onPreset={setPreset}
-        onCustom={(from, to) => setCustom({ from, to })}
-      />
-      {error ? (
-        <div role="alert" className="flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive">
-          {inventoryErrorMessage(error)}
-          <button type="button" onClick={refetch} className="min-h-[48px] font-bold underline">
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="p-8 text-center text-sm text-muted-foreground">Đang tải…</p>
-      ) : (
-        <div className={cn("space-y-4 transition-opacity", isFetching && "opacity-60")}>
-          <GrossProfitKpis totals={toFigures(report.totals)} />
-          <ReportWarnings totals={toFigures(report.totals)} intervals={report.disabled_intervals ?? []} />
-          <GrossProfitChart days={fillDays(range, report.days)} />
-          <ReportItemsTable items={toReportItems(report.items)} />
-        </div>
-      )}
-    </div>
   );
 }

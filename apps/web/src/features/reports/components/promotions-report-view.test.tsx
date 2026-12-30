@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { formatVND } from "@/lib/utils";
-import { resolveReportRange } from "../lib/period";
+import { resolveReportRange } from "@/lib/date-range";
 import { PromotionsReportPanel } from "./promotions-report-view";
 
 function makeRange(preset: "today" | "7d") {

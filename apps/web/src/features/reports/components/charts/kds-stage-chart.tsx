@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { formatDurationSeconds, formatPercent } from "@/features/reports/lib/period";
+import { formatDurationSeconds, formatPercent } from "@/features/reports/lib/format";
 import { ChartCard } from "./chart-card";
 import { safeFinite } from "./chart-format";
 

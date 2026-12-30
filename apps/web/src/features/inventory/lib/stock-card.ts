@@ -1,17 +1,18 @@
 import type { GetInventoryIngredientsIngredientIdStockCardParams, InventoryStockCardResponse } from "@/api/generated/models";
+import { toReportApiParams, type DateRange } from "@/lib/date-range";
 import { reasonLabel } from "./adjustment-draft";
-import type { ReportRange } from "./report-range";
 import { NO_STOCK_LABEL, displayQuantity, formatStock } from "./stock";
 import { formatQty, toOwnUnits, toStockUnit, type OwnUnit, type StockUnit } from "./units";
 
 /** Whole local days, and the offset the server buckets sales days by (spec §6.2). */
-export function cardParams(range: ReportRange): GetInventoryIngredientsIngredientIdStockCardParams {
-  return { from: range.from.toISOString(), to: range.to.toISOString(), tz_offset_minutes: -range.from.getTimezoneOffset() };
+export function cardParams(range: DateRange): GetInventoryIngredientsIngredientIdStockCardParams {
+  return toReportApiParams(range);
 }
 
 /** The receipt and production lists take the period only. */
-export function listParams(range: ReportRange): { from: string; to: string } {
-  return { from: range.from.toISOString(), to: range.to.toISOString() };
+export function listParams(range: DateRange): { from: string; to: string } {
+  const { from, to } = toReportApiParams(range);
+  return { from, to };
 }
 
 export type CardEntryKind = "RECEIPT" | "PRODUCTION_IN" | "PRODUCTION_OUT" | "ADJUSTMENT_DELTA" | "ADJUSTMENT_SET" | "SALES_DAY";

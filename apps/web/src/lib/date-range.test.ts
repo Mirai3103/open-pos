@@ -1,12 +1,27 @@
 import { describe, expect, it } from "bun:test";
 import {
-  formatDeltaPct,
-  formatPercent,
+  DAY_MS,
+  VIETNAM_UTC_OFFSET_MINUTES,
+  buildDateRange,
+  calendarDayCount,
+  calendarDayCountFromKeys,
+  currentDate,
+  dateKey,
+  dateKeyAtOffset,
+  dateKeyToOffsetMidnightMs,
+  dateKeysInRange,
+  dayLabel,
+  dayStartAtOffset,
+  formatFullDateKey,
+  msUntilNextDayAtOffset,
+  msUntilNextLocalMidnight,
+  parseDateKey,
+  parseDateKeyParts,
   resolveReportRange,
   resolveReportView,
   toReportApiParams,
   validateReportSearch,
-} from "./period";
+} from "./date-range";
 
 const now = new Date(2026, 10, 28, 15, 30);
 
@@ -29,6 +44,33 @@ describe("validateReportSearch", () => {
       preset: "yesterday",
       to: "2026-11-20",
     });
+  });
+
+  it("validates chart and table view values and strips unknown ones", () => {
+    expect(validateReportSearch({ preset: "7d", view: "table" })).toEqual({
+      preset: "7d",
+      view: "table",
+    });
+    expect(validateReportSearch({ preset: "7d", view: "chart" })).toEqual({
+      preset: "7d",
+      view: "chart",
+    });
+    expect(validateReportSearch({ preset: "7d", view: "grid" })).toEqual({
+      preset: "7d",
+    });
+  });
+});
+
+describe("date keys", () => {
+  it("round-trips a local calendar day and validates real dates via UTC", () => {
+    expect(dateKey(now)).toBe("2026-11-28");
+    expect(parseDateKey("2026-11-28")?.getTime()).toBe(new Date(2026, 10, 28).getTime());
+    expect(parseDateKey("2026-02-30")).toBeNull();
+    expect(parseDateKey("hôm qua")).toBeNull();
+    expect(parseDateKeyParts("2024-02-29")).toEqual({ year: 2024, month: 2, day: 29 });
+    expect(parseDateKeyParts("2023-02-29")).toBeNull();
+    expect(dayLabel("2026-11-08")).toBe("08/11");
+    expect(formatFullDateKey("2026-11-08")).toBe("08/11/2026");
   });
 });
 
@@ -120,6 +162,45 @@ describe("resolveReportRange", () => {
   });
 });
 
+describe("resolveReportView", () => {
+  it("resolves view mode to chart by default and table when requested", () => {
+    expect(resolveReportView({})).toBe("chart");
+    expect(resolveReportView({ view: "chart" })).toBe("chart");
+    expect(resolveReportView({ view: "table" })).toBe("table");
+  });
+});
+
+describe("UTC-safe calendar range math (DST edges)", () => {
+  it("counts inclusive calendar days from UTC date keys across DST transitions and leap boundaries", () => {
+    // US spring-forward is 2026-03-08 and fall-back is 2026-11-01.
+    expect(calendarDayCountFromKeys("2026-03-07", "2026-03-09")).toBe(3);
+    expect(calendarDayCountFromKeys("2026-10-31", "2026-11-02")).toBe(3);
+    expect(calendarDayCountFromKeys("2024-02-28", "2024-03-01")).toBe(3);
+    expect(calendarDayCountFromKeys("2025-11-28", "2026-11-28")).toBe(366);
+  });
+
+  it("counts local Date calendar days by date components, not elapsed milliseconds", () => {
+    expect(calendarDayCount(new Date(2026, 2, 7), new Date(2026, 2, 9))).toBe(3);
+    expect(calendarDayCount(new Date(2026, 9, 31), new Date(2026, 10, 2))).toBe(3);
+  });
+
+  it("builds half-open ranges with UTC-safe day counts across DST dates", () => {
+    const range = buildDateRange(new Date(2026, 2, 7), new Date(2026, 2, 9));
+    expect(range).toMatchObject({ fromKey: "2026-03-07", toKey: "2026-03-09", dayCount: 3 });
+    expect(range.from.getTime()).toBe(new Date(2026, 2, 7).getTime());
+    expect(range.to.getTime()).toBe(new Date(2026, 2, 10).getTime());
+  });
+
+  it("iterates date keys from UTC calendar components", () => {
+    expect(dateKeysInRange("2026-03-07", "2026-03-09")).toEqual([
+      "2026-03-07",
+      "2026-03-08",
+      "2026-03-09",
+    ]);
+    expect(dateKeysInRange("2026-03-09", "2026-03-07")).toEqual([]);
+  });
+});
+
 describe("toReportApiParams", () => {
   it("converts local bounds to RFC 3339 instants with client UTC offset", () => {
     const result = resolveReportRange({ preset: "today" }, now);
@@ -133,45 +214,32 @@ describe("toReportApiParams", () => {
   });
 });
 
-describe("formatting helpers", () => {
-  it("formats delta percentages safely without dividing by zero or emitting NaN", () => {
-    expect(formatDeltaPct(100, 0)).toBeNull();
-    expect(formatDeltaPct(100, -50)).toBeNull();
-    expect(formatDeltaPct(Number.NaN, 100)).toBeNull();
-    expect(formatDeltaPct(125, 100)).toEqual({ text: "+25%", direction: "up" });
-    expect(formatDeltaPct(80, 100)).toEqual({ text: "-20%", direction: "down" });
-    expect(formatDeltaPct(100.04, 100)).toEqual({ text: "0%", direction: "flat" });
-    expect(formatDeltaPct(112.5, 100)).toEqual({ text: "+12,5%", direction: "up" });
+describe("midnight clocks", () => {
+  it("counts to the next local midnight and lands on the next local date", () => {
+    const at2330 = new Date(2026, 11, 13, 23, 30);
+    expect(msUntilNextLocalMidnight(at2330)).toBe(30 * 60 * 1000);
+    const atMidnight = new Date(2026, 11, 13, 0, 0);
+    expect(msUntilNextLocalMidnight(atMidnight)).toBe(new Date(2026, 11, 14).getTime() - atMidnight.getTime());
+    const landed = new Date(at2330.getTime() + msUntilNextLocalMidnight(at2330));
+    expect(dateKey(landed)).toBe("2026-12-14");
   });
 
-  it("formats percentages safely with em-dash fallback", () => {
-    expect(formatPercent(null)).toBe("—");
-    expect(formatPercent(undefined)).toBe("—");
-    expect(formatPercent(Number.NaN)).toBe("—");
-    expect(formatPercent(Number.POSITIVE_INFINITY)).toBe("—");
-    expect(formatPercent(64.25)).toBe("64,3%");
-    expect(formatPercent(0)).toBe("0%");
-  });
-});
-
-describe("report view mode search params", () => {
-  it("validates chart and table view values and strips unknown ones", () => {
-    expect(validateReportSearch({ preset: "7d", view: "table" })).toEqual({
-      preset: "7d",
-      view: "table",
-    });
-    expect(validateReportSearch({ preset: "7d", view: "chart" })).toEqual({
-      preset: "7d",
-      view: "chart",
-    });
-    expect(validateReportSearch({ preset: "7d", view: "grid" })).toEqual({
-      preset: "7d",
-    });
+  it("computes fixed Vietnam (+7) day keys and boundaries regardless of device timezone", () => {
+    const vn = new Date("2026-12-13T17:30:00Z");
+    expect(VIETNAM_UTC_OFFSET_MINUTES).toBe(420);
+    expect(dateKeyAtOffset(vn, VIETNAM_UTC_OFFSET_MINUTES)).toBe("2026-12-14");
+    expect(dayStartAtOffset(vn, VIETNAM_UTC_OFFSET_MINUTES)).toBe(Date.UTC(2026, 11, 14) - 420 * 60_000);
+    expect(msUntilNextDayAtOffset(new Date("2026-12-13T16:30:00Z"), VIETNAM_UTC_OFFSET_MINUTES)).toBe(
+      30 * 60 * 1000,
+    );
+    expect(msUntilNextDayAtOffset(new Date("2026-12-13T17:00:00Z"), VIETNAM_UTC_OFFSET_MINUTES)).toBe(DAY_MS);
+    expect(dateKeyToOffsetMidnightMs("2026-12-01", VIETNAM_UTC_OFFSET_MINUTES)).toBe(
+      Date.UTC(2026, 11, 1) - 420 * 60_000,
+    );
+    expect(dateKeyToOffsetMidnightMs("2026-02-30", VIETNAM_UTC_OFFSET_MINUTES)).toBeNull();
   });
 
-  it("resolves view mode to chart by default and table when requested", () => {
-    expect(resolveReportView({})).toBe("chart");
-    expect(resolveReportView({ view: "chart" })).toBe("chart");
-    expect(resolveReportView({ view: "table" })).toBe("table");
+  it("currentDate reads the live clock", () => {
+    expect(Math.abs(currentDate().getTime() - Date.now())).toBeLessThan(1_000);
   });
 });

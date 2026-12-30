@@ -1,24 +1,15 @@
-import { Fragment, useState, type ReactElement } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { toast } from "sonner";
+import { Fragment, type ReactElement } from "react";
 import type { ReportsPromotionsReportResponse } from "@/api/generated/models";
-import { useStoreProfile } from "@/features/store/api/use-store-profile";
-import { buildPromotionsReportDocument } from "@/lib/printing/builders/business-report";
-import { printService } from "@/lib/printing/service";
-import { cn, formatVND } from "@/lib/utils";
-import { useSessionStore } from "@/stores/use-session-store";
-import { reportErrorMessage, usePromotionsReport } from "../api/use-reports";
 import {
-  currentDate,
-  resolveReportRange,
-  resolveReportView,
-  type ReportSearchParams,
-  type ReportViewMode,
-  type ResolvedReportRange,
-} from "../lib/period";
-import { useMidnightRollover } from "../lib/use-midnight-rollover";
+  ReportPageShell,
+  useReportPage,
+  useReportShell,
+} from "@/components/reports/report-page-shell";
+import type { ReportViewMode, ResolvedReportRange } from "@/lib/date-range";
+import { buildPromotionsReportDocument } from "@/lib/printing/builders/business-report";
+import { cn, formatVND } from "@/lib/utils";
+import { reportErrorMessage, reportExportConfig, usePromotionsReport } from "../api/use-reports";
 import { HorizontalRankChart, type HorizontalRankItem } from "./charts";
-import { ReportsToolbar } from "./reports-toolbar";
 
 const NUM_CELL = "px-4 py-2.5 text-right font-mono tabular-nums text-foreground";
 
@@ -188,82 +179,24 @@ export function PromotionsReportPanel({
 }
 
 export function PromotionsReportView(): ReactElement {
-  useMidnightRollover();
-  const search = useSearch({ from: "/_app/manage/reports" });
-  const navigate = useNavigate({ from: "/manage/reports/promotions" });
-  const resolved = resolveReportRange(search, currentDate());
-  const range = resolved.ok ? resolved.range : null;
-
-  const { report, isPending, isFetching, error, refetch } = usePromotionsReport(range);
-  const { profile } = useStoreProfile();
-  const displayName = useSessionStore((s) => s.displayName);
-  const loginCode = useSessionStore((s) => s.loginCode);
-  const [isPrinting, setIsPrinting] = useState(false);
-
-  const handleSearchChange = (next: ReportSearchParams) => {
-    void navigate({ search: next, replace: true });
-  };
-
-  const handlePrint = async () => {
-    if (!range || !report || isPrinting || isFetching) return;
-    setIsPrinting(true);
-    try {
-      const doc = buildPromotionsReportDocument({
-        storeName: profile?.store_name || "Cửa hàng",
-        storeAddress: profile?.address,
-        storeHotline: profile?.hotline,
-        periodLabel: range.label,
-        printedBy: displayName || loginCode || "Nhân viên",
-        report,
-      });
-      await printService.print(doc, "a4");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể in báo cáo. Vui lòng thử lại.");
-    } finally {
-      setIsPrinting(false);
-    }
-  };
+  const page = useReportPage("/manage/reports/promotions");
+  const query = usePromotionsReport(page.range);
+  const shell = useReportShell(page, query, {
+    errorMessage: reportErrorMessage,
+    exportConfig: reportExportConfig("promotions"),
+    buildPrintDocument: (context) => buildPromotionsReportDocument(context),
+  });
 
   return (
-    <div className="space-y-4">
-      <ReportsToolbar
-        section="promotions"
-        range={range}
-        search={search}
-        onSearchChange={handleSearchChange}
-        rangeError={resolved.ok ? null : resolved.error}
-        isFetching={isFetching}
-        onRefresh={() => void refetch()}
-        onPrint={report ? () => void handlePrint() : undefined}
-        isPrinting={isPrinting}
-      />
-
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
-        >
-          <span>{reportErrorMessage(error)}</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="min-h-[48px] font-bold underline"
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Đang tải báo cáo…
-        </p>
-      ) : (
+    <ReportPageShell {...shell}>
+      {({ report, range }) => (
         <PromotionsReportPanel
           range={range}
           report={report}
-          isFetching={isFetching}
-          view={resolveReportView(search)}
+          isFetching={query.isFetching}
+          view={page.view}
         />
       )}
-    </div>
+    </ReportPageShell>
   );
 }

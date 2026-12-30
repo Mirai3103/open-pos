@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
   getGetReportsShiftsShiftIdDetailQueryKey,
@@ -29,10 +29,13 @@ import type {
   ReportsShiftHandoverResponse,
   ReportsShiftsReportResponse,
 } from "@/api/generated/models";
+import type { ReportExportConfig } from "@/components/reports/report-page-shell";
+import { toReportApiParams, type DateRange } from "@/lib/date-range";
+import { downloadBlobFile } from "@/lib/download-blob";
 import { messageForError } from "@/lib/error-messages";
+import { reportQueryOptions, reportQueryParams, useReportQuery } from "@/lib/report-query";
 import { ApiError, unwrap } from "@/lib/unwrap";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
-import { toReportApiParams, type ResolvedReportRange } from "../lib/period";
 
 export type ReportExportSection = GetReportsExportXlsxSection;
 
@@ -67,109 +70,49 @@ export function reportErrorMessage(error: unknown): string {
   return messageForError(error);
 }
 
-export function useOverviewReport(range: ResolvedReportRange | null) {
-  const query = useGetReportsOverview<ReportsOverviewReportResponse, ApiError>(
-    range ? toReportApiParams(range) : { from: "", to: "" },
-    {
-      query: {
-        ...REPORT_QUERY_OPTIONS,
-        enabled: range !== null,
-        select: selectOverview,
-        placeholderData: keepPreviousData,
-      },
-    },
+export function useOverviewReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetReportsOverview<ReportsOverviewReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectOverview),
+    ),
   );
-  return {
-    report: query.data ?? null,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    error: query.error ?? null,
-    refetch: () => query.refetch(),
-  };
 }
 
-export function useProductsReport(range: ResolvedReportRange | null, enabled = true) {
-  const query = useGetReportsProducts<ReportsProductsReportResponse, ApiError>(
-    range ? toReportApiParams(range) : { from: "", to: "" },
-    {
-      query: {
-        ...REPORT_QUERY_OPTIONS,
-        enabled: enabled && range !== null,
-        select: selectProducts,
-        placeholderData: keepPreviousData,
-      },
-    },
+export function useProductsReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetReportsProducts<ReportsProductsReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectProducts),
+    ),
   );
-  return {
-    report: query.data ?? null,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    error: query.error ?? null,
-    refetch: () => query.refetch(),
-  };
 }
 
-export function useShiftsReport(range: ResolvedReportRange | null) {
-  const query = useGetReportsShifts<ReportsShiftsReportResponse, ApiError>(
-    range ? toReportApiParams(range) : { from: "", to: "" },
-    {
-      query: {
-        ...REPORT_QUERY_OPTIONS,
-        enabled: range !== null,
-        select: selectShifts,
-        placeholderData: keepPreviousData,
-      },
-    },
+export function useShiftsReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetReportsShifts<ReportsShiftsReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectShifts),
+    ),
   );
-  return {
-    report: query.data ?? null,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    error: query.error ?? null,
-    refetch: () => query.refetch(),
-  };
 }
 
-export function useOperationsReport(range: ResolvedReportRange | null) {
-  const query = useGetReportsOperations<ReportsOperationsReportResponse, ApiError>(
-    range ? toReportApiParams(range) : { from: "", to: "" },
-    {
-      query: {
-        ...REPORT_QUERY_OPTIONS,
-        enabled: range !== null,
-        select: selectOperations,
-        placeholderData: keepPreviousData,
-      },
-    },
+export function useOperationsReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetReportsOperations<ReportsOperationsReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectOperations),
+    ),
   );
-  return {
-    report: query.data ?? null,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    error: query.error ?? null,
-    refetch: () => query.refetch(),
-  };
 }
 
-export function usePromotionsReport(range: ResolvedReportRange | null) {
-  const query = useGetReportsPromotions<ReportsPromotionsReportResponse, ApiError>(
-    range ? toReportApiParams(range) : { from: "", to: "" },
-    {
-      query: {
-        ...REPORT_QUERY_OPTIONS,
-        enabled: range !== null,
-        select: selectPromotions,
-        placeholderData: keepPreviousData,
-      },
-    },
+export function usePromotionsReport(range: DateRange | null) {
+  return useReportQuery(
+    useGetReportsPromotions<ReportsPromotionsReportResponse, ApiError>(
+      reportQueryParams(range),
+      reportQueryOptions(range, selectPromotions),
+    ),
   );
-  return {
-    report: query.data ?? null,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    error: query.error ?? null,
-    refetch: () => query.refetch(),
-  };
 }
 
 export function useShiftHandover(shiftId: string | null, enabled = true) {
@@ -263,8 +206,31 @@ export function useShiftDetail(
   };
 }
 
+const REPORT_EXPORT_SECTION_META: Record<
+  Exclude<ReportExportSection, "all">,
+  { hint: string }
+> = {
+  overview: { hint: "Tổng quan, theo ngày & theo giờ (3 sheet)" },
+  products: { hint: "Thực đơn, món bán & topping" },
+  shifts: { hint: "Ca làm việc & đối soát" },
+  operations: { hint: "Vận hành, KDS & thất thoát" },
+  promotions: { hint: "Chương trình khuyến mãi" },
+};
+
+export function reportExportConfig(
+  section: Exclude<ReportExportSection, "all">,
+): ReportExportConfig {
+  return {
+    allLabel: "Xuất toàn bộ kỳ (7 sheet)",
+    allHint: "Tổng quan, ngày, giờ, món, ca, vận hành & khuyến mãi",
+    sectionLabel: "Xuất tab hiện tại",
+    sectionHint: REPORT_EXPORT_SECTION_META[section].hint,
+    download: (range, target) => downloadReportsXLSX(range, target === "all" ? "all" : section),
+  };
+}
+
 export function reportExportFilename(
-  range: ResolvedReportRange,
+  range: DateRange,
   section: ReportExportSection,
 ): string {
   const prefix = section === "all" ? "bao-cao-kinh-doanh" : `bao-cao-${section}`;
@@ -272,7 +238,7 @@ export function reportExportFilename(
 }
 
 export async function downloadReportsXLSX(
-  range: ResolvedReportRange,
+  range: DateRange,
   section: ReportExportSection = "all",
 ): Promise<string> {
   const filename = reportExportFilename(range, section);
@@ -285,22 +251,6 @@ export async function downloadReportsXLSX(
   } catch (error) {
     throw new Error(reportErrorMessage(error), { cause: error });
   }
-
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    throw new Error("Trình duyệt không hỗ trợ tải xuống tập tin Excel.");
-  }
-
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  try {
-    anchor.click();
-  } finally {
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-  }
+  downloadBlobFile(blob, filename);
   return filename;
 }

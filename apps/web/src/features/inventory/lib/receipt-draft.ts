@@ -1,6 +1,6 @@
 import type { InventoryReceiptLineInput, InventoryRecordReceiptCommand } from "@/api/generated/models";
 import { checkCostEntry, defaultCostUnitKey, type IngredientRow } from "./ingredients";
-import { dateKey, parseDateKey } from "./report-range";
+import { dateKey, parseDateKey } from "@/lib/date-range";
 import { MAX_NOTE_LENGTH, checkNote, type StockItem } from "./stock";
 import { parseAmount } from "./units";
 

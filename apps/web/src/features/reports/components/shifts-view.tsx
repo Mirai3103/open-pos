@@ -1,27 +1,23 @@
 import { useState, type ReactElement } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import type {
   ReportsClosedShiftReportRow,
   ReportsShiftsReportResponse,
-  ReportsStaffRef,
 } from "@/api/generated/models";
-import { Badge } from "@/components/ui/badge";
-import { cn, formatVND } from "@/lib/utils";
-import { reportErrorMessage, useShiftsReport } from "../api/use-reports";
 import {
-  currentDate,
-  formatReportTimestamp,
-  resolveReportRange,
-  resolveReportView,
-  type ReportSearchParams,
-  type ReportViewMode,
-} from "../lib/period";
-import { useMidnightRollover } from "../lib/use-midnight-rollover";
+  ReportPageShell,
+  useReportPage,
+  useReportShell,
+} from "@/components/reports/report-page-shell";
+import { Badge } from "@/components/ui/badge";
+import type { ReportViewMode } from "@/lib/date-range";
+import { cn, formatVND } from "@/lib/utils";
+import { reportErrorMessage, reportExportConfig, useShiftsReport } from "../api/use-reports";
+import { formatReportTimestamp, formatSignedVND } from "../lib/format";
 import { TimeSeriesChart, safeFinite, type TimeSeriesDatum } from "./charts";
-import { ReportsToolbar } from "./reports-toolbar";
-import { ShiftDetailDrawer } from "./shift-detail-drawer";
-import { ShiftDetailModal } from "./shift-detail-modal";
+import { SalesShiftInspector } from "./shift-inspector";
+import { formatShiftStaff } from "./shift-detail-sections";
 
 const MAX_CHART_SHIFTS = 30;
 
@@ -62,8 +58,8 @@ function buildShiftChartData(shifts: readonly ReportsClosedShiftReportRow[]): {
   for (const { shift: s, index } of recent) {
     const key = s.shift_id || `shift-${index}`;
     const label = formatShiftAxisLabel(s.opened_at);
-    const opener = formatStaff(s.opener);
-    const closer = formatStaff(s.closer);
+    const opener = formatShiftStaff(s.opener);
+    const closer = formatShiftStaff(s.closer);
     const tooltipTitle = `${formatReportTimestamp(s.opened_at)} (${opener} / ${closer})`;
 
     const netCash =
@@ -119,15 +115,6 @@ function buildShiftChartData(shifts: readonly ReportsClosedShiftReportRow[]): {
   return { revenueRows, diffRows };
 }
 
-function formatStaff(staff?: ReportsStaffRef): string {
-  return staff?.display_name?.trim() || staff?.login_code?.trim() || "—";
-}
-
-function formatSignedVND(diff: number | undefined | null): string {
-  if (diff == null || !Number.isFinite(diff)) return "—";
-  if (diff > 0) return `+${formatVND(diff)}`;
-  return formatVND(diff);
-}
 
 function diffToneClass(diff: number | undefined | null): string {
   if (diff == null || !Number.isFinite(diff)) return "text-muted-foreground";
@@ -228,7 +215,7 @@ export function ShiftsPanel({
               <p className="text-muted-foreground">
                 Mở lúc {formatReportTimestamp(activeShift.opened_at)} bởi{" "}
                 <span className="font-semibold text-foreground">
-                  {formatStaff(activeShift.opener)}
+                  {formatShiftStaff(activeShift.opener)}
                 </span>
                 {activeShift.opening_float_vnd != null
                   ? ` · Quỹ đầu ca ${formatVND(activeShift.opening_float_vnd)}`
@@ -425,8 +412,8 @@ export function ShiftsPanel({
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-xs whitespace-nowrap">
-                          <div className="font-semibold text-foreground">{formatStaff(shift.opener)}</div>
-                          <div className="text-muted-foreground">Đóng: {formatStaff(shift.closer)}</div>
+                          <div className="font-semibold text-foreground">{formatShiftStaff(shift.opener)}</div>
+                          <div className="text-muted-foreground">Đóng: {formatShiftStaff(shift.closer)}</div>
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-foreground">
                           {formatVND(shift.opening_float_vnd ?? 0)}
@@ -515,71 +502,43 @@ export function ShiftsPanel({
 }
 
 export function ShiftsView(): ReactElement {
-  useMidnightRollover();
-  const search = useSearch({ from: "/_app/manage/reports" });
-  const navigate = useNavigate({ from: "/manage/reports/shifts" });
-  const resolved = resolveReportRange(search, currentDate());
-  const range = resolved.ok ? resolved.range : null;
-
-  const { report, isPending, isFetching, error, refetch } = useShiftsReport(range);
+  const page = useReportPage("/manage/reports/shifts");
+  const navigate = useNavigate();
+  const query = useShiftsReport(page.range);
   const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
   const [activeDetailShiftId, setActiveDetailShiftId] = useState<string | null>(null);
-
-  const handleSearchChange = (next: ReportSearchParams) => {
-    void navigate({ search: next, replace: true });
-  };
+  const shell = useReportShell(page, query, {
+    errorMessage: reportErrorMessage,
+    exportConfig: reportExportConfig("shifts"),
+  });
 
   return (
-    <div className="space-y-4">
-      <ReportsToolbar
-        section="shifts"
-        range={range}
-        search={search}
-        onSearchChange={handleSearchChange}
-        rangeError={resolved.ok ? null : resolved.error}
-        isFetching={isFetching}
-        onRefresh={() => void refetch()}
-      />
+    <>
+      <ReportPageShell {...shell}>
+        {({ report }) => (
+          <ShiftsPanel
+            report={report}
+            isFetching={query.isFetching}
+            view={page.view}
+            onSelectShift={(id) => setSelectedShiftId(id)}
+            onOpenShift={() => void navigate({ to: "/shift" })}
+            onInspectActiveShift={(id) => setActiveDetailShiftId(id)}
+          />
+        )}
+      </ReportPageShell>
 
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
-        >
-          <span>{reportErrorMessage(error)}</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="min-h-[48px] font-bold underline"
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Đang tải báo cáo…
-        </p>
-      ) : (
-        <ShiftsPanel
-          report={report}
-          isFetching={isFetching}
-          view={resolveReportView(search)}
-          onSelectShift={(id) => setSelectedShiftId(id)}
-          onOpenShift={() => void navigate({ to: "/shift" })}
-          onInspectActiveShift={(id) => setActiveDetailShiftId(id)}
-        />
-      )}
-
-      <ShiftDetailDrawer
+      <SalesShiftInspector
         shiftId={selectedShiftId}
+        presentation="drawer"
         onClose={() => setSelectedShiftId(null)}
       />
 
-      <ShiftDetailModal
+      <SalesShiftInspector
         shiftId={activeDetailShiftId}
-        onClose={() => setActiveDetailShiftId(null)}
+        presentation="modal"
         live
+        onClose={() => setActiveDetailShiftId(null)}
       />
-    </div>
+    </>
   );
 }

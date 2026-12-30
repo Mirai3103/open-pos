@@ -1,7 +1,7 @@
 import type { InventoryStockResponse, InventoryStockRow } from "@/api/generated/models";
 import { matchesSearch } from "@/lib/search";
 import type { IngredientKind } from "./ingredients";
-import { dateKey } from "./report-range";
+import { dateKey } from "@/lib/date-range";
 import { largestUnit, toOwnUnits, toStockUnit, type OwnUnit, type StockUnit } from "./units";
 
 /** One Ingredient's Current Stock (spec §3.1). quantity is null when it has no stock entry yet, which is not zero. */

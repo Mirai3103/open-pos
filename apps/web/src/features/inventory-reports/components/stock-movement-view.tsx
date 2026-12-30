@@ -1,14 +1,16 @@
 import { useMemo, useState, type ReactElement } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, Info, Search } from "lucide-react";
-import { toast } from "sonner";
 import type {
   InventoryStockMovementReportResponse,
   InventoryStockMovementRow,
 } from "@/api/generated/models";
+import {
+  ReportPageShell,
+  useReportPage,
+  useReportShell,
+} from "@/components/reports/report-page-shell";
 import { Badge } from "@/components/ui/badge";
 import { Chip, INPUT_CLASS } from "@/features/catalog/components/form-bits";
-import { disabledNotices } from "@/features/inventory/lib/report-range";
 import { unitLabel } from "@/features/inventory/lib/units";
 import {
   DonutShareChart,
@@ -18,25 +20,15 @@ import {
   type HorizontalRankItem,
   type TimeSeriesDatum,
 } from "@/features/reports/components/charts";
-import { ReportsToolbar } from "@/features/reports/components/reports-toolbar";
-import {
-  currentDate,
-  resolveReportRange,
-  resolveReportView,
-  type ReportSearchParams,
-  type ReportViewMode,
-} from "@/features/reports/lib/period";
-import { useMidnightRollover } from "@/features/reports/lib/use-midnight-rollover";
-import { useStoreProfile } from "@/features/store/api/use-store-profile";
+import type { ReportViewMode } from "@/lib/date-range";
 import { buildStockMovementPrintDocument } from "@/lib/printing/builders/inventory-report";
-import { printService } from "@/lib/printing/service";
 import { cn, formatVND } from "@/lib/utils";
-import { useSessionStore } from "@/stores/use-session-store";
 import {
-  downloadInventoryReportsXLSX,
   inventoryReportErrorMessage,
+  inventoryReportExportConfig,
   useStockMovementReport,
 } from "../api/use-inventory-reports";
+import { disabledNotices } from "../lib/report-data";
 import {
   filterStockMovementRows,
   formatStockQty,
@@ -510,101 +502,34 @@ export function StockMovementPanel({
 }
 
 export function StockMovementView(): ReactElement {
-  useMidnightRollover();
-  const search = useSearch({ from: "/_app/manage/reports" });
-  const navigate = useNavigate({ from: "/manage/reports/stock-movement" });
-  const resolved = resolveReportRange(search, currentDate());
-  const range = resolved.ok ? resolved.range : null;
-
-  const { report, isPending, isFetching, error, refetch } = useStockMovementReport(range);
-  const { profile } = useStoreProfile();
-  const displayName = useSessionStore((s) => s.displayName);
-  const loginCode = useSessionStore((s) => s.loginCode);
+  const page = useReportPage("/manage/reports/stock-movement");
+  const query = useStockMovementReport(page.range);
   const [filters, setFilters] = useState<StockMovementFilterOptions>(DEFAULT_FILTERS);
-  const [isPrinting, setIsPrinting] = useState(false);
-
-  const handleSearchChange = (next: ReportSearchParams) => {
-    void navigate({ search: next, replace: true });
-  };
-
-  const handlePrint = async () => {
-    if (!report || !range || isFetching || isPrinting) return;
-    setIsPrinting(true);
-    try {
-      const filteredRows = filterStockMovementRows(report.rows ?? [], filters);
-      const doc = buildStockMovementPrintDocument({
-        storeName: profile?.store_name || "Cửa hàng",
-        storeAddress: profile?.address,
-        storeHotline: profile?.hotline,
-        periodLabel: range.label,
-        printedBy: displayName || loginCode || "Nhân viên",
-        report,
-        filteredRows,
+  const shell = useReportShell(page, query, {
+    errorMessage: inventoryReportErrorMessage,
+    exportConfig: inventoryReportExportConfig(
+      "stock_movement",
+      "Nhập – Xuất – Tồn nguyên liệu (1 sheet)",
+    ),
+    buildPrintDocument: (context) =>
+      buildStockMovementPrintDocument({
+        ...context,
+        filteredRows: filterStockMovementRows(context.report.rows ?? [], filters),
         filterSummary: formatFilterSummary(filters),
-      });
-      await printService.print(doc, "a4");
-    } catch {
-      toast.error("Không thể mở bản in. Vui lòng thử lại.");
-    } finally {
-      setIsPrinting(false);
-    }
-  };
+      }),
+  });
 
   return (
-    <div className="space-y-4">
-      <ReportsToolbar
-        exportConfig={{
-          allLabel: "Xuất toàn bộ báo cáo Kho",
-          allHint: "Nhập–Xuất–Tồn, Lãi gộp, Nhập hàng & Hao hụt (5 sheet)",
-          sectionLabel: "Xuất tab hiện tại",
-          sectionHint: "Nhập – Xuất – Tồn nguyên liệu (1 sheet)",
-          onDownload: (target) => {
-            if (!range) {
-              return Promise.reject(new Error("Khoảng thời gian báo cáo không hợp lệ."));
-            }
-            return downloadInventoryReportsXLSX(
-              range,
-              target === "all" ? "all" : "stock_movement",
-            );
-          },
-        }}
-        range={range}
-        search={search}
-        onSearchChange={handleSearchChange}
-        rangeError={resolved.ok ? null : resolved.error}
-        isFetching={isFetching}
-        onRefresh={() => void refetch()}
-        onPrint={report ? () => void handlePrint() : undefined}
-        isPrinting={isPrinting}
-      />
-
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
-        >
-          <span>{inventoryReportErrorMessage(error)}</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="min-h-[48px] font-bold underline"
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Đang tải báo cáo…
-        </p>
-      ) : (
+    <ReportPageShell {...shell}>
+      {({ report }) => (
         <StockMovementPanel
           report={report}
-          isFetching={isFetching}
-          view={resolveReportView(search)}
+          isFetching={query.isFetching}
+          view={page.view}
           filters={filters}
           onFiltersChange={setFilters}
         />
       )}
-    </div>
+    </ReportPageShell>
   );
 }

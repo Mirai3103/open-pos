@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { buildRange } from "./report-range";
+import { buildDateRange } from "@/lib/date-range";
 import { ENTRY_LABEL, cardParams, entryDetail, listParams, toStockCard } from "./stock-card";
 
-const range = buildRange(new Date(2026, 11, 1), new Date(2026, 11, 6));
+const range = buildDateRange(new Date(2026, 11, 1), new Date(2026, 11, 6));
 
 describe("params", () => {
   it("sends whole local days and the client offset", () => {

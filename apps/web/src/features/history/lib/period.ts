@@ -1,3 +1,12 @@
+import {
+  DAY_MS,
+  VIETNAM_UTC_OFFSET_MINUTES,
+  dateKeyAtOffset,
+  dateKeyToOffsetMidnightMs,
+  dayStartAtOffset,
+  msUntilNextDayAtOffset,
+} from "@/lib/date-range";
+
 export type PeriodPreset = "today" | "yesterday" | "last7" | "custom";
 
 export const PERIOD_PRESETS: readonly { value: PeriodPreset; label: string }[] = [
@@ -19,8 +28,7 @@ export interface PeriodRange {
  * are cut at local midnight and sent as instants; the server compares instants
  * against a half-open window and never guesses a timezone.
  */
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const VN_OFFSET = VIETNAM_UTC_OFFSET_MINUTES;
 
 /** The server rejects a window longer than 31 days; the picker must not build one. */
 export const MAX_PERIOD_DAYS = 31;
@@ -31,29 +39,19 @@ function isoInstant(ms: number): string {
 
 /** The instant of local midnight for the local day that contains `now`. */
 function localMidnight(now: Date): number {
-  const shifted = new Date(now.getTime() + VN_OFFSET_MS);
-  return Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - VN_OFFSET_MS;
+  return dayStartAtOffset(now, VN_OFFSET);
 }
 
 /** Milliseconds from `now` until the next local midnight, when "Hôm nay" moves on. */
 export function msUntilNextLocalDay(now: Date): number {
-  return localMidnight(now) + DAY_MS - now.getTime();
+  return msUntilNextDayAtOffset(now, VN_OFFSET);
 }
 
 /** Parses a `YYYY-MM-DD` local date (what `<input type="date">` yields) into its local midnight. */
 function localDateMidnight(value: string): number {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) throw new Error("Ngày không hợp lệ");
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const utcMidnight = Date.UTC(year, month - 1, day);
-  const roundTrip = new Date(utcMidnight);
-  // Date.UTC rolls 2026-02-31 into March; a real date round-trips unchanged.
-  if (roundTrip.getUTCFullYear() !== year || roundTrip.getUTCMonth() !== month - 1 || roundTrip.getUTCDate() !== day) {
-    throw new Error("Ngày không hợp lệ");
-  }
-  return utcMidnight - VN_OFFSET_MS;
+  const ms = dateKeyToOffsetMidnightMs(value, VN_OFFSET);
+  if (ms === null) throw new Error("Ngày không hợp lệ");
+  return ms;
 }
 
 /**
@@ -84,10 +82,7 @@ export function periodRange(preset: PeriodPreset, now: Date, custom?: { from: st
 
 /** The `YYYY-MM-DD` local date of an instant, for the custom date inputs. */
 export function localDateValue(instant: Date): string {
-  const shifted = new Date(instant.getTime() + VN_OFFSET_MS);
-  const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(shifted.getUTCDate()).padStart(2, "0");
-  return `${shifted.getUTCFullYear()}-${month}-${day}`;
+  return dateKeyAtOffset(instant, VN_OFFSET);
 }
 
 /** HH:mm in `Asia/Ho_Chi_Minh`, whatever the device timezone. */

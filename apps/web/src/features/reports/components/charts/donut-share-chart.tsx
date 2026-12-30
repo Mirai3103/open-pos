@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { Cell, Pie, PieChart } from "recharts";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
-import { formatPercent } from "@/features/reports/lib/period";
+import { formatPercent } from "@/features/reports/lib/format";
 import { formatVND } from "@/lib/utils";
 import { ChartCard } from "./chart-card";
 import {
