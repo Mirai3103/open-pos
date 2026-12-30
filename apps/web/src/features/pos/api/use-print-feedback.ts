@@ -18,9 +18,9 @@ export type PrintFeedbackFlow = PrintFeedbackState &
 
 /**
  * Thin React adapter over the framework-free Print Feedback workflow: the
- * existing operational/customer-bill print controllers form the Print port,
- * state is subscribed from the core, and banners are filtered to the active
- * Session so a Session switch never flashes the previous Session's banner.
+ * unified POS print controller forms the Print port, state is subscribed from
+ * the core, and banners are filtered to the active Session so a Session switch
+ * never flashes the previous Session's banner.
  */
 export function usePrintFeedback(options: UsePrintFeedbackOptions): PrintFeedbackFlow {
   const [bridge] = React.useState(() => {

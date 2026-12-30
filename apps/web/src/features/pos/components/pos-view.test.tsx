@@ -454,7 +454,7 @@ describe("pos-view coordinator", () => {
               ],
             },
           ],
-          orders: [],
+          orders: [{ id: "o-done", items: [] }],
           preparation_units: [],
         } as SalesServiceSessionResponse,
         checkId: "c1",

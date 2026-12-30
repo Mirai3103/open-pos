@@ -46,7 +46,7 @@ mock.module("../api/use-preparation-actions", () => ({
 }));
 
 import { KdsView, remakeRequestFor } from "./kds-view";
-import { createOperationalPrintController } from "@/features/printing/use-operational-print";
+import { createPosPrintController } from "@/features/printing/pos-print";
 import { buildBoard } from "../lib/board";
 
 // renderToString reads a store's initial state, not its current one.
@@ -218,7 +218,8 @@ describe("KdsView", () => {
     try {
       const board = buildBoard(queueEnvelope.units, null);
       const ticket = board.QUEUED[0]!;
-      const ctrl = createOperationalPrintController({
+      const ctrl = createPosPrintController({
+        storeProfile: null,
         canPrintKitchen: true,
         canPrintLabels: true,
         splitByStation: true,
@@ -227,8 +228,11 @@ describe("KdsView", () => {
         kitchenPaper: "80mm",
         labelPaper: "label_50x30",
         labelShowPrice: true,
+        receiptAutoPrint: false,
+        receiptPaper: "80mm",
+        receiptShowQr: false,
         defaultActorName: "Barista",
-        printBatch: (docs, paper) => printService.printBatch(docs, paper),
+        printService,
       });
 
       await ctrl.printKdsTicket(ticket);

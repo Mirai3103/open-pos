@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it, mock } from "bun:test";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import type { PendingOrder } from "../lib/pending-orders";
+import type { SessionPrintHandle } from "@/features/printing/pos-print";
 
 const realRouter = { ...(await import("@tanstack/react-router")) };
 let isolated = true;
@@ -40,6 +41,20 @@ const order = (overrides: Partial<PendingOrder>): PendingOrder => ({
   tableLabel: null,
   ...overrides,
 });
+
+function makePrintHandle(overrides: Partial<SessionPrintHandle> = {}): SessionPrintHandle {
+  return {
+    canPrintKitchen: true,
+    canPrintLabels: true,
+    splitByStation: false,
+    stationOrder: [],
+    printOrderKitchenTickets: async () => ({ printed: true, count: 1 }),
+    printOrderCupLabels: async () => ({ printed: true, count: 1 }),
+    printPreCheck: async () => ({ printed: true, count: 1 }),
+    printSessionReceipt: async () => ({ printed: true, count: 1 }),
+    ...overrides,
+  };
+}
 
 const base = {
   orders: [] as PendingOrder[],
@@ -115,11 +130,7 @@ describe("PendingOrdersList", () => {
       <PendingOrdersList
         {...base}
         orders={[submittedOrder]}
-        canPrintKitchen
-        canPrintLabels
-        splitByStation={false}
-        onReprintKitchen={() => {}}
-        onReprintLabels={() => {}}
+        print={makePrintHandle()}
       />,
     );
     expect(html).toContain("In lại phiếu bếp");
@@ -140,10 +151,7 @@ describe("PendingOrdersList", () => {
       <PendingOrdersList
         {...base}
         orders={[awaitingPaymentOrder]}
-        canPrintKitchen={false}
-        canPrintLabels={false}
-        onPrintPreCheck={() => {}}
-        onPrintReceipt={() => {}}
+        print={makePrintHandle({ canPrintKitchen: false, canPrintLabels: false })}
       />,
     );
     expect(html).toContain("In tạm tính");
@@ -180,7 +188,7 @@ describe("PendingOrdersList", () => {
       <PendingOrdersList
         {...base}
         orders={[multiOpen, withDraft, zeroBalance]}
-        onPrintPreCheck={() => {}}
+        print={makePrintHandle({ canPrintKitchen: false, canPrintLabels: false })}
       />,
     );
     expect(html).not.toContain("In tạm tính");
@@ -200,10 +208,7 @@ describe("PendingOrdersList", () => {
       <PendingOrdersList
         {...base}
         orders={[paidOrder]}
-        canPrintKitchen={false}
-        canPrintLabels={false}
-        onPrintPreCheck={() => {}}
-        onPrintReceipt={() => {}}
+        print={makePrintHandle({ canPrintKitchen: false, canPrintLabels: false })}
       />,
     );
     expect(html).toContain("In lại hóa đơn");
@@ -224,7 +229,7 @@ describe("PendingOrdersList", () => {
       <PendingOrdersList
         {...base}
         orders={[unpaidDineIn]}
-        onPrintReceipt={() => {}}
+        print={makePrintHandle({ canPrintKitchen: false, canPrintLabels: false })}
       />,
     );
     expect(html).not.toContain("In lại hóa đơn");

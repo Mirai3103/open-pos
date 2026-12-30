@@ -2,7 +2,7 @@ import type {
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
-import type { CancellationPrintInput } from "@/features/printing/use-operational-print";
+import type { CancellationPrintInput } from "@/features/printing/pos-print";
 import { messageForError } from "@/lib/error-messages";
 import { isDineIn } from "../lib/dine-in";
 import {

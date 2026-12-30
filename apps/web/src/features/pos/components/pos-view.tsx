@@ -1,17 +1,16 @@
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Printer, Tag } from "lucide-react";
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
-import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
 import {
   countOrderCupLabels,
   isKitchenPrintReprint,
   listOrderStations,
   resolveOrderTicketContext,
-  useOperationalPrint,
-} from "@/features/printing/use-operational-print";
+  type PrintNotice,
+} from "@/features/printing/pos-print";
+import { usePosPrint } from "@/features/printing/use-pos-print";
 import { useCurrentShift } from "@/features/shift";
 import { ErrorToast } from "@/components/feedback/error-toast";
 import {
@@ -116,25 +115,12 @@ export function PosView() {
   } = usePosSession();
 
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-  const [printNotice, setPrintNotice] = React.useState<{
-    tone: "info" | "error";
-    message: string;
-  } | null>(null);
+  const [printNotice, setPrintNotice] = React.useState<PrintNotice | null>(null);
 
-  const handlePrintNotify = React.useCallback(
-    (notice: { tone: "info" | "error"; message: string }) => {
-      setPrintNotice(notice);
-    },
-    [],
-  );
-  const handleBillPrintNotify = React.useCallback(
-    (kind: "info" | "error", message: string) => {
-      setPrintNotice({ tone: kind, message });
-    },
-    [],
-  );
-  const operationalPrint = useOperationalPrint({ onNotify: handlePrintNotify });
-  const customerBillPrint = useCustomerBillPrint({ onNotify: handleBillPrintNotify });
+  const handlePrintNotify = React.useCallback((notice: PrintNotice) => {
+    setPrintNotice(notice);
+  }, []);
+  const print = usePosPrint({ onNotify: handlePrintNotify });
 
   const pendingOrders = usePendingOrders();
   // The open flag is global; leaving the sales screen must not leave it set.
@@ -174,20 +160,7 @@ export function PosView() {
   const printFeedback = usePrintFeedback({
     activeSessionId,
     isPaymentDialogOpen: settlement.isPaymentOpen,
-    print: {
-      canPrintKitchen: operationalPrint.canPrintKitchen,
-      canPrintLabels: operationalPrint.canPrintLabels,
-      autoPrintAfterSubmit: (targetSession, submittedOrderId) =>
-        operationalPrint.autoPrintAfterSubmit(targetSession, submittedOrderId),
-      autoPrintAfterPayment: (input) => customerBillPrint.autoPrintAfterPayment(input),
-      printOrderKitchenTickets: (targetSession, orderId, opts) =>
-        operationalPrint.printOrderKitchenTickets(targetSession, orderId, opts),
-      printOrderCupLabels: (targetSession, orderId) =>
-        operationalPrint.printOrderCupLabels(targetSession, orderId),
-      printSessionReceipt: (targetSession, opts) =>
-        customerBillPrint.printSessionReceipt(targetSession, opts),
-      printCancellationTicket: (input) => operationalPrint.printCancellationTicket(input),
-    },
+    print,
   });
 
   React.useEffect(() => {
@@ -249,9 +222,9 @@ export function PosView() {
     clearSendError: settlement.clearSendError,
     onError: setErrorMessage,
     print: {
-      canPrintKitchen: operationalPrint.canPrintKitchen,
+      canPrintKitchen: print.canPrintKitchen,
       autoPrintCancellationTicket: (input) => {
-        void operationalPrint.autoPrintCancellationTicket(input);
+        void print.autoPrintCancellationTicket(input);
       },
       showPostCancelBanner: (itemName, input) => printFeedback.showPostCancel(itemName, input),
     },
@@ -308,23 +281,7 @@ export function PosView() {
       onSelect={handleSelectPendingOrder}
       onClose={pendingOrders.close}
       onRetry={pendingOrders.retry}
-      canPrintKitchen={operationalPrint.canPrintKitchen}
-      canPrintLabels={operationalPrint.canPrintLabels}
-      splitByStation={operationalPrint.splitByStation}
-      stationOrder={operationalPrint.stationOrder}
-      onReprintKitchen={(targetSession, orderId, stationFilter) =>
-        void operationalPrint.printOrderKitchenTickets(targetSession, orderId, {
-          isReprint: true,
-          stationFilter,
-        })
-      }
-      onReprintLabels={(targetSession, orderId) =>
-        void operationalPrint.printOrderCupLabels(targetSession, orderId)
-      }
-      onPrintPreCheck={(targetSession) => void customerBillPrint.printPreCheck(targetSession)}
-      onPrintReceipt={(targetSession) =>
-        void customerBillPrint.printSessionReceipt(targetSession, { isReprint: true })
-      }
+      print={print}
     />
   );
 
@@ -373,40 +330,11 @@ export function PosView() {
     void switchMode(nextMode).catch((err) => setErrorMessage(messageForError(err)));
   };
 
-  const printReceiptFor = (targetSession: SalesServiceSessionResponse) => () => {
-    if (isDineIn && printFeedback.paidReceipt) {
-      printFeedback.printPaidReceipt();
-      return;
-    }
-    void customerBillPrint.printSessionReceipt(targetSession, { isReprint: true });
-  };
-
   const orderNoteProps = {
     onSaveOrderNote: session?.id ? handleSaveOrderNote : undefined,
     isOrderNotePending: orderNoteMutation.isPending,
     orderNoteError:
       orderNoteErrorState?.sessionId === activeSessionId ? orderNoteErrorState.message : null,
-  };
-
-  const reprintProps = {
-    canPrintKitchen: operationalPrint.canPrintKitchen,
-    canPrintLabels: operationalPrint.canPrintLabels,
-    splitByStation: operationalPrint.splitByStation,
-    stationOrder: operationalPrint.stationOrder,
-    onReprintKitchen: session
-      ? (orderId: string, stationFilter: string | null) =>
-          void operationalPrint.printOrderKitchenTickets(session, orderId, {
-            isReprint: true,
-            stationFilter,
-          })
-      : undefined,
-    onReprintLabels: session
-      ? (orderId: string) => void operationalPrint.printOrderCupLabels(session, orderId)
-      : undefined,
-    onPrintPreCheck: session
-      ? () => void customerBillPrint.printPreCheck(session)
-      : undefined,
-    onPrintReceipt: session ? printReceiptFor(session) : undefined,
   };
 
   const draftDiscountProps = {
@@ -482,7 +410,7 @@ export function PosView() {
         onRequestCancel={sessionCorrections.requestCancel}
         canWithdraw={canWithdrawRound(session, settlement.sendError)}
         onWithdrawRound={sessionCorrections.requestWithdraw}
-        {...reprintProps}
+        print={print}
         receiptPrinted={Boolean(printFeedback.paidReceipt?.printed)}
         onRequestCancelUnit={sessionCorrections.requestCancelUnit}
         className="w-full h-full flex-1"
@@ -501,7 +429,7 @@ export function PosView() {
         cancelAction={cancelActionFor(session, "check")}
         onCancelAction={() => sessionCorrections.requestCancel("check")}
         isShiftOpen={isShiftOpen}
-        {...reprintProps}
+        print={print}
         onRequestCancelUnit={sessionCorrections.requestCancelUnit}
         {...checkDiscountProps}
         {...orderNoteProps}
@@ -562,11 +490,11 @@ export function PosView() {
     ? countOrderCupLabels(postSubmitBanner.session, postSubmitBanner.orderId)
     : 0;
   const postSubmitStations =
-    postSubmitBanner && operationalPrint.splitByStation
+    postSubmitBanner && print.splitByStation
       ? listOrderStations(
           postSubmitBanner.session,
           postSubmitBanner.orderId,
-          operationalPrint.stationOrder,
+          print.stationOrder,
         )
       : [];
 
@@ -575,18 +503,18 @@ export function PosView() {
     : false;
 
   const postSubmitQuickActions =
-    postSubmitBanner && (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) ? (
+    postSubmitBanner && (print.canPrintKitchen || print.canPrintLabels) ? (
       <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-        {operationalPrint.canPrintKitchen && (
+        {print.canPrintKitchen && (
           <PrintActionMenu
             label={postSubmitKitchenAlreadyPrinted ? "In lại phiếu bếp" : "In phiếu bếp"}
             size="sm"
             stations={postSubmitStations}
-            splitByStation={operationalPrint.splitByStation}
+            splitByStation={print.splitByStation}
             onPrint={(stationFilter) => printFeedback.printPostSubmitKitchen(stationFilter)}
           />
         )}
-        {operationalPrint.canPrintLabels && (
+        {print.canPrintLabels && (
           <Button
             type="button"
             variant="outline"
@@ -678,7 +606,7 @@ export function PosView() {
         submitError={settlement.submitError}
         postPaymentActions={postPaymentQuickActions}
         postSubmitActions={postSubmitBanner ? postSubmitQuickActions : null}
-        onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
+        onPrintPreCheck={session ? () => void print.printPreCheck(session) : undefined}
         onClose={settlement.closePaymentDialog}
         onConfirm={settlement.confirmPayment}
         onPrepareQr={() => void settlement.prepareQr()}
@@ -690,7 +618,7 @@ export function PosView() {
         sale={closeFlow.completedSale}
         onPrintReceipt={
           closeFlow.completedSale
-            ? () => void customerBillPrint.printCompletedSaleReceipt(closeFlow.completedSale!)
+            ? () => void print.printCompletedSaleReceipt(closeFlow.completedSale!)
             : undefined
         }
         onDone={() => {
@@ -773,7 +701,7 @@ export function PosView() {
 
       {postSubmitBanner &&
         !settlement.isPaymentOpen &&
-        (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) && (
+        (print.canPrintKitchen || print.canPrintLabels) && (
           <div
             role="status"
             className={`fixed ${bannerBottomClass} left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl transition-[bottom] duration-150`}
@@ -795,7 +723,7 @@ export function PosView() {
           </div>
         )}
 
-      {postCancelBanner && operationalPrint.canPrintKitchen && (
+      {postCancelBanner && print.canPrintKitchen && (
         <div
           role="status"
           className={`fixed ${bannerBottomClass} left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-xl transition-[bottom] duration-150`}

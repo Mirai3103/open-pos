@@ -1,11 +1,11 @@
-import { AlertTriangle, AlertCircle, ChefHat, Tag } from "lucide-react";
+import { AlertTriangle, AlertCircle, ChefHat } from "lucide-react";
 import type {
   SalesManualDiscountResponse,
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
-import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
-import { listOrderStations } from "@/features/printing/use-operational-print";
+import { SessionPrintActionsBar } from "@/features/printing/components/session-print-actions-bar";
+import type { SessionPrintHandle } from "@/features/printing/pos-print";
 import {
   listLiveChecks,
   selectOpenCheck,
@@ -44,15 +44,9 @@ export interface CheckPanelProps {
   cancelAction?: CancelAction;
   onCancelAction?: () => void;
   isShiftOpen?: boolean;
-  canPrintKitchen?: boolean;
-  canPrintLabels?: boolean;
-  splitByStation?: boolean;
-  stationOrder?: readonly string[];
-  onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
-  onReprintLabels?: (orderId: string) => void;
+  /** Unified print handle; renders the shared Session print actions bar when provided. */
+  print?: SessionPrintHandle;
   onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
-  onPrintPreCheck?: () => void;
-  onPrintReceipt?: () => void;
   onEditCommittedItemDiscount?: (committedItemId: string, current: SalesManualDiscountResponse | null) => void;
   onRemoveCommittedItemDiscount?: (committedItemId: string) => void;
   onEditBillDiscount?: (checkId?: string, current?: SalesManualDiscountResponse | null) => void;
@@ -91,15 +85,8 @@ export function CheckPanel({
   cancelAction,
   onCancelAction,
   isShiftOpen,
-  canPrintKitchen = false,
-  canPrintLabels = false,
-  splitByStation = false,
-  stationOrder,
-  onReprintKitchen,
-  onReprintLabels,
+  print,
   onRequestCancelUnit,
-  onPrintPreCheck,
-  onPrintReceipt,
   onEditCommittedItemDiscount,
   onRemoveCommittedItemDiscount,
   onEditBillDiscount,
@@ -136,13 +123,7 @@ export function CheckPanel({
   const showProgress = phase === "IN_PREPARATION" || phase === "READY_TO_CLOSE";
   const progress = preparationProgress(session);
   const percent = progress.total > 0 ? Math.round((progress.done * 100) / progress.total) : 0;
-  const submittedOrders = (session?.orders ?? []).filter((o) => Boolean(o.id));
   const cancellableUnits = selectCancellableQueuedUnits(session);
-  const showReprintControls =
-    showProgress &&
-    Boolean(session) &&
-    submittedOrders.length > 0 &&
-    ((canPrintKitchen && Boolean(onReprintKitchen)) || (canPrintLabels && Boolean(onReprintLabels)));
   const totalRows: CheckTotalRow[] = isSettled
     ? [
         ...(showCheckDiscounts
@@ -272,43 +253,6 @@ export function CheckPanel({
           </div>
         ))}
 
-        {showReprintControls && session && (
-          <div className="space-y-1.5 pt-1">
-            {submittedOrders.map((order) => {
-              const orderId = order.id!;
-              const stations = splitByStation
-                ? listOrderStations(session, orderId, stationOrder)
-                : [];
-              return (
-                <div
-                  key={orderId}
-                  className="flex flex-wrap items-center justify-end gap-1.5 rounded-xl border border-border/70 bg-card/70 px-3 py-2"
-                >
-                  {canPrintKitchen && onReprintKitchen && (
-                    <PrintActionMenu
-                      label="In lại phiếu bếp"
-                      size="xs"
-                      stations={stations}
-                      splitByStation={splitByStation}
-                      onPrint={(stationFilter) => onReprintKitchen(orderId, stationFilter)}
-                    />
-                  )}
-                  {canPrintLabels && onReprintLabels && (
-                    <button
-                      type="button"
-                      onClick={() => onReprintLabels(orderId)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground hover:bg-muted transition cursor-pointer"
-                    >
-                      <Tag aria-hidden className="h-3.5 w-3.5" />
-                      <span>In lại tem</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
         {showProgress && isShiftOpen && onRequestCancelUnit && cancellableUnits.length > 0 && (
           <CancellableUnitsList
             units={cancellableUnits}
@@ -358,6 +302,12 @@ export function CheckPanel({
         </div>
       )}
 
+      {print && (
+        <div className="border-t border-border bg-card px-4 py-3 shrink-0">
+          <SessionPrintActionsBar session={session} phase={phase} print={print} />
+        </div>
+      )}
+
       {/* Financial summary */}
       <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0 shadow-2xs">
         {canEditDiscounts && onEditBillDiscount && (
@@ -393,10 +343,6 @@ export function CheckPanel({
         onCancelAction={onCancelAction}
         cancelBlocked={holdsMoneyWithoutOrder(session)}
         isShiftOpen={isShiftOpen}
-        onPrintPreCheck={
-          openCheck && (openCheck.balance_vnd ?? 0) <= 0 ? undefined : onPrintPreCheck
-        }
-        onPrintReceipt={onPrintReceipt}
       />
     </aside>
   );

@@ -1,13 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  ArrowLeft,
-  Banknote,
-  CheckCircle2,
-  ChefHat,
-  Printer,
-  Receipt,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, Banknote, CheckCircle2, ChefHat, Trash2 } from "lucide-react";
 import { canCollect, planSendToBar, resolveDineInF9, type DineInStatus } from "../lib/dine-in";
 import type { CancelAction } from "../lib/session-actions";
 
@@ -24,10 +16,6 @@ export interface DineInActionsProps {
   hasTables?: boolean;
   cancelAction?: CancelAction;
   onCancelAction?: () => void;
-  onPrintPreCheck?: () => void;
-  onPrintReceipt?: () => void;
-  hasSettledCheck?: boolean;
-  receiptPrinted?: boolean;
 }
 
 const PRIMARY =
@@ -51,15 +39,10 @@ export function DineInActions({
   hasTables = true,
   cancelAction = null,
   onCancelAction,
-  onPrintPreCheck,
-  onPrintReceipt,
-  hasSettledCheck = false,
-  receiptPrinted = false,
 }: DineInActionsProps) {
   const f9 = resolveDineInF9(status, false);
   const showSend = planSendToBar(status).submit;
   const showCollect = status.openCheck !== null && !status.hasMultipleOpenChecks;
-  const canPrintPreCheck = canCollect(status) && (status.openCheck?.balance_vnd ?? 0) > 0;
   const collectBlockedByDraft = showCollect && !canCollect(status);
   const key = (action: typeof f9, label: string): ReactNode => (f9 === action ? `${label} (F9)` : label);
 
@@ -82,19 +65,7 @@ export function DineInActions({
               Gửi bếp hoặc xóa món đang soạn trước khi thu tiền
             </p>
           )}
-          {onPrintPreCheck && (
-            <button type="button" onClick={onPrintPreCheck} disabled={!canPrintPreCheck} className={SECONDARY}>
-              <Receipt className="h-4 w-4" />
-              In tạm tính
-            </button>
-          )}
         </>
-      )}
-      {!showCollect && hasSettledCheck && onPrintReceipt && (
-        <button type="button" onClick={onPrintReceipt} className={SECONDARY}>
-          <Printer className="h-4 w-4" />
-          {receiptPrinted ? "In lại phiếu thanh toán" : "In phiếu thanh toán"}
-        </button>
       )}
       {status.canClose && (
         <button type="button" onClick={onClose} disabled={isClosing} className={f9 === "close" ? PRIMARY : SECONDARY}>

@@ -5,6 +5,7 @@ import { DineInPanel } from "./dine-in-panel";
 import { BillDiscountControl, ItemDiscountControl } from "./manual-discount-controls";
 import { deriveDineInStatus } from "../lib/dine-in";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import type { SessionPrintHandle } from "@/features/printing/pos-print";
 
 const session = {
   id: "s1",
@@ -28,6 +29,20 @@ const session = {
 } as SalesServiceSessionResponse;
 
 const noop = () => {};
+
+function makePrintHandle(overrides: Partial<SessionPrintHandle> = {}): SessionPrintHandle {
+  return {
+    canPrintKitchen: true,
+    canPrintLabels: true,
+    splitByStation: false,
+    stationOrder: [],
+    printOrderKitchenTickets: async () => ({ printed: true, count: 1 }),
+    printOrderCupLabels: async () => ({ printed: true, count: 1 }),
+    printPreCheck: async () => ({ printed: true, count: 1 }),
+    printSessionReceipt: async () => ({ printed: true, count: 1 }),
+    ...overrides,
+  };
+}
 
 describe("DineInPanel", () => {
   it("shows the Tables, the sent items, and the balance owed", () => {
@@ -286,10 +301,7 @@ describe("DineInPanel", () => {
           onChangeTables={noop}
           onMerge={noop}
           mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
-          canPrintKitchen={false}
-          canPrintLabels={false}
-          onReprintKitchen={noop}
-          onReprintLabels={noop}
+          print={makePrintHandle({ canPrintKitchen: false, canPrintLabels: false })}
         />,
       );
       expect(offHtml).not.toContain("In lại phiếu bếp");
@@ -313,11 +325,10 @@ describe("DineInPanel", () => {
           onChangeTables={noop}
           onMerge={noop}
           mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
-          canPrintKitchen
-          canPrintLabels
-          splitByStation
-          onReprintKitchen={noop}
-          onReprintLabels={noop}
+          print={makePrintHandle({
+            splitByStation: true,
+            stationOrder: ["Quầy Cà phê", "Bếp nóng"],
+          })}
           onRequestCancelUnit={noop}
         />,
       );
@@ -331,7 +342,7 @@ describe("DineInPanel", () => {
       expect(onHtml).toContain("Ít đá");
     });
 
-    it("forwards pre-check and receipt printing props to DineInActions", () => {
+    it("renders shared print actions for pre-check and receipt eligibility", () => {
       const unpaidHtml = renderToString(
         <DineInPanel
           session={session}
@@ -350,8 +361,7 @@ describe("DineInPanel", () => {
           onChangeTables={noop}
           onMerge={noop}
           mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
-          onPrintPreCheck={noop}
-          onPrintReceipt={noop}
+          print={makePrintHandle()}
         />,
       );
       expect(unpaidHtml).toContain("In tạm tính");
@@ -379,7 +389,7 @@ describe("DineInPanel", () => {
           onChangeTables={noop}
           onMerge={noop}
           mode="DINE_IN" onModeChange={noop} modeLocked={false} onNewOrder={noop}
-          onPrintReceipt={noop}
+          print={makePrintHandle()}
           receiptPrinted
         />,
       );

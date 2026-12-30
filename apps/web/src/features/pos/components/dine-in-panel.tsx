@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Tag, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Trash2 } from "lucide-react";
 import type {
   CatalogSellableCategoryResponse,
   SalesDraftItemResponse,
@@ -6,9 +6,8 @@ import type {
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
-import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
-import { listOrderStations } from "@/features/printing/use-operational-print";
-import { formatTimeHHMM } from "@/lib/printing/builders/kitchen-ticket";
+import { SessionPrintActionsBar } from "@/features/printing/components/session-print-actions-bar";
+import type { SessionPrintHandle } from "@/features/printing/pos-print";
 import { formatVND } from "@/lib/utils";
 import { CancellableUnitsList } from "./cancellable-units-list";
 import { DiscountLines } from "./discount-lines";
@@ -26,7 +25,7 @@ import { BillDiscountControl, ItemDiscountControl } from "./manual-discount-cont
 import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { listLiveChecks } from "../lib/phase";
 import { calculateDraftSubtotal } from "../lib/pricing";
-import type { DineInStatus, ServiceMode } from "../lib/dine-in";
+import { dineInPhase, type DineInStatus, type ServiceMode } from "../lib/dine-in";
 import {
   cancelActionFor,
   selectCancellableQueuedUnits,
@@ -75,15 +74,9 @@ export interface DineInPanelProps {
   canWithdraw?: boolean;
   /** Asks to withdraw the stuck round; the caller asks why and runs the command. */
   onWithdrawRound?: () => void;
-  canPrintKitchen?: boolean;
-  canPrintLabels?: boolean;
-  splitByStation?: boolean;
-  stationOrder?: readonly string[];
-  onReprintKitchen?: (orderId: string, stationFilter: string | null) => void;
-  onReprintLabels?: (orderId: string) => void;
   onRequestCancelUnit?: (unit: SalesPreparationUnitResponse) => void;
-  onPrintPreCheck?: () => void;
-  onPrintReceipt?: () => void;
+  /** Unified print handle; renders the shared Session print actions bar when provided. */
+  print?: SessionPrintHandle;
   receiptPrinted?: boolean;
   className?: string;
 }
@@ -97,11 +90,6 @@ export function DineInPanel(props: DineInPanelProps) {
   const { session, status, className } = props;
   const draftItems = status.hasEditableDraft ? (session.draft?.items ?? []) : [];
   const checks = listLiveChecks(session);
-  const hasSettledCheck = checks.some(
-    (c) =>
-      c.state === "SETTLED" ||
-      ((c.balance_vnd ?? 0) === 0 && (c.payments ?? []).some((p) => !p.void)),
-  );
   // Only what the kitchen actually has; a committed-but-unsubmitted round
   // (submit failed, or hasn't run yet) is not "Đã gửi bếp" yet.
   const allocations = checks.flatMap((c) =>
@@ -135,12 +123,7 @@ export function DineInPanel(props: DineInPanelProps) {
     billTarget.kind === "CHECK" || billTarget.kind === "DRAFT" ? billTarget.current : null;
   const { done, total } = status.progress;
   const clearDraftAction = cancelActionFor(session, "draft");
-  const submittedOrders = (session.orders ?? []).filter((o) => Boolean(o.id));
   const cancellableUnits = selectCancellableQueuedUnits(session);
-  const showReprintControls =
-    submittedOrders.length > 0 &&
-    ((props.canPrintKitchen && Boolean(props.onReprintKitchen)) ||
-      (props.canPrintLabels && Boolean(props.onReprintLabels)));
   const totalRows: CheckTotalRow[] = hasAnyCheckDiscounts
     ? [
         {
@@ -318,50 +301,6 @@ export function DineInPanel(props: DineInPanelProps) {
               );
             })}
 
-            {showReprintControls && (
-              <div className="space-y-1.5 pt-1">
-                {submittedOrders.map((order, index) => {
-                  const orderId = order.id!;
-                  const stations = props.splitByStation
-                    ? listOrderStations(session, orderId, props.stationOrder)
-                    : [];
-                  return (
-                    <div
-                      key={orderId}
-                      className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-border/70 bg-card/70 px-3 py-2"
-                    >
-                      <span className="text-2xs font-semibold text-muted-foreground">
-                        {`Lượt ${index + 1}${order.submitted_at ? ` · ${formatTimeHHMM(order.submitted_at)}` : ""}`}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {props.canPrintKitchen && props.onReprintKitchen && (
-                          <PrintActionMenu
-                            label="In lại phiếu bếp"
-                            size="xs"
-                            stations={stations}
-                            splitByStation={props.splitByStation === true}
-                            onPrint={(stationFilter) =>
-                              props.onReprintKitchen?.(orderId, stationFilter)
-                            }
-                          />
-                        )}
-                        {props.canPrintLabels && props.onReprintLabels && (
-                          <button
-                            type="button"
-                            onClick={() => props.onReprintLabels?.(orderId)}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground hover:bg-muted transition cursor-pointer"
-                          >
-                            <Tag aria-hidden className="h-3.5 w-3.5" />
-                            <span>In lại tem</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
             {props.isShiftOpen && props.onRequestCancelUnit && cancellableUnits.length > 0 && (
               <CancellableUnitsList
                 units={cancellableUnits}
@@ -369,6 +308,15 @@ export function DineInPanel(props: DineInPanelProps) {
               />
             )}
           </section>
+        )}
+
+        {props.print && (
+          <SessionPrintActionsBar
+            session={session}
+            phase={dineInPhase(status)}
+            print={props.print}
+            receiptPrinted={props.receiptPrinted}
+          />
         )}
       </div>
 
@@ -432,10 +380,6 @@ export function DineInPanel(props: DineInPanelProps) {
         hasTables={(session.tables?.length ?? 0) > 0}
         cancelAction={cancelActionFor(session, "dine-in-panel")}
         onCancelAction={() => props.onRequestCancel?.("dine-in-panel")}
-        onPrintPreCheck={props.onPrintPreCheck}
-        onPrintReceipt={props.onPrintReceipt}
-        hasSettledCheck={hasSettledCheck}
-        receiptPrinted={props.receiptPrinted}
       />
     </aside>
   );

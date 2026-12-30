@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { DiscountLines } from "@/features/pos/components/discount-lines";
 import { LinePrice } from "@/features/pos/components/line-price";
 import { checkHasDiscounts, itemDiscounts, itemDiscountVnd, summaryDeductions } from "@/lib/discounts";
-import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
+import { usePosPrint } from "@/features/printing/use-pos-print";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap } from "@/lib/unwrap";
 import { cn, formatVND } from "@/lib/utils";
@@ -424,11 +424,11 @@ function SaleDetailSheetBody({
 }: SaleDetailSheetProps & { saleId: string }): ReactElement {
   const saleQuery = useGetSalesCompletedSalesId(saleId, { query: { select: unwrap } });
   const sale = saleQuery.data;
-  const notifyPrint = useCallback((kind: "info" | "error", message: string) => {
-    if (kind === "error") toast.error(message);
-    else toast.info(message);
+  const notifyPrint = useCallback((notice: { tone: "info" | "error"; message: string }) => {
+    if (notice.tone === "error") toast.error(notice.message);
+    else toast.info(notice.message);
   }, []);
-  const customerBillPrint = useCustomerBillPrint({ onNotify: notifyPrint });
+  const customerBillPrint = usePosPrint({ onNotify: notifyPrint });
 
   return (
     <Sheet

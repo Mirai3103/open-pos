@@ -13,8 +13,7 @@ import {
 import type { SalesCompletedSaleResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { selectPosSession, useActiveSessions } from "@/features/pos";
-import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
-import { useOperationalPrint } from "@/features/printing/use-operational-print";
+import { usePosPrint } from "@/features/printing/use-pos-print";
 import { useKdsEnabled } from "@/features/store-features/api/use-store-features";
 import { messageForError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
@@ -108,12 +107,7 @@ export function PendingOrdersView({
     },
     [],
   );
-  const handleBillPrintNotify = useCallback((tone: "info" | "error", message: string) => {
-    setNotice({ tone, message });
-  }, []);
-
-  const operationalPrint = useOperationalPrint({ onNotify: handlePrintNotify });
-  const customerBillPrint = useCustomerBillPrint({ onNotify: handleBillPrintNotify });
+  const print = usePosPrint({ onNotify: handlePrintNotify });
 
   useEffect(() => {
     if (!notice) return;
@@ -212,7 +206,7 @@ export function PendingOrdersView({
         {notice.sale && (
           <button
             type="button"
-            onClick={() => void customerBillPrint.printCompletedSaleReceipt(notice.sale!)}
+            onClick={() => void print.printCompletedSaleReceipt(notice.sale!)}
             className="ml-1 inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg bg-card/20 px-2.5 text-xs font-bold hover:bg-card/30 cursor-pointer"
           >
             <Printer aria-hidden className="h-3.5 w-3.5" />
@@ -432,23 +426,7 @@ export function PendingOrdersView({
                 onFulfillUnits={handleFulfillUnits}
                 onCloseSession={handleCloseSession}
                 onOpenPos={handleOpenPos}
-                canPrintKitchen={operationalPrint.canPrintKitchen}
-                canPrintLabels={operationalPrint.canPrintLabels}
-                splitByStation={operationalPrint.splitByStation}
-                stationOrder={operationalPrint.stationOrder}
-                onReprintKitchen={(session, orderId, stationFilter) =>
-                  void operationalPrint.printOrderKitchenTickets(session, orderId, {
-                    isReprint: true,
-                    stationFilter,
-                  })
-                }
-                onReprintLabels={(session, orderId) =>
-                  void operationalPrint.printOrderCupLabels(session, orderId)
-                }
-                onPrintPreCheck={(session) => void customerBillPrint.printPreCheck(session)}
-                onPrintReceipt={(session) =>
-                  void customerBillPrint.printSessionReceipt(session, { isReprint: true })
-                }
+                print={print}
               />
             ))}
           </div>

@@ -3,7 +3,7 @@ import { ChevronDown, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import type { StationOption } from "../use-operational-print";
+import type { StationOption } from "../pos-print";
 
 export interface PrintActionMenuProps {
   label?: string;

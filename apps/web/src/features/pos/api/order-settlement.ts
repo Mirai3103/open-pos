@@ -1,5 +1,5 @@
 import type { SalesCheckResponse, SalesServiceSessionResponse } from "@/api/generated/models";
-import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
+import { findNewlySubmittedOrderId } from "@/features/printing/pos-print";
 import { newRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { ApiError } from "@/lib/unwrap";
