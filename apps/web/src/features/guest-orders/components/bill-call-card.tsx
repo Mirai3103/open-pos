@@ -2,7 +2,6 @@ import * as React from "react";
 import { AlertCircle, ArrowRight, CheckCheck, Clock, Loader2, Receipt } from "lucide-react";
 import type { GuestorderStaffInboxBillRequestResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
-import { newRequestId } from "@/lib/command";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
 import { formatVND } from "@/lib/utils";
 import { formatWaitingDurationVi, guestOrderErrorMessage } from "../lib/inbox-helpers";
@@ -10,11 +9,8 @@ import { formatWaitingDurationVi, guestOrderErrorMessage } from "../lib/inbox-he
 export interface BillCallCardProps {
   billRequest: GuestorderStaffInboxBillRequestResponse;
   nowMs: number;
-  onAcknowledge: (billRequestId: string, requestId: string) => Promise<unknown>;
-  onOpenTableCheckout: (
-    billRequest: GuestorderStaffInboxBillRequestResponse,
-    requestId: string,
-  ) => Promise<unknown>;
+  onAcknowledge: (billRequestId: string) => Promise<unknown>;
+  onOpenTableCheckout: (billRequest: GuestorderStaffInboxBillRequestResponse) => Promise<unknown>;
 }
 
 export function BillCallCard({
@@ -25,21 +21,13 @@ export function BillCallCard({
 }: BillCallCardProps) {
   const [busyAction, setBusyAction] = React.useState<"checkout" | "ack" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const requestIdRef = React.useRef<string | null>(null);
-
-  const getStableRequestId = () => {
-    if (!requestIdRef.current) {
-      requestIdRef.current = newRequestId();
-    }
-    return requestIdRef.current;
-  };
 
   const handleOpenCheckout = async () => {
     if (!billRequest.id || busyAction) return;
     setError(null);
     setBusyAction("checkout");
     try {
-      await onOpenTableCheckout(billRequest, getStableRequestId());
+      await onOpenTableCheckout(billRequest);
       playSuccessChirp();
     } catch (err) {
       playErrorBuzz();
@@ -54,7 +42,7 @@ export function BillCallCard({
     setError(null);
     setBusyAction("ack");
     try {
-      await onAcknowledge(billRequest.id, getStableRequestId());
+      await onAcknowledge(billRequest.id);
       playSuccessChirp();
     } catch (err) {
       playErrorBuzz();
