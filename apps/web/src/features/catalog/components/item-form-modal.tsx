@@ -1,14 +1,9 @@
 // apps/web/src/features/catalog/components/item-form-modal.tsx
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { messageForError } from "@/lib/error-messages";
-import { playErrorBuzz } from "@/lib/sound";
-import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
-import type { CatalogModel, CatItem, CatRetiredGroup } from "../lib/catalog-model";
-import { forgetItemGroup, itemFormFrom, removeSizeRow } from "../lib/forms";
-import { resizeToWebp } from "../lib/image-resize";
-import { planEditorDetach, planItemSave, type DetachScope } from "../lib/save-plan";
-import { hasErrors, validateItemForm, type FieldErrors } from "../lib/validation";
+import { useItemEditor } from "../api/use-catalog-editor";
+import type { CatalogModel, CatItem } from "../lib/catalog-model";
+import { deriveItemRetiredGroups } from "../lib/item-editor-model";
 import { ItemFormPanel, type AvailabilityDeepLinkTarget } from "./item-form-panel";
 import { RetireDialog } from "./retire-dialog";
 
@@ -24,8 +19,6 @@ export interface ItemFormModalProps {
   onOpenGroup?: (groupId: string) => void;
 }
 
-type Retiring = { kind: "item" } | { kind: "size"; key: string; name: string } | null;
-
 export function ItemFormModal({
   snapshot,
   model,
@@ -36,70 +29,14 @@ export function ItemFormModal({
   onOpenGroup,
 }: ItemFormModalProps): ReactElement {
   const navigate = useNavigate();
-  const [form, setForm] = useState(() => itemFormFrom(snapshot, defaultCategoryId));
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [retiring, setRetiring] = useState<Retiring>(null);
-  const { save, isSaving, results } = useCatalogSave();
-  const retireEntity = useRetireEntity();
-
-  const snapshotCategory = snapshot ? (model.categories.find((c) => c.id === snapshot.categoryId) ?? null) : null;
-  const retiredById = new Map(model.retiredGroups.map((g) => [g.id, g]));
-  const retiredDirectGroups = snapshot
-    ? snapshot.retiredDirectGroupIds
-        .map((id) => retiredById.get(id))
-        .filter((g): g is CatRetiredGroup => Boolean(g))
-    : [];
-  const retiredInheritedGroups =
-    snapshot && snapshotCategory
-      ? snapshotCategory.retiredGroupIds
-          .filter((id) => !snapshot.retiredExcludedGroupIds.includes(id))
-          .map((id) => retiredById.get(id))
-          .filter((g): g is CatRetiredGroup => Boolean(g))
-      : [];
-  const unsatisfiableGroupId =
-    snapshot?.unorderable?.reason === "GROUP_UNSATISFIABLE" ? snapshot.unorderable.groupId : null;
-  const groupHasOffOption = unsatisfiableGroupId
-    ? (model.groups.find((g) => g.id === unsatisfiableGroupId)?.options.some((o) => !o.available) ?? false)
-    : false;
-
-  const handleSave = async () => {
-    if (isSaving) return;
-    const found = validateItemForm(form);
-    setErrors(found);
-    if (hasErrors(found)) {
-      playErrorBuzz();
-      return;
-    }
-    const outcome = await save(planItemSave(snapshot, form, model.categories));
-    if (outcome.cancelled) return;
-    if (outcome.ok) {
-      onSaved(`Đã lưu món ${form.name.trim()}`);
-      onClose();
-      return;
-    }
-    if (!snapshot && outcome.created.itemId) onCreated(outcome.created.itemId);
-    // A blob cannot be diffed against a stored image, so a finished upload is
-    // dropped from the form rather than sent again (spec §4.4).
-    if (outcome.results.some((r) => r.type === "item.image.set" && r.status === "done")) {
-      setForm((f) => ({ ...f, image: { kind: "keep" } }));
-    }
-  };
-
-  const handleDetachRetiredGroup = async (groupId: string, groupName: string, scope: DetachScope) => {
-    if (isSaving) return;
-    const { steps, message } = planEditorDetach({
-      item: snapshot,
-      savedCategory: snapshotCategory,
-      selectedCategory: model.categories.find((c) => c.id === form.categoryId) ?? null,
-      groupId,
-      groupName,
-      scope,
-    });
-    if (steps.length === 0) return;
-    setForm((f) => forgetItemGroup(f, groupId));
-    const outcome = await save(steps);
-    if (outcome.ok && !outcome.cancelled) onSaved(message);
-  };
+  const { editor, state } = useItemEditor({ snapshot, model, defaultCategoryId, onClose, onCreated, onSaved });
+  const savedCategory = snapshot ? (model.categories.find((c) => c.id === snapshot.categoryId) ?? null) : null;
+  const retired = deriveItemRetiredGroups({
+    snapshot,
+    model,
+    selectedCategoryId: state.form.categoryId,
+    onDetach: (groupId, groupName, scope) => void editor.detachRetiredGroup(groupId, groupName, scope),
+  });
 
   const handleOpenAvailability = (target: AvailabilityDeepLinkTarget) => {
     // Without a scope the panel searches by item name: use the saved one, not the unsaved form value.
@@ -113,75 +50,34 @@ export function ItemFormModal({
     onOpenGroup(groupId);
   };
 
-  const pickImage = (file: File) => {
-    resizeToWebp(file)
-      .then((blob) => {
-        setErrors((e) => {
-          const next = { ...e };
-          delete next.image;
-          return next;
-        });
-        setForm((f) => ({ ...f, image: { kind: "upload", blob, previewUrl: URL.createObjectURL(blob) } }));
-      })
-      .catch((err: unknown) => {
-        playErrorBuzz();
-        setErrors((e) => ({ ...e, image: messageForError(err) }));
-      });
-  };
-
-  const removeSize = (key: string) => {
-    const row = form.sizes.find((s) => s.key === key);
-    if (!row) return;
-    if (row.id) setRetiring({ kind: "size", key, name: row.name });
-    else setForm((f) => removeSizeRow(f, key, null));
-  };
-
   return (
     <>
       <ItemFormPanel
-        form={form}
-        errors={errors}
+        form={state.form}
+        errors={state.errors}
         isEdit={snapshot !== null}
-        busy={isSaving || retiring !== null}
-        results={results}
+        busy={state.saving || state.retiring !== null}
+        results={state.results}
         categories={model.categories}
         groups={model.groups}
         storedImageUrl={snapshot?.imageUrl ?? null}
         unorderable={snapshot?.unorderable ?? null}
-        categoryName={snapshotCategory?.name ?? null}
-        retiredDirectGroups={retiredDirectGroups}
-        retiredInheritedGroups={retiredInheritedGroups}
-        retiredGroups={model.retiredGroups}
-        retiredExcludedGroupIds={snapshot?.retiredExcludedGroupIds}
-        groupHasOffOption={groupHasOffOption}
-        onDetachRetiredGroup={(id, name, scope) => void handleDetachRetiredGroup(id, name, scope)}
+        categoryName={savedCategory?.name ?? null}
+        retired={retired}
         onOpenAvailability={handleOpenAvailability}
         onOpenGroup={onOpenGroup ? handleOpenGroup : undefined}
-        onChange={setForm}
-        onPickImage={pickImage}
-        onRemoveSize={removeSize}
-        onSave={() => void handleSave()}
+        onChange={editor.setForm}
+        onPickImage={(file) => void editor.pickImage(file)}
+        onRemoveSize={(key) => editor.removeSize(key)}
+        onSave={() => void editor.save()}
         onClose={onClose}
-        onRetire={snapshot ? () => setRetiring({ kind: "item" }) : undefined}
+        onRetire={snapshot ? () => editor.setRetiring({ kind: "item" }) : undefined}
       />
       <RetireDialog
-        open={retiring !== null}
-        name={retiring?.kind === "size" ? retiring.name : form.name}
-        onClose={() => setRetiring(null)}
-        onConfirm={async (retirement) => {
-          if (retiring?.kind === "size") {
-            setForm((f) => removeSizeRow(f, retiring.key, retirement));
-            setRetiring(null);
-            return null;
-          }
-          if (!snapshot) return null;
-          const failure = await retireEntity("item", snapshot.id, snapshot.name, retirement);
-          if (failure) return failure;
-          setRetiring(null);
-          onSaved(`Đã ngừng bán ${snapshot.name}`);
-          onClose();
-          return null;
-        }}
+        open={state.retiring !== null}
+        name={state.retiring?.kind === "size" ? state.retiring.name : state.form.name}
+        onClose={() => editor.setRetiring(null)}
+        onConfirm={(retirement) => editor.confirmRetire(retirement)}
       />
     </>
   );

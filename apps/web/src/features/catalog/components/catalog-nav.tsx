@@ -1,7 +1,14 @@
 import type { ReactElement } from "react";
 import { Coffee, Flame, Layers, LayoutGrid, Plus, Utensils, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { CatalogViewKey } from "../lib/views";
+
+export const CATALOG_VIEWS = ["items", "categories", "groups", "linker"] as const;
+
+export type CatalogViewKey = (typeof CATALOG_VIEWS)[number];
+
+export function parseCatalogView(value: unknown): CatalogViewKey {
+  return CATALOG_VIEWS.includes(value as CatalogViewKey) ? (value as CatalogViewKey) : "items";
+}
 
 export interface CatalogCounts {
   items: number;

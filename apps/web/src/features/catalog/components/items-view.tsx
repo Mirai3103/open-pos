@@ -3,7 +3,7 @@ import { useState, type ReactElement } from "react";
 import { AlertTriangle, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { filterItems, type CatalogModel } from "../lib/catalog-model";
-import { effectiveGroupIds, inheritedGroupIds } from "../lib/item-inheritance";
+import { effectiveGroupIds, inheritedGroupIds } from "../lib/item-editor-model";
 import { INPUT_CLASS } from "./form-bits";
 import { ItemCard } from "./item-card";
 

@@ -1,16 +1,13 @@
 // apps/web/src/features/catalog/components/group-form-modal.tsx
 import { useState, type ReactElement } from "react";
-import { playErrorBuzz } from "@/lib/sound";
-import { useCatalogSave, useRetireEntity } from "../api/use-catalog-admin";
+import { useGroupEditor } from "../api/use-catalog-editor";
 import {
   formatGroupRetireWarning,
   requiredItemsAffectedByRetiringGroup,
   type CatalogModel,
   type CatGroup,
 } from "../lib/catalog-model";
-import { blankOptionRow, groupFormFrom, removeOptionRow } from "../lib/forms";
-import { planGroupSave } from "../lib/save-plan";
-import { hasErrors, validateGroupForm, type FieldErrors } from "../lib/validation";
+import { blankOptionRow } from "../lib/forms";
 import { GroupFormPanel } from "./group-form-panel";
 import { RetireDialog } from "./retire-dialog";
 
@@ -21,85 +18,43 @@ export interface GroupFormModalProps {
   onSaved: (message: string) => void;
 }
 
-type Retiring = { kind: "group" } | { kind: "option"; key: string; name: string } | null;
-
 export function GroupFormModal({ snapshot, model, onClose, onSaved }: GroupFormModalProps): ReactElement {
-  const [form, setForm] = useState(() => groupFormFrom(snapshot));
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const { editor, state } = useGroupEditor({ snapshot, onClose, onSaved });
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  const [retiring, setRetiring] = useState<Retiring>(null);
-  const { save, isSaving, results } = useCatalogSave();
-  const retireEntity = useRetireEntity();
   // From the saved group, not the form: retiring does not save pending edits.
   const retireWarning =
-    retiring?.kind === "group" && snapshot
+    state.retiring?.kind === "group" && snapshot
       ? formatGroupRetireWarning(requiredItemsAffectedByRetiringGroup(model, snapshot))
       : null;
 
-  const handleSave = async () => {
-    if (isSaving) return;
-    const found = validateGroupForm(form);
-    setErrors(found);
-    if (hasErrors(found)) {
-      playErrorBuzz();
-      return;
-    }
-    // Group create is a single step, so a failure leaves nothing to resume.
-    const outcome = await save(planGroupSave(snapshot, form));
-    if (outcome.ok && !outcome.cancelled) {
-      onSaved(`Đã lưu nhóm ${form.name.trim()}`);
-      onClose();
-    }
-  };
-
   const addRow = () => {
     const row = blankOptionRow();
-    setForm((f) => ({ ...f, rows: [...f.rows, row] }));
+    editor.setForm((f) => ({ ...f, rows: [...f.rows, row] }));
     setFocusKey(row.key);
-  };
-
-  const removeRow = (key: string) => {
-    const row = form.rows.find((r) => r.key === key);
-    if (!row) return;
-    if (row.id) setRetiring({ kind: "option", key, name: row.name });
-    else setForm((f) => removeOptionRow(f, key, null));
   };
 
   return (
     <>
       <GroupFormPanel
-        form={form}
-        errors={errors}
+        form={state.form}
+        errors={state.errors}
         isEdit={snapshot !== null}
-        busy={isSaving || retiring !== null}
-        results={results}
+        busy={state.saving || state.retiring !== null}
+        results={state.results}
         focusKey={focusKey}
-        onChange={setForm}
+        onChange={editor.setForm}
         onAddRow={addRow}
-        onRemoveRow={removeRow}
-        onSave={() => void handleSave()}
+        onRemoveRow={(key) => editor.removeRow(key)}
+        onSave={() => void editor.save()}
         onClose={onClose}
-        onRetire={snapshot ? () => setRetiring({ kind: "group" }) : undefined}
+        onRetire={snapshot ? () => editor.setRetiring({ kind: "group" }) : undefined}
       />
       <RetireDialog
-        open={retiring !== null}
-        name={retiring?.kind === "option" ? retiring.name : form.name}
+        open={state.retiring !== null}
+        name={state.retiring?.kind === "option" ? state.retiring.name : state.form.name}
         warning={retireWarning}
-        onClose={() => setRetiring(null)}
-        onConfirm={async (retirement) => {
-          if (retiring?.kind === "option") {
-            setForm((f) => removeOptionRow(f, retiring.key, retirement));
-            setRetiring(null);
-            return null;
-          }
-          if (!snapshot) return null;
-          const failure = await retireEntity("group", snapshot.id, snapshot.name, retirement);
-          if (failure) return failure;
-          setRetiring(null);
-          onSaved(`Đã ngừng bán ${snapshot.name}`);
-          onClose();
-          return null;
-        }}
+        onClose={() => editor.setRetiring(null)}
+        onConfirm={(retirement) => editor.confirmRetire(retirement)}
       />
     </>
   );

@@ -8,7 +8,7 @@ import {
 } from "@/api/generated/models";
 import { getAcronym, normalizeVietnamese } from "@/lib/search";
 import { formatVND } from "@/lib/utils";
-import { effectiveGroupIds, inheritedGroupIds } from "./item-inheritance";
+import { effectiveGroupIds, inheritedGroupIds } from "./item-editor-model";
 
 export type Badge = "BEST_SELLER" | "HOT" | "NEW" | "SIGNATURE" | "CHEF_PICK";
 
