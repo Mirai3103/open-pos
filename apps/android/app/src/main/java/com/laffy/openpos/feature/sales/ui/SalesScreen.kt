@@ -296,7 +296,7 @@ fun SalesScreen(
     }
     val activeZeroSendVnd = dineInState.pendingZeroConfirmVnd
 
-    val overlayOpen = dialogsEnabled && (
+    val workspaceDialogOpen = dialogsEnabled && (
         activePickerTarget != null ||
             activeConfirmCancel != null ||
             activeChangeTablesSession != null ||
@@ -542,7 +542,13 @@ fun SalesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (overlayOpen) Modifier.clearAndSetSemantics {} else Modifier),
+                .then(
+                    if (workspaceDialogOpen || (compact && orderSheetOpen)) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             if (followNotice != null) {
                 val text = if (!followNotice.fromLabel.isNullOrBlank()) {
@@ -604,6 +610,7 @@ fun SalesScreen(
             OrderSheet(
                 onClose = { orderSheetOpen = false },
                 content = { orderPanelContent(Modifier.fillMaxSize()) },
+                modifier = if (workspaceDialogOpen) Modifier.clearAndSetSemantics {} else Modifier,
             )
         }
 

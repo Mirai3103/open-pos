@@ -156,7 +156,7 @@ fun PosCompactTopBar(
         ) {
             Text(
                 text = staffName,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),

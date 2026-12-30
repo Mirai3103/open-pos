@@ -53,6 +53,7 @@ class CompactOrderSummaryTest {
     private fun check(
         id: String = "c1",
         state: String = "OPEN",
+        mergedInto: String? = null,
         chargeVnd: Long = 150_000L,
         baseChargeVnd: Long? = null,
         balanceVnd: Long = chargeVnd,
@@ -61,6 +62,7 @@ class CompactOrderSummaryTest {
     ) = Check(
         id = id,
         state = state,
+        mergedInto = mergedInto,
         chargeVnd = chargeVnd,
         baseChargeVnd = baseChargeVnd,
         balanceVnd = balanceVnd,
@@ -462,6 +464,84 @@ class CompactOrderSummaryTest {
             titleKind = CompactOrderTitleKind.DINE_IN_NO_TABLE,
             itemCount = 0,
             mainTotalVnd = 0L,
+            unbilledDraftVnd = 0L,
+        )
+    }
+
+    @Test
+    fun committedDraftIsExcludedFromBilledAndUnbilledTotals() {
+        val state = SaleState(
+            session = session(
+                checks = listOf(
+                    check(
+                        id = "c1",
+                        state = "OPEN",
+                        chargeVnd = 150_000L,
+                        baseChargeVnd = 150_000L,
+                        balanceVnd = 150_000L,
+                    ),
+                ),
+                draft = draft(
+                    items = listOf(draftItem(id = "d1", priceVnd = 40_000L, quantity = 2)),
+                    state = "COMMITTED",
+                ),
+            ),
+        )
+
+        assertSummary(
+            compactOrderSummary(state),
+            titleKind = CompactOrderTitleKind.TAKEAWAY,
+            itemCount = 1,
+            mainTotalVnd = 150_000L,
+            unbilledDraftVnd = 0L,
+        )
+    }
+
+    @Test
+    fun mergedChecksAreExcludedFromAllSummaryTotals() {
+        val state = SaleState(
+            session = session(
+                checks = listOf(
+                    check(
+                        id = "c1",
+                        state = "OPEN",
+                        chargeVnd = 150_000L,
+                        baseChargeVnd = 150_000L,
+                        balanceVnd = 150_000L,
+                    ),
+                    check(
+                        id = "c2",
+                        state = "MERGED",
+                        chargeVnd = 999_000L,
+                        baseChargeVnd = 999_000L,
+                        balanceVnd = 999_000L,
+                        allocations = listOf(
+                            allocation(id = "m1"),
+                            allocation(id = "m2"),
+                            allocation(id = "m3"),
+                        ),
+                    ),
+                    check(
+                        id = "c3",
+                        state = "OPEN",
+                        mergedInto = "c1",
+                        chargeVnd = 500_000L,
+                        baseChargeVnd = 500_000L,
+                        balanceVnd = 500_000L,
+                        allocations = listOf(
+                            allocation(id = "m4"),
+                            allocation(id = "m5"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertSummary(
+            compactOrderSummary(state),
+            titleKind = CompactOrderTitleKind.TAKEAWAY,
+            itemCount = 1,
+            mainTotalVnd = 150_000L,
             unbilledDraftVnd = 0L,
         )
     }

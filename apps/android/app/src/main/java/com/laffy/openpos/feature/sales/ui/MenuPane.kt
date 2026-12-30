@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -123,6 +124,7 @@ fun MenuPane(
             MenuContent(
                 menu = menu,
                 effectiveCategoryId = effectiveCategoryId,
+                searchQuery = searchQuery,
                 isSearching = isSearching,
                 items = items,
                 quantitiesByItemId = quantitiesByItemId,
@@ -168,6 +170,7 @@ fun MenuPane(
                 MenuContent(
                     menu = menu,
                     effectiveCategoryId = effectiveCategoryId,
+                    searchQuery = searchQuery,
                     isSearching = isSearching,
                     items = items,
                     quantitiesByItemId = quantitiesByItemId,
@@ -188,6 +191,7 @@ fun MenuPane(
 private fun MenuContent(
     menu: List<MenuCategory>?,
     effectiveCategoryId: String?,
+    searchQuery: String,
     isSearching: Boolean,
     items: List<MenuItem>,
     quantitiesByItemId: Map<String, Int>,
@@ -240,7 +244,7 @@ private fun MenuContent(
 
         else -> {
             val gridState = rememberLazyGridState()
-            LaunchedEffect(effectiveCategoryId, items) {
+            LaunchedEffect(effectiveCategoryId, searchQuery) {
                 gridState.scrollToItem(0)
             }
             LazyVerticalGrid(
@@ -292,6 +296,7 @@ private fun CategoryColumn(
                     category = category,
                     selected = category.id == selectedCategoryId,
                     onClick = { onSelectCategory(category.id) },
+                    minHeight = 56.dp,
                 )
             }
         }
@@ -316,6 +321,7 @@ private fun CategoryChipRow(
                 onClick = { onSelectCategory(category.id) },
                 maxLines = 1,
                 fillMaxWidth = false,
+                minHeight = PosSpacing.touchTarget,
             )
         }
     }
@@ -329,6 +335,7 @@ private fun CategoryTab(
     modifier: Modifier = Modifier,
     maxLines: Int = 2,
     fillMaxWidth: Boolean = true,
+    minHeight: Dp = PosSpacing.touchTarget,
 ) {
     Surface(
         color = if (selected) {
@@ -339,7 +346,7 @@ private fun CategoryTab(
         shape = MaterialTheme.shapes.large,
         modifier = modifier
             .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = PosSpacing.touchTarget)
+            .heightIn(min = minHeight)
             .selectable(
                 selected = selected,
                 role = Role.Tab,

@@ -128,7 +128,7 @@ fun SignInScreen(
                             errorRes = null
                         },
                         enabled = !submitting,
-                        keyHeight = 52.dp,
+                        keyHeight = 56.dp,
                         keySpacing = 8.dp,
                         modifier = Modifier.fillMaxWidth(),
                     )

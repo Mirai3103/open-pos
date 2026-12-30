@@ -125,7 +125,7 @@ fun LockScreen(
                             errorRes = null
                         },
                         enabled = !busy,
-                        keyHeight = 52.dp,
+                        keyHeight = 56.dp,
                         keySpacing = 8.dp,
                         modifier = Modifier.fillMaxWidth(),
                     )

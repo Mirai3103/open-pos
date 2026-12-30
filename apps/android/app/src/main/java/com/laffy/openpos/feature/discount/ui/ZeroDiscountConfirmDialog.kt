@@ -32,6 +32,7 @@ import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.ui.components.PosModalDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 
@@ -43,6 +44,7 @@ fun ZeroDiscountConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val compact = rememberCompactWidth()
     PosModalDialog(
         onDismiss = { if (!busy) onDismiss() },
         maxWidth = 440.dp,
@@ -115,9 +117,15 @@ fun ZeroDiscountConfirmDialog(
                 OutlinedButton(
                     onClick = onDismiss,
                     enabled = !busy,
-                    modifier = Modifier
-                        .widthIn(min = 96.dp)
-                        .heightIn(min = PosSpacing.touchTarget),
+                    modifier = if (compact) {
+                        Modifier
+                            .widthIn(min = 96.dp)
+                            .heightIn(min = PosSpacing.touchTarget)
+                    } else {
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = PosSpacing.touchTarget)
+                    },
                 ) {
                     Text(
                         text = stringResource(R.string.zero_discount_cancel),

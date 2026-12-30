@@ -979,13 +979,13 @@ internal fun shouldShowRecheckHint(
 @Preview(showBackground = true, widthDp = 1080, heightDp = 720)
 @Composable
 private fun ClosingReconciliationViewPreview() {
-    OpenPosTheme { ClosingReconciliationPreviewContent() }
+    ClosingReconciliationPreviewContent()
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 900)
 @Composable
 private fun CompactClosingReconciliationViewPreview() {
-    OpenPosTheme { ClosingReconciliationPreviewContent() }
+    ClosingReconciliationPreviewContent()
 }
 
 @Composable

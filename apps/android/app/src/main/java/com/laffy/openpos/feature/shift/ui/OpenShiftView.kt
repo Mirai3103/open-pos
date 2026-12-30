@@ -369,7 +369,8 @@ private fun LiveOpenShiftContent(
                 verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                 modifier = Modifier
                     .widthIn(max = 1280.dp)
-                    .fillMaxSize(),
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
             ) {
                 LiveSummaryCard(
                     shortShiftId = shortShiftId,
@@ -395,7 +396,7 @@ private fun LiveOpenShiftContent(
                     onOrderClick = onOrderClick,
                     onRetryDetailClick = onRetryDetailClick,
                     modifier = Modifier
-                        .weight(1f)
+                        .height(360.dp)
                         .fillMaxWidth(),
                 )
             }
@@ -952,13 +953,13 @@ internal fun formatShiftShortTimestamp(
 @Preview(showBackground = true, widthDp = 960, heightDp = 600)
 @Composable
 private fun OpenShiftViewPreview() {
-    OpenPosTheme { BlindOpenShiftPreviewContent() }
+    BlindOpenShiftPreviewContent()
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
 private fun CompactBlindOpenShiftViewPreview() {
-    OpenPosTheme { BlindOpenShiftPreviewContent() }
+    BlindOpenShiftPreviewContent()
 }
 
 @Composable
@@ -983,13 +984,19 @@ private fun BlindOpenShiftPreviewContent() {
 @Preview(showBackground = true, widthDp = 1080, heightDp = 640)
 @Composable
 private fun LiveOpenShiftViewPreview() {
-    OpenPosTheme { LiveOpenShiftPreviewContent() }
+    LiveOpenShiftPreviewContent()
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
 private fun CompactLiveOpenShiftViewPreview() {
-    OpenPosTheme { LiveOpenShiftPreviewContent() }
+    LiveOpenShiftPreviewContent()
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun CompactLiveOpenShiftSmallViewPreview() {
+    LiveOpenShiftPreviewContent()
 }
 
 @Composable
