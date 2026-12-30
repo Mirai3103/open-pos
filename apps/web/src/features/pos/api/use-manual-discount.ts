@@ -18,7 +18,7 @@ import {
 } from "../lib/manual-discount";
 import { findCheckById } from "../lib/phase";
 import { applySessionProjection } from "./sales-session-command";
-import { isZeroDiscountUnconfirmedError } from "./use-checkout";
+import { isZeroDiscountUnconfirmedError } from "./order-settlement";
 
 export interface SetManualDiscountInput {
   kind: ManualDiscountKind;

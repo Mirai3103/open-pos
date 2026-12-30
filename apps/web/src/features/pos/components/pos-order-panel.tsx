@@ -4,9 +4,8 @@ import type {
   SalesPreparationUnitResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
-import type { CheckoutFlow } from "../api/use-checkout";
 import type { CloseFlow } from "../api/use-close-session";
-import type { DineInFlow } from "../api/use-dine-in";
+import type { OrderSettlementFlow } from "../api/use-order-settlement";
 import type { DraftEditor } from "../hooks/use-draft-editor";
 import type { DineInStatus, ServiceMode } from "../lib/dine-in";
 import { canWithdrawRound, cancelActionFor, type CancelSurface } from "../lib/session-actions";
@@ -25,8 +24,7 @@ export interface PosOrderPanelProps {
   modeLocked: boolean;
   modeDisabled: boolean;
   dineInStatus: DineInStatus;
-  dineIn: DineInFlow;
-  checkout: CheckoutFlow;
+  settlement: OrderSettlementFlow;
   closeFlow: CloseFlow;
   editor: DraftEditor;
   onLeave: () => void;
@@ -74,8 +72,7 @@ export function PosOrderPanel({
   modeLocked,
   modeDisabled,
   dineInStatus,
-  dineIn,
-  checkout,
+  settlement,
   closeFlow,
   editor,
   onLeave,
@@ -111,8 +108,8 @@ export function PosOrderPanel({
         session={session}
         status={dineInStatus}
         isShiftOpen={isShiftOpen}
-        sendError={dineIn.sendError}
-        isSending={dineIn.isSending}
+        sendError={settlement.sendError}
+        isSending={settlement.isSending}
         isClosing={closeFlow.isClosing}
         menu={editor.menu}
         isEstimatePending={editor.isEditing}
@@ -129,8 +126,8 @@ export function PosOrderPanel({
         onSaveOrderNote={onSaveOrderNote}
         isOrderNotePending={isOrderNotePending}
         orderNoteError={orderNoteError}
-        onSend={() => void dineIn.sendToBar()}
-        onCollect={dineIn.openPaymentDialog}
+        onSend={() => void settlement.sendToBar()}
+        onCollect={settlement.openPaymentDialog}
         onClose={() => void closeFlow.closeSession()}
         onLeave={onLeave}
         onChangeTables={onChangeTables}
@@ -139,9 +136,9 @@ export function PosOrderPanel({
         onModeChange={onModeChange}
         modeLocked={modeLocked}
         modeDisabled={modeDisabled}
-        onNewOrder={checkout.nextCustomer}
+        onNewOrder={settlement.nextCustomer}
         onRequestCancel={onRequestCancel}
-        canWithdraw={canWithdrawRound(session, dineIn.sendError)}
+        canWithdraw={canWithdrawRound(session, settlement.sendError)}
         onWithdrawRound={onRequestWithdraw}
         canPrintKitchen={canPrintKitchen}
         canPrintLabels={canPrintLabels}
@@ -163,13 +160,13 @@ export function PosOrderPanel({
       <CheckPanel
         session={session}
         phase={phase}
-        onCollect={checkout.openPaymentDialog}
-        onSubmit={() => void checkout.submitOrder()}
+        onCollect={settlement.openPaymentDialog}
+        onSubmit={() => void settlement.submitOrder()}
         onClose={() => void closeFlow.closeSession()}
-        onNextCustomer={checkout.nextCustomer}
-        isSubmitting={checkout.submitStatus === "submitting"}
+        onNextCustomer={settlement.nextCustomer}
+        isSubmitting={settlement.submitStatus === "submitting"}
         isClosing={closeFlow.isClosing}
-        submitError={checkout.submitError}
+        submitError={settlement.submitError}
         cancelAction={cancelActionFor(session, "check")}
         onCancelAction={() => onRequestCancel("check")}
         isShiftOpen={isShiftOpen}
@@ -211,11 +208,11 @@ export function PosOrderPanel({
       onSaveOrderNote={onSaveOrderNote}
       isOrderNotePending={isOrderNotePending}
       orderNoteError={orderNoteError}
-      onCheckout={checkout.openPaymentDialog}
+      onCheckout={settlement.openPaymentDialog}
       canCheckout={isShiftOpen && (session?.draft?.items ?? []).length > 0}
       cancelAction={cancelActionFor(session, "draft")}
       onCancelAction={() => onRequestCancel("draft")}
-      onHold={checkout.nextCustomer}
+      onHold={settlement.nextCustomer}
       mode={mode}
       onModeChange={onModeChange}
       modeLocked={modeLocked}
