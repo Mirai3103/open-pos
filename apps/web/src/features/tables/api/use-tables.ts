@@ -12,15 +12,15 @@ import {
 import type { TablesTableOverviewRow } from "@/api/generated/models";
 import { applySessionProjection } from "@/features/pos/api/sales-session-command";
 import { unwrap, type ApiError } from "@/lib/unwrap";
-import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
+import { useSignalPollInterval } from "@/stores/use-realtime-store";
 
 /** The floor's fallback poll while change signals are not arriving. */
 export const TABLES_OVERVIEW_POLL_MS = 10_000;
 
 export function useTablesOverview(): UseQueryResult<TablesTableOverviewRow[], ApiError> {
-  const healthy = useRealtimeStore((s) => s.healthy);
+  const refetchInterval = useSignalPollInterval(TABLES_OVERVIEW_POLL_MS);
   return useGetTablesOverview<TablesTableOverviewRow[], ApiError>({
-    query: { select: unwrap, refetchInterval: signalInterval(healthy, TABLES_OVERVIEW_POLL_MS) },
+    query: { select: unwrap, refetchInterval },
   });
 }
 

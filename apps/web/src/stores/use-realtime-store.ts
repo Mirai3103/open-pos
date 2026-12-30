@@ -22,3 +22,8 @@ export const useRealtimeStore = create<RealtimeStore>()((set) => ({
 export function signalInterval(healthy: boolean, fastMs: number | false): number {
   return healthy || fastMs === false ? SIGNAL_FALLBACK_POLL_MS : fastMs;
 }
+
+/** A query's polling interval, shared by every feature hook. */
+export function useSignalPollInterval(fastMs: number | false): number {
+  return useRealtimeStore((s) => signalInterval(s.healthy, fastMs));
+}

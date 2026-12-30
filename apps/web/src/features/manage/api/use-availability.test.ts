@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "@/lib/unwrap";
 import {
+  AVAILABILITY_POLL_MS,
   STALE_RESTORE_MESSAGE,
-  availabilityPollInterval,
   classifyRestoreFailure,
   useAvailabilityMenu,
   useRestoreAvailability,
@@ -23,9 +23,8 @@ describe("classifyRestoreFailure", () => {
 });
 
 describe("availability hooks", () => {
-  it("poll every 15 seconds only while signals are down", () => {
-    expect(availabilityPollInterval(false)).toBe(15_000);
-    expect(availabilityPollInterval(true)).toBe(30_000);
+  it("keep the 15 second fallback poll while signals are down", () => {
+    expect(AVAILABILITY_POLL_MS).toBe(15_000);
   });
 
   it("export their hooks", () => {

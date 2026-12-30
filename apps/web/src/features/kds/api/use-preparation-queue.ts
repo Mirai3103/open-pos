@@ -3,7 +3,7 @@ import { useGetPreparationQueue } from "@/api/generated/endpoints/preparation/pr
 import type { PreparationQueueResponse } from "@/api/generated/models";
 import { isFeatureDisabledError } from "@/lib/recovery";
 import { unwrap, type ApiError } from "@/lib/unwrap";
-import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
+import { useSignalPollInterval } from "@/stores/use-realtime-store";
 
 /** The board's fallback poll while change signals are not arriving. */
 export const PREPARATION_QUEUE_POLL_MS = 5_000;
@@ -13,11 +13,11 @@ export const PREPARATION_QUEUE_POLL_MS = 5_000;
  * Waste/Remake history in one consistent projection.
  */
 export function usePreparationQueue(): UseQueryResult<PreparationQueueResponse, ApiError> {
-  const healthy = useRealtimeStore((s) => s.healthy);
+  const refetchInterval = useSignalPollInterval(PREPARATION_QUEUE_POLL_MS);
   return useGetPreparationQueue<PreparationQueueResponse, ApiError>(undefined, {
     query: {
       select: unwrap,
-      refetchInterval: signalInterval(healthy, PREPARATION_QUEUE_POLL_MS),
+      refetchInterval,
       retry: (failureCount, error) => !isFeatureDisabledError(error) && failureCount < 1,
     },
   });

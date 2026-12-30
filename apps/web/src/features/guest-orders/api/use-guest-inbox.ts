@@ -27,7 +27,7 @@ import {
   usePreferencesStore,
   type KitchenAutoPrintMode,
 } from "@/stores/use-preferences-store";
-import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
+import { useSignalPollInterval } from "@/stores/use-realtime-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import {
   countInboxItems,
@@ -106,13 +106,13 @@ export interface UseGuestInboxOptions {
 export function useGuestInbox(options: UseGuestInboxOptions = {}) {
   const { enableChime = false } = options;
   const enabled = useGuestInboxEnabled();
-  const healthy = useRealtimeStore((s) => s.healthy);
+  const pollInterval = useSignalPollInterval(GUEST_INBOX_POLL_MS);
 
   const query = useGetGuestOrdersInbox<GuestorderStaffInboxResponse, ApiError>({
     query: {
       select: unwrap,
       enabled,
-      refetchInterval: enabled ? signalInterval(healthy, GUEST_INBOX_POLL_MS) : false,
+      refetchInterval: enabled ? pollInterval : false,
       staleTime: 0,
     },
   });
