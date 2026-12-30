@@ -3,21 +3,18 @@ import { useGetCatalogMenuSellable } from "@/api/generated/endpoints/catalog/cat
 import {
   useGetSalesServiceSessionsId,
   useGetSalesServiceSessions,
-  getGetSalesServiceSessionsQueryKey,
   useGetSalesServiceSessionsIdCompletedSale,
-  getGetSalesServiceSessionsIdQueryKey,
   usePostSalesServiceSessionsTakeaway,
   usePutSalesServiceSessionsIdNote,
   usePutSalesServiceSessionsIdServiceMode,
   usePostSalesServiceSessionsIdDraft,
 } from "@/api/generated/endpoints/sales/sales";
-import { getGetPreparationQueueQueryKey } from "@/api/generated/endpoints/preparation/preparation";
-import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import { unwrap, unwrapNullable } from "@/lib/unwrap";
 import { shouldPollSession, type ServiceMode } from "../lib/dine-in";
 import { newRequestId } from "@/lib/command";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import { applySessionProjection } from "./sales-session-command";
 
 /** The menu's fallback poll while change signals are not arriving. */
 export const SELLABLE_MENU_POLL_MS = 30_000;
@@ -121,11 +118,7 @@ export function useStartTakeawaySession() {
       const res = await mutation.mutateAsync({
         data: { request_id: rid },
       });
-      const data = unwrap(res);
-      if (data.id) {
-        queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(data.id), res);
-      }
-      return data;
+      return applySessionProjection(queryClient, { write: { response: res } });
     },
   };
 }
@@ -145,9 +138,9 @@ export function useStartNextDraft() {
         id: sessionId,
         data: { request_id: requestId ?? newRequestId() },
       });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sessionId), res);
-      return data;
+      return applySessionProjection(queryClient, {
+        write: { sessionId, response: res },
+      });
     },
   };
 }
@@ -175,11 +168,10 @@ export function useSetOrderNote(sessionId: string) {
           note: note.trim(),
         },
       });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-      void queryClient.invalidateQueries({ queryKey: getGetPreparationQueueQueryKey() });
-      return data;
+      return applySessionProjection(queryClient, {
+        write: { sessionId: sid, response: res },
+        invalidate: ["sessionList", "preparationQueue"],
+      });
     },
   };
 }
@@ -205,11 +197,10 @@ export function useSetServiceMode() {
           service_mode: serviceMode,
         },
       });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sessionId), res);
-      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-      void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
-      return data;
+      return applySessionProjection(queryClient, {
+        write: { sessionId, response: res },
+        invalidate: ["sessionList", "tablesOverview"],
+      });
     },
   };
 }

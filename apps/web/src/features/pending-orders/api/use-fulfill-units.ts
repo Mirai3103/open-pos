@@ -2,15 +2,15 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import { postPreparationUnitsFulfill } from "@/api/generated/endpoints/preparation/preparation";
-import {
-  getGetSalesServiceSessionsIdQueryKey,
-  getGetSalesServiceSessionsQueryKey,
-} from "@/api/generated/endpoints/sales/sales";
 import type {
   PostPreparationUnitsFulfill200,
   PreparationFulfillUnitOutcome,
   PreparationFulfillUnitsCommand,
 } from "@/api/generated/models";
+import {
+  applySessionProjection,
+  type SessionProjectionInvalidator,
+} from "@/features/pos/api/sales-session-command";
 import { withRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
@@ -35,9 +35,7 @@ export type FulfillUnitsResult =
     };
 
 export interface FulfillUnitsDeps {
-  queryClient: {
-    invalidateQueries: (filters: { queryKey: readonly unknown[] }) => Promise<unknown>;
-  };
+  queryClient: SessionProjectionInvalidator;
   sendFulfill?: (
     payload: PreparationFulfillUnitsCommand,
   ) => Promise<PostPreparationUnitsFulfill200>;
@@ -106,12 +104,10 @@ export async function executeFulfillUnits(
       error,
     };
   } finally {
-    void deps.queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-    if (sessionId) {
-      void deps.queryClient.invalidateQueries({
-        queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
-      });
-    }
+    applySessionProjection(deps.queryClient, {
+      invalidate: ["sessionList"],
+      invalidateSessionIds: sessionId ? [sessionId] : [],
+    });
   }
 }
 
