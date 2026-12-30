@@ -79,12 +79,15 @@ import com.laffy.openpos.feature.shift.ui.ShiftScreen
 import com.laffy.openpos.feature.tables.rules.TableCardState
 import com.laffy.openpos.feature.tables.ui.TablesScreen
 import com.laffy.openpos.ui.components.LocalUserActivity
+import com.laffy.openpos.ui.components.PosBottomBar
+import com.laffy.openpos.ui.components.PosCompactTopBar
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosSetupScreen
 import com.laffy.openpos.ui.components.PosTab
 import com.laffy.openpos.ui.components.PosTopBar
 import com.laffy.openpos.ui.components.ShiftTabStatus
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodySmall
 import kotlinx.coroutines.Job
@@ -496,6 +499,7 @@ private fun OpenPosApp(
                         shiftState.shift.state == SHIFT_STATE_CLOSING -> ShiftTabStatus.CLOSING
                         else -> ShiftTabStatus.OPEN
                     }
+                    val compact = rememberCompactWidth()
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (activeIdentity != null) {
                             Scaffold(
@@ -514,15 +518,22 @@ private fun OpenPosApp(
                                         .fillMaxSize()
                                         .padding(innerPadding),
                                 ) {
-                                    PosTopBar(
-                                        activeTab = activeTab,
-                                        occupiedTableCount = occupiedTableCount,
-                                        pendingCount = saleState.pending.size,
-                                        staffName = activeIdentity.displayName,
-                                        onSelectTab = onSelectTab,
-                                        onLock = onLock,
-                                        shiftStatus = shiftTabStatus,
-                                    )
+                                    if (compact) {
+                                        PosCompactTopBar(
+                                            staffName = activeIdentity.displayName,
+                                            onLock = onLock,
+                                        )
+                                    } else {
+                                        PosTopBar(
+                                            activeTab = activeTab,
+                                            occupiedTableCount = occupiedTableCount,
+                                            pendingCount = saleState.pending.size,
+                                            staffName = activeIdentity.displayName,
+                                            onSelectTab = onSelectTab,
+                                            onLock = onLock,
+                                            shiftStatus = shiftTabStatus,
+                                        )
+                                    }
                                     if (!saleState.connected) {
                                         PosNoticeBanner(
                                             text = stringResource(R.string.sales_disconnected_banner),
@@ -606,6 +617,15 @@ private fun OpenPosApp(
                                                 )
                                             }
                                         }
+                                    }
+                                    if (compact) {
+                                        PosBottomBar(
+                                            activeTab = activeTab,
+                                            occupiedTableCount = occupiedTableCount,
+                                            pendingCount = saleState.pending.size,
+                                            shiftStatus = shiftTabStatus,
+                                            onSelectTab = onSelectTab,
+                                        )
                                     }
                                 }
                             }
