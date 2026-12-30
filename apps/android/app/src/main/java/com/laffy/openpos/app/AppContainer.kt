@@ -53,6 +53,7 @@ class AppContainer(context: Context) {
 
     val shiftStore: ShiftStore = ShiftStore(
         api = ::api,
+        commands = saleStore.commands,
         onShiftChanged = saleStore::applyShift,
     )
 
