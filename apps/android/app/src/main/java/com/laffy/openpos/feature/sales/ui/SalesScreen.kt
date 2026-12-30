@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PickerConfig
 import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.ServiceMode
+import com.laffy.openpos.feature.sales.rules.compactOrderSummary
 import com.laffy.openpos.feature.sales.rules.deriveDineInStatus
 import com.laffy.openpos.feature.sales.rules.initialConfig
 import com.laffy.openpos.feature.sales.rules.isDineIn
@@ -62,6 +64,7 @@ import com.laffy.openpos.feature.tables.ui.OpenTableDialog
 import com.laffy.openpos.ui.components.PosConfirmDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -166,9 +169,11 @@ fun SalesScreen(
     val latestSessionId by rememberUpdatedState(currentSessionId)
     val dineInStatus = remember(state.session) { deriveDineInStatus(state.session) }
     val sessionIsDineIn = isDineIn(state.session)
+    val compact = rememberCompactWidth()
 
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    var orderSheetOpen by rememberSaveable { mutableStateOf(false) }
     var pickerTarget by remember { mutableStateOf<PickerTarget?>(null) }
     var pickerSubmitting by remember { mutableStateOf(false) }
 
@@ -226,6 +231,7 @@ fun SalesScreen(
         orderNoteDialogSessionId = null
         orderNoteErrorRes = null
         orderNoteBusy = false
+        orderSheetOpen = false
         if (pickerTarget is PickerTarget.Edit) {
             pickerTarget = null
         }
@@ -290,7 +296,7 @@ fun SalesScreen(
     }
     val activeZeroSendVnd = dineInState.pendingZeroConfirmVnd
 
-    val overlayOpen = dialogsEnabled && (
+    val workspaceDialogOpen = dialogsEnabled && (
         activePickerTarget != null ||
             activeConfirmCancel != null ||
             activeChangeTablesSession != null ||
@@ -324,11 +330,225 @@ fun SalesScreen(
         }
     }
 
+    val menuPaneContent: @Composable (Modifier) -> Unit = { menuModifier ->
+        MenuPane(
+            menu = state.menu,
+            selectedCategoryId = selectedCategoryId,
+            searchQuery = searchQuery,
+            quantitiesByItemId = quantitiesByItemId,
+            canSell = canPickFromMenu,
+            connected = state.connected,
+            onSelectCategory = { categoryId ->
+                selectedCategoryId = categoryId
+                searchQuery = ""
+            },
+            onSearchChange = { query ->
+                searchQuery = query
+            },
+            onItemClick = { item ->
+                if (!canPickFromMenu) return@MenuPane
+                actions.onDismissNotice()
+                if (needsPicker(item)) {
+                    pickerTarget = PickerTarget.Add(opened = item)
+                } else {
+                    scope.launch {
+                        if (!actions.onAddItem(item, initialConfig(item))) {
+                            return@launch
+                        }
+                    }
+                }
+            },
+            imageLoader = imageLoader,
+            serverUrl = serverUrl,
+            modifier = menuModifier,
+        )
+    }
+
+    val orderPanelContent: @Composable (Modifier) -> Unit = { panelModifier ->
+        OrderPanelContent(
+            state = state,
+            showInlineNotice = activePickerTarget == null,
+            onLineClick = { line ->
+                if (!canPickFromMenu) return@OrderPanelContent
+                actions.onDismissNotice()
+                val liveItem = findMenuItem(state.menu, line.menuItemId)
+                val opened = liveItem ?: MenuItem(
+                    id = line.menuItemId,
+                    name = line.name,
+                    priceVnd = line.priceVnd,
+                )
+                pickerTarget = PickerTarget.Edit(
+                    sessionId = currentSessionId,
+                    line = line,
+                    opened = opened,
+                    edit = openDraftLine(opened, line),
+                )
+            },
+            onSetQuantity = actions.onSetQuantity,
+            onRemoveLine = actions.onRemoveLine,
+            onHold = actions.onHold,
+            onAbandonClick = {
+                currentSessionId?.let { id ->
+                    confirmCancelRequest = ConfirmCancelRequest(
+                        sessionId = id,
+                        kind = ConfirmCancelKind.ABANDON_TAKEAWAY,
+                        reason = takeawayAbandonReason(state.phase),
+                    )
+                }
+            },
+            onCheckout = actions.onCheckout,
+            onSubmit = actions.onSubmit,
+            onClose = actions.onClose,
+            onDismissNotice = actions.onDismissNotice,
+            dineInState = dineInState,
+            onSelectMode = actions.onSelectMode,
+            onSelectPaymentMethod = actions.onSelectPaymentMethod,
+            onSelectTableClick = {
+                if (state.session == null && state.preferredMode == ServiceMode.DINE_IN) {
+                    openTableIdleErrorRes = null
+                    openTableIdleOpen = true
+                }
+            },
+            onNewOrder = actions.onHold,
+            onChangeTablesClick = {
+                currentSessionId?.let { id ->
+                    changeTablesErrorRes = null
+                    changeTablesResetKey = 0
+                    changeTablesSessionId = id
+                }
+            },
+            onMergeClick = {
+                currentSessionId?.let { id ->
+                    mergeErrorRes = null
+                    mergeSessionId = id
+                }
+            },
+            onClearDraftClick = {
+                currentSessionId?.let { id ->
+                    confirmCancelRequest = ConfirmCancelRequest(
+                        sessionId = id,
+                        kind = ConfirmCancelKind.CLEAR_DRAFT,
+                    )
+                }
+            },
+            onSendToBar = actions.onSendToBar,
+            onWithdrawRoundClick = {
+                currentSessionId?.let { id ->
+                    withdrawErrorRes = null
+                    withdrawSessionId = id
+                }
+            },
+            onCancelUnitClick = { unit ->
+                currentSessionId?.let { id ->
+                    cancelUnitErrorRes = null
+                    cancelUnitTarget = CancelUnitTarget(sessionId = id, unit = unit)
+                }
+            },
+            onAbandonTableClick = {
+                currentSessionId?.let { id ->
+                    confirmCancelRequest = ConfirmCancelRequest(
+                        sessionId = id,
+                        kind = ConfirmCancelKind.ABANDON_TABLE,
+                    )
+                }
+            },
+            onBackToFloor = actions.onLeaveToFloor,
+            onGoToShift = actions.onGoToShift,
+            onEditOrderNoteClick = {
+                if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanelContent
+                currentSessionId?.let { id ->
+                    orderNoteErrorRes = null
+                    orderNoteDialogSessionId = id
+                }
+            },
+            onEditDraftItemDiscount = { line ->
+                if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanelContent
+                currentSessionId?.let { id ->
+                    discountDialogErrorRes = null
+                    discountDialogRequest = DiscountDialogRequest(
+                        sessionId = id,
+                        target = ManualDiscountTarget.DraftItem(id, line.id),
+                        current = line.manualDiscount,
+                    )
+                }
+            },
+            onRemoveDraftItemDiscount = { line ->
+                currentSessionId?.let { id ->
+                    removeInlineDiscount(ManualDiscountTarget.DraftItem(id, line.id))
+                }
+            },
+            onEditCommittedItemDiscount = { committedItemId, current ->
+                if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanelContent
+                currentSessionId?.let { id ->
+                    discountDialogErrorRes = null
+                    discountDialogRequest = DiscountDialogRequest(
+                        sessionId = id,
+                        target = ManualDiscountTarget.CommittedItem(id, committedItemId),
+                        current = current,
+                    )
+                }
+            },
+            onRemoveCommittedItemDiscount = { committedItemId ->
+                currentSessionId?.let { id ->
+                    removeInlineDiscount(ManualDiscountTarget.CommittedItem(id, committedItemId))
+                }
+            },
+            onEditBillDiscount = {
+                if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanelContent
+                when (val resolved = resolveBillDiscountTarget(session)) {
+                    is BillDiscountTarget.CheckTarget -> currentSessionId?.let { id ->
+                        discountDialogErrorRes = null
+                        discountDialogRequest = DiscountDialogRequest(
+                            sessionId = id,
+                            target = ManualDiscountTarget.CheckBill(id, resolved.checkId),
+                            current = resolved.current,
+                        )
+                    }
+
+                    is BillDiscountTarget.DraftTarget -> {
+                        discountDialogErrorRes = null
+                        discountDialogRequest = DiscountDialogRequest(
+                            sessionId = resolved.sessionId,
+                            target = ManualDiscountTarget.DraftBill(resolved.sessionId),
+                            current = resolved.current,
+                        )
+                    }
+
+                    BillDiscountTarget.Locked, BillDiscountTarget.None -> Unit
+                }
+            },
+            onRemoveBillDiscount = {
+                val target = when (val resolved = resolveBillDiscountTarget(session)) {
+                    is BillDiscountTarget.CheckTarget -> currentSessionId?.let { id ->
+                        ManualDiscountTarget.CheckBill(id, resolved.checkId)
+                    }
+
+                    is BillDiscountTarget.DraftTarget -> ManualDiscountTarget.DraftBill(resolved.sessionId)
+                    BillDiscountTarget.Locked, BillDiscountTarget.None -> null
+                } ?: return@OrderPanelContent
+                removeInlineDiscount(target)
+            },
+            onRemoveStrandedDraftDiscount = {
+                currentSessionId?.let { id ->
+                    removeInlineDiscount(ManualDiscountTarget.DraftBill(id))
+                }
+            },
+            discountBusy = discountBusy,
+            modifier = panelModifier,
+        )
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (overlayOpen) Modifier.clearAndSetSemantics {} else Modifier),
+                .then(
+                    if (workspaceDialogOpen || (compact && orderSheetOpen)) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             if (followNotice != null) {
                 val text = if (!followNotice.fromLabel.isNullOrBlank()) {
@@ -352,216 +572,46 @@ fun SalesScreen(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                MenuPane(
-                    menu = state.menu,
-                    selectedCategoryId = selectedCategoryId,
-                    searchQuery = searchQuery,
-                    quantitiesByItemId = quantitiesByItemId,
-                    canSell = canPickFromMenu,
-                    connected = state.connected,
-                    onSelectCategory = { categoryId ->
-                        selectedCategoryId = categoryId
-                        searchQuery = ""
-                    },
-                    onSearchChange = { query ->
-                        searchQuery = query
-                    },
-                    onItemClick = { item ->
-                        if (!canPickFromMenu) return@MenuPane
-                        actions.onDismissNotice()
-                        if (needsPicker(item)) {
-                            pickerTarget = PickerTarget.Add(opened = item)
-                        } else {
-                            scope.launch {
-                                if (!actions.onAddItem(item, initialConfig(item))) {
-                                    return@launch
-                                }
-                            }
-                        }
-                    },
-                    imageLoader = imageLoader,
-                    serverUrl = serverUrl,
+            if (compact) {
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxSize(),
-                )
-
-                OrderPanel(
-                    state = state,
-                    showInlineNotice = activePickerTarget == null,
-                    onLineClick = { line ->
-                        if (!canPickFromMenu) return@OrderPanel
-                        actions.onDismissNotice()
-                        val liveItem = findMenuItem(state.menu, line.menuItemId)
-                        val opened = liveItem ?: MenuItem(
-                            id = line.menuItemId,
-                            name = line.name,
-                            priceVnd = line.priceVnd,
-                        )
-                        pickerTarget = PickerTarget.Edit(
-                            sessionId = currentSessionId,
-                            line = line,
-                            opened = opened,
-                            edit = openDraftLine(opened, line),
-                        )
-                    },
-                    onSetQuantity = actions.onSetQuantity,
-                    onRemoveLine = actions.onRemoveLine,
-                    onHold = actions.onHold,
-                    onAbandonClick = {
-                        currentSessionId?.let { id ->
-                            confirmCancelRequest = ConfirmCancelRequest(
-                                sessionId = id,
-                                kind = ConfirmCancelKind.ABANDON_TAKEAWAY,
-                                reason = takeawayAbandonReason(state.phase),
-                            )
-                        }
-                    },
-                    onCheckout = actions.onCheckout,
-                    onSubmit = actions.onSubmit,
-                    onClose = actions.onClose,
-                    onDismissNotice = actions.onDismissNotice,
-                    dineInState = dineInState,
-                    onSelectMode = actions.onSelectMode,
-                    onSelectPaymentMethod = actions.onSelectPaymentMethod,
-                    onSelectTableClick = {
-                        if (state.session == null && state.preferredMode == ServiceMode.DINE_IN) {
-                            openTableIdleErrorRes = null
-                            openTableIdleOpen = true
-                        }
-                    },
-                    onNewOrder = actions.onHold,
-                    onChangeTablesClick = {
-                        currentSessionId?.let { id ->
-                            changeTablesErrorRes = null
-                            changeTablesResetKey = 0
-                            changeTablesSessionId = id
-                        }
-                    },
-                    onMergeClick = {
-                        currentSessionId?.let { id ->
-                            mergeErrorRes = null
-                            mergeSessionId = id
-                        }
-                    },
-                    onClearDraftClick = {
-                        currentSessionId?.let { id ->
-                            confirmCancelRequest = ConfirmCancelRequest(
-                                sessionId = id,
-                                kind = ConfirmCancelKind.CLEAR_DRAFT,
-                            )
-                        }
-                    },
-                    onSendToBar = actions.onSendToBar,
-                    onWithdrawRoundClick = {
-                        currentSessionId?.let { id ->
-                            withdrawErrorRes = null
-                            withdrawSessionId = id
-                        }
-                    },
-                    onCancelUnitClick = { unit ->
-                        currentSessionId?.let { id ->
-                            cancelUnitErrorRes = null
-                            cancelUnitTarget = CancelUnitTarget(sessionId = id, unit = unit)
-                        }
-                    },
-                    onAbandonTableClick = {
-                        currentSessionId?.let { id ->
-                            confirmCancelRequest = ConfirmCancelRequest(
-                                sessionId = id,
-                                kind = ConfirmCancelKind.ABANDON_TABLE,
-                            )
-                        }
-                    },
-                    onBackToFloor = actions.onLeaveToFloor,
-                    onGoToShift = actions.onGoToShift,
-                    onEditOrderNoteClick = {
-                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
-                        currentSessionId?.let { id ->
-                            orderNoteErrorRes = null
-                            orderNoteDialogSessionId = id
-                        }
-                    },
-                    onEditDraftItemDiscount = { line ->
-                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
-                        currentSessionId?.let { id ->
-                            discountDialogErrorRes = null
-                            discountDialogRequest = DiscountDialogRequest(
-                                sessionId = id,
-                                target = ManualDiscountTarget.DraftItem(id, line.id),
-                                current = line.manualDiscount,
-                            )
-                        }
-                    },
-                    onRemoveDraftItemDiscount = { line ->
-                        currentSessionId?.let { id ->
-                            removeInlineDiscount(ManualDiscountTarget.DraftItem(id, line.id))
-                        }
-                    },
-                    onEditCommittedItemDiscount = { committedItemId, current ->
-                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
-                        currentSessionId?.let { id ->
-                            discountDialogErrorRes = null
-                            discountDialogRequest = DiscountDialogRequest(
-                                sessionId = id,
-                                target = ManualDiscountTarget.CommittedItem(id, committedItemId),
-                                current = current,
-                            )
-                        }
-                    },
-                    onRemoveCommittedItemDiscount = { committedItemId ->
-                        currentSessionId?.let { id ->
-                            removeInlineDiscount(ManualDiscountTarget.CommittedItem(id, committedItemId))
-                        }
-                    },
-                    onEditBillDiscount = {
-                        if (inlineDiscountBusy || discountBusy || dialogBusy) return@OrderPanel
-                        when (val resolved = resolveBillDiscountTarget(session)) {
-                            is BillDiscountTarget.CheckTarget -> currentSessionId?.let { id ->
-                                discountDialogErrorRes = null
-                                discountDialogRequest = DiscountDialogRequest(
-                                    sessionId = id,
-                                    target = ManualDiscountTarget.CheckBill(id, resolved.checkId),
-                                    current = resolved.current,
-                                )
-                            }
-
-                            is BillDiscountTarget.DraftTarget -> {
-                                discountDialogErrorRes = null
-                                discountDialogRequest = DiscountDialogRequest(
-                                    sessionId = resolved.sessionId,
-                                    target = ManualDiscountTarget.DraftBill(resolved.sessionId),
-                                    current = resolved.current,
-                                )
-                            }
-
-                            BillDiscountTarget.Locked, BillDiscountTarget.None -> Unit
-                        }
-                    },
-                    onRemoveBillDiscount = {
-                        val target = when (val resolved = resolveBillDiscountTarget(session)) {
-                            is BillDiscountTarget.CheckTarget -> currentSessionId?.let { id ->
-                                ManualDiscountTarget.CheckBill(id, resolved.checkId)
-                            }
-
-                            is BillDiscountTarget.DraftTarget -> ManualDiscountTarget.DraftBill(resolved.sessionId)
-                            BillDiscountTarget.Locked, BillDiscountTarget.None -> null
-                        } ?: return@OrderPanel
-                        removeInlineDiscount(target)
-                    },
-                    onRemoveStrandedDraftDiscount = {
-                        currentSessionId?.let { id ->
-                            removeInlineDiscount(ManualDiscountTarget.DraftBill(id))
-                        }
-                    },
-                    discountBusy = discountBusy,
-                )
+                        .fillMaxWidth(),
+                ) {
+                    menuPaneContent(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                    CompactOrderBar(
+                        summary = compactOrderSummary(state),
+                        onOpenOrder = { orderSheetOpen = true },
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    menuPaneContent(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxSize(),
+                    )
+                    OrderPanelPane {
+                        orderPanelContent(Modifier.fillMaxSize())
+                    }
+                }
             }
+        }
+
+        if (compact && orderSheetOpen) {
+            OrderSheet(
+                onClose = { orderSheetOpen = false },
+                content = { orderPanelContent(Modifier.fillMaxSize()) },
+                modifier = if (workspaceDialogOpen) Modifier.clearAndSetSemantics {} else Modifier,
+            )
         }
 
         if (dialogsEnabled && activePickerTarget != null) {

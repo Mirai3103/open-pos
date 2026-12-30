@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -46,6 +50,7 @@ import com.laffy.openpos.feature.shift.rules.evaluateCloseReadiness
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
@@ -93,6 +98,7 @@ fun ClosingReconciliationView(
     }
 
     val actionsEnabled = connected && !busy
+    val compact = rememberCompactWidth()
     val closeButtonText = stringResource(
         if (reconciliation.preview.canClose) {
             R.string.shift_closing_close_exact_action
@@ -121,46 +127,16 @@ fun ClosingReconciliationView(
                 closeButtonText = closeButtonText,
                 isExactClose = reconciliation.preview.canClose,
                 closeEnabled = actionsEnabled,
+                compact = compact,
                 onCloseShiftClick = onCloseShiftClick,
             )
 
             ReadinessGuidanceBanner(readiness = readiness)
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                FrozenKpiCard(
-                    label = stringResource(R.string.shift_closing_opening_float),
-                    valueText = formatVnd(reconciliation.openingFloatVnd),
-                    modifier = Modifier.weight(1f),
-                )
-                FrozenKpiCard(
-                    label = stringResource(R.string.shift_closing_kpi_pay_in),
-                    valueText = if (reconciliation.payInVnd > 0L) {
-                        "+${formatVnd(reconciliation.payInVnd)}"
-                    } else {
-                        formatVnd(0L)
-                    },
-                    valueColor = PosTheme.status.onSuccessContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                FrozenKpiCard(
-                    label = stringResource(R.string.shift_closing_kpi_pay_out),
-                    valueText = if (reconciliation.payOutVnd > 0L) {
-                        "-${formatVnd(reconciliation.payOutVnd)}"
-                    } else {
-                        formatVnd(0L)
-                    },
-                    valueColor = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f),
-                )
-                FrozenKpiCard(
-                    label = stringResource(R.string.shift_closing_kpi_qr_system),
-                    valueText = formatVnd(reconciliation.expectedManualQrReceivedVnd),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            FrozenKpiGrid(
+                reconciliation = reconciliation,
+                compact = compact,
+            )
 
             ComparisonCard(
                 cashCountAttempts = reconciliation.cashCounts.size,
@@ -168,6 +144,7 @@ fun ClosingReconciliationView(
                 dimensions = orderedDimensions,
                 readiness = readiness,
                 actionsEnabled = actionsEnabled,
+                compact = compact,
                 onRecountCashClick = onRecountCashClick,
                 onUpdateQrClick = onUpdateQrClick,
             )
@@ -184,6 +161,7 @@ private fun ClosingHeaderCard(
     closeButtonText: String,
     isExactClose: Boolean,
     closeEnabled: Boolean,
+    compact: Boolean,
     onCloseShiftClick: () -> Unit,
 ) {
     Surface(
@@ -192,93 +170,174 @@ private fun ClosingHeaderCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
+        if (compact) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(PosSpacing.xl),
+            ) {
+                ClosingHeaderInfo(
+                    shortShiftId = shortShiftId,
+                    startedAtText = startedAtText,
+                    starterName = starterName,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ClosingCloseButton(
+                    closeButtonText = closeButtonText,
+                    isExactClose = isExactClose,
+                    closeEnabled = closeEnabled,
+                    compact = true,
+                    onCloseShiftClick = onCloseShiftClick,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(PosSpacing.xl),
+            ) {
+                ClosingHeaderInfo(
+                    shortShiftId = shortShiftId,
+                    startedAtText = startedAtText,
+                    starterName = starterName,
+                    modifier = Modifier.weight(1f),
+                )
+                ClosingCloseButton(
+                    closeButtonText = closeButtonText,
+                    isExactClose = isExactClose,
+                    closeEnabled = closeEnabled,
+                    compact = false,
+                    onCloseShiftClick = onCloseShiftClick,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClosingHeaderInfo(
+    shortShiftId: String,
+    startedAtText: String,
+    starterName: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+        modifier = modifier,
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(PosSpacing.xl),
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                modifier = Modifier.weight(1f),
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = PosTheme.status.warningContainer,
+                contentColor = PosTheme.status.onWarningContainer,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = PosTheme.status.warningContainer,
-                        contentColor = PosTheme.status.onWarningContainer,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shift_status_closing),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            modifier = Modifier.padding(
-                                horizontal = PosSpacing.md,
-                                vertical = PosSpacing.xs,
-                            ),
-                        )
-                    }
-                    if (shortShiftId.isNotBlank()) {
-                        Text(
-                            text = stringResource(R.string.shift_id_short, shortShiftId),
-                            style = MaterialTheme.typography.monoTitleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                ) {
-                    Text(
-                        text = "${stringResource(R.string.shift_started_at_label)}: $startedAtText",
-                        style = MaterialTheme.typography.monoBodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!starterName.isNullOrBlank()) {
-                        Text(
-                            text = "${stringResource(R.string.shift_starter_label)}: $starterName",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.shift_status_closing),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    modifier = Modifier.padding(
+                        horizontal = PosSpacing.md,
+                        vertical = PosSpacing.xs,
+                    ),
+                )
             }
+            if (shortShiftId.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.shift_id_short, shortShiftId),
+                    style = MaterialTheme.typography.monoTitleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
-            if (isExactClose) {
-                PosPrimaryButton(
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        ) {
+            Text(
+                text = "${stringResource(R.string.shift_started_at_label)}: $startedAtText",
+                style = MaterialTheme.typography.monoBodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!starterName.isNullOrBlank()) {
+                Text(
+                    text = "${stringResource(R.string.shift_starter_label)}: $starterName",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClosingCloseButton(
+    closeButtonText: String,
+    isExactClose: Boolean,
+    closeEnabled: Boolean,
+    compact: Boolean,
+    onCloseShiftClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (isExactClose) {
+        if (compact) {
+            PosPrimaryButton(
+                onClick = onCloseShiftClick,
+                enabled = closeEnabled,
+                minHeight = 52.dp,
+                modifier = modifier,
+            ) {
+                Text(
                     text = closeButtonText,
-                    onClick = onCloseShiftClick,
-                    enabled = closeEnabled,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            PosPrimaryButton(
+                text = closeButtonText,
+                onClick = onCloseShiftClick,
+                enabled = closeEnabled,
+                modifier = modifier,
+            )
+        }
+    } else {
+        FilledTonalButton(
+            onClick = onCloseShiftClick,
+            enabled = closeEnabled,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = PosTheme.status.warningContainer,
+                contentColor = PosTheme.status.onWarningContainer,
+            ),
+            modifier = modifier.heightIn(min = if (compact) 52.dp else 56.dp),
+        ) {
+            if (compact) {
+                Text(
+                    text = closeButtonText,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
                 )
             } else {
-                FilledTonalButton(
-                    onClick = onCloseShiftClick,
-                    enabled = closeEnabled,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = PosTheme.status.warningContainer,
-                        contentColor = PosTheme.status.onWarningContainer,
-                    ),
-                    modifier = Modifier.heightIn(min = 56.dp),
-                ) {
-                    Text(
-                        text = closeButtonText,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = closeButtonText,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -302,11 +361,122 @@ private fun ReadinessGuidanceBanner(readiness: CloseReadiness) {
 }
 
 @Composable
+private fun FrozenKpiGrid(
+    reconciliation: ShiftReconciliation,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val openingFloatLabel = stringResource(R.string.shift_closing_opening_float)
+    val payInLabel = stringResource(R.string.shift_closing_kpi_pay_in)
+    val payOutLabel = stringResource(R.string.shift_closing_kpi_pay_out)
+    val qrSystemLabel = stringResource(R.string.shift_closing_kpi_qr_system)
+    val openingFloatValue = formatVnd(reconciliation.openingFloatVnd)
+    val payInValue = if (reconciliation.payInVnd > 0L) {
+        "+${formatVnd(reconciliation.payInVnd)}"
+    } else {
+        formatVnd(0L)
+    }
+    val payOutValue = if (reconciliation.payOutVnd > 0L) {
+        "-${formatVnd(reconciliation.payOutVnd)}"
+    } else {
+        formatVnd(0L)
+    }
+    val qrSystemValue = formatVnd(reconciliation.expectedManualQrReceivedVnd)
+    val payInColor = PosTheme.status.onSuccessContainer
+    val payOutColor = MaterialTheme.colorScheme.error
+
+    if (compact) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                FrozenKpiCard(
+                    label = openingFloatLabel,
+                    valueText = openingFloatValue,
+                    compact = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                FrozenKpiCard(
+                    label = payInLabel,
+                    valueText = payInValue,
+                    valueColor = payInColor,
+                    compact = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                FrozenKpiCard(
+                    label = payOutLabel,
+                    valueText = payOutValue,
+                    valueColor = payOutColor,
+                    compact = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                FrozenKpiCard(
+                    label = qrSystemLabel,
+                    valueText = qrSystemValue,
+                    compact = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+    } else {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            FrozenKpiCard(
+                label = openingFloatLabel,
+                valueText = openingFloatValue,
+                modifier = Modifier.weight(1f),
+            )
+            FrozenKpiCard(
+                label = payInLabel,
+                valueText = payInValue,
+                valueColor = payInColor,
+                modifier = Modifier.weight(1f),
+            )
+            FrozenKpiCard(
+                label = payOutLabel,
+                valueText = payOutValue,
+                valueColor = payOutColor,
+                modifier = Modifier.weight(1f),
+            )
+            FrozenKpiCard(
+                label = qrSystemLabel,
+                valueText = qrSystemValue,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
 private fun FrozenKpiCard(
     label: String,
     valueText: String,
     modifier: Modifier = Modifier,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    compact: Boolean = false,
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -327,13 +497,22 @@ private fun FrozenKpiCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.monoTitleMedium,
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (compact) {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.monoTitleMedium,
+                    color = valueColor,
+                    maxLines = 2,
+                )
+            } else {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.monoTitleMedium,
+                    color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -345,6 +524,7 @@ private fun ComparisonCard(
     dimensions: List<ReconciliationDimension>,
     readiness: CloseReadiness,
     actionsEnabled: Boolean,
+    compact: Boolean,
     onRecountCashClick: () -> Unit,
     onUpdateQrClick: () -> Unit,
 ) {
@@ -358,92 +538,122 @@ private fun ComparisonCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
-            ) {
+            if (compact) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
                 ) {
-                    Text(
-                        text = stringResource(R.string.shift_closing_comparison_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.shift_closing_attempts_summary,
-                            cashCountAttempts,
-                            qrObservationAttempts,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                    ) {
+                        ComparisonHeaderTexts(
+                            cashCountAttempts = cashCountAttempts,
+                            qrObservationAttempts = qrObservationAttempts,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        ComparisonActionButton(
+                            label = stringResource(R.string.shift_closing_cash_recount_button),
+                            emphasized = emphasizeCash,
+                            enabled = actionsEnabled,
+                            compact = true,
+                            onClick = onRecountCashClick,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ComparisonActionButton(
+                            label = stringResource(R.string.shift_closing_qr_update_button),
+                            emphasized = emphasizeQr,
+                            enabled = actionsEnabled,
+                            compact = true,
+                            onClick = onUpdateQrClick,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        ComparisonHeaderTexts(
+                            cashCountAttempts = cashCountAttempts,
+                            qrObservationAttempts = qrObservationAttempts,
+                        )
+                    }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
-                    ComparisonActionButton(
-                        label = stringResource(R.string.shift_closing_cash_recount_button),
-                        emphasized = emphasizeCash,
-                        enabled = actionsEnabled,
-                        onClick = onRecountCashClick,
-                    )
-                    ComparisonActionButton(
-                        label = stringResource(R.string.shift_closing_qr_update_button),
-                        emphasized = emphasizeQr,
-                        enabled = actionsEnabled,
-                        onClick = onUpdateQrClick,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
+                        ComparisonActionButton(
+                            label = stringResource(R.string.shift_closing_cash_recount_button),
+                            emphasized = emphasizeCash,
+                            enabled = actionsEnabled,
+                            onClick = onRecountCashClick,
+                        )
+                        ComparisonActionButton(
+                            label = stringResource(R.string.shift_closing_qr_update_button),
+                            emphasized = emphasizeQr,
+                            enabled = actionsEnabled,
+                            onClick = onUpdateQrClick,
+                        )
+                    }
                 }
             }
 
-            HorizontalDivider()
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.shift_closed_summary_dimension_column),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1.4f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_closing_expected_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_closing_observed_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_closing_difference_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_closing_status_column),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(0.9f),
-                )
+            if (!compact) {
+                HorizontalDivider()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.sm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_closed_summary_dimension_column),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1.4f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shift_closing_expected_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shift_closing_observed_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shift_closing_difference_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shift_closing_status_column),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(0.9f),
+                    )
+                }
             }
 
             dimensions.forEach { dim ->
@@ -451,10 +661,32 @@ private fun ComparisonCard(
                 ComparisonDimensionRow(
                     dimension = dim,
                     showRecheckHint = shouldShowRecheckHint(dim, readiness),
+                    compact = compact,
                 )
             }
         }
     }
+}
+
+@Composable
+private fun ComparisonHeaderTexts(
+    cashCountAttempts: Int,
+    qrObservationAttempts: Int,
+) {
+    Text(
+        text = stringResource(R.string.shift_closing_comparison_title),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        text = stringResource(
+            R.string.shift_closing_attempts_summary,
+            cashCountAttempts,
+            qrObservationAttempts,
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -463,33 +695,51 @@ private fun ComparisonActionButton(
     emphasized: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
+    val buttonModifier = modifier.heightIn(min = PosSpacing.touchTarget)
+    val contentPadding = if (compact) {
+        PaddingValues(horizontal = PosSpacing.sm, vertical = PosSpacing.xs)
+    } else {
+        ButtonDefaults.ContentPadding
+    }
     if (emphasized) {
         FilledTonalButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+            contentPadding = contentPadding,
+            modifier = buttonModifier,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ComparisonActionLabel(label = label, compact = compact)
         }
     } else {
         OutlinedButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+            contentPadding = contentPadding,
+            modifier = buttonModifier,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ComparisonActionLabel(label = label, compact = compact)
         }
+    }
+}
+
+@Composable
+private fun ComparisonActionLabel(label: String, compact: Boolean) {
+    if (compact) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+        )
+    } else {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -497,99 +747,180 @@ private fun ComparisonActionButton(
 private fun ComparisonDimensionRow(
     dimension: ReconciliationDimension,
     showRecheckHint: Boolean,
+    compact: Boolean = false,
 ) {
     val label = shiftDimensionLabelRes(dimension.dimension)?.let { stringResource(it) }
         ?: dimension.dimension
     val observed = dimension.observedVnd
     val difference = dimension.differenceVnd
 
+    if (compact) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.md),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (showRecheckHint) {
+                    Text(
+                        text = stringResource(R.string.shift_closing_recheck_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PosTheme.status.onWarningContainer,
+                    )
+                }
+            }
+
+            CompactComparisonLine(
+                label = stringResource(R.string.shift_closing_expected_label),
+                value = formatVnd(dimension.expectedVnd),
+            )
+            CompactComparisonLine(
+                label = stringResource(R.string.shift_closing_observed_label),
+                value = if (observed != null) formatVnd(observed) else PLACEHOLDER_DASH,
+            )
+            CompactComparisonLine(
+                label = stringResource(R.string.shift_closing_difference_label),
+                value = if (observed != null && difference != null) {
+                    formatSignedVnd(difference)
+                } else {
+                    PLACEHOLDER_DASH
+                },
+                valueColor = when {
+                    observed == null || difference == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    difference == 0L -> PosTheme.status.onSuccessContainer
+                    else -> PosTheme.status.onWarningContainer
+                },
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                DimensionStatusPill(observedVnd = observed, differenceVnd = difference)
+            }
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.md),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                modifier = Modifier.weight(1.4f),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (showRecheckHint) {
+                    Text(
+                        text = stringResource(R.string.shift_closing_recheck_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PosTheme.status.onWarningContainer,
+                    )
+                }
+            }
+
+            Text(
+                text = formatVnd(dimension.expectedVnd),
+                style = MaterialTheme.typography.monoBodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+
+            if (observed != null) {
+                Text(
+                    text = formatVnd(observed),
+                    style = MaterialTheme.typography.monoBodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.shift_closing_not_recorded),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (observed != null && difference != null) {
+                Text(
+                    text = formatSignedVnd(difference),
+                    style = MaterialTheme.typography.monoTitleSmall,
+                    color = if (difference == 0L) {
+                        PosTheme.status.onSuccessContainer
+                    } else {
+                        PosTheme.status.onWarningContainer
+                    },
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Text(
+                    text = PLACEHOLDER_DASH,
+                    style = MaterialTheme.typography.monoBodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier.weight(0.9f),
+            ) {
+                DimensionStatusPill(observedVnd = observed, differenceVnd = difference)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactComparisonLine(
+    label: String,
+    value: String,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.md),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-            modifier = Modifier.weight(1.4f),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showRecheckHint) {
-                Text(
-                    text = stringResource(R.string.shift_closing_recheck_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PosTheme.status.onWarningContainer,
-                )
-            }
-        }
-
         Text(
-            text = formatVnd(dimension.expectedVnd),
-            style = MaterialTheme.typography.monoBodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.End,
-            maxLines = 1,
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-
-        if (observed != null) {
-            Text(
-                text = formatVnd(observed),
-                style = MaterialTheme.typography.monoBodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.shift_closing_not_recorded),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        if (observed != null && difference != null) {
-            Text(
-                text = formatSignedVnd(difference),
-                style = MaterialTheme.typography.monoTitleSmall,
-                color = if (difference == 0L) {
-                    PosTheme.status.onSuccessContainer
-                } else {
-                    PosTheme.status.onWarningContainer
-                },
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            Text(
-                text = PLACEHOLDER_DASH,
-                style = MaterialTheme.typography.monoBodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Box(
-            contentAlignment = Alignment.CenterEnd,
-            modifier = Modifier.weight(0.9f),
-        ) {
-            DimensionStatusPill(observedVnd = observed, differenceVnd = difference)
-        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.monoBodyMedium,
+            color = valueColor,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+        )
     }
 }
 
@@ -648,6 +979,17 @@ internal fun shouldShowRecheckHint(
 @Preview(showBackground = true, widthDp = 1080, heightDp = 720)
 @Composable
 private fun ClosingReconciliationViewPreview() {
+    ClosingReconciliationPreviewContent()
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 900)
+@Composable
+private fun CompactClosingReconciliationViewPreview() {
+    ClosingReconciliationPreviewContent()
+}
+
+@Composable
+private fun ClosingReconciliationPreviewContent() {
     OpenPosTheme {
         val reconciliation = ShiftReconciliation(
             id = "rec-1",

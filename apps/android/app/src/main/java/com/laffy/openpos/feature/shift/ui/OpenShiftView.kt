@@ -56,6 +56,7 @@ import com.laffy.openpos.ui.components.PosChoiceTile
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
@@ -142,6 +143,7 @@ private fun BlindOpenShiftContent(
     val openerName = shift.opener?.displayName?.takeIf { it.isNotBlank() } ?: PLACEHOLDER_DASH
     val openerCode = shift.opener?.loginCode?.takeIf { it.isNotBlank() }
     val actionsEnabled = connected && !busy
+    val compact = rememberCompactWidth()
 
     Box(
         contentAlignment = Alignment.TopCenter,
@@ -170,69 +172,108 @@ private fun BlindOpenShiftContent(
                 ) {
                     OpenShiftHeaderRow(shortShiftId = shortShiftId)
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OpenShiftInfoTile(
-                            label = stringResource(R.string.shift_opener_label),
-                            value = openerName,
-                            secondaryValue = openerCode,
-                            valueIsMono = false,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OpenShiftInfoTile(
-                            label = stringResource(R.string.shift_opened_at_label),
-                            value = openedAtText,
-                            secondaryValue = null,
-                            valueIsMono = true,
-                            modifier = Modifier.weight(1f),
-                        )
+                    if (compact) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OpenShiftInfoTile(
+                                label = stringResource(R.string.shift_opener_label),
+                                value = openerName,
+                                secondaryValue = openerCode,
+                                valueIsMono = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OpenShiftInfoTile(
+                                label = stringResource(R.string.shift_opened_at_label),
+                                value = openedAtText,
+                                secondaryValue = null,
+                                valueIsMono = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OpenShiftInfoTile(
+                                label = stringResource(R.string.shift_opener_label),
+                                value = openerName,
+                                secondaryValue = openerCode,
+                                valueIsMono = false,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OpenShiftInfoTile(
+                                label = stringResource(R.string.shift_opened_at_label),
+                                value = openedAtText,
+                                secondaryValue = null,
+                                valueIsMono = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
 
                     HorizontalDivider()
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        FilledTonalButton(
-                            onClick = onPayInClick,
-                            enabled = actionsEnabled,
-                            modifier = Modifier
-                                .widthIn(min = 140.dp)
-                                .heightIn(min = 56.dp),
+                    if (compact) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = stringResource(R.string.shift_action_pay_in),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ShiftPayInButton(
+                                    onClick = onPayInClick,
+                                    enabled = actionsEnabled,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 56.dp),
+                                )
+                                ShiftPayOutButton(
+                                    onClick = onPayOutClick,
+                                    enabled = actionsEnabled,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 56.dp),
+                                )
+                            }
+                            PosPrimaryButton(
+                                text = stringResource(R.string.shift_action_start_reconciliation),
+                                onClick = onStartReconciliationClick,
+                                enabled = actionsEnabled,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-
-                        OutlinedButton(
-                            onClick = onPayOutClick,
-                            enabled = actionsEnabled,
-                            modifier = Modifier
-                                .widthIn(min = 140.dp)
-                                .heightIn(min = 56.dp),
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = stringResource(R.string.shift_action_pay_out),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            ShiftPayInButton(
+                                onClick = onPayInClick,
+                                enabled = actionsEnabled,
+                                modifier = Modifier
+                                    .widthIn(min = 140.dp)
+                                    .heightIn(min = 56.dp),
+                            )
+                            ShiftPayOutButton(
+                                onClick = onPayOutClick,
+                                enabled = actionsEnabled,
+                                modifier = Modifier
+                                    .widthIn(min = 140.dp)
+                                    .heightIn(min = 56.dp),
+                            )
+                            PosPrimaryButton(
+                                text = stringResource(R.string.shift_action_start_reconciliation),
+                                onClick = onStartReconciliationClick,
+                                enabled = actionsEnabled,
+                                modifier = Modifier.weight(1f),
                             )
                         }
-
-                        PosPrimaryButton(
-                            text = stringResource(R.string.shift_action_start_reconciliation),
-                            onClick = onStartReconciliationClick,
-                            enabled = actionsEnabled,
-                            modifier = Modifier.weight(1f),
-                        )
                     }
                 }
             }
@@ -244,6 +285,46 @@ private fun BlindOpenShiftContent(
                 showWarningIcon = false,
             )
         }
+    }
+}
+
+@Composable
+private fun ShiftPayInButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.shift_action_pay_in),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ShiftPayOutButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.shift_action_pay_out),
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -273,6 +354,9 @@ private fun LiveOpenShiftContent(
     }
     val detail = scopedDetailState.detail
     var activeTab by remember(shift.id) { mutableStateOf(OpenShiftActivityTab.ORDERS) }
+    val compact = rememberCompactWidth()
+    val expectedCashText = detail?.drawer?.expectedCashVnd?.let(::formatVnd) ?: PLACEHOLDER_DASH
+    val netRevenueText = detail?.salesSummary?.netRevenueVnd?.let(::formatVnd) ?: PLACEHOLDER_DASH
 
     Box(
         contentAlignment = Alignment.TopCenter,
@@ -280,140 +364,200 @@ private fun LiveOpenShiftContent(
             .fillMaxSize()
             .padding(PosSpacing.lg),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
-            modifier = Modifier
-                .widthIn(max = 1280.dp)
-                .fillMaxSize(),
-        ) {
+        if (compact) {
             Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                 modifier = Modifier
-                    .weight(0.42f)
-                    .fillMaxHeight()
+                    .widthIn(max = 1280.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                LiveSummaryCard(
+                    shortShiftId = shortShiftId,
+                    openerName = openerName,
+                    openerCode = openerCode,
+                    openedAtText = openedAtText,
+                    expectedCashText = expectedCashText,
+                    netRevenueText = netRevenueText,
+                    actionsEnabled = actionsEnabled,
+                    busy = busy,
+                    compact = true,
+                    onOpenDetailClick = onOpenDetailClick,
+                    onPayInClick = onPayInClick,
+                    onPayOutClick = onPayOutClick,
+                    onStartReconciliationClick = onStartReconciliationClick,
                     modifier = Modifier.fillMaxWidth(),
+                )
+
+                LiveActivityPanel(
+                    detailState = scopedDetailState,
+                    activeTab = activeTab,
+                    onSelectTab = { activeTab = it },
+                    onOrderClick = onOrderClick,
+                    onRetryDetailClick = onRetryDetailClick,
+                    modifier = Modifier
+                        .height(360.dp)
+                        .fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                modifier = Modifier
+                    .widthIn(max = 1280.dp)
+                    .fillMaxSize(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(PosSpacing.lg),
-                    ) {
-                        OpenShiftHeaderRow(shortShiftId = shortShiftId)
-
-                        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
-                            LiveMetadataRow(
-                                label = stringResource(R.string.shift_opener_label),
-                                value = if (openerCode != null) "$openerName ($openerCode)" else openerName,
-                                valueIsMono = false,
-                            )
-                            LiveMetadataRow(
-                                label = stringResource(R.string.shift_opened_at_label),
-                                value = openedAtText,
-                                valueIsMono = true,
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                        ) {
-                            LiveHighlightTile(
-                                label = stringResource(R.string.shift_live_expected_cash_label),
-                                value = detail?.drawer?.expectedCashVnd?.let(::formatVnd) ?: PLACEHOLDER_DASH,
-                                emphasized = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                            LiveHighlightTile(
-                                label = stringResource(R.string.shift_live_net_revenue_label),
-                                value = detail?.salesSummary?.netRevenueVnd?.let(::formatVnd) ?: PLACEHOLDER_DASH,
-                                emphasized = false,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                        }
-
-                        FilledTonalButton(
-                            onClick = onOpenDetailClick,
-                            enabled = !busy,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.shift_action_detail),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            FilledTonalButton(
-                                onClick = onPayInClick,
-                                enabled = actionsEnabled,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 52.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.shift_action_pay_in),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = onPayOutClick,
-                                enabled = actionsEnabled,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 52.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.shift_action_pay_out),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        PosPrimaryButton(
-                            text = stringResource(R.string.shift_action_start_reconciliation_live),
-                            onClick = onStartReconciliationClick,
-                            enabled = actionsEnabled,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    LiveSummaryCard(
+                        shortShiftId = shortShiftId,
+                        openerName = openerName,
+                        openerCode = openerCode,
+                        openedAtText = openedAtText,
+                        expectedCashText = expectedCashText,
+                        netRevenueText = netRevenueText,
+                        actionsEnabled = actionsEnabled,
+                        busy = busy,
+                        compact = false,
+                        onOpenDetailClick = onOpenDetailClick,
+                        onPayInClick = onPayInClick,
+                        onPayOutClick = onPayOutClick,
+                        onStartReconciliationClick = onStartReconciliationClick,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
+
+                LiveActivityPanel(
+                    detailState = scopedDetailState,
+                    activeTab = activeTab,
+                    onSelectTab = { activeTab = it },
+                    onOrderClick = onOrderClick,
+                    onRetryDetailClick = onRetryDetailClick,
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveSummaryCard(
+    shortShiftId: String,
+    openerName: String,
+    openerCode: String?,
+    openedAtText: String,
+    expectedCashText: String,
+    netRevenueText: String,
+    actionsEnabled: Boolean,
+    busy: Boolean,
+    compact: Boolean,
+    onOpenDetailClick: () -> Unit,
+    onPayInClick: () -> Unit,
+    onPayOutClick: () -> Unit,
+    onStartReconciliationClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(PosSpacing.lg),
+        ) {
+            OpenShiftHeaderRow(shortShiftId = shortShiftId)
+
+            Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+                LiveMetadataRow(
+                    label = stringResource(R.string.shift_opener_label),
+                    value = if (openerCode != null) "$openerName ($openerCode)" else openerName,
+                    valueIsMono = false,
+                )
+                LiveMetadataRow(
+                    label = stringResource(R.string.shift_opened_at_label),
+                    value = openedAtText,
+                    valueIsMono = true,
+                )
             }
 
-            LiveActivityPanel(
-                detailState = scopedDetailState,
-                activeTab = activeTab,
-                onSelectTab = { activeTab = it },
-                onOrderClick = onOrderClick,
-                onRetryDetailClick = onRetryDetailClick,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                 modifier = Modifier
-                    .weight(0.58f)
-                    .fillMaxHeight(),
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                LiveHighlightTile(
+                    label = stringResource(R.string.shift_live_expected_cash_label),
+                    value = expectedCashText,
+                    emphasized = true,
+                    compact = compact,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                LiveHighlightTile(
+                    label = stringResource(R.string.shift_live_net_revenue_label),
+                    value = netRevenueText,
+                    emphasized = false,
+                    compact = compact,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+
+            FilledTonalButton(
+                onClick = onOpenDetailClick,
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.shift_action_detail),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ShiftPayInButton(
+                    onClick = onPayInClick,
+                    enabled = actionsEnabled,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp),
+                )
+                ShiftPayOutButton(
+                    onClick = onPayOutClick,
+                    enabled = actionsEnabled,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp),
+                )
+            }
+
+            PosPrimaryButton(
+                text = stringResource(R.string.shift_action_start_reconciliation_live),
+                onClick = onStartReconciliationClick,
+                enabled = actionsEnabled,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -680,6 +824,7 @@ private fun LiveHighlightTile(
     label: String,
     value: String,
     emphasized: Boolean,
+    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val containerColor = if (emphasized) {
@@ -722,13 +867,22 @@ private fun LiveHighlightTile(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.monoTitleLarge,
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (compact) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.monoTitleMedium,
+                    color = valueColor,
+                    maxLines = 2,
+                )
+            } else {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.monoTitleLarge,
+                    color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -799,6 +953,17 @@ internal fun formatShiftShortTimestamp(
 @Preview(showBackground = true, widthDp = 960, heightDp = 600)
 @Composable
 private fun OpenShiftViewPreview() {
+    BlindOpenShiftPreviewContent()
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun CompactBlindOpenShiftViewPreview() {
+    BlindOpenShiftPreviewContent()
+}
+
+@Composable
+private fun BlindOpenShiftPreviewContent() {
     OpenPosTheme {
         OpenShiftView(
             shift = CurrentShift(
@@ -819,6 +984,23 @@ private fun OpenShiftViewPreview() {
 @Preview(showBackground = true, widthDp = 1080, heightDp = 640)
 @Composable
 private fun LiveOpenShiftViewPreview() {
+    LiveOpenShiftPreviewContent()
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun CompactLiveOpenShiftViewPreview() {
+    LiveOpenShiftPreviewContent()
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun CompactLiveOpenShiftSmallViewPreview() {
+    LiveOpenShiftPreviewContent()
+}
+
+@Composable
+private fun LiveOpenShiftPreviewContent() {
     OpenPosTheme {
         val opener = ShiftStaffSummary("s1", "Nguyễn Thu Ngân", "TH01")
         val manager = ShiftStaffSummary("m1", "Trần Quản Lý", "QL01")

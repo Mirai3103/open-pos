@@ -95,7 +95,23 @@ val ORDER_PANEL_WIDTH = 372.dp
 private const val CHECK_OPEN = "OPEN"
 
 @Composable
-fun OrderPanel(
+fun OrderPanelPane(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
+        VerticalDivider()
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun OrderPanelContent(
     state: SaleState,
     showInlineNotice: Boolean,
     onLineClick: (DraftItem) -> Unit,
@@ -133,73 +149,67 @@ fun OrderPanel(
     discountBusy: Boolean = false,
 ) {
     val session = state.session
-    Row(modifier = modifier.width(ORDER_PANEL_WIDTH).fillMaxHeight()) {
-        VerticalDivider()
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        ) {
-            if (session != null && isDineIn(session)) {
-                DineInPanel(
-                    state = state,
-                    session = session,
-                    dineInState = dineInState,
-                    showInlineNotice = showInlineNotice,
-                    onSelectMode = onSelectMode,
-                    onNewOrder = onNewOrder,
-                    onChangeTablesClick = onChangeTablesClick,
-                    onMergeClick = onMergeClick,
-                    onLineClick = onLineClick,
-                    onSetQuantity = onSetQuantity,
-                    onRemoveLine = onRemoveLine,
-                    onClearDraftClick = onClearDraftClick,
-                    onSendToBar = onSendToBar,
-                    onWithdrawRoundClick = onWithdrawRoundClick,
-                    onCancelUnitClick = onCancelUnitClick,
-                    onCheckout = onCheckout,
-                    onClose = onClose,
-                    onAbandonTableClick = onAbandonTableClick,
-                    onBackToFloor = onBackToFloor,
-                    onDismissNotice = onDismissNotice,
-                    onGoToShift = onGoToShift,
-                    onEditOrderNoteClick = onEditOrderNoteClick,
-                    onEditDraftItemDiscount = onEditDraftItemDiscount,
-                    onRemoveDraftItemDiscount = onRemoveDraftItemDiscount,
-                    onEditCommittedItemDiscount = onEditCommittedItemDiscount,
-                    onRemoveCommittedItemDiscount = onRemoveCommittedItemDiscount,
-                    onEditBillDiscount = onEditBillDiscount,
-                    onRemoveBillDiscount = onRemoveBillDiscount,
-                    onRemoveStrandedDraftDiscount = onRemoveStrandedDraftDiscount,
-                    discountBusy = discountBusy,
-                )
-            } else {
-                TakeawayOrderPanelContent(
-                    state = state,
-                    showInlineNotice = showInlineNotice,
-                    onSelectMode = onSelectMode,
-                    onSelectPaymentMethod = onSelectPaymentMethod,
-                    onSelectTableClick = onSelectTableClick,
-                    onLineClick = onLineClick,
-                    onSetQuantity = onSetQuantity,
-                    onRemoveLine = onRemoveLine,
-                    onHold = onHold,
-                    onAbandonClick = onAbandonClick,
-                    onCheckout = onCheckout,
-                    onSubmit = onSubmit,
-                    onClose = onClose,
-                    onDismissNotice = onDismissNotice,
-                    onGoToShift = onGoToShift,
-                    onEditOrderNoteClick = onEditOrderNoteClick,
-                    onEditDraftItemDiscount = onEditDraftItemDiscount,
-                    onRemoveDraftItemDiscount = onRemoveDraftItemDiscount,
-                    onEditCommittedItemDiscount = onEditCommittedItemDiscount,
-                    onRemoveCommittedItemDiscount = onRemoveCommittedItemDiscount,
-                    onEditBillDiscount = onEditBillDiscount,
-                    onRemoveBillDiscount = onRemoveBillDiscount,
-                    onRemoveStrandedDraftDiscount = onRemoveStrandedDraftDiscount,
-                    discountBusy = discountBusy,
-                )
-            }
+    Box(modifier = modifier) {
+        if (session != null && isDineIn(session)) {
+            DineInPanel(
+                state = state,
+                session = session,
+                dineInState = dineInState,
+                showInlineNotice = showInlineNotice,
+                onSelectMode = onSelectMode,
+                onNewOrder = onNewOrder,
+                onChangeTablesClick = onChangeTablesClick,
+                onMergeClick = onMergeClick,
+                onLineClick = onLineClick,
+                onSetQuantity = onSetQuantity,
+                onRemoveLine = onRemoveLine,
+                onClearDraftClick = onClearDraftClick,
+                onSendToBar = onSendToBar,
+                onWithdrawRoundClick = onWithdrawRoundClick,
+                onCancelUnitClick = onCancelUnitClick,
+                onCheckout = onCheckout,
+                onClose = onClose,
+                onAbandonTableClick = onAbandonTableClick,
+                onBackToFloor = onBackToFloor,
+                onDismissNotice = onDismissNotice,
+                onGoToShift = onGoToShift,
+                onEditOrderNoteClick = onEditOrderNoteClick,
+                onEditDraftItemDiscount = onEditDraftItemDiscount,
+                onRemoveDraftItemDiscount = onRemoveDraftItemDiscount,
+                onEditCommittedItemDiscount = onEditCommittedItemDiscount,
+                onRemoveCommittedItemDiscount = onRemoveCommittedItemDiscount,
+                onEditBillDiscount = onEditBillDiscount,
+                onRemoveBillDiscount = onRemoveBillDiscount,
+                onRemoveStrandedDraftDiscount = onRemoveStrandedDraftDiscount,
+                discountBusy = discountBusy,
+            )
+        } else {
+            TakeawayOrderPanelContent(
+                state = state,
+                showInlineNotice = showInlineNotice,
+                onSelectMode = onSelectMode,
+                onSelectPaymentMethod = onSelectPaymentMethod,
+                onSelectTableClick = onSelectTableClick,
+                onLineClick = onLineClick,
+                onSetQuantity = onSetQuantity,
+                onRemoveLine = onRemoveLine,
+                onHold = onHold,
+                onAbandonClick = onAbandonClick,
+                onCheckout = onCheckout,
+                onSubmit = onSubmit,
+                onClose = onClose,
+                onDismissNotice = onDismissNotice,
+                onGoToShift = onGoToShift,
+                onEditOrderNoteClick = onEditOrderNoteClick,
+                onEditDraftItemDiscount = onEditDraftItemDiscount,
+                onRemoveDraftItemDiscount = onRemoveDraftItemDiscount,
+                onEditCommittedItemDiscount = onEditCommittedItemDiscount,
+                onRemoveCommittedItemDiscount = onRemoveCommittedItemDiscount,
+                onEditBillDiscount = onEditBillDiscount,
+                onRemoveBillDiscount = onRemoveBillDiscount,
+                onRemoveStrandedDraftDiscount = onRemoveStrandedDraftDiscount,
+                discountBusy = discountBusy,
+            )
         }
     }
 }

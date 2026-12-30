@@ -3,12 +3,8 @@ package com.laffy.openpos.app
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.res.Configuration
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,7 +32,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -85,12 +79,15 @@ import com.laffy.openpos.feature.shift.ui.ShiftScreen
 import com.laffy.openpos.feature.tables.rules.TableCardState
 import com.laffy.openpos.feature.tables.ui.TablesScreen
 import com.laffy.openpos.ui.components.LocalUserActivity
+import com.laffy.openpos.ui.components.PosBottomBar
+import com.laffy.openpos.ui.components.PosCompactTopBar
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosSetupScreen
 import com.laffy.openpos.ui.components.PosTab
 import com.laffy.openpos.ui.components.PosTopBar
 import com.laffy.openpos.ui.components.ShiftTabStatus
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodySmall
 import kotlinx.coroutines.Job
@@ -460,7 +457,7 @@ private fun OpenPosApp(
         }
     }
 
-    OrientationGuard(modifier = modifier) {
+    Box(modifier = modifier.fillMaxSize()) {
         if (serverUrl == null) {
             ConnectScreen(
                 controller = connectController,
@@ -485,14 +482,13 @@ private fun OpenPosApp(
 
                 is AuthState.Active, is AuthState.Locked -> {
                     val isLocked = authState is AuthState.Locked
-                    val isLandscape = LocalConfiguration.current.orientation != Configuration.ORIENTATION_PORTRAIT
-                    val isPaymentOpen = !isLocked && isLandscape && checkoutState !is CheckoutState.Closed
-                    val isCompletedSaleOpen = !isLocked && isLandscape && completedSale != null
-                    val isClosedShiftSummaryOpen = !isLocked && isLandscape && closedShiftSummary != null
+                    val isPaymentOpen = !isLocked && checkoutState !is CheckoutState.Closed
+                    val isCompletedSaleOpen = !isLocked && completedSale != null
+                    val isClosedShiftSummaryOpen = !isLocked && closedShiftSummary != null
                     val hasTopLevelOverlay = isPaymentOpen ||
                         isCompletedSaleOpen ||
                         isClosedShiftSummaryOpen
-                    val workspaceDialogsEnabled = !isLocked && isLandscape && !hasTopLevelOverlay
+                    val workspaceDialogsEnabled = !isLocked && !hasTopLevelOverlay
                     val activeIdentity = (authState as? AuthState.Active) ?: lastActive
                     val occupiedTableCount = remember(saleState.tables) {
                         saleState.tables.count { it.state == TableCardState.OCCUPIED }
@@ -503,6 +499,7 @@ private fun OpenPosApp(
                         shiftState.shift.state == SHIFT_STATE_CLOSING -> ShiftTabStatus.CLOSING
                         else -> ShiftTabStatus.OPEN
                     }
+                    val compact = rememberCompactWidth()
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (activeIdentity != null) {
                             Scaffold(
@@ -521,15 +518,22 @@ private fun OpenPosApp(
                                         .fillMaxSize()
                                         .padding(innerPadding),
                                 ) {
-                                    PosTopBar(
-                                        activeTab = activeTab,
-                                        occupiedTableCount = occupiedTableCount,
-                                        pendingCount = saleState.pending.size,
-                                        staffName = activeIdentity.displayName,
-                                        onSelectTab = onSelectTab,
-                                        onLock = onLock,
-                                        shiftStatus = shiftTabStatus,
-                                    )
+                                    if (compact) {
+                                        PosCompactTopBar(
+                                            staffName = activeIdentity.displayName,
+                                            onLock = onLock,
+                                        )
+                                    } else {
+                                        PosTopBar(
+                                            activeTab = activeTab,
+                                            occupiedTableCount = occupiedTableCount,
+                                            pendingCount = saleState.pending.size,
+                                            staffName = activeIdentity.displayName,
+                                            onSelectTab = onSelectTab,
+                                            onLock = onLock,
+                                            shiftStatus = shiftTabStatus,
+                                        )
+                                    }
                                     if (!saleState.connected) {
                                         PosNoticeBanner(
                                             text = stringResource(R.string.sales_disconnected_banner),
@@ -614,6 +618,15 @@ private fun OpenPosApp(
                                             }
                                         }
                                     }
+                                    if (compact) {
+                                        PosBottomBar(
+                                            activeTab = activeTab,
+                                            occupiedTableCount = occupiedTableCount,
+                                            pendingCount = saleState.pending.size,
+                                            shiftStatus = shiftTabStatus,
+                                            onSelectTab = onSelectTab,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -687,53 +700,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
-}
-
-@Composable
-fun OrientationGuard(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val isPortrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (isPortrait) Modifier.clearAndSetSemantics {} else Modifier),
-        ) {
-            content()
-        }
-        if (isPortrait) {
-            PortraitCover(modifier = Modifier.fillMaxSize())
-        }
-    }
-}
-
-@Composable
-private fun PortraitCover(modifier: Modifier = Modifier) {
-    BackHandler(enabled = true) {}
-    val message = stringResource(R.string.rotate_to_landscape)
-    Surface(
-        modifier = modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-            ),
-        color = MaterialTheme.colorScheme.background,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
 }
 
 @Composable

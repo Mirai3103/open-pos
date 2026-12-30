@@ -51,6 +51,7 @@ import com.laffy.openpos.feature.sales.rules.ServiceMode
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosSearchField
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import kotlinx.coroutines.delay
@@ -77,6 +78,7 @@ fun PendingOrdersScreen(
     var modeFilter by remember { mutableStateOf(PendingOrderModeFilter.ALL) }
     var statusFilter by remember { mutableStateOf(PendingOrderStatusFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
+    val compact = rememberCompactWidth()
 
     val currentNowMs by rememberUpdatedState(nowMs)
     var now by remember { mutableLongStateOf(currentNowMs()) }
@@ -131,78 +133,41 @@ fun PendingOrdersScreen(
                     .fillMaxWidth()
                     .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
+                if (compact) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = stringResource(R.string.pending_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        PendingOrdersHeaderTitle(
+                            totalCount = allCards.size,
+                            readyCount = readyCount,
+                            kdsEnabled = kdsEnabled,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        if (allCards.isNotEmpty()) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ) {
-                                Text(
-                                    text = allCards.size.toString(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
-                                )
-                            }
-                        }
-                        if (readyCount > 0) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = PosTheme.status.successContainer,
-                                contentColor = PosTheme.status.onSuccessContainer,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.pending_ready_count, readyCount),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
-                                )
-                            }
-                        }
-                        if (!kdsEnabled) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = PosTheme.status.infoContainer,
-                                contentColor = PosTheme.status.onInfoContainer,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.pending_direct_mode_chip),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
-                                )
-                            }
-                        }
+                        PendingOrdersSearchField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-
-                    PosSearchField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = stringResource(R.string.pending_search_placeholder),
-                        clearContentDescription = stringResource(R.string.pending_search_clear),
-                        modifier = Modifier.widthIn(min = 240.dp, max = 320.dp),
-                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        PendingOrdersHeaderTitle(
+                            totalCount = allCards.size,
+                            readyCount = readyCount,
+                            kdsEnabled = kdsEnabled,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PendingOrdersSearchField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.widthIn(min = 240.dp, max = 320.dp),
+                        )
+                    }
                 }
 
                 // Mode & Status filter strip
@@ -377,6 +342,90 @@ fun PendingOrdersScreen(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PendingOrdersHeaderTitle(
+    totalCount: Int,
+    readyCount: Int,
+    kdsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.pending_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (totalCount > 0) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Text(
+                    text = totalCount.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
+                )
+            }
+        }
+        if (readyCount > 0) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = PosTheme.status.successContainer,
+                contentColor = PosTheme.status.onSuccessContainer,
+            ) {
+                Text(
+                    text = stringResource(R.string.pending_ready_count, readyCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
+                )
+            }
+        }
+        if (!kdsEnabled) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = PosTheme.status.infoContainer,
+                contentColor = PosTheme.status.onInfoContainer,
+            ) {
+                Text(
+                    text = stringResource(R.string.pending_direct_mode_chip),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = PosSpacing.xs),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingOrdersSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PosSearchField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = stringResource(R.string.pending_search_placeholder),
+        clearContentDescription = stringResource(R.string.pending_search_clear),
+        modifier = modifier,
+    )
 }
 
 @Composable

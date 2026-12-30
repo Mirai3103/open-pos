@@ -44,11 +44,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.feature.tables.rules.FloorOccupant
 import com.laffy.openpos.feature.tables.rules.FloorStats
 import com.laffy.openpos.feature.tables.rules.FloorTable
 import com.laffy.openpos.feature.tables.rules.TableCardState
@@ -57,6 +59,7 @@ import com.laffy.openpos.feature.tables.rules.floorStats
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.theme.JetBrainsMono
+import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import kotlinx.coroutines.launch
@@ -394,6 +397,47 @@ private fun KpiChip(
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = PosSpacing.md, vertical = PosSpacing.xs),
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun TablesScreenCompactPreview() {
+    OpenPosTheme {
+        TablesScreen(
+            tables = listOf(
+                FloorTable(
+                    id = "table-1",
+                    name = "Bàn 01",
+                    available = true,
+                    occupants = emptyList(),
+                    state = TableCardState.FREE,
+                ),
+                FloorTable(
+                    id = "table-2",
+                    name = "Bàn 02",
+                    available = true,
+                    occupants = listOf(FloorOccupant(sessionId = "session-1", serviceNumber = "A12")),
+                    state = TableCardState.OCCUPIED,
+                ),
+                FloorTable(
+                    id = "table-3",
+                    name = "Bàn 03",
+                    available = true,
+                    occupants = emptyList(),
+                    state = TableCardState.UNAVAILABLE,
+                ),
+            ),
+            tablesLoaded = true,
+            unassigned = listOf(
+                UnassignedOrder(sessionId = "session-2", serviceNumber = "A13", minutes = 12L),
+            ),
+            shiftOpen = true,
+            connected = true,
+            busy = false,
+            onOpenTable = { _, _ -> Result.failure(IllegalStateException("preview")) },
+            onEnterSession = {},
         )
     }
 }

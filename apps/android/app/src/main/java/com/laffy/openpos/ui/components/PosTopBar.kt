@@ -132,6 +132,59 @@ fun PosTopBar(
     }
 }
 
+/**
+ * Compact-width top bar showing only the active staff name and lock action;
+ * tab switching lives in [PosBottomBar].
+ */
+@Composable
+fun PosCompactTopBar(
+    staffName: String,
+    onLock: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = PosSpacing.lg, end = PosSpacing.sm),
+        ) {
+            Text(
+                text = staffName,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onLock,
+                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+            ) {
+                Text(
+                    text = stringResource(R.string.auth_lock_button),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun PosCompactTopBarPreview() {
+    OpenPosTheme {
+        PosCompactTopBar(
+            staffName = "Nguyễn Thị Thu Ngân Quầy Chính",
+            onLock = {},
+        )
+    }
+}
+
 @Composable
 private fun TopBarTabPill(
     label: String,

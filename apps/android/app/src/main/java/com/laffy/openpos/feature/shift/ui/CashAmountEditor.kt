@@ -28,6 +28,7 @@ import com.laffy.openpos.feature.shift.rules.calculateDenominationTotal
 import com.laffy.openpos.ui.components.PosChoiceTile
 import com.laffy.openpos.ui.components.PosNumericKeypad
 import com.laffy.openpos.ui.components.PosSummaryRow
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
@@ -55,6 +56,7 @@ fun CashAmountEditor(
     quickPresets: List<Long> = emptyList(),
     showTotalBanner: Boolean = true,
 ) {
+    val compact = rememberCompactWidth()
     val safeDirectAmount = directAmountVnd.coerceAtLeast(0L)
     val effectiveTotal = when (mode) {
         CashInputMode.DENOMINATION -> calculateDenominationTotal(counts)
@@ -96,86 +98,49 @@ fun CashAmountEditor(
             }
 
             CashInputMode.DIRECT -> {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
-                    verticalAlignment = Alignment.Top,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                if (compact) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        DirectAmountForm(
+                            totalLabel = totalLabel,
+                            amountVnd = safeDirectAmount,
+                            enabled = enabled,
+                            quickPresets = quickPresets,
+                            onAmountChange = onDirectAmountChange,
+                            compact = true,
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(PosSpacing.lg),
-                            ) {
-                                Text(
-                                    text = totalLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = formatVnd(safeDirectAmount),
-                                    style = MaterialTheme.typography.monoHeadlineLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                OutlinedButton(
-                                    onClick = { onDirectAmountChange(0L) },
-                                    enabled = enabled && safeDirectAmount > 0L,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = PosSpacing.touchTarget),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.shift_amount_clear),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (quickPresets.isNotEmpty()) {
-                            QuickPresetGrid(
-                                presets = quickPresets,
-                                selectedAmountVnd = safeDirectAmount,
-                                enabled = enabled,
-                                onSelect = onDirectAmountChange,
-                            )
-                        }
+                        )
+                        DirectAmountKeypad(
+                            amountVnd = safeDirectAmount,
+                            enabled = enabled,
+                            onAmountChange = onDirectAmountChange,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-
-                    PosNumericKeypad(
-                        onDigit = { digit ->
-                            onDirectAmountChange(appendShiftAmountDigit(safeDirectAmount, digit))
-                        },
-                        onBottomLeft = {
-                            onDirectAmountChange(appendTripleZero(safeDirectAmount))
-                        },
-                        onBackspace = {
-                            onDirectAmountChange(safeDirectAmount / 10L)
-                        },
-                        bottomLeftLabel = "000",
-                        backspaceContentDescription = stringResource(R.string.shift_amount_backspace),
-                        digitsEnabled = enabled,
-                        bottomLeftEnabled = enabled && safeDirectAmount > 0L,
-                        backspaceEnabled = enabled && safeDirectAmount > 0L,
-                        keyHeight = 56.dp,
-                        keySpacing = PosSpacing.sm,
-                        modifier = Modifier.weight(1f),
-                    )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        DirectAmountForm(
+                            totalLabel = totalLabel,
+                            amountVnd = safeDirectAmount,
+                            enabled = enabled,
+                            quickPresets = quickPresets,
+                            onAmountChange = onDirectAmountChange,
+                            compact = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DirectAmountKeypad(
+                            amountVnd = safeDirectAmount,
+                            enabled = enabled,
+                            onAmountChange = onDirectAmountChange,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
@@ -199,6 +164,110 @@ fun CashAmountEditor(
             }
         }
     }
+}
+
+@Composable
+private fun DirectAmountForm(
+    totalLabel: String,
+    amountVnd: Long,
+    enabled: Boolean,
+    quickPresets: List<Long>,
+    onAmountChange: (Long) -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(PosSpacing.lg),
+            ) {
+                Text(
+                    text = totalLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (compact) {
+                    Text(
+                        text = formatVnd(amountVnd),
+                        style = MaterialTheme.typography.monoHeadlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                    )
+                } else {
+                    Text(
+                        text = formatVnd(amountVnd),
+                        style = MaterialTheme.typography.monoHeadlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onAmountChange(0L) },
+                    enabled = enabled && amountVnd > 0L,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PosSpacing.touchTarget),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_amount_clear),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        if (quickPresets.isNotEmpty()) {
+            QuickPresetGrid(
+                presets = quickPresets,
+                selectedAmountVnd = amountVnd,
+                enabled = enabled,
+                onSelect = onAmountChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DirectAmountKeypad(
+    amountVnd: Long,
+    enabled: Boolean,
+    onAmountChange: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PosNumericKeypad(
+        onDigit = { digit ->
+            onAmountChange(appendShiftAmountDigit(amountVnd, digit))
+        },
+        onBottomLeft = {
+            onAmountChange(appendTripleZero(amountVnd))
+        },
+        onBackspace = {
+            onAmountChange(amountVnd / 10L)
+        },
+        bottomLeftLabel = "000",
+        backspaceContentDescription = stringResource(R.string.shift_amount_backspace),
+        digitsEnabled = enabled,
+        bottomLeftEnabled = enabled && amountVnd > 0L,
+        backspaceEnabled = enabled && amountVnd > 0L,
+        keyHeight = 56.dp,
+        keySpacing = PosSpacing.sm,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -272,6 +341,24 @@ private fun QuickPresetGrid(
 @Preview(showBackground = true, widthDp = 760)
 @Composable
 private fun CashAmountEditorDirectPreview() {
+    OpenPosTheme {
+        CashAmountEditor(
+            mode = CashInputMode.DIRECT,
+            onModeChange = {},
+            directAmountVnd = 1_000_000L,
+            onDirectAmountChange = {},
+            counts = emptyMap(),
+            onCountsChange = {},
+            totalLabel = stringResource(R.string.shift_open_float_label),
+            quickPresets = listOf(0L, 500_000L, 1_000_000L, 2_000_000L),
+            modifier = Modifier.padding(PosSpacing.lg),
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun CashAmountEditorCompactPreview() {
     OpenPosTheme {
         CashAmountEditor(
             mode = CashInputMode.DIRECT,

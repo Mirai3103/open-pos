@@ -117,7 +117,6 @@
     <string name="connect_problem_not_open_pos">Địa chỉ này không phải máy chủ Open POS.</string>
     <string name="connect_problem_not_ready">Máy chủ đang chạy nhưng chưa sẵn sàng. Thử lại sau giây lát.</string>
     <string name="change_server">Đổi máy chủ</string>
-    <string name="rotate_to_landscape">Xoay ngang máy để bán hàng</string>
     <string name="auth_no_cashier">Tài khoản này không có quyền thu ngân.</string>
     <string name="auth_sign_in_title">Đăng nhập thu ngân</string>
     <string name="auth_login_code_label">Mã nhân viên</string>
@@ -179,6 +178,11 @@
     <string name="sales_order_takeaway">Đơn mang về</string>
     <string name="sales_order_number">Đơn #%1$s</string>
     <string name="sales_order_item_count">%1$d món</string>
+    <string name="order_bar_open">Xem đơn</string>
+    <string name="order_bar_new">Đơn mới</string>
+    <string name="order_bar_draft_extra">+ nháp %1$s</string>
+    <string name="order_sheet_title">Đơn hàng</string>
+    <string name="order_sheet_back">Quay lại thực đơn</string>
     <string name="sales_line_note">Ghi chú: %1$s</string>
     <string name="sales_discount_amount">-%1$s</string>
     <string name="sales_allocation_line">%1$d× %2$s</string>
@@ -307,6 +311,9 @@
     <string name="pending_unit_wasted">Hỏng</string>
     <string name="pending_unit_count_label">%1$d %2$s</string>
     <string name="sales_tab_tables">Bàn</string>
+    <string name="nav_tab_shift">Ca</string>
+    <string name="shift_badge_closed">Chưa mở</string>
+    <string name="shift_badge_closing">Kết ca</string>
     <string name="sales_tab_tables_count">Bàn (%1$d)</string>
     <string name="tables_title">Sơ đồ bàn</string>
     <string name="tables_kpi_free">Trống: %1$d</string>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -44,6 +45,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -61,6 +64,8 @@ import com.laffy.openpos.feature.sales.rules.normalizeVietnamese
 import com.laffy.openpos.feature.sales.rules.startingPrice
 import com.laffy.openpos.feature.sales.rules.visibleItems
 import com.laffy.openpos.ui.components.PosSearchField
+import com.laffy.openpos.ui.layout.rememberCompactWidth
+import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoBodyMedium
@@ -84,6 +89,7 @@ fun MenuPane(
     imageLoader: ImageLoader? = null,
     serverUrl: String? = null,
 ) {
+    val compact = rememberCompactWidth()
     val isSearching = normalizeVietnamese(searchQuery).isNotEmpty()
     val effectiveCategoryId = when {
         isSearching -> null
@@ -95,101 +101,174 @@ fun MenuPane(
         if (menu == null) emptyList() else visibleItems(menu, effectiveCategoryId, searchQuery)
     }
 
-    Row(modifier = modifier) {
-        CategoryColumn(
-            categories = menu.orEmpty(),
-            selectedCategoryId = effectiveCategoryId,
-            onSelectCategory = onSelectCategory,
-            modifier = Modifier
-                .width(CATEGORY_COLUMN_WIDTH)
-                .fillMaxHeight(),
-        )
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-        ) {
+    if (compact) {
+        Column(modifier = modifier) {
             PosSearchField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
                 placeholder = stringResource(R.string.sales_search_placeholder),
                 clearContentDescription = stringResource(R.string.sales_search_clear),
-                modifier = Modifier.padding(
-                    start = PosSpacing.lg,
-                    end = PosSpacing.lg,
-                    top = PosSpacing.md,
-                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = PosSpacing.lg,
+                        end = PosSpacing.lg,
+                        top = PosSpacing.md,
+                    ),
+            )
+            CategoryChipRow(
+                categories = menu.orEmpty(),
+                selectedCategoryId = effectiveCategoryId,
+                onSelectCategory = onSelectCategory,
+            )
+            MenuContent(
+                menu = menu,
+                effectiveCategoryId = effectiveCategoryId,
+                searchQuery = searchQuery,
+                isSearching = isSearching,
+                items = items,
+                quantitiesByItemId = quantitiesByItemId,
+                canSell = canSell,
+                connected = connected,
+                onItemClick = onItemClick,
+                imageLoader = imageLoader,
+                serverUrl = serverUrl,
+                columns = GridCells.Adaptive(minSize = 280.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(modifier = modifier) {
+            CategoryColumn(
+                categories = menu.orEmpty(),
+                selectedCategoryId = effectiveCategoryId,
+                onSelectCategory = onSelectCategory,
+                modifier = Modifier
+                    .width(CATEGORY_COLUMN_WIDTH)
+                    .fillMaxHeight(),
             )
 
-            when {
-                menu == null -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (connected) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                            ) {
-                                CircularProgressIndicator()
-                                Text(
-                                    text = stringResource(R.string.sales_menu_loading),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            ) {
+                PosSearchField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = stringResource(R.string.sales_search_placeholder),
+                    clearContentDescription = stringResource(R.string.sales_search_clear),
+                    modifier = Modifier.padding(
+                        start = PosSpacing.lg,
+                        end = PosSpacing.lg,
+                        top = PosSpacing.md,
+                    ),
+                )
 
-                items.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(PosSpacing.xl),
-                        contentAlignment = Alignment.Center,
+                MenuContent(
+                    menu = menu,
+                    effectiveCategoryId = effectiveCategoryId,
+                    searchQuery = searchQuery,
+                    isSearching = isSearching,
+                    items = items,
+                    quantitiesByItemId = quantitiesByItemId,
+                    canSell = canSell,
+                    connected = connected,
+                    onItemClick = onItemClick,
+                    imageLoader = imageLoader,
+                    serverUrl = serverUrl,
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuContent(
+    menu: List<MenuCategory>?,
+    effectiveCategoryId: String?,
+    searchQuery: String,
+    isSearching: Boolean,
+    items: List<MenuItem>,
+    quantitiesByItemId: Map<String, Int>,
+    canSell: Boolean,
+    connected: Boolean,
+    onItemClick: (MenuItem) -> Unit,
+    imageLoader: ImageLoader?,
+    serverUrl: String?,
+    columns: GridCells,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        menu == null -> {
+            Box(
+                modifier = modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (connected) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
                     ) {
+                        CircularProgressIndicator()
                         Text(
-                            text = stringResource(
-                                if (isSearching) R.string.sales_search_empty else R.string.sales_menu_empty,
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
+                            text = stringResource(R.string.sales_menu_loading),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+            }
+        }
 
-                else -> {
-                    val gridState = rememberLazyGridState()
-                    LaunchedEffect(effectiveCategoryId, searchQuery) {
-                        gridState.scrollToItem(0)
-                    }
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(
-                            start = PosSpacing.lg,
-                            end = PosSpacing.lg,
-                            top = PosSpacing.md,
-                            bottom = PosSpacing.lg,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(items = items, key = { it.id }) { item ->
-                            MenuItemCard(
-                                item = item,
-                                quantityInDraft = quantitiesByItemId[item.id] ?: 0,
-                                enabled = canSell,
-                                imageLoader = imageLoader,
-                                serverUrl = serverUrl,
-                                onClick = { onItemClick(item) },
-                            )
-                        }
-                    }
+        items.isEmpty() -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(PosSpacing.xl),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (isSearching) R.string.sales_search_empty else R.string.sales_menu_empty,
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        else -> {
+            val gridState = rememberLazyGridState()
+            LaunchedEffect(effectiveCategoryId, searchQuery) {
+                gridState.scrollToItem(0)
+            }
+            LazyVerticalGrid(
+                state = gridState,
+                columns = columns,
+                contentPadding = PaddingValues(
+                    start = PosSpacing.lg,
+                    end = PosSpacing.lg,
+                    top = PosSpacing.md,
+                    bottom = PosSpacing.lg,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = modifier.fillMaxSize(),
+            ) {
+                items(items = items, key = { it.id }) { item ->
+                    MenuItemCard(
+                        item = item,
+                        quantityInDraft = quantitiesByItemId[item.id] ?: 0,
+                        enabled = canSell,
+                        imageLoader = imageLoader,
+                        serverUrl = serverUrl,
+                        onClick = { onItemClick(item) },
+                    )
                 }
             }
         }
@@ -213,41 +292,82 @@ private fun CategoryColumn(
             modifier = Modifier.fillMaxSize(),
         ) {
             items(items = categories, key = { it.id }) { category ->
-                val isSelected = category.id == selectedCategoryId
-                Surface(
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.Tab,
-                            onClick = { onSelectCategory(category.id) },
-                        ),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = category.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                CategoryTab(
+                    category = category,
+                    selected = category.id == selectedCategoryId,
+                    onClick = { onSelectCategory(category.id) },
+                    minHeight = 56.dp,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChipRow(
+    categories: List<MenuCategory>,
+    selectedCategoryId: String?,
+    onSelectCategory: (String) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = PosSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+        modifier = Modifier.padding(top = PosSpacing.sm),
+    ) {
+        items(items = categories, key = { it.id }) { category ->
+            CategoryTab(
+                category = category,
+                selected = category.id == selectedCategoryId,
+                onClick = { onSelectCategory(category.id) },
+                maxLines = 1,
+                fillMaxWidth = false,
+                minHeight = PosSpacing.touchTarget,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryTab(
+    category: MenuCategory,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 2,
+    fillMaxWidth: Boolean = true,
+    minHeight: Dp = PosSpacing.touchTarget,
+) {
+    Surface(
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier
+            .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
+            .heightIn(min = minHeight)
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
+    ) {
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = category.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -409,6 +529,71 @@ private fun MenuItemThumbnail(
             onState = { state ->
                 loaded = state is AsyncImagePainter.State.Success
             },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+private val PREVIEW_CATEGORIES = listOf(
+    MenuCategory(
+        id = "coffee",
+        name = "Cà phê",
+        items = listOf(
+            MenuItem(id = "cf-1", name = "Cà phê sữa đá", categoryId = "coffee", priceVnd = 30_000L),
+            MenuItem(id = "cf-2", name = "Bạc xỉu", categoryId = "coffee", priceVnd = 32_000L),
+            MenuItem(id = "cf-3", name = "Espresso", categoryId = "coffee", priceVnd = 28_000L),
+            MenuItem(id = "cf-4", name = "Cà phê đen đá", categoryId = "coffee", priceVnd = 25_000L),
+        ),
+    ),
+    MenuCategory(
+        id = "tea",
+        name = "Trà",
+        items = listOf(
+            MenuItem(id = "tea-1", name = "Trà đào cam sả", categoryId = "tea", priceVnd = 39_000L),
+        ),
+    ),
+    MenuCategory(
+        id = "bakery",
+        name = "Bánh",
+        items = listOf(
+            MenuItem(id = "bk-1", name = "Croissant bơ", categoryId = "bakery", priceVnd = 35_000L),
+        ),
+    ),
+)
+
+@Preview(name = "Compact 360dp", showBackground = true, widthDp = 360, heightDp = 520)
+@Composable
+private fun MenuPaneCompactPreview() {
+    OpenPosTheme {
+        MenuPane(
+            menu = PREVIEW_CATEGORIES,
+            selectedCategoryId = "coffee",
+            searchQuery = "",
+            quantitiesByItemId = mapOf("cf-1" to 1),
+            canSell = true,
+            connected = true,
+            onSelectCategory = {},
+            onSearchChange = {},
+            onItemClick = {},
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Preview(name = "Expanded 960dp", showBackground = true, widthDp = 960, heightDp = 520)
+@Composable
+private fun MenuPaneExpandedPreview() {
+    OpenPosTheme {
+        MenuPane(
+            menu = PREVIEW_CATEGORIES,
+            selectedCategoryId = "coffee",
+            searchQuery = "",
+            quantitiesByItemId = emptyMap(),
+            canSell = true,
+            connected = true,
+            onSelectCategory = {},
+            onSearchChange = {},
+            onItemClick = {},
             modifier = Modifier.fillMaxSize(),
         )
     }
