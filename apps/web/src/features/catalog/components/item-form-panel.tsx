@@ -12,7 +12,7 @@ import {
   type CatRetiredGroup,
 } from "../lib/catalog-model";
 import { blankSizeRow, type ItemForm, type SizeRow } from "../lib/forms";
-import { changeCategory, inheritedGroupIds, toggleDirect, toggleExcluded } from "../lib/item-inheritance";
+import { changeCategory, inheritedGroupIds, toggleDirect, toggleExcluded } from "../lib/item-editor-model";
 import type { StepResult } from "../lib/run-plan";
 import type { DetachScope } from "../lib/save-plan";
 import { MAX_DESCRIPTION, type FieldErrors } from "../lib/validation";
