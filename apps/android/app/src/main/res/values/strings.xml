@@ -306,6 +306,9 @@
     <string name="pending_unit_wasted">Hỏng</string>
     <string name="pending_unit_count_label">%1$d %2$s</string>
     <string name="sales_tab_tables">Bàn</string>
+    <string name="nav_tab_shift">Ca</string>
+    <string name="shift_badge_closed">Chưa mở</string>
+    <string name="shift_badge_closing">Kết ca</string>
     <string name="sales_tab_tables_count">Bàn (%1$d)</string>
     <string name="tables_title">Sơ đồ bàn</string>
     <string name="tables_kpi_free">Trống: %1$d</string>
