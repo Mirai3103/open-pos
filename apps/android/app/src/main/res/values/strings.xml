@@ -181,6 +181,8 @@
     <string name="order_bar_open">Xem đơn</string>
     <string name="order_bar_new">Đơn mới</string>
     <string name="order_bar_draft_extra">+ nháp %1$s</string>
+    <string name="order_sheet_title">Đơn hàng</string>
+    <string name="order_sheet_back">Quay lại thực đơn</string>
     <string name="sales_line_note">Ghi chú: %1$s</string>
     <string name="sales_discount_amount">-%1$s</string>
     <string name="sales_allocation_line">%1$d× %2$s</string>
