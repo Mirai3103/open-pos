@@ -173,8 +173,8 @@ export function isPaymentSnapshotStale(
 
 export const COMMITTED_TOTAL_CHANGED_MESSAGE: string;
 export const STALE_PAYMENT_TOTAL_MESSAGE: string;
-export const COMMIT_FAILURE_CODES: ReadonlySet<string>;
-export const SUBMIT_ALREADY_DONE_CODES: ReadonlySet<string>;
+export const COMMIT_FAILURE_CODES: Readonly<Record<string, true>>;
+export const SUBMIT_ALREADY_DONE_CODES: Readonly<Record<string, true>>;
 export function isZeroDiscountUnconfirmedError(err: unknown): boolean;
 ```
 
