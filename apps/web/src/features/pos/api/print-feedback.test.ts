@@ -7,7 +7,6 @@ import type {
 import {
   ALL_STATIONS_PRINTED_KEY,
   type CancellationPrintInput,
-  type OperationalPrintResult,
 } from "@/features/printing/use-operational-print";
 import type { SettlementOutcome } from "./order-settlement";
 import {

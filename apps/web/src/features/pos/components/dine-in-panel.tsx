@@ -19,11 +19,8 @@ import { DineInHeader } from "./dine-in-header";
 import { DineInActions } from "./dine-in-actions";
 import { summaryDeductions, checkHasDiscounts, itemDiscounts, itemDiscountVnd } from "@/lib/discounts";
 import { estimateDiscounts } from "../lib/discounts";
-import {
-  isCheckDiscountsLocked,
-  resolveBillDiscountTarget,
-  strandedDraftDiscount,
-} from "../lib/manual-discount";
+import { resolveBillDiscountTarget, strandedDraftDiscount } from "../api/manual-discount-workflow";
+import { isCheckDiscountsLocked } from "../lib/manual-discount";
 import { CheckTotalBreakdown, type CheckTotalRow } from "./check-total-breakdown";
 import { BillDiscountControl, ItemDiscountControl } from "./manual-discount-controls";
 import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";

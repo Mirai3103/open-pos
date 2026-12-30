@@ -1,24 +1,16 @@
 import * as React from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Printer, Tag } from "lucide-react";
-import type {
-  SalesDraftItemResponse,
-  SalesManualDiscountResponse,
-  SalesPreparationUnitResponse,
-  SalesServiceSessionResponse,
-} from "@/api/generated/models";
+import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
 import { useCustomerBillPrint } from "@/features/printing/use-customer-bill-print";
 import {
-  ALL_STATIONS_PRINTED_KEY,
   countOrderCupLabels,
   isKitchenPrintReprint,
   listOrderStations,
-  recordKitchenPrintKey,
   resolveOrderTicketContext,
   useOperationalPrint,
-  type CancellationPrintInput,
 } from "@/features/printing/use-operational-print";
 import { useCurrentShift } from "@/features/shift";
 import { ErrorToast } from "@/components/feedback/error-toast";
@@ -28,22 +20,16 @@ import {
   ResizableHandle,
 } from "@/components/ui/resizable";
 import { messageForError } from "@/lib/error-messages";
-import { useActiveSessions, useSellableMenu, useSetOrderNote } from "../api/use-pos";
+import { useSellableMenu, useSetOrderNote } from "../api/use-pos";
 import { usePosSession } from "../api/use-pos-session";
 import { useCloseFlow } from "../api/use-close-session";
 import { useOrderSettlement } from "../api/use-order-settlement";
-import type { SettlementOutcome } from "../api/order-settlement";
+import { useManualDiscountWorkflow } from "../api/use-manual-discount-workflow";
+import { usePrintFeedback, type PrintFeedbackFlow } from "../api/use-print-feedback";
+import { useSessionCorrections } from "../api/use-session-corrections";
 import { useStoreProfile } from "@/features/store/api/use-store-profile";
 import { STORE_CAPABILITY } from "@/features/store/lib/store-form";
 import { useSessionStore } from "@/stores/use-session-store";
-import {
-  executeManualDiscountSubmit,
-  useManualDiscountMutations,
-} from "../api/use-manual-discount";
-import { useSessionActions } from "../api/use-session-actions";
-import { CANCEL_UNIT_REASON_LABELS } from "../api/session-corrections";
-import { useChangeTables } from "../hooks/use-change-tables";
-import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
 import { usePendingDrawerStore, usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
@@ -56,21 +42,17 @@ import {
 } from "../lib/dine-in";
 import { confirmCopyFor } from "../lib/confirm-copy";
 import { quantityByMenuItem } from "../lib/draft-quantities";
-import {
-  resolveBillDiscountTarget,
-  type ManualDiscountKind,
-  type ManualDiscountScope,
-} from "../lib/manual-discount";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { buildPaymentQr, withSnapshotAmount } from "../lib/payment-qr";
-import { derivePosPhase, selectOpenCheck } from "../lib/phase";
+import {
+  derivePosPhase,
+  isPostPaymentPhase,
+  selectOpenCheck,
+} from "../lib/phase";
 import {
   canWithdrawRound,
   cancelActionFor,
-  mergeCandidates,
   withdrawRoundIsPaid,
-  type CancelAction,
-  type CancelSurface,
 } from "../lib/session-actions";
 import { MenuGrid } from "./menu-grid";
 import { MergeSessionDialog } from "./merge-session-dialog";
@@ -81,20 +63,13 @@ import { CompletedSaleDialog } from "./completed-sale-dialog";
 import { ItemPickerDialog } from "./item-picker-dialog";
 import { PendingOrdersDrawer } from "./pending-orders-drawer";
 import { PosMenuLoading, PosMenuError } from "./pos-menu-status";
-import { PosOrderPanel } from "./pos-order-panel";
 import { PaymentDialog } from "./payment-dialog";
 import { ManualDiscountDialog } from "./manual-discount-dialog";
 import { WithdrawRoundDialog } from "./withdraw-round-dialog";
 import { ZeroDiscountConfirmDialog } from "./zero-discount-confirm-dialog";
-
-/** True only when a post-submit banner belongs to the currently active Session. */
-// oxlint-disable-next-line react/only-export-components
-export function isBannerForSession(
-  banner: { session: SalesServiceSessionResponse; orderId: string } | null,
-  activeSessionId: string | null,
-): boolean {
-  return Boolean(banner && activeSessionId && banner.session.id === activeSessionId);
-}
+import { DineInPanel } from "./dine-in-panel";
+import { CheckPanel } from "./check-panel";
+import { DraftPanel } from "./draft-panel";
 
 /** Keeps the POS split view above a real tablet width; narrower screens stack. */
 function useMinWidth(query: string): boolean {
@@ -145,24 +120,6 @@ export function PosView() {
     tone: "info" | "error";
     message: string;
   } | null>(null);
-  const [postSubmitBanner, setPostSubmitBanner] = React.useState<{
-    session: SalesServiceSessionResponse;
-    orderId: string;
-    printedKitchenKeys: ReadonlySet<string>;
-  } | null>(null);
-  const [paidReceiptBanner, setPaidReceiptBanner] = React.useState<{
-    session: SalesServiceSessionResponse;
-    checkId: string;
-    printed: boolean;
-  } | null>(null);
-  const [postCancelBanner, setPostCancelBanner] = React.useState<{
-    itemName: string;
-    input: CancellationPrintInput;
-  } | null>(null);
-
-  if (paidReceiptBanner && paidReceiptBanner.session.id !== activeSessionId) {
-    setPaidReceiptBanner(null);
-  }
 
   const handlePrintNotify = React.useCallback(
     (notice: { tone: "info" | "error"; message: string }) => {
@@ -179,128 +136,9 @@ export function PosView() {
   const operationalPrint = useOperationalPrint({ onNotify: handlePrintNotify });
   const customerBillPrint = useCustomerBillPrint({ onNotify: handleBillPrintNotify });
 
-  const markPaidReceiptPrinted = React.useCallback(
-    (sessionId: string | undefined, checkId: string) => {
-      setPaidReceiptBanner((prev) =>
-        prev && prev.session.id === sessionId && prev.checkId === checkId
-          ? { ...prev, printed: true }
-          : prev,
-      );
-    },
-    [],
-  );
-
-  const handleOrderSubmitted = React.useCallback(
-    (submittedSession: SalesServiceSessionResponse, submittedOrderId: string) => {
-      if (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) {
-        setPostSubmitBanner({
-          session: submittedSession,
-          orderId: submittedOrderId,
-          printedKitchenKeys: new Set<string>(),
-        });
-        setPostCancelBanner(null);
-      }
-      void operationalPrint
-        .autoPrintAfterSubmit(submittedSession, submittedOrderId)
-        .then((res) => {
-          if (res.printed && res.kind === "kitchen") {
-            setPostSubmitBanner((prev) =>
-              prev && prev.orderId === submittedOrderId
-                ? {
-                    ...prev,
-                    printedKitchenKeys: recordKitchenPrintKey(
-                      prev.printedKitchenKeys,
-                      ALL_STATIONS_PRINTED_KEY,
-                    ),
-                  }
-                : prev,
-            );
-          }
-        });
-    },
-    [operationalPrint],
-  );
-
-  const handleSettled = React.useCallback(
-    (outcome: SettlementOutcome) => {
-      setPaidReceiptBanner({
-        session: outcome.session,
-        checkId: outcome.checkId,
-        printed: false,
-      });
-      if (outcome.serviceMode === "DINE_IN") {
-        void customerBillPrint
-          .autoPrintAfterPayment({
-            session: outcome.session,
-            serviceMode: "DINE_IN",
-            checkId: outcome.checkId,
-          })
-          .then((res) => {
-            if (res.printedReceipt) {
-              markPaidReceiptPrinted(outcome.session.id, outcome.checkId);
-            }
-          });
-        return;
-      }
-      if (
-        outcome.submitSucceeded &&
-        outcome.submittedOrderId &&
-        (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels)
-      ) {
-        setPostSubmitBanner({
-          session: outcome.session,
-          orderId: outcome.submittedOrderId,
-          printedKitchenKeys: new Set<string>(),
-        });
-        setPostCancelBanner(null);
-      }
-      void customerBillPrint
-        .autoPrintAfterPayment({
-          session: outcome.session,
-          serviceMode: "TAKEAWAY",
-          checkId: outcome.checkId,
-          submittedOrderId: outcome.submittedOrderId,
-          submitSucceeded: outcome.submitSucceeded,
-        })
-        .then((res) => {
-          if (res.printedReceipt) {
-            markPaidReceiptPrinted(outcome.session.id, outcome.checkId);
-          }
-          if (res.printedKitchen && outcome.submittedOrderId) {
-            const orderId = outcome.submittedOrderId;
-            setPostSubmitBanner((prev) =>
-              prev && prev.orderId === orderId
-                ? {
-                    ...prev,
-                    printedKitchenKeys: recordKitchenPrintKey(
-                      prev.printedKitchenKeys,
-                      ALL_STATIONS_PRINTED_KEY,
-                    ),
-                  }
-                : prev,
-            );
-          }
-        });
-    },
-    [
-      customerBillPrint,
-      markPaidReceiptPrinted,
-      operationalPrint.canPrintKitchen,
-      operationalPrint.canPrintLabels,
-    ],
-  );
-
-  React.useEffect(() => {
-    if (!postCancelBanner) return;
-    const timer = setTimeout(() => setPostCancelBanner(null), 12_000);
-    return () => clearTimeout(timer);
-  }, [postCancelBanner]);
-
   const pendingOrders = usePendingOrders();
   // The open flag is global; leaving the sales screen must not leave it set.
   React.useEffect(() => () => usePendingDrawerStore.getState().setOpen(false), []);
-  const changeTables = useChangeTables(activeSessionId);
-  const mergeSessions = useMergeSessions(activeSessionId);
 
   // Where the sale stands is the server projection, never local state.
   const phase = derivePosPhase(session);
@@ -322,34 +160,42 @@ export function PosView() {
     setErrorMessage,
   });
 
+  const printFeedbackRef = React.useRef<PrintFeedbackFlow | null>(null);
   const settlement = useOrderSettlement({
     activeSessionId,
     session,
     isShiftOpen,
     clearSession,
     onDraftError: setErrorMessage,
-    onSubmitted: handleOrderSubmitted,
-    onSettled: handleSettled,
+    onSubmitted: (submittedSession, submittedOrderId) =>
+      printFeedbackRef.current?.onOrderSubmitted(submittedSession, submittedOrderId),
+    onSettled: (outcome) => printFeedbackRef.current?.onSettled(outcome),
   });
+  const printFeedback = usePrintFeedback({
+    activeSessionId,
+    isPaymentDialogOpen: settlement.isPaymentOpen,
+    print: {
+      canPrintKitchen: operationalPrint.canPrintKitchen,
+      canPrintLabels: operationalPrint.canPrintLabels,
+      autoPrintAfterSubmit: (targetSession, submittedOrderId) =>
+        operationalPrint.autoPrintAfterSubmit(targetSession, submittedOrderId),
+      autoPrintAfterPayment: (input) => customerBillPrint.autoPrintAfterPayment(input),
+      printOrderKitchenTickets: (targetSession, orderId, opts) =>
+        operationalPrint.printOrderKitchenTickets(targetSession, orderId, opts),
+      printOrderCupLabels: (targetSession, orderId) =>
+        operationalPrint.printOrderCupLabels(targetSession, orderId),
+      printSessionReceipt: (targetSession, opts) =>
+        customerBillPrint.printSessionReceipt(targetSession, opts),
+      printCancellationTicket: (input) => operationalPrint.printCancellationTicket(input),
+    },
+  });
+
+  React.useEffect(() => {
+    printFeedbackRef.current = printFeedback;
+  }, [printFeedback]);
+
   const openCheck = selectOpenCheck(session);
   const isPaymentCommitted = isDineIn || phase === "AWAITING_PAYMENT";
-
-  // Keep post-submit print buttons visible while the payment result dialog is
-  // open; only start the 12s auto-dismiss countdown for the floating banner.
-  const isPaymentDialogOpen = settlement.isPaymentOpen;
-  const prevIsPaymentDialogOpenRef = React.useRef(isPaymentDialogOpen);
-  React.useEffect(() => {
-    if (isPaymentDialogOpen && !prevIsPaymentDialogOpenRef.current) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setPaidReceiptBanner(null);
-    }
-    prevIsPaymentDialogOpenRef.current = isPaymentDialogOpen;
-  }, [isPaymentDialogOpen]);
-  React.useEffect(() => {
-    if (!postSubmitBanner || isPaymentDialogOpen) return;
-    const timer = setTimeout(() => setPostSubmitBanner(null), 12_000);
-    return () => clearTimeout(timer);
-  }, [postSubmitBanner, isPaymentDialogOpen]);
 
   const closeFlow = useCloseFlow({
     activeSessionId,
@@ -364,10 +210,6 @@ export function PosView() {
     void navigate({ to: "/tables" });
   };
 
-  // The one confirm shared by Hủy đơn, Xóa món and Hủy bàn: which button asked
-  // (the surface decides the abandon reason) and the command it will run.
-  const sessionActions = useSessionActions(activeSessionId ?? "");
-  const manualDiscount = useManualDiscountMutations(activeSessionId ?? "");
   const orderNoteMutation = useSetOrderNote(activeSessionId ?? "");
   const [orderNoteErrorState, setOrderNoteErrorState] = React.useState<{
     sessionId: string;
@@ -391,335 +233,29 @@ export function PosView() {
     }
   };
 
-  type ManualDiscountTarget = {
-    sessionId: string;
-    scope: ManualDiscountScope;
-    kind: "DRAFT_ITEM" | "DRAFT_BILL" | "CHECK" | "COMMITTED_ITEM";
-    targetId: string;
-    current: SalesManualDiscountResponse | null;
-    error: string | null;
-  };
-  const [manualDiscountTarget, setManualDiscountTarget] = React.useState<ManualDiscountTarget | null>(null);
-  if (manualDiscountTarget && manualDiscountTarget.sessionId !== activeSessionId) {
-    setManualDiscountTarget(null);
-  }
+  const manualDiscount = useManualDiscountWorkflow({
+    activeSessionId,
+    session,
+    onError: setErrorMessage,
+  });
 
-  const [zeroDiscountConfirm, setZeroDiscountConfirm] = React.useState<{
-    sessionId: string;
-    discountAmountVnd: number;
-    retry: () => Promise<void>;
-  } | null>(null);
-  if (zeroDiscountConfirm && zeroDiscountConfirm.sessionId !== activeSessionId) {
-    setZeroDiscountConfirm(null);
-  }
-
-  const openDraftItemDiscount = (item: SalesDraftItemResponse) => {
-    if (!activeSessionId || !item.id) return;
-    setManualDiscountTarget({
-      sessionId: activeSessionId,
-      scope: "ITEM",
-      kind: "DRAFT_ITEM",
-      targetId: item.id,
-      current: item.manual_discount ?? null,
-      error: null,
-    });
-  };
-
-  const openCommittedItemDiscount = (
-    committedItemId: string,
-    current: SalesManualDiscountResponse | null,
-  ) => {
-    if (!activeSessionId || !committedItemId) return;
-    setManualDiscountTarget({
-      sessionId: activeSessionId,
-      scope: "ITEM",
-      kind: "COMMITTED_ITEM",
-      targetId: committedItemId,
-      current,
-      error: null,
-    });
-  };
-
-  const openBillDiscount = (explicitCheckId?: string, explicitCurrent?: SalesManualDiscountResponse | null) => {
-    if (!activeSessionId) return;
-    if (typeof explicitCheckId === "string" && explicitCheckId.length > 0) {
-      setManualDiscountTarget({
-        sessionId: activeSessionId,
-        scope: "BILL",
-        kind: "CHECK",
-        targetId: explicitCheckId,
-        current: explicitCurrent ?? null,
-        error: null,
-      });
-      return;
-    }
-    const target = resolveBillDiscountTarget(session);
-    if (target.kind === "CHECK") {
-      setManualDiscountTarget({
-        sessionId: activeSessionId,
-        scope: "BILL",
-        kind: "CHECK",
-        targetId: target.checkId,
-        current: target.current,
-        error: null,
-      });
-    } else if (target.kind === "DRAFT") {
-      setManualDiscountTarget({
-        sessionId: activeSessionId,
-        scope: "BILL",
-        kind: "DRAFT_BILL",
-        targetId: activeSessionId,
-        current: target.current,
-        error: null,
-      });
-    }
-  };
-
-  const runManualDiscountError = (err: unknown, keepDialog: boolean) => {
-    const message = messageForError(err);
-    if (keepDialog) {
-      setManualDiscountTarget((prev) => (prev ? { ...prev, error: message } : null));
-    } else {
-      setErrorMessage(message);
-    }
-  };
-
-  const submitManualDiscount = async (
-    target: ManualDiscountTarget,
-    input: { kind: ManualDiscountKind; value: number; reason: string },
-  ) =>
-    executeManualDiscountSubmit(
-      {
-        session,
-        setDraftItemDiscount: manualDiscount.setDraftItemDiscount,
-        setDraftBillDiscount: manualDiscount.setDraftBillDiscount,
-        setCheckDiscount: manualDiscount.setCheckDiscount,
-        setCommittedItemDiscount: manualDiscount.setCommittedItemDiscount,
-        onSuccess: () => setManualDiscountTarget(null),
-        onZeroConfirm: ({ discountAmountVnd, retry }) => {
-          setManualDiscountTarget(null);
-          setZeroDiscountConfirm({
-            sessionId: target.sessionId,
-            discountAmountVnd,
-            retry,
-          });
-        },
-        onError: (err, confirmZero) => runManualDiscountError(err, !confirmZero),
+  const sessionCorrections = useSessionCorrections({
+    activeSessionId,
+    session,
+    sendError: settlement.sendError,
+    clearSession,
+    leaveToFloor,
+    switchSession,
+    clearSendError: settlement.clearSendError,
+    onError: setErrorMessage,
+    print: {
+      canPrintKitchen: operationalPrint.canPrintKitchen,
+      autoPrintCancellationTicket: (input) => {
+        void operationalPrint.autoPrintCancellationTicket(input);
       },
-      target,
-      input,
-    );
-
-  const removeManualDiscount = async (target: ManualDiscountTarget) => {
-    try {
-      switch (target.kind) {
-        case "DRAFT_ITEM":
-          await manualDiscount.removeDraftItemDiscount(target.targetId);
-          break;
-        case "DRAFT_BILL":
-          await manualDiscount.removeDraftBillDiscount();
-          break;
-        case "CHECK":
-          await manualDiscount.removeCheckDiscount(target.targetId);
-          break;
-        case "COMMITTED_ITEM":
-          await manualDiscount.removeCommittedItemDiscount(target.targetId);
-          break;
-      }
-      setManualDiscountTarget(null);
-    } catch (err) {
-      runManualDiscountError(err, true);
-    }
-  };
-
-  const removeDraftItemDiscountDirect = async (itemId: string) => {
-    try {
-      await manualDiscount.removeDraftItemDiscount(itemId);
-    } catch (err) {
-      runManualDiscountError(err, false);
-    }
-  };
-
-  const removeCommittedItemDiscountDirect = async (committedItemId: string) => {
-    try {
-      await manualDiscount.removeCommittedItemDiscount(committedItemId);
-    } catch (err) {
-      runManualDiscountError(err, false);
-    }
-  };
-
-  const removeBillDiscountDirect = async (explicitCheckId?: string) => {
-    try {
-      if (typeof explicitCheckId === "string" && explicitCheckId.length > 0) {
-        await manualDiscount.removeCheckDiscount(explicitCheckId);
-        return;
-      }
-      const target = resolveBillDiscountTarget(session);
-      if (target.kind === "CHECK") {
-        await manualDiscount.removeCheckDiscount(target.checkId);
-      } else if (target.kind === "DRAFT") {
-        await manualDiscount.removeDraftBillDiscount();
-      }
-    } catch (err) {
-      runManualDiscountError(err, false);
-    }
-  };
-  const removeDraftBillDiscountDirect = async () => {
-    try {
-      await manualDiscount.removeDraftBillDiscount();
-    } catch (err) {
-      runManualDiscountError(err, false);
-    }
-  };
-  const [cancelRequest, setCancelRequest] = React.useState<{
-    sessionId: string;
-    surface: CancelSurface;
-    action: NonNullable<CancelAction>;
-  } | null>(null);
-
-  // A confirm belongs to the Session it was opened on: if the pointer moves
-  // (another terminal merged it, or the cashier switched), drop it rather
-  // than let Xác nhận act on a different Session.
-  if (cancelRequest && cancelRequest.sessionId !== activeSessionId) setCancelRequest(null);
-
-  const requestCancel = (surface: CancelSurface) => {
-    const action = cancelActionFor(session, surface);
-    if (action && activeSessionId) setCancelRequest({ sessionId: activeSessionId, surface, action });
-  };
-
-  const confirmCancel = async () => {
-    if (!cancelRequest || cancelRequest.sessionId !== activeSessionId) return;
-    try {
-      switch (cancelRequest.action) {
-        case "abandon-takeaway":
-          await sessionActions.abandon(cancelRequest.surface === "check" ? "CUSTOMER_LEFT" : "CUSTOMER_REQUEST");
-          clearSession();
-          break;
-        case "clear-draft":
-          await sessionActions.clearDraft();
-          break;
-        case "abandon-table": {
-          const hadTables = (session?.tables?.length ?? 0) > 0;
-          await sessionActions.abandon("CUSTOMER_REQUEST");
-          if (hadTables) {
-            leaveToFloor();
-          } else {
-            clearSession();
-          }
-          break;
-        }
-      }
-    } catch (err) {
-      setErrorMessage(messageForError(err));
-    }
-    setCancelRequest(null);
-  };
-
-  // Bỏ đợt chưa gửi bếp asks for a reason first. Like the confirm above it is
-  // bound to the Session it was opened on.
-  const [withdrawRequest, setWithdrawRequest] = React.useState<{ sessionId: string } | null>(null);
-  if (withdrawRequest && withdrawRequest.sessionId !== activeSessionId) setWithdrawRequest(null);
-
-  const [cancelUnitRequest, setCancelUnitRequest] = React.useState<{
-    sessionId: string;
-    unit: SalesPreparationUnitResponse;
-  } | null>(null);
-  if (cancelUnitRequest && cancelUnitRequest.sessionId !== activeSessionId) {
-    setCancelUnitRequest(null);
-  }
-
-  const requestCancelUnit = (unit: SalesPreparationUnitResponse) => {
-    if (activeSessionId && unit.id) {
-      setCancelUnitRequest({ sessionId: activeSessionId, unit });
-    }
-  };
-
-  const confirmCancelUnit = async (reason: string, note?: string) => {
-    if (!cancelUnitRequest || cancelUnitRequest.sessionId !== activeSessionId) return;
-    const { unit } = cancelUnitRequest;
-    if (!unit.id) return;
-    try {
-      await sessionActions.cancelUnit(unit.id, reason, note);
-    } catch (err) {
-      setErrorMessage(messageForError(err));
-      return;
-    }
-
-    const cancelInput: CancellationPrintInput = {
-      serviceNumber: session?.service_number ?? unit.service_number ?? "",
-      serviceMode: isDineIn ? "DINE_IN" : "TAKEAWAY",
-      tableNames: (session?.tables ?? [])
-        .map((t) => t.name?.trim() ?? "")
-        .filter((name) => name.length > 0),
-      reasonLabel: note?.trim() || CANCEL_UNIT_REASON_LABELS[reason] || reason,
-      orderNote: session?.order_note ?? null,
-      occurredAt: new Date(),
-      units: [
-        {
-          id: unit.id,
-          itemName: unit.item_name ?? "",
-          sizeName: unit.size_name ?? null,
-          modifiers: (unit.modifiers ?? [])
-            .map((m) => m.option_name?.trim() ?? "")
-            .filter(Boolean),
-          preparationNote: unit.preparation_note ?? null,
-          stationName: unit.station_name?.trim() || null,
-          skipKitchenTicket: unit.skip_kitchen_ticket ?? false,
-          printLabel: unit.print_label ?? false,
-          priority: unit.priority,
-          state: "CANCELLED",
-          unitPriceVnd: null,
-        },
-      ],
-    };
-
-    void operationalPrint.autoPrintCancellationTicket(cancelInput);
-    if (operationalPrint.canPrintKitchen) {
-      setPostCancelBanner({ itemName: unit.item_name ?? "món", input: cancelInput });
-      setPostSubmitBanner(null);
-    }
-    setCancelUnitRequest(null);
-  };
-
-  const requestWithdraw = () => {
-    if (activeSessionId && canWithdrawRound(session, settlement.sendError)) {
-      setWithdrawRequest({ sessionId: activeSessionId });
-    }
-  };
-
-  // Failure keeps the dialog open so the reason is not lost; the toast says why.
-  const confirmWithdraw = async (reason: string, note?: string) => {
-    if (!withdrawRequest || withdrawRequest.sessionId !== activeSessionId) return;
-    try {
-      await sessionActions.withdrawRound(reason, note);
-    } catch (err) {
-      setErrorMessage(messageForError(err));
-      return;
-    }
-    // The round is gone, so the alert that offered to withdraw it is stale.
-    settlement.clearSendError();
-    setWithdrawRequest(null);
-  };
-
-  // Gộp bàn lists the other served tables, polled fast while it is open. The
-  // dialog is bound to the Session it was opened on (useMergeSessions).
-  const activeSessions = useActiveSessions(mergeSessions.isOpen);
-  const candidates = session && isDineIn ? mergeCandidates(session, activeSessions.data ?? []) : [];
-
-  // Failure keeps the dialog open so the choice is not lost; the toast says
-  // why. On success the POS moves to the survivor: the merge hook has already
-  // written its projection, and a tab on the absorbed Session follows too.
-  const confirmMerge = async (intoSessionId: string) => {
-    if (!mergeSessions.isOpen) return;
-    try {
-      await sessionActions.merge(intoSessionId);
-    } catch (err) {
-      setErrorMessage(messageForError(err));
-      return;
-    }
-    mergeSessions.close();
-    switchSession(intoSessionId);
-  };
+      showPostCancelBanner: (itemName, input) => printFeedback.showPostCancel(itemName, input),
+    },
+  });
 
   // The follow notice is one-shot: shown for a moment, then cleared. The
   // command that tipped this tab off (a 409 against the merged Session) left
@@ -743,14 +279,9 @@ export function PosView() {
     phase,
     blocked:
       settlement.isPaymentOpen ||
-      changeTables.isOpen ||
-      mergeSessions.isOpen ||
+      sessionCorrections.isModalOpen ||
+      manualDiscount.isModalOpen ||
       editor.isPickerOpen ||
-      cancelRequest !== null ||
-      withdrawRequest !== null ||
-      cancelUnitRequest !== null ||
-      manualDiscountTarget !== null ||
-      zeroDiscountConfirm !== null ||
       Boolean(settlement.zeroConfirm) ||
       closeFlow.completedSale !== null,
     isDrawerOpen: pendingOrders.isOpen,
@@ -835,28 +366,6 @@ export function PosView() {
     />
   );
 
-  const activePaidReceiptBanner =
-    paidReceiptBanner && activeSessionId && paidReceiptBanner.session.id === activeSessionId
-      ? paidReceiptBanner
-      : null;
-
-  const printBannerReceipt = (banner: {
-    session: SalesServiceSessionResponse;
-    checkId: string;
-    printed: boolean;
-  }) => {
-    void customerBillPrint
-      .printSessionReceipt(banner.session, {
-        checkId: banner.checkId,
-        isReprint: banner.printed,
-      })
-      .then((res) => {
-        if (res.printed) {
-          markPaidReceiptPrinted(banner.session.id, banner.checkId);
-        }
-      });
-  };
-
   const modeLocked = !canSwitchMode(session);
   const modeDisabled = isSwitchingMode || editor.isEditing || !isShiftOpen;
   const handleModeChange = (nextMode: ServiceMode) => {
@@ -864,83 +373,182 @@ export function PosView() {
     void switchMode(nextMode).catch((err) => setErrorMessage(messageForError(err)));
   };
 
-  const orderPanel = (
-    <PosOrderPanel
-      session={session}
-      phase={phase}
-      isShiftOpen={isShiftOpen}
-      isDineIn={isDineIn}
-      mode={mode}
-      onModeChange={handleModeChange}
-      modeLocked={modeLocked}
-      modeDisabled={modeDisabled}
-      dineInStatus={dineInStatus}
-      settlement={settlement}
-      closeFlow={closeFlow}
-      editor={editor}
-      onLeave={leaveToFloor}
-      onChangeTables={changeTables.open}
-      onSelectTables={changeTables.open}
-      onMerge={mergeSessions.open}
-      onRequestCancel={requestCancel}
-      onRequestWithdraw={requestWithdraw}
-      canPrintKitchen={operationalPrint.canPrintKitchen}
-      canPrintLabels={operationalPrint.canPrintLabels}
-      splitByStation={operationalPrint.splitByStation}
-      stationOrder={operationalPrint.stationOrder}
-      onReprintKitchen={
-        session
-          ? (orderId, stationFilter) =>
-              void operationalPrint.printOrderKitchenTickets(session, orderId, {
-                isReprint: true,
-                stationFilter,
-              })
-          : undefined
-      }
-      onReprintLabels={
-        session
-          ? (orderId) => void operationalPrint.printOrderCupLabels(session, orderId)
-          : undefined
-      }
-      onRequestCancelUnit={requestCancelUnit}
-      onEditItemDiscount={isShiftOpen ? openDraftItemDiscount : undefined}
-      onRemoveItemDiscount={isShiftOpen ? (itemId) => void removeDraftItemDiscountDirect(itemId) : undefined}
-      onEditCommittedItemDiscount={isShiftOpen ? openCommittedItemDiscount : undefined}
-      onRemoveCommittedItemDiscount={isShiftOpen ? (id) => void removeCommittedItemDiscountDirect(id) : undefined}
-      onEditBillDiscount={isShiftOpen ? (checkId, current) => openBillDiscount(checkId, current) : undefined}
-      onRemoveBillDiscount={isShiftOpen ? (checkId) => void removeBillDiscountDirect(checkId) : undefined}
-      onRemoveDraftBillDiscount={isShiftOpen ? () => void removeDraftBillDiscountDirect() : undefined}
-      onSaveOrderNote={session?.id ? handleSaveOrderNote : undefined}
-      isOrderNotePending={orderNoteMutation.isPending}
-      orderNoteError={orderNoteErrorState?.sessionId === activeSessionId ? orderNoteErrorState.message : null}
-      onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
-      onPrintReceipt={
-        session
-          ? () => {
-              if (isDineIn && activePaidReceiptBanner) {
-                printBannerReceipt(activePaidReceiptBanner);
-                return;
-              }
-              void customerBillPrint.printSessionReceipt(session, { isReprint: true });
-            }
-          : undefined
-      }
-      receiptPrinted={Boolean(activePaidReceiptBanner?.printed)}
-    />
-  );
+  const printReceiptFor = (targetSession: SalesServiceSessionResponse) => () => {
+    if (isDineIn && printFeedback.paidReceipt) {
+      printFeedback.printPaidReceipt();
+      return;
+    }
+    void customerBillPrint.printSessionReceipt(targetSession, { isReprint: true });
+  };
 
-  const postPaymentQuickActions = activePaidReceiptBanner ? (
+  const orderNoteProps = {
+    onSaveOrderNote: session?.id ? handleSaveOrderNote : undefined,
+    isOrderNotePending: orderNoteMutation.isPending,
+    orderNoteError:
+      orderNoteErrorState?.sessionId === activeSessionId ? orderNoteErrorState.message : null,
+  };
+
+  const reprintProps = {
+    canPrintKitchen: operationalPrint.canPrintKitchen,
+    canPrintLabels: operationalPrint.canPrintLabels,
+    splitByStation: operationalPrint.splitByStation,
+    stationOrder: operationalPrint.stationOrder,
+    onReprintKitchen: session
+      ? (orderId: string, stationFilter: string | null) =>
+          void operationalPrint.printOrderKitchenTickets(session, orderId, {
+            isReprint: true,
+            stationFilter,
+          })
+      : undefined,
+    onReprintLabels: session
+      ? (orderId: string) => void operationalPrint.printOrderCupLabels(session, orderId)
+      : undefined,
+    onPrintPreCheck: session
+      ? () => void customerBillPrint.printPreCheck(session)
+      : undefined,
+    onPrintReceipt: session ? printReceiptFor(session) : undefined,
+  };
+
+  const draftDiscountProps = {
+    onEditItemDiscount: isShiftOpen
+      ? (item: Parameters<typeof manualDiscount.editDraftItem>[0]) =>
+          manualDiscount.editDraftItem(item)
+      : undefined,
+    onRemoveItemDiscount: isShiftOpen
+      ? (itemId: string) => void manualDiscount.removeDraftItemDiscount(itemId)
+      : undefined,
+    onEditBillDiscount: isShiftOpen ? () => manualDiscount.editBill() : undefined,
+    onRemoveBillDiscount: isShiftOpen
+      ? () => void manualDiscount.removeBillDiscount()
+      : undefined,
+    onRemoveDraftBillDiscount: isShiftOpen
+      ? () => void manualDiscount.removeDraftBillDiscount()
+      : undefined,
+  };
+
+  const checkDiscountProps = {
+    onEditCommittedItemDiscount: isShiftOpen
+      ? (
+          committedItemId: string,
+          current: Parameters<typeof manualDiscount.editCommittedItem>[1],
+        ) => manualDiscount.editCommittedItem(committedItemId, current)
+      : undefined,
+    onRemoveCommittedItemDiscount: isShiftOpen
+      ? (committedItemId: string) =>
+          void manualDiscount.removeCommittedItemDiscount(committedItemId)
+      : undefined,
+    onEditBillDiscount: isShiftOpen
+      ? (checkId?: string, current?: Parameters<typeof manualDiscount.editBill>[1]) =>
+          manualDiscount.editBill(checkId, current)
+      : undefined,
+    onRemoveBillDiscount: isShiftOpen
+      ? (checkId?: string) => void manualDiscount.removeBillDiscount(checkId)
+      : undefined,
+  };
+
+  const orderPanel =
+    isDineIn && session ? (
+      <DineInPanel
+        session={session}
+        status={dineInStatus}
+        isShiftOpen={isShiftOpen}
+        sendError={settlement.sendError}
+        isSending={settlement.isSending}
+        isClosing={closeFlow.isClosing}
+        menu={editor.menu}
+        isEstimatePending={editor.isEditing}
+        onEditItem={editor.editDraftItem}
+        onQuantityChange={editor.changeQuantity}
+        onRemoveItem={editor.removeItem}
+        onEditItemDiscount={draftDiscountProps.onEditItemDiscount}
+        onRemoveItemDiscount={draftDiscountProps.onRemoveItemDiscount}
+        onEditCommittedItemDiscount={checkDiscountProps.onEditCommittedItemDiscount}
+        onRemoveCommittedItemDiscount={checkDiscountProps.onRemoveCommittedItemDiscount}
+        onEditBillDiscount={draftDiscountProps.onEditBillDiscount}
+        onRemoveBillDiscount={draftDiscountProps.onRemoveBillDiscount}
+        onRemoveDraftBillDiscount={draftDiscountProps.onRemoveDraftBillDiscount}
+        {...orderNoteProps}
+        onSend={() => void settlement.sendToBar()}
+        onCollect={settlement.openPaymentDialog}
+        onClose={() => void closeFlow.closeSession()}
+        onLeave={leaveToFloor}
+        onChangeTables={sessionCorrections.openChangeTables}
+        onMerge={sessionCorrections.openMerge}
+        mode={mode}
+        onModeChange={handleModeChange}
+        modeLocked={modeLocked}
+        modeDisabled={modeDisabled}
+        onNewOrder={settlement.nextCustomer}
+        onRequestCancel={sessionCorrections.requestCancel}
+        canWithdraw={canWithdrawRound(session, settlement.sendError)}
+        onWithdrawRound={sessionCorrections.requestWithdraw}
+        {...reprintProps}
+        receiptPrinted={Boolean(printFeedback.paidReceipt?.printed)}
+        onRequestCancelUnit={sessionCorrections.requestCancelUnit}
+        className="w-full h-full flex-1"
+      />
+    ) : phase === "AWAITING_PAYMENT" || isPostPaymentPhase(phase) ? (
+      <CheckPanel
+        session={session}
+        phase={phase}
+        onCollect={settlement.openPaymentDialog}
+        onSubmit={() => void settlement.submitOrder()}
+        onClose={() => void closeFlow.closeSession()}
+        onNextCustomer={settlement.nextCustomer}
+        isSubmitting={settlement.submitStatus === "submitting"}
+        isClosing={closeFlow.isClosing}
+        submitError={settlement.submitError}
+        cancelAction={cancelActionFor(session, "check")}
+        onCancelAction={() => sessionCorrections.requestCancel("check")}
+        isShiftOpen={isShiftOpen}
+        {...reprintProps}
+        onRequestCancelUnit={sessionCorrections.requestCancelUnit}
+        {...checkDiscountProps}
+        {...orderNoteProps}
+        className="w-full h-full flex-1"
+      />
+    ) : (
+      <DraftPanel
+        session={session}
+        isShiftOpen={isShiftOpen}
+        menu={editor.menu}
+        isEstimatePending={editor.isEditing}
+        onEditItem={editor.editDraftItem}
+        onQuantityChange={editor.changeQuantity}
+        onRemoveItem={editor.removeItem}
+        onEditItemDiscount={draftDiscountProps.onEditItemDiscount}
+        onRemoveItemDiscount={draftDiscountProps.onRemoveItemDiscount}
+        onEditBillDiscount={draftDiscountProps.onEditBillDiscount}
+        onRemoveBillDiscount={draftDiscountProps.onRemoveBillDiscount}
+        onRemoveDraftBillDiscount={draftDiscountProps.onRemoveDraftBillDiscount}
+        {...orderNoteProps}
+        onCheckout={settlement.openPaymentDialog}
+        canCheckout={isShiftOpen && (session?.draft?.items ?? []).length > 0}
+        cancelAction={cancelActionFor(session, "draft")}
+        onCancelAction={() => sessionCorrections.requestCancel("draft")}
+        onHold={settlement.nextCustomer}
+        mode={mode}
+        onModeChange={handleModeChange}
+        modeLocked={modeLocked}
+        modeDisabled={modeDisabled}
+        onSelectTables={sessionCorrections.openChangeTables}
+        className="w-full h-full flex-1"
+      />
+    );
+
+  const paidReceipt = printFeedback.paidReceipt;
+  const postPaymentQuickActions = paidReceipt ? (
     <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
       <Button
         type="button"
         variant="outline"
         size="sm"
-        onClick={() => printBannerReceipt(activePaidReceiptBanner)}
+        onClick={() => printFeedback.printPaidReceipt()}
         className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer"
       >
         <Printer aria-hidden className="h-3.5 w-3.5" />
         <span>
-          {activePaidReceiptBanner.printed
+          {paidReceipt.printed
             ? "In lại phiếu thanh toán"
             : "In phiếu thanh toán"}
         </span>
@@ -948,6 +556,8 @@ export function PosView() {
     </div>
   ) : null;
 
+  const postSubmitBanner = printFeedback.postSubmit;
+  const postCancelBanner = printFeedback.postCancel;
   const postSubmitLabelCount = postSubmitBanner
     ? countOrderCupLabels(postSubmitBanner.session, postSubmitBanner.orderId)
     : 0;
@@ -973,33 +583,7 @@ export function PosView() {
             size="sm"
             stations={postSubmitStations}
             splitByStation={operationalPrint.splitByStation}
-            onPrint={(stationFilter) => {
-              const targetOrderId = postSubmitBanner.orderId;
-              const isReprint = isKitchenPrintReprint(
-                postSubmitBanner.printedKitchenKeys,
-                stationFilter,
-              );
-              void operationalPrint
-                .printOrderKitchenTickets(postSubmitBanner.session, targetOrderId, {
-                  isReprint,
-                  stationFilter,
-                })
-                .then((res) => {
-                  if (res.printed) {
-                    setPostSubmitBanner((prev) =>
-                      prev && prev.orderId === targetOrderId
-                        ? {
-                            ...prev,
-                            printedKitchenKeys: recordKitchenPrintKey(
-                              prev.printedKitchenKeys,
-                              stationFilter,
-                            ),
-                          }
-                        : prev,
-                    );
-                  }
-                });
-            }}
+            onPrint={(stationFilter) => printFeedback.printPostSubmitKitchen(stationFilter)}
           />
         )}
         {operationalPrint.canPrintLabels && (
@@ -1007,12 +591,7 @@ export function PosView() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() =>
-              void operationalPrint.printOrderCupLabels(
-                postSubmitBanner.session,
-                postSubmitBanner.orderId,
-              )
-            }
+            onClick={() => printFeedback.printPostSubmitLabels()}
             className="h-10 min-h-[40px] rounded-xl gap-1.5 font-semibold cursor-pointer"
           >
             <Tag aria-hidden className="h-3.5 w-3.5" />
@@ -1098,9 +677,7 @@ export function PosView() {
         submitStatus={settlement.submitStatus}
         submitError={settlement.submitError}
         postPaymentActions={postPaymentQuickActions}
-        postSubmitActions={
-          isBannerForSession(postSubmitBanner, activeSessionId) ? postSubmitQuickActions : null
-        }
+        postSubmitActions={postSubmitBanner ? postSubmitQuickActions : null}
         onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
         onClose={settlement.closePaymentDialog}
         onConfirm={settlement.confirmPayment}
@@ -1126,76 +703,64 @@ export function PosView() {
       />
 
       <ChangeTablesDialog
-        isOpen={changeTables.isOpen && (isDineIn || !session)}
+        isOpen={sessionCorrections.changeTablesOpen && (isDineIn || !session)}
         session={session}
-        onClose={changeTables.close}
-        onOpened={(sessionId) => {
-          switchSession(sessionId);
-          changeTables.close();
-        }}
+        onClose={sessionCorrections.closeChangeTables}
+        onOpened={(sessionId) => sessionCorrections.changeTablesOpened(sessionId)}
       />
 
       <MergeSessionDialog
-        session={mergeSessions.isOpen && isDineIn ? session : null}
-        candidates={candidates}
-        isPending={sessionActions.isPending}
-        onMerge={(intoId) => void confirmMerge(intoId)}
-        onClose={mergeSessions.close}
+        session={sessionCorrections.mergeOpen && isDineIn ? session : null}
+        candidates={sessionCorrections.mergeCandidates}
+        isPending={sessionCorrections.isPending}
+        onMerge={(intoId) => void sessionCorrections.confirmMerge(intoId)}
+        onClose={sessionCorrections.closeMerge}
       />
 
       {pendingDrawer}
 
       <ConfirmActionDialog
-        open={cancelRequest !== null}
-        {...(cancelRequest ? confirmCopyFor(cancelRequest.action, session) : { title: "", confirmLabel: "" })}
-        isPending={sessionActions.isPending}
-        onConfirm={() => void confirmCancel()}
-        onClose={() => setCancelRequest(null)}
+        open={sessionCorrections.cancelRequest !== null}
+        {...(sessionCorrections.cancelRequest
+          ? confirmCopyFor(sessionCorrections.cancelRequest.action, session)
+          : { title: "", confirmLabel: "" })}
+        isPending={sessionCorrections.isPending}
+        onConfirm={() => void sessionCorrections.confirmCancel()}
+        onClose={sessionCorrections.dismissCancel}
       />
 
       <WithdrawRoundDialog
-        open={withdrawRequest !== null}
+        open={sessionCorrections.withdrawOpen}
         isPaid={withdrawRoundIsPaid(session)}
-        isPending={sessionActions.isPending}
-        onConfirm={(reason, note) => void confirmWithdraw(reason, note)}
-        onClose={() => setWithdrawRequest(null)}
+        isPending={sessionCorrections.isPending}
+        onConfirm={(reason, note) => void sessionCorrections.confirmWithdraw(reason, note)}
+        onClose={sessionCorrections.dismissWithdraw}
       />
 
       <CancelUnitDialog
-        unit={cancelUnitRequest?.unit ?? null}
-        isPending={sessionActions.isPending}
-        onConfirm={(reason, note) => void confirmCancelUnit(reason, note)}
-        onClose={() => setCancelUnitRequest(null)}
+        unit={sessionCorrections.cancelUnit}
+        isPending={sessionCorrections.isPending}
+        onConfirm={(reason, note) => void sessionCorrections.confirmCancelUnit(reason, note)}
+        onClose={sessionCorrections.dismissCancelUnit}
       />
 
       <ManualDiscountDialog
-        open={manualDiscountTarget !== null}
-        scope={manualDiscountTarget?.scope ?? "ITEM"}
-        current={manualDiscountTarget?.current ?? null}
+        open={manualDiscount.target !== null}
+        scope={manualDiscount.target?.scope ?? "ITEM"}
+        current={manualDiscount.target?.current ?? null}
         isPending={manualDiscount.isPending}
-        error={manualDiscountTarget?.error ?? null}
-        onSubmit={(input) => {
-          if (manualDiscountTarget) void submitManualDiscount(manualDiscountTarget, input);
-        }}
-        onRemove={() => {
-          if (manualDiscountTarget) void removeManualDiscount(manualDiscountTarget);
-        }}
-        onClose={() => setManualDiscountTarget(null)}
+        error={manualDiscount.target?.error ?? null}
+        onSubmit={(input) => void manualDiscount.submit(input)}
+        onRemove={() => void manualDiscount.removeTarget()}
+        onClose={() => manualDiscount.closeDialog()}
       />
 
       <ZeroDiscountConfirmDialog
-        open={zeroDiscountConfirm !== null}
-        discountAmountVnd={zeroDiscountConfirm?.discountAmountVnd ?? 0}
+        open={manualDiscount.zeroConfirm !== null}
+        discountAmountVnd={manualDiscount.zeroConfirm?.discountAmountVnd ?? 0}
         isPending={manualDiscount.isPending}
-        onConfirm={() => {
-          const pending = zeroDiscountConfirm;
-          if (!pending) return;
-          // Stays open, and busy, until the retry settles.
-          void pending
-            .retry()
-            .finally(() => setZeroDiscountConfirm((current) => (current === pending ? null : current)));
-        }}
-        onClose={() => setZeroDiscountConfirm(null)}
+        onConfirm={() => void manualDiscount.confirmZero()}
+        onClose={() => manualDiscount.dismissZero()}
       />
 
       <ZeroDiscountConfirmDialog
@@ -1222,7 +787,7 @@ export function PosView() {
             {postSubmitQuickActions}
             <button
               type="button"
-              onClick={() => setPostSubmitBanner(null)}
+              onClick={() => printFeedback.dismissPostSubmit()}
               className="ml-1 px-2 py-1 text-muted-foreground hover:text-foreground underline cursor-pointer"
             >
               Đóng
@@ -1242,7 +807,7 @@ export function PosView() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void operationalPrint.printCancellationTicket(postCancelBanner.input)}
+            onClick={() => printFeedback.printPostCancelTicket()}
             className="h-9 rounded-xl gap-1.5 font-semibold cursor-pointer"
           >
             <Printer aria-hidden className="h-3.5 w-3.5" />
@@ -1250,7 +815,7 @@ export function PosView() {
           </Button>
           <button
             type="button"
-            onClick={() => setPostCancelBanner(null)}
+            onClick={() => printFeedback.dismissPostCancel()}
             className="ml-1 px-2 py-1 text-muted-foreground hover:text-foreground underline cursor-pointer"
           >
             Đóng

@@ -159,7 +159,9 @@ export function useManualDiscountWorkflow(
 
   React.useEffect(() => {
     Object.assign(bridge.commands, buildCommands());
-    bridge.effects.onError = (message: string) => options.onError(message);
+    Object.assign(bridge.effects, {
+      onError: (message: string) => options.onError(message),
+    });
   });
 
   React.useEffect(() => {

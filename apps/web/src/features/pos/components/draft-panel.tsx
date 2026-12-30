@@ -12,7 +12,10 @@ import { ServiceModeSwitch } from "./service-mode-switch";
 import { TableButton } from "./table-button";
 import type { ServiceMode } from "../lib/dine-in";
 import { estimateDiscounts } from "../lib/discounts";
-import { resolveBillDiscountTarget, strandedDraftDiscount } from "../lib/manual-discount";
+import {
+  resolveBillDiscountTarget,
+  strandedDraftDiscount,
+} from "../api/manual-discount-workflow";
 import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";

@@ -6,6 +6,7 @@ import type {
   SalesDraftItemResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
+import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import type { ItemPickerConfig } from "./item-picker-dialog";
 
 // Mock @tanstack/react-router
@@ -58,6 +59,8 @@ let mockSessionState: {
   isError: false,
   refetch: () => {},
 };
+
+let mockFeatureMap: Record<string, boolean> = {};
 
 mock.module("@/features/shift", () => ({
   useCurrentShift: () => mockShiftState,
@@ -131,12 +134,145 @@ mock.module("../api/use-close-session", () => ({
   }),
 }));
 
-import { isBannerForSession, PosView } from "./pos-view";
+let mockManualDiscountState: {
+  target: {
+    sessionId: string;
+    scope: "ITEM" | "BILL";
+    kind: "DRAFT_ITEM" | "DRAFT_BILL" | "CHECK" | "COMMITTED_ITEM";
+    targetId: string;
+    current: { kind: "PERCENT" | "FIXED"; value: number; reason: string } | null;
+    error: string | null;
+  } | null;
+  zeroConfirm: { discountAmountVnd: number } | null;
+  isPending: boolean;
+  isModalOpen: boolean;
+} = { target: null, zeroConfirm: null, isPending: false, isModalOpen: false };
+
+mock.module("../api/use-manual-discount-workflow", () => ({
+  useManualDiscountWorkflow: () => ({
+    ...mockManualDiscountState,
+    editDraftItem: () => {},
+    editCommittedItem: () => {},
+    editBill: () => {},
+    closeDialog: () => {},
+    submit: async () => {},
+    removeTarget: async () => {},
+    removeDraftItemDiscount: async () => {},
+    removeCommittedItemDiscount: async () => {},
+    removeBillDiscount: async () => {},
+    removeDraftBillDiscount: async () => {},
+    confirmZero: async () => {},
+    dismissZero: () => {},
+  }),
+}));
+
+let mockSessionCorrectionsState: {
+  cancelRequest: {
+    surface: "draft" | "check" | "dine-in-panel";
+    action: "abandon-takeaway" | "clear-draft" | "abandon-table";
+  } | null;
+  withdrawOpen: boolean;
+  cancelUnit: { id?: string; item_name?: string } | null;
+  mergeOpen: boolean;
+  changeTablesOpen: boolean;
+  isPending: boolean;
+  isModalOpen: boolean;
+  mergeCandidates: Array<{
+    sessionId: string;
+    tableLabel: string;
+    rounds: number;
+    openTotalVnd: number;
+  }>;
+} = {
+  cancelRequest: null,
+  withdrawOpen: false,
+  cancelUnit: null,
+  mergeOpen: false,
+  changeTablesOpen: false,
+  isPending: false,
+  isModalOpen: false,
+  mergeCandidates: [],
+};
+
+mock.module("../api/use-session-corrections", () => ({
+  useSessionCorrections: () => ({
+    ...mockSessionCorrectionsState,
+    requestCancel: () => {},
+    dismissCancel: () => {},
+    confirmCancel: async () => {},
+    requestWithdraw: () => {},
+    dismissWithdraw: () => {},
+    confirmWithdraw: async () => {},
+    requestCancelUnit: () => {},
+    dismissCancelUnit: () => {},
+    confirmCancelUnit: async () => {},
+    openMerge: () => {},
+    closeMerge: () => {},
+    confirmMerge: async () => {},
+    openChangeTables: () => {},
+    closeChangeTables: () => {},
+    changeTablesOpened: () => {},
+  }),
+}));
+
+let mockPrintFeedbackState: {
+  postSubmit: {
+    session: SalesServiceSessionResponse;
+    orderId: string;
+    printedKitchenKeys: ReadonlySet<string>;
+  } | null;
+  paidReceipt: {
+    session: SalesServiceSessionResponse;
+    checkId: string;
+    printed: boolean;
+  } | null;
+  postCancel: {
+    sessionId: string;
+    itemName: string;
+    input: {
+      serviceNumber: string | number;
+      serviceMode: "DINE_IN" | "TAKEAWAY" | (string & {});
+      units: readonly unknown[];
+    };
+  } | null;
+  isModalOpen: boolean;
+  hasBanner: boolean;
+} = {
+  postSubmit: null,
+  paidReceipt: null,
+  postCancel: null,
+  isModalOpen: false,
+  hasBanner: false,
+};
+
+mock.module("../api/use-print-feedback", () => ({
+  usePrintFeedback: () => ({
+    ...mockPrintFeedbackState,
+    onOrderSubmitted: () => {},
+    onSettled: () => {},
+    showPostCancel: () => {},
+    dismissPostSubmit: () => {},
+    dismissPostCancel: () => {},
+    printPostSubmitKitchen: () => {},
+    printPostSubmitLabels: () => {},
+    printPaidReceipt: () => {},
+    printPostCancelTicket: () => {},
+  }),
+}));
+
+import { PosView } from "./pos-view";
 import { matchesDraftItemConfig } from "../lib/selection";
 
 function renderPosView() {
+  const client = new QueryClient();
+  if (Object.keys(mockFeatureMap).length > 0) {
+    client.setQueryData(getGetFeaturesQueryKey(), {
+      success: true,
+      data: mockFeatureMap,
+    });
+  }
   return renderToString(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <PosView />
     </QueryClientProvider>,
   );
@@ -160,6 +296,30 @@ describe("pos-view coordinator", () => {
       isError: false,
       refetch: () => {},
     };
+    mockFeatureMap = {};
+    mockManualDiscountState = {
+      target: null,
+      zeroConfirm: null,
+      isPending: false,
+      isModalOpen: false,
+    };
+    mockSessionCorrectionsState = {
+      cancelRequest: null,
+      withdrawOpen: false,
+      cancelUnit: null,
+      mergeOpen: false,
+      changeTablesOpen: false,
+      isPending: false,
+      isModalOpen: false,
+      mergeCandidates: [],
+    };
+    mockPrintFeedbackState = {
+      postSubmit: null,
+      paidReceipt: null,
+      postCancel: null,
+      isModalOpen: false,
+      hasBanner: false,
+    };
   });
 
   describe("exports", () => {
@@ -168,17 +328,141 @@ describe("pos-view coordinator", () => {
     });
   });
 
-  describe("isBannerForSession", () => {
-    const banner = {
-      session: { id: "session-1", service_number: "001" } as SalesServiceSessionResponse,
-      orderId: "order-1",
-    };
+  describe("workflow dialog and banner wiring", () => {
+    it("opens the Manual Discount dialog and zero-confirm prompt from workflow state", () => {
+      mockManualDiscountState.target = {
+        sessionId: "s1",
+        scope: "BILL",
+        kind: "CHECK",
+        targetId: "c1",
+        current: { kind: "PERCENT", value: 20, reason: "VIP" },
+        error: "Lỗi giảm giá",
+      };
+      let html = renderPosView();
+      expect(html).toContain("Chiết khấu đơn");
+      expect(html).toContain("Lỗi giảm giá");
+      expect(html).toContain("Bỏ giảm giá");
 
-    it("matches only when the banner belongs to the active session", () => {
-      expect(isBannerForSession(banner, "session-1")).toBe(true);
-      expect(isBannerForSession(banner, "session-2")).toBe(false);
-      expect(isBannerForSession(banner, null)).toBe(false);
-      expect(isBannerForSession(null, "session-1")).toBe(false);
+      mockManualDiscountState.target = null;
+      mockManualDiscountState.zeroConfirm = { discountAmountVnd: 50_000 };
+      html = renderPosView();
+      expect(html).toContain("Xác nhận giảm giá về 0₫");
+      expect(html).toContain("50.000");
+    });
+
+    it("opens session correction dialogs from workflow state", () => {
+      mockSessionState.data = {
+        id: "s1",
+        service_number: "012",
+        service_mode: "TAKEAWAY",
+        state: "ACTIVE",
+        draft: { state: "EDITABLE", items: [] },
+        checks: [],
+        orders: [],
+      } as SalesServiceSessionResponse;
+      mockSessionCorrectionsState.cancelRequest = {
+        surface: "draft",
+        action: "abandon-takeaway",
+      };
+      let html = renderPosView();
+      expect(html).toContain("Hủy đơn #012?");
+      expect(html).toContain("Giữ lại");
+
+      mockSessionCorrectionsState.cancelRequest = null;
+      mockSessionCorrectionsState.cancelUnit = { id: "u1", item_name: "Trà đào", size_name: "M" };
+      html = renderPosView();
+      expect(html).toContain("Hủy món đã gửi bếp");
+      expect(html).toContain("Trà đào");
+
+      mockSessionCorrectionsState.cancelUnit = null;
+      mockSessionCorrectionsState.withdrawOpen = true;
+      html = renderPosView();
+      expect(html).toContain("Bỏ đợt chưa gửi bếp");
+    });
+
+    it("opens the merge dialog with workflow candidates for a dine-in session", () => {
+      mockSessionState.data = {
+        id: "s1",
+        service_number: "013",
+        service_mode: "DINE_IN",
+        state: "ACTIVE",
+        tables: [{ id: "t1", name: "Bàn 3" }],
+        checks: [],
+        orders: [],
+        preparation_units: [],
+      } as SalesServiceSessionResponse;
+      mockSessionCorrectionsState.mergeOpen = true;
+      mockSessionCorrectionsState.mergeCandidates = [
+        { sessionId: "s2", tableLabel: "Bàn 4", rounds: 1, openTotalVnd: 30_000 },
+      ];
+      const html = renderPosView();
+      expect(html).toContain("Gộp Bàn 3 vào bàn nào?");
+      expect(html).toContain("Bàn 4 · 1 đợt · 30.000");
+    });
+
+    it("renders print feedback banners and receipt state from the Print Feedback handle", () => {
+      mockFeatureMap = { kitchen_ticket_printing: true, cup_label_printing: true };
+      const feedbackSession = {
+        id: "s1",
+        service_number: "012",
+        state: "ACTIVE",
+      } as SalesServiceSessionResponse;
+      mockPrintFeedbackState.postSubmit = {
+        session: feedbackSession,
+        orderId: "o1",
+        printedKitchenKeys: new Set<string>(),
+      };
+      let html = renderPosView();
+      expect(html).toContain("Đã gửi bếp đơn #012");
+      expect(html).toContain("In phiếu bếp");
+
+      mockPrintFeedbackState.postSubmit = null;
+      mockPrintFeedbackState.postCancel = {
+        sessionId: "s1",
+        itemName: "Trà đào",
+        input: { serviceNumber: "012", serviceMode: "DINE_IN", units: [] },
+      };
+      html = renderPosView();
+      expect(html).toContain("Đã hủy Trà đào");
+      expect(html).toContain("In phiếu hủy bếp");
+
+      mockPrintFeedbackState.postCancel = null;
+      mockPrintFeedbackState.paidReceipt = {
+        session: {
+          id: "s2",
+          service_number: "013",
+          service_mode: "DINE_IN",
+          state: "ACTIVE",
+          tables: [{ id: "t1", name: "Bàn 01" }],
+          checks: [
+            {
+              id: "c1",
+              state: "SETTLED",
+              charge_vnd: 50_000,
+              balance_vnd: 0,
+              total_applied_vnd: 50_000,
+              effective_received_vnd: 50_000,
+              payments: [{ id: "p1", method: "CASH", applied_amount_vnd: 50_000 }],
+              allocations: [
+                {
+                  id: "a1",
+                  name: "Bánh",
+                  allocated_quantity: 1,
+                  amount_vnd: 50_000,
+                  submitted: true,
+                },
+              ],
+            },
+          ],
+          orders: [],
+          preparation_units: [],
+        } as SalesServiceSessionResponse,
+        checkId: "c1",
+        printed: true,
+      };
+      mockSessionState.data = mockPrintFeedbackState.paidReceipt.session;
+      html = renderPosView();
+      expect(html).toContain("In lại phiếu thanh toán");
     });
   });
 
