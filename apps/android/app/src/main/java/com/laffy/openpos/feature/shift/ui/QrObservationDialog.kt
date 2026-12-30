@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.command.newRequestId
@@ -49,6 +50,7 @@ import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosNumericKeypad
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodySmall
 import com.laffy.openpos.ui.theme.monoHeadlineSmall
@@ -77,6 +79,7 @@ fun QrObservationDialog(
     expectedRefundedVnd: Long? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val compact = rememberCompactWidth()
     val ids = remember(shiftId) { RetryableIntentId<QrObservationIntent>(::newRequestId) }
     val nextAttemptNumber = remember(shiftId) {
         val observations = store.state.value.shift?.reconciliation?.qrObservations.orEmpty()
@@ -163,92 +166,82 @@ fun QrObservationDialog(
             )
             HorizontalDivider()
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.xl),
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .fillMaxWidth()
-                    .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
-            ) {
+            if (compact) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                     modifier = Modifier
-                        .weight(1.1f)
-                        .verticalScroll(rememberScrollState()),
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
                 ) {
-                    if (showGuided) {
-                        GuidedQrHintBar(
-                            enabled = !submitting,
-                            onFillClick = {
-                                receivedVnd = clampGuidedAmount(guidedExpectedReceived)
-                                refundedVnd = clampGuidedAmount(guidedExpectedRefunded)
-                                clearError()
-                            },
-                        )
-                    }
-
-                    QrAmountCard(
-                        label = stringResource(R.string.shift_closing_qr_received_label),
-                        amountVnd = receivedVnd,
-                        expectedHintVnd = if (showGuided) guidedExpectedReceived else null,
-                        selected = activeField == QrObservationField.RECEIVED,
-                        enabled = !submitting,
-                        onClick = { activeField = QrObservationField.RECEIVED },
+                    QrObservationFormColumn(
+                        showGuided = showGuided,
+                        guidedExpectedReceived = guidedExpectedReceived,
+                        guidedExpectedRefunded = guidedExpectedRefunded,
+                        receivedVnd = receivedVnd,
+                        refundedVnd = refundedVnd,
+                        activeField = activeField,
+                        activeAmountVnd = activeAmountVnd,
+                        submitting = submitting,
+                        errorRes = errorRes,
+                        outcomeUnknown = outcomeUnknown,
+                        onFillGuided = {
+                            receivedVnd = clampGuidedAmount(guidedExpectedReceived)
+                            refundedVnd = clampGuidedAmount(guidedExpectedRefunded)
+                            clearError()
+                        },
+                        onSelectField = { field -> activeField = field },
+                        onClearActive = { updateActiveAmount(0L) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
-
-                    QrAmountCard(
-                        label = stringResource(R.string.shift_closing_qr_refunded_label),
-                        amountVnd = refundedVnd,
-                        expectedHintVnd = if (showGuided) guidedExpectedRefunded else null,
-                        selected = activeField == QrObservationField.REFUNDED,
-                        enabled = !submitting,
-                        onClick = { activeField = QrObservationField.REFUNDED },
+                    QrObservationKeypad(
+                        activeAmountVnd = activeAmountVnd,
+                        submitting = submitting,
+                        onAmountChange = ::updateActiveAmount,
+                        keyHeight = 56.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-
-                    OutlinedButton(
-                        onClick = { updateActiveAmount(0L) },
-                        enabled = !submitting && activeAmountVnd > 0L,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = PosSpacing.touchTarget),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shift_amount_clear),
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                        )
-                    }
-
-                    val currentError = errorRes
-                    if (currentError != null) {
-                        PosNoticeBanner(
-                            text = stringResource(currentError),
-                            tone = if (outcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
-                            showWarningIcon = true,
-                        )
-                    }
                 }
-
-                PosNumericKeypad(
-                    onDigit = { digit ->
-                        updateActiveAmount(appendShiftAmountDigit(activeAmountVnd, digit))
-                    },
-                    onBottomLeft = {
-                        updateActiveAmount(appendTripleZero(activeAmountVnd))
-                    },
-                    onBackspace = {
-                        updateActiveAmount(activeAmountVnd / 10L)
-                    },
-                    bottomLeftLabel = "000",
-                    backspaceContentDescription = stringResource(R.string.shift_amount_backspace),
-                    digitsEnabled = !submitting,
-                    bottomLeftEnabled = !submitting && activeAmountVnd > 0L,
-                    backspaceEnabled = !submitting && activeAmountVnd > 0L,
-                    keyHeight = 60.dp,
-                    keySpacing = PosSpacing.sm,
-                    modifier = Modifier.weight(0.95f),
-                )
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.xl),
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
+                ) {
+                    QrObservationFormColumn(
+                        showGuided = showGuided,
+                        guidedExpectedReceived = guidedExpectedReceived,
+                        guidedExpectedRefunded = guidedExpectedRefunded,
+                        receivedVnd = receivedVnd,
+                        refundedVnd = refundedVnd,
+                        activeField = activeField,
+                        activeAmountVnd = activeAmountVnd,
+                        submitting = submitting,
+                        errorRes = errorRes,
+                        outcomeUnknown = outcomeUnknown,
+                        onFillGuided = {
+                            receivedVnd = clampGuidedAmount(guidedExpectedReceived)
+                            refundedVnd = clampGuidedAmount(guidedExpectedRefunded)
+                            clearError()
+                        },
+                        onSelectField = { field -> activeField = field },
+                        onClearActive = { updateActiveAmount(0L) },
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .verticalScroll(rememberScrollState()),
+                    )
+                    QrObservationKeypad(
+                        activeAmountVnd = activeAmountVnd,
+                        submitting = submitting,
+                        onAmountChange = ::updateActiveAmount,
+                        keyHeight = 60.dp,
+                        modifier = Modifier.weight(0.95f),
+                    )
+                }
             }
 
             PosDialogFooter(divider = true) {
@@ -288,51 +281,184 @@ fun QrObservationDialog(
 }
 
 @Composable
+private fun QrObservationFormColumn(
+    showGuided: Boolean,
+    guidedExpectedReceived: Long?,
+    guidedExpectedRefunded: Long?,
+    receivedVnd: Long,
+    refundedVnd: Long,
+    activeField: QrObservationField,
+    activeAmountVnd: Long,
+    submitting: Boolean,
+    errorRes: Int?,
+    outcomeUnknown: Boolean,
+    onFillGuided: () -> Unit,
+    onSelectField: (QrObservationField) -> Unit,
+    onClearActive: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+        modifier = modifier,
+    ) {
+        if (showGuided) {
+            GuidedQrHintBar(
+                enabled = !submitting,
+                onFillClick = onFillGuided,
+            )
+        }
+
+        QrAmountCard(
+            label = stringResource(R.string.shift_closing_qr_received_label),
+            amountVnd = receivedVnd,
+            expectedHintVnd = if (showGuided) guidedExpectedReceived else null,
+            selected = activeField == QrObservationField.RECEIVED,
+            enabled = !submitting,
+            onClick = { onSelectField(QrObservationField.RECEIVED) },
+        )
+
+        QrAmountCard(
+            label = stringResource(R.string.shift_closing_qr_refunded_label),
+            amountVnd = refundedVnd,
+            expectedHintVnd = if (showGuided) guidedExpectedRefunded else null,
+            selected = activeField == QrObservationField.REFUNDED,
+            enabled = !submitting,
+            onClick = { onSelectField(QrObservationField.REFUNDED) },
+        )
+
+        OutlinedButton(
+            onClick = onClearActive,
+            enabled = !submitting && activeAmountVnd > 0L,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = PosSpacing.touchTarget),
+        ) {
+            Text(
+                text = stringResource(R.string.shift_amount_clear),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+            )
+        }
+
+        val currentError = errorRes
+        if (currentError != null) {
+            PosNoticeBanner(
+                text = stringResource(currentError),
+                tone = if (outcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
+                showWarningIcon = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QrObservationKeypad(
+    activeAmountVnd: Long,
+    submitting: Boolean,
+    onAmountChange: (Long) -> Unit,
+    keyHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    PosNumericKeypad(
+        onDigit = { digit ->
+            onAmountChange(appendShiftAmountDigit(activeAmountVnd, digit))
+        },
+        onBottomLeft = {
+            onAmountChange(appendTripleZero(activeAmountVnd))
+        },
+        onBackspace = {
+            onAmountChange(activeAmountVnd / 10L)
+        },
+        bottomLeftLabel = "000",
+        backspaceContentDescription = stringResource(R.string.shift_amount_backspace),
+        digitsEnabled = !submitting,
+        bottomLeftEnabled = !submitting && activeAmountVnd > 0L,
+        backspaceEnabled = !submitting && activeAmountVnd > 0L,
+        keyHeight = keyHeight,
+        keySpacing = PosSpacing.sm,
+        modifier = modifier,
+    )
+}
+
+@Composable
 private fun GuidedQrHintBar(
     enabled: Boolean,
     onFillClick: () -> Unit,
 ) {
+    val compact = rememberCompactWidth()
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primaryContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
-        ) {
-            Text(
-                text = stringResource(R.string.shift_guided_qr_hint_bar),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(
-                onClick = onFillClick,
-                enabled = enabled,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                ),
-                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+        if (compact) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
             ) {
                 Text(
-                    text = stringResource(R.string.shift_guided_fill_qr),
+                    text = stringResource(R.string.shift_guided_qr_hint_bar),
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                GuidedQrFillButton(
+                    enabled = enabled,
+                    onFillClick = onFillClick,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
+            ) {
+                Text(
+                    text = stringResource(R.string.shift_guided_qr_hint_bar),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                GuidedQrFillButton(
+                    enabled = enabled,
+                    onFillClick = onFillClick,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GuidedQrFillButton(
+    enabled: Boolean,
+    onFillClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onFillClick,
+        enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+        ),
+        modifier = modifier.heightIn(min = PosSpacing.touchTarget),
+    ) {
+        Text(
+            text = stringResource(R.string.shift_guided_fill_qr),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -345,6 +471,7 @@ private fun QrAmountCard(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val compact = rememberCompactWidth()
     PosChoiceTile(
         selected = selected,
         enabled = enabled,
@@ -368,28 +495,48 @@ private fun QrAmountCard(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
-            Text(
-                text = formatVnd(amountVnd),
-                style = MaterialTheme.typography.monoHeadlineSmall,
-                color = LocalContentColor.current,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (expectedHintVnd != null) {
+            if (compact) {
                 Text(
-                    text = stringResource(
-                        R.string.shift_guided_expected_inline,
-                        formatVnd(expectedHintVnd),
-                    ),
-                    style = MaterialTheme.typography.monoBodySmall,
-                    color = if (selected) {
-                        LocalContentColor.current.copy(alpha = 0.8f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    text = formatVnd(amountVnd),
+                    style = MaterialTheme.typography.monoHeadlineSmall,
+                    color = LocalContentColor.current,
+                    maxLines = 2,
+                )
+            } else {
+                Text(
+                    text = formatVnd(amountVnd),
+                    style = MaterialTheme.typography.monoHeadlineSmall,
+                    color = LocalContentColor.current,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (expectedHintVnd != null) {
+                val hintText = stringResource(
+                    R.string.shift_guided_expected_inline,
+                    formatVnd(expectedHintVnd),
+                )
+                val hintColor = if (selected) {
+                    LocalContentColor.current.copy(alpha = 0.8f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                if (compact) {
+                    Text(
+                        text = hintText,
+                        style = MaterialTheme.typography.monoBodySmall,
+                        color = hintColor,
+                        maxLines = 2,
+                    )
+                } else {
+                    Text(
+                        text = hintText,
+                        style = MaterialTheme.typography.monoBodySmall,
+                        color = hintColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

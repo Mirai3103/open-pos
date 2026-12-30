@@ -53,6 +53,7 @@ import com.laffy.openpos.ui.components.PosInTreeDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoTitleMedium
@@ -286,57 +287,102 @@ private fun GuidedExpectedCashBanner(
     enabled: Boolean,
     onFillClick: () -> Unit,
 ) {
+    val compact = rememberCompactWidth()
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primaryContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
-        ) {
+        if (compact) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
             ) {
-                Text(
-                    text = stringResource(R.string.shift_guided_expected_cash_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                )
-                Text(
-                    text = formatVnd(expectedCashVnd),
-                    style = MaterialTheme.typography.monoTitleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_guided_expected_cash_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    )
+                    Text(
+                        text = formatVnd(expectedCashVnd),
+                        style = MaterialTheme.typography.monoTitleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 2,
+                    )
+                }
+
+                GuidedFillCashButton(
+                    enabled = enabled,
+                    onFillClick = onFillClick,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-
-            OutlinedButton(
-                onClick = onFillClick,
-                enabled = enabled,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                ),
-                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
             ) {
-                Text(
-                    text = stringResource(R.string.shift_guided_fill_cash),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_guided_expected_cash_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    )
+                    Text(
+                        text = formatVnd(expectedCashVnd),
+                        style = MaterialTheme.typography.monoTitleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                GuidedFillCashButton(
+                    enabled = enabled,
+                    onFillClick = onFillClick,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GuidedFillCashButton(
+    enabled: Boolean,
+    onFillClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onFillClick,
+        enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+        ),
+        modifier = modifier.heightIn(min = PosSpacing.touchTarget),
+    ) {
+        Text(
+            text = stringResource(R.string.shift_guided_fill_cash),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

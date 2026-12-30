@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.ui.components.PosNumericKeypad
@@ -36,6 +37,8 @@ fun PinPad(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     maxLength: Int = SessionManager.MAX_PIN_LENGTH,
+    keyHeight: Dp = 64.dp,
+    keySpacing: Dp = 10.dp,
 ) {
     val dotDescription = stringResource(R.string.auth_pin_dot_count, length)
     val clearDescription = stringResource(R.string.auth_pin_clear)
@@ -87,8 +90,8 @@ fun PinPad(
             backspaceEnabled = enabled && length > 0,
             bottomLeftContentDescription = clearDescription,
             digitContentDescription = { digit -> digitDescriptions[digit] },
-            keyHeight = 64.dp,
-            keySpacing = 10.dp,
+            keyHeight = keyHeight,
+            keySpacing = keySpacing,
         )
     }
 }
@@ -103,6 +106,8 @@ fun PinEntryPad(
     onPinChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    keyHeight: Dp = 64.dp,
+    keySpacing: Dp = 10.dp,
 ) {
     PinPad(
         length = pin.length,
@@ -119,5 +124,7 @@ fun PinEntryPad(
         onClear = { onPinChange("") },
         enabled = enabled,
         modifier = modifier,
+        keyHeight = keyHeight,
+        keySpacing = keySpacing,
     )
 }

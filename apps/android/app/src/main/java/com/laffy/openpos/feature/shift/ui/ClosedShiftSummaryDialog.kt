@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +36,7 @@ import com.laffy.openpos.ui.components.PosInTreeDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
@@ -63,6 +65,7 @@ fun ClosedShiftSummaryDialog(
     detail: ClosedShiftDetail,
     onDismiss: () -> Unit,
 ) {
+    val compact = rememberCompactWidth()
     val shortShiftId = detail.id.take(8)
     val subtitle = if (shortShiftId.isNotBlank()) {
         stringResource(R.string.shift_closed_summary_subtitle, shortShiftId)
@@ -112,9 +115,10 @@ fun ClosedShiftSummaryDialog(
                     closer = detail.closer,
                     approver = detail.approver,
                     openingFloatVnd = detail.openingFloatVnd,
+                    compact = compact,
                 )
 
-                ReconciliationTable(detail = detail)
+                ReconciliationTable(detail = detail, compact = compact)
 
                 if (detail.discrepancies.isNotEmpty()) {
                     DiscrepanciesSection(discrepancies = detail.discrepancies)
@@ -140,22 +144,20 @@ private fun MetadataGrid(
     closer: ShiftStaffSummary?,
     approver: ShiftStaffSummary?,
     openingFloatVnd: Long,
+    compact: Boolean,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        if (compact) {
             MetadataCard(
                 label = stringResource(R.string.shift_opened_at_label),
                 primaryValue = openedAtText,
                 secondaryValue = opener?.displayName?.takeIf { it.isNotBlank() },
                 primaryIsMono = true,
                 secondaryIsMono = false,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
             MetadataCard(
                 label = stringResource(R.string.shift_closed_at_label),
@@ -163,21 +165,15 @@ private fun MetadataGrid(
                 secondaryValue = closer?.displayName?.takeIf { it.isNotBlank() },
                 primaryIsMono = true,
                 secondaryIsMono = false,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
             MetadataCard(
                 label = stringResource(R.string.shift_closing_opening_float),
                 primaryValue = formatVnd(openingFloatVnd),
                 secondaryValue = null,
                 primaryIsMono = true,
                 secondaryIsMono = false,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
             if (approver != null) {
                 MetadataCard(
@@ -186,8 +182,54 @@ private fun MetadataGrid(
                     secondaryValue = approver.loginCode.takeIf { it.isNotBlank() },
                     primaryIsMono = false,
                     secondaryIsMono = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                MetadataCard(
+                    label = stringResource(R.string.shift_opened_at_label),
+                    primaryValue = openedAtText,
+                    secondaryValue = opener?.displayName?.takeIf { it.isNotBlank() },
+                    primaryIsMono = true,
+                    secondaryIsMono = false,
                     modifier = Modifier.weight(1f),
                 )
+                MetadataCard(
+                    label = stringResource(R.string.shift_closed_at_label),
+                    primaryValue = closedAtText,
+                    secondaryValue = closer?.displayName?.takeIf { it.isNotBlank() },
+                    primaryIsMono = true,
+                    secondaryIsMono = false,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                MetadataCard(
+                    label = stringResource(R.string.shift_closing_opening_float),
+                    primaryValue = formatVnd(openingFloatVnd),
+                    secondaryValue = null,
+                    primaryIsMono = true,
+                    secondaryIsMono = false,
+                    modifier = Modifier.weight(1f),
+                )
+                if (approver != null) {
+                    MetadataCard(
+                        label = stringResource(R.string.shift_approver_label),
+                        primaryValue = approver.displayName.ifBlank { PLACEHOLDER_DASH },
+                        secondaryValue = approver.loginCode.takeIf { it.isNotBlank() },
+                        primaryIsMono = false,
+                        secondaryIsMono = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -250,7 +292,10 @@ private fun MetadataCard(
 }
 
 @Composable
-private fun ReconciliationTable(detail: ClosedShiftDetail) {
+private fun ReconciliationTable(
+    detail: ClosedShiftDetail,
+    compact: Boolean,
+) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -258,47 +303,50 @@ private fun ReconciliationTable(detail: ClosedShiftDetail) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.shift_closed_summary_dimension_column),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1.3f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_closing_expected_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_closing_observed_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.shift_closing_difference_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
+            if (!compact) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PosSpacing.md, vertical = PosSpacing.sm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_closed_summary_dimension_column),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1.3f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shift_closing_expected_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shift_closing_observed_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shift_closing_difference_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                HorizontalDivider()
             }
-            HorizontalDivider()
             DimensionSummaryRow(
                 label = stringResource(R.string.shift_dimension_cash),
                 expectedVnd = detail.expectedCashVnd,
                 observedVnd = detail.observedCashVnd,
                 differenceVnd = detail.cashDifferenceVnd,
+                compact = compact,
             )
             HorizontalDivider()
             DimensionSummaryRow(
@@ -306,6 +354,7 @@ private fun ReconciliationTable(detail: ClosedShiftDetail) {
                 expectedVnd = detail.expectedManualQrReceivedVnd,
                 observedVnd = detail.observedManualQrReceivedVnd,
                 differenceVnd = detail.manualQrReceivedDifferenceVnd,
+                compact = compact,
             )
             HorizontalDivider()
             DimensionSummaryRow(
@@ -313,6 +362,7 @@ private fun ReconciliationTable(detail: ClosedShiftDetail) {
                 expectedVnd = detail.expectedManualQrRefundedVnd,
                 observedVnd = detail.observedManualQrRefundedVnd,
                 differenceVnd = detail.manualQrRefundedDifferenceVnd,
+                compact = compact,
             )
         }
     }
@@ -324,6 +374,7 @@ private fun DimensionSummaryRow(
     expectedVnd: Long,
     observedVnd: Long,
     differenceVnd: Long,
+    compact: Boolean = false,
 ) {
     val differenceColor = if (differenceVnd == 0L) {
         PosTheme.status.onSuccessContainer
@@ -331,44 +382,99 @@ private fun DimensionSummaryRow(
         PosTheme.status.onWarningContainer
     }
 
+    if (compact) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.md, vertical = PosSpacing.md),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            CompactSummaryLine(
+                label = stringResource(R.string.shift_closing_expected_label),
+                value = formatVnd(expectedVnd),
+            )
+            CompactSummaryLine(
+                label = stringResource(R.string.shift_closing_observed_label),
+                value = formatVnd(observedVnd),
+            )
+            CompactSummaryLine(
+                label = stringResource(R.string.shift_closing_difference_label),
+                value = formatSignedVnd(differenceVnd),
+                valueColor = differenceColor,
+            )
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.md, vertical = PosSpacing.md),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1.3f),
+            )
+            Text(
+                text = formatVnd(expectedVnd),
+                style = MaterialTheme.typography.monoBodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = formatVnd(observedVnd),
+                style = MaterialTheme.typography.monoBodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = formatSignedVnd(differenceVnd),
+                style = MaterialTheme.typography.monoTitleSmall,
+                color = differenceColor,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactSummaryLine(
+    label: String,
+    value: String,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PosSpacing.md, vertical = PosSpacing.md),
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1.3f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
         )
         Text(
-            text = formatVnd(expectedVnd),
+            text = value,
             style = MaterialTheme.typography.monoBodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = valueColor,
             textAlign = TextAlign.End,
             maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = formatVnd(observedVnd),
-            style = MaterialTheme.typography.monoBodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = formatSignedVnd(differenceVnd),
-            style = MaterialTheme.typography.monoTitleSmall,
-            color = differenceColor,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -475,6 +581,45 @@ internal fun shiftDiscrepancyReasonLabelRes(reason: String): Int? = when (reason
 @Preview(showBackground = true, widthDp = 820, heightDp = 640)
 @Composable
 private fun ClosedShiftSummaryDialogPreview() {
+    OpenPosTheme {
+        ClosedShiftSummaryDialog(
+            detail = ClosedShiftDetail(
+                id = "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                opener = ShiftStaffSummary("s1", "Nguyễn Thu Ngân", "TH01"),
+                closer = ShiftStaffSummary("s1", "Nguyễn Thu Ngân", "TH01"),
+                approver = ShiftStaffSummary("m1", "Trần Quản Lý", "QL01"),
+                openedAt = "2026-12-28T08:00:00+07:00",
+                closedAt = "2026-12-28T16:30:00+07:00",
+                openingFloatVnd = 1_000_000L,
+                expectedCashVnd = 2_450_000L,
+                observedCashVnd = 2_440_000L,
+                cashDifferenceVnd = -10_000L,
+                expectedManualQrReceivedVnd = 850_000L,
+                observedManualQrReceivedVnd = 850_000L,
+                manualQrReceivedDifferenceVnd = 0L,
+                expectedManualQrRefundedVnd = 0L,
+                observedManualQrRefundedVnd = 0L,
+                manualQrRefundedDifferenceVnd = 0L,
+                hasDiscrepancy = true,
+                discrepancies = listOf(
+                    ShiftDiscrepancy(
+                        dimension = "CASH",
+                        expectedVnd = 2_450_000L,
+                        observedVnd = 2_440_000L,
+                        differenceVnd = -10_000L,
+                        reason = "OTHER",
+                        note = "Thiếu tiền lẻ thối khách",
+                    ),
+                ),
+            ),
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 720)
+@Composable
+private fun ClosedShiftSummaryDialogCompactPreview() {
     OpenPosTheme {
         ClosedShiftSummaryDialog(
             detail = ClosedShiftDetail(

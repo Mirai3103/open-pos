@@ -54,6 +54,7 @@ import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.components.PosSummaryRow
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoBodyMedium
@@ -240,6 +241,7 @@ private fun SaleDetailLoadedBody(
     sale: CompletedSale,
     modifier: Modifier = Modifier,
 ) {
+    val compact = rememberCompactWidth()
     val cashierName = sale.completedByName?.trim()?.takeIf { it.isNotEmpty() } ?: PLACEHOLDER_DASH
     val completedAt = remember(sale.completedAt) { formatShiftShortTimestamp(sale.completedAt) }
     val trimmedNote = sale.orderNote?.trim().orEmpty()
@@ -256,27 +258,50 @@ private fun SaleDetailLoadedBody(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
-            ) {
-                Text(
-                    text = stringResource(R.string.sale_detail_cashier, cashierName),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.sale_detail_completed_at, completedAt),
-                    style = MaterialTheme.typography.monoBodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+            if (compact) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sale_detail_cashier, cashierName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.sale_detail_completed_at, completedAt),
+                        style = MaterialTheme.typography.monoBodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sale_detail_cashier, cashierName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.sale_detail_completed_at, completedAt),
+                        style = MaterialTheme.typography.monoBodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
         }
 
@@ -429,65 +454,62 @@ private fun SaleDetailAllocationRow(
             .joinToString(", ")
     }
     val prepNote = allocation.preparationNote?.trim()?.takeIf { it.isNotEmpty() }
+    val compact = rememberCompactWidth()
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = "${qty}×",
-                style = MaterialTheme.typography.monoBodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.weight(1f),
+        if (compact) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                ) {
-                    Text(
-                        text = allocation.name,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (sizeLabel != null) {
-                        Text(
-                            text = sizeLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (modifierText.isNotEmpty()) {
-                    Text(
-                        text = modifierText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (prepNote != null) {
-                    Text(
-                        text = prepNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PosTheme.status.onWarningContainer,
-                    )
-                }
+                Text(
+                    text = "${qty}×",
+                    style = MaterialTheme.typography.monoBodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                SaleDetailAllocationDetails(
+                    name = allocation.name,
+                    sizeLabel = sizeLabel,
+                    modifierText = modifierText,
+                    prepNote = prepNote,
+                    modifier = Modifier.weight(1f),
+                )
             }
             Text(
                 text = formatVnd(allocation.amountVnd),
                 style = MaterialTheme.typography.monoTitleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
+                modifier = Modifier.align(Alignment.End),
             )
+        } else {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "${qty}×",
+                    style = MaterialTheme.typography.monoBodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                SaleDetailAllocationDetails(
+                    name = allocation.name,
+                    sizeLabel = sizeLabel,
+                    modifierText = modifierText,
+                    prepNote = prepNote,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatVnd(allocation.amountVnd),
+                    style = MaterialTheme.typography.monoTitleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
         }
 
         discounts.forEach { share ->
@@ -500,6 +522,56 @@ private fun SaleDetailAllocationRow(
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 valueColor = PosTheme.status.onSuccessContainer,
                 modifier = Modifier.padding(start = PosSpacing.xl),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SaleDetailAllocationDetails(
+    name: String,
+    sizeLabel: String?,
+    modifierText: String,
+    prepNote: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+        ) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (sizeLabel != null) {
+                Text(
+                    text = sizeLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (modifierText.isNotEmpty()) {
+            Text(
+                text = modifierText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (prepNote != null) {
+            Text(
+                text = prepNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = PosTheme.status.onWarningContainer,
             )
         }
     }
