@@ -48,27 +48,3 @@ describe("CheckPanelActions cancel", () => {
     expect(html).toContain('disabled=""');
   });
 });
-
-describe("CheckPanelActions customer bill printing", () => {
-  it("renders In tạm tính in AWAITING_PAYMENT when onPrintPreCheck is provided", () => {
-    const html = render({ phase: "AWAITING_PAYMENT", canCollect: true, onPrintPreCheck: noop });
-    expect(html).toContain("In tạm tính");
-    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
-  });
-
-  it("disables In tạm tính when not collectible", () => {
-    const html = render({ phase: "AWAITING_PAYMENT", canCollect: false, onPrintPreCheck: noop });
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
-  });
-
-  it("renders In lại phiếu thanh toán in post-payment phases when onPrintReceipt is provided", () => {
-    for (const phase of ["AWAITING_SUBMIT", "IN_PREPARATION", "READY_TO_CLOSE"] as const) {
-      expect(render({ phase, onPrintReceipt: noop })).toContain("In lại phiếu thanh toán");
-    }
-  });
-
-  it("hides pre-check and receipt buttons when handlers are omitted", () => {
-    expect(render({ phase: "AWAITING_PAYMENT" })).not.toContain("In tạm tính");
-    expect(render({ phase: "IN_PREPARATION" })).not.toContain("In lại phiếu thanh toán");
-  });
-});

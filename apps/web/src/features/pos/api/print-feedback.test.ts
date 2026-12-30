@@ -1,13 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
-import type {
-  AutoPrintAfterPaymentOutcome,
-  CustomerBillPrintResult,
-} from "@/features/printing/use-customer-bill-print";
 import {
   ALL_STATIONS_PRINTED_KEY,
+  type AutoPrintAfterPaymentOutcome,
   type CancellationPrintInput,
-} from "@/features/printing/use-operational-print";
+  type PrintResult,
+} from "@/features/printing/pos-print";
 import type { SettlementOutcome } from "./order-settlement";
 import {
   createPrintFeedback,
@@ -456,7 +454,7 @@ describe("Print Feedback workflow", () => {
   });
 
   it("prints the paid receipt with isReprint matching its printed state and marks it printed", async () => {
-    const receipt: CustomerBillPrintResult = { printed: true, count: 1 };
+    const receipt: PrintResult = { printed: true, count: 1 };
     const h = setup({
       port: {
         autoPrintAfterPayment: async () => ({

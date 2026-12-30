@@ -6,8 +6,9 @@ import type {
 } from "@/api/generated/models";
 import { ApiError } from "@/lib/unwrap";
 import { messageForError } from "@/lib/error-messages";
-import { createCustomerBillPrintController } from "@/features/printing/use-customer-bill-print";
-import type { PrintDocument } from "@/lib/printing/types";
+import { createPosPrintController } from "@/features/printing/pos-print";
+import { createPrintService } from "@/lib/printing/service";
+import type { PrintDocument, PrintTransport } from "@/lib/printing/types";
 import { deriveDineInStatus } from "../lib/dine-in";
 import { derivePosPhase } from "../lib/phase";
 import {
@@ -1517,21 +1518,29 @@ describe("effects and printing coordination", () => {
       batches.push(["kitchen_ticket"]);
       return { printed: true, count: 1, kind: "kitchen" as const };
     };
-    const controller = createCustomerBillPrintController({
+    const transport: PrintTransport = {
+      id: "memory",
+      supportedPapers: ["80mm", "58mm"],
+      async print() {},
+      async printBatch(docs) {
+        batches.push(docs.map((doc) => doc.kind));
+      },
+    };
+    const controller = createPosPrintController({
       storeProfile: null,
       receiptAutoPrint: autoPrint,
       receiptPaper: "80mm",
       receiptShowQr: false,
       canPrintKitchen: true,
+      canPrintLabels: true,
       splitByStation: false,
       stationOrder: [],
       kitchenAutoPrint: "kitchen",
       kitchenPaper: "80mm",
+      labelPaper: "label_50x30",
+      labelShowPrice: false,
       defaultActorName: "Thu ngân",
-      printBatch: async (docs) => {
-        batches.push(docs.map((doc) => doc.kind));
-      },
-      autoPrintAfterSubmit: printSubmitted,
+      printService: createPrintService(transport),
     });
     const h = createHarness(initial, {
       effects: {
@@ -1575,24 +1584,29 @@ describe("effects and printing coordination", () => {
   it("dine-in payment prints the receipt only and never kitchen tickets", async () => {
     const batches: PrintDocument["kind"][][] = [];
     const printing: Promise<unknown>[] = [];
-    const controller = createCustomerBillPrintController({
+    const transport: PrintTransport = {
+      id: "memory",
+      supportedPapers: ["80mm", "58mm"],
+      async print() {},
+      async printBatch(docs) {
+        batches.push(docs.map((doc) => doc.kind));
+      },
+    };
+    const controller = createPosPrintController({
       storeProfile: null,
       receiptAutoPrint: true,
       receiptPaper: "80mm",
       receiptShowQr: false,
       canPrintKitchen: true,
+      canPrintLabels: true,
       splitByStation: false,
       stationOrder: [],
       kitchenAutoPrint: "kitchen",
       kitchenPaper: "80mm",
+      labelPaper: "label_50x30",
+      labelShowPrice: false,
       defaultActorName: "Thu ngân",
-      printBatch: async (docs) => {
-        batches.push(docs.map((doc) => doc.kind));
-      },
-      autoPrintAfterSubmit: async () => {
-        batches.push(["kitchen_ticket"]);
-        return { printed: true, count: 1, kind: "kitchen" as const };
-      },
+      printService: createPrintService(transport),
     });
     const h = createHarness(
       committedSession({ mode: "DINE_IN", balance: 30_000, submitted: true }),

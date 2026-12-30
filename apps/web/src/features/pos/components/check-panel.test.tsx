@@ -2,6 +2,7 @@ import { describe, it, expect } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { CheckPanel, type CheckPanelProps } from "./check-panel";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import type { SessionPrintHandle } from "@/features/printing/pos-print";
 
 function session(
   checks: SalesServiceSessionResponse["checks"],
@@ -58,6 +59,20 @@ const settledCheck = (submitted: boolean) => ({
     },
   ],
 });
+
+function makePrintHandle(overrides: Partial<SessionPrintHandle> = {}): SessionPrintHandle {
+  return {
+    canPrintKitchen: true,
+    canPrintLabels: true,
+    splitByStation: false,
+    stationOrder: [],
+    printOrderKitchenTickets: async () => ({ printed: true, count: 1 }),
+    printOrderCupLabels: async () => ({ printed: true, count: 1 }),
+    printPreCheck: async () => ({ printed: true, count: 1 }),
+    printSessionReceipt: async () => ({ printed: true, count: 1 }),
+    ...overrides,
+  };
+}
 
 const handlers = {
   onCollect: () => {},
@@ -239,11 +254,11 @@ describe("CheckPanel", () => {
     expect(html).not.toContain("Phải trả");
   });
 
-  it("renders In tạm tính in AWAITING_PAYMENT and disables it for ambiguous checks", () => {
+  it("renders In tạm tính in AWAITING_PAYMENT and hides it for ambiguous checks", () => {
     const html = render({
       session: session([openCheck]),
       phase: "AWAITING_PAYMENT",
-      onPrintPreCheck: () => {},
+      print: makePrintHandle(),
     });
     expect(html).toContain("In tạm tính");
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
@@ -251,16 +266,16 @@ describe("CheckPanel", () => {
     const ambiguousHtml = render({
       session: session([openCheck, { ...openCheck, id: "check-2" }]),
       phase: "AWAITING_PAYMENT",
-      onPrintPreCheck: () => {},
+      print: makePrintHandle(),
     });
-    expect(ambiguousHtml).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*In tạm tính/s);
+    expect(ambiguousHtml).not.toContain("In tạm tính");
   });
 
-  it("renders In lại phiếu thanh toán in post-payment phases when onPrintReceipt is provided", () => {
+  it("renders In lại phiếu thanh toán in post-payment phases for a settled check", () => {
     const html = render({
       session: session([settledCheck(true)], [{ state: "QUEUED" }]),
       phase: "IN_PREPARATION",
-      onPrintReceipt: () => {},
+      print: makePrintHandle(),
     });
     expect(html).toContain("In lại phiếu thanh toán");
   });

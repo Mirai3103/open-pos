@@ -1,16 +1,8 @@
-import { Check, CheckCheck, ExternalLink, Printer, Receipt, RotateCcw, StickyNote, Tag } from "lucide-react";
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import { Check, CheckCheck, ExternalLink, RotateCcw, StickyNote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatAge, minutesSince } from "@/features/pos/lib/pending-orders";
-import {
-  hasMultipleOpenChecks,
-  isPostPaymentPhase,
-  listLiveChecks,
-  selectOpenCheck,
-} from "@/features/pos/lib/phase";
-import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
-import { listOrderStations } from "@/features/printing/use-operational-print";
-import { formatTimeHHMM } from "@/lib/printing/builders/kitchen-ticket";
+import { SessionPrintActionsBar } from "@/features/printing/components/session-print-actions-bar";
+import type { SessionPrintHandle } from "@/features/printing/pos-print";
 import { cn, formatVND } from "@/lib/utils";
 import type {
   PendingOrderCardModel,
@@ -50,18 +42,8 @@ export interface PendingOrderCardProps {
   onFulfillUnits: (unitIds: string[], sessionId: string) => void;
   onCloseSession: (sessionId: string) => void;
   onOpenPos: (sessionId: string) => void;
-  canPrintKitchen?: boolean;
-  canPrintLabels?: boolean;
-  splitByStation?: boolean;
-  stationOrder?: readonly string[];
-  onReprintKitchen?: (
-    session: SalesServiceSessionResponse,
-    orderId: string,
-    stationFilter: string | null,
-  ) => void;
-  onReprintLabels?: (session: SalesServiceSessionResponse, orderId: string) => void;
-  onPrintPreCheck?: (session: SalesServiceSessionResponse) => void;
-  onPrintReceipt?: (session: SalesServiceSessionResponse) => void;
+  /** Unified print handle; renders the shared Session print actions bar when provided. */
+  print?: SessionPrintHandle;
 }
 
 function formatLineDetails(line: PendingOrderLineItem): string {
@@ -207,37 +189,9 @@ export function PendingOrderCard({
   onFulfillUnits,
   onCloseSession,
   onOpenPos,
-  canPrintKitchen = false,
-  canPrintLabels = false,
-  splitByStation = false,
-  stationOrder,
-  onReprintKitchen,
-  onReprintLabels,
-  onPrintPreCheck,
-  onPrintReceipt,
+  print,
 }: PendingOrderCardProps) {
   const session = card.session;
-  const submittedOrders = (session.orders ?? []).filter((o) => Boolean(o.id));
-  const showOperationalReprint =
-    submittedOrders.length > 0 &&
-    ((canPrintKitchen && Boolean(onReprintKitchen)) || (canPrintLabels && Boolean(onReprintLabels)));
-  const openCheck = selectOpenCheck(session);
-  const hasDraftItems =
-    session.draft?.state === "EDITABLE" && (session.draft.items?.length ?? 0) > 0;
-  const hasSettledCheck = listLiveChecks(session).some(
-    (check) =>
-      check.state === "SETTLED" ||
-      ((check.balance_vnd ?? 0) === 0 && (check.payments ?? []).some((p) => !p.void)),
-  );
-  const showPreCheck =
-    Boolean(onPrintPreCheck) &&
-    card.phase === "AWAITING_PAYMENT" &&
-    Boolean(openCheck && (openCheck.balance_vnd ?? 0) > 0) &&
-    !hasMultipleOpenChecks(session) &&
-    !hasDraftItems;
-  const showReceipt =
-    Boolean(onPrintReceipt) && isPostPaymentPhase(card.phase) && hasSettledCheck;
-  const showReprintBar = showOperationalReprint || showPreCheck || showReceipt;
 
   const progressPercent =
     card.progress.total > 0 ? Math.round((card.progress.done * 100) / card.progress.total) : 0;
@@ -400,76 +354,13 @@ export function PendingOrderCard({
           </div>
         )}
 
-        {showReprintBar && (
-          <div className="space-y-1.5">
-            {showOperationalReprint &&
-              submittedOrders.map((submittedOrder, index) => {
-                const orderId = submittedOrder.id!;
-                const stations = splitByStation
-                  ? listOrderStations(session, orderId, stationOrder)
-                  : [];
-                return (
-                  <div
-                    key={orderId}
-                    className="flex flex-wrap items-center justify-between gap-1.5"
-                  >
-                    {submittedOrders.length > 1 && (
-                      <span className="text-2xs font-semibold text-muted-foreground">
-                        {`Lượt ${index + 1}${submittedOrder.submitted_at ? ` · ${formatTimeHHMM(submittedOrder.submitted_at)}` : ""}`}
-                      </span>
-                    )}
-                    <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                      {canPrintKitchen && onReprintKitchen && (
-                        <PrintActionMenu
-                          label="In lại phiếu bếp"
-                          size="xs"
-                          stations={stations}
-                          splitByStation={splitByStation}
-                          onPrint={(stationFilter) =>
-                            onReprintKitchen(session, orderId, stationFilter)
-                          }
-                        />
-                      )}
-                      {canPrintLabels && onReprintLabels && (
-                        <button
-                          type="button"
-                          onClick={() => onReprintLabels(session, orderId)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted cursor-pointer"
-                        >
-                          <Tag aria-hidden className="h-3.5 w-3.5" />
-                          <span>In lại tem</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-
-            {(showPreCheck || showReceipt) && (
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
-                {showPreCheck && onPrintPreCheck && (
-                  <button
-                    type="button"
-                    onClick={() => onPrintPreCheck(session)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted cursor-pointer"
-                  >
-                    <Receipt aria-hidden className="h-3.5 w-3.5" />
-                    <span>In tạm tính</span>
-                  </button>
-                )}
-                {showReceipt && onPrintReceipt && (
-                  <button
-                    type="button"
-                    onClick={() => onPrintReceipt(session)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-2xs font-semibold text-foreground transition hover:bg-muted cursor-pointer"
-                  >
-                    <Printer aria-hidden className="h-3.5 w-3.5" />
-                    <span>In lại hóa đơn</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+        {print && (
+          <SessionPrintActionsBar
+            session={session}
+            phase={card.phase}
+            print={print}
+            receiptLabel="In lại hóa đơn"
+          />
         )}
 
         <div className="flex items-center gap-2">

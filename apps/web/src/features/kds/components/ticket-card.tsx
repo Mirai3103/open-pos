@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PrintActionMenu } from "@/features/printing/components/print-action-menu";
-import { listTicketStations } from "@/features/printing/use-operational-print";
+import { listTicketStations } from "@/features/printing/pos-print";
 import { compactTableLabel } from "@/lib/table-label";
 import { cn } from "@/lib/utils";
 import {

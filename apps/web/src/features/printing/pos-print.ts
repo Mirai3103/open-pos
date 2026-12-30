@@ -1,21 +1,28 @@
-import { useMemo } from "react";
-import { toast } from "sonner";
 import type {
   PreparationUnitResponse,
+  SalesCompletedSaleResponse,
   SalesServiceSessionResponse,
+  StoreProfileResponse,
 } from "@/api/generated/models";
-import { useActiveStations } from "@/features/catalog/api/use-stations";
 import type { BoardTicket, BoardUnit } from "@/features/kds/lib/board";
-import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
 import {
-  CUP_LABEL_PRINTING_FEATURE,
-  KITCHEN_TICKET_PRINTING_FEATURE,
-  PREPARATION_STATIONS_FEATURE,
-} from "@/features/store-features/lib/store-features";
+  hasMultipleOpenChecks,
+  isPostPaymentPhase,
+  listLiveChecks,
+  selectOpenCheck,
+  type PosPhase,
+} from "@/features/pos/lib/phase";
 import {
   buildCupLabelDocuments,
   type CupLabelPaperSize,
 } from "@/lib/printing/builders/cup-label";
+import {
+  buildCompletedSaleReceiptDocuments,
+  buildPaymentReceiptDocuments,
+  buildPreCheckDocument,
+  isLiveSettledCheck,
+  type ReceiptPaperSize,
+} from "@/lib/printing/builders/customer-bill";
 import {
   buildKitchenTicketDocuments,
   UNASSIGNED_STATION_FILTER,
@@ -24,45 +31,30 @@ import {
   type KitchenTicketPaperSize,
   type PrintablePreparationUnit,
 } from "@/lib/printing/builders/kitchen-ticket";
-import { printService } from "@/lib/printing/service";
+import type { PrintService } from "@/lib/printing/service";
 import type { PrintDocument, PrintPaperSize } from "@/lib/printing/types";
-import {
-  usePreferencesStore,
-  type KitchenAutoPrintMode,
+import type {
+  KitchenAutoPrintMode,
 } from "@/stores/use-preferences-store";
-import { useSessionStore } from "@/stores/use-session-store";
 
 export const EMPTY_KITCHEN_TICKET_MESSAGE = "Đơn này không có món cần in phiếu bếp";
 export const EMPTY_CUP_LABEL_MESSAGE = "Đơn này không có món cần in tem";
+export const EMPTY_PRE_CHECK_MESSAGE = "Đơn này chưa có khoản cần thu để in tạm tính";
+export const EMPTY_SESSION_RECEIPT_MESSAGE = "Đơn này chưa được thanh toán";
+export const EMPTY_COMPLETED_SALE_RECEIPT_MESSAGE = "Không tìm thấy phiếu thanh toán để in";
 const DEFAULT_PRINT_ERROR_MESSAGE = "Không thể in. Vui lòng kiểm tra máy in và thử lại.";
 
 /** Sentinel key recorded when all stations of an order have already been printed. */
 export const ALL_STATIONS_PRINTED_KEY = "__all__";
 
-/**
- * Reports whether printing a kitchen ticket for `stationFilter` (`null` = all stations)
- * should carry the `[IN LẠI]` reprint marker given previously printed keys for the order.
- */
-export function isKitchenPrintReprint(
-  printedKeys: ReadonlySet<string>,
-  stationFilter: string | null,
-): boolean {
-  if (printedKeys.has(ALL_STATIONS_PRINTED_KEY)) return true;
-  if (stationFilter === null) return printedKeys.size > 0;
-  return printedKeys.has(stationFilter);
+export interface PrintNotice {
+  tone: "info" | "error";
+  message: string;
 }
 
-/** Returns a new printed-key set recording a completed kitchen ticket print. */
-export function recordKitchenPrintKey(
-  printedKeys: ReadonlySet<string>,
-  stationFilter: string | null,
-): ReadonlySet<string> {
-  const next = new Set(printedKeys);
-  next.add(stationFilter ?? ALL_STATIONS_PRINTED_KEY);
-  return next;
-}
+export type PrintNotify = (notice: PrintNotice) => void;
 
-export interface OperationalPrintResult {
+export interface PrintResult {
   printed: boolean;
   count: number;
   kind?: "kitchen" | "label";
@@ -99,7 +91,58 @@ export interface RemakePrintMeta {
   occurredAt?: Date | string | number;
 }
 
-export interface OperationalPrintDeps {
+export interface AutoPrintAfterPaymentInput {
+  session: SalesServiceSessionResponse;
+  serviceMode: "DINE_IN" | "TAKEAWAY";
+  checkId?: string;
+  submittedOrderId?: string | null;
+  submitSucceeded?: boolean;
+  actorName?: string | null;
+}
+
+export interface AutoPrintAfterPaymentOutcome {
+  printedReceipt: boolean;
+  printedKitchen: boolean;
+  printedLabels: boolean;
+  error?: string;
+}
+
+export interface SessionPrintCapabilities {
+  canPrintKitchen: boolean;
+  canPrintLabels: boolean;
+}
+
+export interface SessionPrintActions {
+  preCheck: boolean;
+  receipt: boolean;
+  kitchenTicket: boolean;
+  cupLabel: boolean;
+}
+
+export interface SessionPrintHandle extends SessionPrintCapabilities {
+  splitByStation: boolean;
+  stationOrder: readonly string[];
+  printOrderKitchenTickets: (
+    session: SalesServiceSessionResponse,
+    orderId: string,
+    opts?: { isReprint?: boolean; stationFilter?: string | null; actorName?: string | null },
+  ) => Promise<PrintResult>;
+  printOrderCupLabels: (
+    session: SalesServiceSessionResponse,
+    orderId: string,
+  ) => Promise<PrintResult>;
+  printPreCheck: (
+    session: SalesServiceSessionResponse,
+    opts?: { checkId?: string },
+  ) => Promise<PrintResult>;
+  printSessionReceipt: (
+    session: SalesServiceSessionResponse,
+    opts?: { checkId?: string; isReprint?: boolean },
+  ) => Promise<PrintResult>;
+}
+
+export interface PosPrintDeps {
+  storeProfile: StoreProfileResponse | null;
   canPrintKitchen: boolean;
   canPrintLabels: boolean;
   splitByStation: boolean;
@@ -108,52 +151,88 @@ export interface OperationalPrintDeps {
   kitchenPaper: KitchenTicketPaperSize;
   labelPaper: CupLabelPaperSize;
   labelShowPrice: boolean;
+  receiptAutoPrint: boolean;
+  receiptPaper: ReceiptPaperSize;
+  receiptShowQr: boolean;
   defaultActorName: string;
-  printBatch: (docs: readonly PrintDocument[], paper?: PrintPaperSize) => Promise<void>;
-  notifyInfo?: (message: string) => void;
-  notifyError?: (message: string) => void;
+  printService: PrintService;
+  onNotify?: PrintNotify;
 }
 
-export interface OperationalPrintController {
-  canPrintKitchen: boolean;
-  canPrintLabels: boolean;
-  splitByStation: boolean;
-  stationOrder: readonly string[];
+export interface PosPrintController extends SessionPrintHandle {
   autoPrintAfterSubmit: (
     session: SalesServiceSessionResponse,
     submittedOrderId: string,
     actorName?: string | null,
-  ) => Promise<OperationalPrintResult>;
-  printOrderKitchenTickets: (
-    session: SalesServiceSessionResponse,
-    orderId: string,
-    opts?: { isReprint?: boolean; stationFilter?: string | null; actorName?: string | null },
-  ) => Promise<OperationalPrintResult>;
-  printOrderCupLabels: (
-    session: SalesServiceSessionResponse,
-    orderId: string,
-  ) => Promise<OperationalPrintResult>;
-  printCancellationTicket: (
-    input: CancellationPrintInput,
-  ) => Promise<OperationalPrintResult>;
-  autoPrintCancellationTicket: (
-    input: CancellationPrintInput,
-  ) => Promise<OperationalPrintResult>;
+  ) => Promise<PrintResult>;
+  printCancellationTicket: (input: CancellationPrintInput) => Promise<PrintResult>;
+  autoPrintCancellationTicket: (input: CancellationPrintInput) => Promise<PrintResult>;
   printKdsTicket: (
     ticket: BoardTicket,
     opts?: { isReprint?: boolean; stationFilter?: string | null; actorName?: string | null },
-  ) => Promise<OperationalPrintResult>;
-  printKdsLabels: (ticket: BoardTicket) => Promise<OperationalPrintResult>;
-  printSingleKdsLabel: (ticket: BoardTicket, unit: BoardUnit) => Promise<OperationalPrintResult>;
+  ) => Promise<PrintResult>;
+  printKdsLabels: (ticket: BoardTicket) => Promise<PrintResult>;
+  printSingleKdsLabel: (ticket: BoardTicket, unit: BoardUnit) => Promise<PrintResult>;
   printRemakeDocuments: (
     unit: PreparationUnitResponse | PrintablePreparationUnit,
     meta: RemakePrintMeta,
     opts?: { kind?: "kitchen" | "label"; isReprint?: boolean; silentIfEmpty?: boolean },
-  ) => Promise<OperationalPrintResult>;
+  ) => Promise<PrintResult>;
   autoPrintAfterRemake: (
     unit: PreparationUnitResponse | PrintablePreparationUnit,
     meta: RemakePrintMeta,
-  ) => Promise<OperationalPrintResult>;
+  ) => Promise<PrintResult>;
+  printCompletedSaleReceipt: (sale: SalesCompletedSaleResponse) => Promise<PrintResult>;
+  autoPrintAfterPayment: (
+    input: AutoPrintAfterPaymentInput,
+  ) => Promise<AutoPrintAfterPaymentOutcome>;
+}
+
+/**
+ * Reports whether printing a kitchen ticket for `stationFilter` (`null` = all stations)
+ * should carry the `[IN LẠI]` reprint marker given previously printed keys for the order.
+ */
+export function isKitchenPrintReprint(
+  printedKeys: ReadonlySet<string>,
+  stationFilter: string | null,
+): boolean {
+  if (printedKeys.has(ALL_STATIONS_PRINTED_KEY)) return true;
+  if (stationFilter === null) return printedKeys.size > 0;
+  return printedKeys.has(stationFilter);
+}
+
+/** Returns a new printed-key set recording a completed kitchen ticket print. */
+export function recordKitchenPrintKey(
+  printedKeys: ReadonlySet<string>,
+  stationFilter: string | null,
+): ReadonlySet<string> {
+  const next = new Set(printedKeys);
+  next.add(stationFilter ?? ALL_STATIONS_PRINTED_KEY);
+  return next;
+}
+
+/**
+ * One pure derivation of which print actions a Session exposes across POS,
+ * Dine-In, Check, and Pending Orders views.
+ */
+export function deriveSessionPrintActions(
+  session: SalesServiceSessionResponse | null | undefined,
+  phase: PosPhase,
+  capabilities: SessionPrintCapabilities,
+): SessionPrintActions {
+  const openCheck = selectOpenCheck(session);
+  const draftItems = session?.draft?.state === "EDITABLE" ? (session.draft.items ?? []) : [];
+  const submittedOrders = (session?.orders ?? []).filter((order) => Boolean(order.id));
+  return {
+    preCheck:
+      phase === "AWAITING_PAYMENT" &&
+      Boolean(openCheck && (openCheck.balance_vnd ?? 0) > 0) &&
+      !hasMultipleOpenChecks(session) &&
+      draftItems.length === 0,
+    receipt: isPostPaymentPhase(phase) && listLiveChecks(session).some(isLiveSettledCheck),
+    kitchenTicket: capabilities.canPrintKitchen && submittedOrders.length > 0,
+    cupLabel: capabilities.canPrintLabels && submittedOrders.length > 0,
+  };
 }
 
 const EXCLUDED_TERMINAL_STATES = new Set(["CANCELLED", "WASTED"]);
@@ -427,28 +506,71 @@ export function formatPrintError(err: unknown): string {
   return err instanceof Error && err.message.trim() ? err.message : DEFAULT_PRINT_ERROR_MESSAGE;
 }
 
-/** Pure factory powering {@link useOperationalPrint} for deterministic unit testing. */
-export function createOperationalPrintController(
-  deps: OperationalPrintDeps,
-): OperationalPrintController {
+const NO_OP_OUTCOME: AutoPrintAfterPaymentOutcome = {
+  printedReceipt: false,
+  printedKitchen: false,
+  printedLabels: false,
+};
+
+/** Pure factory powering {@link usePosPrint} for deterministic unit testing. */
+export function createPosPrintController(deps: PosPrintDeps): PosPrintController {
+  const notify = (notice: PrintNotice) => {
+    try {
+      deps.onNotify?.(notice);
+    } catch {
+      // Printing notifications must never break a money path.
+    }
+  };
+
   const safePrint = async (
     docs: readonly PrintDocument[],
     paper: PrintPaperSize,
-    emptyMessage: string,
-    silentIfEmpty: boolean,
-  ): Promise<OperationalPrintResult> => {
+    opts?: { emptyMessage?: string; silentIfEmpty?: boolean },
+  ): Promise<PrintResult> => {
     if (docs.length === 0) {
-      if (!silentIfEmpty) deps.notifyInfo?.(emptyMessage);
+      if (opts?.emptyMessage && opts.silentIfEmpty !== true) {
+        notify({ tone: "info", message: opts.emptyMessage });
+      }
       return { printed: false, count: 0, empty: true };
     }
     try {
-      await deps.printBatch(docs, paper);
+      await deps.printService.printBatch(docs, paper);
       return { printed: true, count: docs.length };
     } catch (err) {
       const error = formatPrintError(err);
-      deps.notifyError?.(error);
+      notify({ tone: "error", message: error });
       return { printed: false, count: 0, error };
     }
+  };
+
+  const buildOrderKitchenDocs = (
+    session: SalesServiceSessionResponse,
+    orderId: string,
+    opts: {
+      isReprint: boolean;
+      stationFilter?: string | null;
+      actorName?: string | null;
+      paper?: KitchenTicketPaperSize;
+    },
+  ): PrintDocument[] => {
+    const order = (session.orders ?? []).find((entry) => entry.id === orderId);
+    const units = selectOrderPrintableUnits(session, orderId, { includePrice: false });
+    return buildKitchenTicketDocuments({
+      orderId,
+      serviceNumber: session.service_number ?? "",
+      serviceMode: normalizeServiceMode(session.service_mode),
+      tableNames: extractTableNames(session),
+      actorName: opts.actorName ?? deps.defaultActorName,
+      occurredAt: order?.submitted_at ?? new Date(),
+      context: resolveOrderTicketContext(session, orderId),
+      orderNote: session.order_note ?? null,
+      isReprint: opts.isReprint,
+      splitByStation: deps.splitByStation,
+      stationOrder: deps.stationOrder,
+      stationFilter: opts.stationFilter ?? null,
+      paper: opts.paper ?? deps.kitchenPaper,
+      units,
+    });
   };
 
   const printOrderKitchenTicketsInternal = async (
@@ -460,45 +582,28 @@ export function createOperationalPrintController(
       actorName?: string | null;
       silentIfEmpty?: boolean;
     },
-  ): Promise<OperationalPrintResult> => {
+  ): Promise<PrintResult> => {
     if (!deps.canPrintKitchen) return { printed: false, count: 0 };
-    const order = (session.orders ?? []).find((entry) => entry.id === orderId);
-    const units = selectOrderPrintableUnits(session, orderId, { includePrice: false });
-    const docs = buildKitchenTicketDocuments({
-      orderId,
-      serviceNumber: session.service_number ?? "",
-      serviceMode: normalizeServiceMode(session.service_mode),
-      tableNames: extractTableNames(session),
-      actorName: opts?.actorName ?? deps.defaultActorName,
-      occurredAt: order?.submitted_at ?? new Date(),
-      context: resolveOrderTicketContext(session, orderId),
-      orderNote: session.order_note ?? null,
+    const docs = buildOrderKitchenDocs(session, orderId, {
       isReprint: opts?.isReprint ?? false,
-      splitByStation: deps.splitByStation,
-      stationOrder: deps.stationOrder,
       stationFilter: opts?.stationFilter ?? null,
-      paper: deps.kitchenPaper,
-      units,
+      actorName: opts?.actorName,
     });
-    return safePrint(
-      docs,
-      deps.kitchenPaper,
-      EMPTY_KITCHEN_TICKET_MESSAGE,
-      opts?.silentIfEmpty === true,
-    );
+    return safePrint(docs, deps.kitchenPaper, {
+      emptyMessage: EMPTY_KITCHEN_TICKET_MESSAGE,
+      silentIfEmpty: opts?.silentIfEmpty === true,
+    });
   };
 
-  const printOrderCupLabelsInternal = async (
+  const buildOrderCupLabelDocs = (
     session: SalesServiceSessionResponse,
     orderId: string,
-    silentIfEmpty: boolean,
-  ): Promise<OperationalPrintResult> => {
-    if (!deps.canPrintLabels) return { printed: false, count: 0 };
+  ): PrintDocument[] => {
     const order = (session.orders ?? []).find((entry) => entry.id === orderId);
     const units = selectOrderPrintableUnits(session, orderId, {
       includePrice: deps.labelShowPrice,
     });
-    const docs = buildCupLabelDocuments({
+    return buildCupLabelDocuments({
       orderId,
       serviceNumber: session.service_number ?? "",
       serviceMode: normalizeServiceMode(session.service_mode),
@@ -508,12 +613,44 @@ export function createOperationalPrintController(
       showPrice: deps.labelShowPrice,
       units,
     });
-    return safePrint(docs, deps.labelPaper, EMPTY_CUP_LABEL_MESSAGE, silentIfEmpty);
+  };
+
+  const printOrderCupLabelsInternal = async (
+    session: SalesServiceSessionResponse,
+    orderId: string,
+    silentIfEmpty: boolean,
+  ): Promise<PrintResult> => {
+    if (!deps.canPrintLabels) return { printed: false, count: 0 };
+    const docs = buildOrderCupLabelDocs(session, orderId);
+    return safePrint(docs, deps.labelPaper, {
+      emptyMessage: EMPTY_CUP_LABEL_MESSAGE,
+      silentIfEmpty,
+    });
+  };
+
+  const autoPrintAfterSubmitInternal = async (
+    session: SalesServiceSessionResponse,
+    submittedOrderId: string,
+    actorName?: string | null,
+  ): Promise<PrintResult> => {
+    if (deps.kitchenAutoPrint === "kitchen" && deps.canPrintKitchen) {
+      const res = await printOrderKitchenTicketsInternal(session, submittedOrderId, {
+        actorName,
+        isReprint: false,
+        silentIfEmpty: true,
+      });
+      return { ...res, kind: "kitchen" };
+    }
+    if (deps.kitchenAutoPrint === "label" && deps.canPrintLabels) {
+      const res = await printOrderCupLabelsInternal(session, submittedOrderId, true);
+      return { ...res, kind: "label" };
+    }
+    return { printed: false, count: 0 };
   };
 
   const printCancellationTicket = async (
     input: CancellationPrintInput,
-  ): Promise<OperationalPrintResult> => {
+  ): Promise<PrintResult> => {
     if (!deps.canPrintKitchen) return { printed: false, count: 0 };
     const docs = buildKitchenTicketDocuments({
       orderId: input.orderId ?? null,
@@ -530,19 +667,17 @@ export function createOperationalPrintController(
       paper: deps.kitchenPaper,
       units: input.units,
     });
-    return safePrint(
-      docs,
-      deps.kitchenPaper,
-      EMPTY_KITCHEN_TICKET_MESSAGE,
-      input.silentIfEmpty === true,
-    );
+    return safePrint(docs, deps.kitchenPaper, {
+      emptyMessage: EMPTY_KITCHEN_TICKET_MESSAGE,
+      silentIfEmpty: input.silentIfEmpty === true,
+    });
   };
 
   const printRemakeDocuments = async (
     unit: PreparationUnitResponse | PrintablePreparationUnit,
     meta: RemakePrintMeta,
     opts?: { kind?: "kitchen" | "label"; isReprint?: boolean; silentIfEmpty?: boolean },
-  ): Promise<OperationalPrintResult> => {
+  ): Promise<PrintResult> => {
     const printable = toRemakePrintableUnit(unit);
     const serviceMode =
       meta.serviceMode ??
@@ -561,12 +696,10 @@ export function createOperationalPrintController(
         showPrice: false, // ADR-024: KDS never prints prices
         units: [printable],
       });
-      return safePrint(
-        docs,
-        deps.labelPaper,
-        EMPTY_CUP_LABEL_MESSAGE,
-        opts?.silentIfEmpty === true,
-      );
+      return safePrint(docs, deps.labelPaper, {
+        emptyMessage: EMPTY_CUP_LABEL_MESSAGE,
+        silentIfEmpty: opts?.silentIfEmpty === true,
+      });
     }
 
     if (!deps.canPrintKitchen) return { printed: false, count: 0 };
@@ -586,12 +719,23 @@ export function createOperationalPrintController(
       paper: deps.kitchenPaper,
       units: [printable],
     });
-    return safePrint(
-      docs,
-      deps.kitchenPaper,
-      EMPTY_KITCHEN_TICKET_MESSAGE,
-      opts?.silentIfEmpty === true,
-    );
+    return safePrint(docs, deps.kitchenPaper, {
+      emptyMessage: EMPTY_KITCHEN_TICKET_MESSAGE,
+      silentIfEmpty: opts?.silentIfEmpty === true,
+    });
+  };
+
+  const printAutoReceiptOnly = async (
+    receiptDocs: readonly PrintDocument[],
+  ): Promise<AutoPrintAfterPaymentOutcome> => {
+    if (receiptDocs.length === 0) {
+      return NO_OP_OUTCOME;
+    }
+    const res = await safePrint(receiptDocs, deps.receiptPaper);
+    if (!res.printed) {
+      return { ...NO_OP_OUTCOME, ...(res.error ? { error: res.error } : {}) };
+    }
+    return { printedReceipt: true, printedKitchen: false, printedLabels: false };
   };
 
   return {
@@ -600,21 +744,7 @@ export function createOperationalPrintController(
     splitByStation: deps.splitByStation,
     stationOrder: deps.stationOrder,
 
-    autoPrintAfterSubmit: async (session, submittedOrderId, actorName) => {
-      if (deps.kitchenAutoPrint === "kitchen" && deps.canPrintKitchen) {
-        const res = await printOrderKitchenTicketsInternal(session, submittedOrderId, {
-          actorName,
-          isReprint: false,
-          silentIfEmpty: true,
-        });
-        return { ...res, kind: "kitchen" };
-      }
-      if (deps.kitchenAutoPrint === "label" && deps.canPrintLabels) {
-        const res = await printOrderCupLabelsInternal(session, submittedOrderId, true);
-        return { ...res, kind: "label" };
-      }
-      return { printed: false, count: 0 };
-    },
+    autoPrintAfterSubmit: autoPrintAfterSubmitInternal,
 
     printOrderKitchenTickets: (session, orderId, opts) =>
       printOrderKitchenTicketsInternal(session, orderId, {
@@ -659,7 +789,9 @@ export function createOperationalPrintController(
         paper: deps.kitchenPaper,
         units,
       });
-      return safePrint(docs, deps.kitchenPaper, EMPTY_KITCHEN_TICKET_MESSAGE, false);
+      return safePrint(docs, deps.kitchenPaper, {
+        emptyMessage: EMPTY_KITCHEN_TICKET_MESSAGE,
+      });
     },
 
     printKdsLabels: async (ticket) => {
@@ -681,7 +813,9 @@ export function createOperationalPrintController(
         showPrice: false, // ADR-024: KDS never prints prices
         units,
       });
-      return safePrint(docs, deps.labelPaper, EMPTY_CUP_LABEL_MESSAGE, false);
+      return safePrint(docs, deps.labelPaper, {
+        emptyMessage: EMPTY_CUP_LABEL_MESSAGE,
+      });
     },
 
     printSingleKdsLabel: async (ticket, unit) => {
@@ -701,7 +835,9 @@ export function createOperationalPrintController(
         targetUnitId: unit.id,
         units,
       });
-      return safePrint(docs, deps.labelPaper, EMPTY_CUP_LABEL_MESSAGE, false);
+      return safePrint(docs, deps.labelPaper, {
+        emptyMessage: EMPTY_CUP_LABEL_MESSAGE,
+      });
     },
 
     printRemakeDocuments,
@@ -712,72 +848,130 @@ export function createOperationalPrintController(
       }
       return printRemakeDocuments(unit, meta, { kind: "kitchen", silentIfEmpty: true });
     },
+
+    printPreCheck: async (session, opts) => {
+      const doc = buildPreCheckDocument({
+        session,
+        checkId: opts?.checkId,
+        storeProfile: deps.storeProfile,
+        actorName: deps.defaultActorName,
+        paper: deps.receiptPaper,
+        showQr: deps.receiptShowQr,
+      });
+      if (!doc) {
+        notify({ tone: "info", message: EMPTY_PRE_CHECK_MESSAGE });
+        return { printed: false, count: 0, empty: true };
+      }
+      return safePrint([doc], deps.receiptPaper);
+    },
+
+    printSessionReceipt: async (session, opts) => {
+      const docs = buildPaymentReceiptDocuments({
+        session,
+        checkId: opts?.checkId,
+        storeProfile: deps.storeProfile,
+        actorName: deps.defaultActorName,
+        isReprint: opts?.isReprint ?? false,
+        paper: deps.receiptPaper,
+      });
+      if (docs.length === 0) {
+        notify({ tone: "info", message: EMPTY_SESSION_RECEIPT_MESSAGE });
+        return { printed: false, count: 0, empty: true };
+      }
+      return safePrint(docs, deps.receiptPaper);
+    },
+
+    printCompletedSaleReceipt: async (sale) => {
+      const docs = buildCompletedSaleReceiptDocuments({
+        sale,
+        storeProfile: deps.storeProfile,
+        actorName: sale.completed_by_display_name?.trim() || deps.defaultActorName,
+        isReprint: true,
+        paper: deps.receiptPaper,
+      });
+      if (docs.length === 0) {
+        notify({ tone: "info", message: EMPTY_COMPLETED_SALE_RECEIPT_MESSAGE });
+        return { printed: false, count: 0, empty: true };
+      }
+      return safePrint(docs, deps.receiptPaper);
+    },
+
+    autoPrintAfterPayment: async (input) => {
+      const actorName = input.actorName ?? deps.defaultActorName;
+
+      if (input.serviceMode === "DINE_IN") {
+        if (!deps.receiptAutoPrint) {
+          return NO_OP_OUTCOME;
+        }
+        const receiptDocs = buildPaymentReceiptDocuments({
+          session: input.session,
+          checkId: input.checkId,
+          storeProfile: deps.storeProfile,
+          actorName,
+          isReprint: false,
+          paper: deps.receiptPaper,
+        });
+        return printAutoReceiptOnly(receiptDocs);
+      }
+
+      if (!deps.receiptAutoPrint) {
+        if (input.submitSucceeded === true && input.submittedOrderId) {
+          const res = await autoPrintAfterSubmitInternal(
+            input.session,
+            input.submittedOrderId,
+            input.actorName,
+          );
+          return {
+            printedReceipt: false,
+            printedKitchen: res.printed && res.kind === "kitchen",
+            printedLabels: res.printed && res.kind === "label",
+            ...(res.error ? { error: res.error } : {}),
+          };
+        }
+        return NO_OP_OUTCOME;
+      }
+
+      const receiptDocs = buildPaymentReceiptDocuments({
+        session: input.session,
+        checkId: input.checkId,
+        storeProfile: deps.storeProfile,
+        actorName,
+        isReprint: false,
+        paper: deps.receiptPaper,
+      });
+
+      const canBatchWithKitchen =
+        input.submitSucceeded === true &&
+        Boolean(input.submittedOrderId) &&
+        deps.canPrintKitchen &&
+        deps.kitchenAutoPrint === "kitchen" &&
+        deps.receiptPaper === deps.kitchenPaper;
+
+      if (!canBatchWithKitchen) {
+        return printAutoReceiptOnly(receiptDocs);
+      }
+
+      const orderId = input.submittedOrderId!;
+      const kitchenDocs = buildOrderKitchenDocs(input.session, orderId, {
+        isReprint: false,
+        actorName,
+        paper: deps.receiptPaper,
+      });
+
+      const batch = [...receiptDocs, ...kitchenDocs];
+      if (batch.length === 0) {
+        return NO_OP_OUTCOME;
+      }
+
+      const res = await safePrint(batch, deps.receiptPaper);
+      if (!res.printed) {
+        return { ...NO_OP_OUTCOME, ...(res.error ? { error: res.error } : {}) };
+      }
+      return {
+        printedReceipt: receiptDocs.length > 0,
+        printedKitchen: kitchenDocs.length > 0,
+        printedLabels: false,
+      };
+    },
   };
-}
-
-export interface UseOperationalPrintOptions {
-  onNotify?: (notice: { tone: "info" | "error"; message: string }) => void;
-}
-
-/**
- * Operational printing hook shared by POS and KDS: reads Store Features, per-device
- * print preferences, active station ordering, and current actor, and exposes safe
- * non-throwing print helpers backed by {@link printService}.
- */
-export function useOperationalPrint(
-  options?: UseOperationalPrintOptions,
-): OperationalPrintController {
-  const canPrintKitchen = useFeatureEnabled(KITCHEN_TICKET_PRINTING_FEATURE);
-  const canPrintLabels = useFeatureEnabled(CUP_LABEL_PRINTING_FEATURE);
-  const splitByStation = useFeatureEnabled(PREPARATION_STATIONS_FEATURE);
-  const { stations } = useActiveStations({ enabled: splitByStation });
-  const kitchenAutoPrint = usePreferencesStore((s) => s.kitchenAutoPrint);
-  const kitchenPaper = usePreferencesStore((s) => s.kitchenPaper);
-  const labelPaper = usePreferencesStore((s) => s.labelPaper);
-  const labelShowPrice = usePreferencesStore((s) => s.labelShowPrice);
-  const displayName = useSessionStore((s) => s.displayName);
-  const loginCode = useSessionStore((s) => s.loginCode);
-  const defaultActorName = displayName || loginCode || "Nhân viên";
-  const onNotify = options?.onNotify;
-
-  const stationOrder = useMemo(
-    () => stations.map((station) => station.name),
-    [stations],
-  );
-
-  return useMemo(
-    () =>
-      createOperationalPrintController({
-        canPrintKitchen,
-        canPrintLabels,
-        splitByStation,
-        stationOrder,
-        kitchenAutoPrint,
-        kitchenPaper,
-        labelPaper,
-        labelShowPrice,
-        defaultActorName,
-        printBatch: (docs, paper) => printService.printBatch(docs, paper),
-        notifyInfo: (message) => {
-          if (onNotify) onNotify({ tone: "info", message });
-          else toast.info(message);
-        },
-        notifyError: (message) => {
-          if (onNotify) onNotify({ tone: "error", message });
-          else toast.error(message);
-        },
-      }),
-    [
-      canPrintKitchen,
-      canPrintLabels,
-      splitByStation,
-      stationOrder,
-      kitchenAutoPrint,
-      kitchenPaper,
-      labelPaper,
-      labelShowPrice,
-      defaultActorName,
-      onNotify,
-    ],
-  );
 }

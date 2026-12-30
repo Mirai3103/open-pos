@@ -1,16 +1,13 @@
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
-import type {
-  AutoPrintAfterPaymentInput,
-  AutoPrintAfterPaymentOutcome,
-  CustomerBillPrintResult,
-} from "@/features/printing/use-customer-bill-print";
 import {
   ALL_STATIONS_PRINTED_KEY,
   isKitchenPrintReprint,
   recordKitchenPrintKey,
+  type AutoPrintAfterPaymentInput,
+  type AutoPrintAfterPaymentOutcome,
   type CancellationPrintInput,
-  type OperationalPrintResult,
-} from "@/features/printing/use-operational-print";
+  type PrintResult,
+} from "@/features/printing/pos-print";
 import type { SettlementOutcome } from "./order-settlement";
 
 export const PRINT_BANNER_DISMISS_MS = 12_000;
@@ -52,22 +49,22 @@ export interface PrintFeedbackPrintPort {
   autoPrintAfterSubmit(
     session: SalesServiceSessionResponse,
     submittedOrderId: string,
-  ): Promise<OperationalPrintResult>;
+  ): Promise<PrintResult>;
   autoPrintAfterPayment(input: AutoPrintAfterPaymentInput): Promise<AutoPrintAfterPaymentOutcome>;
   printOrderKitchenTickets(
     session: SalesServiceSessionResponse,
     orderId: string,
     opts?: { isReprint?: boolean; stationFilter?: string | null },
-  ): Promise<OperationalPrintResult>;
+  ): Promise<PrintResult>;
   printOrderCupLabels(
     session: SalesServiceSessionResponse,
     orderId: string,
-  ): Promise<OperationalPrintResult>;
+  ): Promise<PrintResult>;
   printSessionReceipt(
     session: SalesServiceSessionResponse,
     opts?: { checkId?: string; isReprint?: boolean },
-  ): Promise<CustomerBillPrintResult>;
-  printCancellationTicket(input: CancellationPrintInput): Promise<OperationalPrintResult>;
+  ): Promise<PrintResult>;
+  printCancellationTicket(input: CancellationPrintInput): Promise<PrintResult>;
 }
 
 export interface PrintFeedbackTimers {

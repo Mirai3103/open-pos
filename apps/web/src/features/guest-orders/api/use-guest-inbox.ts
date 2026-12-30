@@ -14,9 +14,8 @@ import type {
   GuestorderStaffInboxResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
-import { useOperationalPrint,
-  type OperationalPrintController,
-} from "@/features/printing/use-operational-print";
+import type { PosPrintController } from "@/features/printing/pos-print";
+import { usePosPrint } from "@/features/printing/use-pos-print";
 import { applySessionProjection } from "@/features/pos/api/sales-session-command";
 import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
 import { GUEST_QR_ORDER_FEATURE } from "@/features/store-features/lib/store-features";
@@ -45,7 +44,7 @@ export async function autoPrintConfirmedGuestOrder(
   deps: {
     kitchenAutoPrint: KitchenAutoPrintMode;
     operationalPrint: Pick<
-      OperationalPrintController,
+      PosPrintController,
       "canPrintKitchen" | "canPrintLabels" | "autoPrintAfterSubmit"
     >;
     fetchSession: (sessionId: string) => Promise<SalesServiceSessionResponse>;
@@ -147,7 +146,7 @@ export function useGuestInboxActions() {
   const confirmMutation = usePostGuestOrdersIdConfirm();
   const rejectMutation = usePostGuestOrdersIdReject();
   const acknowledgeMutation = usePostGuestOrdersBillRequestsIdAcknowledge();
-  const operationalPrint = useOperationalPrint();
+  const operationalPrint = usePosPrint();
   const kitchenAutoPrint = usePreferencesStore((s) => s.kitchenAutoPrint);
   const requestIdsRef = useRef(new Map<string, RetryableRequestId>());
   const requestIdFor = (key: string, payload: unknown): string => {

@@ -3,10 +3,8 @@ import { Coffee, Printer, Tag, WifiOff } from "lucide-react";
 import type { PreparationQueueCorrectionResponse, PreparationUnitResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { useActiveStations } from "@/features/catalog/api/use-stations";
-import {
-  useOperationalPrint,
-  type RemakePrintMeta,
-} from "@/features/printing/use-operational-print";
+import type { RemakePrintMeta } from "@/features/printing/pos-print";
+import { usePosPrint } from "@/features/printing/use-pos-print";
 import { playNewOrderChime } from "@/lib/sound";
 import { usePreparationQueue } from "../api/use-preparation-queue";
 import { usePreparationActions } from "../api/use-preparation-actions";
@@ -77,7 +75,7 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
   const handlePrintNotify = useCallback((notice: { tone: "info" | "error"; message: string }) => {
     setPrintNotice(notice);
   }, []);
-  const print = useOperationalPrint({ onNotify: handlePrintNotify });
+  const print = usePosPrint({ onNotify: handlePrintNotify });
   const { stations: activeStations, isPending: stationsLoading } = useActiveStations({
     enabled: print.splitByStation,
   });

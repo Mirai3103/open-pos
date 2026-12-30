@@ -10,11 +10,7 @@ import {
   buildPromotionsReportDocument,
 } from "./builders/business-report";
 import { buildShiftHandoverDocument } from "./builders/shift-handover";
-import {
-  createPrintService,
-  HANDOVER_PAPER_STORAGE_KEY,
-  type PrintStorage,
-} from "./service";
+import { createPrintService } from "./service";
 import {
   BrowserPrintTransport,
   renderPrintBatchHTML,
@@ -617,44 +613,6 @@ describe("createPrintService", () => {
     expect(printed[1]?.options.paper).toBe("a4");
 
     expect(() => service.setActiveTransport("nonexistent")).toThrow();
-  });
-
-  it("persists and reads handoverPaper safely across valid, invalid, and throwing storage", () => {
-    const map = new Map<string, string>();
-    const memoryStorage: PrintStorage = {
-      getItem: (key) => map.get(key) ?? null,
-      setItem: (key, val) => {
-        map.set(key, val);
-      },
-    };
-    const dummyTransport: PrintTransport = {
-      id: "dummy",
-      supportedPapers: ["80mm", "a4"],
-      async print() {},
-      async printBatch() {},
-    };
-
-    const svc = createPrintService(dummyTransport, memoryStorage);
-    expect(svc.getHandoverPaper()).toBe("80mm");
-
-    svc.setHandoverPaper("a4");
-    expect(map.get(HANDOVER_PAPER_STORAGE_KEY)).toBe("a4");
-    expect(svc.getHandoverPaper()).toBe("a4");
-
-    map.set(HANDOVER_PAPER_STORAGE_KEY, "letter" as PrintPaperSize);
-    expect(svc.getHandoverPaper()).toBe("80mm");
-
-    const throwingStorage: PrintStorage = {
-      getItem() {
-        throw new Error("SecurityError");
-      },
-      setItem() {
-        throw new Error("QuotaExceededError");
-      },
-    };
-    const safeSvc = createPrintService(dummyTransport, throwingStorage);
-    expect(safeSvc.getHandoverPaper()).toBe("80mm");
-    expect(() => safeSvc.setHandoverPaper("a4")).not.toThrow();
   });
 
   it("routes printBatch to active transport, defaults paper from docs[0], validates paper support, and no-ops on empty batch", async () => {

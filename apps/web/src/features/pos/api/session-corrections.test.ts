@@ -4,7 +4,7 @@ import type {
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
 import { ApiError } from "@/lib/unwrap";
-import type { CancellationPrintInput } from "@/features/printing/use-operational-print";
+import type { CancellationPrintInput } from "@/features/printing/pos-print";
 import {
   buildCancellationPrintInput,
   CANCEL_UNIT_REASON_LABELS,

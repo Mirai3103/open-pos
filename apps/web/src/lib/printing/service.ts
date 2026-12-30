@@ -1,10 +1,6 @@
 import { BrowserPrintTransport } from "./transports/browser-print";
 import type { PrintDocument, PrintPaperSize, PrintTransport } from "./types";
 
-export const HANDOVER_PAPER_STORAGE_KEY = "open-pos.print.handoverPaper";
-
-export type PrintStorage = Pick<Storage, "getItem" | "setItem">;
-
 export interface PrintService {
   print(doc: PrintDocument, paper?: PrintPaperSize): Promise<void>;
   printBatch(docs: readonly PrintDocument[], paper?: PrintPaperSize): Promise<void>;
@@ -12,32 +8,13 @@ export interface PrintService {
   setActiveTransport(id: string): void;
   getActiveTransport(): PrintTransport;
   listTransports(): readonly PrintTransport[];
-  getHandoverPaper(): PrintPaperSize;
-  setHandoverPaper(paper: PrintPaperSize): void;
-}
-
-function getSafeBrowserStorage(): PrintStorage | undefined {
-  try {
-    if (typeof window !== "undefined" && window.localStorage) {
-      return window.localStorage;
-    }
-  } catch {
-    // Restricted storage contexts (e.g. privacy mode / sandboxed webviews)
-  }
-  return undefined;
-}
-
-function isHandoverPaperSize(value: string | null): value is PrintPaperSize {
-  return value === "80mm" || value === "a4";
 }
 
 /**
- * Create a decoupled print service managing swappable {@link PrintTransport} instances
- * and persisted paper preferences.
+ * Create a decoupled print service managing swappable {@link PrintTransport} instances.
  */
 export function createPrintService(
   initialTransport: PrintTransport = new BrowserPrintTransport(),
-  storage: PrintStorage | undefined = getSafeBrowserStorage(),
 ): PrintService {
   const transports = new Map<string, PrintTransport>([[initialTransport.id, initialTransport]]);
   let activeTransportId = initialTransport.id;
@@ -90,24 +67,6 @@ export function createPrintService(
 
     listTransports(): readonly PrintTransport[] {
       return Array.from(transports.values());
-    },
-
-    getHandoverPaper(): PrintPaperSize {
-      try {
-        const stored = storage?.getItem(HANDOVER_PAPER_STORAGE_KEY) ?? null;
-        return isHandoverPaperSize(stored) ? stored : "80mm";
-      } catch {
-        return "80mm";
-      }
-    },
-
-    setHandoverPaper(paper: PrintPaperSize): void {
-      if (!isHandoverPaperSize(paper)) return;
-      try {
-        storage?.setItem(HANDOVER_PAPER_STORAGE_KEY, paper);
-      } catch {
-        // Ignore storage quota or security errors silently
-      }
     },
   };
 }
