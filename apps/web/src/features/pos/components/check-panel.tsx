@@ -15,10 +15,9 @@ import {
   type PosPhase,
 } from "../lib/phase";
 import { checkHasDiscounts, itemDiscounts, itemDiscountVnd, summaryDeductions } from "@/lib/discounts";
-import { formatManualDiscountSummary, isCheckDiscountsLocked } from "../lib/manual-discount";
+import { isCheckDiscountsLocked } from "../lib/manual-discount";
 import { latestPaymentChangeDue } from "../lib/payment";
 import { PHASE_CHIP_TONES } from "../lib/pending-orders";
-import { formatVND } from "@/lib/utils";
 import {
   holdsMoneyWithoutOrder,
   selectCancellableQueuedUnits,
@@ -26,7 +25,9 @@ import {
 } from "../lib/session-actions";
 import { CancellableUnitsList } from "./cancellable-units-list";
 import { CheckPanelActions } from "./check-panel-actions";
+import { CheckTotalBreakdown, type CheckTotalRow } from "./check-total-breakdown";
 import { DiscountLines } from "./discount-lines";
+import { BillDiscountControl, ItemDiscountControl } from "./manual-discount-controls";
 import { LinePrice } from "./line-price";
 import { OrderNoteField } from "./order-note-field";
 
@@ -142,6 +143,57 @@ export function CheckPanel({
     Boolean(session) &&
     submittedOrders.length > 0 &&
     ((canPrintKitchen && Boolean(onReprintKitchen)) || (canPrintLabels && Boolean(onReprintLabels)));
+  const totalRows: CheckTotalRow[] = isSettled
+    ? [
+        ...(showCheckDiscounts
+          ? [
+              {
+                label: "Phải trả",
+                valueVnd: check?.charge_vnd ?? 0,
+                variant: "totalCompact" as const,
+                divider: true,
+              },
+            ]
+          : []),
+        { label: "Đã thu", valueVnd: totalApplied, variant: "secondary" as const },
+        {
+          label: "Tiền thối",
+          valueVnd: changeGiven,
+          variant: "total" as const,
+          tone: "success" as const,
+          divider: true,
+        },
+      ]
+    : showCheckDiscounts
+      ? [
+          {
+            label: "Phải trả",
+            valueVnd:
+              totalApplied > 0 ? (check?.charge_vnd ?? 0) : (check?.balance_vnd ?? 0),
+            variant: "total",
+            tone: "warning",
+            divider: true,
+          },
+          ...(totalApplied > 0
+            ? [
+                {
+                  label: "Còn phải thu",
+                  valueVnd: check?.balance_vnd ?? 0,
+                  variant: "secondary" as const,
+                  tone: "warning" as const,
+                  weight: "bold" as const,
+                },
+              ]
+            : []),
+        ]
+      : [
+          {
+            label: "Còn phải thu",
+            valueVnd: check?.balance_vnd ?? 0,
+            variant: "total",
+            tone: "warning",
+          },
+        ];
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${asideLayout}`}>
@@ -202,46 +254,20 @@ export function CheckPanel({
             )}
             <DiscountLines lines={itemDiscounts(check, allocation.id ?? "")} className="pl-2 pt-0.5 space-y-0.5" />
             {canEditDiscounts && onEditCommittedItemDiscount && allocation.committed_item_id && (
-              <div className="flex items-center gap-1.5 pl-2 pt-0.5 text-2xs">
-                <span className="text-muted-foreground">
-                  {allocation.manual_discount
-                    ? `Giảm tay ${formatManualDiscountSummary(allocation.manual_discount)}`
-                    : "Giảm tay"}
-                </span>
-                {allocation.manual_discount ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onEditCommittedItemDiscount(
-                          allocation.committed_item_id!,
-                          allocation.manual_discount ?? null,
-                        )
-                      }
-                      className="font-semibold text-primary hover:underline"
-                    >
-                      sửa
-                    </button>
-                    {onRemoveCommittedItemDiscount && (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveCommittedItemDiscount(allocation.committed_item_id!)}
-                        className="font-semibold text-destructive hover:underline"
-                      >
-                        bỏ
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onEditCommittedItemDiscount(allocation.committed_item_id!, null)}
-                    className="font-semibold text-primary hover:underline"
-                  >
-                    + Giảm giá
-                  </button>
-                )}
-              </div>
+              <ItemDiscountControl
+                manualDiscount={allocation.manual_discount ?? null}
+                onEdit={() =>
+                  onEditCommittedItemDiscount(
+                    allocation.committed_item_id!,
+                    allocation.manual_discount ?? null,
+                  )
+                }
+                onRemove={
+                  onRemoveCommittedItemDiscount
+                    ? () => onRemoveCommittedItemDiscount(allocation.committed_item_id!)
+                    : undefined
+                }
+              />
             )}
           </div>
         ))}
@@ -335,101 +361,23 @@ export function CheckPanel({
       {/* Financial summary */}
       <div className="border-t border-border bg-card p-4 space-y-1.5 shrink-0 shadow-2xs">
         {canEditDiscounts && onEditBillDiscount && (
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate text-muted-foreground">
-              {billManualDiscount
-                ? `Chiết khấu đơn ${formatManualDiscountSummary(billManualDiscount)}`
-                : "Chiết khấu đơn"}
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              {billManualDiscount ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onEditBillDiscount(check?.id, billManualDiscount)}
-                    className="font-semibold text-primary hover:underline"
-                  >
-                    sửa
-                  </button>
-                  {onRemoveBillDiscount && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveBillDiscount(check?.id)}
-                      className="font-semibold text-destructive hover:underline"
-                    >
-                      bỏ
-                    </button>
-                  )}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onEditBillDiscount(check?.id, billManualDiscount)}
-                  className="font-semibold text-primary hover:underline"
-                >
-                  + Giảm giá
-                </button>
-              )}
-            </span>
-          </div>
+          <BillDiscountControl
+            discount={billManualDiscount}
+            onEdit={() => onEditBillDiscount(check?.id, billManualDiscount)}
+            onRemove={
+              onRemoveBillDiscount ? () => onRemoveBillDiscount(check?.id) : undefined
+            }
+          />
         )}
-        {showCheckDiscounts && (
-          <>
-            <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-              <span>Tạm tính</span>
-              <span className="font-mono tabular-nums font-semibold text-foreground">
-                {formatVND(check?.base_charge_vnd ?? check?.charge_vnd ?? 0)}
-              </span>
-            </div>
-            <DiscountLines lines={deductions} />
-          </>
-        )}
-        {isSettled ? (
-          <>
-            {showCheckDiscounts && (
-              <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-sm font-bold text-foreground">
-                <span>Phải trả</span>
-                <span className="font-mono tabular-nums">{formatVND(check?.charge_vnd ?? 0)}</span>
-              </div>
-            )}
-            <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-              <span>Đã thu</span>
-              <span className="font-mono tabular-nums font-semibold text-foreground">
-                {formatVND(totalApplied)}
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
-              <span className="text-sm font-bold text-foreground">Tiền thối</span>
-              <span className="font-mono text-2xl font-bold text-success tabular-nums">
-                {formatVND(changeGiven)}
-              </span>
-            </div>
-          </>
-        ) : showCheckDiscounts ? (
-          <>
-            <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
-              <span className="text-sm font-bold text-foreground">Phải trả</span>
-              <span className="font-mono text-2xl font-bold text-warning tabular-nums">
-                {formatVND(totalApplied > 0 ? (check?.charge_vnd ?? 0) : (check?.balance_vnd ?? 0))}
-              </span>
-            </div>
-            {totalApplied > 0 && (
-              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-                <span>Còn phải thu</span>
-                <span className="font-mono font-bold text-warning tabular-nums">
-                  {formatVND(check?.balance_vnd ?? 0)}
-                </span>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="flex items-baseline justify-between pt-1">
-            <span className="text-sm font-bold text-foreground">Còn phải thu</span>
-            <span className="font-mono text-2xl font-bold text-warning tabular-nums">
-              {formatVND(check?.balance_vnd ?? 0)}
-            </span>
-          </div>
-        )}
+        <CheckTotalBreakdown
+          subtotal={
+            showCheckDiscounts
+              ? { valueVnd: check?.base_charge_vnd ?? check?.charge_vnd ?? 0 }
+              : undefined
+          }
+          discountLines={showCheckDiscounts ? deductions : []}
+          rows={totalRows}
+        />
       </div>
 
       <CheckPanelActions

@@ -4,7 +4,6 @@ import type {
   SalesServiceSessionResponse,
   SalesDraftItemResponse,
 } from "@/api/generated/models";
-import { DiscountLines } from "./discount-lines";
 import { DraftEmptyState } from "./draft-empty-state";
 import { DraftItemRow } from "./draft-item-row";
 import { NoShiftNotice } from "./no-shift-notice";
@@ -13,16 +12,13 @@ import { ServiceModeSwitch } from "./service-mode-switch";
 import { TableButton } from "./table-button";
 import type { ServiceMode } from "../lib/dine-in";
 import { estimateDiscounts } from "../lib/discounts";
-import {
-  formatManualDiscountSummary,
-  resolveBillDiscountTarget,
-  strandedDraftDiscount,
-} from "../lib/manual-discount";
+import { resolveBillDiscountTarget, strandedDraftDiscount } from "../lib/manual-discount";
 import { StrandedDraftDiscountRow } from "./stranded-draft-discount-row";
 import { usePaymentMethodStore } from "../lib/payment-method";
 import { calculateDraftSubtotal } from "../lib/pricing";
 import { holdsMoneyWithoutOrder, REFUND_FIRST_HINT, type CancelAction } from "../lib/session-actions";
-import { formatVND } from "@/lib/utils";
+import { CheckTotalBreakdown, type CheckTotalRow } from "./check-total-breakdown";
+import { BillDiscountControl } from "./manual-discount-controls";
 
 interface DraftPanelProps {
   session: SalesServiceSessionResponse | null;
@@ -122,6 +118,28 @@ export function DraftPanel({
   const serviceNumber = session?.service_number;
   const holdsMoney = holdsMoneyWithoutOrder(session);
   const totalQuantity = draftItems.reduce((sum, item) => sum + (item.quantity ?? 1), 0);
+  const totalRows: CheckTotalRow[] = showEstimate
+    ? [
+        {
+          label: "Dự kiến phải trả",
+          valueVnd: addedChargeVnd,
+          variant: "total",
+          tone: "success",
+          divider: true,
+        },
+        ...(hasExistingCheckCharge
+          ? [{ label: "Bill sau khi thêm món", valueVnd: checkChargeVnd }]
+          : []),
+      ]
+    : [
+        {
+          label: "Tổng cộng",
+          valueVnd: subtotal,
+          variant: "total",
+          tone: "success",
+          divider: true,
+        },
+      ];
 
   return (
     <aside className={`flex flex-col bg-card overflow-hidden select-none ${asideLayout}`}>
@@ -199,10 +217,6 @@ export function DraftPanel({
         aria-busy={isEstimatePending || undefined}
         className={`border-t border-border bg-card px-4 py-3 space-y-1 shrink-0 shadow-2xs transition-opacity${isEstimatePending ? " opacity-50" : ""}`}
       >
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Tạm tính</span>
-          <span className="font-mono font-semibold text-foreground">{formatVND(draftSubtotalVnd)}</span>
-        </div>
         {strandedDiscount && (
           <StrandedDraftDiscountRow
             discount={strandedDiscount}
@@ -211,73 +225,18 @@ export function DraftPanel({
           />
         )}
         {showBillDiscountControl && (
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate text-muted-foreground">
-              {billManualDiscount
-                ? `Chiết khấu đơn ${formatManualDiscountSummary(billManualDiscount)}`
-                : "Chiết khấu đơn"}
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              {billManualDiscount ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => onEditBillDiscount?.()}
-                    className="font-semibold text-primary hover:underline disabled:opacity-50"
-                  >
-                    sửa
-                  </button>
-                  {onRemoveBillDiscount && (
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => onRemoveBillDiscount()}
-                      className="font-semibold text-destructive hover:underline disabled:opacity-50"
-                    >
-                      bỏ
-                    </button>
-                  )}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onEditBillDiscount?.()}
-                  className="font-semibold text-primary hover:underline disabled:opacity-50"
-                >
-                  + Giảm giá
-                </button>
-              )}
-            </span>
-          </div>
+          <BillDiscountControl
+            discount={billManualDiscount}
+            disabled={disabled}
+            onEdit={() => onEditBillDiscount?.()}
+            onRemove={onRemoveBillDiscount ? () => onRemoveBillDiscount() : undefined}
+          />
         )}
-        {showEstimate ? (
-          <>
-            <DiscountLines lines={estDiscounts} />
-            <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
-              <span className="text-sm font-bold text-foreground">Dự kiến phải trả</span>
-              <span className="font-mono text-2xl font-bold text-success tabular-nums">
-                {formatVND(addedChargeVnd)}
-              </span>
-            </div>
-            {hasExistingCheckCharge && (
-              <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-                <span>Bill sau khi thêm món</span>
-                <span className="font-mono font-semibold text-foreground tabular-nums">
-                  {formatVND(checkChargeVnd)}
-                </span>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
-            <span className="text-sm font-bold text-foreground">Tổng cộng</span>
-            <span className="font-mono text-2xl font-bold text-success tabular-nums">
-              {formatVND(subtotal)}
-            </span>
-          </div>
-        )}
+        <CheckTotalBreakdown
+          subtotal={{ valueVnd: draftSubtotalVnd }}
+          discountLines={showEstimate ? estDiscounts : []}
+          rows={totalRows}
+        />
       </div>
 
       {/* Bill Actions */}
