@@ -1,8 +1,8 @@
-// apps/web/src/features/catalog/components/item-form-panel.test.tsx
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
 import type { CatCategory, CatGroup } from "../lib/catalog-model";
 import { itemFormFrom } from "../lib/forms";
+import type { ItemRetiredGroups } from "../lib/item-editor-model";
 import { ItemFormPanel, type ItemFormPanelProps } from "./item-form-panel";
 
 const categories: CatCategory[] = [
@@ -24,6 +24,13 @@ const groups: CatGroup[] = [
   { id: "g-top", name: "Topping trà", min: 0, max: 3, options: [], defaultOptionIds: [] },
 ];
 
+const noRetired: ItemRetiredGroups = {
+  direct: [],
+  inherited: [],
+  selectedInherited: [],
+  hasOffOption: false,
+};
+
 function props(patch: Partial<ItemFormPanelProps>): ItemFormPanelProps {
   return {
     form: itemFormFrom(null, "c-tea"),
@@ -34,6 +41,7 @@ function props(patch: Partial<ItemFormPanelProps>): ItemFormPanelProps {
     categories,
     groups,
     storedImageUrl: null,
+    retired: noRetired,
     onChange: () => {},
     onPickImage: () => {},
     onRemoveSize: () => {},
@@ -73,8 +81,7 @@ describe("ItemFormPanel", () => {
           isEdit: true,
           categoryName: "Trà",
           unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
-          retiredDirectGroups: [retiredGrp],
-          onDetachRetiredGroup: () => {},
+          retired: { ...noRetired, direct: [retiredGrp], onDetach: () => {} },
         })}
       />,
     );
@@ -87,8 +94,7 @@ describe("ItemFormPanel", () => {
           isEdit: true,
           categoryName: "Trà",
           unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
-          retiredInheritedGroups: [retiredGrp],
-          onDetachRetiredGroup: () => {},
+          retired: { ...noRetired, inherited: [retiredGrp], onDetach: () => {} },
         })}
       />,
     );
@@ -101,9 +107,7 @@ describe("ItemFormPanel", () => {
           isEdit: true,
           categoryName: "Trà",
           unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
-          retiredDirectGroups: [retiredGrp],
-          retiredInheritedGroups: [retiredGrp],
-          onDetachRetiredGroup: () => {},
+          retired: { ...noRetired, direct: [retiredGrp], inherited: [retiredGrp], onDetach: () => {} },
         })}
       />,
     );
@@ -117,7 +121,7 @@ describe("ItemFormPanel", () => {
         {...props({
           isEdit: true,
           unorderable: { reason: "GROUP_UNSATISFIABLE", groupId: "g-ice", groupName: "Mức đá" },
-          groupHasOffOption: true,
+          retired: { ...noRetired, hasOffOption: true, onDetach: () => {} },
           onOpenAvailability: () => {},
         })}
       />,
@@ -130,7 +134,7 @@ describe("ItemFormPanel", () => {
         {...props({
           isEdit: true,
           unorderable: { reason: "GROUP_UNSATISFIABLE", groupId: "g-ice", groupName: "Mức đá" },
-          groupHasOffOption: false,
+          retired: { ...noRetired, hasOffOption: false, onDetach: () => {} },
           onOpenGroup: () => {},
         })}
       />,
@@ -163,11 +167,15 @@ describe("ItemFormPanel", () => {
         {...props({
           isEdit: true,
           unorderable: { reason: "ITEM_UNAVAILABLE", groupId: null, groupName: null },
-          retiredDirectGroups: [{ id: "g-old", name: "Nhóm cũ", min: 1, max: 1 }],
+          retired: {
+            direct: [{ id: "g-old", name: "Nhóm cũ", min: 1, max: 1 }],
+            inherited: [],
+            selectedInherited: [{ id: "g-old-opt", name: "Tùy chọn cũ", min: 0, max: 1 }],
+            hasOffOption: false,
+            onDetach: () => {},
+          },
           categories: [{ ...categories[0]!, retiredGroupIds: ["g-old-opt"] }],
-          retiredGroups: [{ id: "g-old-opt", name: "Tùy chọn cũ", min: 0, max: 1 }],
           onOpenAvailability: () => {},
-          onDetachRetiredGroup: () => {},
         })}
       />,
     );
@@ -192,9 +200,13 @@ describe("ItemFormPanel", () => {
           ],
           categoryName: "Trà",
           unorderable: { reason: "GROUP_RETIRED", groupId: "g-old", groupName: "Topping cũ" },
-          retiredInheritedGroups: [saved],
-          retiredGroups: [saved, selected],
-          onDetachRetiredGroup: () => {},
+          retired: {
+            direct: [],
+            inherited: [saved],
+            selectedInherited: [selected],
+            hasOffOption: false,
+            onDetach: () => {},
+          },
         })}
       />,
     );
@@ -202,18 +214,5 @@ describe("ItemFormPanel", () => {
     expect(html).toContain("Sữa cũ");
     expect(html).toContain("Gỡ khỏi danh mục “Cà phê”");
     expect(html).not.toContain("Gỡ khỏi danh mục “Trà”");
-  });
-
-  it("hides a retired inherited row the saved item already excludes", () => {
-    const html = renderToString(
-      <ItemFormPanel
-        {...props({
-          categories: [{ ...categories[0]!, retiredGroupIds: ["g-old"] }],
-          retiredGroups: [{ id: "g-old", name: "Nhóm cũ", min: 1, max: 1 }],
-          retiredExcludedGroupIds: ["g-old"],
-        })}
-      />,
-    );
-    expect(html).not.toContain("Nhóm cũ");
   });
 });

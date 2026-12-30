@@ -190,7 +190,11 @@ export interface ItemEditorProps {
 
 export type ItemRetiring = { kind: "item" } | { kind: "size"; key: string; name: string };
 
+export type ItemEditorState = CatalogEditorState<ItemForm, ItemRetiring>;
+
 export interface ItemEditor extends CatalogEditor<ItemForm, ItemRetiring> {
+  /** Replaces the props read by later actions; the initial form stays as opened. */
+  setProps(props: ItemEditorProps): void;
   save(): Promise<void>;
   pickImage(file: File): Promise<void>;
   removeSize(key: string): void;
@@ -199,10 +203,11 @@ export interface ItemEditor extends CatalogEditor<ItemForm, ItemRetiring> {
 }
 
 /** Drives the Menu Item form modal: state, save/resume, transactional detach, retirement. */
-export function createItemEditor(props: () => ItemEditorProps, deps: CatalogEditorDeps): ItemEditor {
-  const initial = props();
+export function createItemEditor(initialProps: ItemEditorProps, deps: CatalogEditorDeps): ItemEditor {
+  let currentProps = initialProps;
+  const props = () => currentProps;
   const base = createEditorBase<ItemForm, ItemRetiring>(
-    itemFormFrom(initial.snapshot, initial.defaultCategoryId),
+    itemFormFrom(initialProps.snapshot, initialProps.defaultCategoryId),
     deps,
   );
 
@@ -212,6 +217,9 @@ export function createItemEditor(props: () => ItemEditorProps, deps: CatalogEdit
     setForm: base.setForm,
     setFieldError: base.setFieldError,
     setRetiring: base.setRetiring,
+    setProps(next) {
+      currentProps = next;
+    },
     async save() {
       if (base.getState().saving) return;
       const { snapshot, model, onClose, onCreated, onSaved } = props();
@@ -304,17 +312,22 @@ export interface CategoryEditorProps {
 
 export type CategoryRetiring = { kind: "category" };
 
+export type CategoryEditorState = CatalogEditorState<CategoryForm, CategoryRetiring>;
+
 export interface CategoryEditor extends CatalogEditor<CategoryForm, CategoryRetiring> {
+  /** Replaces the props read by later actions; the initial form stays as opened. */
+  setProps(props: CategoryEditorProps): void;
   save(): Promise<void>;
   detachRetiredGroup(groupId: string, groupName: string): Promise<void>;
   confirmRetire(retirement: Retirement): Promise<string | null>;
 }
 
 /** Drives the Menu Category form modal: state, save/resume, transactional detach, retirement. */
-export function createCategoryEditor(props: () => CategoryEditorProps, deps: CatalogEditorDeps): CategoryEditor {
-  const initial = props();
+export function createCategoryEditor(initialProps: CategoryEditorProps, deps: CatalogEditorDeps): CategoryEditor {
+  let currentProps = initialProps;
+  const props = () => currentProps;
   const base = createEditorBase<CategoryForm, CategoryRetiring>(
-    categoryFormFrom(initial.snapshot, initial.model.categories),
+    categoryFormFrom(initialProps.snapshot, initialProps.model.categories),
     deps,
   );
 
@@ -324,6 +337,9 @@ export function createCategoryEditor(props: () => CategoryEditorProps, deps: Cat
     setForm: base.setForm,
     setFieldError: base.setFieldError,
     setRetiring: base.setRetiring,
+    setProps(next) {
+      currentProps = next;
+    },
     async save() {
       if (base.getState().saving) return;
       const { snapshot, preparationStationsEnabled, onClose, onCreated, onSaved } = props();
@@ -378,15 +394,21 @@ export interface GroupEditorProps {
 
 export type GroupRetiring = { kind: "group" } | { kind: "option"; key: string; name: string };
 
+export type GroupEditorState = CatalogEditorState<GroupForm, GroupRetiring>;
+
 export interface GroupEditor extends CatalogEditor<GroupForm, GroupRetiring> {
+  /** Replaces the props read by later actions; the initial form stays as opened. */
+  setProps(props: GroupEditorProps): void;
   save(): Promise<void>;
   removeRow(key: string): void;
   confirmRetire(retirement: Retirement): Promise<string | null>;
 }
 
 /** Drives the Modifier Group form modal: state, save, row retirement, entity retirement. */
-export function createGroupEditor(props: () => GroupEditorProps, deps: CatalogEditorDeps): GroupEditor {
-  const base = createEditorBase<GroupForm, GroupRetiring>(groupFormFrom(props().snapshot), deps);
+export function createGroupEditor(initialProps: GroupEditorProps, deps: CatalogEditorDeps): GroupEditor {
+  let currentProps = initialProps;
+  const props = () => currentProps;
+  const base = createEditorBase<GroupForm, GroupRetiring>(groupFormFrom(initialProps.snapshot), deps);
 
   return {
     getState: base.getState,
@@ -394,6 +416,9 @@ export function createGroupEditor(props: () => GroupEditorProps, deps: CatalogEd
     setForm: base.setForm,
     setFieldError: base.setFieldError,
     setRetiring: base.setRetiring,
+    setProps(next) {
+      currentProps = next;
+    },
     async save() {
       if (base.getState().saving) return;
       const { snapshot, onClose, onSaved } = props();

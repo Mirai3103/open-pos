@@ -107,9 +107,10 @@ git commit -m "refactor(web/catalog): fold item inheritance into item editor mod
   - `CatalogSaveState`, `CatalogSave`, `CatalogSaveDeps`, `createCatalogSave(deps)`
   - `retireCatalogEntity(save, kind, id, name, retirement): Promise<string | null>`
   - `CatalogEditorState<TForm, TRetiring>`, `CatalogEditorDeps`, `CatalogEditor<TForm, TRetiring>`
-  - `createItemEditor(props: () => ItemEditorProps, deps: CatalogEditorDeps): ItemEditor`
-  - `createCategoryEditor(props: () => CategoryEditorProps, deps: CatalogEditorDeps): CategoryEditor`
-  - `createGroupEditor(props: () => GroupEditorProps, deps: CatalogEditorDeps): GroupEditor`
+  - `createItemEditor(initialProps: ItemEditorProps, deps: CatalogEditorDeps): ItemEditor`
+  - `createCategoryEditor(initialProps: CategoryEditorProps, deps: CatalogEditorDeps): CategoryEditor`
+  - `createGroupEditor(initialProps: GroupEditorProps, deps: CatalogEditorDeps): GroupEditor`
+  - Each editor exposes `setProps(props)` so actions read the latest snapshot and callbacks while the form stays as opened.
 
 - [ ] **Step 1: Write failing interface tests with a fake Executor**
 
@@ -132,7 +133,7 @@ Expected: FAIL (module missing).
 
 - [ ] **Step 2: Implement `catalog-editor.ts`**
 
-Implement `createCatalogSave`, `retireCatalogEntity`, shared `createEditorBase`, and the three factories per spec §4.1–4.2. Key rules:
+Implement `createCatalogSave`, `retireCatalogEntity`, shared `createEditorBase`, and the three factories (initial props + `setProps`) per spec §4.1–4.2. Key rules:
 - `save()` checks `saving`, validates, stores errors, buzzes on errors, plans with existing `plan*Save`, awaits `save`, on `ok` calls `onSaved` + `onClose`, on failure handles `onCreated` and item image `keep`.
 - `detachRetiredGroup` plans and awaits `save`; apply `forget*Group` + `onSaved` only when `outcome.ok && !outcome.cancelled`.
 - `confirmRetire` handles local size/option rows first, else `retireCatalogEntity`; return errors.
@@ -178,7 +179,7 @@ Remove the six props and the `retiredInherited` recompute; read `p.retired.direc
 
 - [ ] **Step 4: Add `use-catalog-editor.ts`**
 
-Hooks create their controller once via `useState`, read latest props through a ref updated in `useEffect`, and return `{ editor, state }` from `useSyncExternalStore(editor.subscribe, editor.getState, editor.getState)`. Pass `errorSound: playErrorBuzz`; the save controller already owns success/error sounds.
+Hooks create their controller once via `useState` with the initial props, sync latest props with `editor.setProps(props)` in `useEffect`, and return `{ editor, state }` from `useSyncExternalStore(editor.subscribe, editor.getState, editor.getState)`. Pass `errorSound: playErrorBuzz`; the save controller already owns success/error sounds.
 
 - [ ] **Step 5: Rewrite the three modals as thin views**
 

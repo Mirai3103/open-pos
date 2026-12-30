@@ -106,15 +106,16 @@ function itemEditor(
     ...overrides,
   };
   const save = createCatalogSave({ exec, requestPin });
-  const editor = createItemEditor(() => props, { save, errorSound: () => (events.errors += 1) });
+  const editor = createItemEditor(props, { save, errorSound: () => (events.errors += 1) });
   return {
     editor,
     events,
     setProps: (next: Partial<ItemEditorProps>) => {
       props = { ...props, ...next };
+      editor.setProps(props);
     },
   };
-}
+};
 
 function categoryEditor(exec: Executor, overrides: Partial<CategoryEditorProps> = {}) {
   const events = { closed: 0, created: [] as string[], saved: [] as string[], errors: 0 };
@@ -134,15 +135,16 @@ function categoryEditor(exec: Executor, overrides: Partial<CategoryEditorProps> 
     ...overrides,
   };
   const save = createCatalogSave({ exec, requestPin: async () => "1234" });
-  const editor = createCategoryEditor(() => props, { save, errorSound: () => (events.errors += 1) });
+  const editor = createCategoryEditor(props, { save, errorSound: () => (events.errors += 1) });
   return {
     editor,
     events,
     setProps: (next: Partial<CategoryEditorProps>) => {
       props = { ...props, ...next };
+      editor.setProps(props);
     },
   };
-}
+};
 
 function groupEditor(exec: Executor, overrides: Partial<GroupEditorProps> = {}) {
   const events = { closed: 0, saved: [] as string[], errors: 0 };
@@ -157,15 +159,16 @@ function groupEditor(exec: Executor, overrides: Partial<GroupEditorProps> = {}) 
     ...overrides,
   };
   const save = createCatalogSave({ exec, requestPin: async () => "1234" });
-  const editor = createGroupEditor(() => props, { save, errorSound: () => (events.errors += 1) });
+  const editor = createGroupEditor(props, { save, errorSound: () => (events.errors += 1) });
   return {
     editor,
     events,
     setProps: (next: Partial<GroupEditorProps>) => {
       props = { ...props, ...next };
+      editor.setProps(props);
     },
   };
-}
+};
 
 function cancelledSave(exec: Executor): { save: CatalogSave; attempts: Step[][] } {
   const base = createCatalogSave({ exec, requestPin: async () => "1234" });
@@ -305,14 +308,14 @@ describe("ItemEditor", () => {
     const { save, attempts } = cancelledSave(exec);
     const saved: string[] = [];
     const editor = createItemEditor(
-      () => ({
+      {
         snapshot: itemWithRetired,
         model,
         defaultCategoryId: "c-tea",
         onClose: () => {},
         onCreated: () => {},
         onSaved: (message) => saved.push(message),
-      }),
+      },
       { save },
     );
     editor.setForm((f) => ({ ...f, directGroupIds: [...f.directGroupIds, "g-old"] }));
@@ -490,14 +493,14 @@ describe("CategoryEditor", () => {
     const { save } = cancelledSave(cancelledExec.exec);
     const saved: string[] = [];
     const editor = createCategoryEditor(
-      () => ({
+      {
         snapshot: categoryWithRetired,
         model,
         preparationStationsEnabled: true,
         onClose: () => {},
         onCreated: () => {},
         onSaved: (message) => saved.push(message),
-      }),
+      },
       { save },
     );
     editor.setForm((f) => ({ ...f, groupIds: [...f.groupIds, "g-old"] }));

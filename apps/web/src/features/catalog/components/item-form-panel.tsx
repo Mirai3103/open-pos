@@ -9,12 +9,16 @@ import {
   type CatCategory,
   type CatGroup,
   type CatItemUnorderable,
-  type CatRetiredGroup,
 } from "../lib/catalog-model";
 import { blankSizeRow, type ItemForm, type SizeRow } from "../lib/forms";
-import { changeCategory, inheritedGroupIds, toggleDirect, toggleExcluded } from "../lib/item-editor-model";
+import {
+  changeCategory,
+  inheritedGroupIds,
+  toggleDirect,
+  toggleExcluded,
+  type ItemRetiredGroups,
+} from "../lib/item-editor-model";
 import type { StepResult } from "../lib/run-plan";
-import type { DetachScope } from "../lib/save-plan";
 import { MAX_DESCRIPTION, type FieldErrors } from "../lib/validation";
 import { Chip, Field, FormFooter, INPUT_CLASS, ModalFrame, MONEY_INPUT_CLASS, readNumber } from "./form-bits";
 import { SaveProgress } from "./save-progress";
@@ -36,14 +40,7 @@ export interface ItemFormPanelProps {
   storedImageUrl: string | null;
   unorderable?: CatItemUnorderable | null;
   categoryName?: string | null;
-  retiredDirectGroups?: readonly CatRetiredGroup[];
-  /** Saved state, for the banner; `categoryName` names the saved category too. */
-  retiredInheritedGroups?: readonly CatRetiredGroup[];
-  /** Lookup for the inherited rows, which follow the category picked in the form. */
-  retiredGroups?: readonly CatRetiredGroup[];
-  retiredExcludedGroupIds?: readonly string[];
-  groupHasOffOption?: boolean;
-  onDetachRetiredGroup?: (groupId: string, groupName: string, scope: DetachScope) => void;
+  retired: ItemRetiredGroups;
   onOpenAvailability?: (target: AvailabilityDeepLinkTarget) => void;
   onOpenGroup?: (groupId: string) => void;
   onChange: (next: ItemForm) => void;
@@ -77,17 +74,17 @@ function renderUnorderableBanner(p: ItemFormPanelProps): ReactElement | null {
   switch (u.reason) {
     case "GROUP_RETIRED": {
       const gId = u.groupId;
-      const isDirect = Boolean(gId && p.retiredDirectGroups?.some((g) => g.id === gId));
-      const isInherited = Boolean(gId && p.retiredInheritedGroups?.some((g) => g.id === gId));
+      const isDirect = Boolean(gId && p.retired.direct.some((g) => g.id === gId));
+      const isInherited = Boolean(gId && p.retired.inherited.some((g) => g.id === gId));
       if (isDirect && isInherited) {
         message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” đã ngừng bán. Nhóm này đang được gán cho cả món và danh mục “${categoryName}”.`;
-        if (gId && p.onDetachRetiredGroup) {
+        if (gId && p.retired.onDetach) {
           action = (
             <button
               type="button"
               disabled={p.busy}
               className={WARNING_ACTION_CLASS}
-              onClick={() => p.onDetachRetiredGroup?.(gId, groupName, "auto")}
+              onClick={() => p.retired.onDetach?.(gId, groupName, "auto")}
             >
               {`Gỡ “${groupName}” khỏi món và danh mục`}
             </button>
@@ -95,13 +92,13 @@ function renderUnorderableBanner(p: ItemFormPanelProps): ReactElement | null {
         }
       } else if (isInherited) {
         message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” đã ngừng bán. Nhóm này đang được kế thừa từ danh mục “${categoryName}”.`;
-        if (gId && p.onDetachRetiredGroup) {
+        if (gId && p.retired.onDetach) {
           action = (
             <button
               type="button"
               disabled={p.busy}
               className={WARNING_ACTION_CLASS}
-              onClick={() => p.onDetachRetiredGroup?.(gId, groupName, "auto")}
+              onClick={() => p.retired.onDetach?.(gId, groupName, "auto")}
             >
               {`Gỡ “${groupName}” khỏi danh mục “${categoryName}”`}
             </button>
@@ -109,13 +106,13 @@ function renderUnorderableBanner(p: ItemFormPanelProps): ReactElement | null {
         }
       } else {
         message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” đã ngừng bán. Nhóm này đang được gán trực tiếp cho món.`;
-        if (gId && p.onDetachRetiredGroup) {
+        if (gId && p.retired.onDetach) {
           action = (
             <button
               type="button"
               disabled={p.busy}
               className={WARNING_ACTION_CLASS}
-              onClick={() => p.onDetachRetiredGroup?.(gId, groupName, "auto")}
+              onClick={() => p.retired.onDetach?.(gId, groupName, "auto")}
             >
               {`Gỡ “${groupName}” khỏi món`}
             </button>
@@ -126,7 +123,7 @@ function renderUnorderableBanner(p: ItemFormPanelProps): ReactElement | null {
     }
     case "GROUP_UNSATISFIABLE":
       message = `Món đang ẩn khỏi thực đơn bán hàng vì nhóm tùy chọn bắt buộc “${groupName}” không đủ lựa chọn đang còn hàng.`;
-      if (p.groupHasOffOption && p.onOpenAvailability) {
+      if (p.retired.hasOffOption && p.onOpenAvailability) {
         action = (
           <button
             type="button"
@@ -215,10 +212,8 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
   const byId = new Map(p.groups.map((g) => [g.id, g]));
   const extra = p.groups.filter((g) => !inherited.includes(g.id));
   const selectedCategory = p.categories.find((c) => c.id === form.categoryId);
-  const retiredInherited = (p.retiredGroups ?? []).filter(
-    (g) => selectedCategory?.retiredGroupIds.includes(g.id) && !p.retiredExcludedGroupIds?.includes(g.id),
-  );
-  const retiredDirect = p.retiredDirectGroups ?? [];
+  const retiredInherited = p.retired.selectedInherited;
+  const retiredDirect = p.retired.direct;
   const imageUrl =
     form.image.kind === "upload" ? form.image.previewUrl : form.image.kind === "clear" ? null : p.storedImageUrl;
   const setSize = (key: string, patch: Partial<SizeRow>) =>
@@ -478,12 +473,12 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
                       </p>
                       {g.min > 0 && <p className="text-2xs text-warning">bắt buộc</p>}
                     </div>
-                    {p.onDetachRetiredGroup && (
+                    {p.retired.onDetach && (
                       <button
                         type="button"
                         disabled={p.busy}
                         className={WARNING_ACTION_CLASS}
-                        onClick={() => p.onDetachRetiredGroup?.(g.id, g.name, "category")}
+                        onClick={() => p.retired.onDetach?.(g.id, g.name, "category")}
                       >
                         {`Gỡ khỏi danh mục “${selectedCategory?.name ?? ""}”`}
                       </button>
@@ -530,12 +525,12 @@ export function ItemFormPanel(p: ItemFormPanelProps): ReactElement {
                       </p>
                       {g.min > 0 && <p className="text-2xs text-warning">bắt buộc</p>}
                     </div>
-                    {p.onDetachRetiredGroup && (
+                    {p.retired.onDetach && (
                       <button
                         type="button"
                         disabled={p.busy}
                         className={WARNING_ACTION_CLASS}
-                        onClick={() => p.onDetachRetiredGroup?.(g.id, g.name, "item")}
+                        onClick={() => p.retired.onDetach?.(g.id, g.name, "item")}
                       >
                         Gỡ
                       </button>

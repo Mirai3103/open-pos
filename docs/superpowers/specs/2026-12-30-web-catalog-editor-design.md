@@ -143,25 +143,27 @@ export interface CatalogEditor<TForm, TRetiring> {
 }
 ```
 
-Factories take a props getter (so refetched snapshots, selected category, feature
-flags, and callbacks are read at action time) plus `CatalogEditorDeps`:
+Factories take the initial props plus `CatalogEditorDeps`; controllers expose
+`setProps(props)` so later actions read the latest refetched snapshot, selected
+category, feature flags, and callbacks while the form stays as opened:
 
 ```ts
-export function createItemEditor(props: () => ItemEditorProps, deps: CatalogEditorDeps): ItemEditor;
-export function createCategoryEditor(props: () => CategoryEditorProps, deps: CatalogEditorDeps): CategoryEditor;
-export function createGroupEditor(props: () => GroupEditorProps, deps: CatalogEditorDeps): GroupEditor;
+export function createItemEditor(initialProps: ItemEditorProps, deps: CatalogEditorDeps): ItemEditor;
+export function createCategoryEditor(initialProps: CategoryEditorProps, deps: CatalogEditorDeps): CategoryEditor;
+export function createGroupEditor(initialProps: GroupEditorProps, deps: CatalogEditorDeps): GroupEditor;
 ```
 
 - Item: `ItemEditorProps = { snapshot, model, defaultCategoryId, onClose, onCreated, onSaved }`.
   `ItemRetiring = { kind: "item" } | { kind: "size"; key; name }`.
-  Actions: `save()`, `pickImage(file)`, `removeSize(key)`,
+  Actions: `setProps(props)`, `save()`, `pickImage(file)`, `removeSize(key)`,
   `detachRetiredGroup(groupId, groupName, scope)`, `confirmRetire(retirement)`.
 - Category: `CategoryEditorProps = { snapshot, model, preparationStationsEnabled, onClose, onCreated, onSaved }`.
   `CategoryRetiring = { kind: "category" }`.
-  Actions: `save()`, `detachRetiredGroup(groupId, groupName)`, `confirmRetire(retirement)`.
+  Actions: `setProps(props)`, `save()`, `detachRetiredGroup(groupId, groupName)`,
+  `confirmRetire(retirement)`.
 - Group: `GroupEditorProps = { snapshot, onClose, onSaved }`.
   `GroupRetiring = { kind: "group" } | { kind: "option"; key; name }`.
-  Actions: `save()`, `removeRow(key)`, `confirmRetire(retirement)`.
+  Actions: `setProps(props)`, `save()`, `removeRow(key)`, `confirmRetire(retirement)`.
 
 Behaviour per action:
 
@@ -222,8 +224,8 @@ the banner reads `retired.direct` / `retired.inherited` / `retired.hasOffOption`
   + sounds, exposing `{ controller, save, isSaving, results }` via
   `useSyncExternalStore`; `useRetireEntity()` delegates to `retireCatalogEntity`.
 - `api/use-catalog-editor.ts`: `useItemEditor`, `useCategoryEditor`,
-  `useGroupEditor` create their controller once per mounted modal, keep latest props
-  in a ref updated by an effect, and return `{ editor, state }` from
+  `useGroupEditor` create their controller once per mounted modal, sync latest props
+  with `editor.setProps(props)` in an effect, and return `{ editor, state }` from
   `useSyncExternalStore`.
 
 ## 5. Implementation
