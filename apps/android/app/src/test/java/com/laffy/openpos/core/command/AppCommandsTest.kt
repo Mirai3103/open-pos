@@ -158,12 +158,13 @@ class AppCommandsTest {
         val finished = CompletableDeferred<String>()
 
         val caller = launch {
-            commands.run {
+            val result = commands.run {
                 started.complete(Unit)
                 gate.await()
-                finished.complete("done")
+                if (!finished.complete("done")) error("already completed")
                 "done"
             }
+            if (result != "done") error("unexpected result $result")
         }
         started.await()
         caller.cancel()
@@ -180,12 +181,9 @@ class AppCommandsTest {
     @Test
     fun runPropagatesBlockCancellationToCaller() = runTest {
         val commands = commands(backgroundScope)
-        var error: Throwable? = null
-        try {
+        val error = runCatching {
             commands.run { throw CancellationException("cancelled") }
-        } catch (e: CancellationException) {
-            error = e
-        }
+        }.exceptionOrNull()
         assertTrue(error is CancellationException)
     }
 
