@@ -10,7 +10,7 @@ import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.SessionTable
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CompletableDeferred
@@ -29,13 +29,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-
-private class FakeDineInPrefs(
-    override var serverUrl: String? = "http://192.168.1.10:8080",
-    override var token: String? = "tok-1",
-    override var lastLoginCode: String? = "TH01",
-    override var activeSessionId: String? = "s-1",
-) : AppPrefs
 
 private fun dineInDraftSession(
     id: String = "s-1",
@@ -127,7 +120,7 @@ class DineInControllerTest {
 
     private data class Harness(
         val api: FakePosApi,
-        val prefs: FakeDineInPrefs,
+        val prefs: FakeAppPrefs,
         val store: SaleStore,
         val controller: DineInController,
     )
@@ -137,7 +130,7 @@ class DineInControllerTest {
         initialSession: ServiceSession? = dineInDraftSession(),
         api: FakePosApi = FakePosApi(),
     ): Harness {
-        val prefs = FakeDineInPrefs(activeSessionId = initialSession?.id)
+        val prefs = FakeAppPrefs(activeSessionId = initialSession?.id)
         api.onCurrentShift = { CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSellableMenu = { emptyList() }
         api.onSessions = { listOfNotNull(initialSession) }

@@ -10,7 +10,7 @@ import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.ManualDiscountKind
 import com.laffy.openpos.testing.FakePosApi
@@ -28,13 +28,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-
-private class FakeDiscountPrefs(
-    override var serverUrl: String? = "http://192.168.1.10:8080",
-    override var token: String? = "tok-1",
-    override var lastLoginCode: String? = "TH01",
-    override var activeSessionId: String? = "s-1",
-) : AppPrefs
 
 private fun discountSession(
     id: String = "s-1",
@@ -96,7 +89,7 @@ class ManualDiscountControllerTest {
 
     private data class Harness(
         val api: FakePosApi,
-        val prefs: FakeDiscountPrefs,
+        val prefs: FakeAppPrefs,
         val store: SaleStore,
         val controller: ManualDiscountController,
     )
@@ -106,7 +99,7 @@ class ManualDiscountControllerTest {
         initialSession: ServiceSession = discountSession(),
         api: FakePosApi = FakePosApi(),
     ): Harness {
-        val prefs = FakeDiscountPrefs(activeSessionId = initialSession.id)
+        val prefs = FakeAppPrefs(activeSessionId = initialSession.id)
         api.onCurrentShift = { CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSellableMenu = { emptyList() }
         api.onSessions = { listOf(initialSession) }

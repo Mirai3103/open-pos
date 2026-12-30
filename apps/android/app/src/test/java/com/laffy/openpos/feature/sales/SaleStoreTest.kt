@@ -19,7 +19,7 @@ import com.laffy.openpos.core.network.StoreProfile
 import com.laffy.openpos.core.network.TableOccupant
 import com.laffy.openpos.core.network.TableOverviewRow
 import com.laffy.openpos.core.network.VietQrBeneficiary
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.rules.FollowNoticeData
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PickerConfig
@@ -40,13 +40,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-private class FakeSalePrefs(
-    override var serverUrl: String? = "http://192.168.1.10:8080",
-    override var token: String? = "tok-1",
-    override var lastLoginCode: String? = "TH01",
-    override var activeSessionId: String? = null,
-) : AppPrefs
 
 private fun takeawaySession(
     id: String = "s-1",
@@ -112,7 +105,7 @@ class SaleStoreTest {
     @Test
     fun firstItemStartsTakeawayThenAdds() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val addedSession = takeawaySession(
             id = "s-1",
@@ -133,7 +126,7 @@ class SaleStoreTest {
     @Test
     fun lostStartAnswerReusesTheRequestId() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         var attempt = 0
         val startIds = mutableListOf<String>()
@@ -161,7 +154,7 @@ class SaleStoreTest {
     @Test
     fun quantityAboveOneAddsToTheMatchingLine() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val existingLine = DraftItem(
             id = "line-1",
@@ -201,7 +194,7 @@ class SaleStoreTest {
     @Test
     fun secondCommandWhileBusyIsNotSent() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val addStarted = CompletableDeferred<Unit>()
         val allowAdd = CompletableDeferred<Unit>()
@@ -227,7 +220,7 @@ class SaleStoreTest {
     @Test
     fun editSendsOnlyChangesSizeLast() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val item = sampleItem(
             sizes = listOf(MenuSize("size-m", "M", 29_000L), MenuSize("size-l", "L", 35_000L)),
@@ -289,7 +282,7 @@ class SaleStoreTest {
     @Test
     fun zeroQuantityRemovesTheLine() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
         api.onRemoveItem = { _, _, _ -> takeawaySession(id = "s-1", items = emptyList()) }
@@ -304,7 +297,7 @@ class SaleStoreTest {
     @Test
     fun staleRefetchDoesNotOverwriteACommand() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
 
         val oldSession = takeawaySession(id = "s-1", items = emptyList())
@@ -348,7 +341,7 @@ class SaleStoreTest {
     @Test
     fun olderRefreshDoesNotOverwriteNewerRefresh() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val olderSession = takeawaySession(
             id = "s-1",
@@ -387,7 +380,7 @@ class SaleStoreTest {
     @Test
     fun unknownOutcomeRereadsBeforeEnabling() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val serverSession = takeawaySession(
             id = "s-1",
@@ -421,7 +414,7 @@ class SaleStoreTest {
     @Test
     fun unknownOutcomeWithFailedRereadTurnsDisconnected() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.setConnected(true)
         api.onAddItem = { _, _, _ -> throw PosApiException(504, "GATEWAY_TIMEOUT", "timeout") }
@@ -438,7 +431,7 @@ class SaleStoreTest {
     @Test
     fun conflictRereads() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
         val refreshed = takeawaySession(id = "s-1", items = listOf(line.copy(quantity = 4)))
@@ -456,7 +449,7 @@ class SaleStoreTest {
     @Test
     fun orderClosedElsewhereClearsThePanelWithNotice() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
 
         // Case 1: CLOSED
@@ -493,7 +486,7 @@ class SaleStoreTest {
     @Test
     fun ownCloseShowsNoNotice() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1", draftState = null))
         val expectedSale = CompletedSale(id = "sale-1", serviceSessionId = "s-1", serviceNumber = "M01")
@@ -510,7 +503,7 @@ class SaleStoreTest {
     @Test
     fun failedReadKeepsWhatIsOnScreen() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val menu = listOf(sampleCategory())
         val session = takeawaySession(id = "s-1")
@@ -538,7 +531,7 @@ class SaleStoreTest {
     @Test
     fun holdKeepsTheServerDraft() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1"))
 
@@ -552,7 +545,7 @@ class SaleStoreTest {
     @Test
     fun restartReopensTheStoredOrder() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-42")
+        val prefs = FakeAppPrefs(activeSessionId = "s-42")
         val stored = takeawaySession(
             id = "s-42",
             items = listOf(DraftItem(id = "line-1", menuItemId = "item-1", name = "Trà sữa", quantity = 2)),
@@ -575,7 +568,7 @@ class SaleStoreTest {
     @Test
     fun topicsMapToExpectedReads() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         api.onSession = { takeawaySession(id = "s-1") }
         api.onSessions = { emptyList() }
@@ -605,7 +598,7 @@ class SaleStoreTest {
     @Test
     fun applySessionIgnoresDifferentOrder() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val active = takeawaySession(id = "s-1")
         val other = takeawaySession(id = "s-2")
@@ -619,7 +612,7 @@ class SaleStoreTest {
     @Test
     fun clearInMemoryStateKeepsActiveSessionId() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-77")
+        val prefs = FakeAppPrefs(activeSessionId = "s-77")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-77"))
         store.showNotice(R.string.error_conflict)
@@ -639,7 +632,7 @@ class SaleStoreTest {
     @Test
     fun openLoadsSelectedSession() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
         val target = takeawaySession(id = "s-5")
         api.onSession = { id ->
@@ -658,7 +651,7 @@ class SaleStoreTest {
     @Test
     fun closingShiftDisablesSelling() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         api.onCurrentShift = { CurrentShift(id = "shift-1", state = "CLOSING") }
 
@@ -671,7 +664,7 @@ class SaleStoreTest {
     @Test
     fun ownAbandonShowsNoNotice() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1"))
         api.onAbandon = { _, _ -> takeawaySession(id = "s-1", state = "ABANDONED", draftState = null) }
@@ -687,7 +680,7 @@ class SaleStoreTest {
     @Test
     fun lostAbandonAnswerReusesTheRequestId() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1"))
         val abandonIds = mutableListOf<String>()
@@ -710,7 +703,7 @@ class SaleStoreTest {
     @Test
     fun cancellationDuringRereadUnwedgesStore() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
         val rereadStarted = CompletableDeferred<Unit>()
@@ -740,7 +733,7 @@ class SaleStoreTest {
     @Test
     fun nonSession404KeepsActiveOrderAndShowsSpecificNotice() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
         val session = takeawaySession(id = "s-1", items = listOf(line))
@@ -766,7 +759,7 @@ class SaleStoreTest {
     @Test
     fun doubleTapCloseDoesNotShowOrderGoneNoticeOnOwnClose() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1", draftState = null))
         val closeStarted = CompletableDeferred<Unit>()
@@ -805,7 +798,7 @@ class SaleStoreTest {
     @Test
     fun signOutDuringCommandDoesNotLeakUnauthorizedNotice() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
         store.applySession(takeawaySession(id = "s-1", items = listOf(line)))
@@ -827,7 +820,7 @@ class SaleStoreTest {
     @Test
     fun lostCloseAnswerReusesTheRequestId() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1", draftState = null))
         val closeIds = mutableListOf<String>()
@@ -855,7 +848,7 @@ class SaleStoreTest {
     @Test
     fun closeRefusalKeepsTheOrder() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val active = takeawaySession(id = "s-1", draftState = null)
         store.applySession(active)
@@ -875,7 +868,7 @@ class SaleStoreTest {
     @Test
     fun openingAnotherOrderKeepsTheCurrentDraft() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
         val draft = takeawaySession(
             id = "s-1",
@@ -900,7 +893,7 @@ class SaleStoreTest {
     @Test
     fun refreshTablesFetchesTablesOverviewWithoutRefetchingMenu() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         api.onTablesOverview = {
             listOf(
@@ -928,7 +921,7 @@ class SaleStoreTest {
     @Test
     fun refreshAllTopicsFetchesStoreProfileAndPopulatesUnassigned() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val fixedNowMs = java.time.Instant.parse("2026-12-28T06:15:00Z").toEpochMilli()
         val store = SaleStore(
             api = { api },
@@ -991,7 +984,7 @@ class SaleStoreTest {
     @Test
     fun switchModeDineInWhenIdleUpdatesPreferredModeAndStartsDineIn() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val started = dineInSession(id = "d-10", tables = emptyList())
         val afterAdd = dineInSession(
@@ -1024,7 +1017,7 @@ class SaleStoreTest {
     @Test
     fun switchModeDineInOnUncommittedTakeawayCallsSetServiceMode() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val takeaway = takeawaySession(id = "s-1")
         val converted = dineInSession(id = "s-1", serviceNumber = "M01", tables = emptyList())
@@ -1049,7 +1042,7 @@ class SaleStoreTest {
     @Test
     fun addItemBetweenDineInRoundsCallsStartNewDraftFirst() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val prefs = FakeAppPrefs(activeSessionId = "d-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val betweenRounds = dineInSession(
             id = "d-1",
@@ -1078,7 +1071,7 @@ class SaleStoreTest {
     @Test
     fun addItemRetriesAfterNewOrderDraftNotAvailable() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val prefs = FakeAppPrefs(activeSessionId = "d-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val betweenRounds = dineInSession(
             id = "d-1",
@@ -1110,7 +1103,7 @@ class SaleStoreTest {
     @Test
     fun activeDineInSessionStaysAliveAcrossRefreshes() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val prefs = FakeAppPrefs(activeSessionId = "d-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val activeDineIn = dineInSession(
             id = "d-1",
@@ -1131,7 +1124,7 @@ class SaleStoreTest {
     @Test
     fun refreshFollowsMergedSessionAndSetsFollowNoticeExcludingAbsorbedTable() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val prefs = FakeAppPrefs(activeSessionId = "s1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val activeBeforeMerge = dineInSession(
             id = "s1",
@@ -1168,7 +1161,7 @@ class SaleStoreTest {
     @Test
     fun conflictRereadFollowsMergedSessionAndSetsFollowNotice() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val prefs = FakeAppPrefs(activeSessionId = "s1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val line = DraftItem(id = "line-1", menuItemId = "item-1", name = "Cà phê", quantity = 1)
         val activeBeforeMerge = dineInSession(
@@ -1203,7 +1196,7 @@ class SaleStoreTest {
     @Test
     fun addItemFollowsMergedSessionAndRetriesOnceOnSurvivor() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val prefs = FakeAppPrefs(activeSessionId = "s1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val activeBeforeMerge = dineInSession(
             id = "s1",
@@ -1253,7 +1246,7 @@ class SaleStoreTest {
     @Test
     fun ensureStoreProfileFetchesOnceWhenMissingAndOpenMergedSurvivorUpdatesImmediately() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val prefs = FakeAppPrefs(activeSessionId = "s1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val profile = StoreProfile(storeName = "Quán A")
         api.onStoreProfile = { profile }
@@ -1273,7 +1266,7 @@ class SaleStoreTest {
     @Test
     fun applySessionHandlesMergedFollowAndAbandonForwardsReason() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val prefs = FakeAppPrefs(activeSessionId = "s1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = this, newId = idSequence())
         val activeBeforeMerge = dineInSession(id = "s1", tables = listOf(SessionTable("t-4", "Bàn 4")))
         val merged = dineInSession(id = "s1", state = "MERGED", mergedInto = "s2", tables = emptyList())
@@ -1301,7 +1294,7 @@ class SaleStoreTest {
     @Test
     fun refreshTablesAndSessionsUpdatesBoth() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         api.onTablesOverview = { listOf(TableOverviewRow(id = "t-1", name = "Bàn 1")) }
         api.onSessions = { listOf(dineInSession(id = "u-1", tables = emptyList())) }
@@ -1317,7 +1310,7 @@ class SaleStoreTest {
     @Test
     fun addItemReturnsFalseWhenStartNewDraftReturnsClosedSession() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val prefs = FakeAppPrefs(activeSessionId = "d-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(dineInSession(id = "d-1", draftState = null))
         api.onStartNewDraft = { _, _ -> dineInSession(id = "d-1", state = "CLOSED", draftState = null) }
@@ -1334,7 +1327,7 @@ class SaleStoreTest {
     @Test
     fun addItemReturnsFalseWhenRetryHopMergesAgainDuringStartNewDraft() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s1")
+        val prefs = FakeAppPrefs(activeSessionId = "s1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val s1 = dineInSession(id = "s1", tables = listOf(SessionTable("t-4", "Bàn 4")))
         val s1Merged = dineInSession(id = "s1", state = "MERGED", mergedInto = "s2", draftState = null)
@@ -1370,7 +1363,7 @@ class SaleStoreTest {
     @Test
     fun addItemReturnsFalseWhenAddItemReturnsClosedSession() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1"))
         api.onAddItem = { _, _, _ -> takeawaySession(id = "s-1", state = "CLOSED", draftState = null) }
@@ -1386,7 +1379,7 @@ class SaleStoreTest {
     @Test
     fun addItemReturnsFalseWhenNewOrderDraftNotAvailableRereadFindsClosedSession() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "d-1")
+        val prefs = FakeAppPrefs(activeSessionId = "d-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(dineInSession(id = "d-1", draftState = null))
         api.onStartNewDraft = { _, _ ->
@@ -1406,7 +1399,7 @@ class SaleStoreTest {
     @Test
     fun refreshAllTopicsKeepsConnectedWhenStoreProfileFailsAndRetriesLazily() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val profile = StoreProfile(storeName = "Quán Mẫu")
 
@@ -1430,7 +1423,7 @@ class SaleStoreTest {
     @Test
     fun applyShiftUpdatesShiftOpenAndShiftClosing() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
 
         store.applyShift(null)
@@ -1457,7 +1450,7 @@ class SaleStoreTest {
     @Test
     fun refreshWithIncludeShiftFalseSkipsCurrentShiftAndStillReadsStoreProfile() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val profile = StoreProfile(storeName = "Quán Mẫu")
 
@@ -1484,7 +1477,7 @@ class SaleStoreTest {
     @Test
     fun refreshShiftTopicUpdatesAndClearsShiftState() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
 
         api.onCurrentShift = { CurrentShift(id = "sh-1", state = "CLOSING") }
@@ -1503,7 +1496,7 @@ class SaleStoreTest {
     @Test
     fun markSessionClosedClearsActiveSessionWithoutGoneNotice() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs()
+        val prefs = FakeAppPrefs()
         val activeSession = ServiceSession(
             id = "sess-1",
             serviceNumber = "101",
@@ -1537,7 +1530,7 @@ class SaleStoreTest {
     @Test
     fun setOrderNoteTrimsInputUpdatesSessionAndClearsRetryIdOnSuccess() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1"))
 
@@ -1565,7 +1558,7 @@ class SaleStoreTest {
     @Test
     fun setOrderNoteReusesRequestIdOnRetryAndDoesNotSetNoticeOnFailure() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         store.applySession(takeawaySession(id = "s-1"))
 
@@ -1601,7 +1594,7 @@ class SaleStoreTest {
     @Test
     fun addItemWithQuantityTwoWhenIdenticalDiscountedLineExistsTargetsNewUndiscountedLine() = runTest {
         val api = FakePosApi()
-        val prefs = FakeSalePrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = idSequence())
         val discountedLine = DraftItem(
             id = "line-disc",

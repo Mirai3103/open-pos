@@ -12,7 +12,7 @@ import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.StoreProfile
 import com.laffy.openpos.core.network.SessionTable
 import com.laffy.openpos.core.network.VietQrBeneficiary
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
 import com.laffy.openpos.feature.sales.rules.PayPayload
@@ -34,13 +34,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-
-private class FakeCheckoutPrefs(
-    override var serverUrl: String? = "http://192.168.1.10:8080",
-    override var token: String? = "tok-1",
-    override var lastLoginCode: String? = "TH01",
-    override var activeSessionId: String? = "s-1",
-) : AppPrefs
 
 private val testBeneficiary = VietQrBeneficiary(
     bankBin = "970436",
@@ -199,7 +192,7 @@ class CheckoutControllerTest {
         scope: kotlinx.coroutines.CoroutineScope,
         initialSession: ServiceSession?,
         api: FakePosApi = FakePosApi(),
-        prefs: FakeCheckoutPrefs = FakeCheckoutPrefs(activeSessionId = initialSession?.id),
+        prefs: FakeAppPrefs = FakeAppPrefs(activeSessionId = initialSession?.id),
         storeProfile: StoreProfile? = testStoreProfile,
     ): Triple<FakePosApi, SaleStore, CheckoutController> {
         api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
@@ -544,7 +537,7 @@ class CheckoutControllerTest {
     @Test
     fun nextCustomerClearsPanelAndIds() = runTest {
         val api = FakePosApi()
-        val prefs = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val initial = awaitingPaymentSession(balanceVnd = 166_000L)
         api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSessions = { listOf(initial) }
@@ -621,7 +614,7 @@ class CheckoutControllerTest {
     @Test
     fun sessionChangeResetsIds() = runTest {
         val api = FakePosApi()
-        val prefs = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val mint = idSequence()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
         val ids = CheckoutIds(mint)
@@ -664,7 +657,7 @@ class CheckoutControllerTest {
     @Test
     fun sessionChangeClosesPaidAndBlocksResubmitForOtherSession() = runTest {
         val api = FakePosApi()
-        val prefs = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val initial = awaitingPaymentSession(id = "s-1", balanceVnd = 166_000L)
         api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSessions = { listOf(initial) }
@@ -1332,7 +1325,7 @@ class CheckoutControllerTest {
     @Test
     fun payRequestIdIsPreservedAcrossRetryWhenSessionChangesToNullOrMergedWhileOutcomeUnknown() = runTest {
         // Case 1: session drops to null during unknown outcome (e.g. reread 404/CLOSED)
-        val prefs1 = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs1 = FakeAppPrefs(activeSessionId = "s-1")
         val (api1, store1, controller1) = setupReadyStore(
             scope = backgroundScope,
             initialSession = awaitingPaymentSession(id = "s-1", balanceVnd = 50_000L, transferReference = "CF50"),
@@ -1372,7 +1365,7 @@ class CheckoutControllerTest {
         )
 
         // Case 2: session moves to merged survivor s-2 while pay is inFlight and then fails with network error
-        val prefs2 = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs2 = FakeAppPrefs(activeSessionId = "s-1")
         val (api2, store2, controller2) = setupReadyStore(
             scope = backgroundScope,
             initialSession = awaitingPaymentSession(id = "s-1", balanceVnd = 75_000L, serviceMode = "DINE_IN", transferReference = "B01"),
