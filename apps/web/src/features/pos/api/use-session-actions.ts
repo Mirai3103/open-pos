@@ -11,22 +11,7 @@ import { createRetryableRequestId } from "@/lib/command";
 import { unwrap } from "@/lib/unwrap";
 import type { PreparationCancelUnitsResponse } from "@/api/generated/models";
 import { applySessionProjection } from "./sales-session-command";
-
-export type AbandonReason = "CUSTOMER_REQUEST" | "CUSTOMER_LEFT";
-
-export const CANCEL_UNIT_REASONS = [
-  { value: "CUSTOMER_REQUEST", label: "Khách yêu cầu" },
-  { value: "ORDER_ENTRY_ERROR", label: "Lỗi nhập đơn" },
-  { value: "ITEM_UNAVAILABLE", label: "Món không có sẵn" },
-  { value: "OTHER", label: "Lý do khác" },
-] as const;
-
-export const CANCEL_UNIT_REASON_LABELS: Record<string, string> = {
-  CUSTOMER_REQUEST: "Khách yêu cầu",
-  ORDER_ENTRY_ERROR: "Lỗi nhập đơn",
-  ITEM_UNAVAILABLE: "Món không có sẵn",
-  OTHER: "Lý do khác",
-};
+import type { AbandonReason } from "./session-corrections";
 
 /**
  * Hủy đơn / Hủy bàn, Xóa món đang soạn, Bỏ đợt chưa gửi bếp and Gộp bàn for

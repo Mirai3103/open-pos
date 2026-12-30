@@ -40,7 +40,8 @@ import {
   executeManualDiscountSubmit,
   useManualDiscountMutations,
 } from "../api/use-manual-discount";
-import { CANCEL_UNIT_REASON_LABELS, useSessionActions } from "../api/use-session-actions";
+import { useSessionActions } from "../api/use-session-actions";
+import { CANCEL_UNIT_REASON_LABELS } from "../api/session-corrections";
 import { useChangeTables } from "../hooks/use-change-tables";
 import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
