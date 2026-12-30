@@ -5,9 +5,11 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.VietQrBeneficiary
-import com.laffy.openpos.feature.discount.ManualDiscountController
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
@@ -882,7 +884,7 @@ class CheckoutController(
 
     private fun isZeroUnconfirmed(error: Throwable, confirmZero: Boolean): Boolean =
         error is PosApiException &&
-            error.code == ManualDiscountController.CODE_DISCOUNT_ZERO_UNCONFIRMED &&
+            error.code == ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED &&
             !confirmZero
 
     private fun handleZeroUnconfirmed(
@@ -1082,7 +1084,7 @@ class CheckoutController(
 
         store.applySession(paidSession)
         val updatedCheck = findCheckById(paidSession, payload.checkId)
-        if (updatedCheck != null && (updatedCheck.state != "SETTLED" || updatedCheck.balanceVnd > 0L)) {
+        if (updatedCheck != null && (updatedCheck.state != WireStates.SETTLED || updatedCheck.balanceVnd > 0L)) {
             lastPayPayload = null
             ids.paymentDone()
             if (store.state.value.session?.id != paidSession.id) {
@@ -1250,8 +1252,8 @@ class CheckoutController(
         selectOpenCheck(session) == null && latestPayment(session) != null
 
     private fun parsePaymentMethod(raw: String?): PaymentMethod? = when (raw) {
-        "CASH" -> PaymentMethod.CASH
-        "MANUAL_QR" -> PaymentMethod.MANUAL_QR
+        WireValues.PAYMENT_METHOD_CASH -> PaymentMethod.CASH
+        WireValues.PAYMENT_METHOD_MANUAL_QR -> PaymentMethod.MANUAL_QR
         else -> null
     }
 
@@ -1263,21 +1265,21 @@ class CheckoutController(
 
     companion object {
         val COMMIT_FAILURE_CODES: Set<String> = setOf(
-            "EMPTY_DRAFT",
-            "COMMIT_MENU_ITEM_UNAVAILABLE",
-            "COMMIT_MENU_ITEM_RETIRED",
-            "COMMIT_SIZE_REQUIRED",
-            "COMMIT_SIZE_INVALID",
-            "COMMIT_SIZE_UNAVAILABLE",
-            "COMMIT_SIZE_RETIRED",
-            "COMMIT_MODIFIER_OPTION_INVALID",
-            "COMMIT_MODIFIER_OPTION_UNAVAILABLE",
-            "COMMIT_MODIFIER_OPTION_RETIRED",
-            "COMMIT_MODIFIER_GROUP_INVALID",
-            "COMMIT_MODIFIER_GROUP_RETIRED",
-            "DRAFT_DISCOUNT_CONFLICT",
+            ServerErrorCodes.EMPTY_DRAFT,
+            ServerErrorCodes.COMMIT_MENU_ITEM_UNAVAILABLE,
+            ServerErrorCodes.COMMIT_MENU_ITEM_RETIRED,
+            ServerErrorCodes.COMMIT_SIZE_REQUIRED,
+            ServerErrorCodes.COMMIT_SIZE_INVALID,
+            ServerErrorCodes.COMMIT_SIZE_UNAVAILABLE,
+            ServerErrorCodes.COMMIT_SIZE_RETIRED,
+            ServerErrorCodes.COMMIT_MODIFIER_OPTION_INVALID,
+            ServerErrorCodes.COMMIT_MODIFIER_OPTION_UNAVAILABLE,
+            ServerErrorCodes.COMMIT_MODIFIER_OPTION_RETIRED,
+            ServerErrorCodes.COMMIT_MODIFIER_GROUP_INVALID,
+            ServerErrorCodes.COMMIT_MODIFIER_GROUP_RETIRED,
+            ServerErrorCodes.DRAFT_DISCOUNT_CONFLICT,
         )
 
-        val SUBMIT_ALREADY_DONE_CODES: Set<String> = setOf("NOTHING_TO_SUBMIT")
+        val SUBMIT_ALREADY_DONE_CODES: Set<String> = setOf(ServerErrorCodes.NOTHING_TO_SUBMIT)
     }
 }

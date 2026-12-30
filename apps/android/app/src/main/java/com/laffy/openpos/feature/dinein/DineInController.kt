@@ -3,9 +3,9 @@ package com.laffy.openpos.feature.dinein
 import androidx.annotation.StringRes
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.checkout.CheckoutController
-import com.laffy.openpos.feature.discount.ManualDiscountController
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.DineInIds
@@ -125,7 +125,7 @@ class DineInController(
                         if (error is SessionSwitchedException) return@launch
                         if (
                             error is PosApiException &&
-                            error.code == ManualDiscountController.CODE_DISCOUNT_ZERO_UNCONFIRMED &&
+                            error.code == ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED &&
                             !confirmZero
                         ) {
                             synchronized(stateLock) {

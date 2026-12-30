@@ -5,7 +5,7 @@ import com.laffy.openpos.core.network.AuthSession
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.SignInResult
 import com.laffy.openpos.core.network.StaffProfile
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,13 +19,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-private class FakeAppPrefs(
-    override var serverUrl: String? = "http://192.168.1.10:8080",
-    override var token: String? = null,
-    override var lastLoginCode: String? = null,
-    override var activeSessionId: String? = null,
-) : AppPrefs
 
 private fun signInResult(
     token: String = "tok-1",

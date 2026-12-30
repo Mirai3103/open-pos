@@ -9,8 +9,9 @@ import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.ManualDiscountKind
 import com.laffy.openpos.testing.FakePosApi
@@ -28,13 +29,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-
-private class FakeDiscountPrefs(
-    override var serverUrl: String? = "http://192.168.1.10:8080",
-    override var token: String? = "tok-1",
-    override var lastLoginCode: String? = "TH01",
-    override var activeSessionId: String? = "s-1",
-) : AppPrefs
 
 private fun discountSession(
     id: String = "s-1",
@@ -96,7 +90,7 @@ class ManualDiscountControllerTest {
 
     private data class Harness(
         val api: FakePosApi,
-        val prefs: FakeDiscountPrefs,
+        val prefs: FakeAppPrefs,
         val store: SaleStore,
         val controller: ManualDiscountController,
     )
@@ -106,7 +100,7 @@ class ManualDiscountControllerTest {
         initialSession: ServiceSession = discountSession(),
         api: FakePosApi = FakePosApi(),
     ): Harness {
-        val prefs = FakeDiscountPrefs(activeSessionId = initialSession.id)
+        val prefs = FakeAppPrefs(activeSessionId = initialSession.id)
         api.onCurrentShift = { CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSellableMenu = { emptyList() }
         api.onSessions = { listOf(initialSession) }
@@ -212,7 +206,7 @@ class ManualDiscountControllerTest {
     fun applyDiscountZeroUnconfirmedOnCheckAndCommittedItemSetsPendingZeroConfirm() = runTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 40_000L, checkDiscountVnd = 10_000L))
         h.api.onSetCheckDiscount = { _, _, _, _, _, _ ->
-            throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+            throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
         }
 
         val checkOutcome = h.controller.applyDiscount(
@@ -239,7 +233,7 @@ class ManualDiscountControllerTest {
         assertNull(h.controller.state.value.pendingZeroConfirm)
 
         h.api.onSetCommittedItemDiscount = { _, _, _, _, _, _, _ ->
-            throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+            throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
         }
         val itemOutcome = h.controller.applyDiscount(
             ManualDiscountTarget.CommittedItem("s-1", "ci-1"),
@@ -267,7 +261,7 @@ class ManualDiscountControllerTest {
         h.api.onSetCheckDiscount = { _, _, _, _, reqId, confirmZero ->
             attempts += reqId to confirmZero
             if (!confirmZero) {
-                throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+                throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
             }
             zeroedSession
         }
@@ -301,7 +295,7 @@ class ManualDiscountControllerTest {
         val zeroedSession = discountSession(checkChargeVnd = 0L, checkDiscountVnd = 50_000L)
         h.api.onSetCheckDiscount = { _, _, _, _, reqId, confirmZero ->
             if (!confirmZero) {
-                throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+                throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
             }
             confirmedIds += reqId
             when (confirmedIds.size) {
@@ -342,7 +336,7 @@ class ManualDiscountControllerTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 50_000L))
         h.api.onSetCheckDiscount = { _, _, _, _, _, confirmZero ->
             if (!confirmZero) {
-                throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+                throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
             }
             throw PosApiException(409, "CHECK_DISCOUNTS_LOCKED", "locked")
         }
@@ -367,7 +361,7 @@ class ManualDiscountControllerTest {
         val h = setup(backgroundScope, discountSession(checkChargeVnd = 50_000L))
         h.api.onSetCheckDiscount = { _, _, _, _, _, confirmZero ->
             if (!confirmZero) {
-                throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+                throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
             }
             throw IOException("lost")
         }
@@ -487,7 +481,7 @@ class ManualDiscountControllerTest {
             if (!confirmZero && reqIds.size == 1) {
                 callStarted.complete(Unit)
                 allowCall.await()
-                throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+                throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
             }
             discountSession()
         }
@@ -593,7 +587,7 @@ class ManualDiscountControllerTest {
             val release = CompletableDeferred<Unit>()
             h.api.onSetCheckDiscount = { _, _, _, _, _, confirmZero ->
                 if (!confirmZero) {
-                    throw PosApiException(409, "DISCOUNT_ZERO_UNCONFIRMED", "confirm zero")
+                    throw PosApiException(409, ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, "confirm zero")
                 }
                 started.complete(Unit)
                 release.await()

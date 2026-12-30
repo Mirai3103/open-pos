@@ -51,6 +51,8 @@ import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.feature.auth.AuthState
 import com.laffy.openpos.feature.auth.LockScreen
 import com.laffy.openpos.feature.auth.SignInScreen
@@ -94,10 +96,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val SERVICE_MODE_DINE_IN = "DINE_IN"
-private const val SHIFT_STATE_OPEN = "OPEN"
-private const val SHIFT_STATE_CLOSING = "CLOSING"
-private const val ROLE_MANAGER = "MANAGER"
 
 @Composable
 fun OpenPosApp(
@@ -241,7 +239,7 @@ fun OpenPosApp(
     val currentShiftState = shiftState.shift?.state
 
     LaunchedEffect(isActiveCashier, currentShiftId, currentShiftState, blindCountOn) {
-        if (!isActiveCashier || currentShiftId == null || currentShiftState != SHIFT_STATE_OPEN || blindCountOn) {
+        if (!isActiveCashier || currentShiftId == null || currentShiftState != WireStates.OPEN || blindCountOn) {
             container.shiftDetailStore.clear()
         }
     }
@@ -250,7 +248,7 @@ fun OpenPosApp(
         if (isActiveCashier &&
             activeTab == PosTab.SHIFT &&
             currentShiftId != null &&
-            currentShiftState == SHIFT_STATE_OPEN &&
+            currentShiftState == WireStates.OPEN &&
             !blindCountOn
         ) {
             container.shiftDetailStore.refresh(currentShiftId)
@@ -275,7 +273,7 @@ fun OpenPosApp(
                     val activeShift = container.shiftStore.state.value.shift
                     if (latestActiveTab == PosTab.SHIFT &&
                         activeShift != null &&
-                        activeShift.state == SHIFT_STATE_OPEN &&
+                        activeShift.state == WireStates.OPEN &&
                         !container.storeFeaturesStore.state.value.blindShiftCountEnabled &&
                         topics.any { it in ShiftDetailStore.REFRESH_TOPICS }
                     ) {
@@ -342,7 +340,7 @@ fun OpenPosApp(
                     val activeShift = container.shiftStore.state.value.shift
                     if (!container.storeFeaturesStore.state.value.blindShiftCountEnabled &&
                         activeShift?.id == id &&
-                        activeShift.state == SHIFT_STATE_OPEN
+                        activeShift.state == WireStates.OPEN
                     ) {
                         container.shiftDetailStore.refresh(id)
                     }
@@ -375,7 +373,7 @@ fun OpenPosApp(
             onCompletedSaleDismiss = {
                 val sale = completedSale
                 completedSale = null
-                if (sale != null && sale.serviceMode == SERVICE_MODE_DINE_IN && sale.tableNames.isNotEmpty()) {
+                if (sale != null && sale.serviceMode == WireValues.SERVICE_MODE_DINE_IN && sale.tableNames.isNotEmpty()) {
                     activeTab = PosTab.TABLES
                 }
             },
@@ -496,7 +494,7 @@ private fun OpenPosApp(
                     val shiftTabStatus = when {
                         !shiftState.loaded -> ShiftTabStatus.UNKNOWN
                         shiftState.shift == null -> ShiftTabStatus.CLOSED
-                        shiftState.shift.state == SHIFT_STATE_CLOSING -> ShiftTabStatus.CLOSING
+                        shiftState.shift.state == WireStates.CLOSING -> ShiftTabStatus.CLOSING
                         else -> ShiftTabStatus.OPEN
                     }
                     val compact = rememberCompactWidth()
@@ -603,7 +601,7 @@ private fun OpenPosApp(
                                                     detailState = shiftDetailState,
                                                     blindCountOn = blindCountOn,
                                                     connected = saleState.connected,
-                                                    managerPrefillCode = if (ROLE_MANAGER in activeIdentity.roles) {
+                                                    managerPrefillCode = if (WireValues.ROLE_MANAGER in activeIdentity.roles) {
                                                         activeIdentity.loginCode
                                                     } else {
                                                         ""

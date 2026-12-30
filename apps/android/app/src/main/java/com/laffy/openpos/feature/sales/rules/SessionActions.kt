@@ -3,19 +3,14 @@ package com.laffy.openpos.feature.sales.rules
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 
-private const val SESSION_ACTIVE = "ACTIVE"
-private const val SESSION_CLOSED = "CLOSED"
-private const val SESSION_MERGED = "MERGED"
-private const val DRAFT_EDITABLE = "EDITABLE"
-private const val CHECK_OPEN = "OPEN"
-private const val UNIT_QUEUED = "QUEUED"
-private const val ABANDON_REASON_CUSTOMER_REQUEST = "CUSTOMER_REQUEST"
-private const val ABANDON_REASON_CUSTOMER_LEFT = "CUSTOMER_LEFT"
+
 
 /** Cancel reason for abandoning a takeaway session (`CUSTOMER_LEFT` once committed unpaid). */
 fun takeawayAbandonReason(phase: PosPhase): String =
-    if (phase == PosPhase.AWAITING_PAYMENT) ABANDON_REASON_CUSTOMER_LEFT else ABANDON_REASON_CUSTOMER_REQUEST
+    if (phase == PosPhase.AWAITING_PAYMENT) WireValues.ABANDON_REASON_CUSTOMER_LEFT else WireValues.ABANDON_REASON_CUSTOMER_REQUEST
 
 /** Cancel command triggered by a screen's cancel button, or none when unavailable. */
 enum class CancelAction {
@@ -36,12 +31,12 @@ enum class CancelSurface {
  * so Abandon is blocked until the cashier refunds the customer first.
  */
 fun holdsMoneyWithoutOrder(session: ServiceSession?): Boolean {
-    if (session == null || session.state != SESSION_ACTIVE || isDineIn(session)) return false
+    if (session == null || session.state != WireStates.ACTIVE || isDineIn(session)) return false
     return session.orders.isEmpty() && !canAbandon(session)
 }
 
 private fun hasDraftItems(session: ServiceSession): Boolean {
-    return session.draft?.state == DRAFT_EDITABLE && session.draft.items.isNotEmpty()
+    return session.draft?.state == WireStates.EDITABLE && session.draft.items.isNotEmpty()
 }
 
 /** Returns which cancel action [surface] should offer for [session], or null if hidden. */
@@ -93,9 +88,9 @@ private fun Check.holdsMoney(): Boolean {
  * checks when a unit cannot be mapped to a specific check via `orderItemId`.
  */
 fun selectCancellableQueuedUnits(session: ServiceSession?): List<PreparationUnit> {
-    if (session == null || session.state != SESSION_ACTIVE) return emptyList()
+    if (session == null || session.state != WireStates.ACTIVE) return emptyList()
     val queuedUnits = session.preparationUnits.filter { unit ->
-        unit.id.isNotBlank() && unit.state == UNIT_QUEUED
+        unit.id.isNotBlank() && unit.state == WireStates.QUEUED
     }
     if (queuedUnits.isEmpty()) return emptyList()
 
@@ -144,7 +139,7 @@ data class MergeCandidate(
 /** Converts [session] into a [MergeCandidate] summarizing its label, round count, and open bill. */
 fun toMergeCandidate(session: ServiceSession): MergeCandidate {
     val openTotalVnd = listLiveChecks(session)
-        .filter { it.state == CHECK_OPEN }
+        .filter { it.state == WireStates.OPEN }
         .sumOf { it.balanceVnd }
     return MergeCandidate(
         sessionId = session.id,
@@ -161,7 +156,7 @@ fun mergeCandidates(
 ): List<MergeCandidate> {
     return active
         .filter { other ->
-            other.id != self.id && other.state == SESSION_ACTIVE && isDineIn(other)
+            other.id != self.id && other.state == WireStates.ACTIVE && isDineIn(other)
         }
         .map(::toMergeCandidate)
 }
@@ -188,11 +183,11 @@ fun nextSessionPointer(
     }
 
     val state = session?.state
-    if (state == SESSION_MERGED) {
+    if (state == WireStates.MERGED) {
         val into = session.mergedInto?.takeIf { it.isNotBlank() }
         return if (into != null) SessionPointerAction.Follow(into) else SessionPointerAction.Drop
     }
-    if (!state.isNullOrEmpty() && state != SESSION_ACTIVE && state != SESSION_CLOSED) {
+    if (!state.isNullOrEmpty() && state != WireStates.ACTIVE && state != WireStates.CLOSED) {
         return SessionPointerAction.Drop
     }
     return SessionPointerAction.Keep
@@ -264,7 +259,7 @@ fun resolveFollowNotice(
     into: ServiceSession?,
     absorbedTableIds: List<String> = emptyList(),
 ): FollowNoticeData? {
-    if (into == null || into.state != SESSION_ACTIVE) return null
+    if (into == null || into.state != WireStates.ACTIVE) return null
     val absorbedSet = absorbedTableIds.toSet()
     val own = into.tables.filter { it.id !in absorbedSet }
     val intoLabel = sessionName(if (own.isNotEmpty()) into.copy(tables = own) else into)

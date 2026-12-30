@@ -47,6 +47,7 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.ShiftDetail
 import com.laffy.openpos.core.network.ShiftUnpaidSummary
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.feature.shift.ShiftDetailState
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
 import com.laffy.openpos.ui.components.PosInTreeDialog
@@ -58,7 +59,6 @@ import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoTitleMedium
 import java.util.Locale
 
-private const val SHIFT_STATE_OPEN = "OPEN"
 
 private enum class ShiftDetailView {
     OVERVIEW,
@@ -197,7 +197,7 @@ private fun ShiftDetailDialogHeader(
 ) {
     val compact = rememberCompactWidth()
     val shortId = remember(shiftId) { shiftId.take(8).uppercase(Locale.ROOT) }
-    val showOpenPill = detail == null || detail.shift.state == SHIFT_STATE_OPEN
+    val showOpenPill = detail == null || detail.shift.state == WireStates.OPEN
     val subtitle = detail?.let {
         stringResource(
             R.string.shift_detail_subtitle,

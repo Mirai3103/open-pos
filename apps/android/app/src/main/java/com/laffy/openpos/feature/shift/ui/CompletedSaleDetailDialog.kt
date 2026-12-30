@@ -44,6 +44,8 @@ import com.laffy.openpos.core.network.CompletedSaleCheck
 import com.laffy.openpos.core.network.Payment
 import com.laffy.openpos.core.network.PostSaleCorrection
 import com.laffy.openpos.core.network.Refund
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.feature.shift.rules.formatOrderNumber
 import com.laffy.openpos.feature.shift.rules.formatShiftPlaceLabel
 import com.laffy.openpos.feature.shift.rules.visibleCompletedSaleChecks
@@ -64,11 +66,7 @@ import com.laffy.openpos.ui.theme.monoTitleSmall
 import kotlinx.coroutines.CancellationException
 
 private const val PLACEHOLDER_DASH = "—"
-private const val DISCOUNT_SCOPE_ITEM = "ITEM"
-private const val ADJUSTMENT_KIND_COMP = "COMP"
-private const val ADJUSTMENT_KIND_CANCELLATION = "CANCELLATION"
-private const val ADJUSTMENT_KIND_WITHDRAWAL = "WITHDRAWAL"
-private const val REFUND_STATE_COMPLETED = "COMPLETED"
+
 
 private data class SaleItemDiscountShare(
     val label: String?,
@@ -580,15 +578,15 @@ private fun SaleDetailAllocationDetails(
 @Composable
 private fun SaleDetailAdjustmentSummaryRow(adjustment: ChargeAdjustment) {
     val label = when (adjustment.kind) {
-        ADJUSTMENT_KIND_COMP -> stringResource(R.string.sale_detail_comp_label)
-        ADJUSTMENT_KIND_CANCELLATION -> stringResource(R.string.sales_adjustment_cancellation)
-        ADJUSTMENT_KIND_WITHDRAWAL -> stringResource(R.string.sales_adjustment_withdrawal)
+        WireValues.ADJUSTMENT_KIND_COMP -> stringResource(R.string.sale_detail_comp_label)
+        WireValues.ADJUSTMENT_KIND_CANCELLATION -> stringResource(R.string.sales_adjustment_cancellation)
+        WireValues.ADJUSTMENT_KIND_WITHDRAWAL -> stringResource(R.string.sales_adjustment_withdrawal)
         else -> adjustment.kind.ifBlank { stringResource(R.string.sale_detail_comp_label) }
     }
     val detailText = formatCompReasonNote(
         reason = adjustment.reason,
         note = adjustment.note,
-        translateCompReason = adjustment.kind == ADJUSTMENT_KIND_COMP,
+        translateCompReason = adjustment.kind == WireValues.ADJUSTMENT_KIND_COMP,
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -685,7 +683,7 @@ private fun SaleDetailPaymentRow(payment: Payment) {
 
 @Composable
 private fun SaleDetailRefundRow(refund: Refund) {
-    val isCompleted = refund.completion != null || refund.state == REFUND_STATE_COMPLETED
+    val isCompleted = refund.completion != null || refund.state == WireStates.COMPLETED
     val methodLabel = shiftPaymentMethodLabelRes(refund.method)?.let { stringResource(it) }
         ?: refund.method?.takeIf { it.isNotBlank() }
         ?: PLACEHOLDER_DASH
@@ -860,7 +858,7 @@ private fun completedSaleItemDiscounts(
 ): List<SaleItemDiscountShare> {
     if (allocationId.isNullOrBlank()) return emptyList()
     return check.discounts.mapNotNull { discount ->
-        if (discount.scope != DISCOUNT_SCOPE_ITEM) return@mapNotNull null
+        if (discount.scope != WireValues.DISCOUNT_SCOPE_ITEM) return@mapNotNull null
         val shareSum = discount.allocations
             .filter { it.chargeAllocationId == allocationId }
             .sumOf { it.amountVnd }

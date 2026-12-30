@@ -4,8 +4,10 @@ import androidx.annotation.StringRes
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.FulfillUnitOutcome
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.SalesApi
+import com.laffy.openpos.core.network.ServerErrorCodes
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.ui.components.PosNoticeTone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +36,7 @@ data class PendingOrdersUiState(
  * in-flight command.
  */
 class PendingOrdersController(
-    private val api: () -> PosApi,
+    private val api: () -> SalesApi,
     private val onRefreshFeatures: suspend () -> Unit,
     private val onRefreshSessions: suspend () -> Unit,
     private val onSessionClosed: (String) -> Unit,
@@ -70,10 +72,10 @@ class PendingOrdersController(
                 }
 
                 if (!isCurrentEpoch(epochAtStart)) return@launch
-                val fulfilledCount = outcomes.count { it.status == STATUS_FULFILLED }
-                val failedCount = outcomes.count { it.status == STATUS_FAILED }
+                val fulfilledCount = outcomes.count { it.status == WireStates.FULFILLED }
+                val failedCount = outcomes.count { it.status == WireStates.FAILED }
                 val invalidTransitionCount = outcomes.count {
-                    it.status == STATUS_FAILED && it.code == CODE_INVALID_TRANSITION
+                    it.status == WireStates.FAILED && it.code == ServerErrorCodes.INVALID_TRANSITION
                 }
                 val alreadyHandled = fulfilledCount == 0 &&
                     outcomes.isNotEmpty() &&
@@ -104,7 +106,7 @@ class PendingOrdersController(
                 if (isCurrentEpoch(epochAtStart)) {
                     val kdsActive = e is PosApiException &&
                         e.statusCode == HTTP_CONFLICT &&
-                        e.code == CODE_KDS_MODE_ACTIVE
+                        e.code == ServerErrorCodes.KDS_MODE_ACTIVE
                     if (kdsActive) {
                         try {
                             onRefreshFeatures()
@@ -178,7 +180,7 @@ class PendingOrdersController(
                 } catch (e: Throwable) {
                     if (isCurrentEpoch(epochAtStart)) {
                         if (e is PosApiException && e.statusCode == HTTP_CONFLICT) {
-                            if (e.code == CODE_SESSION_ALREADY_CLOSED) {
+                            if (e.code == ServerErrorCodes.SERVICE_SESSION_ALREADY_CLOSED) {
                                 val stillCurrent = synchronized(lock) {
                                     if (epoch != epochAtStart) return@synchronized false
                                     closeRequestIds.remove(sessionId)
@@ -305,11 +307,7 @@ class PendingOrdersController(
 
     companion object {
         const val FULFILL_BATCH_SIZE = 50
-        private const val STATUS_FULFILLED = "FULFILLED"
-        private const val STATUS_FAILED = "FAILED"
-        private const val CODE_INVALID_TRANSITION = "INVALID_TRANSITION"
-        private const val CODE_KDS_MODE_ACTIVE = "KDS_MODE_ACTIVE"
-        private const val CODE_SESSION_ALREADY_CLOSED = "SERVICE_SESSION_ALREADY_CLOSED"
+
         private const val HTTP_CONFLICT = 409
     }
 }

@@ -1,5 +1,6 @@
 package com.laffy.openpos.core.network
 
+import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -1027,7 +1028,7 @@ class PosApiClientTest {
             }
         }
         assertEquals(403, cashErr.statusCode)
-        assertEquals("MANAGER_APPROVAL_UNAVAILABLE", cashErr.code)
+        assertEquals(ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE, cashErr.code)
         assertEquals(0, authFailures)
 
         val closeErr = assertThrows(PosApiException::class.java) {
@@ -1044,7 +1045,7 @@ class PosApiClientTest {
             }
         }
         assertEquals(403, closeErr.statusCode)
-        assertEquals("MANAGER_APPROVAL_UNAVAILABLE", closeErr.code)
+        assertEquals(ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE, closeErr.code)
         assertEquals(0, authFailures)
 
         val forbiddenErr = assertThrows(PosApiException::class.java) {
@@ -1053,7 +1054,7 @@ class PosApiClientTest {
             }
         }
         assertEquals(403, forbiddenErr.statusCode)
-        assertEquals("FORBIDDEN", forbiddenErr.code)
+        assertEquals(ServerErrorCodes.FORBIDDEN, forbiddenErr.code)
         assertEquals(1, authFailures)
     }
 
@@ -1117,8 +1118,54 @@ class PosApiClientTest {
         }
 
         assertEquals(403, error.statusCode)
-        assertEquals("FEATURE_DISABLED", error.code)
+        assertEquals(ServerErrorCodes.FEATURE_DISABLED, error.code)
         assertEquals(0, authFailures)
+    }
+
+    @Test
+    fun shiftDetailForbiddenDoesNotInvokeOnAuthFailureWhileRealAuthFailuresDo() {
+        fun respond(exchange: HttpExchange, code: Int, body: String) {
+            val bytes = body.encodeToByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(code, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/reports/shifts/sh-blind/detail") { exchange ->
+            respond(exchange, 403, """{"success":false,"error":{"code":"FORBIDDEN","message":"blind count active"}}""")
+        }
+        server.createContext("/api/v1/reports/shifts/sh-expired/detail") { exchange ->
+            respond(exchange, 401, """{"success":false,"error":{"code":"UNAUTHORIZED","message":"expired"}}""")
+        }
+        server.createContext("/api/v1/shifts/current") { exchange ->
+            respond(exchange, 403, """{"success":false,"error":{"code":"FORBIDDEN","message":"no cap"}}""")
+        }
+        server.start()
+
+        var authFailures = 0
+        val client = PosApiClient(
+            baseUrl = baseUrl(),
+            token = { "tok-123" },
+            onAuthFailure = { _, _ -> authFailures += 1 },
+        )
+
+        val shiftErr = assertThrows(PosApiException::class.java) {
+            runBlocking { client.shiftDetail("sh-blind") }
+        }
+        assertEquals(403, shiftErr.statusCode)
+        assertEquals(ServerErrorCodes.FORBIDDEN, shiftErr.code)
+        assertEquals(0, authFailures)
+
+        val expiredErr = assertThrows(PosApiException::class.java) {
+            runBlocking { client.shiftDetail("sh-expired") }
+        }
+        assertEquals(401, expiredErr.statusCode)
+        assertEquals(1, authFailures)
+
+        val currentErr = assertThrows(PosApiException::class.java) {
+            runBlocking { client.currentShift() }
+        }
+        assertEquals(403, currentErr.statusCode)
+        assertEquals(2, authFailures)
     }
 
     @Test

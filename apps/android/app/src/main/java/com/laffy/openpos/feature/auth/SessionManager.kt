@@ -3,9 +3,11 @@ package com.laffy.openpos.feature.auth
 import androidx.annotation.StringRes
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
+import com.laffy.openpos.core.network.AuthApi
 import com.laffy.openpos.core.network.AuthSession
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.core.storage.AppPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +43,7 @@ sealed interface AuthState {
  * The PIN is never stored or logged.
  */
 class SessionManager(
-    private val api: () -> PosApi,
+    private val api: () -> AuthApi,
     private val prefs: AppPrefs,
     private val nowMs: () -> Long,
     private val scope: CoroutineScope,
@@ -254,7 +256,7 @@ class SessionManager(
         }
         if (!isCurrentToken(failingToken)) return@runAuthOp
         when (session.state) {
-            STATE_LOCKED -> {
+            WireStates.LOCKED -> {
                 _refreshError.value = null
                 _state.value = AuthState.Locked(
                     displayName = session.displayName ?: currentName(),
@@ -262,7 +264,7 @@ class SessionManager(
                     roles = session.roles.ifEmpty { currentRoles() },
                 )
             }
-            STATE_AUTHENTICATED -> {
+            WireStates.AUTHENTICATED -> {
                 applySession(
                     session = session,
                     fallbackName = currentName(),
@@ -318,8 +320,8 @@ class SessionManager(
     ) {
         val token = currentToken() ?: return
         when (session.state) {
-            STATE_AUTHENTICATED -> {
-                if (session.workspace != WORKSPACE_CASHIER) {
+            WireStates.AUTHENTICATED -> {
+                if (session.workspace != WireValues.WORKSPACE_CASHIER) {
                     try {
                         api().declareCashier()
                     } catch (e: CancellationException) {
@@ -352,7 +354,7 @@ class SessionManager(
                 )
             }
 
-            STATE_LOCKED -> {
+            WireStates.LOCKED -> {
                 if (!isCurrentToken(token)) return
                 _refreshError.value = null
                 _state.value = AuthState.Locked(
@@ -362,7 +364,7 @@ class SessionManager(
                 )
             }
 
-            STATE_SIGNED_OUT -> {
+            WireStates.SIGNED_OUT -> {
                 if (!isCurrentToken(token)) return
                 dropTokenAndSignOut(notice = null)
             }
@@ -431,9 +433,6 @@ class SessionManager(
 
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_FORBIDDEN = 403
-        private const val STATE_AUTHENTICATED = "authenticated"
-        private const val STATE_LOCKED = "locked"
-        private const val STATE_SIGNED_OUT = "signed_out"
-        private const val WORKSPACE_CASHIER = "cashier"
+
     }
 }

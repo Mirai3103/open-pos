@@ -2,6 +2,8 @@ package com.laffy.openpos.feature.sales.rules
 
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 
 enum class ServiceMode { TAKEAWAY, DINE_IN }
 
@@ -24,35 +26,31 @@ data class SendPlan(
     val submit: Boolean,
 )
 
-private const val SESSION_ACTIVE = "ACTIVE"
-private const val SERVICE_MODE_DINE_IN = "DINE_IN"
-private const val DRAFT_EDITABLE = "EDITABLE"
-private const val CHECK_OPEN = "OPEN"
-private const val CHECK_SETTLED = "SETTLED"
+
 private const val UNASSIGNED_TABLE_LABEL = "Chưa có bàn"
 
 fun isDineIn(session: ServiceSession?): Boolean =
-    session?.serviceMode == SERVICE_MODE_DINE_IN
+    session?.serviceMode == WireValues.SERVICE_MODE_DINE_IN
 
 fun hasMultipleOpenChecks(session: ServiceSession?): Boolean =
-    listLiveChecks(session).count { it.state == CHECK_OPEN } > 1
+    listLiveChecks(session).count { it.state == WireStates.OPEN } > 1
 
 fun canSwitchMode(session: ServiceSession?): Boolean {
     if (session == null) return true
-    return session.state == SESSION_ACTIVE &&
+    return session.state == WireStates.ACTIVE &&
         session.checks.isEmpty() &&
         session.orders.isEmpty()
 }
 
 fun deriveDineInStatus(session: ServiceSession?): DineInStatus {
     val draft = session?.draft
-    val hasEditableDraft = draft?.state == DRAFT_EDITABLE
+    val hasEditableDraft = draft?.state == WireStates.EDITABLE
     val draftItemCount = if (hasEditableDraft) draft.items.size else 0
     val unsubmitted = hasUnsubmittedWork(session)
     val checks = listLiveChecks(session)
     val progress = preparationProgress(session)
 
-    val allSettled = checks.isNotEmpty() && checks.all { it.state == CHECK_SETTLED }
+    val allSettled = checks.isNotEmpty() && checks.all { it.state == WireStates.SETTLED }
     val noPendingRefund = session?.checks.orEmpty().all { it.pendingRefundVnd == 0L }
     val hasOrder = session?.orders.orEmpty().isNotEmpty()
 
@@ -90,7 +88,7 @@ fun canCollect(status: DineInStatus): Boolean =
 /** Adding an item between rounds in dine-in first opens the next draft. */
 fun needsNewRound(session: ServiceSession?): Boolean {
     if (session == null || !isDineIn(session)) return false
-    return session.draft?.state != DRAFT_EDITABLE && !hasUnsubmittedWork(session)
+    return session.draft?.state != WireStates.EDITABLE && !hasUnsubmittedWork(session)
 }
 
 fun sessionTableLabel(session: ServiceSession?): String {

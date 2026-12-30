@@ -8,11 +8,12 @@ import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.Payment
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.StoreProfile
 import com.laffy.openpos.core.network.SessionTable
 import com.laffy.openpos.core.network.VietQrBeneficiary
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.CheckoutIds
 import com.laffy.openpos.feature.sales.rules.PayPayload
@@ -34,13 +35,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-
-private class FakeCheckoutPrefs(
-    override var serverUrl: String? = "http://192.168.1.10:8080",
-    override var token: String? = "tok-1",
-    override var lastLoginCode: String? = "TH01",
-    override var activeSessionId: String? = "s-1",
-) : AppPrefs
 
 private val testBeneficiary = VietQrBeneficiary(
     bankBin = "970436",
@@ -199,7 +193,7 @@ class CheckoutControllerTest {
         scope: kotlinx.coroutines.CoroutineScope,
         initialSession: ServiceSession?,
         api: FakePosApi = FakePosApi(),
-        prefs: FakeCheckoutPrefs = FakeCheckoutPrefs(activeSessionId = initialSession?.id),
+        prefs: FakeAppPrefs = FakeAppPrefs(activeSessionId = initialSession?.id),
         storeProfile: StoreProfile? = testStoreProfile,
     ): Triple<FakePosApi, SaleStore, CheckoutController> {
         api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
@@ -223,7 +217,7 @@ class CheckoutControllerTest {
     @Test
     fun paysAndSubmits() = runTest {
         val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 166_000L))
-        api.onCommit = { _, _ -> awaitingPaymentSession(balanceVnd = 166_000L) }
+        api.onCommit = { _, _, _ -> awaitingPaymentSession(balanceVnd = 166_000L) }
         api.onPayCash = { _, applied, tendered, _ ->
             settledAwaitingSubmitSession(appliedVnd = applied, tenderedVnd = tendered, changeDueVnd = 34_000L)
         }
@@ -280,7 +274,7 @@ class CheckoutControllerTest {
     @Test
     fun changedBalanceStopsBeforePaying() = runTest {
         val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 166_000L))
-        api.onCommit = { _, _ -> awaitingPaymentSession(balanceVnd = 170_000L) }
+        api.onCommit = { _, _, _ -> awaitingPaymentSession(balanceVnd = 170_000L) }
 
         controller.open()
         controller.setTender(200_000L)
@@ -299,7 +293,7 @@ class CheckoutControllerTest {
     @Test
     fun zeroBillSkipsPayment() = runTest {
         val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 0L))
-        api.onCommit = { _, _ -> settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false) }
+        api.onCommit = { _, _, _ -> settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false) }
         api.onSubmit = { _, _ -> submittedSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false) }
 
         controller.open()
@@ -335,7 +329,7 @@ class CheckoutControllerTest {
     fun lostPayAnswerRetriesWithTheSameId() = runTest {
         val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 166_000L))
         val payIds = mutableListOf<String>()
-        api.onCommit = { _, _ -> awaitingPaymentSession(balanceVnd = 166_000L) }
+        api.onCommit = { _, _, _ -> awaitingPaymentSession(balanceVnd = 166_000L) }
         api.onSession = { awaitingPaymentSession(balanceVnd = 166_000L) }
         api.onPayCash = { _, applied, tendered, reqId ->
             payIds += reqId
@@ -527,7 +521,7 @@ class CheckoutControllerTest {
     @Test
     fun commitRefusalReturnsToTheOrder() = runTest {
         val (api, store, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 166_000L))
-        api.onCommit = { _, _ ->
+        api.onCommit = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = "COMMIT_SIZE_UNAVAILABLE", message = "size gone")
         }
         api.onSession = { draftingSession(totalVnd = 166_000L) }
@@ -544,7 +538,7 @@ class CheckoutControllerTest {
     @Test
     fun nextCustomerClearsPanelAndIds() = runTest {
         val api = FakePosApi()
-        val prefs = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val initial = awaitingPaymentSession(balanceVnd = 166_000L)
         api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSessions = { listOf(initial) }
@@ -621,7 +615,7 @@ class CheckoutControllerTest {
     @Test
     fun sessionChangeResetsIds() = runTest {
         val api = FakePosApi()
-        val prefs = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val mint = idSequence()
         val store = SaleStore(api = { api }, prefs = prefs, scope = backgroundScope, newId = mint)
         val ids = CheckoutIds(mint)
@@ -664,7 +658,7 @@ class CheckoutControllerTest {
     @Test
     fun sessionChangeClosesPaidAndBlocksResubmitForOtherSession() = runTest {
         val api = FakePosApi()
-        val prefs = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs = FakeAppPrefs(activeSessionId = "s-1")
         val initial = awaitingPaymentSession(id = "s-1", balanceVnd = 166_000L)
         api.onCurrentShift = { com.laffy.openpos.core.network.CurrentShift(id = "sh-1", state = "OPEN") }
         api.onSessions = { listOf(initial) }
@@ -781,7 +775,7 @@ class CheckoutControllerTest {
     @Test
     fun takeawayVietQrPreparesThenPaysAndSubmits() = runTest {
         val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 45_000L))
-        api.onCommit = { _, _ ->
+        api.onCommit = { _, _, _ ->
             awaitingPaymentSession(balanceVnd = 45_000L, transferReference = "CF45")
         }
         api.onPayManualQr = { _, applied, _ ->
@@ -848,7 +842,7 @@ class CheckoutControllerTest {
     @Test
     fun takeawayVietQrPrepareZeroBillSkipsQrAndSubmits() = runTest {
         val (api, _, controller) = setupReadyStore(backgroundScope, draftingSession(totalVnd = 0L))
-        api.onCommit = { _, _ ->
+        api.onCommit = { _, _, _ ->
             settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
         }
         api.onSubmit = { _, _ ->
@@ -1332,14 +1326,14 @@ class CheckoutControllerTest {
     @Test
     fun payRequestIdIsPreservedAcrossRetryWhenSessionChangesToNullOrMergedWhileOutcomeUnknown() = runTest {
         // Case 1: session drops to null during unknown outcome (e.g. reread 404/CLOSED)
-        val prefs1 = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs1 = FakeAppPrefs(activeSessionId = "s-1")
         val (api1, store1, controller1) = setupReadyStore(
             scope = backgroundScope,
             initialSession = awaitingPaymentSession(id = "s-1", balanceVnd = 50_000L, transferReference = "CF50"),
             prefs = prefs1,
         )
         val payIds1 = mutableListOf<String>()
-        api1.onSession = { throw PosApiException(statusCode = 404, code = "SERVICE_SESSION_NOT_FOUND", message = "gone") }
+        api1.onSession = { throw PosApiException(statusCode = 404, code = ServerErrorCodes.SERVICE_SESSION_NOT_FOUND, message = "gone") }
         api1.onPayManualQr = { _, applied, reqId ->
             payIds1 += reqId
             if (payIds1.size == 1) {
@@ -1372,7 +1366,7 @@ class CheckoutControllerTest {
         )
 
         // Case 2: session moves to merged survivor s-2 while pay is inFlight and then fails with network error
-        val prefs2 = FakeCheckoutPrefs(activeSessionId = "s-1")
+        val prefs2 = FakeAppPrefs(activeSessionId = "s-1")
         val (api2, store2, controller2) = setupReadyStore(
             scope = backgroundScope,
             initialSession = awaitingPaymentSession(id = "s-1", balanceVnd = 75_000L, serviceMode = "DINE_IN", transferReference = "B01"),
@@ -1474,7 +1468,7 @@ class CheckoutControllerTest {
         api1.onPayManualQr = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = "CONFLICT", message = "closed")
         }
-        api1.onSession = { throw PosApiException(statusCode = 404, code = "SERVICE_SESSION_NOT_FOUND", message = "gone") }
+        api1.onSession = { throw PosApiException(statusCode = 404, code = ServerErrorCodes.SERVICE_SESSION_NOT_FOUND, message = "gone") }
         controller1.open(PaymentMethod.MANUAL_QR)
         controller1.confirm()
         assertEquals(CheckoutState.Closed, controller1.state.value)
@@ -1529,10 +1523,10 @@ class CheckoutControllerTest {
         val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val (api, _, controller) = setupReadyStore(backgroundScope, zeroDraft)
         val commitCalls = mutableListOf<Pair<String, Boolean>>()
-        api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+        api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             if (!confirmZero) {
-                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
             settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
         }
@@ -1575,10 +1569,10 @@ class CheckoutControllerTest {
         val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val (api, _, controller) = setupReadyStore(backgroundScope, zeroDraft)
         val commitCalls = mutableListOf<Pair<String, Boolean>>()
-        api.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+        api.onCommit = { _, reqId, confirmZero ->
             commitCalls += reqId to confirmZero
             if (!confirmZero) {
-                throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
             settledAwaitingSubmitSession(appliedVnd = 0L, tenderedVnd = null, changeDueVnd = null, withPayment = false)
         }
@@ -1620,8 +1614,8 @@ class CheckoutControllerTest {
     fun dismissZeroCommitClearsPromptAndInteractionsAreBlockedWhilePending() = runTest {
         val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val (api, store, controller) = setupReadyStore(backgroundScope, zeroDraft)
-        api.onCommitWithConfirmZero = { _, _, _ ->
-            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+        api.onCommit = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
         controller.open(PaymentMethod.CASH)
@@ -1655,7 +1649,7 @@ class CheckoutControllerTest {
 
         // Cash confirm
         val (api1, store1, controller1) = setupReadyStore(backgroundScope, draft)
-        api1.onCommitWithConfirmZero = { _, _, _ ->
+        api1.onCommit = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = "DRAFT_DISCOUNT_CONFLICT", message = "conflict")
         }
         controller1.open(PaymentMethod.CASH)
@@ -1666,7 +1660,7 @@ class CheckoutControllerTest {
 
         // Prepare QR
         val (api2, store2, controller2) = setupReadyStore(backgroundScope, draft)
-        api2.onCommitWithConfirmZero = { _, _, _ ->
+        api2.onCommit = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = "DRAFT_DISCOUNT_CONFLICT", message = "conflict")
         }
         controller2.open(PaymentMethod.MANUAL_QR)
@@ -1679,8 +1673,8 @@ class CheckoutControllerTest {
     fun totalChangeWhileZeroConfirmPendingClearsPrompt() = runTest {
         val zeroDraft = draftingSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val (api, store, controller) = setupReadyStore(backgroundScope, zeroDraft)
-        api.onCommitWithConfirmZero = { _, _, _ ->
-            throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+        api.onCommit = { _, _, _ ->
+            throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
         controller.open(PaymentMethod.CASH)
@@ -1704,12 +1698,12 @@ class CheckoutControllerTest {
         val (cashApi, _, cashController) = setupReadyStore(backgroundScope, zeroDraft)
         val cashCommitCalls = mutableListOf<Pair<String, Boolean>>()
         cashApi.onSession = { zeroDraft }
-        cashApi.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+        cashApi.onCommit = { _, reqId, confirmZero ->
             cashCommitCalls += reqId to confirmZero
             when (cashCommitCalls.size) {
-                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                1 -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
                 2 -> throw IOException("network drop")
-                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                else -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
         }
 
@@ -1734,12 +1728,12 @@ class CheckoutControllerTest {
         val (qrApi, _, qrController) = setupReadyStore(backgroundScope, zeroDraft)
         val qrCommitCalls = mutableListOf<Pair<String, Boolean>>()
         qrApi.onSession = { zeroDraft }
-        qrApi.onCommitWithConfirmZero = { _, reqId, confirmZero ->
+        qrApi.onCommit = { _, reqId, confirmZero ->
             qrCommitCalls += reqId to confirmZero
             when (qrCommitCalls.size) {
-                1 -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                1 -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
                 2 -> throw IOException("network drop")
-                else -> throw PosApiException(statusCode = 409, code = "DISCOUNT_ZERO_UNCONFIRMED", message = "confirm zero")
+                else -> throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
             }
         }
 

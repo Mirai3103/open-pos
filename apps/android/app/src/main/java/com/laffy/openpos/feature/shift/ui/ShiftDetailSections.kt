@@ -56,6 +56,7 @@ import com.laffy.openpos.core.network.ShiftServiceModeBreakdown
 import com.laffy.openpos.core.network.ShiftStaffSummary
 import com.laffy.openpos.core.network.ShiftUnpaidSessionRow
 import com.laffy.openpos.core.network.ShiftUnpaidSummary
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
 import com.laffy.openpos.feature.shift.rules.CashMovementReason
 import com.laffy.openpos.feature.shift.rules.formatMovementReasonText
@@ -73,10 +74,7 @@ import com.laffy.openpos.ui.theme.monoTitleMedium
 import com.laffy.openpos.ui.theme.monoTitleSmall
 
 private const val PLACEHOLDER_DASH = "—"
-private const val PAYMENT_METHOD_CASH = "CASH"
-private const val PAYMENT_METHOD_MANUAL_QR = "MANUAL_QR"
-private const val SERVICE_MODE_DINE_IN = "DINE_IN"
-private const val SERVICE_MODE_TAKEAWAY = "TAKEAWAY"
+
 private val KPI_FIVE_COLUMN_MIN_WIDTH = 820.dp
 private val CATEGORY_QTY_COL_WIDTH = 56.dp
 private val CATEGORY_REVENUE_COL_WIDTH = 128.dp
@@ -86,15 +84,15 @@ fun shiftStaffDisplayName(staff: ShiftStaffSummary?): String =
 
 @StringRes
 fun shiftPaymentMethodLabelRes(method: String?): Int? = when (method) {
-    PAYMENT_METHOD_CASH -> R.string.shift_payment_method_cash
-    PAYMENT_METHOD_MANUAL_QR -> R.string.shift_payment_method_manual_qr
+    WireValues.PAYMENT_METHOD_CASH -> R.string.shift_payment_method_cash
+    WireValues.PAYMENT_METHOD_MANUAL_QR -> R.string.shift_payment_method_manual_qr
     else -> null
 }
 
 @StringRes
 fun shiftServiceModeLabelRes(mode: String?): Int? = when (mode) {
-    SERVICE_MODE_DINE_IN -> R.string.shift_service_mode_dine_in
-    SERVICE_MODE_TAKEAWAY -> R.string.shift_service_mode_takeaway
+    WireValues.SERVICE_MODE_DINE_IN -> R.string.shift_service_mode_dine_in
+    WireValues.SERVICE_MODE_TAKEAWAY -> R.string.shift_service_mode_takeaway
     else -> null
 }
 
@@ -290,7 +288,7 @@ private fun ShiftOrderHeading(
             horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
         ) {
             if (!modeLabel.isNullOrBlank()) {
-                val isTakeaway = serviceMode == SERVICE_MODE_TAKEAWAY
+                val isTakeaway = serviceMode == WireValues.SERVICE_MODE_TAKEAWAY
                 ShiftPillBadge(
                     text = modeLabel,
                     containerColor = if (isTakeaway) {

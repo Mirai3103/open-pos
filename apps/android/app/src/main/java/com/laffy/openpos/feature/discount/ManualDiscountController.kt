@@ -2,8 +2,9 @@ package com.laffy.openpos.feature.discount
 
 import androidx.annotation.StringRes
 import com.laffy.openpos.core.error.messageRes
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.SalesApi
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.SaleStore
@@ -130,7 +131,7 @@ class ManualDiscountController(
                     onFailure = { error ->
                         if (
                             error is PosApiException &&
-                            error.code == CODE_DISCOUNT_ZERO_UNCONFIRMED &&
+                            error.code == ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED &&
                             (target is ManualDiscountTarget.CheckBill || target is ManualDiscountTarget.CommittedItem)
                         ) {
                             val session = store.state.value.session?.takeIf { it.id == target.sessionId }
@@ -330,7 +331,7 @@ class ManualDiscountController(
     }
 
     private suspend fun executeApply(
-        api: PosApi,
+        api: SalesApi,
         target: ManualDiscountTarget,
         kind: ManualDiscountKind,
         value: Long,
@@ -397,9 +398,6 @@ class ManualDiscountController(
     private fun busyException(): IllegalStateException =
         IllegalStateException("Another command is already running")
 
-    companion object {
-        const val CODE_DISCOUNT_ZERO_UNCONFIRMED = "DISCOUNT_ZERO_UNCONFIRMED"
-    }
 }
 
 private class RetryableRequestId(

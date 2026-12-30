@@ -1,5 +1,6 @@
 package com.laffy.openpos.feature.sales.rules
 
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.feature.sales.SaleState
 
 enum class CompactOrderTitleKind { NEW_ORDER, TAKEAWAY, SERVICE_NUMBER, DINE_IN_NO_TABLE, TABLE }
@@ -13,13 +14,12 @@ data class CompactOrderSummary(
     val unbilledDraftVnd: Long,
 )
 
-private const val DRAFT_EDITABLE = "EDITABLE"
-private const val CHECK_OPEN = "OPEN"
+
 
 fun compactOrderSummary(state: SaleState): CompactOrderSummary {
     val session = state.session
     val liveChecks = listLiveChecks(session)
-    val draft = session?.draft?.takeIf { it.state == DRAFT_EDITABLE }
+    val draft = session?.draft?.takeIf { it.state == WireStates.EDITABLE }
     val draftItems = draft?.items.orEmpty()
 
     val draftValue = if (draft != null && draftItems.isNotEmpty()) {
@@ -31,7 +31,7 @@ fun compactOrderSummary(state: SaleState): CompactOrderSummary {
     val baseCharge = liveChecks.sumOf { it.baseChargeVnd ?: it.chargeVnd }
     val totalCharge = liveChecks.sumOf { it.chargeVnd }
     val totalApplied = liveChecks.sumOf { it.totalAppliedVnd }
-    val owed = liveChecks.filter { it.state == CHECK_OPEN }.sumOf { it.balanceVnd }
+    val owed = liveChecks.filter { it.state == WireStates.OPEN }.sumOf { it.balanceVnd }
     val billedValue = baseCharge > 0L || totalApplied > 0L
     val nothingBilledYet = draftItems.isNotEmpty() && baseCharge == 0L && totalApplied == 0L
 

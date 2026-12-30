@@ -5,14 +5,9 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.EstimateItem
+import com.laffy.openpos.core.network.WireValues
 
-private const val DISCOUNT_SCOPE_ITEM = "ITEM"
-private const val DISCOUNT_SCOPE_BILL = "BILL"
-private const val DISCOUNT_SOURCE_MANUAL = "MANUAL"
 
-private const val ADJUSTMENT_KIND_CANCELLATION = "CANCELLATION"
-private const val ADJUSTMENT_KIND_COMP = "COMP"
-private const val ADJUSTMENT_KIND_WITHDRAWAL = "WITHDRAWAL"
 
 data class DiscountDisplayLine(
     val label: String? = null,
@@ -24,7 +19,7 @@ data class DiscountDisplayLine(
 fun itemDiscounts(check: Check?, allocationId: String): List<DiscountDisplayLine> {
     val lines = mutableListOf<DiscountDisplayLine>()
     for (discount in check?.discounts.orEmpty()) {
-        if (discount.scope != DISCOUNT_SCOPE_ITEM) continue
+        if (discount.scope != WireValues.DISCOUNT_SCOPE_ITEM) continue
         val sum = discount.allocations
             .filter { it.chargeAllocationId == allocationId }
             .sumOf { it.amountVnd }
@@ -57,14 +52,14 @@ fun summaryDeductions(checks: List<Check>): List<DiscountDisplayLine> {
         for (discount in check.discounts) {
             if (discount.amountVnd <= 0L) continue
             when {
-                discount.scope == DISCOUNT_SCOPE_ITEM && discount.source != DISCOUNT_SOURCE_MANUAL -> {
+                discount.scope == WireValues.DISCOUNT_SCOPE_ITEM && discount.source != WireValues.DISCOUNT_SOURCE_MANUAL -> {
                     autoItemSum += discount.amountVnd
                 }
-                discount.scope == DISCOUNT_SCOPE_ITEM && discount.source == DISCOUNT_SOURCE_MANUAL -> {
+                discount.scope == WireValues.DISCOUNT_SCOPE_ITEM && discount.source == WireValues.DISCOUNT_SOURCE_MANUAL -> {
                     val key = discount.promotionName.trim()
                     manualItemGroups[key] = (manualItemGroups[key] ?: 0L) + discount.amountVnd
                 }
-                discount.scope == DISCOUNT_SCOPE_BILL -> {
+                discount.scope == WireValues.DISCOUNT_SCOPE_BILL -> {
                     billLines.add(
                         DiscountDisplayLine(
                             label = discount.promotionName.takeIf { it.isNotBlank() },
@@ -78,9 +73,9 @@ fun summaryDeductions(checks: List<Check>): List<DiscountDisplayLine> {
         for (adjustment in check.chargeAdjustments) {
             if (adjustment.amountVnd <= 0L) continue
             when (adjustment.kind) {
-                ADJUSTMENT_KIND_CANCELLATION -> cancellationSum += adjustment.amountVnd
-                ADJUSTMENT_KIND_COMP -> compSum += adjustment.amountVnd
-                ADJUSTMENT_KIND_WITHDRAWAL -> withdrawalSum += adjustment.amountVnd
+                WireValues.ADJUSTMENT_KIND_CANCELLATION -> cancellationSum += adjustment.amountVnd
+                WireValues.ADJUSTMENT_KIND_COMP -> compSum += adjustment.amountVnd
+                WireValues.ADJUSTMENT_KIND_WITHDRAWAL -> withdrawalSum += adjustment.amountVnd
             }
         }
     }

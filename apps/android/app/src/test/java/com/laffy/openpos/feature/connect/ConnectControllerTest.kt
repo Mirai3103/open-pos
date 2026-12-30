@@ -2,7 +2,7 @@ package com.laffy.openpos.feature.connect
 
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.PosApiException
-import com.laffy.openpos.core.storage.AppPrefs
+import com.laffy.openpos.testing.FakeAppPrefs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -14,13 +14,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-
-private class FakeAppPrefs(
-    override var serverUrl: String? = null,
-    override var token: String? = null,
-    override var lastLoginCode: String? = null,
-    override var activeSessionId: String? = null,
-) : AppPrefs
 
 private fun healthy() = HealthStatus(
     status = "healthy",

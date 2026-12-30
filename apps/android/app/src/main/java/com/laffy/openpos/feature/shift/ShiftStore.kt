@@ -8,11 +8,13 @@ import com.laffy.openpos.core.network.CashCountResult
 import com.laffy.openpos.core.network.CashMovementResult
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CurrentShift
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ShiftApi
 import com.laffy.openpos.core.network.QrObservationAttempt
 import com.laffy.openpos.core.network.QrObservationResult
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ShiftDiscrepancyInput
+import com.laffy.openpos.core.network.WireValues
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +51,7 @@ sealed interface ShiftCommandResult<out T> {
  * and pushes every shift projection update to [onShiftChanged].
  */
 class ShiftStore(
-    private val api: () -> PosApi,
+    private val api: () -> ShiftApi,
     private val onShiftChanged: (CurrentShift?) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ShiftState())
@@ -160,7 +162,7 @@ class ShiftStore(
         )
         if (epoch.get() == epochAtStart) {
             val resolvedMethod = result.movement.method.ifBlank { method }
-            val noticeRes = if (resolvedMethod == METHOD_PAY_OUT) {
+            val noticeRes = if (resolvedMethod == WireValues.MOVEMENT_METHOD_PAY_OUT) {
                 R.string.shift_pay_out_recorded
             } else {
                 R.string.shift_pay_in_recorded
@@ -271,8 +273,8 @@ class ShiftStore(
         onFailure = { error, epochAtStart ->
             if (
                 error is PosApiException &&
-                (error.code == ERROR_SHIFT_RECONCILIATION_STALE ||
-                    error.code == ERROR_SALES_SHIFT_ALREADY_CLOSED)
+                (error.code == ServerErrorCodes.SHIFT_RECONCILIATION_STALE ||
+                    error.code == ServerErrorCodes.SALES_SHIFT_ALREADY_CLOSED)
             ) {
                 refreshCurrentShiftLocked(epochAtStart)
             }
@@ -320,7 +322,7 @@ class ShiftStore(
 
     private suspend fun <T> runSerializedCommand(
         onFailure: suspend (Throwable, Long) -> Unit = { _, _ -> },
-        block: suspend (PosApi, Long) -> T,
+        block: suspend (ShiftApi, Long) -> T,
     ): ShiftCommandResult<T> {
         if (!commandInFlight.compareAndSet(false, true)) {
             return ShiftCommandResult.Failure(
@@ -409,9 +411,4 @@ class ShiftStore(
         Result.failure(e)
     }
 
-    companion object {
-        private const val METHOD_PAY_OUT = "PAY_OUT"
-        private const val ERROR_SHIFT_RECONCILIATION_STALE = "SHIFT_RECONCILIATION_STALE"
-        private const val ERROR_SALES_SHIFT_ALREADY_CLOSED = "SALES_SHIFT_ALREADY_CLOSED"
-    }
 }
