@@ -8,11 +8,12 @@ import type {
   ShiftClosedShiftDetailResponse,
 } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
-import { formatDurationSeconds, resolveReportRange } from "../lib/period";
+import { resolveReportRange } from "@/lib/date-range";
+import { formatDurationSeconds } from "../lib/format";
 import { OverviewPanel } from "./overview-view";
 import { PrintHandoverButton } from "./print-handover-button";
 import { ProductsPanel } from "./products-view";
-import { ReportsToolbar } from "./reports-toolbar";
+import { ReportsToolbar } from "@/components/reports/reports-toolbar";
 
 const realShiftsApi = { ...(await import("@/api/generated/endpoints/shifts/shifts")) };
 const realUseReports = { ...(await import("@/features/reports/api/use-reports")) };
@@ -88,7 +89,8 @@ mock.module("@/components/ui/sheet", () => ({
 }));
 
 const { OperationsPanel } = await import("./operations-view");
-const { ShiftDetailDrawer, ShiftSalesSummarySection } = await import("./shift-detail-drawer");
+const { SalesShiftInspector } = await import("./shift-inspector");
+const { ShiftSalesSummarySection } = await import("./shift-detail-sections");
 const { ShiftsPanel } = await import("./shifts-view");
 
 function findButtonByText(node: ReactNode, text: string): ReactElement<{ onClick?: () => void; disabled?: boolean; children?: ReactNode }> | null {
@@ -992,7 +994,14 @@ describe("ReportsToolbar view toggle", () => {
   it("renders chart/table radiogroup defaulting to chart and reflecting table mode", () => {
     const chartHtml = renderToStaticMarkup(
       <ReportsToolbar
-        section="overview"
+        exportConfig={{
+          allLabel: "Xuất toàn bộ kỳ (7 sheet)",
+          allHint: "Tổng quan",
+          sectionLabel: "Xuất tab hiện tại",
+          sectionHint: "Tổng quan",
+        }}
+        isExporting={false}
+        onExport={() => {}}
         range={makeRange("7d")}
         search={{ preset: "7d" }}
         onSearchChange={() => {}}
@@ -1008,7 +1017,14 @@ describe("ReportsToolbar view toggle", () => {
 
     const tableHtml = renderToStaticMarkup(
       <ReportsToolbar
-        section="overview"
+        exportConfig={{
+          allLabel: "Xuất toàn bộ kỳ (7 sheet)",
+          allHint: "Tổng quan",
+          sectionLabel: "Xuất tab hiện tại",
+          sectionHint: "Tổng quan",
+        }}
+        isExporting={false}
+        onExport={() => {}}
         range={makeRange("7d")}
         search={{ preset: "7d", view: "table" }}
         onSearchChange={() => {}}
@@ -1111,7 +1127,7 @@ describe("ShiftsPanel active shift peek", () => {
   });
 });
 
-describe("ShiftDetailDrawer", () => {
+describe("SalesShiftInspector (closed drawer)", () => {
   const closedShiftData: ShiftClosedShiftDetailResponse = {
     id: "closed-shift-12345678",
     opened_at: "2026-12-26T01:00:00Z",
@@ -1264,7 +1280,7 @@ describe("ShiftDetailDrawer", () => {
 
   it("renders upgraded sales summary, breakdowns, orders list, reconciliation, counts, movements, discrepancies, and PrintHandoverButton", () => {
     const html = renderToStaticMarkup(
-      <ShiftDetailDrawer shiftId="closed-shift-12345678" onClose={() => {}} />,
+      <SalesShiftInspector shiftId="closed-shift-12345678" presentation="drawer" onClose={() => {}} />,
     );
 
     // Upgraded sales summary
@@ -1311,7 +1327,7 @@ describe("ShiftDetailDrawer", () => {
     };
 
     const html = renderToStaticMarkup(
-      <ShiftDetailDrawer shiftId="closed-shift-12345678" onClose={() => {}} />,
+      <SalesShiftInspector shiftId="closed-shift-12345678" presentation="drawer" onClose={() => {}} />,
     );
 
     expect(html).toContain("Bảng đối soát");
@@ -1322,7 +1338,7 @@ describe("ShiftDetailDrawer", () => {
 
   it("nests SaleDetailSheet inside SheetContent and cancels outer close while a sale is open", () => {
     const drawerSource = readFileSync(
-      new URL("./shift-detail-drawer.tsx", import.meta.url),
+      new URL("./shift-inspector.tsx", import.meta.url),
       "utf8",
     );
     const contentOpen = drawerSource.indexOf("<SheetContent");

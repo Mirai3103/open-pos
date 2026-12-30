@@ -1,14 +1,16 @@
-import { useMemo, useState, type ReactElement } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useMemo, type ReactElement } from "react";
 import { AlertTriangle } from "lucide-react";
-import { toast } from "sonner";
 import type {
   InventoryPurchasingDay,
   InventoryPurchasingIngredientRow,
   InventoryPurchasingReportResponse,
 } from "@/api/generated/models";
+import {
+  ReportPageShell,
+  useReportPage,
+  useReportShell,
+} from "@/components/reports/report-page-shell";
 import { Badge } from "@/components/ui/badge";
-import { disabledNotices } from "@/features/inventory/lib/report-range";
 import { unitLabel } from "@/features/inventory/lib/units";
 import {
   DonutShareChart,
@@ -18,31 +20,23 @@ import {
   type HorizontalRankItem,
   type TimeSeriesDatum,
 } from "@/features/reports/components/charts";
-import { ReportsToolbar } from "@/features/reports/components/reports-toolbar";
 import {
-  currentDate,
-  dateKey,
+  dateKeysInRange,
   dayLabel,
   formatFullDateKey,
-  formatPercent,
-  parseDateKey,
-  resolveReportRange,
-  resolveReportView,
-  type ReportSearchParams,
+  parseDateKeyParts,
   type ReportViewMode,
   type ResolvedReportRange,
-} from "@/features/reports/lib/period";
-import { useMidnightRollover } from "@/features/reports/lib/use-midnight-rollover";
-import { useStoreProfile } from "@/features/store/api/use-store-profile";
+} from "@/lib/date-range";
 import { buildPurchasingPrintDocument } from "@/lib/printing/builders/inventory-report";
-import { printService } from "@/lib/printing/service";
 import { cn, formatVND } from "@/lib/utils";
-import { useSessionStore } from "@/stores/use-session-store";
+import { formatPercent } from "@/features/reports/lib/format";
 import {
-  downloadInventoryReportsXLSX,
   inventoryReportErrorMessage,
+  inventoryReportExportConfig,
   usePurchasingReport,
 } from "../api/use-inventory-reports";
+import { disabledNotices } from "../lib/report-data";
 import { formatSignedPercent, formatStockQty, formatUnitCost } from "../lib/format";
 
 const NUM_CELL = "px-4 py-2.5 text-right font-mono tabular-nums text-foreground whitespace-nowrap";
@@ -90,24 +84,18 @@ function contiguousDateKeys(
   let startKey = range?.fromKey;
   let endKey = range?.toKey;
   if (!startKey || !endKey) {
-    const dated = daily.map((d) => d.date).filter((d): d is string => Boolean(d && parseDateKey(d)));
+    const dated = daily
+      .map((d) => d.date)
+      .filter((d): d is string => Boolean(d && parseDateKeyParts(d)));
     if (dated.length === 0) return [];
     const sorted = [...dated].toSorted();
     startKey = sorted[0];
     endKey = sorted[sorted.length - 1];
   }
-  const start = parseDateKey(startKey ?? "");
-  const end = parseDateKey(endKey ?? "");
-  if (!start || !end || start > end) {
+  if (!startKey || !endKey || !parseDateKeyParts(startKey) || !parseDateKeyParts(endKey)) {
     return daily.map((d) => d.date ?? "").filter(Boolean);
   }
-  const keys: string[] = [];
-  const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  while (cur <= end) {
-    keys.push(dateKey(cur));
-    cur.setDate(cur.getDate() + 1);
-  }
-  return keys;
+  return dateKeysInRange(startKey, endKey);
 }
 
 function buildDailySpendData(
@@ -432,96 +420,27 @@ export function PurchasingPanel({
 }
 
 export function PurchasingView(): ReactElement {
-  useMidnightRollover();
-  const search = useSearch({ from: "/_app/manage/reports" });
-  const navigate = useNavigate({ from: "/manage/reports/purchasing" });
-  const resolved = resolveReportRange(search, currentDate());
-  const range = resolved.ok ? resolved.range : null;
-
-  const { report, isPending, isFetching, error, refetch } = usePurchasingReport(range);
-  const { profile } = useStoreProfile();
-  const displayName = useSessionStore((s) => s.displayName);
-  const loginCode = useSessionStore((s) => s.loginCode);
-  const [isPrinting, setIsPrinting] = useState(false);
-
-  const handleSearchChange = (next: ReportSearchParams) => {
-    void navigate({ search: next, replace: true });
-  };
-
-  const handlePrint = async () => {
-    if (!report || !range || isFetching || isPrinting) return;
-    setIsPrinting(true);
-    try {
-      const doc = buildPurchasingPrintDocument({
-        storeName: profile?.store_name || "Cửa hàng",
-        storeAddress: profile?.address,
-        storeHotline: profile?.hotline,
-        periodLabel: range.label,
-        printedBy: displayName || loginCode || "Nhân viên",
-        report,
-      });
-      await printService.print(doc, "a4");
-    } catch {
-      toast.error("Không thể mở bản in. Vui lòng thử lại.");
-    } finally {
-      setIsPrinting(false);
-    }
-  };
+  const page = useReportPage("/manage/reports/purchasing");
+  const query = usePurchasingReport(page.range);
+  const shell = useReportShell(page, query, {
+    errorMessage: inventoryReportErrorMessage,
+    exportConfig: inventoryReportExportConfig(
+      "purchasing",
+      "Chi phí nhập hàng & biến động giá (1 sheet)",
+    ),
+    buildPrintDocument: (context) => buildPurchasingPrintDocument(context),
+  });
 
   return (
-    <div className="space-y-4">
-      <ReportsToolbar
-        exportConfig={{
-          allLabel: "Xuất toàn bộ báo cáo Kho",
-          allHint: "Nhập–Xuất–Tồn, Lãi gộp, Nhập hàng & Hao hụt (5 sheet)",
-          sectionLabel: "Xuất tab hiện tại",
-          sectionHint: "Chi phí nhập hàng & biến động giá (1 sheet)",
-          onDownload: (target) => {
-            if (!range) {
-              return Promise.reject(new Error("Khoảng thời gian báo cáo không hợp lệ."));
-            }
-            return downloadInventoryReportsXLSX(
-              range,
-              target === "all" ? "all" : "purchasing",
-            );
-          },
-        }}
-        range={range}
-        search={search}
-        onSearchChange={handleSearchChange}
-        rangeError={resolved.ok ? null : resolved.error}
-        isFetching={isFetching}
-        onRefresh={() => void refetch()}
-        onPrint={report ? () => void handlePrint() : undefined}
-        isPrinting={isPrinting}
-      />
-
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
-        >
-          <span>{inventoryReportErrorMessage(error)}</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="min-h-[48px] font-bold underline"
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Đang tải báo cáo…
-        </p>
-      ) : (
+    <ReportPageShell {...shell}>
+      {({ report, range }) => (
         <PurchasingPanel
           report={report}
           range={range}
-          isFetching={isFetching}
-          view={resolveReportView(search)}
+          isFetching={query.isFetching}
+          view={page.view}
         />
       )}
-    </div>
+    </ReportPageShell>
   );
 }

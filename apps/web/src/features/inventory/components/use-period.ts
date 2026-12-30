@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { currentDate, dateKey, rangeForDates, rangeForPreset, type RangePreset, type ReportRange } from "../lib/report-range";
-import type { RangePickerProps } from "./gross-profit-report";
+import { currentDate, dateKey, useMidnightRollover, type DateRange } from "@/lib/date-range";
+import { rangeForDates, rangeForPreset, type RangePreset } from "../lib/range";
+import type { RangePickerProps } from "./range-picker";
 
 /** A preset or custom period for the stock card and the lists, fed to RangePicker. range is null while a custom period is invalid. */
-export function usePeriod(initial: RangePreset = "7d"): { range: ReportRange | null; picker: RangePickerProps } {
+export function usePeriod(initial: RangePreset = "7d"): { range: DateRange | null; picker: RangePickerProps } {
+  useMidnightRollover();
   const [preset, setPreset] = useState<RangePreset>(initial);
   const [custom, setCustom] = useState(() => {
     const today = dateKey(currentDate());

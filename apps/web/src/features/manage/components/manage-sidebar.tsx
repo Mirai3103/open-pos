@@ -3,7 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, LogIn } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { UserMenu } from "@/components/layout/user-menu";
-import { validateReportSearch } from "@/features/reports/lib/period";
+import { validateReportSearch } from "@/lib/date-range";
 import { useStoreName } from "@/features/store/api/use-store-profile";
 import { useStoreFeatures } from "@/features/store-features/api/use-store-features";
 import { enabledFeatureKeys } from "@/features/store-features/lib/store-features";

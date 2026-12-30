@@ -1,5 +1,5 @@
 import { Outlet, createFileRoute } from "@tanstack/react-router";
-import { validateReportSearch } from "@/features/reports/lib/period";
+import { validateReportSearch } from "@/lib/date-range";
 import { requireAnyCapability } from "@/lib/guards";
 
 export const Route = createFileRoute("/_app/manage/reports")({

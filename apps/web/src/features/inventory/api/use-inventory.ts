@@ -22,7 +22,6 @@ import {
   useGetInventoryIngredientsIngredientIdStockCard,
   useGetInventoryReceipts,
   useGetInventoryRecipesOwnerKindOwnerId,
-  useGetInventoryReportsGrossProfit,
   useGetInventoryStock,
 } from "@/api/generated/endpoints/inventory/inventory";
 import type {
@@ -34,12 +33,10 @@ import type {
   GetInventoryIngredientsIngredientIdStockCard200,
   GetInventoryReceipts200,
   GetInventoryRecipesOwnerKindOwnerId200,
-  GetInventoryReportsGrossProfit200,
   GetInventoryStock200,
   InventoryIngredientDetailResponse,
   InventoryProductionResponse,
   InventoryReceiptResponse,
-  InventoryGrossProfitResponse,
   InventoryIngredientUnitInput,
   InventoryMenuCostingResponse,
   InventoryRecipeLineInput,
@@ -49,8 +46,8 @@ import type {
 import { newRequestId, runCommand, type CommandResult } from "@/lib/command";
 import { queryClient } from "@/lib/query-client";
 import { unwrap, unwrapNullable, type ApiError } from "@/lib/unwrap";
+import type { DateRange } from "@/lib/date-range";
 import { INVENTORY_ERROR_MESSAGES } from "../lib/errors";
-import { reportParams, type ReportRange } from "../lib/report-range";
 import { toIngredientRow, toIngredientRows, type CreateIngredientForm, type IngredientRow } from "../lib/ingredients";
 import type { RecipeOwnerKind } from "../lib/recipe-draft";
 import type { AdjustmentCommand } from "../lib/adjustment-draft";
@@ -120,22 +117,6 @@ export async function fetchRecipe(ownerKind: RecipeOwnerKind, ownerId: string): 
   return unwrap(await queryClient.fetchQuery(getGetInventoryRecipesOwnerKindOwnerIdQueryOptions(ownerKind, ownerId, { query: { staleTime: 0, gcTime: 0 } })));
 }
 
-const selectReport = (res: GetInventoryReportsGrossProfit200): InventoryGrossProfitResponse => unwrap(res);
-
-/** GET /inventory/reports/gross-profit (spec §7.2). The previous period stays on screen while the next loads. */
-export function useGrossProfit(range: ReportRange | null) {
-  const query = useGetInventoryReportsGrossProfit<InventoryGrossProfitResponse, ApiError>(
-    range ? reportParams(range) : { from: "", to: "" },
-    { query: { enabled: range !== null, select: selectReport, placeholderData: keepPreviousData } },
-  );
-  return {
-    report: query.data ?? null,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    error: query.data ? null : query.error,
-    refetch: () => void query.refetch(),
-  };
-}
 
 const selectStock = (res: GetInventoryStock200): StockSnapshot => toStockSnapshot(unwrapNullable(res));
 
@@ -157,7 +138,7 @@ const selectCard = (res: GetInventoryIngredientsIngredientIdStockCard200): Stock
  * screen while the next loads; callers key the component by Ingredient so one
  * Ingredient's card never stands in for another's.
  */
-export function useStockCard(id: string | null, range: ReportRange | null) {
+export function useStockCard(id: string | null, range: DateRange | null) {
   const query = useGetInventoryIngredientsIngredientIdStockCard<StockCardModel, ApiError>(
     id ?? "",
     range ? cardParams(range) : { from: "", to: "" },
@@ -175,7 +156,7 @@ export function useStockCard(id: string | null, range: ReportRange | null) {
 const selectReceipts = (res: GetInventoryReceipts200): InventoryReceiptResponse[] => unwrapNullable(res) ?? [];
 
 /** GET /inventory/receipts. Amounts are null without inventory.view_costs. */
-export function useReceipts(range: ReportRange | null) {
+export function useReceipts(range: DateRange | null) {
   const query = useGetInventoryReceipts<InventoryReceiptResponse[], ApiError>(range ? listParams(range) : { from: "", to: "" }, {
     query: { enabled: range !== null, select: selectReceipts, staleTime: 0, placeholderData: keepPreviousData },
   });
@@ -190,7 +171,7 @@ export function useReceipts(range: ReportRange | null) {
 const selectProductions = (res: GetInventoryBatchProductions200): InventoryProductionResponse[] => unwrapNullable(res) ?? [];
 
 /** GET /inventory/batch-productions. */
-export function useProductions(range: ReportRange | null) {
+export function useProductions(range: DateRange | null) {
   const query = useGetInventoryBatchProductions<InventoryProductionResponse[], ApiError>(range ? listParams(range) : { from: "", to: "" }, {
     query: { enabled: range !== null, select: selectProductions, staleTime: 0, placeholderData: keepPreviousData },
   });

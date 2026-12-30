@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { RecipesRouteView } from "@/features/inventory/components/recipes-view";
+import { CostingView } from "@/features/inventory/components/costing-view";
 import { parseRecipesView, type RecipesViewKey } from "@/features/inventory/lib/recipes-view";
 import { requireStoreFeature } from "@/features/store-features/api/use-store-features";
 import { StoreFeatureGate } from "@/features/store-features/components/store-feature-gate";
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_app/manage/recipes")({
   },
   component: () => (
     <StoreFeatureGate featureKey={INVENTORY_FEATURE}>
-      <RecipesRouteView />
+      <CostingView />
     </StoreFeatureGate>
   ),
 });

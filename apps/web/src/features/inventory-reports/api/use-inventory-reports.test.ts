@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { AxiosError } from "axios";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
-import { resolveReportRange } from "@/features/reports/lib/period";
+import { resolveReportRange } from "@/lib/date-range";
 import { axiosInstance } from "@/lib/api-client";
 import { queryClient } from "@/lib/query-client";
 import { ApiError } from "@/lib/unwrap";

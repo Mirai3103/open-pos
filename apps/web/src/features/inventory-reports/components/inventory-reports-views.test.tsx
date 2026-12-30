@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ReportsToolbar } from "@/features/reports/components/reports-toolbar";
-import { resolveReportRange } from "@/features/reports/lib/period";
+import { ReportsToolbar } from "@/components/reports/reports-toolbar";
+import { resolveReportRange } from "@/lib/date-range";
 import { formatVND } from "@/lib/utils";
 import { GrossProfitReportPanel } from "./gross-profit-report-view";
 import { PurchasingPanel } from "./purchasing-view";
@@ -657,7 +657,6 @@ describe("ReportsToolbar with exportConfig", () => {
       allHint: "5 sheet",
       sectionLabel: "Xuất tab hiện tại",
       sectionHint: "1 sheet",
-      onDownload: async () => "bao-cao-kho.xlsx",
     };
 
     const fetchingHtml = renderToStaticMarkup(
@@ -668,8 +667,10 @@ describe("ReportsToolbar with exportConfig", () => {
         onSearchChange={() => {}}
         rangeError={null}
         isFetching
+        isExporting={false}
         onRefresh={() => {}}
         onPrint={() => {}}
+        onExport={() => {}}
       />,
     );
     const fetchingButtons = fetchingHtml.match(/<button\b[\s\S]*?<\/button>/g) ?? [];
@@ -686,8 +687,10 @@ describe("ReportsToolbar with exportConfig", () => {
         onSearchChange={() => {}}
         rangeError={null}
         isFetching={false}
+        isExporting={false}
         onRefresh={() => {}}
         onPrint={() => {}}
+        onExport={() => {}}
       />,
     );
     const readyButtons = readyHtml.match(/<button\b[\s\S]*?<\/button>/g) ?? [];

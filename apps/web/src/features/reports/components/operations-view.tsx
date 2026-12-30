@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type {
   ReportsKDSSpeedSummary,
   ReportsLossCategoryFigure,
@@ -8,6 +8,11 @@ import type {
   ReportsRecentIncidentRow,
   ReportsStaffActivityRow,
 } from "@/api/generated/models";
+import {
+  ReportPageShell,
+  useReportPage,
+  useReportShell,
+} from "@/components/reports/report-page-shell";
 import { Badge } from "@/components/ui/badge";
 import {
   compReasonLabel,
@@ -16,20 +21,15 @@ import {
 } from "@/features/history/lib/correction-reasons";
 import { ROLE_LABELS, type Role } from "@/features/staff/lib/staff";
 import { useKdsEnabled } from "@/features/store-features/api/use-store-features";
+import type { ReportViewMode } from "@/lib/date-range";
 import { cn, formatVND } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
-import { reportErrorMessage, useOperationsReport } from "../api/use-reports";
+import { reportErrorMessage, reportExportConfig, useOperationsReport } from "../api/use-reports";
 import {
-  currentDate,
   formatDurationSeconds,
   formatPercent,
   formatReportTimestamp,
-  resolveReportRange,
-  resolveReportView,
-  type ReportSearchParams,
-  type ReportViewMode,
-} from "../lib/period";
-import { useMidnightRollover } from "../lib/use-midnight-rollover";
+} from "../lib/format";
 import {
   ChartMetricSwitch,
   DonutShareChart,
@@ -40,7 +40,6 @@ import {
   type DonutSliceInput,
   type HorizontalRankItem,
 } from "./charts";
-import { ReportsToolbar } from "./reports-toolbar";
 
 const LOSS_KIND_LABELS: Record<string, string> = {
   CANCELLATION: "Hủy món",
@@ -561,54 +560,22 @@ export function OperationsPanel({
 }
 
 export function OperationsView(): ReactElement {
-  useMidnightRollover();
-  const search = useSearch({ from: "/_app/manage/reports" });
-  const navigate = useNavigate({ from: "/manage/reports/operations" });
+  const page = useReportPage("/manage/reports/operations");
+  const navigate = useNavigate();
   const canInspectAudit = useSessionStore((s) => s.capabilities.includes("audit.inspect"));
-  const resolved = resolveReportRange(search, currentDate());
-  const range = resolved.ok ? resolved.range : null;
-
-  const { report, isPending, isFetching, error, refetch } = useOperationsReport(range);
-
-  const handleSearchChange = (next: ReportSearchParams) => {
-    void navigate({ search: next, replace: true });
-  };
+  const query = useOperationsReport(page.range);
+  const shell = useReportShell(page, query, {
+    errorMessage: reportErrorMessage,
+    exportConfig: reportExportConfig("operations"),
+  });
 
   return (
-    <div className="space-y-4">
-      <ReportsToolbar
-        section="operations"
-        range={range}
-        search={search}
-        onSearchChange={handleSearchChange}
-        rangeError={resolved.ok ? null : resolved.error}
-        isFetching={isFetching}
-        onRefresh={() => void refetch()}
-      />
-
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
-        >
-          <span>{reportErrorMessage(error)}</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="min-h-[48px] font-bold underline"
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Đang tải báo cáo…
-        </p>
-      ) : (
+    <ReportPageShell {...shell}>
+      {({ report }) => (
         <OperationsPanel
           report={report}
-          isFetching={isFetching}
-          view={resolveReportView(search)}
+          isFetching={query.isFetching}
+          view={page.view}
           canInspectAudit={canInspectAudit}
           onOpenAudit={(sessionId) =>
             void navigate({
@@ -618,6 +585,6 @@ export function OperationsView(): ReactElement {
           }
         />
       )}
-    </div>
+    </ReportPageShell>
   );
 }

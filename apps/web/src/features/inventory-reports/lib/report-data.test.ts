@@ -1,74 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import { formatDateTime } from "@/lib/utils";
+import { rangeForPreset } from "@/features/inventory/lib/range";
 import {
   EMPTY_FIGURES,
   REFUND_NOTE,
   completenessWarning,
-  dateKey,
-  dayLabel,
   disabledNotices,
   fillDays,
-  parseDateKey,
-  rangeForDates,
-  rangeForPreset,
-  reportParams,
   toFigures,
   toReportItems,
-} from "./report-range";
+} from "./report-data";
 
 const now = new Date(2026, 10, 28, 15, 30);
-
-describe("date keys", () => {
-  it("round-trips a local calendar day", () => {
-    expect(dateKey(now)).toBe("2026-11-28");
-    expect(parseDateKey("2026-11-28")?.getTime()).toBe(new Date(2026, 10, 28).getTime());
-    expect(parseDateKey("2026-02-30")).toBeNull();
-    expect(parseDateKey("hôm qua")).toBeNull();
-    expect(dayLabel("2026-11-08")).toBe("08/11");
-  });
-});
-
-describe("presets", () => {
-  it("covers whole local days, ending at the next midnight", () => {
-    const today = rangeForPreset("today", now);
-    expect(today).toMatchObject({ fromKey: "2026-11-28", toKey: "2026-11-28" });
-    expect(today.from.getTime()).toBe(new Date(2026, 10, 28).getTime());
-    expect(today.to.getTime()).toBe(new Date(2026, 10, 29).getTime());
-  });
-
-  it("takes 7 days ending today, across a month boundary", () => {
-    expect(rangeForPreset("7d", new Date(2026, 11, 3, 9))).toMatchObject({ fromKey: "2026-11-27", toKey: "2026-12-03" });
-  });
-
-  it("takes this month up to today", () => {
-    expect(rangeForPreset("month", now)).toMatchObject({ fromKey: "2026-11-01", toKey: "2026-11-28" });
-  });
-});
-
-describe("custom range", () => {
-  it("accepts a valid range, including a single day", () => {
-    const r = rangeForDates("2026-11-01", "2026-11-01");
-    expect(r.ok && r.range.toKey).toBe("2026-11-01");
-  });
-
-  it("rejects a bad, reversed or too long range", () => {
-    expect(rangeForDates("", "2026-11-01")).toEqual({ ok: false, error: "Chọn ngày bắt đầu và ngày kết thúc." });
-    expect(rangeForDates("2026-11-30", "2026-11-01")).toEqual({ ok: false, error: "Ngày bắt đầu phải trước ngày kết thúc." });
-    expect(rangeForDates("2025-01-01", "2026-11-01")).toEqual({ ok: false, error: "Khoảng thời gian tối đa 366 ngày." });
-    expect(rangeForDates("2025-11-28", "2026-11-28").ok).toBe(true);
-  });
-});
-
-describe("request params", () => {
-  it("sends RFC 3339 instants and the local offset", () => {
-    const r = rangeForPreset("today", now);
-    expect(reportParams(r)).toEqual({
-      from: new Date(2026, 10, 28).toISOString(),
-      to: new Date(2026, 10, 29).toISOString(),
-      tz_offset_minutes: -new Date(2026, 10, 28).getTimezoneOffset(),
-    });
-  });
-});
 
 describe("figures and days", () => {
   it("keeps a missing margin as null", () => {
@@ -83,6 +26,14 @@ describe("figures and days", () => {
     expect(days.map((d) => d.label)).toEqual(["22/11", "23/11", "24/11", "25/11", "26/11", "27/11", "28/11"]);
     expect(days[2]?.figures.grossProfitVnd).toBe(38000);
     expect(days[0]?.figures).toEqual(EMPTY_FIGURES);
+  });
+
+  it("fills days across a DST transition with UTC calendar keys", () => {
+    const days = fillDays(
+      { fromKey: "2026-03-07", toKey: "2026-03-09", from: new Date(2026, 2, 7), to: new Date(2026, 2, 10), dayCount: 3 },
+      [],
+    );
+    expect(days.map((d) => d.date)).toEqual(["2026-03-07", "2026-03-08", "2026-03-09"]);
   });
 });
 

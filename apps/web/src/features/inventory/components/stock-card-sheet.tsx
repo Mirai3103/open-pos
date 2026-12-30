@@ -7,7 +7,7 @@ import { useStockCard } from "../api/use-inventory";
 import { inventoryErrorMessage } from "../lib/errors";
 import type { StockItem } from "../lib/stock";
 import type { CardRow, StockCardModel } from "../lib/stock-card";
-import { RangePicker } from "./gross-profit-report";
+import { RangePicker } from "./range-picker";
 import { usePeriod } from "./use-period";
 
 const TONE: Record<CardRow["tone"], string> = { in: "text-success", out: "text-foreground", set: "text-primary" };

@@ -1,7 +1,5 @@
-import { useState, type ReactElement } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import type { ReactElement } from "react";
 import { Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
-import { toast } from "sonner";
 import type {
   ReportsDailyOverviewRow,
   ReportsHourlyOverviewRow,
@@ -9,36 +7,32 @@ import type {
   ReportsPaymentMethodBreakdown,
   ReportsServiceModeBreakdown,
 } from "@/api/generated/models";
-import { useStoreProfile } from "@/features/store/api/use-store-profile";
+import {
+  ReportPageShell,
+  useReportPage,
+  useReportShell,
+  type ReportPageQuery,
+} from "@/components/reports/report-page-shell";
+import { dayLabel, formatFullDateKey, type ReportViewMode, type ResolvedReportRange } from "@/lib/date-range";
 import { buildBusinessReportDocument } from "@/lib/printing/builders/business-report";
 import {
   formatPaymentMethodLabel,
   formatServiceModeLabel,
 } from "@/lib/printing/builders/labels";
-import { printService } from "@/lib/printing/service";
 import { cn, formatVND } from "@/lib/utils";
-import { useSessionStore } from "@/stores/use-session-store";
-import { reportErrorMessage, useOverviewReport, useProductsReport } from "../api/use-reports";
 import {
-  currentDate,
-  dayLabel,
-  formatDeltaPct,
-  formatFullDateKey,
-  formatPercent,
-  resolveReportRange,
-  resolveReportView,
-  type ReportSearchParams,
-  type ReportViewMode,
-  type ResolvedReportRange,
-} from "../lib/period";
-import { useMidnightRollover } from "../lib/use-midnight-rollover";
+  reportErrorMessage,
+  reportExportConfig,
+  useOverviewReport,
+  useProductsReport,
+} from "../api/use-reports";
+import { formatDeltaPct, formatPercent } from "../lib/format";
 import {
   DonutShareChart,
   TimeSeriesChart,
   type DonutSliceInput,
   type TimeSeriesDatum,
 } from "./charts";
-import { ReportsToolbar } from "./reports-toolbar";
 
 interface DeltaBadgeProps {
   current: number | undefined;
@@ -689,97 +683,41 @@ export function OverviewPanel({
 }
 
 export function OverviewView(): ReactElement {
-  useMidnightRollover();
-  const search = useSearch({ from: "/_app/manage/reports" });
-  const navigate = useNavigate({ from: "/manage/reports" });
-  const resolved = resolveReportRange(search, currentDate());
-  const range = resolved.ok ? resolved.range : null;
-
-  const { report, isPending, isFetching, error, refetch } = useOverviewReport(range);
-  const {
-    report: productsReport,
-    isFetching: isProductsFetching,
-    error: productsError,
-    refetch: refetchProducts,
-  } = useProductsReport(range);
-  const { profile } = useStoreProfile();
-  const displayName = useSessionStore((s) => s.displayName);
-  const loginCode = useSessionStore((s) => s.loginCode);
-  const [isPrinting, setIsPrinting] = useState(false);
-
-  const anyFetching = isFetching || isProductsFetching;
-
-  const handleSearchChange = (next: ReportSearchParams) => {
-    void navigate({ search: next, replace: true });
+  const page = useReportPage("/manage/reports");
+  const overview = useOverviewReport(page.range);
+  const products = useProductsReport(page.range);
+  const query: ReportPageQuery<ReportsOverviewReportResponse> = {
+    report: overview.report,
+    isPending: overview.isPending,
+    isFetching: overview.isFetching || products.isFetching,
+    error: overview.error,
+    refetch: () => {
+      void overview.refetch();
+      void products.refetch();
+    },
   };
-
-  const handleRefresh = () => {
-    void refetch();
-    void refetchProducts();
-  };
-
-  const handlePrint = async () => {
-    if (!range || !report || isPrinting || anyFetching) return;
-    setIsPrinting(true);
-    try {
-      const doc = buildBusinessReportDocument({
-        storeName: profile?.store_name || "Cửa hàng",
-        storeAddress: profile?.address,
-        storeHotline: profile?.hotline,
-        periodLabel: range.label,
-        printedBy: displayName || loginCode || "Nhân viên",
+  const shell = useReportShell(page, query, {
+    errorMessage: reportErrorMessage,
+    exportConfig: reportExportConfig("overview"),
+    buildPrintDocument: ({ report, ...context }) =>
+      buildBusinessReportDocument({
+        ...context,
         overview: report,
-        products: productsReport ?? undefined,
-        productsUnavailable: Boolean(productsError) && !productsReport,
-      });
-      await printService.print(doc, "a4");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể in báo cáo. Vui lòng thử lại.");
-    } finally {
-      setIsPrinting(false);
-    }
-  };
+        products: products.report ?? undefined,
+        productsUnavailable: Boolean(products.error) && !products.report,
+      }),
+  });
 
   return (
-    <div className="space-y-4">
-      <ReportsToolbar
-        section="overview"
-        range={range}
-        search={search}
-        onSearchChange={handleSearchChange}
-        rangeError={resolved.ok ? null : resolved.error}
-        isFetching={anyFetching}
-        onRefresh={handleRefresh}
-        onPrint={report ? () => void handlePrint() : undefined}
-        isPrinting={isPrinting}
-      />
-
-      {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
-        >
-          <span>{reportErrorMessage(error)}</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="min-h-[48px] font-bold underline"
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : !range ? null : isPending || !report ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Đang tải báo cáo…
-        </p>
-      ) : (
+    <ReportPageShell {...shell}>
+      {({ report, range }) => (
         <OverviewPanel
           range={range}
           report={report}
-          isFetching={isFetching}
-          view={resolveReportView(search)}
+          isFetching={overview.isFetching}
+          view={page.view}
         />
       )}
-    </div>
+    </ReportPageShell>
   );
 }
