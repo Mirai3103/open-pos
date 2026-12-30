@@ -1,10 +1,9 @@
 import { Plus, Minus } from "lucide-react";
 import {
-  VND_DENOMINATIONS,
-  type DenominationCounts,
   formatDenomination,
-} from "@/features/shift/lib/denomination";
-import { formatVND } from "@/lib/utils";
+  type DenominationCounts,
+} from "@/features/shift/lib/shift-reconciliation";
+import { VND_DENOMINATIONS, formatVND } from "@/lib/utils";
 import { playClick } from "@/lib/sound";
 
 interface DenominationCalculatorProps {

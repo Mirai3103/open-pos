@@ -18,59 +18,47 @@ import { PrintHandoverButton } from "@/features/reports/components/print-handove
 import { useBlindShiftCountEnabled } from "@/features/store-features/api/use-store-features";
 import {
   DIMENSION_LABELS,
-  type ShiftCloseDiscrepancyInputDimension,
-} from "@/features/shift/lib/discrepancy";
+  canPrintShiftHandover,
+  qrObservationPrefill,
+  reconciliationGuidance,
+  type ClosingShift,
+} from "@/features/shift/lib/shift-reconciliation";
 import { formatVND } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
-import type {
-  ShiftCurrentShiftResponse,
-  ShiftClosingShiftResponse,
-} from "@/api/generated/models";
 
 interface ClosingReconciliationViewProps {
-  shift: ShiftCurrentShiftResponse;
+  shift: ClosingShift;
   onClosed?: (shiftId: string) => void;
 }
 
 export function ClosingReconciliationView({
-  shift: rawShift,
+  shift,
   onClosed,
 }: ClosingReconciliationViewProps) {
-  const shift = rawShift as unknown as ShiftClosingShiftResponse;
   const recon = shift.reconciliation;
   const staffId = useSessionStore((s) => s.staffId);
   const capabilities = useSessionStore((s) => s.capabilities);
-  const guidedMode = !useBlindShiftCountEnabled();
+  const blindCountOn = useBlindShiftCountEnabled();
+  const guidance = reconciliationGuidance(blindCountOn, recon);
   const [recountOpen, setRecountOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
 
-  if (!recon) return null;
-
   const canClose = recon.preview?.can_close ?? false;
-  const shiftId = shift.id ?? "";
-  const canPrintHandover =
-    Boolean(shiftId) &&
-    (capabilities.includes("reports.view") ||
-      (capabilities.includes("sales_shift.operate") &&
-        staffId !== null &&
-        (shift.opener?.id === staffId || recon.starter?.id === staffId)));
+  const shiftId = shift.id;
+  const canPrintHandover = canPrintShiftHandover({
+    shiftId,
+    capabilities,
+    staffId,
+    openerId: shift.opener?.id,
+    starterId: recon.starter?.id,
+  });
   const startedAt = recon.started_at
     ? new Date(recon.started_at).toLocaleTimeString("vi-VN")
     : "—";
   const starterName = recon.starter?.display_name ?? "—";
   const dimensions = recon.preview?.dimensions ?? [];
-
-  const qrReceivedDim = dimensions.find((d) => d.dimension === "MANUAL_QR_RECEIVED");
-  const qrRefundedDim = dimensions.find((d) => d.dimension === "MANUAL_QR_REFUNDED");
-  const latestQrObs =
-    recon.qr_observations && recon.qr_observations.length > 0
-      ? recon.qr_observations[recon.qr_observations.length - 1]
-      : undefined;
-  const qrReceivedObserved =
-    qrReceivedDim?.observed_vnd ?? latestQrObs?.observed_received_vnd ?? 0;
-  const qrRefundedObserved =
-    qrRefundedDim?.observed_vnd ?? latestQrObs?.observed_refunded_vnd ?? 0;
+  const { received: qrReceivedObserved, refunded: qrRefundedObserved } = qrObservationPrefill(recon);
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto p-4 sm:p-6 animate-in fade-in duration-200">
@@ -159,13 +147,9 @@ export function ClosingReconciliationView({
           {dimensions.map((dim) => {
             const diff = dim.difference_vnd ?? 0;
             const isExact = diff === 0;
-            const dimLabel =
-              (dim.dimension &&
-                DIMENSION_LABELS[dim.dimension as ShiftCloseDiscrepancyInputDimension]) ||
-              dim.dimension ||
-              "—";
+            const dimLabel = DIMENSION_LABELS[dim.dimension] ?? dim.dimension;
             return (
-              <div key={dim.dimension ?? "unknown"} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+              <div key={dim.dimension} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
                 <div className="space-y-0.5">
                   <span className="font-semibold text-foreground">{dimLabel}</span>
                   <div className="text-xs text-muted-foreground">
@@ -203,8 +187,8 @@ export function ClosingReconciliationView({
           shiftId={shiftId}
           isOpen={recountOpen}
           onClose={() => setRecountOpen(false)}
-          expectedCashVnd={recon.expected_cash_vnd}
-          guidedMode={guidedMode}
+          expectedCashVnd={guidance.expectedCashVnd}
+          guidedMode={guidance.guided}
         />
       )}
       {qrOpen && (
@@ -214,14 +198,14 @@ export function ClosingReconciliationView({
           onClose={() => setQrOpen(false)}
           initialReceived={qrReceivedObserved}
           initialRefunded={qrRefundedObserved}
-          expectedReceivedVnd={recon.expected_manual_qr_received_vnd}
-          expectedRefundedVnd={recon.manual_qr_refund_vnd}
-          guidedMode={guidedMode}
+          expectedReceivedVnd={guidance.expectedQrReceivedVnd}
+          expectedRefundedVnd={guidance.expectedQrRefundedVnd}
+          guidedMode={guidance.guided}
         />
       )}
       {closeDialogOpen && (
         <CloseShiftDialog
-          shift={rawShift}
+          shift={shift}
           isOpen={closeDialogOpen}
           onClose={() => setCloseDialogOpen(false)}
           onClosed={onClosed}

@@ -8,135 +8,73 @@ import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
 import {
   DIMENSION_LABELS,
   REASON_LABELS,
-  deriveNonZeroDimensions,
-  getReasonsForDimension,
+  buildCloseShiftPayload,
+  evaluateCloseReadiness,
   getDefaultReasonForDimension,
-} from "@/features/shift/lib/discrepancy";
-import type {
-  ShiftCloseDiscrepancyInputDimension,
-  ShiftCloseDiscrepancyInputReason,
-} from "@/features/shift/lib/discrepancy";
-import { closeShiftCommand } from "@/features/shift/lib/commands";
+  getReasonsForDimension,
+  initialDiscrepancyReasons,
+  type CloseShiftPayloadError,
+  type ClosingShift,
+  type ShiftCloseDiscrepancyInputReason,
+} from "@/features/shift/lib/shift-reconciliation";
 import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
 import { messageForError } from "@/lib/error-messages";
-import type {
-  ShiftCurrentShiftResponse,
-  ShiftClosingShiftResponse,
-  ShiftCloseDiscrepancyInput,
-} from "@/api/generated/models";
 
 export interface CloseShiftDialogProps {
-  shift: ShiftCurrentShiftResponse;
+  shift: ClosingShift;
   isOpen: boolean;
   onClose: () => void;
   onClosed?: (shiftId: string) => void;
 }
 
-export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }: CloseShiftDialogProps) {
-  const shift = rawShift as unknown as ShiftClosingShiftResponse;
-  const shiftId = shift.id ?? "";
+function closePayloadErrorMessage(error: CloseShiftPayloadError): string {
+  switch (error.kind) {
+    case "missingCashCount":
+      return "Cần ít nhất một lần kiểm đếm tiền mặt";
+    case "missingQrObservation":
+      return "Cần ít nhất một lần quan sát đối soát VietQR";
+    case "cashRecountRequired":
+      return "Ca có chênh lệch tiền mặt cần thực hiện 'Đếm lại tiền mặt' (tối thiểu 2 lần kiểm đếm) trước khi đóng ca.";
+    case "qrRecheckRequired":
+      return "Ca có chênh lệch VietQR cần thực hiện 'Cập nhật QR' (tối thiểu 2 lần quan sát) trước khi đóng ca.";
+    case "noteRequired":
+      return `Vui lòng nhập ghi chú giải trình cho khoản lệch "${DIMENSION_LABELS[error.dimension] || error.dimension}" khi chọn "Lý do khác"`;
+  }
+}
+
+export function CloseShiftDialog({ shift, isOpen, onClose, onClosed }: CloseShiftDialogProps) {
+  const shiftId = shift.id;
   const { closeShift, isPending } = useCloseShift(shiftId);
   const promptApproval = useManagerApprovalStore((s) => s.promptApproval);
 
   const recon = shift.reconciliation;
-  const nonZeroDims = recon?.preview?.dimensions
-    ? deriveNonZeroDimensions(recon.preview.dimensions)
-    : [];
-  const hasDiscrepancy = nonZeroDims.length > 0;
+  const readiness = evaluateCloseReadiness(recon);
+  const { nonZeroDimensions, hasDiscrepancy, needsCashRecount, needsQrRecheck } = readiness;
 
-  // Final IDs from latest attempts
-  const cashCounts = recon?.cash_counts ?? [];
-  const qrObservations = recon?.qr_observations ?? [];
-  const latestCashCount = cashCounts[cashCounts.length - 1];
-  const latestQR = qrObservations[qrObservations.length - 1];
-
-  const hasCashDiscrepancy = nonZeroDims.some((d) => d.dimension === "CASH");
-  const hasQRDiscrepancy = nonZeroDims.some(
-    (d) => d.dimension === "MANUAL_QR_RECEIVED" || d.dimension === "MANUAL_QR_REFUNDED"
+  const [reasons, setReasons] = useState<Record<string, ShiftCloseDiscrepancyInputReason>>(() =>
+    initialDiscrepancyReasons(nonZeroDimensions),
   );
-  const needsCashRecount =
-    hasCashDiscrepancy && (cashCounts.length < 2 || (latestCashCount?.sequence ?? 0) < 2);
-  const needsQRRecheck =
-    hasQRDiscrepancy && (qrObservations.length < 2 || (latestQR?.sequence ?? 0) < 2);
-
-  const [reasons, setReasons] = useState<Record<string, ShiftCloseDiscrepancyInputReason>>(() => {
-    const initial: Record<string, ShiftCloseDiscrepancyInputReason> = {};
-    for (const d of nonZeroDims) {
-      if (d.dimension) {
-        initial[d.dimension] = getDefaultReasonForDimension(
-          d.dimension as ShiftCloseDiscrepancyInputDimension
-        );
-      }
-    }
-    return initial;
-  });
-
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const requestId = useRetryableRequestId();
 
-  if (!isOpen || !recon) return null;
+  if (!isOpen) return null;
 
   const handleClose = async () => {
     playClick();
 
-    if (!latestCashCount) {
+    const result = buildCloseShiftPayload(recon, reasons, notes);
+    if (!result.ok) {
       playError();
-      setError("Cần ít nhất một lần kiểm đếm tiền mặt");
+      setError(closePayloadErrorMessage(result.error));
       return;
-    }
-    if (!latestQR) {
-      playError();
-      setError("Cần ít nhất một lần quan sát đối soát VietQR");
-      return;
-    }
-    if (needsCashRecount) {
-      playError();
-      setError(
-        "Ca có chênh lệch tiền mặt cần thực hiện 'Đếm lại tiền mặt' (tối thiểu 2 lần kiểm đếm) trước khi đóng ca."
-      );
-      return;
-    }
-    if (needsQRRecheck) {
-      playError();
-      setError(
-        "Ca có chênh lệch VietQR cần thực hiện 'Cập nhật QR' (tối thiểu 2 lần quan sát) trước khi đóng ca."
-      );
-      return;
-    }
-
-    // Validate reason 'OTHER' note
-    for (const d of nonZeroDims) {
-      const dim = d.dimension as ShiftCloseDiscrepancyInputDimension;
-      const reason = (dim && reasons[dim]) || getDefaultReasonForDimension(dim);
-      if (reason === "OTHER" && !notes[dim]?.trim()) {
-        playError();
-        setError(
-          `Vui lòng nhập ghi chú giải trình cho khoản lệch "${DIMENSION_LABELS[dim] || dim}" khi chọn "Lý do khác"`
-        );
-        return;
-      }
     }
 
     try {
       let approverLoginCode: string | undefined;
       let managerPin: string | undefined;
-
-      const discrepancies: ShiftCloseDiscrepancyInput[] = nonZeroDims
-        .filter((d) => Boolean(d.dimension))
-        .map((d) => {
-          const dim = d.dimension as ShiftCloseDiscrepancyInputDimension;
-          const reason = (dim && reasons[dim]) || getDefaultReasonForDimension(dim);
-          // Backend rule: note is strictly forbidden unless reason is OTHER
-          const note = reason === "OTHER" ? notes[dim]?.trim() || undefined : undefined;
-          return {
-            dimension: dim,
-            reason,
-            note,
-          };
-        });
 
       if (hasDiscrepancy) {
         // Collect Manager approval
@@ -149,14 +87,9 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }:
         managerPin = creds.managerPin;
       }
 
-      const command = closeShiftCommand({
-        finalCashCountId: latestCashCount.id,
-        finalQrObservationId: latestQR.id,
-        discrepancies,
-      });
       await closeShift({
-        request_id: requestId.idFor(command),
-        ...command,
+        request_id: requestId.idFor(result.payload),
+        ...result.payload,
         approver_login_code: approverLoginCode,
         manager_pin: managerPin,
       });
@@ -216,7 +149,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }:
               </div>
             )}
 
-            {needsQRRecheck && (
+            {needsQrRecheck && (
               <div className="p-3 rounded-xl border border-destructive/30 bg-destructive-soft text-destructive text-xs flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
                 <span>
@@ -227,17 +160,11 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }:
 
             {/* List of discrepancies */}
             <div className="space-y-3">
-              {nonZeroDims.map((dim) => {
+              {nonZeroDimensions.map((dim) => {
                 const diff = dim.difference_vnd ?? 0;
-                const dimKey = dim.dimension ?? "";
-                const dimLabel =
-                  (dim.dimension &&
-                    DIMENSION_LABELS[dim.dimension as ShiftCloseDiscrepancyInputDimension]) ||
-                  dim.dimension ||
-                  "—";
-                const allowedReasons = getReasonsForDimension(
-                  dim.dimension as ShiftCloseDiscrepancyInputDimension
-                );
+                const dimKey = dim.dimension;
+                const dimLabel = DIMENSION_LABELS[dim.dimension] || dim.dimension;
+                const allowedReasons = getReasonsForDimension(dim.dimension);
 
                 return (
                   <div key={dimKey} className="p-3 rounded-xl border border-border bg-muted/20 space-y-2">
@@ -247,10 +174,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }:
                     </div>
 
                     <select
-                      value={
-                        reasons[dimKey] ||
-                        getDefaultReasonForDimension(dim.dimension as ShiftCloseDiscrepancyInputDimension)
-                      }
+                      value={reasons[dimKey] || getDefaultReasonForDimension(dim.dimension)}
                       onChange={(e) =>
                         setReasons({
                           ...reasons,
@@ -303,7 +227,7 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }:
           <Button
             type="button"
             onClick={handleClose}
-            disabled={isPending || needsCashRecount || needsQRRecheck}
+            disabled={isPending || needsCashRecount || needsQrRecheck}
             className="w-1/2 h-12 rounded-xl font-bold shadow-sm"
           >
             <Lock className="w-4 h-4 mr-1.5" />
@@ -317,4 +241,3 @@ export function CloseShiftDialog({ shift: rawShift, isOpen, onClose, onClosed }:
     </Modal>
   );
 }
-
