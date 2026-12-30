@@ -35,6 +35,7 @@ import com.laffy.openpos.feature.shift.rules.MAX_SHIFT_AMOUNT_VND
 import com.laffy.openpos.feature.shift.rules.VND_DENOMINATIONS
 import com.laffy.openpos.feature.shift.rules.adjustDenominationCount
 import com.laffy.openpos.feature.shift.rules.calculateDenominationTotal
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.OpenPosTheme
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
@@ -45,8 +46,9 @@ private val LEFT_DENOMINATIONS = VND_DENOMINATIONS.subList(0, 5)
 private val RIGHT_DENOMINATIONS = VND_DENOMINATIONS.subList(5, VND_DENOMINATIONS.size)
 
 /**
- * 2-column landscape grid for counting all 9 VND bill denominations.
- * Uses [adjustDenominationCount] so totals never exceed [MAX_SHIFT_AMOUNT_VND].
+ * Grid for counting all 9 VND bill denominations. Expanded width uses two columns;
+ * compact width stacks one row per denomination. Uses [adjustDenominationCount] so
+ * totals never exceed [MAX_SHIFT_AMOUNT_VND].
  */
 @Composable
 fun DenominationGrid(
@@ -55,64 +57,114 @@ fun DenominationGrid(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val compact = rememberCompactWidth()
     val currentTotal = remember(counts) { calculateDenominationTotal(counts) }
     val hasAnyCount = remember(counts) { counts.values.any { it > 0 } }
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-        modifier = modifier.fillMaxWidth(),
-    ) {
+    if (compact) {
         Column(
             verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            modifier = Modifier.weight(1f),
+            modifier = modifier.fillMaxWidth(),
         ) {
-            LEFT_DENOMINATIONS.forEach { denom ->
-                val count = (counts[denom] ?: 0).coerceAtLeast(0)
-                val canIncrease = count < Int.MAX_VALUE && currentTotal <= MAX_SHIFT_AMOUNT_VND - denom
-                DenominationRow(
+            VND_DENOMINATIONS.forEach { denom ->
+                DenominationRowFor(
                     denominationVnd = denom,
-                    count = count,
-                    canIncrease = canIncrease,
+                    counts = counts,
+                    currentTotal = currentTotal,
                     enabled = enabled,
-                    onDecrease = { onCountsChange(adjustDenominationCount(counts, denom, -1)) },
-                    onIncrease = { onCountsChange(adjustDenominationCount(counts, denom, 1)) },
+                    onCountsChange = onCountsChange,
                 )
             }
-        }
-
-        Column(
-            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            modifier = Modifier.weight(1f),
-        ) {
-            RIGHT_DENOMINATIONS.forEach { denom ->
-                val count = (counts[denom] ?: 0).coerceAtLeast(0)
-                val canIncrease = count < Int.MAX_VALUE && currentTotal <= MAX_SHIFT_AMOUNT_VND - denom
-                DenominationRow(
-                    denominationVnd = denom,
-                    count = count,
-                    canIncrease = canIncrease,
-                    enabled = enabled,
-                    onDecrease = { onCountsChange(adjustDenominationCount(counts, denom, -1)) },
-                    onIncrease = { onCountsChange(adjustDenominationCount(counts, denom, 1)) },
-                )
-            }
-
-            OutlinedButton(
-                onClick = { onCountsChange(emptyMap()) },
+            ClearDenominationsButton(
                 enabled = enabled && hasAnyCount,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
+                onClick = { onCountsChange(emptyMap()) },
+            )
+        }
+    } else {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.weight(1f),
             ) {
-                Text(
-                    text = stringResource(R.string.shift_amount_clear),
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                LEFT_DENOMINATIONS.forEach { denom ->
+                    DenominationRowFor(
+                        denominationVnd = denom,
+                        counts = counts,
+                        currentTotal = currentTotal,
+                        enabled = enabled,
+                        onCountsChange = onCountsChange,
+                    )
+                }
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                modifier = Modifier.weight(1f),
+            ) {
+                RIGHT_DENOMINATIONS.forEach { denom ->
+                    DenominationRowFor(
+                        denominationVnd = denom,
+                        counts = counts,
+                        currentTotal = currentTotal,
+                        enabled = enabled,
+                        onCountsChange = onCountsChange,
+                    )
+                }
+
+                ClearDenominationsButton(
+                    enabled = enabled && hasAnyCount,
+                    onClick = { onCountsChange(emptyMap()) },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DenominationRowFor(
+    denominationVnd: Long,
+    counts: Map<Long, Int>,
+    currentTotal: Long,
+    enabled: Boolean,
+    onCountsChange: (Map<Long, Int>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val count = (counts[denominationVnd] ?: 0).coerceAtLeast(0)
+    val canIncrease = count < Int.MAX_VALUE && currentTotal <= MAX_SHIFT_AMOUNT_VND - denominationVnd
+    DenominationRow(
+        denominationVnd = denominationVnd,
+        count = count,
+        canIncrease = canIncrease,
+        enabled = enabled,
+        onDecrease = { onCountsChange(adjustDenominationCount(counts, denominationVnd, -1)) },
+        onIncrease = { onCountsChange(adjustDenominationCount(counts, denominationVnd, 1)) },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ClearDenominationsButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.shift_amount_clear),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -246,6 +298,18 @@ private fun DenominationRow(
 @Preview(showBackground = true, widthDp = 760)
 @Composable
 private fun DenominationGridPreview() {
+    OpenPosTheme {
+        DenominationGrid(
+            counts = mapOf(500_000L to 2, 100_000L to 3, 20_000L to 5, 5_000L to 4),
+            onCountsChange = {},
+            modifier = Modifier.padding(PosSpacing.lg),
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun DenominationGridCompactPreview() {
     OpenPosTheme {
         DenominationGrid(
             counts = mapOf(500_000L to 2, 100_000L to 3, 20_000L to 5, 5_000L to 4),

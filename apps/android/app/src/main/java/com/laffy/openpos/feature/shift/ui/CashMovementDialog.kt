@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.command.newRequestId
@@ -60,6 +61,7 @@ import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosNumericKeypad
 import com.laffy.openpos.ui.components.PosOutlinedTextField
 import com.laffy.openpos.ui.components.PosPrimaryButton
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoHeadlineLarge
 import com.laffy.openpos.ui.theme.monoLabelSmall
@@ -96,6 +98,7 @@ fun CashMovementDialog(
     var outcomeUnknown by remember(shiftId) { mutableStateOf(false) }
     var showApproval by remember(shiftId) { mutableStateOf(false) }
 
+    val compact = rememberCompactWidth()
     val noteLength = codePointLength(note)
     val isOtherReason = reason == CashMovementReason.OTHER
     val titleRes = if (method == CashMovementMethod.PAY_IN) {
@@ -107,6 +110,16 @@ fun CashMovementDialog(
     fun clearError() {
         errorRes = null
         outcomeUnknown = false
+    }
+
+    fun selectMethod(next: CashMovementMethod) {
+        if (method != next) {
+            method = next
+            if (reason !in reasonsForCashMovementMethod(next)) {
+                reason = defaultReasonForCashMovementMethod(next)
+            }
+        }
+        clearError()
     }
 
     fun requestApproval() {
@@ -159,249 +172,100 @@ fun CashMovementDialog(
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.xl),
-                    verticalAlignment = Alignment.Top,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxWidth()
-                        .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
-                ) {
+                if (compact) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                         modifier = Modifier
-                            .weight(1.25f)
-                            .verticalScroll(rememberScrollState()),
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        CashMovementFormColumn(
+                            method = method,
+                            availableReasons = availableReasons,
+                            reason = reason,
+                            amountVnd = amountVnd,
+                            note = note,
+                            noteLength = noteLength,
+                            isOtherReason = isOtherReason,
+                            noteRequiredError = errorRes == R.string.shift_cash_movement_note_required,
+                            enabled = !showApproval,
+                            compact = true,
+                            onMethodSelect = ::selectMethod,
+                            onAmountSelect = { next ->
+                                amountVnd = next
+                                clearError()
+                            },
+                            onReasonSelect = { next ->
+                                reason = next
+                                clearError()
+                            },
+                            onNoteChange = { next ->
+                                note = next
+                                clearError()
+                            },
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            PosChoiceTile(
-                                selected = method == CashMovementMethod.PAY_IN,
-                                enabled = !showApproval,
-                                role = Role.RadioButton,
-                                minHeight = PosSpacing.touchTarget,
-                                onClick = {
-                                    if (method != CashMovementMethod.PAY_IN) {
-                                        method = CashMovementMethod.PAY_IN
-                                        if (reason !in reasonsForCashMovementMethod(CashMovementMethod.PAY_IN)) {
-                                            reason = defaultReasonForCashMovementMethod(CashMovementMethod.PAY_IN)
-                                        }
-                                    }
-                                    clearError()
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.shift_action_pay_in),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            PosChoiceTile(
-                                selected = method == CashMovementMethod.PAY_OUT,
-                                enabled = !showApproval,
-                                role = Role.RadioButton,
-                                minHeight = PosSpacing.touchTarget,
-                                onClick = {
-                                    if (method != CashMovementMethod.PAY_OUT) {
-                                        method = CashMovementMethod.PAY_OUT
-                                        if (reason !in reasonsForCashMovementMethod(CashMovementMethod.PAY_OUT)) {
-                                            reason = defaultReasonForCashMovementMethod(CashMovementMethod.PAY_OUT)
-                                        }
-                                    }
-                                    clearError()
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.shift_action_pay_out),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        )
+                        CashMovementKeypad(
+                            amountVnd = amountVnd,
+                            enabled = !showApproval,
+                            onAmountChange = { next ->
+                                amountVnd = next
+                                clearError()
+                            },
+                            keyHeight = 56.dp,
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(PosSpacing.md),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.shift_cash_movement_amount_label),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    OutlinedButton(
-                                        onClick = {
-                                            amountVnd = 0L
-                                            clearError()
-                                        },
-                                        enabled = !showApproval && amountVnd > 0L,
-                                        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.shift_amount_clear),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = formatVnd(amountVnd),
-                                    style = MaterialTheme.typography.monoHeadlineLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
-                            CASH_MOVEMENT_QUICK_AMOUNTS.chunked(2).forEach { rowAmounts ->
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    rowAmounts.forEach { preset ->
-                                        PosChoiceTile(
-                                            selected = amountVnd == preset,
-                                            enabled = !showApproval,
-                                            role = Role.RadioButton,
-                                            minHeight = PosSpacing.touchTarget,
-                                            onClick = {
-                                                amountVnd = preset
-                                                clearError()
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            Text(
-                                                text = formatVnd(preset),
-                                                style = MaterialTheme.typography.monoTitleSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                    if (rowAmounts.size == 1) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
-                            Text(
-                                text = stringResource(R.string.shift_cash_movement_reason_label),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            availableReasons.forEach { option ->
-                                PosChoiceTile(
-                                    selected = reason == option,
-                                    enabled = !showApproval,
-                                    role = Role.RadioButton,
-                                    minHeight = PosSpacing.touchTarget,
-                                    onClick = {
-                                        reason = option
-                                        clearError()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = stringResource(cashMovementReasonLabelRes(option)),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        textAlign = TextAlign.Start,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            PosOutlinedTextField(
-                                value = note,
-                                onValueChange = { next ->
-                                    note = next
-                                    clearError()
-                                },
-                                enabled = !showApproval,
-                                singleLine = false,
-                                isError = noteLength > MAX_SHIFT_NOTE_LENGTH ||
-                                    errorRes == R.string.shift_cash_movement_note_required,
-                                label = {
-                                    Text(stringResource(R.string.shift_cash_movement_note_label))
-                                },
-                                placeholder = {
-                                    Text(
-                                        stringResource(
-                                            if (isOtherReason) {
-                                                R.string.shift_cash_movement_note_required_placeholder
-                                            } else {
-                                                R.string.shift_cash_movement_note_optional_placeholder
-                                            },
-                                        ),
-                                    )
-                                },
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.picker_note_counter,
-                                    noteLength,
-                                    MAX_SHIFT_NOTE_LENGTH,
-                                ),
-                                style = MaterialTheme.typography.monoLabelSmall,
-                                color = if (noteLength > MAX_SHIFT_NOTE_LENGTH) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.align(Alignment.End),
-                            )
-                        }
+                        )
                     }
-
-                    PosNumericKeypad(
-                        onDigit = { digit ->
-                            amountVnd = appendShiftAmountDigit(amountVnd, digit)
-                            clearError()
-                        },
-                        onBottomLeft = {
-                            amountVnd = appendTripleZero(amountVnd)
-                            clearError()
-                        },
-                        onBackspace = {
-                            amountVnd /= 10L
-                            clearError()
-                        },
-                        bottomLeftLabel = "000",
-                        backspaceContentDescription = stringResource(R.string.shift_amount_backspace),
-                        digitsEnabled = !showApproval,
-                        bottomLeftEnabled = !showApproval && amountVnd > 0L,
-                        backspaceEnabled = !showApproval && amountVnd > 0L,
-                        keyHeight = 60.dp,
-                        keySpacing = PosSpacing.sm,
-                        modifier = Modifier.weight(0.95f),
-                    )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.xl),
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .padding(horizontal = PosSpacing.xl, vertical = PosSpacing.lg),
+                    ) {
+                        CashMovementFormColumn(
+                            method = method,
+                            availableReasons = availableReasons,
+                            reason = reason,
+                            amountVnd = amountVnd,
+                            note = note,
+                            noteLength = noteLength,
+                            isOtherReason = isOtherReason,
+                            noteRequiredError = errorRes == R.string.shift_cash_movement_note_required,
+                            enabled = !showApproval,
+                            compact = false,
+                            onMethodSelect = ::selectMethod,
+                            onAmountSelect = { next ->
+                                amountVnd = next
+                                clearError()
+                            },
+                            onReasonSelect = { next ->
+                                reason = next
+                                clearError()
+                            },
+                            onNoteChange = { next ->
+                                note = next
+                                clearError()
+                            },
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .verticalScroll(rememberScrollState()),
+                        )
+                        CashMovementKeypad(
+                            amountVnd = amountVnd,
+                            enabled = !showApproval,
+                            onAmountChange = { next ->
+                                amountVnd = next
+                                clearError()
+                            },
+                            keyHeight = 60.dp,
+                            modifier = Modifier.weight(0.95f),
+                        )
+                    }
                 }
 
                 PosDialogFooter(divider = true) {
@@ -499,6 +363,245 @@ fun CashMovementDialog(
             )
         }
     }
+}
+
+@Composable
+private fun CashMovementFormColumn(
+    method: CashMovementMethod,
+    availableReasons: List<CashMovementReason>,
+    reason: CashMovementReason,
+    amountVnd: Long,
+    note: String,
+    noteLength: Int,
+    isOtherReason: Boolean,
+    noteRequiredError: Boolean,
+    enabled: Boolean,
+    compact: Boolean,
+    onMethodSelect: (CashMovementMethod) -> Unit,
+    onAmountSelect: (Long) -> Unit,
+    onReasonSelect: (CashMovementReason) -> Unit,
+    onNoteChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+        modifier = modifier,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            PosChoiceTile(
+                selected = method == CashMovementMethod.PAY_IN,
+                enabled = enabled,
+                role = Role.RadioButton,
+                minHeight = PosSpacing.touchTarget,
+                onClick = { onMethodSelect(CashMovementMethod.PAY_IN) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = stringResource(R.string.shift_action_pay_in),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            PosChoiceTile(
+                selected = method == CashMovementMethod.PAY_OUT,
+                enabled = enabled,
+                role = Role.RadioButton,
+                minHeight = PosSpacing.touchTarget,
+                onClick = { onMethodSelect(CashMovementMethod.PAY_OUT) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = stringResource(R.string.shift_action_pay_out),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(PosSpacing.md),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_cash_movement_amount_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(
+                        onClick = { onAmountSelect(0L) },
+                        enabled = enabled && amountVnd > 0L,
+                        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shift_amount_clear),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (compact) {
+                    Text(
+                        text = formatVnd(amountVnd),
+                        style = MaterialTheme.typography.monoHeadlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                    )
+                } else {
+                    Text(
+                        text = formatVnd(amountVnd),
+                        style = MaterialTheme.typography.monoHeadlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.sm)) {
+            CASH_MOVEMENT_QUICK_AMOUNTS.chunked(2).forEach { rowAmounts ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    rowAmounts.forEach { preset ->
+                        PosChoiceTile(
+                            selected = amountVnd == preset,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            minHeight = PosSpacing.touchTarget,
+                            onClick = { onAmountSelect(preset) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = formatVnd(preset),
+                                style = MaterialTheme.typography.monoTitleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (rowAmounts.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(PosSpacing.xs)) {
+            Text(
+                text = stringResource(R.string.shift_cash_movement_reason_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            availableReasons.forEach { option ->
+                PosChoiceTile(
+                    selected = reason == option,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    minHeight = PosSpacing.touchTarget,
+                    onClick = { onReasonSelect(option) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(cashMovementReasonLabelRes(option)),
+                        style = MaterialTheme.typography.titleSmall,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            PosOutlinedTextField(
+                value = note,
+                onValueChange = onNoteChange,
+                enabled = enabled,
+                singleLine = false,
+                isError = noteLength > MAX_SHIFT_NOTE_LENGTH || noteRequiredError,
+                label = {
+                    Text(stringResource(R.string.shift_cash_movement_note_label))
+                },
+                placeholder = {
+                    Text(
+                        stringResource(
+                            if (isOtherReason) {
+                                R.string.shift_cash_movement_note_required_placeholder
+                            } else {
+                                R.string.shift_cash_movement_note_optional_placeholder
+                            },
+                        ),
+                    )
+                },
+            )
+            Text(
+                text = stringResource(
+                    R.string.picker_note_counter,
+                    noteLength,
+                    MAX_SHIFT_NOTE_LENGTH,
+                ),
+                style = MaterialTheme.typography.monoLabelSmall,
+                color = if (noteLength > MAX_SHIFT_NOTE_LENGTH) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.align(Alignment.End),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CashMovementKeypad(
+    amountVnd: Long,
+    enabled: Boolean,
+    onAmountChange: (Long) -> Unit,
+    keyHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    PosNumericKeypad(
+        onDigit = { digit ->
+            onAmountChange(appendShiftAmountDigit(amountVnd, digit))
+        },
+        onBottomLeft = {
+            onAmountChange(appendTripleZero(amountVnd))
+        },
+        onBackspace = {
+            onAmountChange(amountVnd / 10L)
+        },
+        bottomLeftLabel = "000",
+        backspaceContentDescription = stringResource(R.string.shift_amount_backspace),
+        digitsEnabled = enabled,
+        bottomLeftEnabled = enabled && amountVnd > 0L,
+        backspaceEnabled = enabled && amountVnd > 0L,
+        keyHeight = keyHeight,
+        keySpacing = PosSpacing.sm,
+        modifier = modifier,
+    )
 }
 
 @StringRes
