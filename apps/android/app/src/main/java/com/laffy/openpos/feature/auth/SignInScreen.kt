@@ -36,6 +36,7 @@ import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosOutlinedTextField
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.components.PosSetupScreen
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.JetBrainsMono
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodyLarge
@@ -63,6 +64,7 @@ fun SignInScreen(
     onChangeServer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val compact = rememberCompactWidth()
     val scope = rememberCoroutineScope()
     var loginCode by remember(initialLoginCode) { mutableStateOf(initialLoginCode) }
     var pin by remember { mutableStateOf("") }
@@ -97,111 +99,213 @@ fun SignInScreen(
             modifier = Modifier.padding(innerPadding),
             maxWidth = 860.dp,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(PosSpacing.xxl),
-                horizontalArrangement = Arrangement.spacedBy(32.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (compact) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(PosSpacing.xxl),
                     verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                 ) {
                     PosBrandHeading(title = stringResource(R.string.auth_sign_in_title))
 
-                    PosOutlinedTextField(
+                    LoginCodeField(
                         value = loginCode,
+                        enabled = !submitting,
                         onValueChange = { value ->
                             loginCode = value.uppercase(Locale.ROOT)
                             errorRes = null
                         },
-                        enabled = !submitting,
-                        label = { Text(stringResource(R.string.auth_login_code_label)) },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.auth_login_code_placeholder),
-                                fontFamily = JetBrainsMono,
-                            )
+                    )
+
+                    PinHint()
+
+                    SignInErrorBanner(notice ?: errorRes)
+
+                    PinEntryPad(
+                        pin = pin,
+                        onPinChange = { next ->
+                            pin = next
+                            errorRes = null
                         },
-                        textStyle = MaterialTheme.typography.monoBodyLarge,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Done,
-                        ),
-                    )
-
-                    Text(
-                        text = stringResource(R.string.auth_pin_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    val message = notice ?: errorRes
-                    if (message != null) {
-                        PosNoticeBanner(
-                            text = stringResource(message),
-                            tone = PosNoticeTone.Error,
-                        )
-                    }
-
-                    PosPrimaryButton(
-                        text = stringResource(R.string.auth_sign_in_button),
-                        loadingText = stringResource(R.string.auth_signing_in),
-                        onClick = { submit() },
-                        enabled = canSubmit,
-                        loading = submitting,
-                        minHeight = 52.dp,
+                        enabled = !submitting,
+                        keyHeight = 52.dp,
+                        keySpacing = 8.dp,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    SignInSubmitButton(
+                        canSubmit = canSubmit,
+                        submitting = submitting,
+                        onClick = { submit() },
                     )
 
                     HorizontalDivider()
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    OutlinedButton(
+                        onClick = onChangeServer,
+                        enabled = !submitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PosSpacing.touchTarget),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = PosSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.auth_server_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = serverUrl,
-                                style = MaterialTheme.typography.monoBodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onChangeServer,
+                        Text(stringResource(R.string.change_server))
+                    }
+
+                    ServerSummary(serverUrl)
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(PosSpacing.xxl),
+                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                    ) {
+                        PosBrandHeading(title = stringResource(R.string.auth_sign_in_title))
+
+                        LoginCodeField(
+                            value = loginCode,
                             enabled = !submitting,
-                            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                            onValueChange = { value ->
+                                loginCode = value.uppercase(Locale.ROOT)
+                                errorRes = null
+                            },
+                        )
+
+                        PinHint()
+
+                        SignInErrorBanner(notice ?: errorRes)
+
+                        SignInSubmitButton(
+                            canSubmit = canSubmit,
+                            submitting = submitting,
+                            onClick = { submit() },
+                        )
+
+                        HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(stringResource(R.string.change_server))
+                            ServerSummary(
+                                serverUrl = serverUrl,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = PosSpacing.md),
+                            )
+                            OutlinedButton(
+                                onClick = onChangeServer,
+                                enabled = !submitting,
+                                modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+                            ) {
+                                Text(stringResource(R.string.change_server))
+                            }
                         }
                     }
-                }
 
-                PinEntryPad(
-                    pin = pin,
-                    onPinChange = { next ->
-                        pin = next
-                        errorRes = null
-                    },
-                    enabled = !submitting,
-                    modifier = Modifier.weight(1f),
-                )
+                    PinEntryPad(
+                        pin = pin,
+                        onPinChange = { next ->
+                            pin = next
+                            errorRes = null
+                        },
+                        enabled = !submitting,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LoginCodeField(
+    value: String,
+    enabled: Boolean,
+    onValueChange: (String) -> Unit,
+) {
+    PosOutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        label = { Text(stringResource(R.string.auth_login_code_label)) },
+        placeholder = {
+            Text(
+                text = stringResource(R.string.auth_login_code_placeholder),
+                fontFamily = JetBrainsMono,
+            )
+        },
+        textStyle = MaterialTheme.typography.monoBodyLarge,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Done,
+        ),
+    )
+}
+
+@Composable
+private fun PinHint() {
+    Text(
+        text = stringResource(R.string.auth_pin_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun SignInErrorBanner(message: Int?) {
+    if (message != null) {
+        PosNoticeBanner(
+            text = stringResource(message),
+            tone = PosNoticeTone.Error,
+        )
+    }
+}
+
+@Composable
+private fun SignInSubmitButton(
+    canSubmit: Boolean,
+    submitting: Boolean,
+    onClick: () -> Unit,
+) {
+    PosPrimaryButton(
+        text = stringResource(R.string.auth_sign_in_button),
+        loadingText = stringResource(R.string.auth_signing_in),
+        onClick = onClick,
+        enabled = canSubmit,
+        loading = submitting,
+        minHeight = 52.dp,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ServerSummary(
+    serverUrl: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.auth_server_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = serverUrl,
+            style = MaterialTheme.typography.monoBodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

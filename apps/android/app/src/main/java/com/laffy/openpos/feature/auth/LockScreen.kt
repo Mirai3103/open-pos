@@ -32,6 +32,7 @@ import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.components.PosSetupScreen
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodyLarge
 import kotlinx.coroutines.launch
@@ -50,6 +51,7 @@ fun LockScreen(
 ) {
     BackHandler(enabled = true) {}
 
+    val compact = rememberCompactWidth()
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var unlocking by remember { mutableStateOf(false) }
@@ -101,78 +103,149 @@ fun LockScreen(
         color = MaterialTheme.colorScheme.surface,
     ) {
         PosSetupScreen(maxWidth = 860.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(PosSpacing.xxl),
-                horizontalArrangement = Arrangement.spacedBy(32.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (compact) {
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(PosSpacing.xxl),
                     verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
                 ) {
                     PosBrandHeading(title = stringResource(R.string.auth_lock_title))
 
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        if (loginCode.isNotBlank()) {
-                            Text(
-                                text = loginCode,
-                                style = MaterialTheme.typography.monoBodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    LockIdentity(displayName = displayName, loginCode = loginCode)
 
-                    Text(
-                        text = stringResource(R.string.auth_pin_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    PinHint()
 
-                    val currentError = errorRes
-                    if (currentError != null) {
-                        PosNoticeBanner(
-                            text = stringResource(currentError),
-                            tone = PosNoticeTone.Error,
-                        )
-                    }
+                    LockErrorBanner(errorRes)
 
-                    PosPrimaryButton(
-                        text = stringResource(R.string.auth_unlock_button),
-                        loadingText = stringResource(R.string.auth_unlocking),
-                        onClick = { submitUnlock() },
-                        enabled = canUnlock,
-                        loading = unlocking,
-                        minHeight = 52.dp,
+                    PinEntryPad(
+                        pin = pin,
+                        onPinChange = { next ->
+                            pin = next
+                            errorRes = null
+                        },
+                        enabled = !busy,
+                        keyHeight = 52.dp,
+                        keySpacing = 8.dp,
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    OutlinedButton(
-                        onClick = { submitSignOut() },
-                        enabled = !busy,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = PosSpacing.touchTarget),
-                    ) {
-                        Text(stringResource(R.string.auth_sign_out_button))
-                    }
+                    LockActions(
+                        canUnlock = canUnlock,
+                        unlocking = unlocking,
+                        busy = busy,
+                        onUnlock = { submitUnlock() },
+                        onSignOut = { submitSignOut() },
+                    )
                 }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(PosSpacing.xxl),
+                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                    ) {
+                        PosBrandHeading(title = stringResource(R.string.auth_lock_title))
 
-                PinEntryPad(
-                    pin = pin,
-                    onPinChange = { next ->
-                        pin = next
-                        errorRes = null
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                )
+                        LockIdentity(displayName = displayName, loginCode = loginCode)
+
+                        PinHint()
+
+                        LockErrorBanner(errorRes)
+
+                        LockActions(
+                            canUnlock = canUnlock,
+                            unlocking = unlocking,
+                            busy = busy,
+                            onUnlock = { submitUnlock() },
+                            onSignOut = { submitSignOut() },
+                        )
+                    }
+
+                    PinEntryPad(
+                        pin = pin,
+                        onPinChange = { next ->
+                            pin = next
+                            errorRes = null
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LockIdentity(
+    displayName: String,
+    loginCode: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = displayName,
+            style = MaterialTheme.typography.titleLarge,
+        )
+        if (loginCode.isNotBlank()) {
+            Text(
+                text = loginCode,
+                style = MaterialTheme.typography.monoBodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PinHint() {
+    Text(
+        text = stringResource(R.string.auth_pin_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun LockErrorBanner(errorRes: Int?) {
+    if (errorRes != null) {
+        PosNoticeBanner(
+            text = stringResource(errorRes),
+            tone = PosNoticeTone.Error,
+        )
+    }
+}
+
+@Composable
+private fun LockActions(
+    canUnlock: Boolean,
+    unlocking: Boolean,
+    busy: Boolean,
+    onUnlock: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    PosPrimaryButton(
+        text = stringResource(R.string.auth_unlock_button),
+        loadingText = stringResource(R.string.auth_unlocking),
+        onClick = onUnlock,
+        enabled = canUnlock,
+        loading = unlocking,
+        minHeight = 52.dp,
+        modifier = Modifier.fillMaxWidth(),
+    )
+
+    OutlinedButton(
+        onClick = onSignOut,
+        enabled = !busy,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = PosSpacing.touchTarget),
+    ) {
+        Text(stringResource(R.string.auth_sign_out_button))
     }
 }
