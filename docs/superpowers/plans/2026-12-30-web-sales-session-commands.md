@@ -115,14 +115,14 @@ git commit -m "refactor(web): add session projection and shared close closure"
 
 **Interfaces:**
 - Consumes Task 1's `applySessionProjection` / `SessionProjectionClient`.
-- Produces `DraftItemConfig`, `DroppedSelection`, `DraftLineEdit`, `DraftCommandAdapter`, `DraftEditorControllerDeps`, `DraftEditorController`, `createDraftEditorController`; `useDraftEditor` keeps its existing `DraftEditorOptions` and `DraftEditor` public shape.
+- Produces `DraftItemConfig`, `DroppedSelection`, `DraftLineEdit`, `DraftCommandAdapter`, `DraftSessionOrchestration`, `DraftEditorControllerDeps`, `DraftEditorController`, `createDraftEditorController`; `useDraftEditor` keeps its existing `DraftEditorOptions` and `DraftEditor` public shape.
 
 - [ ] **Step 1: Write failing DraftEditorController tests**
 
 Append to `sales-session-command.test.ts` with a fake command adapter, real `QueryClient`, counter `mint`, and recording `ensureSessionId`/`ensureDraft`/`followIfMerged`:
 - Merge-survivor retry: add on `s-old` throws `ApiError(409, "SERVICE_SESSION_MERGED")`; `followIfMerged("s-old")` returns `"s-new"`; `ensureDraft` runs for both; add on `"s-new"` uses a different request id; response projection is written under `"s-new"` and returned.
 - Non-merge 409 rethrows original after invalidating `"s-old"` detail/list; non-409 does not call `followIfMerged`.
-- Configured add with `{ quantity: 3, sizeId, selectedOptionIds, preparationNote }` sends explicit fields and, when the returned projection has a matching line id `"line-1"` quantity 1 (or an existing line quantity 2 returning 3), patches quantity to 3 (or 5) on the returned session; simple `addItem("item-1")` sends only `{ menu_item_id: "item-1" }` and no quantity patch.
+- Configured add with `{ quantity: 3, sizeId, selectedOptionIds, preparationNote }` sends explicit fields and, when the returned projection has a matching line id `"line-1"` quantity 1 (or an existing line quantity 2 returning 3 with config quantity 2), patches quantity to 3 (or 4) on the returned session; simple `addItem("item-1")` sends only `{ menu_item_id: "item-1" }` and no quantity patch.
 - `openLine` produces the same stored/prefill/dropped split for retired and temporarily unavailable size/options.
 - `editItem` sends only changed fields in order quantity → modifiers → note → size, sends `size_id: undefined` when clearing a stored size, sends nothing for an identical config, and reuses the failed operation's request id on retry (success resets it).
 
@@ -134,7 +134,7 @@ Expected: FAIL — `createDraftEditorController` missing.
 - [ ] **Step 3: Implement controller and rewrite hook**
 
 - Implement `createDraftEditorController` with default generated raw commands, six `createRetryableRequestId` instances, inline survivor retry, 409 reconciliation through `applySessionProjection`, post-add quantity patching from the returned projection, edit diffing with size last, and `openLine`.
-- Rewrite `use-draft-editor.ts` to hold picker/line UI state and pending count only, instantiate the controller once with latest orchestration callbacks via refs, and delegate operations, preserving existing error-toasting and picker labels.
+- Rewrite `use-draft-editor.ts` to hold picker/line UI state and pending count only, instantiate the controller once with the `QueryClient`, pass current `ensureSessionId`/`ensureDraft`/`followIfMerged` callbacks into each `addItem` call, and delegate operations, preserving existing error-toasting and picker labels.
 - Delete the six draft hooks and their imports/models from `use-pos.ts`; update `use-pos.test.ts` and `pos-view.test.tsx` mocks.
 - Move `DroppedSelection` import in `item-picker-dialog.tsx` to the command module.
 - Delete `draft-edit.ts`, `draft-edit.test.ts`, `survivor-retry.ts`, `survivor-retry.test.ts`; coverage now lives in `sales-session-command.test.ts`.
@@ -219,8 +219,8 @@ git commit -m "refactor(web): reconcile session projections through one helper"
 
 - [ ] **Step 1: Update closure hook callers/tests to the new result**
 
-- In `use-close-session.ts`, create the closure once with generated close `mutateAsync` as `send` (via a stable ref) and remove `requestIdRef`/raw cache imports; use `result.ok` / `result.value` / `result.message`.
-- In `use-quick-close-session.ts`, replace its map/request-id/invalidation/sound logic with one closure from the same factory; keep `closingRef`/`closingSessionId`; return the shared `CommandResult`; return an in-progress failure with code `"CLOSE_IN_PROGRESS"` when busy.
+- In `use-close-session.ts`, hold one `useRetryableRequestId()`, call `createServiceSessionClosure` with generated close `mutateAsync` as `send` and that request-id source, and remove `requestIdRef`/raw cache imports; use `result.ok` / `result.value` / `result.message`.
+- In `use-quick-close-session.ts`, replace its map/request-id/invalidation/sound logic with the same closure factory and a stable `useRetryableRequestId()`; keep `closingRef`/`closingSessionId`; return the shared `CommandResult`; return an in-progress failure with code `"CLOSE_IN_PROGRESS"` when busy.
 - Update `pending-orders-view.tsx` to use `result.value`; update `pending-orders-view.test.tsx` mock result to `{ ok: true, value: { id: "sale-1", service_number: "001" } }` and remove the `QuickCloseResult` import.
 
 - [ ] **Step 2: Run relevant tests and confirm GREEN**

@@ -66,8 +66,8 @@ This change makes one deep Sales Session Command module in `features/pos/api/sal
   | Guest confirm / reject / bill acknowledge | none (confirm later writes the fetched Session) | guest inbox, `sessionList`, `tablesOverview`, and the named Session detail when known |
   | Fulfill preparation units | none | `sessionList` and the named Session detail when known |
   | Close Service Session | none (response is a Completed Sale) | target Session detail, `sessionList`, `completedSales` |
-- **[call] `createServiceSessionClosure` owns the close request-id and feedback behavior.** It wraps the injected `send` (the generated close mutation's `mutateAsync` in both hooks, retaining #95 `MutationCache` 409 recovery), uses one `createRetryableRequestId` keyed by Session id, runs through `runCommand`, and on success invalidates Session detail, Session list, and completedSales. `useCloseFlow` and `useQuickCloseSession` both call this same factory; neither hand-rolls invalidation or request ids.
-- **[call] `DraftEditorController` uses injected command senders defaulting to the generated raw Sales endpoints.** Tests inject fake senders, real `QueryClient`, and fake `ensureSessionId`/`ensureDraft`/`followIfMerged`. Because raw senders bypass `MutationCache`, the controller reconciles any 409 via `applySessionProjection({ invalidateSessionIds: [sessionId], invalidate: ["sessionList"] })` before rethrowing.
+- **[call] `createServiceSessionClosure` owns the close request-id and feedback behavior.** It wraps the injected `send` (the generated close mutation's `mutateAsync` in both hooks, retaining #95 `MutationCache` 409 recovery), uses one `createRetryableRequestId` keyed by Session id (or a hook-held stable `RetryableRequestId` via `deps.requestIds`), runs through `runCommand`, and on success invalidates Session detail, Session list, and completedSales. `useCloseFlow` and `useQuickCloseSession` both call this same factory; neither hand-rolls invalidation or request ids.
+- **[call] `DraftEditorController` uses injected command senders defaulting to the generated raw Sales endpoints.** Tests inject fake senders, real `QueryClient`, and a fake `DraftSessionOrchestration` (`ensureSessionId`/`ensureDraft`/`followIfMerged`) passed to `addItem`. The hook creates one controller with the stable `QueryClient` and passes its current orchestration callbacks on each add, avoiding stale closures and render-time ref reads. Because raw senders bypass `MutationCache`, the controller reconciles any 409 via `applySessionProjection({ invalidateSessionIds: [sessionId], invalidate: ["sessionList"] })` before rethrowing.
 - **[call] Draft request IDs use one `createRetryableRequestId` per command kind (add, quantity, size, modifiers, note, remove) keyed by session/item/payload.** Add-on-survivor is a new session key, so it mints a new id. Retrying an uncompleted add/edit/remove/quantity operation with the same payload reuses its id; successful operations reset the ids they used.
 - **[call] Post-add quantity patch derives the prior quantity from the returned projection, not from a stale prop.** The matching returned line has quantity `previous + 1`; target quantity is `previous + config.quantity`. If no line matches the config, the last returned line is targeted with `previous = 0`. This works whether the add ran on the original Session or its merge survivor.
 - **[call] Manager Approval outcome type:**
@@ -172,11 +172,14 @@ export interface DraftCommandAdapter {
   removeItem(sessionId: string, itemId: string, command: SalesRemoveDraftItemCommand): Promise<unknown>;
 }
 
-export interface DraftEditorControllerDeps {
-  client: SessionProjectionClient;
+export interface DraftSessionOrchestration {
   ensureSessionId: () => Promise<string>;
   ensureDraft: (sessionId: string) => Promise<void>;
   followIfMerged: (sessionId: string) => Promise<string | null>;
+}
+
+export interface DraftEditorControllerDeps {
+  client: SessionProjectionClient;
   commands?: DraftCommandAdapter;
   mint?: () => string;
 }
@@ -187,7 +190,11 @@ export interface DraftEditorController {
     line: SalesDraftItemResponse,
   ): DraftLineEdit;
   /** Without config: one-tap add using menu defaults. With config: explicit selection. */
-  addItem(menuItemId: string, config?: DraftItemConfig): Promise<SalesServiceSessionResponse>;
+  addItem(
+    menuItemId: string,
+    session: DraftSessionOrchestration,
+    config?: DraftItemConfig,
+  ): Promise<SalesServiceSessionResponse>;
   /** Applies only changed attributes in the order quantity, modifiers, note, size last. */
   editItem(
     sessionId: string,
@@ -290,13 +297,13 @@ export function buildConfirmPayload(
 
 ### 6.2 Shared closure adoption
 
-- `useCloseFlow`: create one closure with `createServiceSessionClosure` using the generated close hook's `mutateAsync` as `send` (stable via ref), do not create its own `requestIdRef`, and on success set `closedSale` to `result.value`; on failure call `onError(result.message)`. The closure's invalidation covers `completedSales` in addition to list and detail. Keep `recoverySessionId`, `isCloseReady`, recovery effect, and dismiss behavior unchanged (except removing the raw query-key import if only used there).
-- `useQuickCloseSession`: use the same closure factory with its own generated close hook; keep single-in-flight `closingRef` and `closingSessionId` state. Return `CommandResult<SalesCompletedSaleResponse>`; replace the `QuickCloseResult` shape and update `PendingOrdersView` / tests to read `result.value` / `result.message`.
-- Closure request IDs: `createRetryableRequestId()` keyed by `sessionId`, reset after a successful `runCommand`; failures retain the same id for retry.
+- `useCloseFlow`: hold one `useRetryableRequestId()` for the hook and call `createServiceSessionClosure` with the generated close hook's current `mutateAsync` as `send` and that request-id source; do not create its own request-id ref. On success set `closedSale` to `result.value`; on failure call `onError(result.message)`. The closure's invalidation covers `completedSales` in addition to list and detail. Keep `recoverySessionId`, `isCloseReady`, recovery effect, and dismiss behavior unchanged (except removing the raw query-key import if only used there).
+- `useQuickCloseSession`: use the same closure factory with its own generated close hook and a stable `useRetryableRequestId()`; keep single-in-flight `closingRef` and `closingSessionId` state. Return `CommandResult<SalesCompletedSaleResponse>`; replace the `QuickCloseResult` shape and update `PendingOrdersView` / tests to read `result.value` / `result.message`.
+- Closure request IDs: `createServiceSessionClosure` defaults to one `createRetryableRequestId()` keyed by `sessionId` (and accepts a hook-held stable `RetryableRequestId` via `deps.requestIds`), reset after a successful `runCommand`; failures retain the same id for retry.
 
 ### 6.3 Draft editor
 
-- Rewrite `features/pos/hooks/use-draft-editor.ts` as a thin React adapter around one controller instance (created once with refs to the latest `ensureSessionId`/`ensureDraft`/`followIfMerged`). It keeps only picker/item/line UI state and pending counter; `selectItem`, `editDraftItem`, `confirmPicker`, `changeQuantity`, and `removeItem` delegate to the controller and catch errors to set the page error.
+- Rewrite `features/pos/hooks/use-draft-editor.ts` as a thin React adapter around one controller instance created once with the `QueryClient`. It passes the current `ensureSessionId`/`ensureDraft`/`followIfMerged` callbacks into each `addItem` call, keeps only picker/item/line UI state and pending counter, and delegates `selectItem`, `editDraftItem`, `confirmPicker`, `changeQuantity`, and `removeItem` to the controller, catching errors to set the page error.
 - Delete six draft hooks from `use-pos.ts` and remove their imports/tests/mocks. Delete `features/pos/lib/draft-edit.ts`, `features/pos/lib/survivor-retry.ts`, and their test files; move their behavioral coverage into `sales-session-command.test.ts`. Update `item-picker-dialog.tsx` to import `DroppedSelection` from the command module.
 - `addItem`: `ensureSessionId`, then `ensureDraft` + add with survivor retry. Add command omits fields when config is absent (server defaults). When config is present, send explicit size/modifiers/note; if `quantity > 1`, apply the post-add quantity patch on the finally used session. On any 409, invalidate that session detail + session list before either retrying on the survivor or rethrowing.
 - `editItem`: use `diffDraftItemEdits` (selection utilities) to send only changed attributes; size is last; a stored size with no chosen size sends `size_id: undefined`; no diff sends no request. Each patch updates the cache and a 409 reconciliation applies. Do not reset ids until the whole edit succeeds.
