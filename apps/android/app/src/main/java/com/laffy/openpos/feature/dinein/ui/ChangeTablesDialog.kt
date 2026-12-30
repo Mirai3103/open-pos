@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.tables.rules.FloorTable
 import com.laffy.openpos.feature.tables.rules.toggleSelection
@@ -42,8 +41,8 @@ import com.laffy.openpos.ui.theme.monoLabelSmall
 /**
  * Dialog for assigning or changing tables on an active dine-in session. Shows the
  * session's held tables plus all currently available tables, displaying any other
- * occupants' `#serviceNumber`. Retains one retryable UUIDv7 request id per opening
- * and selection set.
+ * occupants' `#serviceNumber`. Passes the table selection only; idempotent request-id
+ * ownership lives in the dine-in command layer.
  */
 @Composable
 fun ChangeTablesDialog(
@@ -51,9 +50,8 @@ fun ChangeTablesDialog(
     tables: List<FloorTable>,
     busy: Boolean,
     @StringRes errorRes: Int?,
-    onSave: (tableIds: List<String>, requestId: String) -> Unit,
+    onSave: (tableIds: List<String>) -> Unit,
     onDismiss: () -> Unit,
-    requestIdResetKey: Int = 0,
 ) {
     val heldIds = remember(session.id, session.tables) {
         session.tables.map { it.id }.filter { it.isNotBlank() }
@@ -65,8 +63,6 @@ fun ChangeTablesDialog(
     val effectiveSelected = remember(selected, selectableTables) {
         selected.filter { id -> selectableTables.any { it.id == id } }
     }
-    val selectionKey = remember(effectiveSelected) { effectiveSelected.sorted() }
-    val requestId = remember(session.id, selectionKey, requestIdResetKey) { newRequestId() }
 
     val titleRes = if (heldIds.isNotEmpty()) {
         R.string.dine_in_change_table
@@ -175,7 +171,7 @@ fun ChangeTablesDialog(
                     text = stringResource(R.string.change_tables_save),
                     loading = busy,
                     enabled = !busy && effectiveSelected.isNotEmpty(),
-                    onClick = { onSave(effectiveSelected, requestId) },
+                    onClick = { onSave(effectiveSelected) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

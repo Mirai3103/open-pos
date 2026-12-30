@@ -10,7 +10,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,7 +28,6 @@ import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.MenuCategory
 import com.laffy.openpos.core.network.MenuItem
-import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.WireStates
@@ -70,7 +68,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
-private const val HTTP_CONFLICT = 409
 private const val FOLLOW_NOTICE_DURATION_MS = 5_000L
 
 @Immutable
@@ -91,10 +88,10 @@ class SalesActions(
     val onSelectMode: (ServiceMode) -> Unit = {},
     val onSelectPaymentMethod: (PaymentMethod) -> Unit = {},
     val onSendToBar: () -> Unit = {},
-    val onSetTables: suspend (sessionId: String, tableIds: List<String>, requestId: String) -> Result<ServiceSession> =
-        { _, _, _ -> Result.failure(IllegalStateException("Not wired")) },
-    val onOpenTable: suspend (tableIds: List<String>, requestId: String) -> Result<ServiceSession> =
+    val onSetTables: suspend (sessionId: String, tableIds: List<String>) -> Result<ServiceSession> =
         { _, _ -> Result.failure(IllegalStateException("Not wired")) },
+    val onOpenTable: suspend (tableIds: List<String>) -> Result<ServiceSession> =
+        { Result.failure(IllegalStateException("Not wired")) },
     val onMergeInto: suspend (intoSessionId: String) -> Result<ServiceSession> =
         { Result.failure(IllegalStateException("Not wired")) },
     val onWithdrawRound: suspend (reason: String, note: String?) -> Result<ServiceSession> =
@@ -181,7 +178,6 @@ fun SalesScreen(
     var confirmCancelRequest by remember { mutableStateOf<ConfirmCancelRequest?>(null) }
     var changeTablesSessionId by remember { mutableStateOf<String?>(null) }
     var changeTablesErrorRes by remember { mutableStateOf<Int?>(null) }
-    var changeTablesResetKey by remember { mutableIntStateOf(0) }
     var changeTablesBusy by remember { mutableStateOf(false) }
 
     var mergeSessionId by remember { mutableStateOf<String?>(null) }
@@ -198,7 +194,6 @@ fun SalesScreen(
 
     var openTableIdleOpen by remember { mutableStateOf(false) }
     var openTableIdleErrorRes by remember { mutableStateOf<Int?>(null) }
-    var openTableIdleResetKey by remember { mutableIntStateOf(0) }
     var openTableIdleBusy by remember { mutableStateOf(false) }
 
     var discountDialogRequest by remember { mutableStateOf<DiscountDialogRequest?>(null) }
@@ -214,7 +209,6 @@ fun SalesScreen(
         confirmCancelRequest = null
         changeTablesSessionId = null
         changeTablesErrorRes = null
-        changeTablesResetKey = 0
         changeTablesBusy = false
         mergeSessionId = null
         mergeErrorRes = null
@@ -239,7 +233,6 @@ fun SalesScreen(
         if (currentSessionId != null) {
             openTableIdleOpen = false
             openTableIdleErrorRes = null
-            openTableIdleResetKey = 0
             openTableIdleBusy = false
         }
     }
@@ -414,7 +407,6 @@ fun SalesScreen(
             onChangeTablesClick = {
                 currentSessionId?.let { id ->
                     changeTablesErrorRes = null
-                    changeTablesResetKey = 0
                     changeTablesSessionId = id
                 }
             },
@@ -711,14 +703,13 @@ fun SalesScreen(
                 tables = state.tables,
                 busy = dialogBusy || changeTablesBusy,
                 errorRes = changeTablesErrorRes,
-                requestIdResetKey = changeTablesResetKey,
-                onSave = { tableIds, requestId ->
+                onSave = { tableIds ->
                     if (changeTablesBusy || dialogBusy || tableIds.isEmpty()) return@ChangeTablesDialog
                     changeTablesBusy = true
                     changeTablesErrorRes = null
                     scope.launch {
                         val result = try {
-                            actions.onSetTables(targetId, tableIds, requestId)
+                            actions.onSetTables(targetId, tableIds)
                         } finally {
                             if (changeTablesSessionId == targetId) {
                                 changeTablesBusy = false
@@ -729,13 +720,9 @@ fun SalesScreen(
                             onSuccess = {
                                 changeTablesSessionId = null
                                 changeTablesErrorRes = null
-                                changeTablesResetKey = 0
                             },
                             onFailure = { error ->
                                 changeTablesErrorRes = messageRes(error)
-                                if (error is PosApiException && error.statusCode == HTTP_CONFLICT) {
-                                    changeTablesResetKey += 1
-                                }
                             },
                         )
                     }
@@ -873,14 +860,13 @@ fun SalesScreen(
                 tables = state.tables,
                 busy = dialogBusy || openTableIdleBusy,
                 errorRes = openTableIdleErrorRes,
-                requestIdResetKey = openTableIdleResetKey,
-                onConfirm = { selectedIds, requestId ->
+                onConfirm = { selectedIds ->
                     if (openTableIdleBusy || dialogBusy || selectedIds.isEmpty()) return@OpenTableDialog
                     openTableIdleBusy = true
                     openTableIdleErrorRes = null
                     scope.launch {
                         val result = try {
-                            actions.onOpenTable(selectedIds, requestId)
+                            actions.onOpenTable(selectedIds)
                         } finally {
                             if (openTableIdleOpen) {
                                 openTableIdleBusy = false
@@ -891,13 +877,9 @@ fun SalesScreen(
                             onSuccess = {
                                 openTableIdleOpen = false
                                 openTableIdleErrorRes = null
-                                openTableIdleResetKey = 0
                             },
                             onFailure = { error ->
                                 openTableIdleErrorRes = messageRes(error)
-                                if (error is PosApiException && error.statusCode == HTTP_CONFLICT) {
-                                    openTableIdleResetKey += 1
-                                }
                             },
                         )
                     }
