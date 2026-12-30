@@ -66,8 +66,6 @@ class AppContainer(context: Context) {
 
     val manualDiscountController: ManualDiscountController = ManualDiscountController(
         store = saleStore,
-        newId = ::newRequestId,
-        scope = scope,
     )
 
     val storeFeaturesStore: StoreFeaturesStore = StoreFeaturesStore(
