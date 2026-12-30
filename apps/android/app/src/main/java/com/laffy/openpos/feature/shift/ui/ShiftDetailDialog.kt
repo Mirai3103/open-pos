@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +52,7 @@ import com.laffy.openpos.feature.shift.rules.CashMovementMethod
 import com.laffy.openpos.ui.components.PosInTreeDialog
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoTitleMedium
@@ -182,6 +185,7 @@ fun ShiftDetailDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShiftDetailDialogHeader(
     shiftId: String,
@@ -191,6 +195,7 @@ private fun ShiftDetailDialogHeader(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val compact = rememberCompactWidth()
     val shortId = remember(shiftId) { shiftId.take(8).uppercase(Locale.ROOT) }
     val showOpenPill = detail == null || detail.shift.state == SHIFT_STATE_OPEN
     val subtitle = detail?.let {
@@ -217,30 +222,37 @@ private fun ShiftDetailDialogHeader(
             verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
             modifier = Modifier.weight(1f),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.shift_detail_title, shortId),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (showOpenPill) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = PosTheme.status.successContainer,
-                        contentColor = PosTheme.status.onSuccessContainer,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.shift_detail_state_open),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = 2.dp),
-                        )
+            if (compact) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.xs),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_detail_title, shortId),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (showOpenPill) {
+                        ShiftDetailOpenPill()
+                    }
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shift_detail_title, shortId),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (showOpenPill) {
+                        ShiftDetailOpenPill()
                     }
                 }
             }
@@ -289,6 +301,22 @@ private fun ShiftDetailDialogHeader(
                 contentDescription = stringResource(R.string.picker_close),
             )
         }
+    }
+}
+
+@Composable
+private fun ShiftDetailOpenPill() {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = PosTheme.status.successContainer,
+        contentColor = PosTheme.status.onSuccessContainer,
+    ) {
+        Text(
+            text = stringResource(R.string.shift_detail_state_open),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = PosSpacing.sm, vertical = 2.dp),
+        )
     }
 }
 
@@ -414,39 +442,61 @@ private fun ShiftDetailDrillDownHeader(
         ShiftDetailView.UNPAID -> R.string.shift_detail_drill_unpaid
         ShiftDetailView.OVERVIEW -> return
     }
+    val compact = rememberCompactWidth()
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
-    ) {
-        OutlinedButton(
-            onClick = onBack,
-            modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+    if (compact) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_back),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(PosSpacing.xs))
+            ShiftDetailBackButton(onBack = onBack)
             Text(
-                text = stringResource(R.string.shift_detail_back_overview),
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PosSpacing.lg, vertical = PosSpacing.md),
+        ) {
+            ShiftDetailBackButton(onBack = onBack)
 
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShiftDetailBackButton(onBack: () -> Unit) {
+    OutlinedButton(
+        onClick = onBack,
+        modifier = Modifier.heightIn(min = PosSpacing.touchTarget),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_arrow_back),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(PosSpacing.xs))
         Text(
-            text = stringResource(titleRes),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.End,
+            text = stringResource(R.string.shift_detail_back_overview),
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -459,54 +509,97 @@ private fun ShiftDetailOverviewContent(
     onSelectUnpaid: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(PosSpacing.lg),
-    ) {
-        ShiftDetailKpiGrid(
-            detail = detail,
-            onSelectPayIn = onSelectPayIn,
-            onSelectPayOut = onSelectPayOut,
-        )
+    val compact = rememberCompactWidth()
+    val contentModifier = modifier
+        .verticalScroll(rememberScrollState())
+        .padding(PosSpacing.lg)
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+    if (compact) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = contentModifier,
         ) {
+            ShiftDetailKpiGrid(
+                detail = detail,
+                onSelectPayIn = onSelectPayIn,
+                onSelectPayOut = onSelectPayOut,
+            )
+
             ShiftUnpaidSummaryCard(
                 unpaid = detail.unpaid,
                 onClick = onSelectUnpaid,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+                compact = true,
+                modifier = Modifier.fillMaxWidth(),
             )
             ShiftPaymentMethodsCard(
                 paymentMethods = detail.paymentMethods,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
             ShiftCategoriesTable(
                 categories = detail.categories,
-                modifier = Modifier.weight(0.58f),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Column(
-                verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
-                modifier = Modifier.weight(0.42f),
+            ShiftServiceModesCard(
+                serviceModes = detail.serviceModes,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ShiftPromotionsCard(
+                promotions = detail.promotions,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ShiftManualDiscountsCard(
+                manualDiscounts = detail.manualDiscounts,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+            modifier = contentModifier,
+        ) {
+            ShiftDetailKpiGrid(
+                detail = detail,
+                onSelectPayIn = onSelectPayIn,
+                onSelectPayOut = onSelectPayOut,
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
             ) {
-                ShiftServiceModesCard(serviceModes = detail.serviceModes)
-                ShiftPromotionsCard(promotions = detail.promotions)
-                ShiftManualDiscountsCard(manualDiscounts = detail.manualDiscounts)
+                ShiftUnpaidSummaryCard(
+                    unpaid = detail.unpaid,
+                    onClick = onSelectUnpaid,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                ShiftPaymentMethodsCard(
+                    paymentMethods = detail.paymentMethods,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ShiftCategoriesTable(
+                    categories = detail.categories,
+                    modifier = Modifier.weight(0.58f),
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(PosSpacing.md),
+                    modifier = Modifier.weight(0.42f),
+                ) {
+                    ShiftServiceModesCard(serviceModes = detail.serviceModes)
+                    ShiftPromotionsCard(promotions = detail.promotions)
+                    ShiftManualDiscountsCard(manualDiscounts = detail.manualDiscounts)
+                }
             }
         }
     }
@@ -516,6 +609,7 @@ private fun ShiftDetailOverviewContent(
 private fun ShiftUnpaidSummaryCard(
     unpaid: ShiftUnpaidSummary,
     onClick: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isEmpty = unpaid.sessionsCount == 0L && unpaid.sessions.isEmpty()
@@ -556,17 +650,30 @@ private fun ShiftUnpaidSummaryCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.monoTitleMedium,
-                    color = if (isEmpty) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (compact) {
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.monoTitleMedium,
+                        color = if (isEmpty) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 2,
+                    )
+                } else {
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.monoTitleMedium,
+                        color = if (isEmpty) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_right),
