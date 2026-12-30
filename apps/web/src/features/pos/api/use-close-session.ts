@@ -3,13 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   usePostSalesServiceSessionsIdClose,
   getGetSalesServiceSessionsIdQueryKey,
-  getGetSalesServiceSessionsQueryKey,
 } from "@/api/generated/endpoints/sales/sales";
-import { unwrap } from "@/lib/unwrap";
-import { newRequestId } from "@/lib/command";
-import { messageForError } from "@/lib/error-messages";
-import { playSuccessChirp, playErrorBuzz } from "@/lib/sound";
 import { useCompletedSale } from "./use-pos";
+import { createServiceSessionClosure } from "./sales-session-command";
 import { derivePosPhase } from "../lib/phase";
 import type {
   SalesCompletedSaleResponse,
@@ -73,8 +69,17 @@ export function useCloseFlow({
 }: CloseFlowOptions): CloseFlow {
   const queryClient = useQueryClient();
   const mutation = usePostSalesServiceSessionsIdClose();
+  const sendRef = React.useRef(mutation.mutateAsync);
+  React.useEffect(() => {
+    sendRef.current = mutation.mutateAsync;
+  });
+  const [closeCommand] = React.useState(() =>
+    createServiceSessionClosure({
+      client: queryClient,
+      send: (sessionId, command) => sendRef.current({ id: sessionId, data: command }),
+    }),
+  );
 
-  const requestIdRef = React.useRef<string | null>(null);
   const [isClosing, setIsClosing] = React.useState(false);
   const [closedSale, setClosedSale] = React.useState<SalesCompletedSaleResponse | null>(null);
 
@@ -90,21 +95,14 @@ export function useCloseFlow({
     if (!activeSessionId || isClosing) return;
     if (!isCloseReady(session, isReady)) return;
 
-    requestIdRef.current = requestIdRef.current ?? newRequestId();
     setIsClosing(true);
-
     try {
-      const res = await mutation.mutateAsync({
-        id: activeSessionId,
-        data: { request_id: requestIdRef.current },
-      });
-      setClosedSale(unwrap(res));
-      requestIdRef.current = null;
-      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-      playSuccessChirp();
-    } catch (err) {
-      playErrorBuzz();
-      onError(messageForError(err));
+      const result = await closeCommand(activeSessionId);
+      if (result.ok) {
+        setClosedSale(result.value);
+        return;
+      }
+      onError(result.message);
     } finally {
       setIsClosing(false);
     }
@@ -113,7 +111,6 @@ export function useCloseFlow({
   const dismissCompletedSale = () => {
     const sid = activeSessionId;
     setClosedSale(null);
-    requestIdRef.current = null;
     clearSession();
     if (sid) queryClient.removeQueries({ queryKey: getGetSalesServiceSessionsIdQueryKey(sid) });
   };

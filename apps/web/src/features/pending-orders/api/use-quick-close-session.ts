@@ -1,79 +1,50 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  getGetSalesCompletedSalesQueryKey,
-  getGetSalesServiceSessionsIdQueryKey,
-  getGetSalesServiceSessionsQueryKey,
-  usePostSalesServiceSessionsIdClose,
-} from "@/api/generated/endpoints/sales/sales";
+import { usePostSalesServiceSessionsIdClose } from "@/api/generated/endpoints/sales/sales";
 import type { SalesCompletedSaleResponse } from "@/api/generated/models";
-import { newRequestId } from "@/lib/command";
-import { messageForError } from "@/lib/error-messages";
-import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
-import { isConflictError, unwrap } from "@/lib/unwrap";
-
-export type QuickCloseResult =
-  | { ok: true; sale: SalesCompletedSaleResponse }
-  | { ok: false; message: string; error: unknown };
+import { createServiceSessionClosure } from "@/features/pos/api/sales-session-command";
+import type { CommandResult } from "@/lib/command";
 
 export function useQuickCloseSession(): {
-  closeSession: (sessionId: string) => Promise<QuickCloseResult>;
+  closeSession: (sessionId: string) => Promise<CommandResult<SalesCompletedSaleResponse>>;
   closingSessionId: string | null;
 } {
   const queryClient = useQueryClient();
   const mutation = usePostSalesServiceSessionsIdClose();
-  const requestIdsRef = React.useRef<Map<string, string>>(new Map());
+  const sendRef = React.useRef(mutation.mutateAsync);
+  React.useEffect(() => {
+    sendRef.current = mutation.mutateAsync;
+  });
+  const [closeCommand] = React.useState(() =>
+    createServiceSessionClosure({
+      client: queryClient,
+      send: (sessionId, command) => sendRef.current({ id: sessionId, data: command }),
+    }),
+  );
   const [closingSessionId, setClosingSessionId] = React.useState<string | null>(null);
   const closingRef = React.useRef<string | null>(null);
 
   const closeSession = React.useCallback(
-    async (sessionId: string): Promise<QuickCloseResult> => {
+    async (sessionId: string): Promise<CommandResult<SalesCompletedSaleResponse>> => {
       if (!sessionId || closingRef.current !== null) {
         return {
           ok: false,
+          code: "CLOSE_IN_PROGRESS",
           message: "Đang hoàn tất đơn khác, vui lòng chờ giây lát.",
           error: null,
         };
       }
 
-      let requestId = requestIdsRef.current.get(sessionId);
-      if (!requestId) {
-        requestId = newRequestId();
-        requestIdsRef.current.set(sessionId, requestId);
-      }
-
       closingRef.current = sessionId;
       setClosingSessionId(sessionId);
-
       try {
-        const res = await mutation.mutateAsync({
-          id: sessionId,
-          data: { request_id: requestId },
-        });
-        const sale = unwrap(res);
-        requestIdsRef.current.delete(sessionId);
-        void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-        void queryClient.invalidateQueries({
-          queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
-        });
-        void queryClient.invalidateQueries({ queryKey: getGetSalesCompletedSalesQueryKey() });
-        playSuccessChirp();
-        return { ok: true, sale };
-      } catch (err) {
-        playErrorBuzz();
-        if (isConflictError(err)) {
-          void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-          void queryClient.invalidateQueries({
-            queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
-          });
-        }
-        return { ok: false, message: messageForError(err), error: err };
+        return await closeCommand(sessionId);
       } finally {
         closingRef.current = null;
         setClosingSessionId(null);
       }
     },
-    [mutation, queryClient],
+    [closeCommand],
   );
 
   return { closeSession, closingSessionId };
