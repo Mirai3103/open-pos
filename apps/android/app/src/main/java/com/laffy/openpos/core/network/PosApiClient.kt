@@ -675,7 +675,7 @@ class PosApiClient(
                 CancelPreparationUnitsBody(
                     requestId = requestId,
                     preparationUnitIds = listOf(unitId),
-                    kind = "CANCELLATION",
+                    kind = WireValues.ADJUSTMENT_KIND_CANCELLATION,
                     reason = reason,
                     note = note?.ifBlank { null },
                 ),
@@ -782,7 +782,7 @@ class PosApiClient(
                 if (!envelope.success) {
                     throw PosApiException(
                         statusCode = response.code,
-                        code = envelope.error?.code?.takeIf { it.isNotBlank() } ?: "INVALID_RESPONSE",
+                        code = envelope.error?.code?.takeIf { it.isNotBlank() } ?: ServerErrorCodes.INVALID_RESPONSE,
                         message = envelope.error?.message?.takeIf { it.isNotBlank() }
                             ?: "${request.method} ${request.url.encodedPath} failed",
                     )
@@ -833,7 +833,7 @@ class PosApiClient(
         decodeEnvelopeData(response.code, body, request, dataSerializer, tokenUsed)
             ?: throw PosApiException(
                 statusCode = response.code,
-                code = "EMPTY_RESPONSE",
+                code = ServerErrorCodes.EMPTY_RESPONSE,
                 message = "${request.method} ${request.url.encodedPath} returned empty data",
             )
     }
@@ -866,7 +866,7 @@ class PosApiClient(
         if (!envelope.success) {
             throw PosApiException(
                 statusCode = statusCode,
-                code = envelope.error?.code?.takeIf { it.isNotBlank() } ?: "INVALID_RESPONSE",
+                code = envelope.error?.code?.takeIf { it.isNotBlank() } ?: ServerErrorCodes.INVALID_RESPONSE,
                 message = envelope.error?.message?.takeIf { it.isNotBlank() }
                     ?: "${request.method} ${request.url.encodedPath} failed",
             )
@@ -885,7 +885,10 @@ class PosApiClient(
         val message = envelope?.error?.message?.takeIf { it.isNotBlank() } ?: "HTTP $statusCode"
         val error = PosApiException(statusCode = statusCode, code = code, message = message)
         val skipAuthFailure = path in SKIP_AUTH_FAILURE_PATHS ||
-            (statusCode == 403 && (code == CODE_MANAGER_APPROVAL_UNAVAILABLE || code == CODE_FEATURE_DISABLED))
+            (
+                statusCode == 403 &&
+                    (code == ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE || code == ServerErrorCodes.FEATURE_DISABLED)
+            )
         if ((statusCode == 401 || statusCode == 403) && !skipAuthFailure) {
             onAuthFailure(tokenUsed, error)
         }
@@ -916,14 +919,14 @@ class PosApiClient(
     } catch (error: SerializationException) {
         throw PosApiException(
             statusCode = statusCode,
-            code = "INVALID_RESPONSE",
+            code = ServerErrorCodes.INVALID_RESPONSE,
             message = "$label returned an unexpected response body",
             cause = error,
         )
     } catch (error: IllegalArgumentException) {
         throw PosApiException(
             statusCode = statusCode,
-            code = "INVALID_RESPONSE",
+            code = ServerErrorCodes.INVALID_RESPONSE,
             message = "$label returned an unexpected response body",
             cause = error,
         )
@@ -940,7 +943,7 @@ class PosApiClient(
         } catch (error: IOException) {
             throw PosApiException(
                 statusCode = null,
-                code = "NETWORK_ERROR",
+                code = ServerErrorCodes.NETWORK_ERROR,
                 message = error.message ?: "Network error",
                 cause = error,
             )
@@ -951,7 +954,7 @@ class PosApiClient(
             } catch (error: IOException) {
                 throw PosApiException(
                     statusCode = null,
-                    code = "NETWORK_ERROR",
+                    code = ServerErrorCodes.NETWORK_ERROR,
                     message = error.message ?: "Network error",
                     cause = error,
                 )
@@ -1155,8 +1158,6 @@ class PosApiClient(
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val EMPTY_JSON_BODY = "{}"
-        private const val CODE_MANAGER_APPROVAL_UNAVAILABLE = "MANAGER_APPROVAL_UNAVAILABLE"
-        private const val CODE_FEATURE_DISABLED = "FEATURE_DISABLED"
         private val SKIP_AUTH_FAILURE_PATHS = setOf(
             "/api/v1/auth/unlock",
             "/api/v1/auth/sign-in",

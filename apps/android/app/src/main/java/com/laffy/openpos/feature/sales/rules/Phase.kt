@@ -5,6 +5,7 @@ import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.Payment
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
@@ -23,13 +24,9 @@ data class Progress(
     val total: Int,
 )
 
-private const val SESSION_ACTIVE = "ACTIVE"
-private const val DRAFT_EDITABLE = "EDITABLE"
-private const val CHECK_OPEN = "OPEN"
-private const val CHECK_MERGED = "MERGED"
-private const val REFUND_COMPLETED = "COMPLETED"
 
-private val TERMINAL_UNIT_STATES = setOf("FULFILLED", "CANCELLED", "WASTED")
+
+private val TERMINAL_UNIT_STATES = setOf(WireStates.FULFILLED, WireStates.CANCELLED, WireStates.WASTED)
 private val POST_PAYMENT_PHASES = setOf(
     PosPhase.AWAITING_SUBMIT,
     PosPhase.IN_PREPARATION,
@@ -47,12 +44,12 @@ internal fun parseInstant(iso: String?): Instant? {
 
 fun listLiveChecks(session: ServiceSession?): List<Check> {
     return session?.checks.orEmpty().filter { check ->
-        check.state != CHECK_MERGED && check.mergedInto.isNullOrEmpty()
+        check.state != WireStates.MERGED && check.mergedInto.isNullOrEmpty()
     }
 }
 
 fun selectOpenCheck(session: ServiceSession?): Check? {
-    val open = listLiveChecks(session).filter { it.state == CHECK_OPEN }
+    val open = listLiveChecks(session).filter { it.state == WireStates.OPEN }
     if (open.isEmpty()) return null
 
     return open.reduce { oldest, candidate ->
@@ -95,7 +92,7 @@ fun isPostPaymentPhase(phase: PosPhase): Boolean {
 fun derivePosPhase(session: ServiceSession?): PosPhase {
     if (session == null) return PosPhase.NO_SESSION
 
-    if (session.draft?.state == DRAFT_EDITABLE) return PosPhase.DRAFTING
+    if (session.draft?.state == WireStates.EDITABLE) return PosPhase.DRAFTING
 
     val checks = listLiveChecks(session)
     if (checks.isEmpty()) return PosPhase.NO_SESSION
@@ -126,14 +123,14 @@ fun latestPayment(session: ServiceSession?): Payment? {
 }
 
 fun canAbandon(session: ServiceSession?): Boolean {
-    if (session == null || session.state != SESSION_ACTIVE) return false
+    if (session == null || session.state != WireStates.ACTIVE) return false
     if (session.orders.isNotEmpty()) return false
 
     return session.checks.all { check ->
         check.effectiveReceivedVnd == 0L &&
             check.pendingRefundVnd == 0L &&
             check.refunds.all { refund ->
-                refund.completion != null || refund.state == REFUND_COMPLETED
+                refund.completion != null || refund.state == WireStates.COMPLETED
             }
     }
 }
@@ -157,7 +154,7 @@ fun amountDue(session: ServiceSession?): Long {
     if (session == null) return 0L
     selectOpenCheck(session)?.let { return it.balanceVnd }
     val draft = session.draft ?: return 0L
-    if (draft.state != DRAFT_EDITABLE) return 0L
+    if (draft.state != WireStates.EDITABLE) return 0L
     draft.estimate?.let { return it.addedChargeVnd }
     return draftSubtotal(draft.items)
 }

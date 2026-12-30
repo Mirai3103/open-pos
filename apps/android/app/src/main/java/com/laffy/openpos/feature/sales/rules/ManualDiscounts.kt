@@ -6,9 +6,9 @@ import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
 
-private const val DRAFT_EDITABLE = "EDITABLE"
-private const val CHECK_OPEN = "OPEN"
+
 private const val CHECK_TARGET_CURRENT_UNPAID = "CURRENT_UNPAID"
 
 enum class ManualDiscountKind(val wireValue: String) {
@@ -112,14 +112,14 @@ fun formatManualDiscountSummary(discount: ManualDiscount?): String {
 
 fun isCheckDiscountsLocked(check: Check?): Boolean {
     return check == null ||
-        check.state != CHECK_OPEN ||
+        check.state != WireStates.OPEN ||
         check.discountsLocked ||
         check.effectiveReceivedVnd > 0L ||
         check.payments.isNotEmpty()
 }
 
 fun latestOpenCheck(session: ServiceSession?): Check? {
-    val open = listLiveChecks(session).filter { it.state == CHECK_OPEN }
+    val open = listLiveChecks(session).filter { it.state == WireStates.OPEN }
     if (open.isEmpty()) return null
 
     return open.reduce { latest, candidate ->
@@ -145,7 +145,7 @@ fun resolveBillDiscountTarget(session: ServiceSession?): BillDiscountTarget {
     if (session == null) return BillDiscountTarget.None
 
     val draft = session.draft
-    val hasEditableDraft = draft?.state == DRAFT_EDITABLE
+    val hasEditableDraft = draft?.state == WireStates.EDITABLE
     val targetsExistingCheck = !hasEditableDraft ||
         (draft.checkTarget ?: CHECK_TARGET_CURRENT_UNPAID) == CHECK_TARGET_CURRENT_UNPAID
 
@@ -169,7 +169,7 @@ fun resolveBillDiscountTarget(session: ServiceSession?): BillDiscountTarget {
 
 fun strandedDraftDiscount(session: ServiceSession?): ManualDiscount? {
     val draft = session?.draft ?: return null
-    if (draft.state != DRAFT_EDITABLE) return null
+    if (draft.state != WireStates.EDITABLE) return null
     return when (resolveBillDiscountTarget(session)) {
         is BillDiscountTarget.CheckTarget, BillDiscountTarget.Locked -> draft.manualDiscount
         is BillDiscountTarget.DraftTarget, BillDiscountTarget.None -> null

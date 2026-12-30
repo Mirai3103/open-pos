@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.ui.components.PosBrandHeading
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
@@ -45,11 +46,10 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 private const val HTTP_UNAUTHORIZED = 401
-private const val CODE_UNAUTHORIZED = "UNAUTHORIZED"
 
 @StringRes
 internal fun signInErrorMessageRes(error: PosApiException): Int =
-    if (error.statusCode == HTTP_UNAUTHORIZED || error.code == CODE_UNAUTHORIZED) {
+    if (error.statusCode == HTTP_UNAUTHORIZED || error.code == ServerErrorCodes.UNAUTHORIZED) {
         R.string.auth_invalid_credentials
     } else {
         messageRes(error)

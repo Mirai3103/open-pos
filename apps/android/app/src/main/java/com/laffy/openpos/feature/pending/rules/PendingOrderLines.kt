@@ -2,6 +2,8 @@ package com.laffy.openpos.feature.pending.rules
 
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.Progress
 import com.laffy.openpos.feature.sales.rules.ServiceMode
@@ -88,9 +90,7 @@ data class PendingOrderCardModel(
     val orderNote: String?,
 )
 
-private const val DRAFT_EDITABLE = "EDITABLE"
-private const val PRIORITY_REMAKE = "REMAKE"
-private val ACTIVE_UNIT_STATES = setOf("QUEUED", "IN_PREPARATION", "READY")
+private val ACTIVE_UNIT_STATES = setOf(WireStates.QUEUED, WireStates.IN_PREPARATION, WireStates.READY)
 private val VI_LOCALE: Locale = Locale.forLanguageTag("vi")
 
 private data class OrderItemPosition(
@@ -146,12 +146,12 @@ private fun toSubmittedLineItem(
 
     for (unit in group.units) {
         when (unit.state) {
-            "QUEUED" -> queuedCount += 1
-            "IN_PREPARATION" -> inPrepCount += 1
-            "READY" -> readyCount += 1
-            "FULFILLED" -> fulfilledCount += 1
-            "CANCELLED" -> cancelledCount += 1
-            "WASTED" -> wastedCount += 1
+            WireStates.QUEUED -> queuedCount += 1
+            WireStates.IN_PREPARATION -> inPrepCount += 1
+            WireStates.READY -> readyCount += 1
+            WireStates.FULFILLED -> fulfilledCount += 1
+            WireStates.CANCELLED -> cancelledCount += 1
+            WireStates.WASTED -> wastedCount += 1
         }
         if (unit.state in ACTIVE_UNIT_STATES && unit.id.isNotBlank()) {
             activeUnitIds += unit.id
@@ -200,10 +200,10 @@ fun projectSessionLineItems(session: ServiceSession): List<PendingOrderLineItem>
     val groups = LinkedHashMap<String, UnitGroup>()
 
     session.preparationUnits.forEachIndexed { index, unit ->
-        val isRemake = unit.priority == PRIORITY_REMAKE
+        val isRemake = unit.priority == WireValues.PRIORITY_REMAKE
         val orderItemId = unit.orderItemId?.takeIf { it.isNotBlank() }
         val baseId = orderItemId ?: unit.id.ifBlank { "unit-$index" }
-        val key = "$baseId::${if (isRemake) "REMAKE" else "NORMAL"}"
+        val key = "$baseId::${if (isRemake) WireValues.PRIORITY_REMAKE else "NORMAL"}"
         val existing = groups[key]
         if (existing != null) {
             existing.units += unit
@@ -250,7 +250,7 @@ fun projectSessionLineItems(session: ServiceSession): List<PendingOrderLineItem>
     }
 
     val draft = ArrayList<PendingOrderLineItem>()
-    if (session.draft?.state == DRAFT_EDITABLE) {
+    if (session.draft?.state == WireStates.EDITABLE) {
         session.draft.items.forEachIndexed { idx, item ->
             draft += PendingOrderLineItem(
                 id = "draft-${item.id.ifBlank { idx.toString() }}",
@@ -302,7 +302,7 @@ fun buildPendingOrderCards(sessions: List<ServiceSession>): List<PendingOrderCar
         val hasActiveUnits = allActiveUnitIds.isNotEmpty()
         val hasOpenCheck = selectOpenCheck(session) != null
         val unsubmittedWork = hasUnsubmittedWork(session)
-        val hasEditableDraft = session.draft?.state == DRAFT_EDITABLE
+        val hasEditableDraft = session.draft?.state == WireStates.EDITABLE
         val draftItemCount = if (hasEditableDraft) session.draft.items.size else 0
         val hasNoOrdersOrChecks = session.orders.isEmpty() && session.checks.isEmpty()
 

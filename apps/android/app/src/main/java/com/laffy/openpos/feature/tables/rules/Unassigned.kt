@@ -1,6 +1,8 @@
 package com.laffy.openpos.feature.tables.rules
 
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.feature.sales.rules.minutesSince
 import com.laffy.openpos.feature.sales.rules.parseInstant
 
@@ -10,16 +12,15 @@ data class UnassignedOrder(
     val minutes: Long,
 )
 
-private const val SESSION_ACTIVE = "ACTIVE"
-private const val SERVICE_MODE_DINE_IN = "DINE_IN"
+
 
 /** Active dine-in sessions with no table assigned, ordered oldest-first. */
 fun unassignedOrders(sessions: List<ServiceSession>, nowMs: Long): List<UnassignedOrder> {
     return sessions
         .filter { session ->
             session.id.isNotBlank() &&
-                session.state == SESSION_ACTIVE &&
-                session.serviceMode == SERVICE_MODE_DINE_IN &&
+                session.state == WireStates.ACTIVE &&
+                session.serviceMode == WireValues.SERVICE_MODE_DINE_IN &&
                 session.tables.isEmpty()
         }
         .sortedBy { session ->

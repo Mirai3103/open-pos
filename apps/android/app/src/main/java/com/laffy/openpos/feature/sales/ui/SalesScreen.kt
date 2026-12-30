@@ -32,6 +32,7 @@ import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.dinein.ui.CancelUnitDialog
 import com.laffy.openpos.feature.dinein.ui.ChangeTablesDialog
@@ -68,7 +69,7 @@ import com.laffy.openpos.ui.layout.rememberCompactWidth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val DRAFT_EDITABLE = "EDITABLE"
+
 private const val HTTP_CONFLICT = 409
 private const val FOLLOW_NOTICE_DURATION_MS = 5_000L
 
@@ -265,7 +266,7 @@ fun SalesScreen(
     val quantitiesByItemId = remember(state.session?.draft?.state, state.session?.draft?.items) {
         val counts = HashMap<String, Int>()
         val draft = state.session?.draft
-        if (draft?.state == DRAFT_EDITABLE) {
+        if (draft?.state == WireStates.EDITABLE) {
             draft.items.forEach { line ->
                 counts[line.menuItemId] = (counts[line.menuItemId] ?: 0) + maxOf(1, line.quantity)
             }

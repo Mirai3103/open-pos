@@ -2,6 +2,7 @@ package com.laffy.openpos.feature.sales.rules
 
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
 
 data class PendingOrder(
     val sessionId: String,
@@ -15,7 +16,7 @@ data class PendingOrder(
     val tableLabel: String? = null,
 )
 
-private const val DRAFT_EDITABLE = "EDITABLE"
+
 private const val DEFAULT_PRIORITY = 2
 private const val MILLIS_PER_MINUTE = 60_000L
 
@@ -28,7 +29,7 @@ private fun phasePriority(phase: PosPhase): Int {
 }
 
 private fun editableDraftItems(session: ServiceSession): List<DraftItem> {
-    return if (session.draft?.state == DRAFT_EDITABLE) session.draft.items else emptyList()
+    return if (session.draft?.state == WireStates.EDITABLE) session.draft.items else emptyList()
 }
 
 private fun itemNames(session: ServiceSession): List<String> {
@@ -54,7 +55,7 @@ fun toPendingOrders(sessions: List<ServiceSession>): List<PendingOrder> {
                 phase = if (dineIn) dineInPhase(deriveDineInStatus(session)) else derivePosPhase(session),
                 progress = preparationProgress(session),
                 totalVnd = pendingTotalVnd(session),
-                isEstimate = session.draft?.state == DRAFT_EDITABLE,
+                isEstimate = session.draft?.state == WireStates.EDITABLE,
                 itemNames = itemNames(session).filter { it.isNotEmpty() },
                 createdAt = session.createdAt.orEmpty(),
                 tableLabel = if (dineIn) sessionTableLabel(session) else null,

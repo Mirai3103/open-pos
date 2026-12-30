@@ -35,6 +35,7 @@ import com.laffy.openpos.core.network.Estimate
 import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.rules.BillDiscountTarget
@@ -74,7 +75,7 @@ import com.laffy.openpos.ui.theme.monoBodySmall
 import com.laffy.openpos.ui.theme.monoHeadlineSmall
 import com.laffy.openpos.ui.theme.monoTitleSmall
 
-private const val CHECK_OPEN = "OPEN"
+
 
 private enum class DineInPrimaryAction { SEND, COLLECT, CLOSE }
 
@@ -144,7 +145,7 @@ fun DineInPanel(
     val baseChargeVnd = liveChecks.sumOf { it.baseChargeVnd ?: it.chargeVnd }
     val totalChargeVnd = liveChecks.sumOf { it.chargeVnd }
     val totalAppliedVnd = liveChecks.sumOf { it.totalAppliedVnd }
-    val owedVnd = liveChecks.filter { it.state == CHECK_OPEN }.sumOf { it.balanceVnd }
+    val owedVnd = liveChecks.filter { it.state == WireStates.OPEN }.sumOf { it.balanceVnd }
     val deductions = summaryDeductions(liveChecks)
     val hasAnyCheckDiscounts = liveChecks.any(::checkHasDiscounts) || deductions.isNotEmpty()
     val nothingBilledYet = draftItems.isNotEmpty() && baseChargeVnd == 0L && totalAppliedVnd == 0L

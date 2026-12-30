@@ -108,7 +108,7 @@ interface PosApi {
     suspend fun submit(sessionId: String, requestId: String): ServiceSession
     suspend fun fulfillPreparationUnits(unitIds: List<String>, requestId: String): FulfillUnitsResult
     suspend fun cancelPreparationUnit(unitId: String, reason: String, note: String?, requestId: String)
-    suspend fun abandon(sessionId: String, requestId: String, reason: String = "CUSTOMER_REQUEST"): ServiceSession
+    suspend fun abandon(sessionId: String, requestId: String, reason: String = WireValues.ABANDON_REASON_CUSTOMER_REQUEST): ServiceSession
     suspend fun close(sessionId: String, requestId: String): CompletedSale
     suspend fun changes(since: String?): ChangeSignal
 }

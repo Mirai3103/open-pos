@@ -11,8 +11,11 @@ import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.NewDraftItem
 import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.StoreProfile
+import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.core.storage.AppPrefs
 import com.laffy.openpos.feature.sales.rules.DraftLineEdit
 import com.laffy.openpos.feature.sales.rules.FollowNoticeData
@@ -55,8 +58,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
-private const val SHIFT_OPEN = "OPEN"
-private const val SHIFT_CLOSING = "CLOSING"
+
 
 data class SaleState(
     val menu: List<MenuCategory>? = null,
@@ -77,7 +79,7 @@ data class SaleState(
     val followNotice: FollowNoticeData? = null,
 ) {
     val phase: PosPhase get() = derivePosPhase(session)
-    val shiftClosing: Boolean get() = shiftState == SHIFT_CLOSING
+    val shiftClosing: Boolean get() = shiftState == WireStates.CLOSING
     val canSell: Boolean get() = connected && !busy && shiftOpen == true
     val activeMode: ServiceMode
         get() = if (session != null) {
@@ -149,7 +151,7 @@ class SaleStore(
     fun applyShift(shift: CurrentShift?) {
         _state.update { current ->
             current.copy(
-                shiftOpen = shift?.state == SHIFT_OPEN,
+                shiftOpen = shift?.state == WireStates.OPEN,
                 shiftState = shift?.state,
             )
         }
@@ -345,7 +347,7 @@ class SaleStore(
                     current.shiftState
                 }
                 val nextShiftOpen = if (shiftResult != null && shiftResult.isSuccess) {
-                    shiftResult.getOrNull()?.state == SHIFT_OPEN
+                    shiftResult.getOrNull()?.state == WireStates.OPEN
                 } else {
                     current.shiftOpen
                 }
@@ -497,7 +499,7 @@ class SaleStore(
             pendingStartRequestId = null
         }
         clearFollowState()
-        if (survivor.state == SESSION_ACTIVE) {
+        if (survivor.state == WireStates.ACTIVE) {
             recordActiveSnapshot(survivor)
         }
         _state.update { current ->
@@ -534,11 +536,11 @@ class SaleStore(
                 return false
             }
         }
-        val modeValue = if (mode == ServiceMode.DINE_IN) SERVICE_MODE_DINE_IN else SERVICE_MODE_TAKEAWAY
+        val modeValue = if (mode == ServiceMode.DINE_IN) WireValues.SERVICE_MODE_DINE_IN else WireValues.SERVICE_MODE_TAKEAWAY
         return runSessionMutation(activeId) { client, epochAtStart ->
             val updated = client.setServiceMode(activeId, modeValue, newId())
             applyActiveIfMatches(activeId, updated, epochAtStart)
-            if (epoch.get() == epochAtStart && currentActiveSessionId() == activeId && updated.state == SESSION_ACTIVE) {
+            if (epoch.get() == epochAtStart && currentActiveSessionId() == activeId && updated.state == WireStates.ACTIVE) {
                 _state.update { it.copy(preferredMode = mode) }
             }
         }
@@ -641,7 +643,7 @@ class SaleStore(
             if (currentActiveSessionId() != sessionId) return false
             prevItem to updated
         } catch (e: PosApiException) {
-            if (e.statusCode == HTTP_CONFLICT && allowMergeRetry && e.code != ERROR_NEW_ORDER_DRAFT_NOT_AVAILABLE) {
+            if (e.statusCode == HTTP_CONFLICT && allowMergeRetry && e.code != ServerErrorCodes.NEW_ORDER_DRAFT_NOT_AVAILABLE) {
                 onRereadDone(e)
                 rereadActiveSessionAfterError(sessionId, epochAtStart)
                 val survivorId = currentActiveSessionId()
@@ -694,11 +696,11 @@ class SaleStore(
             applyActiveIfMatches(sessionId, drafted, epochAtStart)
             epoch.get() == epochAtStart && currentActiveSessionId() == sessionId
         } catch (e: PosApiException) {
-            if (e.code != ERROR_NEW_ORDER_DRAFT_NOT_AVAILABLE) throw e
+            if (e.code != ServerErrorCodes.NEW_ORDER_DRAFT_NOT_AVAILABLE) throw e
             onRereadDone(e)
             val fresh = rereadActiveSessionReturning(sessionId, epochAtStart) ?: throw e
             if (currentActiveSessionId() != sessionId) return false
-            if (fresh.draft?.state != DRAFT_EDITABLE) throw e
+            if (fresh.draft?.state != WireStates.EDITABLE) throw e
             true
         }
     }
@@ -801,7 +803,7 @@ class SaleStore(
         scope.launch { refreshActiveSession() }
     }
 
-    suspend fun abandon(reason: String = DEFAULT_ABANDON_REASON): Boolean {
+    suspend fun abandon(reason: String = WireValues.ABANDON_REASON_CUSTOMER_REQUEST): Boolean {
         val sessionId = currentActiveSessionId() ?: return false
         val outcome = runCommandWithEpoch(selfClosingSessionId = sessionId) { client, _ ->
             val reqId = pendingAbandonRequestId?.takeIf {
@@ -1037,7 +1039,7 @@ class SaleStore(
                 hops += 1
                 continue
             }
-            if (fetched.state != SESSION_ACTIVE) {
+            if (fetched.state != WireStates.ACTIVE) {
                 dropActivePointer(showGoneNotice = selfClosedSessionId != intoId)
                 return FollowOutcome.Dropped
             }
@@ -1075,7 +1077,7 @@ class SaleStore(
     }
 
     private fun recordActiveSnapshot(session: ServiceSession) {
-        if (session.state != SESSION_ACTIVE) return
+        if (session.state != WireStates.ACTIVE) return
         synchronized(followLock) {
             lastActiveSnapshot = tableSnapshot(session)
             lastActiveSnapshotSessionId = session.id
@@ -1083,7 +1085,7 @@ class SaleStore(
     }
 
     private fun resolvePendingFollowIfMatches(session: ServiceSession): FollowNoticeData? {
-        if (session.state != SESSION_ACTIVE) return null
+        if (session.state != WireStates.ACTIVE) return null
         val pending = synchronized(followLock) {
             pendingFollow?.takeIf { it.intoSessionId == session.id }?.also {
                 pendingFollow = null
@@ -1139,7 +1141,7 @@ class SaleStore(
     private fun currentActiveSessionId(): String? = prefs.activeSessionId?.takeIf { it.isNotBlank() }
 
     private fun isSessionGone(session: ServiceSession): Boolean =
-        session.state != SESSION_ACTIVE
+        session.state != WireStates.ACTIVE
 
     private fun shouldRereadAfterError(error: Throwable): Boolean = when (error) {
         is PosApiException -> error.statusCode == HTTP_CONFLICT || error.isOutcomeUnknown
@@ -1159,7 +1161,7 @@ class SaleStore(
     private fun isSessionNotFoundError(error: Throwable?): Boolean =
         error is PosApiException &&
             error.statusCode == HTTP_NOT_FOUND &&
-            error.code == ERROR_SERVICE_SESSION_NOT_FOUND
+            error.code == ServerErrorCodes.SERVICE_SESSION_NOT_FOUND
 
     private fun recordDeferred(topics: Set<String>, includeShift: Boolean, activeOnly: Boolean) {
         synchronized(deferredLock) {
@@ -1251,15 +1253,8 @@ class SaleStore(
         private const val TOPIC_PREPARATION = "preparation"
         private const val TOPIC_TABLES = "tables"
         private const val TOPIC_CATALOG = "catalog"
-        private const val SESSION_ACTIVE = "ACTIVE"
-        private const val DRAFT_EDITABLE = "EDITABLE"
-        private const val SERVICE_MODE_TAKEAWAY = "TAKEAWAY"
-        private const val SERVICE_MODE_DINE_IN = "DINE_IN"
-        private const val DEFAULT_ABANDON_REASON = "CUSTOMER_REQUEST"
         private const val MAX_MERGE_FOLLOW_HOPS = 10
         private const val HTTP_NOT_FOUND = 404
         private const val HTTP_CONFLICT = 409
-        private const val ERROR_SERVICE_SESSION_NOT_FOUND = "SERVICE_SESSION_NOT_FOUND"
-        private const val ERROR_NEW_ORDER_DRAFT_NOT_AVAILABLE = "NEW_ORDER_DRAFT_NOT_AVAILABLE"
     }
 }

@@ -39,6 +39,7 @@ import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.ReconciliationDimension
 import com.laffy.openpos.core.network.ShiftDiscrepancyInput
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ShiftReconciliation
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
@@ -68,7 +69,7 @@ import com.laffy.openpos.ui.theme.monoLabelSmall
 import com.laffy.openpos.ui.theme.monoTitleMedium
 import kotlinx.coroutines.launch
 
-private const val ERROR_MANAGER_APPROVAL_UNAVAILABLE = "MANAGER_APPROVAL_UNAVAILABLE"
+
 
 private data class PendingDiscrepancyClose(
     val finalCashCountId: String,
@@ -412,7 +413,7 @@ fun CloseShiftDialog(
                                 ManagerApprovalOutcome.Approved
                             }
                             is ShiftCommandResult.Failure -> {
-                                if (result.error?.code == ERROR_MANAGER_APPROVAL_UNAVAILABLE) {
+                                if (result.error?.code == ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE) {
                                     ManagerApprovalOutcome.RetryInDialog(result.messageRes)
                                 } else {
                                     val isUnknown = result.error?.isOutcomeUnknown == true

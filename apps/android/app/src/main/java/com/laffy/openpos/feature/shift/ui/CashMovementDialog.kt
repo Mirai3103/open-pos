@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.command.newRequestId
 import com.laffy.openpos.core.format.formatVnd
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.feature.shift.ShiftCommandResult
 import com.laffy.openpos.feature.shift.ShiftStore
 import com.laffy.openpos.feature.shift.rules.CashMovementIntent
@@ -68,7 +69,7 @@ import com.laffy.openpos.ui.theme.monoLabelSmall
 import com.laffy.openpos.ui.theme.monoTitleSmall
 
 private val CASH_MOVEMENT_QUICK_AMOUNTS = listOf(50_000L, 100_000L, 200_000L, 500_000L)
-private const val ERROR_MANAGER_APPROVAL_UNAVAILABLE = "MANAGER_APPROVAL_UNAVAILABLE"
+
 
 /**
  * Dialog for recording mid-shift cash drawer pay-in or pay-out movements.
@@ -344,7 +345,7 @@ fun CashMovementDialog(
                             ManagerApprovalOutcome.Approved
                         }
                         is ShiftCommandResult.Failure -> {
-                            if (result.error?.code == ERROR_MANAGER_APPROVAL_UNAVAILABLE) {
+                            if (result.error?.code == ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE) {
                                 ManagerApprovalOutcome.RetryInDialog(result.messageRes)
                             } else {
                                 val isUnknown = result.error?.isOutcomeUnknown == true

@@ -2,6 +2,7 @@ package com.laffy.openpos.feature.connect
 
 import com.laffy.openpos.core.network.HealthStatus
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.storage.AppPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,7 +86,7 @@ class ConnectController(
             val problem = when {
                 error.statusCode == null -> ConnectProblem.NO_ANSWER
                 error.statusCode == 503 -> ConnectProblem.NOT_READY
-                error.statusCode == 404 || error.code == "INVALID_RESPONSE" -> ConnectProblem.NOT_OPEN_POS
+                error.statusCode == 404 || error.code == ServerErrorCodes.INVALID_RESPONSE -> ConnectProblem.NOT_OPEN_POS
                 error.statusCode in 200..499 -> ConnectProblem.NOT_OPEN_POS
                 else -> ConnectProblem.NOT_READY
             }

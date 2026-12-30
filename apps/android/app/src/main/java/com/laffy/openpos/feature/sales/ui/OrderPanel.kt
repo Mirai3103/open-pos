@@ -49,6 +49,7 @@ import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.EstimateItem
 import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PreparationUnit
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.dinein.ui.DineInPanel
 import com.laffy.openpos.feature.dinein.ui.ServiceModeSwitch
@@ -92,7 +93,7 @@ import com.laffy.openpos.ui.theme.monoLabelSmall
 import com.laffy.openpos.ui.theme.monoTitleSmall
 
 val ORDER_PANEL_WIDTH = 372.dp
-private const val CHECK_OPEN = "OPEN"
+
 
 @Composable
 fun OrderPanelPane(
@@ -1248,7 +1249,7 @@ private fun OrderPanelFooter(
                 val baseChargeVnd = liveChecks.sumOf { it.baseChargeVnd ?: it.chargeVnd }
                 val totalChargeVnd = liveChecks.sumOf { it.chargeVnd }
                 val totalAppliedVnd = liveChecks.sumOf { it.totalAppliedVnd }
-                val owedVnd = liveChecks.filter { it.state == CHECK_OPEN }.sumOf { it.balanceVnd }
+                val owedVnd = liveChecks.filter { it.state == WireStates.OPEN }.sumOf { it.balanceVnd }
                 val changeDueVnd = liveChecks
                     .flatMap { it.payments }
                     .filter { it.void == null }

@@ -1,6 +1,7 @@
 package com.laffy.openpos.feature.shift.rules
 
 import com.laffy.openpos.core.network.CompletedSaleCheck
+import com.laffy.openpos.core.network.WireValues
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -11,8 +12,7 @@ private val SHIFT_TIME_ONLY_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 private const val PLACEHOLDER_DASH = "—"
-private const val SERVICE_MODE_TAKEAWAY = "TAKEAWAY"
-private const val SERVICE_MODE_DINE_IN = "DINE_IN"
+
 private const val MOVEMENT_REASON_OTHER = "OTHER"
 
 /**
@@ -45,10 +45,10 @@ fun formatShiftPlaceLabel(
     takeawayLabel: String,
     dineInLabel: String,
 ): String {
-    if (serviceMode == SERVICE_MODE_TAKEAWAY) return takeawayLabel
+    if (serviceMode == WireValues.SERVICE_MODE_TAKEAWAY) return takeawayLabel
     val cleaned = tableNames.map { it.trim() }.filter { it.isNotEmpty() }
     if (cleaned.isNotEmpty()) return cleaned.joinToString(", ")
-    if (serviceMode == SERVICE_MODE_DINE_IN) return dineInLabel
+    if (serviceMode == WireValues.SERVICE_MODE_DINE_IN) return dineInLabel
     return PLACEHOLDER_DASH
 }
 

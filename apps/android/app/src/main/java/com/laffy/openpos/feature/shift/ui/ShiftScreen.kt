@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CompletedSale
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.feature.shift.ShiftDetailState
 import com.laffy.openpos.feature.shift.ShiftState
 import com.laffy.openpos.feature.shift.ShiftStore
@@ -46,8 +47,7 @@ import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.theme.PosSpacing
 import kotlinx.coroutines.launch
 
-private const val SHIFT_STATE_OPEN = "OPEN"
-private const val SHIFT_STATE_CLOSING = "CLOSING"
+
 
 private sealed interface ShiftDialog {
     data object OpenShift : ShiftDialog
@@ -103,23 +103,23 @@ fun ShiftScreen(
     val validDialog = activeDialog?.takeIf { dialog ->
         when (dialog) {
             ShiftDialog.OpenShift -> shift == null
-            is ShiftDialog.CashMovement -> shiftId == dialog.shiftId && shiftState == SHIFT_STATE_OPEN
+            is ShiftDialog.CashMovement -> shiftId == dialog.shiftId && shiftState == WireStates.OPEN
             is ShiftDialog.CashCount -> when (dialog.mode) {
                 CashCountMode.START_RECONCILIATION ->
-                    shiftId == dialog.shiftId && shiftState == SHIFT_STATE_OPEN
+                    shiftId == dialog.shiftId && shiftState == WireStates.OPEN
                 CashCountMode.RECOUNT ->
-                    shiftId == dialog.shiftId && shiftState == SHIFT_STATE_CLOSING
+                    shiftId == dialog.shiftId && shiftState == WireStates.CLOSING
             }
             is ShiftDialog.QrObservation ->
-                shiftId == dialog.shiftId && shiftState == SHIFT_STATE_CLOSING
+                shiftId == dialog.shiftId && shiftState == WireStates.CLOSING
             is ShiftDialog.CloseShift ->
                 shiftId == dialog.shiftId &&
-                    shiftState == SHIFT_STATE_CLOSING &&
+                    shiftState == WireStates.CLOSING &&
                     shift.reconciliation != null
             is ShiftDialog.ShiftDetail ->
-                !blindCountOn && shiftId == dialog.shiftId && shiftState == SHIFT_STATE_OPEN
+                !blindCountOn && shiftId == dialog.shiftId && shiftState == WireStates.OPEN
             is ShiftDialog.CompletedSaleDetail ->
-                !blindCountOn && shiftId == dialog.shiftId && shiftState == SHIFT_STATE_OPEN
+                !blindCountOn && shiftId == dialog.shiftId && shiftState == WireStates.OPEN
         }
     }
     val overlayOpen = dialogsEnabled && validDialog != null
@@ -184,7 +184,7 @@ fun ShiftScreen(
                                     },
                                 )
                             }
-                            shift.state == SHIFT_STATE_OPEN -> {
+                            shift.state == WireStates.OPEN -> {
                                 OpenShiftView(
                                     shift = shift,
                                     connected = connected,
@@ -232,7 +232,7 @@ fun ShiftScreen(
                                     },
                                 )
                             }
-                            shift.state == SHIFT_STATE_CLOSING -> {
+                            shift.state == WireStates.CLOSING -> {
                                 val reconciliation = shift.reconciliation
                                 if (reconciliation != null) {
                                     ClosingReconciliationView(
