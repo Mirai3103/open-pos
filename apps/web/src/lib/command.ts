@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { messageForError } from "./error-messages";
-import { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "./feature-disabled";
+import { isFeatureDisabledError } from "./recovery";
 import { playErrorBuzz, playSuccessChirp } from "./sound";
 import { ApiError } from "./unwrap";
 
@@ -51,12 +51,6 @@ export function withRequestId<T extends Record<string, unknown>>(
 
 export type CommandResult<T> = { ok: true; value: T } | { ok: false; code: string; message: string; error: unknown };
 
-export type Schedule = (fn: () => void, ms: number) => void;
-
-const scheduleTimeout: Schedule = (fn, ms) => {
-  setTimeout(fn, ms);
-};
-
 export interface RunCommandOptions {
   /** Refetch what the command may have changed. */
   invalidate?: () => Promise<unknown>;
@@ -64,20 +58,17 @@ export interface RunCommandOptions {
   invalidateOn?: "always" | "success";
   /** Per-code wording that wins over the shared ERROR_MESSAGES. */
   messages?: Record<string, string>;
-  /** Runs one notice window after a FEATURE_DISABLED refusal, so the screen closes once the refusal has been read. */
-  onFeatureDisabled?: () => void;
-  schedule?: Schedule;
 }
 
 /**
  * One mutation: the success chirp or the error buzz, the result as a value
  * (never a throw), then the caller's refetch. A FEATURE_DISABLED refusal skips
  * that refetch (every read would be refused too, and waiting for those refusals
- * would hold back the message on screen) and schedules onFeatureDisabled one
- * notice window later instead (spec §8.1).
+ * would hold back the message on screen); the recovery seam refreshes the Store
+ * Feature switch one notice window later (spec §8.1).
  */
 export async function runCommand<T>(send: () => Promise<T>, options: RunCommandOptions = {}): Promise<CommandResult<T>> {
-  const { invalidate, invalidateOn = "always", messages, onFeatureDisabled, schedule = scheduleTimeout } = options;
+  const { invalidate, invalidateOn = "always", messages } = options;
   let result: CommandResult<T>;
   let refresh = true;
   try {
@@ -88,7 +79,6 @@ export async function runCommand<T>(send: () => Promise<T>, options: RunCommandO
     playErrorBuzz();
     if (isFeatureDisabledError(error)) {
       refresh = false;
-      if (onFeatureDisabled) schedule(onFeatureDisabled, FEATURE_DISABLED_NOTICE_MS);
     }
     const code = error instanceof ApiError ? error.code : "UNKNOWN";
     result = { ok: false, code, message: messages?.[code] ?? messageForError(error), error };

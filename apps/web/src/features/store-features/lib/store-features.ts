@@ -1,5 +1,3 @@
-export { FEATURE_DISABLED_NOTICE_MS, isFeatureDisabledError } from "@/lib/feature-disabled";
-
 /** The Store Feature key INV-1 owns (internal/inventory FeatureKey). */
 export const INVENTORY_FEATURE = "inventory";
 

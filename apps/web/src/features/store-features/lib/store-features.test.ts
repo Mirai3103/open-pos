@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { isFeatureDisabledError } from "@/lib/recovery";
 import { ApiError } from "@/lib/unwrap";
 import {
   BLIND_SHIFT_COUNT_FEATURE,
@@ -13,7 +14,6 @@ import {
   enabledFeatureKeys,
   gateDecision,
   isBlindShiftCountOn,
-  isFeatureDisabledError,
   isFeatureOn,
   isKdsEnabled,
   kdsDisabledRedirectTarget,
