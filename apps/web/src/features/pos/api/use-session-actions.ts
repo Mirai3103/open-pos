@@ -14,7 +14,7 @@ import {
 } from "@/api/generated/endpoints/sales/sales";
 import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
 import { newRequestId } from "@/lib/command";
-import { isConflictError, unwrap } from "@/lib/unwrap";
+import { unwrap } from "@/lib/unwrap";
 import type {
   PreparationCancelUnitsResponse,
   SalesServiceSessionResponse,
@@ -70,7 +70,9 @@ export function useSessionActions(sessionId: string) {
   const clearMutation = usePostSalesServiceSessionsIdDraftClear();
   const withdrawMutation = usePostSalesServiceSessionsIdWithdrawRound();
   const mergeMutation = usePostSalesServiceSessionsIdMerge();
-  const cancelUnitsMutation = usePostPreparationUnitsCancel();
+  const cancelUnitsMutation = usePostPreparationUnitsCancel({
+    mutation: { meta: { sessionId } },
+  });
 
   const idsRef = React.useRef({
     abandon: createRequestIds(),
@@ -88,24 +90,6 @@ export function useSessionActions(sessionId: string) {
     return projection;
   };
 
-  /**
-   * A 409 means the command raced the server's state, and on a tab idle on a
-   * Session another terminal merged it is the only signal there is: nothing
-   * polls an idle Session. Refetch it so the pointer can follow the party.
-   */
-  const refetchOnConflict = async <T>(run: () => Promise<T>): Promise<T> => {
-    try {
-      return await run();
-    } catch (err) {
-      if (isConflictError(err)) {
-        void queryClient.invalidateQueries({
-          queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
-        });
-      }
-      throw err;
-    }
-  };
-
   return {
     isPending:
       abandonMutation.isPending ||
@@ -114,89 +98,84 @@ export function useSessionActions(sessionId: string) {
       mergeMutation.isPending ||
       cancelUnitsMutation.isPending,
 
-    abandon: (reason: AbandonReason) =>
-      refetchOnConflict(async () => {
-        const ids = idsRef.current.abandon;
-        const res = await abandonMutation.mutateAsync({
-          id: sessionId,
-          data: { request_id: ids.forCommand(`${sessionId}|${reason}`), reason },
-        });
-        const projection = settle(res, sessionId);
-        ids.clear();
-        return projection;
-      }),
+    abandon: async (reason: AbandonReason) => {
+      const ids = idsRef.current.abandon;
+      const res = await abandonMutation.mutateAsync({
+        id: sessionId,
+        data: { request_id: ids.forCommand(`${sessionId}|${reason}`), reason },
+      });
+      const projection = settle(res, sessionId);
+      ids.clear();
+      return projection;
+    },
 
-    clearDraft: () =>
-      refetchOnConflict(async () => {
-        const ids = idsRef.current.clear;
-        const res = await clearMutation.mutateAsync({
-          id: sessionId,
-          data: { request_id: ids.forCommand(sessionId) },
-        });
-        const projection = settle(res, sessionId);
-        ids.clear();
-        return projection;
-      }),
+    clearDraft: async () => {
+      const ids = idsRef.current.clear;
+      const res = await clearMutation.mutateAsync({
+        id: sessionId,
+        data: { request_id: ids.forCommand(sessionId) },
+      });
+      const projection = settle(res, sessionId);
+      ids.clear();
+      return projection;
+    },
 
-    withdrawRound: (reason: string, note?: string) =>
-      refetchOnConflict(async () => {
-        const ids = idsRef.current.withdraw;
-        const res = await withdrawMutation.mutateAsync({
-          id: sessionId,
-          data: {
-            request_id: ids.forCommand(`${sessionId}|${reason}|${note ?? ""}`),
-            reason,
-            note,
-          },
-        });
-        const projection = settle(res, sessionId);
-        ids.clear();
-        return projection;
-      }),
+    withdrawRound: async (reason: string, note?: string) => {
+      const ids = idsRef.current.withdraw;
+      const res = await withdrawMutation.mutateAsync({
+        id: sessionId,
+        data: {
+          request_id: ids.forCommand(`${sessionId}|${reason}|${note ?? ""}`),
+          reason,
+          note,
+        },
+      });
+      const projection = settle(res, sessionId);
+      ids.clear();
+      return projection;
+    },
 
-    merge: (intoSessionId: string) =>
-      refetchOnConflict(async () => {
-        const ids = idsRef.current.merge;
-        const res = await mergeMutation.mutateAsync({
-          id: sessionId,
-          data: {
-            request_id: ids.forCommand(`${sessionId}|${intoSessionId}`),
-            into_service_session_id: intoSessionId,
-          },
-        });
-        const survivor = settle(res, intoSessionId);
-        ids.clear();
-        void queryClient.invalidateQueries({
-          queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
-        });
-        return survivor;
-      }),
+    merge: async (intoSessionId: string) => {
+      const ids = idsRef.current.merge;
+      const res = await mergeMutation.mutateAsync({
+        id: sessionId,
+        data: {
+          request_id: ids.forCommand(`${sessionId}|${intoSessionId}`),
+          into_service_session_id: intoSessionId,
+        },
+      });
+      const survivor = settle(res, intoSessionId);
+      ids.clear();
+      void queryClient.invalidateQueries({
+        queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
+      });
+      return survivor;
+    },
 
-    cancelUnit: (
+    cancelUnit: async (
       unitId: string,
       reason: string,
       note?: string,
-    ): Promise<PreparationCancelUnitsResponse> =>
-      refetchOnConflict(async () => {
-        const ids = idsRef.current.cancelUnits;
-        const trimmedNote = note?.trim() || undefined;
-        const res = await cancelUnitsMutation.mutateAsync({
-          data: {
-            request_id: ids.forCommand(`${sessionId}|${unitId}|${reason}|${trimmedNote ?? ""}`),
-            kind: "CANCELLATION",
-            preparation_unit_ids: [unitId],
-            reason,
-            note: trimmedNote,
-          },
-        });
-        const data = unwrap(res);
-        ids.clear();
-        void queryClient.invalidateQueries({
-          queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
-        });
-        void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-        void queryClient.invalidateQueries({ queryKey: getGetPreparationQueueQueryKey() });
-        return data;
-      }),
+    ): Promise<PreparationCancelUnitsResponse> => {
+      const ids = idsRef.current.cancelUnits;
+      const trimmedNote = note?.trim() || undefined;
+      const res = await cancelUnitsMutation.mutateAsync({
+        data: {
+          request_id: ids.forCommand(`${sessionId}|${unitId}|${reason}|${trimmedNote ?? ""}`),
+          kind: "CANCELLATION",
+          preparation_unit_ids: [unitId],
+          reason,
+          note: trimmedNote,
+        },
+      });
+      const data = unwrap(res);
+      ids.clear();
+      void queryClient.invalidateQueries({
+        queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
+      });
+      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
+      void queryClient.invalidateQueries({ queryKey: getGetPreparationQueueQueryKey() });
+      return data;
+    },
   };
 }

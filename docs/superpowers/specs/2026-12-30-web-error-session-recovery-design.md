@@ -127,7 +127,7 @@ export function staleSessionId(
 
 export interface RecoveryDeps {
   /** Asks the server for authoritative Staff Access Session state. */
-  probeSession: () => Promise<{ state: string }>;
+  probeSession: () => Promise<{ state?: string }>;
   /** Test seam for the delayed Store Feature invalidation; defaults to setTimeout. */
   schedule?: (fn: () => void, ms: number) => void;
 }

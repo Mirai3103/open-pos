@@ -118,8 +118,8 @@ export function useManualDiscountMutations(sessionId: string) {
   const deleteDraftItem = useDeleteSalesServiceSessionsIdDraftItemsItemIdDiscount();
   const putDraftBill = usePutSalesServiceSessionsIdDraftDiscount();
   const deleteDraftBill = useDeleteSalesServiceSessionsIdDraftDiscount();
-  const putCheck = usePutSalesChecksCheckIdDiscount();
-  const deleteCheck = useDeleteSalesChecksCheckIdDiscount();
+  const putCheck = usePutSalesChecksCheckIdDiscount({ mutation: { meta: { sessionId } } });
+  const deleteCheck = useDeleteSalesChecksCheckIdDiscount({ mutation: { meta: { sessionId } } });
   const putCommittedItem = usePutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount();
   const deleteCommittedItem = useDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount();
 
@@ -128,9 +128,6 @@ export function useManualDiscountMutations(sessionId: string) {
     queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
     return data;
   };
-
-  const refetchSession = (sid: string) =>
-    queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsIdQueryKey(sid) });
 
   const isPending =
     putDraftItem.isPending ||
@@ -144,7 +141,6 @@ export function useManualDiscountMutations(sessionId: string) {
 
   return {
     isPending,
-    refetchSession: (sid?: string) => refetchSession(sid || sessionId),
 
     setDraftItemDiscount: async (itemId: string, input: SetManualDiscountInput) => {
       const res = await putDraftItem.mutateAsync({

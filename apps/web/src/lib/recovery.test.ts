@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import type { QueryClient } from "@tanstack/react-query";
+import { AxiosError } from "axios";
+import "./app-recovery";
+import { axiosInstance } from "./api-client";
 import { getGetCatalogMenuSellableQueryKey } from "@/api/generated/endpoints/catalog/catalog";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
@@ -234,6 +237,44 @@ describe("transport recovery", () => {
     }
     expect(probeCalls).toBe(0);
     expect(useSessionStore.getState().state).toBe("authenticated");
+  });
+
+  it("locks the terminal when an imperative HTTP call receives 403 FORBIDDEN through the app wiring", async () => {
+    const originalAdapter = axiosInstance.defaults.adapter;
+    signedIn();
+    const calls: string[] = [];
+    axiosInstance.defaults.adapter = async (config) => {
+      calls.push(config.url ?? "");
+      if (config.url === "/auth/session") {
+        return {
+          data: { success: true, data: { state: "locked" } },
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+        };
+      }
+      throw new AxiosError(
+        "Forbidden",
+        "ERR_BAD_REQUEST",
+        config,
+        null,
+        {
+          status: 403,
+          statusText: "Forbidden",
+          headers: {},
+          config,
+          data: { success: false, error: { code: "FORBIDDEN", message: "phiên đang bị khóa" } },
+        },
+      );
+    };
+    try {
+      await expect(axiosInstance.get("/inventory/ingredients")).rejects.toMatchObject({ status: 403 });
+      expect(calls).toEqual(["/inventory/ingredients", "/auth/session"]);
+      expect(useSessionStore.getState().state).toBe("locked");
+    } finally {
+      axiosInstance.defaults.adapter = originalAdapter;
+    }
   });
 
   it("probes the network health on 0, 502 and 503", async () => {

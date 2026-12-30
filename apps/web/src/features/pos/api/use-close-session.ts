@@ -5,7 +5,7 @@ import {
   getGetSalesServiceSessionsIdQueryKey,
   getGetSalesServiceSessionsQueryKey,
 } from "@/api/generated/endpoints/sales/sales";
-import { unwrap, isConflictError } from "@/lib/unwrap";
+import { unwrap } from "@/lib/unwrap";
 import { newRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { playSuccessChirp, playErrorBuzz } from "@/lib/sound";
@@ -105,11 +105,6 @@ export function useCloseFlow({
     } catch (err) {
       playErrorBuzz();
       onError(messageForError(err));
-      if (isConflictError(err)) {
-        void queryClient.invalidateQueries({
-          queryKey: getGetSalesServiceSessionsIdQueryKey(activeSessionId),
-        });
-      }
     } finally {
       setIsClosing(false);
     }

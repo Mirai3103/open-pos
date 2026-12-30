@@ -81,7 +81,7 @@ export function staleSessionId(
 
 export interface RecoveryDeps {
   /** Asks the server whether the Staff Access Session is authenticated, locked or signed out. */
-  probeSession: () => Promise<{ state: string }>;
+  probeSession: () => Promise<{ state?: string }>;
   /** Test seam for the delayed Store Feature refresh; defaults to setTimeout. */
   schedule?: (fn: () => void, ms: number) => void;
 }
