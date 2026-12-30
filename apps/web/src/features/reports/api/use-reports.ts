@@ -30,7 +30,6 @@ import type {
   ReportsShiftsReportResponse,
 } from "@/api/generated/models";
 import { messageForError } from "@/lib/error-messages";
-import { resolveForbidden } from "@/lib/query-client";
 import { ApiError, unwrap } from "@/lib/unwrap";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import { toReportApiParams, type ResolvedReportRange } from "../lib/period";
@@ -284,7 +283,6 @@ export async function downloadReportsXLSX(
       section,
     });
   } catch (error) {
-    void resolveForbidden(error);
     throw new Error(reportErrorMessage(error), { cause: error });
   }
 

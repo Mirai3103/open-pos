@@ -1,8 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 import { CanceledError } from "axios";
-import { axiosInstance, toApiError, toApiErrorAsync } from "./api-client";
+import {
+  axiosInstance,
+  setTransportFailureHandler,
+  toApiError,
+  toApiErrorAsync,
+  type TransportFailure,
+} from "./api-client";
 import { ApiError } from "./unwrap";
-import { useConnectionStore } from "@/stores/use-connection-store";
 
 describe("toApiError", () => {
   it("carries the status and the server code", () => {
@@ -46,37 +51,81 @@ describe("toApiError", () => {
   });
 });
 
-describe("connection health probe", () => {
-  const original = useConnectionStore.getState().probeHealth;
-  const probeHealth = mock(async () => {});
+const axiosFailure = (status: number, code: string, message: string) => ({
+  isAxiosError: true,
+  config: { url: "/changes" },
+  response: { status, data: { success: false, error: { code, message } } },
+});
 
-  beforeEach(() => {
-    probeHealth.mockClear();
-    useConnectionStore.setState({ probeHealth });
-  });
-  afterEach(() => useConnectionStore.setState({ probeHealth: original }));
-
-  it("is not triggered by a request the client aborted", async () => {
-    const controller = new AbortController();
-    const request = axiosInstance.get("/changes", {
-      signal: controller.signal,
-      adapter: (config) =>
-        new Promise((_resolve, reject) => {
-          config.signal?.addEventListener?.("abort", () => reject(new CanceledError()));
-          controller.abort();
-        }),
+describe("transport failure handler", () => {
+  it("hands the normalized ApiError and url to the handler and waits for it before rejecting", async () => {
+    const seen: TransportFailure[] = [];
+    const called = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const restore = setTransportFailureHandler(async (failure) => {
+      seen.push(failure);
+      called.resolve();
+      await gate.promise;
     });
 
-    await expect(request).rejects.toBeDefined();
-    expect(probeHealth).not.toHaveBeenCalled();
+    try {
+      const request = axiosInstance.get("/changes", {
+        adapter: () => Promise.reject(axiosFailure(403, "FORBIDDEN", "no")),
+      });
+      await called.promise;
+      let settled = false;
+      void request.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      gate.resolve();
+      await expect(request).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.error).toBeInstanceOf(ApiError);
+      expect(seen[0]?.url).toBe("/changes");
+    } finally {
+      restore();
+    }
   });
 
-  it("is triggered by a network failure", async () => {
-    const request = axiosInstance.get("/changes", {
-      adapter: () => Promise.reject(new Error("Network Error")),
-    });
+  it("is not called by a request the client aborted", async () => {
+    const handler = mock(async () => {});
+    const restore = setTransportFailureHandler(handler);
+    try {
+      const controller = new AbortController();
+      const request = axiosInstance.get("/changes", {
+        signal: controller.signal,
+        adapter: (config) =>
+          new Promise((_resolve, reject) => {
+            config.signal?.addEventListener?.("abort", () => reject(new CanceledError()));
+            controller.abort();
+          }),
+      });
 
-    await expect(request).rejects.toMatchObject({ status: 0 });
-    expect(probeHealth).toHaveBeenCalledTimes(1);
+      await expect(request).rejects.toBeDefined();
+      expect(handler).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
+  });
+
+  it("never masks the request error when recovery throws", async () => {
+    const restore = setTransportFailureHandler(() => {
+      throw new Error("recovery failed");
+    });
+    try {
+      const request = axiosInstance.get("/changes", {
+        adapter: () => Promise.reject(axiosFailure(500, "INTERNAL_ERROR", "boom")),
+      });
+      await expect(request).rejects.toMatchObject({ status: 500, code: "INTERNAL_ERROR" });
+    } finally {
+      restore();
+    }
   });
 });

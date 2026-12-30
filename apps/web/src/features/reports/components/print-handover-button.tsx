@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { buildShiftHandoverDocument } from "@/lib/printing/builders/shift-handover";
 import { printService } from "@/lib/printing/service";
 import type { PrintPaperSize } from "@/lib/printing/types";
-import { resolveForbidden } from "@/lib/query-client";
 import { unwrap } from "@/lib/unwrap";
 import { cn } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
@@ -54,7 +53,6 @@ export function PrintHandoverButton({
         const response = await getReportsShiftsShiftIdHandover(shiftId);
         data = unwrap(response);
       } catch (error) {
-        void resolveForbidden(error);
         toast.error(reportErrorMessage(error));
         return;
       }

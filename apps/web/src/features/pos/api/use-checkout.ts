@@ -8,7 +8,7 @@ import {
   getGetSalesServiceSessionsIdQueryKey,
   getGetSalesServiceSessionsQueryKey,
 } from "@/api/generated/endpoints/sales/sales";
-import { unwrap, ApiError, isConflictError } from "@/lib/unwrap";
+import { unwrap, ApiError } from "@/lib/unwrap";
 import { newRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { playSuccessChirp, playErrorBuzz } from "@/lib/sound";
@@ -252,7 +252,7 @@ export function useCommitDraft(sessionId: string) {
  */
 export function usePayCash(sessionId: string) {
   const queryClient = useQueryClient();
-  const mutation = usePostSalesChecksCheckIdPaymentsCash();
+  const mutation = usePostSalesChecksCheckIdPaymentsCash({ mutation: { meta: { sessionId } } });
 
   return {
     ...mutation,
@@ -282,7 +282,7 @@ export function usePayCash(sessionId: string) {
  */
 export function usePayManualQr(sessionId: string) {
   const queryClient = useQueryClient();
-  const mutation = usePostSalesChecksCheckIdPaymentsManualQr();
+  const mutation = usePostSalesChecksCheckIdPaymentsManualQr({ mutation: { meta: { sessionId } } });
 
   return {
     ...mutation,
@@ -491,7 +491,6 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
       if (err instanceof ApiError && SUBMIT_ALREADY_DONE_CODES.has(err.code)) {
         await refetchSession(sid);
       } else {
-        if (isConflictError(err)) void refetchSession(sid);
         playErrorBuzz();
         setSubmitStatus("failed");
         setSubmitError(messageForError(err));

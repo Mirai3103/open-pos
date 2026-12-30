@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from "react";
 import { keepPreviousData, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
-import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import {
   getGetInventoryRecipesOwnerKindOwnerIdQueryOptions,
   patchInventoryIngredientsIngredientIdName,
@@ -47,7 +46,7 @@ import type {
   InventoryRecipeResponse,
   InventoryUnitRef,
 } from "@/api/generated/models";
-import { newRequestId, runCommand, type CommandResult, type Schedule } from "@/lib/command";
+import { newRequestId, runCommand, type CommandResult } from "@/lib/command";
 import { queryClient } from "@/lib/query-client";
 import { unwrap, unwrapNullable, type ApiError } from "@/lib/unwrap";
 import { INVENTORY_ERROR_MESSAGES } from "../lib/errors";
@@ -219,19 +218,15 @@ export interface RecordCostInput {
   unit: InventoryUnitRef;
 }
 
-export type { Schedule };
-
 /**
  * One inventory mutation, then a refetch of every inventory read whether it
  * worked or not. A FEATURE_DISABLED refusal is returned at once instead; the
- * Store Feature switch is refreshed one notice window later (runCommand).
+ * recovery seam refreshes the Store Feature switch one notice window later.
  */
-export function runInventoryCommand<T>(client: QueryClient, send: () => Promise<T>, schedule?: Schedule): Promise<InventoryResult<T>> {
+export function runInventoryCommand<T>(client: QueryClient, send: () => Promise<T>): Promise<InventoryResult<T>> {
   return runCommand(send, {
     invalidate: () => client.invalidateQueries({ predicate: isInventoryQuery }),
     messages: INVENTORY_ERROR_MESSAGES,
-    onFeatureDisabled: () => void client.invalidateQueries({ queryKey: getGetFeaturesQueryKey() }),
-    schedule,
   });
 }
 

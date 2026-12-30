@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
-import { ApiError, isConflictError } from "@/lib/unwrap";
+import { ApiError } from "@/lib/unwrap";
 import { newRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { playErrorBuzz, playSuccessChirp } from "@/lib/sound";
@@ -268,7 +268,6 @@ export function useDineInFlow({
         // A landed commit shows as unsubmitted work, so the same button
         // retries the submit alone.
         setSendError(message);
-        if (isConflictError(err)) void refetchSession();
       }
     } finally {
       setIsSending(false);
@@ -356,7 +355,6 @@ export function useDineInFlow({
     } catch (err) {
       playErrorBuzz();
       setPaymentError(messageForError(err));
-      if (isConflictError(err)) void refetchSession();
     } finally {
       setIsPaying(false);
     }

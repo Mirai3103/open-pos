@@ -74,7 +74,6 @@ import { PosPaymentDialog } from "./pos-payment-dialog";
 import { ManualDiscountDialog } from "./manual-discount-dialog";
 import { WithdrawRoundDialog } from "./withdraw-round-dialog";
 import { ZeroDiscountConfirmDialog } from "./zero-discount-confirm-dialog";
-import { isConflictError } from "@/lib/unwrap";
 
 /** True only when a post-submit banner belongs to the currently active Session. */
 // oxlint-disable-next-line react/only-export-components
@@ -385,7 +384,6 @@ export function PosView() {
     try {
       await orderNoteMutation.setOrderNote(note);
     } catch (err) {
-      if (isConflictError(err)) void manualDiscount.refetchSession();
       setOrderNoteErrorState({
         sessionId: activeSessionId,
         message: messageForError(err),
@@ -480,7 +478,6 @@ export function PosView() {
 
   const runManualDiscountError = (err: unknown, keepDialog: boolean) => {
     const message = messageForError(err);
-    if (isConflictError(err)) void manualDiscount.refetchSession();
     if (keepDialog) {
       setManualDiscountTarget((prev) => (prev ? { ...prev, error: message } : null));
     } else {

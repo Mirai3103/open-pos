@@ -19,7 +19,6 @@ import type {
 } from "@/api/generated/models";
 import { toReportApiParams, type ResolvedReportRange } from "@/features/reports/lib/period";
 import { messageForError } from "@/lib/error-messages";
-import { resolveForbidden } from "@/lib/query-client";
 import { ApiError, unwrap } from "@/lib/unwrap";
 
 export type InventoryReportExportSection = GetInventoryReportsExportXlsxSection;
@@ -158,7 +157,6 @@ export async function downloadInventoryReportsXLSX(
       section,
     });
   } catch (error) {
-    void resolveForbidden(error);
     throw new Error(inventoryReportErrorMessage(error), { cause: error });
   }
 

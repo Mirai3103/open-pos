@@ -207,7 +207,7 @@ export function recoverAfterRoundConflict(
  * in this tab cancels signal refetches, and a cancelled one would answer with
  * the data from before the refusal. As with refetchQueries, a failed read does
  * not throw and what was last read decides; the refused command's own
- * invalidation (lib/session-staleness) reports the failure on the query.
+ * invalidation (lib/recovery) reports the failure on the query.
  */
 export async function rereadSession(
   client: QueryClient,

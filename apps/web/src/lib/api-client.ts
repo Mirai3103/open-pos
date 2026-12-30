@@ -1,7 +1,6 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
 import { ApiError } from "./unwrap";
 import { useSessionStore } from "@/stores/use-session-store";
-import { shouldReportNetworkDisruption, useConnectionStore } from "@/stores/use-connection-store";
 
 export const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
@@ -68,19 +67,43 @@ export async function toApiErrorAsync(error: unknown): Promise<ApiError> {
   return toApiError(error);
 }
 
+export interface TransportFailure {
+  error: ApiError;
+  url?: string;
+}
+
+type TransportFailureHandler = (failure: TransportFailure) => Promise<void> | void;
+
+let transportFailureHandler: TransportFailureHandler | undefined;
+
+function configUrl(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("config" in error)) return undefined;
+  const { config } = error;
+  if (typeof config !== "object" || config === null || !("url" in config)) return undefined;
+  return typeof config.url === "string" ? config.url : undefined;
+}
+
+/** Installs the recovery seam; returns a restore function for tests. */
+export function setTransportFailureHandler(handler: TransportFailureHandler | undefined): () => void {
+  const previous = transportFailureHandler;
+  transportFailureHandler = handler;
+  return () => {
+    transportFailureHandler = previous;
+  };
+}
+
 axiosInstance.interceptors.response.use(
   (response) => response,
   async (error) => {
     // A request the client aborted says nothing about the server.
     if (axios.isCancel(error)) return Promise.reject(error);
     const apiError = await toApiErrorAsync(error);
-    // 401 means the Staff Access Session is gone. 403 is ambiguous between a
-    // locked session and an authority denial, and is resolved in query-client.
-    if (apiError.status === 401) {
-      useSessionStore.getState().clear();
-    }
-    if (shouldReportNetworkDisruption(apiError.status)) {
-      void useConnectionStore.getState().probeHealth();
+    if (transportFailureHandler) {
+      try {
+        await transportFailureHandler({ error: apiError, url: configUrl(error) });
+      } catch {
+        // Recovery must never mask the request's own failure.
+      }
     }
     return Promise.reject(apiError);
   },

@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, it, mock } from "bun:test";
 import { ERROR_MESSAGES } from "./error-messages";
-import { FEATURE_DISABLED_NOTICE_MS } from "./feature-disabled";
 import { ApiError } from "./unwrap";
 
 // Bun's `mock.module` outlives this file (see use-preparation-actions.test.ts):
@@ -125,26 +124,16 @@ describe("runCommand", () => {
     expect(invalidations).toBe(1);
   });
 
-  it("skips the invalidate on FEATURE_DISABLED and schedules one notice-window callback", async () => {
+  it("skips the invalidate on FEATURE_DISABLED", async () => {
     let invalidations = 0;
-    let disabled = 0;
-    const scheduled: { fn: () => void; ms: number }[] = [];
     const result = await runCommand(() => Promise.reject(new ApiError(403, "FEATURE_DISABLED", "off")), {
       invalidate: () => {
         invalidations += 1;
         return Promise.resolve();
       },
-      onFeatureDisabled: () => {
-        disabled += 1;
-      },
-      schedule: (fn, ms) => void scheduled.push({ fn, ms }),
     });
     expect(result).toMatchObject({ ok: false, code: "FEATURE_DISABLED", message: ERROR_MESSAGES.FEATURE_DISABLED });
     expect(invalidations).toBe(0);
-    expect(scheduled.map((s) => s.ms)).toEqual([FEATURE_DISABLED_NOTICE_MS]);
-    expect(disabled).toBe(0);
-    scheduled[0]!.fn();
-    expect(disabled).toBe(1);
   });
 });
 
