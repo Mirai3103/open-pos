@@ -1,7 +1,6 @@
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
   useGetTablesOverview,
-  getGetTablesOverviewQueryKey,
   usePostTables,
   usePatchTablesTableIdName,
   usePatchTablesTableIdAvailability,
@@ -9,10 +8,9 @@ import {
 import {
   usePostSalesServiceSessionsDineIn,
   usePutSalesServiceSessionsIdTables,
-  getGetSalesServiceSessionsIdQueryKey,
-  getGetSalesServiceSessionsQueryKey,
 } from "@/api/generated/endpoints/sales/sales";
 import type { TablesTableOverviewRow } from "@/api/generated/models";
+import { applySessionProjection } from "@/features/pos/api/sales-session-command";
 import { unwrap, type ApiError } from "@/lib/unwrap";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 
@@ -29,25 +27,25 @@ export function useTablesOverview(): UseQueryResult<TablesTableOverviewRow[], Ap
 function useInvalidateFloor() {
   const queryClient = useQueryClient();
   return () => {
-    void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
-    void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
+    applySessionProjection(queryClient, {
+      invalidate: ["tablesOverview", "sessionList"],
+    });
   };
 }
 
 /** Seats a party: opens a dine-in Service Session at one or more Tables. */
 export function useStartDineInSession() {
   const queryClient = useQueryClient();
-  const invalidateFloor = useInvalidateFloor();
   const mutation = usePostSalesServiceSessionsDineIn();
 
   return {
     isPending: mutation.isPending,
     startDineIn: async (tableIds: string[], requestId: string) => {
       const res = await mutation.mutateAsync({ data: { request_id: requestId, table_ids: tableIds } });
-      const data = unwrap(res);
-      if (data.id) queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(data.id), res);
-      invalidateFloor();
-      return data;
+      return applySessionProjection(queryClient, {
+        write: { response: res },
+        invalidate: ["tablesOverview", "sessionList"],
+      });
     },
   };
 }
@@ -55,7 +53,6 @@ export function useStartDineInSession() {
 /** Replaces a dine-in Session's Tables: move, add, and release in one command. */
 export function useSetSessionTables() {
   const queryClient = useQueryClient();
-  const invalidateFloor = useInvalidateFloor();
   const mutation = usePutSalesServiceSessionsIdTables();
 
   return {
@@ -65,10 +62,10 @@ export function useSetSessionTables() {
         id: sessionId,
         data: { request_id: requestId, table_ids: tableIds },
       });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sessionId), res);
-      invalidateFloor();
-      return data;
+      return applySessionProjection(queryClient, {
+        write: { sessionId, response: res },
+        invalidate: ["tablesOverview", "sessionList"],
+      });
     },
   };
 }

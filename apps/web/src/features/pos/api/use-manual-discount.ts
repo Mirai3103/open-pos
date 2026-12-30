@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  getGetSalesServiceSessionsIdQueryKey,
   useDeleteSalesChecksCheckIdDiscount,
   useDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount,
   useDeleteSalesServiceSessionsIdDraftDiscount,
@@ -12,13 +11,13 @@ import {
 } from "@/api/generated/endpoints/sales/sales";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
 import { newRequestId } from "@/lib/command";
-import { unwrap } from "@/lib/unwrap";
 import {
   zeroConfirmCheckForItem,
   zeroConfirmDiscountAmountVnd,
   type ManualDiscountKind,
 } from "../lib/manual-discount";
 import { findCheckById } from "../lib/phase";
+import { applySessionProjection } from "./sales-session-command";
 import { isZeroDiscountUnconfirmedError } from "./use-checkout";
 
 export interface SetManualDiscountInput {
@@ -123,11 +122,8 @@ export function useManualDiscountMutations(sessionId: string) {
   const putCommittedItem = usePutSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount();
   const deleteCommittedItem = useDeleteSalesServiceSessionsIdCommittedItemsCommittedItemIdDiscount();
 
-  const storeProjection = (sid: string, res: unknown): SalesServiceSessionResponse => {
-    const data = unwrap(res as { success?: boolean; data?: SalesServiceSessionResponse });
-    queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-    return data;
-  };
+  const storeProjection = (sid: string, res: unknown): SalesServiceSessionResponse =>
+    applySessionProjection(queryClient, { write: { sessionId: sid, response: res } });
 
   const isPending =
     putDraftItem.isPending ||

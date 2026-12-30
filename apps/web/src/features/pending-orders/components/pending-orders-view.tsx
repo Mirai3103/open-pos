@@ -179,8 +179,8 @@ export function PendingOrdersView({
         }
         setNotice({
           tone: "success",
-          message: `Đã hoàn tất đơn #${result.sale.service_number ?? ""}`.trim(),
-          sale: result.sale,
+          message: `Đã hoàn tất đơn #${result.value.service_number ?? ""}`.trim(),
+          sale: result.value,
         });
       });
     },

@@ -1,4 +1,10 @@
 import { useState } from "react";
+import {
+  useManagerApprovalStore,
+  type ManagerApprovalCredentials,
+  type ManagerApprovalOutcome,
+  type ManagerApprovalRequest,
+} from "@/stores/use-manager-approval-store";
 import { messageForError } from "./error-messages";
 import { isFeatureDisabledError } from "./recovery";
 import { playErrorBuzz, playSuccessChirp } from "./sound";
@@ -51,6 +57,23 @@ export function withRequestId<T extends Record<string, unknown>>(
 
 export type CommandResult<T> = { ok: true; value: T } | { ok: false; code: string; message: string; error: unknown };
 
+export interface CommandFeedback {
+  success: () => void;
+  error: () => void;
+}
+
+export const defaultCommandFeedback: CommandFeedback = {
+  success: () => playSuccessChirp(),
+  error: () => playErrorBuzz(),
+};
+
+export type ManagerApprovalPrompt = (
+  request: ManagerApprovalRequest,
+) => Promise<ManagerApprovalOutcome>;
+
+export const MANAGER_APPROVAL_CANCELLED_CODE = "MANAGER_APPROVAL_CANCELLED";
+export const MANAGER_APPROVAL_SUPERSEDED_CODE = "MANAGER_APPROVAL_SUPERSEDED";
+
 export interface RunCommandOptions {
   /** Refetch what the command may have changed. */
   invalidate?: () => Promise<unknown>;
@@ -58,6 +81,23 @@ export interface RunCommandOptions {
   invalidateOn?: "always" | "success";
   /** Per-code wording that wins over the shared ERROR_MESSAGES. */
   messages?: Record<string, string>;
+  /** Injectable sound feedback; defaults to the app chirps. */
+  feedback?: CommandFeedback;
+}
+
+export interface ApprovedRunCommandOptions extends RunCommandOptions {
+  /** Prompt for Manager Approval before sending. */
+  approval: ManagerApprovalRequest;
+  /** Test/DI seam; defaults to the Manager Approval dialog store. */
+  approve?: ManagerApprovalPrompt;
+}
+
+export function isApprovalDismissed(result: CommandResult<unknown>): boolean {
+  return (
+    !result.ok &&
+    (result.code === MANAGER_APPROVAL_CANCELLED_CODE ||
+      result.code === MANAGER_APPROVAL_SUPERSEDED_CODE)
+  );
 }
 
 /**
@@ -67,16 +107,75 @@ export interface RunCommandOptions {
  * would hold back the message on screen); the recovery seam refreshes the Store
  * Feature switch one notice window later (spec §8.1).
  */
-export async function runCommand<T>(send: () => Promise<T>, options: RunCommandOptions = {}): Promise<CommandResult<T>> {
-  const { invalidate, invalidateOn = "always", messages } = options;
+export function runCommand<T>(
+  send: () => Promise<T>,
+  options?: RunCommandOptions,
+): Promise<CommandResult<T>>;
+export function runCommand<T>(
+  send: (credentials: ManagerApprovalCredentials) => Promise<T>,
+  options: ApprovedRunCommandOptions,
+): Promise<CommandResult<T>>;
+export async function runCommand<T>(
+  send: (credentials: ManagerApprovalCredentials) => Promise<T>,
+  options: RunCommandOptions & {
+    approval?: ManagerApprovalRequest;
+    approve?: ManagerApprovalPrompt;
+  } = {},
+): Promise<CommandResult<T>> {
+  const {
+    invalidate,
+    invalidateOn = "always",
+    messages,
+    feedback = defaultCommandFeedback,
+    approval,
+    approve,
+  } = options;
+
+  let credentials: ManagerApprovalCredentials | undefined;
+  if (approval) {
+    let outcome: ManagerApprovalOutcome;
+    try {
+      const prompt =
+        approve ??
+        ((request: ManagerApprovalRequest) =>
+          useManagerApprovalStore.getState().promptApproval(request));
+      outcome = await prompt(approval);
+    } catch (error) {
+      feedback.error();
+      const code = error instanceof ApiError ? error.code : "UNKNOWN";
+      return {
+        ok: false,
+        code,
+        message: messages?.[code] ?? messageForError(error),
+        error,
+      };
+    }
+    if (outcome.status === "cancelled" || outcome.status === "superseded") {
+      return {
+        ok: false,
+        code:
+          outcome.status === "cancelled"
+            ? MANAGER_APPROVAL_CANCELLED_CODE
+            : MANAGER_APPROVAL_SUPERSEDED_CODE,
+        message:
+          outcome.status === "cancelled"
+            ? "Đã hủy xác thực Quản lý."
+            : "Yêu cầu xác thực Quản lý đã được thay thế.",
+        error: outcome,
+      };
+    }
+    credentials = outcome.credentials;
+  }
+
   let result: CommandResult<T>;
   let refresh = true;
   try {
-    const value = await send();
-    playSuccessChirp();
+    // Callers with no approval pass a zero-argument send; it ignores this value.
+    const value = await send(credentials as ManagerApprovalCredentials);
+    feedback.success();
     result = { ok: true, value };
   } catch (error) {
-    playErrorBuzz();
+    feedback.error();
     if (isFeatureDisabledError(error)) {
       refresh = false;
     }

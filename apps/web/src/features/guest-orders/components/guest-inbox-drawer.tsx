@@ -59,10 +59,9 @@ export function GuestInboxDrawer({
 
   const handleOpenTableCheckout = async (
     billRequest: GuestorderStaffInboxBillRequestResponse,
-    requestId: string,
   ) => {
     if (!billRequest.id) return;
-    await actions.acknowledgeBill(billRequest.id, requestId, billRequest.active_session_id);
+    await actions.acknowledgeBill(billRequest.id, billRequest.active_session_id);
     onOpenChange(false);
     if (billRequest.active_session_id) {
       selectPosSession(billRequest.active_session_id);
@@ -193,9 +192,7 @@ export function GuestInboxDrawer({
                         key={req.id}
                         billRequest={req}
                         nowMs={nowMs}
-                        onAcknowledge={(id, requestId) =>
-                          actions.acknowledgeBill(id, requestId, req.active_session_id)
-                        }
+                        onAcknowledge={(id) => actions.acknowledgeBill(id, req.active_session_id)}
                         onOpenTableCheckout={handleOpenTableCheckout}
                       />
                     ))}

@@ -11,15 +11,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type {
-  GuestorderConfirmGuestOrderCommand,
-  GuestorderRejectGuestOrderCommand,
-  GuestorderStaffInboxOrderResponse,
-} from "@/api/generated/models";
+import type { GuestorderStaffInboxOrderResponse } from "@/api/generated/models";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { newRequestId } from "@/lib/command";
 import { playErrorBuzz, playSuccessChirp, playTapChirp } from "@/lib/sound";
 import { formatVND } from "@/lib/utils";
 import {
@@ -31,14 +26,16 @@ import {
   MAX_GUEST_ITEM_QUANTITY,
   MAX_REJECTION_NOTE_LENGTH,
   REJECTION_REASONS,
+  type GuestOrderConfirmInput,
+  type GuestOrderRejectInput,
   type RejectionReasonCode,
 } from "../lib/inbox-helpers";
 
 export interface PendingOrderCardProps {
   order: GuestorderStaffInboxOrderResponse;
   nowMs: number;
-  onConfirm: (orderId: string, payload: GuestorderConfirmGuestOrderCommand) => Promise<unknown>;
-  onReject: (orderId: string, payload: GuestorderRejectGuestOrderCommand) => Promise<unknown>;
+  onConfirm: (orderId: string, payload: GuestOrderConfirmInput) => Promise<unknown>;
+  onReject: (orderId: string, payload: GuestOrderRejectInput) => Promise<unknown>;
 }
 
 export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingOrderCardProps) {
@@ -57,11 +54,6 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
   const [isRejecting, setIsRejecting] = React.useState(false);
   const [rejectError, setRejectError] = React.useState<string | null>(null);
 
-  // Stable request_id per distinct payload attempt so retries are idempotent
-  // while staff edits generate a fresh request_id (avoiding REQUEST_CONFLICT).
-  const confirmRequestRef = React.useRef<{ key: string; id: string } | null>(null);
-  const rejectRequestRef = React.useRef<{ key: string; id: string } | null>(null);
-
   // Derive valid session selection so a stale session cleared by polling is never submitted.
   const effectiveSessionChoice =
     selectedSessionChoice === CREATE_NEW_SESSION_VALUE ||
@@ -70,7 +62,6 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
       : "";
 
   const confirmPreview = buildConfirmPayload(
-    "preview",
     originalItems,
     editedQuantities,
     needsSessionSelection ? effectiveSessionChoice : undefined,
@@ -119,19 +110,7 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
     if (!order.id || !confirmPreview.canConfirm || !sessionReady) return;
     setConfirmError(null);
 
-    const payloadKey = JSON.stringify({
-      items: confirmPreview.payload?.items ?? [],
-      target: confirmPreview.payload?.target_service_session_id ?? null,
-      createNew: confirmPreview.payload?.create_new_session ?? false,
-    });
-    const requestId =
-      confirmRequestRef.current?.key === payloadKey
-        ? confirmRequestRef.current.id
-        : newRequestId();
-    confirmRequestRef.current = { key: payloadKey, id: requestId };
-
     const built = buildConfirmPayload(
-      requestId,
       originalItems,
       editedQuantities,
       needsSessionSelection ? effectiveSessionChoice : undefined,
@@ -163,17 +142,10 @@ export function PendingOrderCard({ order, nowMs, onConfirm, onReject }: PendingO
     setRejectError(null);
 
     const trimmedNote = rejectReason === "OTHER" ? rejectNote.trim() : "";
-    const payloadKey = `${rejectReason}::${trimmedNote}`;
-    const requestId =
-      rejectRequestRef.current?.key === payloadKey
-        ? rejectRequestRef.current.id
-        : newRequestId();
-    rejectRequestRef.current = { key: payloadKey, id: requestId };
 
     setIsRejecting(true);
     try {
       await onReject(order.id, {
-        request_id: requestId,
         reason_code: rejectReason,
         ...(trimmedNote ? { note: trimmedNote } : {}),
       });

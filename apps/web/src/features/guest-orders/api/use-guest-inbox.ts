@@ -8,25 +8,19 @@ import {
   usePostGuestOrdersIdConfirm,
   usePostGuestOrdersIdReject,
 } from "@/api/generated/endpoints/guest-orders/guest-orders";
-import {
-  getGetSalesServiceSessionsIdQueryKey,
-  getGetSalesServiceSessionsQueryKey,
-  getSalesServiceSessionsId,
-} from "@/api/generated/endpoints/sales/sales";
-import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
+import { getSalesServiceSessionsId } from "@/api/generated/endpoints/sales/sales";
 import type {
-  GuestorderConfirmGuestOrderCommand,
   GuestorderConfirmGuestOrderResponse,
-  GuestorderRejectGuestOrderCommand,
   GuestorderStaffInboxResponse,
   SalesServiceSessionResponse,
 } from "@/api/generated/models";
-import {
-  useOperationalPrint,
+import { useOperationalPrint,
   type OperationalPrintController,
 } from "@/features/printing/use-operational-print";
+import { applySessionProjection } from "@/features/pos/api/sales-session-command";
 import { useFeatureEnabled } from "@/features/store-features/api/use-store-features";
 import { GUEST_QR_ORDER_FEATURE } from "@/features/store-features/lib/store-features";
+import { createRetryableRequestId, type RetryableRequestId } from "@/lib/command";
 import { playNewOrderChime } from "@/lib/sound";
 import { isConflictError, unwrap, type ApiError } from "@/lib/unwrap";
 import {
@@ -35,7 +29,11 @@ import {
 } from "@/stores/use-preferences-store";
 import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
 import { useSessionStore } from "@/stores/use-session-store";
-import { countInboxItems } from "../lib/inbox-helpers";
+import {
+  countInboxItems,
+  type GuestOrderConfirmInput,
+  type GuestOrderRejectInput,
+} from "../lib/inbox-helpers";
 
 /**
  * Fetches the updated Service Session after a guest QR order is confirmed and
@@ -151,16 +149,22 @@ export function useGuestInboxActions() {
   const acknowledgeMutation = usePostGuestOrdersBillRequestsIdAcknowledge();
   const operationalPrint = useOperationalPrint();
   const kitchenAutoPrint = usePreferencesStore((s) => s.kitchenAutoPrint);
+  const requestIdsRef = useRef(new Map<string, RetryableRequestId>());
+  const requestIdFor = (key: string, payload: unknown): string => {
+    let ids = requestIdsRef.current.get(key);
+    if (!ids) {
+      ids = createRetryableRequestId();
+      requestIdsRef.current.set(key, ids);
+    }
+    return ids.idFor(payload);
+  };
 
   const invalidateAfterMutation = (sessionId?: string | null) => {
     void queryClient.invalidateQueries({ queryKey: getGetGuestOrdersInboxQueryKey() });
-    void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
-    void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-    if (sessionId) {
-      void queryClient.invalidateQueries({
-        queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
-      });
-    }
+    applySessionProjection(queryClient, {
+      invalidate: ["sessionList", "tablesOverview"],
+      invalidateSessionIds: sessionId ? [sessionId] : [],
+    });
   };
 
   return {
@@ -168,21 +172,24 @@ export function useGuestInboxActions() {
     isRejecting: rejectMutation.isPending,
     isAcknowledging: acknowledgeMutation.isPending,
 
-    confirmOrder: async (orderId: string, data: GuestorderConfirmGuestOrderCommand) => {
+    confirmOrder: async (orderId: string, data: GuestOrderConfirmInput) => {
       try {
-        const res = await confirmMutation.mutateAsync({ id: orderId, data });
+        const key = `confirm:${orderId}`;
+        const res = await confirmMutation.mutateAsync({
+          id: orderId,
+          data: { ...data, request_id: requestIdFor(key, data) },
+        });
         const payload = unwrap(res);
+        requestIdsRef.current.delete(key);
         invalidateAfterMutation(payload.service_session_id);
         void autoPrintConfirmedGuestOrder(payload, {
           kitchenAutoPrint,
           operationalPrint,
           fetchSession: async (sessionId) => {
             const sessionRes = await getSalesServiceSessionsId(sessionId);
-            queryClient.setQueryData(
-              getGetSalesServiceSessionsIdQueryKey(sessionId),
-              sessionRes,
-            );
-            return unwrap(sessionRes);
+            return applySessionProjection(queryClient, {
+              write: { sessionId, response: sessionRes },
+            });
           },
         });
         return payload;
@@ -194,10 +201,15 @@ export function useGuestInboxActions() {
       }
     },
 
-    rejectOrder: async (orderId: string, data: GuestorderRejectGuestOrderCommand) => {
+    rejectOrder: async (orderId: string, data: GuestOrderRejectInput) => {
       try {
-        const res = await rejectMutation.mutateAsync({ id: orderId, data });
+        const key = `reject:${orderId}`;
+        const res = await rejectMutation.mutateAsync({
+          id: orderId,
+          data: { ...data, request_id: requestIdFor(key, data) },
+        });
         const payload = unwrap(res);
+        requestIdsRef.current.delete(key);
         invalidateAfterMutation();
         return payload;
       } catch (err) {
@@ -208,17 +220,15 @@ export function useGuestInboxActions() {
       }
     },
 
-    acknowledgeBill: async (
-      billRequestId: string,
-      requestId: string,
-      activeSessionId?: string | null,
-    ) => {
+    acknowledgeBill: async (billRequestId: string, activeSessionId?: string | null) => {
       try {
+        const key = `ack:${billRequestId}`;
         const res = await acknowledgeMutation.mutateAsync({
           id: billRequestId,
-          data: { request_id: requestId },
+          data: { request_id: requestIdFor(key, billRequestId) },
         });
         const payload = unwrap(res);
+        requestIdsRef.current.delete(key);
         invalidateAfterMutation(activeSessionId);
         return payload;
       } catch (err) {

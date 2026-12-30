@@ -2,12 +2,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, mock } from "bun
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import type {
+  SalesCompletedSaleResponse,
+  SalesServiceSessionResponse,
+} from "@/api/generated/models";
 import { getGetFeaturesQueryKey } from "@/api/generated/endpoints/features/features";
 import type { FeatureMap } from "@/features/store-features/lib/store-features";
+import type { CommandResult } from "@/lib/command";
 import { buildPendingOrderCards } from "../lib/line-items";
 import type { FulfillUnitsResult } from "../api/use-fulfill-units";
-import type { QuickCloseResult } from "../api/use-quick-close-session";
 
 // Capture real modules and gate stubs so full `bun run test` has zero cross-file leakage.
 const realRouter = { ...(await import("@tanstack/react-router")) };
@@ -36,10 +39,12 @@ const fulfillUnitsMock = mock(async (unitIds: string[], sessionId?: string): Pro
   void sessionId;
   return { ok: true, fulfilledCount: unitIds.length, alreadyHandled: false, failedCount: 0, outcomes: [] };
 });
-const closeSessionMock = mock(async (sessionId: string): Promise<QuickCloseResult> => {
-  void sessionId;
-  return { ok: true, sale: { id: "sale-1", service_number: "001" } };
-});
+const closeSessionMock = mock(
+  async (sessionId: string): Promise<CommandResult<SalesCompletedSaleResponse>> => {
+    void sessionId;
+    return { ok: true, value: { id: "sale-1", service_number: "001" } };
+  },
+);
 
 let mockSessionsState: {
   data: SalesServiceSessionResponse[] | undefined;

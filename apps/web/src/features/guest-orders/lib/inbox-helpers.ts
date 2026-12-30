@@ -2,6 +2,7 @@ import type {
   GuestorderConfirmGuestOrderCommand,
   GuestorderConfirmGuestOrderItemAdjustment,
   GuestorderGuestOrderRequestItemResponse,
+  GuestorderRejectGuestOrderCommand,
   GuestorderStaffInboxBillRequestResponse,
   GuestorderStaffInboxOrderResponse,
   GuestorderStaffInboxResponse,
@@ -34,9 +35,12 @@ export interface TableInboxBadge {
   billCallOpen: boolean;
 }
 
+export type GuestOrderConfirmInput = Omit<GuestorderConfirmGuestOrderCommand, "request_id">;
+export type GuestOrderRejectInput = Omit<GuestorderRejectGuestOrderCommand, "request_id">;
+
 export interface BuildConfirmPayloadResult {
   canConfirm: boolean;
-  payload: GuestorderConfirmGuestOrderCommand | null;
+  payload: GuestOrderConfirmInput | null;
   remainingItemCount: number;
   estimatedTotalVnd: number;
 }
@@ -77,7 +81,6 @@ export function inboxBadgeForTable(
 }
 
 export function buildConfirmPayload(
-  requestId: string,
   originalItems: readonly GuestorderGuestOrderRequestItemResponse[],
   editedQuantities: Readonly<Record<string, number>>,
   targetSessionId?: string | null,
@@ -105,8 +108,7 @@ export function buildConfirmPayload(
     };
   }
 
-  const payload: GuestorderConfirmGuestOrderCommand = {
-    request_id: requestId,
+  const payload: GuestOrderConfirmInput = {
     items,
   };
 

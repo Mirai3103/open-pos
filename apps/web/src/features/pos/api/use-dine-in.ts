@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
 import type { SalesServiceSessionResponse } from "@/api/generated/models";
+import { applySessionProjection } from "./sales-session-command";
 import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
 import { ApiError } from "@/lib/unwrap";
 import { newRequestId } from "@/lib/command";
@@ -209,8 +209,9 @@ export function useDineInFlow({
     setPaidMethod(PAYMENT_DIALOG_RESET_STATE.paidMethod);
   }, [activeSessionId]);
 
-  const refetchSession = () =>
-    queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsIdQueryKey(sid) });
+  const refetchSession = () => {
+    applySessionProjection(queryClient, { invalidateSessionIds: [sid] });
+  };
 
   const runSendToBar = async (confirmZero?: boolean) => {
     if (!activeSessionId || isSending) return;

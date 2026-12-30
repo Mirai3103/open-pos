@@ -89,21 +89,21 @@ describe("inboxBadgeForTable", () => {
 
 describe("buildConfirmPayload", () => {
   it("keeps original quantities when no edits are supplied and omits session fields when unchosen", () => {
-    const res = buildConfirmPayload("req-1", sampleItems, {});
+    const res = buildConfirmPayload(sampleItems, {});
     expect(res.canConfirm).toBe(true);
     expect(res.remainingItemCount).toBe(2);
     expect(res.estimatedTotalVnd).toBe(115000);
     expect(res.payload).toEqual({
-      request_id: "req-1",
       items: [
         { item_id: "item-1", quantity: 2 },
         { item_id: "item-2", quantity: 1 },
       ],
     });
+    expect(res.payload).not.toHaveProperty("request_id");
   });
 
   it("omits zero-quantity items and recalculates estimated total", () => {
-    const res = buildConfirmPayload("req-2", sampleItems, {
+    const res = buildConfirmPayload(sampleItems, {
       "item-1": 0,
       "item-2": 3,
     });
@@ -111,13 +111,12 @@ describe("buildConfirmPayload", () => {
     expect(res.remainingItemCount).toBe(1);
     expect(res.estimatedTotalVnd).toBe(135000);
     expect(res.payload).toEqual({
-      request_id: "req-2",
       items: [{ item_id: "item-2", quantity: 3 }],
     });
   });
 
   it("disables confirm when 0 items remain", () => {
-    const res = buildConfirmPayload("req-3", sampleItems, {
+    const res = buildConfirmPayload(sampleItems, {
       "item-1": 0,
       "item-2": 0,
     });
@@ -128,26 +127,26 @@ describe("buildConfirmPayload", () => {
   });
 
   it("passes target_service_session_id only when chosen", () => {
-    const res = buildConfirmPayload("req-4", sampleItems, {}, "session-abc");
+    const res = buildConfirmPayload(sampleItems, {}, "session-abc");
     expect(res.canConfirm).toBe(true);
     expect(res.payload?.target_service_session_id).toBe("session-abc");
     expect(res.payload?.create_new_session).toBeUndefined();
   });
 
   it("passes create_new_session and omits target_service_session_id when creating a new session", () => {
-    const viaSentinel = buildConfirmPayload("req-5", sampleItems, {}, CREATE_NEW_SESSION_VALUE);
+    const viaSentinel = buildConfirmPayload(sampleItems, {}, CREATE_NEW_SESSION_VALUE);
     expect(viaSentinel.canConfirm).toBe(true);
     expect(viaSentinel.payload?.create_new_session).toBe(true);
     expect(viaSentinel.payload?.target_service_session_id).toBeUndefined();
 
-    const viaFlag = buildConfirmPayload("req-6", sampleItems, {}, "session-ignored", true);
+    const viaFlag = buildConfirmPayload(sampleItems, {}, "session-ignored", true);
     expect(viaFlag.canConfirm).toBe(true);
     expect(viaFlag.payload?.create_new_session).toBe(true);
     expect(viaFlag.payload?.target_service_session_id).toBeUndefined();
   });
 
   it("caps item quantity at MAX_GUEST_ITEM_QUANTITY", () => {
-    const res = buildConfirmPayload("req-7", sampleItems, {
+    const res = buildConfirmPayload(sampleItems, {
       "item-1": MAX_GUEST_ITEM_QUANTITY + 5,
     });
     expect(res.payload?.items?.[0]).toEqual({

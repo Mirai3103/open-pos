@@ -10,9 +10,12 @@ import {
 } from "@/api/generated/endpoints/staff/staff";
 import type { GetStaff200 } from "@/api/generated/models";
 import { fetchSessionState } from "@/features/auth";
-import { newRequestId, runCommand } from "@/lib/command";
+import { runCommand, useRetryableRequestId, type CommandResult } from "@/lib/command";
 import { ApiError, unwrap, unwrapNullable } from "@/lib/unwrap";
-import { useManagerApprovalStore, type ManagerApprovalRequest } from "@/stores/use-manager-approval-store";
+import type {
+  ManagerApprovalCredentials,
+  ManagerApprovalRequest,
+} from "@/stores/use-manager-approval-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { toStaffRows, type StaffForm, type StaffRow } from "../lib/staff";
 
@@ -28,91 +31,144 @@ export function useStaffList() {
   };
 }
 
-export type CommandResult = { status: "done" } | { status: "cancelled" } | { status: "failed"; error: ApiError };
-
-const toApiError = (err: unknown): ApiError =>
-  err instanceof ApiError ? err : new ApiError(0, "UNKNOWN", err instanceof Error ? err.message : "Đã xảy ra lỗi");
-
 /**
- * Every staff command: ask for the Manager PIN, send once with a fresh
- * request_id, then refetch the list whether it worked or not.
+ * Every staff command: ask for the Manager PIN, send once with a payload-keyed
+ * retryable request_id, then refetch the list whether it worked or not.
  */
 export function useStaffCommands() {
   const queryClient = useQueryClient();
+  const createIds = useRetryableRequestId();
+  const updateIds = useRetryableRequestId();
+  const resetPinIds = useRetryableRequestId();
+  const setEnabledIds = useRetryableRequestId();
+
+  const invalidate = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: getGetStaffQueryKey() }),
+    [queryClient],
+  );
 
   const run = useCallback(
-    async (approval: ManagerApprovalRequest, send: (pin: string) => Promise<unknown>): Promise<CommandResult> => {
-      let pin: string;
-      try {
-        pin = (await useManagerApprovalStore.getState().promptApproval(approval)).managerPin;
-      } catch {
-        return { status: "cancelled" };
-      }
-      const result = await runCommand(() => send(pin), {
-        invalidate: () => queryClient.invalidateQueries({ queryKey: getGetStaffQueryKey() }),
-      });
-      return result.ok ? { status: "done" } : { status: "failed", error: toApiError(result.error) };
-    },
-    [queryClient],
+    <T,>(
+      approval: ManagerApprovalRequest,
+      send: (pin: string) => Promise<T>,
+    ): Promise<CommandResult<T>> =>
+      runCommand((credentials: ManagerApprovalCredentials) => send(credentials.managerPin), {
+        approval,
+        invalidate,
+      }),
+    [invalidate],
   );
 
   return useMemo(
     () => ({
-      create: (form: StaffForm) =>
-        run({ title: "Thêm nhân viên", description: `Tạo tài khoản cho ${form.displayName.trim()}.`, confirmLabel: "Xác nhận & Tạo" }, async (pin) =>
-          unwrap(
-            await postStaff({
-              request_id: newRequestId(),
-              display_name: form.displayName.trim(),
-              login_code: form.loginCode.trim().toUpperCase(),
-              roles: form.roles,
-              pin: form.pin,
-              enabled: form.enabled,
-              manager_pin: pin,
-            }),
-          ),
-        ),
+      create: async (form: StaffForm) => {
+        const payload = {
+          display_name: form.displayName.trim(),
+          login_code: form.loginCode.trim().toUpperCase(),
+          roles: form.roles,
+          pin: form.pin,
+          enabled: form.enabled,
+        };
+        const requestId = createIds.idFor(payload);
+        const result = await run(
+          {
+            title: "Thêm nhân viên",
+            description: `Tạo tài khoản cho ${payload.display_name}.`,
+            confirmLabel: "Xác nhận & Tạo",
+          },
+          async (pin) =>
+            unwrap(
+              await postStaff({
+                request_id: requestId,
+                ...payload,
+                manager_pin: pin,
+              }),
+            ),
+        );
+        if (result.ok) createIds.reset();
+        return result;
+      },
 
-      update: (row: StaffRow, form: StaffForm) =>
-        run({ title: "Lưu thông tin nhân viên", description: `Cập nhật ${row.displayName}.`, confirmLabel: "Xác nhận & Lưu" }, async (pin) => {
-          unwrap(
-            await patchStaffId(row.id, {
-              request_id: newRequestId(),
-              display_name: form.displayName.trim(),
-              login_code: form.loginCode.trim().toUpperCase(),
-              roles: form.roles,
-              manager_pin: pin,
-            }),
-          );
-          // Editing yourself changes the header name and the stored login code.
-          if (row.id === useSessionStore.getState().staffId) {
-            useSessionStore.getState().applyServerState(await fetchSessionState());
-          }
-        }),
+      update: async (row: StaffRow, form: StaffForm) => {
+        const payload = {
+          display_name: form.displayName.trim(),
+          login_code: form.loginCode.trim().toUpperCase(),
+          roles: form.roles,
+        };
+        const requestId = updateIds.idFor({ rowId: row.id, ...payload });
+        const result = await run(
+          {
+            title: "Lưu thông tin nhân viên",
+            description: `Cập nhật ${row.displayName}.`,
+            confirmLabel: "Xác nhận & Lưu",
+          },
+          async (pin) => {
+            unwrap(
+              await patchStaffId(row.id, {
+                request_id: requestId,
+                ...payload,
+                manager_pin: pin,
+              }),
+            );
+            // Editing yourself changes the header name and the stored login code.
+            if (row.id === useSessionStore.getState().staffId) {
+              useSessionStore.getState().applyServerState(await fetchSessionState());
+            }
+          },
+        );
+        if (result.ok) updateIds.reset();
+        return result;
+      },
 
-      resetPin: (row: StaffRow, newPin: string) =>
-        run({ title: "Đặt lại PIN", description: `${row.displayName} sẽ bị đăng xuất trên mọi thiết bị.`, confirmLabel: "Xác nhận & Đặt lại" }, async (pin) =>
-          unwrap(await postStaffIdResetPin(row.id, { request_id: newRequestId(), pin: newPin, manager_pin: pin })),
-        ),
+      resetPin: async (row: StaffRow, newPin: string) => {
+        const requestId = resetPinIds.idFor({ rowId: row.id, pin: newPin });
+        const result = await run(
+          {
+            title: "Đặt lại PIN",
+            description: `${row.displayName} sẽ bị đăng xuất trên mọi thiết bị.`,
+            confirmLabel: "Xác nhận & Đặt lại",
+          },
+          async (pin) =>
+            unwrap(
+              await postStaffIdResetPin(row.id, {
+                request_id: requestId,
+                pin: newPin,
+                manager_pin: pin,
+              }),
+            ),
+        );
+        if (result.ok) resetPinIds.reset();
+        return result;
+      },
 
-      setEnabled: (row: StaffRow, enabled: boolean) =>
-        run(
+      setEnabled: async (row: StaffRow, enabled: boolean) => {
+        const requestId = setEnabledIds.idFor({
+          rowId: row.id,
+          enabled,
+          expected_enabled: row.enabled,
+        });
+        const result = await run(
           {
             title: enabled ? "Mở khóa tài khoản" : "Khóa tài khoản",
-            description: enabled ? `${row.displayName} có thể đăng nhập lại.` : `${row.displayName} sẽ bị đăng xuất trên mọi thiết bị.`,
+            description: enabled
+              ? `${row.displayName} có thể đăng nhập lại.`
+              : `${row.displayName} sẽ bị đăng xuất trên mọi thiết bị.`,
             confirmLabel: enabled ? "Xác nhận & Mở khóa" : "Xác nhận & Khóa",
           },
           async (pin) =>
             unwrap(
               await patchStaffIdEnabled(row.id, {
-                request_id: newRequestId(),
+                request_id: requestId,
                 expected_enabled: row.enabled,
                 enabled,
                 manager_pin: pin,
               }),
             ),
-        ),
+        );
+        if (result.ok) setEnabledIds.reset();
+        return result;
+      },
     }),
-    [run],
+    [run, createIds, updateIds, resetPinIds, setEnabledIds],
   );
 }

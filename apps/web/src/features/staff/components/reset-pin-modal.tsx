@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { KeyRound } from "lucide-react";
+import { isApprovalDismissed } from "@/lib/command";
 import { useStaffCommands } from "../api/use-staff";
 import { hasErrors, validatePin, type FormErrors, type StaffRow } from "../lib/staff";
 import { BTN_PRIMARY, BTN_SECONDARY, FormAlert, ModalShell, SIGN_OUT_WARNING } from "./toggle-enabled-dialog";
@@ -69,8 +70,8 @@ export function ResetPinModal({ row, onClose }: { row: StaffRow | null; onClose:
     setBusy(true);
     const result = await resetPin(row, pin);
     setBusy(false);
-    if (result.status === "done") close();
-    else if (result.status === "failed") setError(result.error.message);
+    if (result.ok) close();
+    else if (!isApprovalDismissed(result)) setError(result.message);
   };
 
   return (

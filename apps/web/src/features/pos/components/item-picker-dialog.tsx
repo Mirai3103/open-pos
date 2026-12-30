@@ -11,7 +11,7 @@ import {
   findLostSelection,
   type LostSelection,
 } from "../lib/selection";
-import type { DroppedSelection } from "../lib/draft-edit";
+import type { DroppedSelection } from "../api/sales-session-command";
 import { calculateItemUnitPrice, calculateLineTotal } from "../lib/pricing";
 import { formatVND } from "@/lib/utils";
 import { playTapChirp } from "@/lib/sound";

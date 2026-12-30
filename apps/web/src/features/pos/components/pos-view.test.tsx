@@ -69,25 +69,6 @@ mock.module("../api/use-pos", () => ({
   useStartTakeawaySession: () => ({
     startTakeaway: async () => ({ id: "mock-session-id" }),
   }),
-  useAddDraftItem: () => ({
-    addDraftItem: async () => ({}),
-    isPending: false,
-  }),
-  useUpdateDraftItemQuantity: () => ({
-    updateQuantity: async () => ({}),
-  }),
-  useUpdateDraftItemSize: () => ({
-    updateSize: async () => ({}),
-  }),
-  useUpdateDraftItemModifiers: () => ({
-    updateModifiers: async () => ({}),
-  }),
-  useUpdateDraftItemPreparationNote: () => ({
-    updatePreparationNote: async () => ({}),
-  }),
-  useRemoveDraftItem: () => ({
-    removeDraftItem: async () => ({}),
-  }),
   useActiveSessions: () => ({
     data: [],
     isLoading: false,

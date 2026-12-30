@@ -1,24 +1,16 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { usePostPreparationUnitsCancel } from "@/api/generated/endpoints/preparation/preparation";
 import {
-  getGetPreparationQueueQueryKey,
-  usePostPreparationUnitsCancel,
-} from "@/api/generated/endpoints/preparation/preparation";
-import {
-  getGetSalesServiceSessionsIdQueryKey,
-  getGetSalesServiceSessionsQueryKey,
   usePostSalesServiceSessionsIdAbandon,
   usePostSalesServiceSessionsIdDraftClear,
   usePostSalesServiceSessionsIdMerge,
   usePostSalesServiceSessionsIdWithdrawRound,
 } from "@/api/generated/endpoints/sales/sales";
-import { getGetTablesOverviewQueryKey } from "@/api/generated/endpoints/tables/tables";
-import { newRequestId } from "@/lib/command";
+import { createRetryableRequestId } from "@/lib/command";
 import { unwrap } from "@/lib/unwrap";
-import type {
-  PreparationCancelUnitsResponse,
-  SalesServiceSessionResponse,
-} from "@/api/generated/models";
+import type { PreparationCancelUnitsResponse } from "@/api/generated/models";
+import { applySessionProjection } from "./sales-session-command";
 
 export type AbandonReason = "CUSTOMER_REQUEST" | "CUSTOMER_LEFT";
 
@@ -35,26 +27,6 @@ export const CANCEL_UNIT_REASON_LABELS: Record<string, string> = {
   ITEM_UNAVAILABLE: "Món không có sẵn",
   OTHER: "Lý do khác",
 };
-
-/**
- * A request id that survives a failed attempt, so a retry of the same command
- * is idempotent on the server, and changes when the command itself changes: a
- * different reason or survivor is a different request.
- */
-export function createRequestIds() {
-  let current: { fingerprint: string; id: string } | null = null;
-  return {
-    forCommand(fingerprint: string): string {
-      if (current?.fingerprint !== fingerprint) current = { fingerprint, id: newRequestId() };
-      return current.id;
-    },
-    clear(): void {
-      current = null;
-    },
-  };
-}
-
-type Envelope = Parameters<typeof unwrap<SalesServiceSessionResponse>>[0];
 
 /**
  * Hủy đơn / Hủy bàn, Xóa món đang soạn, Bỏ đợt chưa gửi bếp and Gộp bàn for
@@ -74,21 +46,13 @@ export function useSessionActions(sessionId: string) {
     mutation: { meta: { sessionId } },
   });
 
-  const idsRef = React.useRef({
-    abandon: createRequestIds(),
-    clear: createRequestIds(),
-    withdraw: createRequestIds(),
-    merge: createRequestIds(),
-    cancelUnits: createRequestIds(),
-  });
-
-  const settle = (res: Envelope, writeTo: string): SalesServiceSessionResponse => {
-    const projection = unwrap(res);
-    queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(writeTo), res);
-    void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-    void queryClient.invalidateQueries({ queryKey: getGetTablesOverviewQueryKey() });
-    return projection;
-  };
+  const [ids] = React.useState(() => ({
+    abandon: createRetryableRequestId(),
+    clear: createRetryableRequestId(),
+    withdraw: createRetryableRequestId(),
+    merge: createRetryableRequestId(),
+    cancelUnits: createRetryableRequestId(),
+  }));
 
   return {
     isPending:
@@ -99,56 +63,66 @@ export function useSessionActions(sessionId: string) {
       cancelUnitsMutation.isPending,
 
     abandon: async (reason: AbandonReason) => {
-      const ids = idsRef.current.abandon;
+      const requestIds = ids.abandon;
       const res = await abandonMutation.mutateAsync({
         id: sessionId,
-        data: { request_id: ids.forCommand(`${sessionId}|${reason}`), reason },
+        data: { request_id: requestIds.idFor(`${sessionId}|${reason}`), reason },
       });
-      const projection = settle(res, sessionId);
-      ids.clear();
+      const projection = applySessionProjection(queryClient, {
+        write: { sessionId, response: res },
+        invalidate: ["sessionList", "tablesOverview"],
+      });
+      requestIds.reset();
       return projection;
     },
 
     clearDraft: async () => {
-      const ids = idsRef.current.clear;
+      const requestIds = ids.clear;
       const res = await clearMutation.mutateAsync({
         id: sessionId,
-        data: { request_id: ids.forCommand(sessionId) },
+        data: { request_id: requestIds.idFor(sessionId) },
       });
-      const projection = settle(res, sessionId);
-      ids.clear();
+      const projection = applySessionProjection(queryClient, {
+        write: { sessionId, response: res },
+        invalidate: ["sessionList", "tablesOverview"],
+      });
+      requestIds.reset();
       return projection;
     },
 
     withdrawRound: async (reason: string, note?: string) => {
-      const ids = idsRef.current.withdraw;
+      const requestIds = ids.withdraw;
       const res = await withdrawMutation.mutateAsync({
         id: sessionId,
         data: {
-          request_id: ids.forCommand(`${sessionId}|${reason}|${note ?? ""}`),
+          request_id: requestIds.idFor(`${sessionId}|${reason}|${note ?? ""}`),
           reason,
           note,
         },
       });
-      const projection = settle(res, sessionId);
-      ids.clear();
+      const projection = applySessionProjection(queryClient, {
+        write: { sessionId, response: res },
+        invalidate: ["sessionList", "tablesOverview"],
+      });
+      requestIds.reset();
       return projection;
     },
 
     merge: async (intoSessionId: string) => {
-      const ids = idsRef.current.merge;
+      const requestIds = ids.merge;
       const res = await mergeMutation.mutateAsync({
         id: sessionId,
         data: {
-          request_id: ids.forCommand(`${sessionId}|${intoSessionId}`),
+          request_id: requestIds.idFor(`${sessionId}|${intoSessionId}`),
           into_service_session_id: intoSessionId,
         },
       });
-      const survivor = settle(res, intoSessionId);
-      ids.clear();
-      void queryClient.invalidateQueries({
-        queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
+      const survivor = applySessionProjection(queryClient, {
+        write: { sessionId: intoSessionId, response: res },
+        invalidateSessionIds: [sessionId],
+        invalidate: ["sessionList", "tablesOverview"],
       });
+      requestIds.reset();
       return survivor;
     },
 
@@ -157,11 +131,11 @@ export function useSessionActions(sessionId: string) {
       reason: string,
       note?: string,
     ): Promise<PreparationCancelUnitsResponse> => {
-      const ids = idsRef.current.cancelUnits;
+      const requestIds = ids.cancelUnits;
       const trimmedNote = note?.trim() || undefined;
       const res = await cancelUnitsMutation.mutateAsync({
         data: {
-          request_id: ids.forCommand(`${sessionId}|${unitId}|${reason}|${trimmedNote ?? ""}`),
+          request_id: requestIds.idFor(`${sessionId}|${unitId}|${reason}|${trimmedNote ?? ""}`),
           kind: "CANCELLATION",
           preparation_unit_ids: [unitId],
           reason,
@@ -169,12 +143,11 @@ export function useSessionActions(sessionId: string) {
         },
       });
       const data = unwrap(res);
-      ids.clear();
-      void queryClient.invalidateQueries({
-        queryKey: getGetSalesServiceSessionsIdQueryKey(sessionId),
+      requestIds.reset();
+      applySessionProjection(queryClient, {
+        invalidateSessionIds: [sessionId],
+        invalidate: ["sessionList", "preparationQueue"],
       });
-      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-      void queryClient.invalidateQueries({ queryKey: getGetPreparationQueueQueryKey() });
       return data;
     },
   };

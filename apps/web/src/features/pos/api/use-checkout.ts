@@ -5,10 +5,8 @@ import {
   usePostSalesChecksCheckIdPaymentsCash,
   usePostSalesChecksCheckIdPaymentsManualQr,
   usePostSalesServiceSessionsIdSubmit,
-  getGetSalesServiceSessionsIdQueryKey,
-  getGetSalesServiceSessionsQueryKey,
 } from "@/api/generated/endpoints/sales/sales";
-import { unwrap, ApiError } from "@/lib/unwrap";
+import { ApiError } from "@/lib/unwrap";
 import { newRequestId } from "@/lib/command";
 import { messageForError } from "@/lib/error-messages";
 import { playSuccessChirp, playErrorBuzz } from "@/lib/sound";
@@ -36,6 +34,7 @@ import {
 import { draftExpectedChargeVnd } from "../lib/discounts";
 import { zeroConfirmDiscountAmountVnd } from "../lib/manual-discount";
 import { findNewlySubmittedOrderId } from "@/features/printing/use-operational-print";
+import { applySessionProjection } from "./sales-session-command";
 import type {
   SalesPayCashCommand,
   SalesServiceSessionResponse,
@@ -239,9 +238,7 @@ export function useCommitDraft(sessionId: string) {
         id: sid,
         data: { request_id: rid, ...(confirmZero ? { confirm_zero: true } : {}) },
       });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
+      return applySessionProjection(queryClient, { write: { sessionId: sid, response: res } });
     },
   };
 }
@@ -268,9 +265,7 @@ export function usePayCash(sessionId: string) {
         checkId,
         data: { ...command, request_id: rid },
       });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
+      return applySessionProjection(queryClient, { write: { sessionId: sid, response: res } });
     },
   };
 }
@@ -296,9 +291,7 @@ export function usePayManualQr(sessionId: string) {
           receipt_observed_in_bank_app: true,
         },
       });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      return data;
+      return applySessionProjection(queryClient, { write: { sessionId: sid, response: res } });
     },
   };
 }
@@ -318,10 +311,10 @@ export function useSubmitOrder(sessionId: string) {
       const sid = targetSessionId || sessionId;
       const rid = requestId ?? newRequestId();
       const res = await mutation.mutateAsync({ id: sid, data: { request_id: rid } });
-      const data = unwrap(res);
-      queryClient.setQueryData(getGetSalesServiceSessionsIdQueryKey(sid), res);
-      void queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsQueryKey() });
-      return data;
+      return applySessionProjection(queryClient, {
+        write: { sessionId: sid, response: res },
+        invalidate: ["sessionList"],
+      });
     },
   };
 }
@@ -452,8 +445,9 @@ export function useCheckoutFlow(options: CheckoutFlowOptions): CheckoutFlow {
     setSubmitError(null);
   }, [activeSessionId]);
 
-  const refetchSession = (sid: string) =>
-    queryClient.invalidateQueries({ queryKey: getGetSalesServiceSessionsIdQueryKey(sid) });
+  const refetchSession = (sid: string) => {
+    applySessionProjection(queryClient, { invalidateSessionIds: [sid] });
+  };
 
   /** Commit failures go back to the draft, as in confirmPayment. */
   const handlePaymentFailure = (err: unknown) => {

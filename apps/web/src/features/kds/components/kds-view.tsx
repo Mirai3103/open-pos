@@ -7,7 +7,6 @@ import {
   useOperationalPrint,
   type RemakePrintMeta,
 } from "@/features/printing/use-operational-print";
-import { messageForError } from "@/lib/error-messages";
 import { playNewOrderChime } from "@/lib/sound";
 import { usePreparationQueue } from "../api/use-preparation-queue";
 import { usePreparationActions } from "../api/use-preparation-actions";
@@ -107,34 +106,33 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
 
   const handleAdvance = async (unitIds: string[], targetState: string) => {
     setFailedUnitIds(new Set());
-    try {
-      if (unitIds.length === 1) {
-        await actions.advanceUnit(unitIds[0], targetState);
-        return;
-      }
-      const outcomes = await actions.advanceMany(unitIds, targetState);
-      const { failed } = summarizeBulkOutcomes(outcomes);
-      setFailedUnitIds(
-        new Set(
-          outcomes.flatMap((outcome) =>
-            outcome.status === "FAILED" && outcome.preparation_unit_id ? [outcome.preparation_unit_id] : [],
-          ),
+    if (unitIds.length === 1) {
+      const result = await actions.advanceUnit(unitIds[0], targetState);
+      if (!result.ok) setErrorMessage(result.message);
+      return;
+    }
+    const result = await actions.advanceMany(unitIds, targetState);
+    if (!result.ok) {
+      setErrorMessage(result.message);
+      return;
+    }
+    const outcomes = result.value;
+    const { failed } = summarizeBulkOutcomes(outcomes);
+    setFailedUnitIds(
+      new Set(
+        outcomes.flatMap((outcome) =>
+          outcome.status === "FAILED" && outcome.preparation_unit_id ? [outcome.preparation_unit_id] : [],
         ),
-      );
-      if (failed > 0) {
-        setErrorMessage(`${failed} món không thể chuyển trạng thái do đã thay đổi. Danh sách đã được cập nhật.`);
-      }
-    } catch (err) {
-      setErrorMessage(messageForError(err));
+      ),
+    );
+    if (failed > 0) {
+      setErrorMessage(`${failed} món không thể chuyển trạng thái do đã thay đổi. Danh sách đã được cập nhật.`);
     }
   };
 
   const handleAcknowledge = async (alertId: string) => {
-    try {
-      await actions.acknowledgeAlert(alertId);
-    } catch (err) {
-      setErrorMessage(messageForError(err));
-    }
+    const result = await actions.acknowledgeAlert(alertId);
+    if (!result.ok) setErrorMessage(result.message);
   };
 
   // Carries the original Waste's own reason and note forward, rather than
@@ -142,37 +140,38 @@ export function KdsView({ headerActions }: KdsViewProps = {}): ReactElement {
   const handleRemake = async (entry: PreparationQueueCorrectionResponse) => {
     if (!entry.id) return;
     const { reason, note } = remakeRequestFor(entry);
-    try {
-      const remake = await actions.remakeWaste(entry.id, reason, note);
-      if (remake.unit) {
-        const remakeUnit = remake.unit;
-        const tableNames = remake.table_names ?? [];
-        const serviceMode =
-          remake.service_mode || (tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY");
-        const meta: RemakePrintMeta = {
-          serviceNumber: remakeUnit.service_number ?? entry.service_number ?? "",
-          serviceMode,
-          tableNames,
-          reasonLabel: note?.trim() || REMAKE_REASON_LABELS[reason] || reason,
-          occurredAt: remake.created_at ?? new Date(),
-          // Best effort: a correction carries no note, its queue neighbours do.
-          orderNote: data?.units?.find((u) => u.service_number === remakeUnit.service_number)?.order_note ?? null,
-        };
-        if (print.canPrintKitchen || print.canPrintLabels) {
-          setRemakeBanner({ unit: remakeUnit, meta, kitchenPrinted: false });
-        }
-        void print.autoPrintAfterRemake(remakeUnit, meta).then((res) => {
-          if (res.printed) {
-            setRemakeBanner((prev) =>
-              prev && prev.unit.id === remakeUnit.id
-                ? { ...prev, kitchenPrinted: true }
-                : prev,
-            );
-          }
-        });
+    const result = await actions.remakeWaste(entry.id, reason, note);
+    if (!result.ok) {
+      setErrorMessage(result.message);
+      return;
+    }
+    const remake = result.value;
+    if (remake.unit) {
+      const remakeUnit = remake.unit;
+      const tableNames = remake.table_names ?? [];
+      const serviceMode =
+        remake.service_mode || (tableNames.length > 0 ? "DINE_IN" : "TAKEAWAY");
+      const meta: RemakePrintMeta = {
+        serviceNumber: remakeUnit.service_number ?? entry.service_number ?? "",
+        serviceMode,
+        tableNames,
+        reasonLabel: note?.trim() || REMAKE_REASON_LABELS[reason] || reason,
+        occurredAt: remake.created_at ?? new Date(),
+        // Best effort: a correction carries no note, its queue neighbours do.
+        orderNote: data?.units?.find((u) => u.service_number === remakeUnit.service_number)?.order_note ?? null,
+      };
+      if (print.canPrintKitchen || print.canPrintLabels) {
+        setRemakeBanner({ unit: remakeUnit, meta, kitchenPrinted: false });
       }
-    } catch (err) {
-      setErrorMessage(messageForError(err));
+      void print.autoPrintAfterRemake(remakeUnit, meta).then((res) => {
+        if (res.printed) {
+          setRemakeBanner((prev) =>
+            prev && prev.unit.id === remakeUnit.id
+              ? { ...prev, kitchenPrinted: true }
+              : prev,
+          );
+        }
+      });
     }
   };
 

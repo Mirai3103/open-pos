@@ -4,14 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useRecordCashMovement } from "@/features/shift/api/use-shift";
-import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
 import {
   cashMovementCommand,
   parseWholeVnd,
 } from "@/features/shift/lib/shift-reconciliation";
-import { useRetryableRequestId } from "@/lib/command";
+import { isApprovalDismissed, runCommand, useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
-import { playClick, playSuccess, playError } from "@/lib/sound";
+import { playClick, playError } from "@/lib/sound";
 
 export type ShiftRecordCashMovementCommandReason =
   | "ADD_CHANGE_FUND"
@@ -40,7 +39,6 @@ export function CashMovementDialog({
   defaultMethod = "PAY_IN",
 }: CashMovementDialogProps) {
   const { recordCashMovement, isPending } = useRecordCashMovement(shiftId);
-  const promptApproval = useManagerApprovalStore((s) => s.promptApproval);
 
   const [method, setMethod] = useState<"PAY_IN" | "PAY_OUT">(defaultMethod);
   const [amount, setAmount] = useState<string>("100000");
@@ -77,38 +75,37 @@ export function CashMovementDialog({
       return;
     }
 
-    try {
-      // Prompt Manager Approval
-      const creds = await promptApproval({
-        title: method === "PAY_IN" ? "Duyệt Nộp Quỹ Tiền Mặt" : "Duyệt Rút Quỹ Tiền Mặt",
-        description: `Xác nhận ${method === "PAY_IN" ? "nộp thêm" : "rút chi"} ${formatVND(numAmount)} tiền mặt.`,
-        confirmLabel: "Phê duyệt biến động quỹ",
-      });
-
-      // The PIN stays out of the command the id is keyed on.
-      const command = cashMovementCommand({
-        method,
-        amountVnd: numAmount,
-        reason,
-        note,
-        approverLoginCode: creds.approverLoginCode,
-      });
-      await recordCashMovement({
-        request_id: requestId.idFor(command),
-        ...command,
-        manager_pin: creds.managerPin,
-      });
-      requestId.reset();
-
-      playSuccess();
-      onClose();
-    } catch (err: unknown) {
-      playError();
-      if (err instanceof Error && err.message === "MANAGER_APPROVAL_CANCELLED") {
-        return;
-      }
-      setError(err instanceof Error ? err.message : "Lỗi ghi nhận biến động tiền mặt");
+    const result = await runCommand(
+      async (credentials) => {
+        // The PIN stays out of the command the id is keyed on.
+        const command = cashMovementCommand({
+          method,
+          amountVnd: numAmount,
+          reason,
+          note,
+          approverLoginCode: credentials.approverLoginCode,
+        });
+        await recordCashMovement({
+          request_id: requestId.idFor(command),
+          ...command,
+          manager_pin: credentials.managerPin,
+        });
+      },
+      {
+        approval: {
+          title: method === "PAY_IN" ? "Duyệt Nộp Quỹ Tiền Mặt" : "Duyệt Rút Quỹ Tiền Mặt",
+          description: `Xác nhận ${method === "PAY_IN" ? "nộp thêm" : "rút chi"} ${formatVND(numAmount)} tiền mặt.`,
+          confirmLabel: "Phê duyệt biến động quỹ",
+        },
+      },
+    );
+    if (!result.ok) {
+      if (isApprovalDismissed(result)) return;
+      setError(result.message);
+      return;
     }
+    requestId.reset();
+    onClose();
   };
 
   return (
