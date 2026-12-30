@@ -19,7 +19,7 @@ import { axiosInstance } from "@/lib/api-client";
 import { ApiError } from "@/lib/unwrap";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { getGetSalesServiceSessionsIdQueryKey } from "@/api/generated/endpoints/sales/sales";
-import { createChangeInvalidator } from "@/features/realtime/lib/change-topics";
+import { createChangeInvalidator } from "@/features/realtime/lib/change-sync";
 
 describe("shouldDropSessionPointer", () => {
   it("keeps an active session", () => {

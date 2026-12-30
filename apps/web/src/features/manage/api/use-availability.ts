@@ -21,21 +21,17 @@ import {
   type AvailabilityKind,
   type AvailabilityRef,
 } from "../lib/availability";
-import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
+import { useSignalPollInterval } from "@/stores/use-realtime-store";
 
 /** The availability board's poll while change signals are not arriving. */
 export const AVAILABILITY_POLL_MS = 15_000;
 
-export function availabilityPollInterval(healthy: boolean): number {
-  return signalInterval(healthy, AVAILABILITY_POLL_MS);
-}
-
 export const STALE_RESTORE_MESSAGE = "Danh sách đã thay đổi, vui lòng kiểm tra lại";
 
 export function useAvailabilityMenu(): UseQueryResult<CatalogAvailabilityMenuResponse, ApiError> {
-  const healthy = useRealtimeStore((s) => s.healthy);
+  const refetchInterval = useSignalPollInterval(AVAILABILITY_POLL_MS);
   return useGetCatalogMenuAvailability<CatalogAvailabilityMenuResponse, ApiError>({
-    query: { select: unwrap, refetchInterval: availabilityPollInterval(healthy) },
+    query: { select: unwrap, refetchInterval },
   });
 }
 

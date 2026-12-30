@@ -1,14 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import {
+  IN_PREPARATION_POLL_MS,
+  SELLABLE_MENU_POLL_MS,
   useSellableMenu,
   useServiceSession,
   useStartTakeawaySession,
   useStartNextDraft,
   useSetServiceMode,
-  sessionPollInterval,
-  sellableMenuPollInterval,
 } from "./use-pos";
-import type { SalesServiceSessionResponse } from "@/api/generated/models";
 
 describe("use-pos API Seam exports", () => {
   it("exports all required hook functions", () => {
@@ -30,39 +29,12 @@ describe("useSetServiceMode", () => {
   });
 });
 
-describe("sellableMenuPollInterval", () => {
-  it("is 30 s whether or not signals arrive", () => {
-    expect(sellableMenuPollInterval(false)).toBe(30_000);
-    expect(sellableMenuPollInterval(true)).toBe(30_000);
-  });
-});
-
-describe("sessionPollInterval", () => {
-  const dineIn = (overrides: Partial<SalesServiceSessionResponse>) =>
-    ({
-      id: "s1",
-      service_mode: "DINE_IN",
-      state: "ACTIVE",
-      draft: null,
-      checks: [],
-      orders: [],
-      preparation_units: [],
-      ...overrides,
-    }) as SalesServiceSessionResponse;
-  const inPreparation = dineIn({
-    preparation_units: [{ id: "u1", order_item_id: "oi1", state: "QUEUED" }],
-  } as Partial<SalesServiceSessionResponse>);
-  const idle = dineIn({
-    draft: { id: "d1", state: "EDITABLE", items: [] },
-  } as Partial<SalesServiceSessionResponse>);
-
-  it("polls an order in preparation fast only while signals are down", () => {
-    expect(sessionPollInterval(false, inPreparation)).toBe(5_000);
-    expect(sessionPollInterval(true, inPreparation)).toBe(30_000);
+describe("polling constants", () => {
+  it("keep the sellable menu's 30 s fallback poll", () => {
+    expect(SELLABLE_MENU_POLL_MS).toBe(30_000);
   });
 
-  it("keeps a 30 s fallback poll on an idle order", () => {
-    expect(sessionPollInterval(false, idle)).toBe(30_000);
-    expect(sessionPollInterval(true, idle)).toBe(30_000);
+  it("keep the open order's 5 s fast poll while in preparation", () => {
+    expect(IN_PREPARATION_POLL_MS).toBe(5_000);
   });
 });

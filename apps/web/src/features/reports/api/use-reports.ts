@@ -35,7 +35,7 @@ import { downloadBlobFile } from "@/lib/download-blob";
 import { messageForError } from "@/lib/error-messages";
 import { reportQueryOptions, reportQueryParams, useReportQuery } from "@/lib/report-query";
 import { ApiError, unwrap } from "@/lib/unwrap";
-import { signalInterval, useRealtimeStore } from "@/stores/use-realtime-store";
+import { useSignalPollInterval } from "@/stores/use-realtime-store";
 
 export type ReportExportSection = GetReportsExportXlsxSection;
 
@@ -142,7 +142,7 @@ export function useShiftDetail(
   const queryClient = useQueryClient();
   const live = options?.live ?? false;
   const requestedEnabled = options?.enabled ?? true;
-  const healthy = useRealtimeStore((s) => (live ? s.healthy : false));
+  const livePoll = useSignalPollInterval(false);
 
   const [prevShiftId, setPrevShiftId] = useState(shiftId);
   const [prevRequestedEnabled, setPrevRequestedEnabled] = useState(requestedEnabled);
@@ -167,7 +167,7 @@ export function useShiftDetail(
       query: {
         refetchOnWindowFocus: REPORT_QUERY_OPTIONS.refetchOnWindowFocus,
         staleTime: live ? 15_000 : REPORT_QUERY_OPTIONS.staleTime,
-        refetchInterval: live ? signalInterval(healthy, false) : false,
+        refetchInterval: live ? livePoll : false,
         enabled,
         select: selectShiftDetail,
         retry: (count, err) => (err?.status === 403 ? false : count < 1),
