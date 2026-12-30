@@ -4,8 +4,8 @@ import androidx.annotation.StringRes
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.FulfillUnitOutcome
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.SalesApi
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.ui.components.PosNoticeTone
@@ -36,7 +36,7 @@ data class PendingOrdersUiState(
  * in-flight command.
  */
 class PendingOrdersController(
-    private val api: () -> PosApi,
+    private val api: () -> SalesApi,
     private val onRefreshFeatures: suspend () -> Unit,
     private val onRefreshSessions: suspend () -> Unit,
     private val onSessionClosed: (String) -> Unit,

@@ -1,6 +1,6 @@
 package com.laffy.openpos.core.features
 
-import com.laffy.openpos.core.network.PosApi
+import com.laffy.openpos.core.network.CatalogStoreApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +35,7 @@ data class StoreFeaturesState(
  * Guards against out-of-order refreshes and preserves the last known map on transient failures.
  */
 class StoreFeaturesStore(
-    private val api: () -> PosApi,
+    private val api: () -> CatalogStoreApi,
 ) {
     private val _state = MutableStateFlow(StoreFeaturesState())
     val state: StateFlow<StoreFeaturesState> = _state.asStateFlow()

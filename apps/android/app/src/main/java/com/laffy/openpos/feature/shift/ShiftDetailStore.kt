@@ -2,8 +2,8 @@ package com.laffy.openpos.feature.shift
 
 import androidx.annotation.StringRes
 import com.laffy.openpos.core.error.messageRes
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ShiftApi
 import com.laffy.openpos.core.network.ShiftDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +30,7 @@ data class ShiftDetailState(
  * store features via [onForbidden] if the server returns `403 FORBIDDEN`.
  */
 class ShiftDetailStore(
-    private val api: () -> PosApi,
+    private val api: () -> ShiftApi,
     private val onForbidden: suspend () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ShiftDetailState())

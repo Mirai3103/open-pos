@@ -2,8 +2,8 @@ package com.laffy.openpos.feature.discount
 
 import androidx.annotation.StringRes
 import com.laffy.openpos.core.error.messageRes
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.SalesApi
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.feature.sales.SaleState
@@ -331,7 +331,7 @@ class ManualDiscountController(
     }
 
     private suspend fun executeApply(
-        api: PosApi,
+        api: SalesApi,
         target: ManualDiscountTarget,
         kind: ManualDiscountKind,
         value: Long,

@@ -8,8 +8,8 @@ import com.laffy.openpos.core.network.CashCountResult
 import com.laffy.openpos.core.network.CashMovementResult
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CurrentShift
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
+import com.laffy.openpos.core.network.ShiftApi
 import com.laffy.openpos.core.network.QrObservationAttempt
 import com.laffy.openpos.core.network.QrObservationResult
 import com.laffy.openpos.core.network.ServerErrorCodes
@@ -51,7 +51,7 @@ sealed interface ShiftCommandResult<out T> {
  * and pushes every shift projection update to [onShiftChanged].
  */
 class ShiftStore(
-    private val api: () -> PosApi,
+    private val api: () -> ShiftApi,
     private val onShiftChanged: (CurrentShift?) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ShiftState())
@@ -322,7 +322,7 @@ class ShiftStore(
 
     private suspend fun <T> runSerializedCommand(
         onFailure: suspend (Throwable, Long) -> Unit = { _, _ -> },
-        block: suspend (PosApi, Long) -> T,
+        block: suspend (ShiftApi, Long) -> T,
     ): ShiftCommandResult<T> {
         if (!commandInFlight.compareAndSet(false, true)) {
             return ShiftCommandResult.Failure(

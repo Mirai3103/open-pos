@@ -3,8 +3,8 @@ package com.laffy.openpos.feature.auth
 import androidx.annotation.StringRes
 import com.laffy.openpos.R
 import com.laffy.openpos.core.error.messageRes
+import com.laffy.openpos.core.network.AuthApi
 import com.laffy.openpos.core.network.AuthSession
-import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.core.network.WireValues
@@ -43,7 +43,7 @@ sealed interface AuthState {
  * The PIN is never stored or logged.
  */
 class SessionManager(
-    private val api: () -> PosApi,
+    private val api: () -> AuthApi,
     private val prefs: AppPrefs,
     private val nowMs: () -> Long,
     private val scope: CoroutineScope,
