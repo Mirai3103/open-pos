@@ -145,7 +145,7 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/core/features/` | `StoreFeaturesStore.kt` — fail-closed owner of `GET /api/v1/features` switches (e.g. `kds`), epoch/generation-guarded refreshes, and reset on sign-out. |
 | `app/src/main/java/com/laffy/openpos/core/format/` | `Money.kt` — pure `formatVnd(Long)` -> `35.000 đ` (unit-tested). |
 | `app/src/main/java/com/laffy/openpos/core/image/` | `MenuImages.kt` — Coil 3.7.0 `menuImageLoader` (24 MB memory / 50 MB disk cache, `RGB_565`, no crossfade, shared unauthenticated `OkHttpClient`) and URL resolution. |
-| `app/src/main/java/com/laffy/openpos/core/network/` | `PosApi` interface, `PosApiClient` (OkHttp + kotlinx.serialization for `/health`, `/api/v1/*`, and `/changes` long-poll), and `ApiModels.kt`. |
+| `app/src/main/java/com/laffy/openpos/core/network/` | Domain ports (`AuthApi`, `ShiftApi`, `SalesApi`, `CatalogStoreApi`, `ChangesApi`) composed by `PosApi`, one shared `PosHttpTransport` with per-port adapters behind the `PosApiClient` facade (OkHttp + kotlinx.serialization for `/health`, `/api/v1/*`, and `/changes` long-poll), `ServerContract.kt` wire states/values and error codes, and `ApiModels.kt`. |
 | `app/src/main/java/com/laffy/openpos/core/storage/` | `AppPrefs.kt` — app-private `SharedPreferences` for server URL, bearer token, last login code, and active Service Session id (never PIN). |
 | `app/src/main/java/com/laffy/openpos/feature/connect/` | `ConnectScreen`, `ConnectController`, `ServerAddress` normalization, and `LocalNetworkPermission` (`ACCESS_LOCAL_NETWORK` on API 37+). |
 | `app/src/main/java/com/laffy/openpos/feature/auth/` | `SessionManager` (sign-in, `cashier` workspace, lock/unlock without clearing session on wrong PIN `401`, throttled `/auth/activity`), `SignInScreen`, `LockScreen`, `PinPad`. |
@@ -222,10 +222,14 @@ connect 3s, read 5s, call 10s. The `GET /changes` long-poll derives a client via
 The client never queues writes offline; retries only cover idempotent requests
 carrying a preserved UUIDv7 `request_id`. Bearer tokens live in app-private
 `SharedPreferences` (`AppPrefs`); PINs (both cashier and manager approval) are
-never persisted or logged. `PosApiClient` skips the global auth-failure hook on
-`401` from `/auth/unlock` (so `SessionManager` keeps the lock screen open on a
-wrong PIN) and on `403 MANAGER_APPROVAL_UNAVAILABLE` (so `ManagerApprovalDialog`
-can retry inline without terminating the cashier's session).
+never persisted or logged. Auth-failure reporting is an explicit per-request
+`AuthFailurePolicy` on `PosHttpTransport` calls, never a path or global
+error-code list: `401` from `/auth/unlock` and `/auth/sign-in` stay silent (so
+`SessionManager` keeps the lock screen open on a wrong PIN), `403
+MANAGER_APPROVAL_UNAVAILABLE` on cash movements and shift close stays inline in
+`ManagerApprovalDialog`, `403 FEATURE_DISABLED` on `features` stays silent, and
+`403` from `shiftDetail` reaches `ShiftDetailStore`'s feature revalidation
+without calling `SessionManager.onAuthFailure` (a `401` there still notifies).
 
 ## Images (Coil 3.7.0)
 
