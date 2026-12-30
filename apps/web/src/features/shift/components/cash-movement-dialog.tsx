@@ -5,7 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useRecordCashMovement } from "@/features/shift/api/use-shift";
 import { useManagerApprovalStore } from "@/stores/use-manager-approval-store";
-import { cashMovementCommand } from "@/features/shift/lib/commands";
+import {
+  cashMovementCommand,
+  parseWholeVnd,
+} from "@/features/shift/lib/shift-reconciliation";
 import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
@@ -59,7 +62,7 @@ export function CashMovementDialog({
 
   if (!isOpen) return null;
 
-  const numAmount = parseInt(amount.replace(/\D/g, ""), 10) || 0;
+  const numAmount = parseWholeVnd(amount);
 
   const handleSubmit = async () => {
     playClick();

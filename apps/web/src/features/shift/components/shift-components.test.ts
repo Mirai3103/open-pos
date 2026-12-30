@@ -1,5 +1,4 @@
 import { describe, it, expect } from "bun:test";
-import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -106,12 +105,18 @@ describe("shift components", () => {
     expect(html).toContain(`Dự kiến: ${formatVND(25_000)}`);
   });
 
-  it("ClosingReconciliationView gates guidedMode behind useBlindShiftCountEnabled()", () => {
-    const source = readFileSync(new URL("./closing-reconciliation-view.tsx", import.meta.url), "utf8");
-    expect(source).toContain("useBlindShiftCountEnabled");
-    expect(source).toContain("guidedMode={guidedMode}");
-    expect(source).toContain("expectedCashVnd={recon.expected_cash_vnd}");
-    expect(source).toContain("expectedReceivedVnd={recon.expected_manual_qr_received_vnd}");
-    expect(source).toContain("expectedRefundedVnd={recon.manual_qr_refund_vnd}");
+  it("QRObservationDialog seeds its inputs from the initial observed amounts", () => {
+    const html = renderWithQuery(
+      createElement(QRObservationDialog, {
+        shiftId: "shift-1",
+        isOpen: true,
+        onClose: () => {},
+        initialReceived: 250_000,
+        initialRefunded: 10_000,
+      }),
+    );
+
+    expect(html).toContain('value="250000"');
+    expect(html).toContain('value="10000"');
   });
 });

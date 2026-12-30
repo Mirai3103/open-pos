@@ -4,17 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { useRecordQRObservation } from "@/features/shift/api/use-shift";
-import { qrObservationCommand } from "@/features/shift/lib/commands";
+import {
+  clampQuickFillVnd,
+  parseWholeVnd,
+  qrObservationCommand,
+} from "@/features/shift/lib/shift-reconciliation";
 import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
-
-/** Clamps quick-fill values to non-negative finite whole-VND strings. */
-// oxlint-disable-next-line react/only-export-components
-export function clampQuickFillVnd(value?: number | null): string {
-  const raw = value ?? 0;
-  return String(Math.max(0, Math.trunc(Number.isFinite(raw) ? raw : 0)));
-}
 
 interface QRObservationDialogProps {
   shiftId: string;
@@ -47,8 +44,8 @@ export function QRObservationDialog({
 
   if (!isOpen) return null;
 
-  const numReceived = parseInt(received.replace(/\D/g, ""), 10) || 0;
-  const numRefunded = parseInt(refunded.replace(/\D/g, ""), 10) || 0;
+  const numReceived = parseWholeVnd(received);
+  const numRefunded = parseWholeVnd(refunded);
 
   const handleQuickFill = () => {
     if (!guidedMode) return;

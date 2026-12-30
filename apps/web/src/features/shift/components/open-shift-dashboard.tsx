@@ -29,18 +29,17 @@ import {
   ShiftOrdersList,
 } from "@/features/reports/components/shift-detail-sections";
 import { useStartReconciliation } from "@/features/shift/api/use-shift";
-import { startReconciliationAmountCommand } from "@/features/shift/lib/commands";
-import type { DenominationCounts } from "@/features/shift/lib/denomination";
+import {
+  startReconciliationAmountCommand,
+  type CashCountMode,
+  type DenominationCounts,
+} from "@/features/shift/lib/shift-reconciliation";
 import { useBlindShiftCountEnabled } from "@/features/store-features/api/use-store-features";
 import { useRetryableRequestId } from "@/lib/command";
 import { playClick, playError, playSuccess } from "@/lib/sound";
 import { cn, formatVND } from "@/lib/utils";
 import { useSessionStore } from "@/stores/use-session-store";
-import {
-  CashCountEntrySection,
-  useCashCountEntry,
-  type CashCountMode,
-} from "./cash-count-dialog";
+import { CashCountEntrySection, useCashCountEntry } from "./cash-count-entry";
 import { CashMovementDialog } from "./cash-movement-dialog";
 
 export type OpenShiftActivityTab = "orders" | "movements";

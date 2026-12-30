@@ -68,12 +68,12 @@ const {
   StartReconciliationModalContent,
 } = await import("./open-shift-dashboard");
 
-const OPEN_SHIFT = {
+const OPEN_SHIFT: ShiftCurrentShiftResponse = {
   id: "11223344-5566-7788-99aa-bbccddeeff00",
   state: "OPEN",
   opened_at: "2026-12-27T01:30:00Z",
   opener: { display_name: "Lan Anh", login_code: "LAN" },
-} as unknown as ShiftCurrentShiftResponse;
+};
 
 function makeLiveDetail(): ReportsShiftDetailResponse {
   return {

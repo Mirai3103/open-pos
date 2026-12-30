@@ -7,9 +7,10 @@ import { DenominationCalculator } from "./denomination-calculator";
 import {
   type DenominationCounts,
   calculateDenominationTotal,
-} from "@/features/shift/lib/denomination";
+  openShiftCommand,
+  parseWholeVnd,
+} from "@/features/shift/lib/shift-reconciliation";
 import { useOpenShift } from "@/features/shift/api/use-shift";
-import { openShiftCommand } from "@/features/shift/lib/commands";
 import { useRetryableRequestId } from "@/lib/command";
 import { formatVND } from "@/lib/utils";
 import { playClick, playSuccess, playError } from "@/lib/sound";
@@ -35,7 +36,7 @@ export function OpenShiftDialog({ isOpen, onClose }: OpenShiftDialogProps) {
 
   const currentTotal = showCalculator
     ? calculateDenominationTotal(counts)
-    : parseInt(directAmount.replace(/\D/g, ""), 10) || 0;
+    : parseWholeVnd(directAmount);
 
   const handleOpen = async () => {
     playClick();
