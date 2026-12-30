@@ -1,7 +1,7 @@
 # Android POS: phone portrait support (compact width)
 
 Date: 2026-12-30
-Status: approved direction; implementation plan pending
+Status: implemented
 
 Items marked **[call]** were decided by the author, not by the owner.
 

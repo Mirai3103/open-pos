@@ -26,8 +26,9 @@ Sales Shift lifecycle (open shift with opening float & blind-count
 boundary, mid-shift cash pay-in/pay-out with Manager PIN approval, closing
 reconciliation with cash counts/recounts, VietQR observation, discrepancy
 explanations + Manager approval, and closed shift handover summary), live updates
-via `GET /changes` long-poll, and landscape orientation guard. Peripherals
-(Part 4) follow in a separate spec.
+via `GET /changes` long-poll, and a width-adaptive layout (compact shell and
+screens below 600dp for portrait phones; expanded tablet layout at 600dp and
+above, with no orientation lock). Peripherals (Part 4) follow in a separate spec.
 
 Application id is fixed at `com.laffy.openpos` (Android ids cannot contain `-`, so
 `com.laffy.open-pos` is not valid) and is never driven by brand config.
@@ -138,7 +139,7 @@ Keep it lean:
 | `app/build.gradle.kts` | Single `:app` module: SDK levels, desugaring, release R8, Compose/Coil/OkHttp deps. |
 | `gradle/libs.versions.toml` | Version catalog; bump versions here only. |
 | `app/src/main/java/com/laffy/openpos/MainActivity.kt` | Single entry activity: `enableEdgeToEdge()`, sticky-immersive fullscreen (`hideSystemBars()`), touch-activity forwarding, hosts `OpenPosApp`. |
-| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`, `StoreFeaturesStore`, `SaleStore`, `ShiftStore`, `CheckoutController`, `DineInController`, `ManualDiscountController`, `PendingOrdersController`) and `OpenPosApp` (top-level routing, 4-tab `Bán hàng`/`Bàn`/`Đơn chờ`/`Ca làm việc` shell with shared `PosTopBar` & shift status cue, `ClosedShiftSummaryDialog`, zero-bill checkout confirmation dialog, `OrientationGuard`, `SecureWindowEffect` covering PIN and manager approval screens, foreground `GET /changes` loop routing `shift` to `ShiftStore` and `features` to `StoreFeaturesStore`). |
+| `app/src/main/java/com/laffy/openpos/app/` | `AppContainer` (manual DI wiring, shared `OkHttpClient`, Coil `ImageLoader`, `StoreFeaturesStore`, `SaleStore`, `ShiftStore`, `CheckoutController`, `DineInController`, `ManualDiscountController`, `PendingOrdersController`) and `OpenPosApp` (top-level routing, 4-tab `Bán hàng`/`Bàn`/`Đơn chờ`/`Ca làm việc` shell with shared `PosTopBar` & shift status cue, compact `PosCompactTopBar` + `PosBottomBar` switch below 600dp, `ClosedShiftSummaryDialog`, zero-bill checkout confirmation dialog, `SecureWindowEffect` covering PIN and manager approval screens, foreground `GET /changes` loop routing `shift` to `ShiftStore` and `features` to `StoreFeaturesStore`). |
 | `app/src/main/java/com/laffy/openpos/core/command/` | `RequestId.kt` — UUIDv7 generator for idempotent command `request_id`s. |
 | `app/src/main/java/com/laffy/openpos/core/error/` | `ErrorMessages.kt` — maps known server error codes to Vietnamese copy (matching the web app). |
 | `app/src/main/java/com/laffy/openpos/core/features/` | `StoreFeaturesStore.kt` — fail-closed owner of `GET /api/v1/features` switches (e.g. `kds`), epoch/generation-guarded refreshes, and reset on sign-out. |
@@ -148,7 +149,7 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/core/storage/` | `AppPrefs.kt` — app-private `SharedPreferences` for server URL, bearer token, last login code, and active Service Session id (never PIN). |
 | `app/src/main/java/com/laffy/openpos/feature/connect/` | `ConnectScreen`, `ConnectController`, `ServerAddress` normalization, and `LocalNetworkPermission` (`ACCESS_LOCAL_NETWORK` on API 37+). |
 | `app/src/main/java/com/laffy/openpos/feature/auth/` | `SessionManager` (sign-in, `cashier` workspace, lock/unlock without clearing session on wrong PIN `401`, throttled `/auth/activity`), `SignInScreen`, `LockScreen`, `PinPad`. |
-| `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections for menu/shift/tables/store profile/sessions, `setOrderNote`, command serialization, staleness guard, merge-follow tracking), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DineIn`, `DineInIds`, `SessionActions`, `WithdrawRound`, `CancelUnit`, `DraftEdit`, `DraftItemWarning`, `ManualDiscounts`, `Discounts`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `OrderNoteRow`, `OrderNoteDialog`, `ItemPickerDialog`). |
+| `app/src/main/java/com/laffy/openpos/feature/sales/` | `SaleStore` (authoritative server projections for menu/shift/tables/store profile/sessions, `setOrderNote`, command serialization, staleness guard, merge-follow tracking), `ChangeLoop` (long-poll backoff), `rules/` (pure ported rules: `Phase`, `CheckoutIds`, `DineIn`, `DineInIds`, `SessionActions`, `WithdrawRound`, `CancelUnit`, `DraftEdit`, `DraftItemWarning`, `ManualDiscounts`, `Discounts`, `MenuSearch`, `PendingOrders`, `Selection`, `Tender`, `CompactOrderSummary`), and `ui/` (`SalesScreen`, `MenuPane`, `OrderPanel`, `OrderNoteRow`, `OrderNoteDialog`, `ItemPickerDialog`, compact `CompactOrderBar` and full-screen `OrderSheet`). |
 | `app/src/main/java/com/laffy/openpos/feature/tables/` | Floor map & unassigned dine-in orders: `rules/` (`Floor`, `Unassigned`) and `ui/` (`TablesScreen`, `TableCard`, `OpenTableDialog`, `SessionPickerDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/shift/` | `ShiftStore` (single owner of current Sales Shift projection, blind-count redaction, serialized shift commands, staleness guard, pushing shift updates to `SaleStore.applyShift`), `rules/` (`Denomination`, `CashMovementRules`, `ShiftDiscrepancy`, `ShiftCommands`), and `ui/` (`ShiftScreen`, `NoActiveShiftView`, `OpenShiftView`, `ClosingReconciliationView`, `CashAmountEditor`, `DenominationGrid`, `ManagerApprovalDialog`, `OpenShiftDialog`, `CashMovementDialog`, `CashCountDialog`, `QrObservationDialog`, `CloseShiftDialog`, `ClosedShiftSummaryDialog`). |
 | `app/src/main/java/com/laffy/openpos/feature/dinein/` | `DineInController` (send to bar with `confirm_zero` retry handling, open/change tables, clear draft, abandon, merge, withdraw round, cancel queued unit with preserved `request_id`s) and `ui/` (`DineInPanel`, `DineInHeader`, `ServiceModeSwitch`, `ChangeTablesDialog`, `MergeSessionDialog`, `WithdrawRoundDialog`, `CancelUnitDialog`). |
@@ -156,7 +157,8 @@ Keep it lean:
 | `app/src/main/java/com/laffy/openpos/feature/vietqr/` | Offline EMVCo/NAPAS VietQR payload builder (`VietQr`), payment state & confirmation guard (`PaymentQr`, `QrConfirm`), and Compose `Canvas` renderer (`VietQrCode`) backed by `io.nayuki:qrcodegen`. |
 | `app/src/main/java/com/laffy/openpos/feature/checkout/` | Unified `CheckoutController` (takeaway & dine-in, cash & manual VietQR with preserved `request_id`s) and 2-tab `PaymentDialog` (`Tiền mặt` / `VietQR`, 1s confirm guard, change, resubmit). |
 | `app/src/main/java/com/laffy/openpos/feature/pending/` | `PendingOrdersController` (direct counter fulfillment via `POST /preparation/units/fulfill` and direct session close with preserved `request_id`s), `rules/` (`PendingOrderLines`, filtering, status counts), `ui/` (`PendingOrdersScreen`, `PendingOrderCard`), and `CompletedSaleDialog` (shows table names for dine-in). |
-| `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosTopBar`, `PosDialog` with `PosScrim`/`PosDialogSurface`/`PosDialogFooter`/`PosConfirmDialog`, `PosSetupScreen`, `PosSummaryRow`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner` with `Error`/`Warning`/`Success`/`Info` tones, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. Each has a `@Preview`. |
+| `app/src/main/java/com/laffy/openpos/ui/components/` | Shared Material 3 POS primitives (`PosTopBar`, compact `PosCompactTopBar`, compact 4-tab `PosBottomBar`, `PosDialog` with `PosScrim`/`PosDialogSurface`/`PosDialogFooter`/`PosConfirmDialog`, `PosSetupScreen`, `PosSummaryRow`, `PosTextField`, `PosNumericKeypad`, `PosChoiceTile`, `PosNoticeBanner` with `Error`/`Warning`/`Success`/`Info` tones, `PosButtons`, `PosQuantityStepper`) enforcing one unified surface hierarchy across all screens. Each has a `@Preview`. |
+| `app/src/main/java/com/laffy/openpos/ui/layout/` | `WindowLayout.kt` — compact-width breakpoint for the whole app: `COMPACT_WIDTH_BREAKPOINT_DP = 600`, `isCompactWidth(widthDp) = widthDp < 600`, and `@Composable rememberCompactWidth()` from `LocalConfiguration.current.screenWidthDp` (unit-tested by `WindowLayoutTest`). |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Theme.kt` | `MaterialExpressiveTheme` wrapper using Material default color schemes (`MotionScheme.expressive()`), `OpenPosTypography`, and the `PosTheme` composition locals. |
 | `app/src/main/java/com/laffy/openpos/ui/theme/Fonts.kt` | Bundled `BeVietnamPro` (UI) and `JetBrainsMono` (money/codes) families, `OpenPosTypography` (SemiBold titles). |
 | `app/src/main/java/com/laffy/openpos/ui/theme/PosColors.kt` | `PosStatusColors`/`PosStateColors` plus the `PosTheme` accessors for roles M3 does not name. |
@@ -168,7 +170,7 @@ Keep it lean:
 | `app/src/main/res/drawable/ic_launcher_foreground.xml` | **Generated** vector mark from `assets.logoMark` (SVG) for the adaptive icon. |
 | `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` | **Generated** adaptive launcher icon (API 26+). |
 | `app/src/main/res/mipmap-anydpi/ic_launcher.xml` | **Generated** vector launcher icon for API 24–25. |
-| `app/src/main/AndroidManifest.xml` | Launcher activity (`sensorLandscape`, `configChanges`), `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_LOCAL_NETWORK`, cleartext HTTP enabled for staff LAN. |
+| `app/src/main/AndroidManifest.xml` | Launcher activity (`configChanges`, no orientation lock), `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_LOCAL_NETWORK`, cleartext HTTP enabled for staff LAN. |
 | `Taskfile.yml` | Tasks exposed as `android:*` from the repo root. |
 
 ## Commands
@@ -245,14 +247,38 @@ on every start. Older Android versions skip the prompt.
 
 ## Orientation & Fullscreen
 
-`MainActivity` requests `android:screenOrientation="sensorLandscape"` and handles
+The app does not lock orientation: `AndroidManifest.xml` declares no
+`android:screenOrientation` (no `sensorLandscape`), and `MainActivity` handles
 `configChanges` including `orientation|screenSize|screenLayout|smallestScreenSize`
-so rotations do not recreate the activity or drop state. Because newer Android
-versions ignore orientation locks on large screens, `OrientationGuard` in
-`OpenPosApp.kt` inspects `LocalConfiguration.current.orientation` and shows a
-full-screen portrait cover ("Xoay ngang máy để bán hàng") while keeping the
-entire sales and payment state alive underneath (and hiding overlay dialogs
-until rotated back to landscape).
+so rotations and window resizes do not recreate the activity or drop state.
+There is no orientation guard or portrait cover.
+
+Layout adapts by **window width only**, via `ui/layout/WindowLayout.kt`:
+`COMPACT_WIDTH_BREAKPOINT_DP = 600`, `isCompactWidth(widthDp) = widthDp < 600`,
+and `rememberCompactWidth()` (`LocalConfiguration.current.screenWidthDp`).
+Widths below 600dp (portrait phones) use the compact variants; widths of 600dp
+and above keep the expanded tablet layout. Screens and components call
+`rememberCompactWidth()` internally, so `@Preview(widthDp = 360)` exercises
+compact and `@Preview(widthDp = 960)` exercises expanded.
+
+Compact-width rules:
+
+- **Shell (`OpenPosApp`):** `PosCompactTopBar` (staff name + `Khóa máy`) above
+  the content and a 4-tab `PosBottomBar` below it, with table/pending count
+  badges and the shift state badge. Expanded keeps `PosTopBar` and no bottom bar.
+- **Sales (`SalesScreen`, `MenuPane`):** search field, horizontal category chip
+  rail, and one-column item cards (`GridCells.Adaptive(minSize = 280.dp)`) above
+  a persistent `CompactOrderBar` fed by `compactOrderSummary(state)`. Tapping
+  `Xem đơn` opens the full-screen `OrderSheet` hosting the same
+  `OrderPanelContent` as the expanded 372dp `OrderPanelPane`; `BackHandler`
+  closes the sheet and keeps order state. Workspace dialogs opened from the
+  sheet render above it and dismiss first.
+- **Dialogs and shift views:** two-column bodies stack vertically on compact
+  (cash summary above keypad, QR above transfer info, manager approval form
+  above PIN, pending-orders header stacked, one-column denomination grid,
+  stacked shift-detail rows, 2-per-row KPIs). Amounts and labels are never
+  truncated. `PosDialog`/`PosModalDialog` cap width with `widthIn(max)` so a
+  360dp phone gets a ~312dp surface.
 
 The app runs in sticky-immersive fullscreen (`Window.hideSystemBars()` in
 `ui/components/PosDialog.kt`, called from `MainActivity` and `PosModalDialog`),
@@ -275,6 +301,8 @@ hiding both the status bar and system navigation bar like a fullscreen game/kios
 
 - **Compose only.** Use `androidx.compose.material3` components; no XML layouts, no
   Views, no AppCompat. Use `ComponentActivity` with `enableEdgeToEdge()`.
+- **Compact layouts select by width only.** Use `rememberCompactWidth()`
+  (`< 600dp`); never branch on orientation or lock orientation.
 - **Theme only through tokens.** Screens read colors
   (`MaterialTheme.colorScheme` and `PosTheme.status`/`PosTheme.state`), text styles
   (`MaterialTheme.typography`, plus the `mono*` money/code styles), shapes

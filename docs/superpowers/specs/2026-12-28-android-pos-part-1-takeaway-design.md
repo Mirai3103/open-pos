@@ -131,6 +131,11 @@ Landscape only. Designed at 1280x800dp and must stay usable from 960x600dp **[ca
 versions let a tablet rotate regardless of the app's lock, so portrait shows a "Xoay ngang máy để bán
 hàng" screen and keeps the state underneath, including an open payment. **[call]**
 
+> **Superseded for phones (2026-12-30):** this expanded landscape layout remains the
+> `>= 600dp` layout, but the orientation lock and portrait cover were removed and
+> compact widths (`< 600dp`) use a phone portrait layout. See
+> [`2026-12-30-android-pos-phone-portrait-design.md`](2026-12-30-android-pos-phone-portrait-design.md).
+
 ```
 +--------------------------------------------------------------------------------+
 | Open POS                              Đơn chờ (2)   Thu ngân 01   Khóa máy     |
