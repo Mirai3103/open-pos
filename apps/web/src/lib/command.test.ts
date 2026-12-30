@@ -1,28 +1,38 @@
-import { afterAll, describe, expect, it, mock } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { ERROR_MESSAGES } from "./error-messages";
 import { ApiError } from "./unwrap";
+import {
+  createRetryableRequestId,
+  isApprovalDismissed,
+  MANAGER_APPROVAL_CANCELLED_CODE,
+  MANAGER_APPROVAL_SUPERSEDED_CODE,
+  newRequestId,
+  runCommand,
+  withRequestId,
+  type CommandFeedback,
+} from "./command";
+import type {
+  ManagerApprovalCredentials,
+  ManagerApprovalRequest,
+} from "@/stores/use-manager-approval-store";
 
-// Bun's `mock.module` outlives this file (see use-preparation-actions.test.ts):
-// capture the real sound module first and delegate to it once this file is done.
-const realSound = { ...(await import("@/lib/sound")) };
-let isolated = true;
-let successChirps = 0;
-let errorBuzzes = 0;
-afterAll(() => {
-  isolated = false;
-});
-mock.module("@/lib/sound", () => ({
-  playSuccessChirp: () => {
-    if (!isolated) return realSound.playSuccessChirp();
-    successChirps += 1;
-  },
-  playErrorBuzz: () => {
-    if (!isolated) return realSound.playErrorBuzz();
-    errorBuzzes += 1;
-  },
-}));
-
-import { createRetryableRequestId, newRequestId, runCommand, withRequestId } from "./command";
+function feedbackRecorder(): {
+  counts: { success: number; error: number };
+  feedback: CommandFeedback;
+} {
+  const counts = { success: 0, error: 0 };
+  return {
+    counts,
+    feedback: {
+      success: () => {
+        counts.success += 1;
+      },
+      error: () => {
+        counts.error += 1;
+      },
+    },
+  };
+}
 
 describe("newRequestId", () => {
   it("generates a valid UUID v7 string", () => {
@@ -59,26 +69,27 @@ describe("withRequestId", () => {
 
 describe("runCommand", () => {
   it("returns the value, plays the success chirp and invalidates once", async () => {
-    const chirps = successChirps;
+    const { counts, feedback } = feedbackRecorder();
     let invalidations = 0;
     const result = await runCommand(() => Promise.resolve("done"), {
+      feedback,
       invalidate: () => {
         invalidations += 1;
         return Promise.resolve();
       },
     });
     expect(result).toEqual({ ok: true, value: "done" });
-    expect(successChirps).toBe(chirps + 1);
+    expect(counts).toEqual({ success: 1, error: 0 });
     expect(invalidations).toBe(1);
   });
 
   it("maps a rejection to its code and message, keeps the original error and plays the buzz", async () => {
-    const buzzes = errorBuzzes;
+    const { counts, feedback } = feedbackRecorder();
     const error = new ApiError(409, "REQUEST_CONFLICT", "x");
-    const result = await runCommand(() => Promise.reject(error));
+    const result = await runCommand(() => Promise.reject(error), { feedback });
     expect(result).toMatchObject({ ok: false, code: "REQUEST_CONFLICT", message: ERROR_MESSAGES.REQUEST_CONFLICT });
     expect(result.ok === false && result.error).toBe(error);
-    expect(errorBuzzes).toBe(buzzes + 1);
+    expect(counts).toEqual({ success: 0, error: 1 });
   });
 
   it("prefers a message override for the code", async () => {
@@ -134,6 +145,115 @@ describe("runCommand", () => {
     });
     expect(result).toMatchObject({ ok: false, code: "FEATURE_DISABLED", message: ERROR_MESSAGES.FEATURE_DISABLED });
     expect(invalidations).toBe(0);
+  });
+
+  it("returns a dismissal without sending, feedback, or invalidation when Manager Approval is cancelled", async () => {
+    const { counts, feedback } = feedbackRecorder();
+    let sent = 0;
+    let invalidations = 0;
+    const result = await runCommand(
+      async () => {
+        sent += 1;
+        return "done";
+      },
+      {
+        approval: { title: "Duyệt", description: "Thao tác cần duyệt" },
+        approve: async () => ({ status: "cancelled" }),
+        feedback,
+        invalidate: async () => {
+          invalidations += 1;
+        },
+      },
+    );
+
+    expect(result).toMatchObject({ ok: false, code: MANAGER_APPROVAL_CANCELLED_CODE });
+    expect(isApprovalDismissed(result)).toBe(true);
+    expect(sent).toBe(0);
+    expect(counts).toEqual({ success: 0, error: 0 });
+    expect(invalidations).toBe(0);
+  });
+
+  it("returns a superseded dismissal without sending or feedback", async () => {
+    const { counts, feedback } = feedbackRecorder();
+    let sent = 0;
+    const result = await runCommand(
+      async () => {
+        sent += 1;
+        return "done";
+      },
+      {
+        approval: { title: "Duyệt", description: "Thao tác cần duyệt" },
+        approve: async () => ({ status: "superseded" }),
+        feedback,
+      },
+    );
+
+    expect(result).toMatchObject({ ok: false, code: MANAGER_APPROVAL_SUPERSEDED_CODE });
+    expect(isApprovalDismissed(result)).toBe(true);
+    expect(sent).toBe(0);
+    expect(counts).toEqual({ success: 0, error: 0 });
+  });
+
+  it("passes approved credentials to send and runs feedback and invalidation", async () => {
+    const { counts, feedback } = feedbackRecorder();
+    const approval: ManagerApprovalRequest = { title: "Duyệt", description: "Thao tác cần duyệt" };
+    const credentials: ManagerApprovalCredentials = {
+      approverLoginCode: "MGR01",
+      managerPin: "1234",
+    };
+    const seenRequests: ManagerApprovalRequest[] = [];
+    const seenCredentials: ManagerApprovalCredentials[] = [];
+    let invalidations = 0;
+
+    const result = await runCommand(
+      async (given) => {
+        seenCredentials.push(given);
+        return "done";
+      },
+      {
+        approval,
+        approve: async (request) => {
+          seenRequests.push(request);
+          return { status: "approved", credentials };
+        },
+        feedback,
+        invalidate: async () => {
+          invalidations += 1;
+        },
+      },
+    );
+
+    expect(seenRequests).toEqual([approval]);
+    expect(seenCredentials).toEqual([credentials]);
+    expect(result).toEqual({ ok: true, value: "done" });
+    expect(isApprovalDismissed(result)).toBe(false);
+    expect(counts).toEqual({ success: 1, error: 0 });
+    expect(invalidations).toBe(1);
+  });
+
+  it("maps an approval adapter rejection to a failure result without throwing", async () => {
+    const { counts, feedback } = feedbackRecorder();
+    const error = new Error("dialog failed");
+    let sent = 0;
+    const result = await runCommand(
+      async () => {
+        sent += 1;
+        return "done";
+      },
+      {
+        approval: { title: "Duyệt", description: "Thao tác cần duyệt" },
+        approve: async () => {
+          throw error;
+        },
+        feedback,
+      },
+    );
+
+    expect(result).toMatchObject({ ok: false, code: "UNKNOWN", error });
+    expect(result.ok === false && result.error).toBe(error);
+    expect(isApprovalDismissed(result)).toBe(false);
+    expect(sent).toBe(0);
+    expect(counts).toEqual({ success: 0, error: 1 });
   });
 });
 

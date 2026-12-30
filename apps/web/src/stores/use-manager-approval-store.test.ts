@@ -8,7 +8,7 @@ describe("useManagerApprovalStore", () => {
     expect(state.request).toBeNull();
   });
 
-  it("opens modal and resolves promise on confirm", async () => {
+  it("opens modal and resolves approved credentials on confirm", async () => {
     const store = useManagerApprovalStore.getState();
     const promptPromise = store.promptApproval({
       title: "Xác nhận duyệt",
@@ -24,12 +24,15 @@ describe("useManagerApprovalStore", () => {
     });
 
     const result = await promptPromise;
-    expect(result.approverLoginCode).toBe("MGR01");
-    expect(result.managerPin).toBe("1234");
+    expect(result).toEqual({
+      status: "approved",
+      credentials: { approverLoginCode: "MGR01", managerPin: "1234" },
+    });
     expect(useManagerApprovalStore.getState().isOpen).toBe(false);
+    expect(useManagerApprovalStore.getState().request).toBeNull();
   });
 
-  it("rejects promise on cancel", async () => {
+  it("resolves cancelled on cancel", async () => {
     const store = useManagerApprovalStore.getState();
     const promptPromise = store.promptApproval({
       title: "Huỷ thao tác",
@@ -38,11 +41,11 @@ describe("useManagerApprovalStore", () => {
 
     useManagerApprovalStore.getState().cancel();
 
-    expect(promptPromise).rejects.toThrow("MANAGER_APPROVAL_CANCELLED");
+    expect(await promptPromise).toEqual({ status: "cancelled" });
     expect(useManagerApprovalStore.getState().isOpen).toBe(false);
   });
 
-  it("rejects previous promise with MANAGER_APPROVAL_SUPERSEDED if promptApproval is called again", async () => {
+  it("resolves the previous prompt as superseded when promptApproval is called again", async () => {
     const store = useManagerApprovalStore.getState();
     const firstPromise = store.promptApproval({
       title: "Yêu cầu 1",
@@ -54,16 +57,17 @@ describe("useManagerApprovalStore", () => {
       description: "Thao tác 2",
     });
 
-    await expect(firstPromise).rejects.toThrow("MANAGER_APPROVAL_SUPERSEDED");
+    expect(await firstPromise).toEqual({ status: "superseded" });
 
     useManagerApprovalStore.getState().confirm({
       approverLoginCode: "MGR02",
       managerPin: "9999",
     });
 
-    const secondResult = await secondPromise;
-    expect(secondResult.approverLoginCode).toBe("MGR02");
-    expect(secondResult.managerPin).toBe("9999");
+    expect(await secondPromise).toEqual({
+      status: "approved",
+      credentials: { approverLoginCode: "MGR02", managerPin: "9999" },
+    });
     expect(useManagerApprovalStore.getState().isOpen).toBe(false);
   });
 });

@@ -1,4 +1,10 @@
 import { useState } from "react";
+import {
+  useManagerApprovalStore,
+  type ManagerApprovalCredentials,
+  type ManagerApprovalOutcome,
+  type ManagerApprovalRequest,
+} from "@/stores/use-manager-approval-store";
 import { messageForError } from "./error-messages";
 import { isFeatureDisabledError } from "./recovery";
 import { playErrorBuzz, playSuccessChirp } from "./sound";
@@ -57,9 +63,16 @@ export interface CommandFeedback {
 }
 
 export const defaultCommandFeedback: CommandFeedback = {
-  success: playSuccessChirp,
-  error: playErrorBuzz,
+  success: () => playSuccessChirp(),
+  error: () => playErrorBuzz(),
 };
+
+export type ManagerApprovalPrompt = (
+  request: ManagerApprovalRequest,
+) => Promise<ManagerApprovalOutcome>;
+
+export const MANAGER_APPROVAL_CANCELLED_CODE = "MANAGER_APPROVAL_CANCELLED";
+export const MANAGER_APPROVAL_SUPERSEDED_CODE = "MANAGER_APPROVAL_SUPERSEDED";
 
 export interface RunCommandOptions {
   /** Refetch what the command may have changed. */
@@ -72,6 +85,21 @@ export interface RunCommandOptions {
   feedback?: CommandFeedback;
 }
 
+export interface ApprovedRunCommandOptions extends RunCommandOptions {
+  /** Prompt for Manager Approval before sending. */
+  approval: ManagerApprovalRequest;
+  /** Test/DI seam; defaults to the Manager Approval dialog store. */
+  approve?: ManagerApprovalPrompt;
+}
+
+export function isApprovalDismissed(result: CommandResult<unknown>): boolean {
+  return (
+    !result.ok &&
+    (result.code === MANAGER_APPROVAL_CANCELLED_CODE ||
+      result.code === MANAGER_APPROVAL_SUPERSEDED_CODE)
+  );
+}
+
 /**
  * One mutation: the success chirp or the error buzz, the result as a value
  * (never a throw), then the caller's refetch. A FEATURE_DISABLED refusal skips
@@ -79,12 +107,70 @@ export interface RunCommandOptions {
  * would hold back the message on screen); the recovery seam refreshes the Store
  * Feature switch one notice window later (spec §8.1).
  */
-export async function runCommand<T>(send: () => Promise<T>, options: RunCommandOptions = {}): Promise<CommandResult<T>> {
-  const { invalidate, invalidateOn = "always", messages, feedback = defaultCommandFeedback } = options;
+export function runCommand<T>(
+  send: () => Promise<T>,
+  options?: RunCommandOptions,
+): Promise<CommandResult<T>>;
+export function runCommand<T>(
+  send: (credentials: ManagerApprovalCredentials) => Promise<T>,
+  options: ApprovedRunCommandOptions,
+): Promise<CommandResult<T>>;
+export async function runCommand<T>(
+  send: (credentials?: ManagerApprovalCredentials) => Promise<T>,
+  options: RunCommandOptions & {
+    approval?: ManagerApprovalRequest;
+    approve?: ManagerApprovalPrompt;
+  } = {},
+): Promise<CommandResult<T>> {
+  const {
+    invalidate,
+    invalidateOn = "always",
+    messages,
+    feedback = defaultCommandFeedback,
+    approval,
+    approve,
+  } = options;
+
+  let credentials: ManagerApprovalCredentials | undefined;
+  if (approval) {
+    let outcome: ManagerApprovalOutcome;
+    try {
+      const prompt =
+        approve ??
+        ((request: ManagerApprovalRequest) =>
+          useManagerApprovalStore.getState().promptApproval(request));
+      outcome = await prompt(approval);
+    } catch (error) {
+      feedback.error();
+      const code = error instanceof ApiError ? error.code : "UNKNOWN";
+      return {
+        ok: false,
+        code,
+        message: messages?.[code] ?? messageForError(error),
+        error,
+      };
+    }
+    if (outcome.status === "cancelled" || outcome.status === "superseded") {
+      return {
+        ok: false,
+        code:
+          outcome.status === "cancelled"
+            ? MANAGER_APPROVAL_CANCELLED_CODE
+            : MANAGER_APPROVAL_SUPERSEDED_CODE,
+        message:
+          outcome.status === "cancelled"
+            ? "Đã hủy xác thực Quản lý."
+            : "Yêu cầu xác thực Quản lý đã được thay thế.",
+        error: outcome,
+      };
+    }
+    credentials = outcome.credentials;
+  }
+
   let result: CommandResult<T>;
   let refresh = true;
   try {
-    const value = await send();
+    const value = await send(credentials);
     feedback.success();
     result = { ok: true, value };
   } catch (error) {
