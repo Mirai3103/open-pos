@@ -2,6 +2,9 @@ package com.laffy.openpos.feature.pending
 
 import androidx.annotation.StringRes
 import com.laffy.openpos.R
+import com.laffy.openpos.core.command.AppCommands
+import com.laffy.openpos.core.command.CommandSlot
+import com.laffy.openpos.core.command.CommandTicket
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.FulfillUnitOutcome
 import com.laffy.openpos.core.network.PosApiException
@@ -16,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private val CloseSessionSlot = CommandSlot<String>("pending.close", sessionScoped = false)
 
 data class PendingOrdersNotice(
     val tone: PosNoticeTone,
@@ -43,6 +48,7 @@ class PendingOrdersController(
     private val newId: () -> String,
     private val scope: CoroutineScope,
 ) {
+    private val commands = AppCommands(scope, newId)
     private val _state = MutableStateFlow(PendingOrdersUiState())
     val state: StateFlow<PendingOrdersUiState> = _state.asStateFlow()
 
@@ -50,7 +56,6 @@ class PendingOrdersController(
     private var epoch: Long = 0L
     private var nextCloseToken: Long = 0L
     private val inFlightCounts = LinkedHashMap<String, Int>()
-    private val closeRequestIds = LinkedHashMap<String, String>()
     private var activeCloseSessionId: String? = null
     private var activeCloseToken: Long? = null
 
@@ -59,19 +64,19 @@ class PendingOrdersController(
         if (uniqueIds.isEmpty()) return
 
         val epochAtStart = synchronized(lock) { epoch }
-        val job = scope.launch {
+        commands.run {
             addInFlightUnits(uniqueIds, epochAtStart)
             try {
                 val outcomes = ArrayList<FulfillUnitOutcome>(uniqueIds.size)
                 for (batch in uniqueIds.chunked(FULFILL_BATCH_SIZE)) {
                     val result = api().fulfillPreparationUnits(
                         unitIds = batch,
-                        requestId = newId(),
+                        requestId = commands.freshId(),
                     )
                     outcomes += result.outcomes
                 }
 
-                if (!isCurrentEpoch(epochAtStart)) return@launch
+                if (!isCurrentEpoch(epochAtStart)) return@run
                 val fulfilledCount = outcomes.count { it.status == WireStates.FULFILLED }
                 val failedCount = outcomes.count { it.status == WireStates.FAILED }
                 val invalidTransitionCount = outcomes.count {
@@ -131,34 +136,32 @@ class PendingOrdersController(
                 }
             }
         }
-        job.join()
     }
 
     suspend fun closeSession(sessionId: String, serviceNumber: String) {
         if (sessionId.isBlank()) return
         val epochAtStart: Long
         val closeToken: Long
-        val requestId: String
+        val ticket: CommandTicket<String>
         synchronized(lock) {
             if (activeCloseSessionId != null) return
             epochAtStart = epoch
-            requestId = closeRequestIds.getOrPut(sessionId) { newId() }
+            ticket = commands.request(CloseSessionSlot, sessionId)
             closeToken = ++nextCloseToken
             activeCloseSessionId = sessionId
             activeCloseToken = closeToken
             _state.update { it.copy(closingSessionId = sessionId) }
         }
 
-        val job = try {
-            scope.launch {
+        try {
+            commands.run {
                 try {
-                    api().close(sessionId, requestId)
+                    api().close(sessionId, ticket.requestId)
+                    commands.succeed(ticket)
                     val stillCurrent = synchronized(lock) {
-                        if (epoch != epochAtStart) return@synchronized false
-                        closeRequestIds.remove(sessionId)
-                        true
+                        epoch == epochAtStart
                     }
-                    if (!stillCurrent) return@launch
+                    if (!stillCurrent) return@run
                     onSessionClosed(sessionId)
                     val trimmedNumber = serviceNumber.trim()
                     val notice = if (trimmedNumber.isNotEmpty()) {
@@ -178,13 +181,12 @@ class PendingOrdersController(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
+                    commands.fail(ticket, e)
                     if (isCurrentEpoch(epochAtStart)) {
                         if (e is PosApiException && e.statusCode == HTTP_CONFLICT) {
                             if (e.code == ServerErrorCodes.SERVICE_SESSION_ALREADY_CLOSED) {
                                 val stillCurrent = synchronized(lock) {
-                                    if (epoch != epochAtStart) return@synchronized false
-                                    closeRequestIds.remove(sessionId)
-                                    true
+                                    epoch == epochAtStart
                                 }
                                 if (stillCurrent) {
                                     onSessionClosed(sessionId)
@@ -206,12 +208,9 @@ class PendingOrdersController(
                     releaseCloseSession(sessionId, epochAtStart, closeToken)
                 }
             }
-        } catch (e: Throwable) {
+        } finally {
             releaseCloseSession(sessionId, epochAtStart, closeToken)
-            throw e
         }
-        job.invokeOnCompletion { releaseCloseSession(sessionId, epochAtStart, closeToken) }
-        job.join()
     }
 
     fun dismissNotice() {
@@ -224,7 +223,7 @@ class PendingOrdersController(
         synchronized(lock) {
             epoch += 1L
             inFlightCounts.clear()
-            closeRequestIds.clear()
+            commands.clear(CloseSessionSlot)
             activeCloseSessionId = null
             activeCloseToken = null
             _state.value = PendingOrdersUiState()
