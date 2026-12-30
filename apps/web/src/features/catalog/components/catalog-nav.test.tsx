@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { CatalogHeader, CatalogPills } from "./catalog-nav";
+import { CatalogHeader, CatalogPills, parseCatalogView } from "./catalog-nav";
 
 describe("catalog nav", () => {
   it("renders the four pills with counts and marks the active one", () => {
@@ -15,6 +15,12 @@ describe("catalog nav", () => {
     expect(html).toContain("5 danh mục");
     expect(html).toContain("4 nhóm");
     expect(html).toMatch(/aria-pressed="true"[^>]*>[\s\S]*?Nhóm Topping/);
+  });
+
+  it("parses the four views and falls back to items", () => {
+    for (const v of ["items", "categories", "groups", "linker"]) expect(parseCatalogView(v)).toBe(v);
+    expect(parseCatalogView("nope")).toBe("items");
+    expect(parseCatalogView(undefined)).toBe("items");
   });
 
   it("renders the hero with the add button and hides Quầy pha chế unless enabled", () => {

@@ -6,9 +6,8 @@ import { useFeatureEnabled } from "@/features/store-features/api/use-store-featu
 import { PREPARATION_STATIONS_FEATURE } from "@/features/store-features/lib/store-features";
 import { messageForError } from "@/lib/error-messages";
 import { useCatalogModel } from "../api/use-catalog-admin";
-import type { CatalogViewKey } from "../lib/views";
 import { CategoriesView } from "./categories-view";
-import { CatalogHeader, CatalogPills } from "./catalog-nav";
+import { CatalogHeader, CatalogPills, type CatalogViewKey } from "./catalog-nav";
 import { GroupsView } from "./groups-view";
 import { ItemFormModal } from "./item-form-modal";
 import { ItemsView } from "./items-view";

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CatalogView } from "@/features/catalog/components/catalog-view";
-import { parseCatalogView, type CatalogViewKey } from "@/features/catalog/lib/views";
+import { parseCatalogView, type CatalogViewKey } from "@/features/catalog/components/catalog-nav";
 import { requireCapability } from "@/lib/guards";
 
 export interface CatalogSearch {
