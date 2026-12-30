@@ -3,11 +3,14 @@ package com.laffy.openpos.feature.sales.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,7 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.ModifierGroup
+import com.laffy.openpos.core.network.ModifierOption
 import com.laffy.openpos.feature.sales.rules.DraftLineEdit
 import com.laffy.openpos.feature.sales.rules.LostSelection
 import com.laffy.openpos.feature.sales.rules.MAX_PREPARATION_NOTE_LENGTH
@@ -51,10 +55,13 @@ import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosOutlinedTextField
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.components.PosQuantityStepper
+import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.JetBrainsMono
 import com.laffy.openpos.ui.theme.monoLabelMedium
+import com.laffy.openpos.ui.theme.monoTitleMedium
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ItemPickerDialog(
     opened: MenuItem,
@@ -70,6 +77,7 @@ fun ItemPickerDialog(
         mutableStateOf(edit?.prefill ?: initialConfig(opened))
     }
 
+    val compact = rememberCompactWidth()
     val displayItem = live ?: opened
     val isItemGone = live == null
     val lost = remember(opened, live, config) {
@@ -120,7 +128,8 @@ fun ItemPickerDialog(
                             title = stringResource(R.string.picker_size_label),
                             ruleText = stringResource(R.string.picker_required_one),
                         )
-                        val sizeColumns = minOf(3, maxOf(1, displayItem.sizes.size))
+                        val maxSizeColumns = if (compact) 2 else 3
+                        val sizeColumns = minOf(maxSizeColumns, maxOf(1, displayItem.sizes.size))
                         displayItem.sizes.chunked(sizeColumns).forEach { rowSizes ->
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
@@ -172,6 +181,7 @@ fun ItemPickerDialog(
                         group = group,
                         selectedIds = config.optionIds,
                         enabled = enabled && !submitting && !isItemGone,
+                        compact = compact,
                         onOptionClick = { optionId ->
                             config = config.copy(
                                 optionIds = toggleOption(group, optionId, config.optionIds),
@@ -240,46 +250,85 @@ fun ItemPickerDialog(
 
             // Fixed footer: quantity stepper + confirm button
             PosDialogFooter {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    PosQuantityStepper(
-                        quantity = config.quantity,
-                        onDecrease = {
-                            config = config.copy(quantity = maxOf(1, config.quantity - 1))
-                        },
-                        onIncrease = {
-                            config = config.copy(quantity = minOf(9999, config.quantity + 1))
-                        },
-                        enabled = enabled && !submitting && !isItemGone,
-                        minQuantity = 1,
-                        maxQuantity = 9999,
-                        buttonContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    )
-
-                    PosPrimaryButton(
-                        onClick = {
-                            if (canConfirm) {
-                                onConfirm(config.copy(note = normalizeNote(config.note)))
-                            }
-                        },
-                        enabled = canConfirm,
-                        loading = submitting,
-                        modifier = Modifier.weight(1f),
+                val stepperEnabled = enabled && !submitting && !isItemGone
+                val onDecrease = {
+                    config = config.copy(quantity = maxOf(1, config.quantity - 1))
+                }
+                val onIncrease = {
+                    config = config.copy(quantity = minOf(9999, config.quantity + 1))
+                }
+                val onConfirmClick = {
+                    if (canConfirm) {
+                        onConfirm(config.copy(note = normalizeNote(config.note)))
+                    }
+                }
+                if (compact) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = buildAnnotatedString {
-                                append("$actionLabel, ")
-                                withStyle(SpanStyle(fontFamily = JetBrainsMono)) {
-                                    append(totalFormatted)
-                                }
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            PosQuantityStepper(
+                                quantity = config.quantity,
+                                onDecrease = onDecrease,
+                                onIncrease = onIncrease,
+                                enabled = stepperEnabled,
+                                minQuantity = 1,
+                                maxQuantity = 9999,
+                                buttonContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            )
+                            Text(
+                                text = totalFormatted,
+                                style = MaterialTheme.typography.monoTitleMedium,
+                                maxLines = 1,
+                            )
+                        }
+                        PosPrimaryButton(
+                            text = actionLabel,
+                            onClick = onConfirmClick,
+                            enabled = canConfirm,
+                            loading = submitting,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PosSpacing.lg),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        PosQuantityStepper(
+                            quantity = config.quantity,
+                            onDecrease = onDecrease,
+                            onIncrease = onIncrease,
+                            enabled = stepperEnabled,
+                            minQuantity = 1,
+                            maxQuantity = 9999,
+                            buttonContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        )
+
+                        PosPrimaryButton(
+                            onClick = onConfirmClick,
+                            enabled = canConfirm,
+                            loading = submitting,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = buildAnnotatedString {
+                                    append("$actionLabel, ")
+                                    withStyle(SpanStyle(fontFamily = JetBrainsMono)) {
+                                        append(totalFormatted)
+                                    }
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -294,13 +343,14 @@ private fun SectionHeader(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
         )
         Text(
             text = ruleText,
@@ -310,11 +360,13 @@ private fun SectionHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModifierGroupSection(
     group: ModifierGroup,
     selectedIds: List<String>,
     enabled: Boolean,
+    compact: Boolean,
     onOptionClick: (String) -> Unit,
 ) {
     val ruleText = when {
@@ -337,52 +389,89 @@ private fun ModifierGroupSection(
             title = group.name,
             ruleText = ruleText,
         )
-        group.options.chunked(columns).forEach { rowOptions ->
-            Row(
+        if (compact) {
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(PosSpacing.sm),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                rowOptions.forEach { option ->
-                    val isSelected = option.id in selectedIds
-                    PosChoiceTile(
-                        selected = isSelected,
+                group.options.forEach { option ->
+                    ModifierOptionTile(
+                        option = option,
+                        selected = option.id in selectedIds,
                         enabled = enabled,
                         role = chipRole,
                         onClick = { onOptionClick(option.id) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = option.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (option.surchargeVnd > 0L) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.picker_surcharge_plus,
-                                        formatVnd(option.surchargeVnd),
-                                    ),
-                                    style = MaterialTheme.typography.monoLabelMedium,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    maxLines = 1,
-                                )
-                            }
-                        }
+                        modifier = Modifier.widthIn(min = PosSpacing.touchTarget),
+                    )
+                }
+            }
+        } else {
+            group.options.chunked(columns).forEach { rowOptions ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(PosSpacing.sm),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    rowOptions.forEach { option ->
+                        ModifierOptionTile(
+                            option = option,
+                            selected = option.id in selectedIds,
+                            enabled = enabled,
+                            role = chipRole,
+                            onClick = { onOptionClick(option.id) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(columns - rowOptions.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-                repeat(columns - rowOptions.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModifierOptionTile(
+    option: ModifierOption,
+    selected: Boolean,
+    enabled: Boolean,
+    role: Role,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PosChoiceTile(
+        selected = selected,
+        enabled = enabled,
+        role = role,
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = option.name,
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (option.surchargeVnd > 0L) {
+                Text(
+                    text = stringResource(
+                        R.string.picker_surcharge_plus,
+                        formatVnd(option.surchargeVnd),
+                    ),
+                    style = MaterialTheme.typography.monoLabelMedium,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
             }
         }
     }
