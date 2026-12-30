@@ -91,29 +91,34 @@ mock.module("../api/use-pos", () => ({
   }),
 }));
 
-// Stub only the hook PosView drives checkout through. Bun's mock.module
-// overrides the named exports for the whole test process, so the module's
-// other exports (the mutation hooks, COMMIT_FAILURE_CODES, ...) must stay real:
-// use-checkout.test.ts and use-dine-in.test.ts assert on them, and
-// useDineInFlow (unmocked inside PosView) builds on them.
-mock.module("../api/use-checkout", () => ({
-  isZeroDiscountUnconfirmedError: () => false,
-  useCheckoutFlow: () => ({
+// Stub only the React adapter PosView drives settlement through. The
+// framework-free Order Settlement core stays real for its own suite.
+mock.module("../api/use-order-settlement", () => ({
+  useOrderSettlement: () => ({
     isPaymentOpen: false,
     isPaying: false,
     paymentError: null,
     changeDueVnd: null,
+    paidMethod: null,
+    paidAmountVnd: null,
+    paymentTotalVnd: 0,
+    isSending: false,
+    sendError: null,
+    submitStatus: "idle",
+    submitError: null,
+    zeroConfirm: null,
     openPaymentDialog: () => {},
     closePaymentDialog: () => {},
     confirmPayment: async () => {},
+    prepareQr: async () => {},
+    confirmQrPayment: async () => {},
+    sendToBar: async () => {},
+    submitOrder: async () => {},
     finishPayment: () => {},
     nextCustomer: () => {},
-    submitStatus: "idle",
-    submitError: null,
-    submitOrder: async () => {},
-    zeroConfirm: null,
-    confirmZeroCommit: async () => {},
-    dismissZeroCommit: () => {},
+    clearSendError: () => {},
+    confirmZero: async () => {},
+    dismissZero: () => {},
   }),
 }));
 

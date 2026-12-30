@@ -30,9 +30,12 @@ import {
 import { messageForError } from "@/lib/error-messages";
 import { useActiveSessions, useSellableMenu, useSetOrderNote } from "../api/use-pos";
 import { usePosSession } from "../api/use-pos-session";
-import { useCheckoutFlow, type CheckoutSettledOutcome } from "../api/use-checkout";
 import { useCloseFlow } from "../api/use-close-session";
-import { useDineInFlow } from "../api/use-dine-in";
+import { useOrderSettlement } from "../api/use-order-settlement";
+import type { SettlementOutcome } from "../api/order-settlement";
+import { useStoreProfile } from "@/features/store/api/use-store-profile";
+import { STORE_CAPABILITY } from "@/features/store/lib/store-form";
+import { useSessionStore } from "@/stores/use-session-store";
 import {
   executeManualDiscountSubmit,
   useManualDiscountMutations,
@@ -43,7 +46,13 @@ import { useMergeSessions } from "../hooks/use-merge-sessions";
 import { useDraftEditor } from "../hooks/use-draft-editor";
 import { usePendingDrawerStore, usePendingOrders } from "../hooks/use-pending-orders";
 import { usePosHotkeys } from "../hooks/use-pos-hotkeys";
-import { canSwitchMode, deriveDineInStatus, isDineIn as isDineInSession, type ServiceMode } from "../lib/dine-in";
+import {
+  canSwitchMode,
+  deriveDineInStatus,
+  isDineIn as isDineInSession,
+  paymentTableLabel,
+  type ServiceMode,
+} from "../lib/dine-in";
 import { confirmCopyFor } from "../lib/confirm-copy";
 import { quantityByMenuItem } from "../lib/draft-quantities";
 import {
@@ -51,7 +60,9 @@ import {
   type ManualDiscountKind,
   type ManualDiscountScope,
 } from "../lib/manual-discount";
-import { derivePosPhase } from "../lib/phase";
+import { usePaymentMethodStore } from "../lib/payment-method";
+import { buildPaymentQr, withSnapshotAmount } from "../lib/payment-qr";
+import { derivePosPhase, selectOpenCheck } from "../lib/phase";
 import {
   canWithdrawRound,
   cancelActionFor,
@@ -70,7 +81,7 @@ import { ItemPickerDialog } from "./item-picker-dialog";
 import { PendingOrdersDrawer } from "./pending-orders-drawer";
 import { PosMenuLoading, PosMenuError } from "./pos-menu-status";
 import { PosOrderPanel } from "./pos-order-panel";
-import { PosPaymentDialog } from "./pos-payment-dialog";
+import { PaymentDialog } from "./payment-dialog";
 import { ManualDiscountDialog } from "./manual-discount-dialog";
 import { WithdrawRoundDialog } from "./withdraw-round-dialog";
 import { ZeroDiscountConfirmDialog } from "./zero-discount-confirm-dialog";
@@ -209,13 +220,27 @@ export function PosView() {
     [operationalPrint],
   );
 
-  const handleCheckoutSettled = React.useCallback(
-    (outcome: CheckoutSettledOutcome) => {
+  const handleSettled = React.useCallback(
+    (outcome: SettlementOutcome) => {
       setPaidReceiptBanner({
         session: outcome.session,
         checkId: outcome.checkId,
         printed: false,
       });
+      if (outcome.serviceMode === "DINE_IN") {
+        void customerBillPrint
+          .autoPrintAfterPayment({
+            session: outcome.session,
+            serviceMode: "DINE_IN",
+            checkId: outcome.checkId,
+          })
+          .then((res) => {
+            if (res.printedReceipt) {
+              markPaidReceiptPrinted(outcome.session.id, outcome.checkId);
+            }
+          });
+        return;
+      }
       if (
         outcome.submitSucceeded &&
         outcome.submittedOrderId &&
@@ -264,28 +289,6 @@ export function PosView() {
     ],
   );
 
-  const handleDineInPaid = React.useCallback(
-    (paidSession: SalesServiceSessionResponse, checkId: string) => {
-      setPaidReceiptBanner({
-        session: paidSession,
-        checkId,
-        printed: false,
-      });
-      void customerBillPrint
-        .autoPrintAfterPayment({
-          session: paidSession,
-          serviceMode: "DINE_IN",
-          checkId,
-        })
-        .then((res) => {
-          if (res.printedReceipt) {
-            markPaidReceiptPrinted(paidSession.id, checkId);
-          }
-        });
-    },
-    [customerBillPrint, markPaidReceiptPrinted],
-  );
-
   React.useEffect(() => {
     if (!postCancelBanner) return;
     const timer = setTimeout(() => setPostCancelBanner(null), 12_000);
@@ -303,14 +306,9 @@ export function PosView() {
   const navigate = useNavigate();
   const isDineIn = isDineInSession(session);
   const dineInStatus = deriveDineInStatus(session);
-  const dineIn = useDineInFlow({
-    activeSessionId,
-    session,
-    status: dineInStatus,
-    onDraftError: setErrorMessage,
-    onSubmitted: handleOrderSubmitted,
-    onPaid: handleDineInPaid,
-  });
+  const { profile } = useStoreProfile();
+  const canConfigure = useSessionStore((s) => s.capabilities.includes(STORE_CAPABILITY));
+  const initialMethod = usePaymentMethodStore((s) => s.method);
 
   const editor = useDraftEditor({
     activeSessionId,
@@ -323,21 +321,21 @@ export function PosView() {
     setErrorMessage,
   });
 
-  const checkout = useCheckoutFlow({
+  const settlement = useOrderSettlement({
     activeSessionId,
     session,
-    phase,
     isShiftOpen,
-    draftItemCount: session?.draft?.items?.length ?? 0,
     clearSession,
     onDraftError: setErrorMessage,
     onSubmitted: handleOrderSubmitted,
-    onCheckoutSettled: handleCheckoutSettled,
+    onSettled: handleSettled,
   });
+  const openCheck = selectOpenCheck(session);
+  const isPaymentCommitted = isDineIn || phase === "AWAITING_PAYMENT";
 
   // Keep post-submit print buttons visible while the payment result dialog is
   // open; only start the 12s auto-dismiss countdown for the floating banner.
-  const isPaymentDialogOpen = checkout.isPaymentOpen || dineIn.isPaymentOpen;
+  const isPaymentDialogOpen = settlement.isPaymentOpen;
   const prevIsPaymentDialogOpenRef = React.useRef(isPaymentDialogOpen);
   React.useEffect(() => {
     if (isPaymentDialogOpen && !prevIsPaymentDialogOpenRef.current) {
@@ -683,7 +681,7 @@ export function PosView() {
   };
 
   const requestWithdraw = () => {
-    if (activeSessionId && canWithdrawRound(session, dineIn.sendError)) {
+    if (activeSessionId && canWithdrawRound(session, settlement.sendError)) {
       setWithdrawRequest({ sessionId: activeSessionId });
     }
   };
@@ -698,7 +696,7 @@ export function PosView() {
       return;
     }
     // The round is gone, so the alert that offered to withdraw it is stale.
-    dineIn.clearSendError();
+    settlement.clearSendError();
     setWithdrawRequest(null);
   };
 
@@ -743,8 +741,7 @@ export function PosView() {
   usePosHotkeys({
     phase,
     blocked:
-      checkout.isPaymentOpen ||
-      dineIn.isPaymentOpen ||
+      settlement.isPaymentOpen ||
       changeTables.isOpen ||
       mergeSessions.isOpen ||
       editor.isPickerOpen ||
@@ -753,17 +750,16 @@ export function PosView() {
       cancelUnitRequest !== null ||
       manualDiscountTarget !== null ||
       zeroDiscountConfirm !== null ||
-      Boolean(checkout.zeroConfirm) ||
-      Boolean(dineIn.zeroConfirm) ||
+      Boolean(settlement.zeroConfirm) ||
       closeFlow.completedSale !== null,
     isDrawerOpen: pendingOrders.isOpen,
-    onCheckout: checkout.openPaymentDialog,
-    onSubmit: checkout.submitOrder,
-    onNextCustomer: checkout.nextCustomer,
+    onCheckout: settlement.openPaymentDialog,
+    onSubmit: settlement.submitOrder,
+    onNextCustomer: settlement.nextCustomer,
     onClose: closeFlow.closeSession,
     onToggleDrawer: pendingOrders.toggle,
     dineIn: isDineIn
-      ? { status: dineInStatus, onSend: dineIn.sendToBar, onCollect: dineIn.openPaymentDialog, onClose: closeFlow.closeSession }
+      ? { status: dineInStatus, onSend: settlement.sendToBar, onCollect: settlement.openPaymentDialog, onClose: closeFlow.closeSession }
       : undefined,
   });
 
@@ -878,8 +874,7 @@ export function PosView() {
       modeLocked={modeLocked}
       modeDisabled={modeDisabled}
       dineInStatus={dineInStatus}
-      dineIn={dineIn}
-      checkout={checkout}
+      settlement={settlement}
       closeFlow={closeFlow}
       editor={editor}
       onLeave={leaveToFloor}
@@ -1078,17 +1073,39 @@ export function PosView() {
       <ItemPickerDialog {...editor.pickerProps} />
 
       {/* Cash Payment Modal */}
-      <PosPaymentDialog
-        session={session}
-        phase={phase}
-        isDineIn={isDineIn}
-        checkout={checkout}
-        dineIn={dineIn}
+      <PaymentDialog
+        isOpen={settlement.isPaymentOpen}
+        hotkeysDisabled={Boolean(settlement.zeroConfirm)}
+        serviceNumber={session?.service_number}
+        modeLabel={isDineIn ? "Tại chỗ" : "Đơn mang về"}
+        totalVnd={settlement.paymentTotalVnd}
+        isCommitted={isPaymentCommitted}
+        isZeroBill={!isDineIn && phase === "DRAFTING" && settlement.paymentTotalVnd === 0}
+        isSubmitting={settlement.isPaying}
+        errorMessage={settlement.paymentError}
+        changeDueVnd={settlement.changeDueVnd}
+        initialMethod={initialMethod}
+        qr={buildPaymentQr({
+          beneficiary: profile?.vietqr,
+          check: isDineIn ? withSnapshotAmount(openCheck, settlement.paymentTotalVnd) : openCheck,
+          isCommitted: isPaymentCommitted,
+          canConfigure,
+        })}
+        paidMethod={settlement.paidMethod}
+        paidAmountVnd={settlement.paidAmountVnd}
+        tableLabel={isDineIn ? paymentTableLabel(session) : undefined}
+        submitStatus={settlement.submitStatus}
+        submitError={settlement.submitError}
         postPaymentActions={postPaymentQuickActions}
         postSubmitActions={
           isBannerForSession(postSubmitBanner, activeSessionId) ? postSubmitQuickActions : null
         }
         onPrintPreCheck={session ? () => void customerBillPrint.printPreCheck(session) : undefined}
+        onClose={settlement.closePaymentDialog}
+        onConfirm={settlement.confirmPayment}
+        onPrepareQr={() => void settlement.prepareQr()}
+        onConfirmQr={() => void settlement.confirmQrPayment()}
+        onDone={settlement.finishPayment}
       />
 
       <CompletedSaleDialog
@@ -1181,24 +1198,15 @@ export function PosView() {
       />
 
       <ZeroDiscountConfirmDialog
-        open={Boolean(checkout.zeroConfirm)}
-        discountAmountVnd={checkout.zeroConfirm?.discountAmountVnd ?? 0}
-        isPending={checkout.isPaying}
-        onConfirm={() => void checkout.confirmZeroCommit()}
-        onClose={checkout.dismissZeroCommit}
-      />
-
-      <ZeroDiscountConfirmDialog
-        open={Boolean(dineIn.zeroConfirm)}
-        discountAmountVnd={dineIn.zeroConfirm?.discountAmountVnd ?? 0}
-        isPending={dineIn.isSending}
-        onConfirm={() => void dineIn.confirmZeroSend()}
-        onClose={dineIn.dismissZeroSend}
+        open={Boolean(settlement.zeroConfirm)}
+        discountAmountVnd={settlement.zeroConfirm?.discountAmountVnd ?? 0}
+        isPending={settlement.isPaying || settlement.isSending}
+        onConfirm={() => void settlement.confirmZero()}
+        onClose={settlement.dismissZero}
       />
 
       {postSubmitBanner &&
-        !checkout.isPaymentOpen &&
-        !dineIn.isPaymentOpen &&
+        !settlement.isPaymentOpen &&
         (operationalPrint.canPrintKitchen || operationalPrint.canPrintLabels) && (
           <div
             role="status"

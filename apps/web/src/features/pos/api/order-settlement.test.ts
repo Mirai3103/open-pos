@@ -605,6 +605,8 @@ describe("request-id rules", () => {
       submittedOrderId: null,
       submitSucceeded: false,
     });
+    expect(h.log.settled[0]?.session.checks?.[0]?.state).toBe("SETTLED");
+    expect(h.log.settled[0]?.session.orders ?? []).toEqual([]);
 
     h.sync();
     expect(derivePosPhase(h.adapter.session())).toBe("AWAITING_SUBMIT");
@@ -705,6 +707,64 @@ describe("takeaway settlement", () => {
     expect(h.log.settled).toHaveLength(0);
     expect(h.log.submitted).toHaveLength(1);
     expect(h.log.submitted[0]?.orderId).toBe("o1");
+  });
+
+  it("refuses to open the dialog with no draft items, a closed shift, or ambiguous open Checks", () => {
+    const empty = draftSession({ subtotal: 50_000 });
+    empty.draft!.items = [];
+    const hEmpty = createHarness(empty);
+    hEmpty.settlement.openPaymentDialog();
+    expect(hEmpty.settlement.getState().isPaymentOpen).toBe(false);
+
+    const hClosed = createHarness(draftSession({ subtotal: 50_000 }), { isShiftOpen: false });
+    hClosed.settlement.openPaymentDialog();
+    expect(hClosed.settlement.getState().isPaymentOpen).toBe(false);
+
+    const twoChecks = committedSession({ balance: 30_000 });
+    const second = structuredClone(twoChecks.checks![0]!);
+    second.id = "c2";
+    twoChecks.checks = [...twoChecks.checks!, second];
+    const hAmbiguous = createHarness(twoChecks);
+    hAmbiguous.settlement.openPaymentDialog();
+    expect(hAmbiguous.settlement.getState().isPaymentOpen).toBe(false);
+  });
+
+  it("does not submit or settle when another open Check remains after payment", async () => {
+    const h = createHarness(committedSession({ balance: 50_000 }), {
+      wrapCommands: (base) => ({
+        ...base,
+        payCash: async (checkId, command) => {
+          const paid = await base.payCash(checkId, command);
+          const original = paid.checks![0]!;
+          return {
+            ...paid,
+            checks: [original, { ...original, id: "c2", state: "OPEN", balance_vnd: 10_000 }],
+          };
+        },
+      }),
+    });
+    h.settlement.openPaymentDialog();
+    await h.settlement.confirmPayment(50_000);
+    expect(kinds(h.adapter.calls)).toEqual(["cash"]);
+    expect(h.log.settled).toHaveLength(0);
+    expect(h.settlement.getState()).toMatchObject({
+      paidMethod: "CASH",
+      paidAmountVnd: 50_000,
+    });
+  });
+
+  it("reports a settled Check with no unsubmitted work without submitting", async () => {
+    const h = createHarness(committedSession({ balance: 50_000, submitted: true }));
+    h.settlement.openPaymentDialog();
+    await h.settlement.confirmPayment(50_000);
+    expect(kinds(h.adapter.calls)).toEqual(["cash"]);
+    expect(h.log.settled).toHaveLength(1);
+    expect(h.log.settled[0]).toMatchObject({
+      serviceMode: "TAKEAWAY",
+      checkId: "c1",
+      submittedOrderId: null,
+      submitSucceeded: false,
+    });
   });
 
   it("pays cash against an already committed Check without committing again", async () => {
