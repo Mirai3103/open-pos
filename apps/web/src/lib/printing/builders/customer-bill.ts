@@ -288,7 +288,7 @@ function getValidPayments(check: ReceiptCheck): SalesPaymentResponse[] {
   return (check.payments ?? []).filter((payment) => !payment.void);
 }
 
-function isLiveSettledCheck(check: ReceiptCheck): boolean {
+export function isLiveSettledCheck(check: ReceiptCheck): boolean {
   if (isMergedCheck(check)) {
     return false;
   }
