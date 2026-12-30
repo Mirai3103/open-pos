@@ -117,7 +117,6 @@
     <string name="connect_problem_not_open_pos">Địa chỉ này không phải máy chủ Open POS.</string>
     <string name="connect_problem_not_ready">Máy chủ đang chạy nhưng chưa sẵn sàng. Thử lại sau giây lát.</string>
     <string name="change_server">Đổi máy chủ</string>
-    <string name="rotate_to_landscape">Xoay ngang máy để bán hàng</string>
     <string name="auth_no_cashier">Tài khoản này không có quyền thu ngân.</string>
     <string name="auth_sign_in_title">Đăng nhập thu ngân</string>
     <string name="auth_login_code_label">Mã nhân viên</string>

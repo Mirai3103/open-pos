@@ -118,9 +118,8 @@ fun PosDialogSurface(
 }
 
 /**
- * In-tree modal overlay that sits below [com.laffy.openpos.app.OrientationGuard]'s
- * portrait cover and [com.laffy.openpos.feature.auth.LockScreen] while preserving
- * inner state across orientation changes.
+ * In-tree modal overlay that sits below [com.laffy.openpos.feature.auth.LockScreen]
+ * while preserving inner state across orientation changes.
  */
 @Composable
 fun PosInTreeDialog(
