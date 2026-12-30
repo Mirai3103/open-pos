@@ -21,7 +21,7 @@ import {
   REASON_LABELS,
   type ShiftCloseDiscrepancyInputDimension,
   type ShiftCloseDiscrepancyInputReason,
-} from "@/features/shift/lib/discrepancy";
+} from "@/features/shift/lib/shift-reconciliation";
 import { messageForError } from "@/lib/error-messages";
 import { unwrap, type ApiError } from "@/lib/unwrap";
 import { cn, formatVND } from "@/lib/utils";

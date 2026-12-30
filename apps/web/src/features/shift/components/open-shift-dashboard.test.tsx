@@ -6,6 +6,7 @@ import type {
   ShiftCurrentShiftResponse,
 } from "@/api/generated/models";
 import { formatVND } from "@/lib/utils";
+import { narrowShift } from "@/features/shift/lib/shift-reconciliation";
 import { useSessionStore, type SessionSnapshot } from "@/stores/use-session-store";
 
 const realStoreFeatures = { ...(await import("@/features/store-features/api/use-store-features")) };
@@ -68,12 +69,16 @@ const {
   StartReconciliationModalContent,
 } = await import("./open-shift-dashboard");
 
-const OPEN_SHIFT: ShiftCurrentShiftResponse = {
+const OPEN_SHIFT_RESPONSE: ShiftCurrentShiftResponse = {
   id: "11223344-5566-7788-99aa-bbccddeeff00",
   state: "OPEN",
   opened_at: "2026-12-27T01:30:00Z",
   opener: { display_name: "Lan Anh", login_code: "LAN" },
 };
+const OPEN_SHIFT = narrowShift(OPEN_SHIFT_RESPONSE);
+if (!OPEN_SHIFT || OPEN_SHIFT.state !== "OPEN") {
+  throw new Error("expected OPEN shift fixture");
+}
 
 function makeLiveDetail(): ReportsShiftDetailResponse {
   return {

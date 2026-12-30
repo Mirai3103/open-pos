@@ -7,10 +7,10 @@ import { OpenShiftDialog } from "./open-shift-dialog";
 import { OpenShiftDashboard } from "./open-shift-dashboard";
 import { ClosingReconciliationView } from "./closing-reconciliation-view";
 import { Button } from "@/components/ui/button";
-import { showsShiftLoadError } from "@/features/shift/lib/shift-view-state";
+import { narrowShift } from "@/features/shift/lib/shift-reconciliation";
 
 export function ShiftView() {
-  const { data: shift, isLoading, isError, error, refetch } = useCurrentShift();
+  const { data: rawShift, isLoading, isError, error, refetch } = useCurrentShift();
   const [openShiftModalOpen, setOpenShiftModalOpen] = useState(false);
   const [lastClosedShiftId, setLastClosedShiftId] = useState<string | null>(null);
 
@@ -26,7 +26,7 @@ export function ShiftView() {
     );
   }
 
-  if (showsShiftLoadError(isError, shift)) {
+  if (isError && rawShift === undefined) {
     return (
       <div className="flex flex-col items-center justify-center p-8 max-w-md mx-auto min-h-[60vh] text-center gap-4">
         <div className="w-12 h-12 rounded-2xl bg-destructive-soft text-destructive flex items-center justify-center">
@@ -44,8 +44,8 @@ export function ShiftView() {
     );
   }
 
-  const showClosedBanner =
-    Boolean(lastClosedShiftId) && (!shift || (shift.state !== "OPEN" && shift.state !== "CLOSING"));
+  const shift = narrowShift(rawShift);
+  const showClosedBanner = Boolean(lastClosedShiftId) && !shift;
 
   return (
     <div className="min-h-full pb-12">
@@ -85,13 +85,11 @@ export function ShiftView() {
         </>
       ) : shift.state === "OPEN" ? (
         <OpenShiftDashboard shift={shift} />
-      ) : shift.state === "CLOSING" ? (
+      ) : (
         <ClosingReconciliationView
           shift={shift}
           onClosed={(id) => setLastClosedShiftId(id)}
         />
-      ) : (
-        <NoActiveShiftView onOpen={() => setOpenShiftModalOpen(true)} />
       )}
     </div>
   );
