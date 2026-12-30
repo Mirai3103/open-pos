@@ -12,7 +12,10 @@ import type { GetStaff200 } from "@/api/generated/models";
 import { fetchSessionState } from "@/features/auth";
 import { runCommand, useRetryableRequestId, type CommandResult } from "@/lib/command";
 import { ApiError, unwrap, unwrapNullable } from "@/lib/unwrap";
-import type { ManagerApprovalRequest } from "@/stores/use-manager-approval-store";
+import type {
+  ManagerApprovalCredentials,
+  ManagerApprovalRequest,
+} from "@/stores/use-manager-approval-store";
 import { useSessionStore } from "@/stores/use-session-store";
 import { toStaffRows, type StaffForm, type StaffRow } from "../lib/staff";
 
@@ -49,7 +52,10 @@ export function useStaffCommands() {
       approval: ManagerApprovalRequest,
       send: (pin: string) => Promise<T>,
     ): Promise<CommandResult<T>> =>
-      runCommand((credentials) => send(credentials.managerPin), { approval, invalidate }),
+      runCommand((credentials: ManagerApprovalCredentials) => send(credentials.managerPin), {
+        approval,
+        invalidate,
+      }),
     [invalidate],
   );
 

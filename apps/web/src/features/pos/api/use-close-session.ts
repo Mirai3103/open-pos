@@ -4,6 +4,7 @@ import {
   usePostSalesServiceSessionsIdClose,
   getGetSalesServiceSessionsIdQueryKey,
 } from "@/api/generated/endpoints/sales/sales";
+import { useRetryableRequestId } from "@/lib/command";
 import { useCompletedSale } from "./use-pos";
 import { createServiceSessionClosure } from "./sales-session-command";
 import { derivePosPhase } from "../lib/phase";
@@ -68,17 +69,8 @@ export function useCloseFlow({
   isReady,
 }: CloseFlowOptions): CloseFlow {
   const queryClient = useQueryClient();
-  const mutation = usePostSalesServiceSessionsIdClose();
-  const sendRef = React.useRef(mutation.mutateAsync);
-  React.useEffect(() => {
-    sendRef.current = mutation.mutateAsync;
-  });
-  const [closeCommand] = React.useState(() =>
-    createServiceSessionClosure({
-      client: queryClient,
-      send: (sessionId, command) => sendRef.current({ id: sessionId, data: command }),
-    }),
-  );
+  const { mutateAsync } = usePostSalesServiceSessionsIdClose();
+  const requestIds = useRetryableRequestId();
 
   const [isClosing, setIsClosing] = React.useState(false);
   const [closedSale, setClosedSale] = React.useState<SalesCompletedSaleResponse | null>(null);
@@ -97,7 +89,12 @@ export function useCloseFlow({
 
     setIsClosing(true);
     try {
-      const result = await closeCommand(activeSessionId);
+      const close = createServiceSessionClosure({
+        client: queryClient,
+        send: (sessionId, command) => mutateAsync({ id: sessionId, data: command }),
+        requestIds,
+      });
+      const result = await close(activeSessionId);
       if (result.ok) {
         setClosedSale(result.value);
         return;

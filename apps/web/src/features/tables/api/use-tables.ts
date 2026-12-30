@@ -36,7 +36,6 @@ function useInvalidateFloor() {
 /** Seats a party: opens a dine-in Service Session at one or more Tables. */
 export function useStartDineInSession() {
   const queryClient = useQueryClient();
-  const invalidateFloor = useInvalidateFloor();
   const mutation = usePostSalesServiceSessionsDineIn();
 
   return {
@@ -54,7 +53,6 @@ export function useStartDineInSession() {
 /** Replaces a dine-in Session's Tables: move, add, and release in one command. */
 export function useSetSessionTables() {
   const queryClient = useQueryClient();
-  const invalidateFloor = useInvalidateFloor();
   const mutation = usePutSalesServiceSessionsIdTables();
 
   return {

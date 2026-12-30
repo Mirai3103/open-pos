@@ -3,24 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePostSalesServiceSessionsIdClose } from "@/api/generated/endpoints/sales/sales";
 import type { SalesCompletedSaleResponse } from "@/api/generated/models";
 import { createServiceSessionClosure } from "@/features/pos/api/sales-session-command";
-import type { CommandResult } from "@/lib/command";
+import { useRetryableRequestId, type CommandResult } from "@/lib/command";
 
 export function useQuickCloseSession(): {
   closeSession: (sessionId: string) => Promise<CommandResult<SalesCompletedSaleResponse>>;
   closingSessionId: string | null;
 } {
   const queryClient = useQueryClient();
-  const mutation = usePostSalesServiceSessionsIdClose();
-  const sendRef = React.useRef(mutation.mutateAsync);
-  React.useEffect(() => {
-    sendRef.current = mutation.mutateAsync;
-  });
-  const [closeCommand] = React.useState(() =>
-    createServiceSessionClosure({
-      client: queryClient,
-      send: (sessionId, command) => sendRef.current({ id: sessionId, data: command }),
-    }),
-  );
+  const { mutateAsync } = usePostSalesServiceSessionsIdClose();
+  const requestIds = useRetryableRequestId();
   const [closingSessionId, setClosingSessionId] = React.useState<string | null>(null);
   const closingRef = React.useRef<string | null>(null);
 
@@ -38,13 +29,18 @@ export function useQuickCloseSession(): {
       closingRef.current = sessionId;
       setClosingSessionId(sessionId);
       try {
-        return await closeCommand(sessionId);
+        const close = createServiceSessionClosure({
+          client: queryClient,
+          send: (id, command) => mutateAsync({ id, data: command }),
+          requestIds,
+        });
+        return await close(sessionId);
       } finally {
         closingRef.current = null;
         setClosingSessionId(null);
       }
     },
-    [closeCommand],
+    [mutateAsync, queryClient, requestIds],
   );
 
   return { closeSession, closingSessionId };

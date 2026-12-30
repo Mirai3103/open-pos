@@ -116,7 +116,7 @@ export function runCommand<T>(
   options: ApprovedRunCommandOptions,
 ): Promise<CommandResult<T>>;
 export async function runCommand<T>(
-  send: (credentials?: ManagerApprovalCredentials) => Promise<T>,
+  send: (credentials: ManagerApprovalCredentials) => Promise<T>,
   options: RunCommandOptions & {
     approval?: ManagerApprovalRequest;
     approve?: ManagerApprovalPrompt;
@@ -170,7 +170,8 @@ export async function runCommand<T>(
   let result: CommandResult<T>;
   let refresh = true;
   try {
-    const value = await send(credentials);
+    // Callers with no approval pass a zero-argument send; it ignores this value.
+    const value = await send(credentials as ManagerApprovalCredentials);
     feedback.success();
     result = { ok: true, value };
   } catch (error) {

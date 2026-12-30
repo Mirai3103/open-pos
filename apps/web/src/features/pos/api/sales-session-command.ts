@@ -218,11 +218,14 @@ export interface DraftCommandAdapter {
   ): Promise<unknown>;
 }
 
-export interface DraftEditorControllerDeps {
-  client: SessionProjectionClient;
+export interface DraftSessionOrchestration {
   ensureSessionId: () => Promise<string>;
   ensureDraft: (sessionId: string) => Promise<void>;
   followIfMerged: (sessionId: string) => Promise<string | null>;
+}
+
+export interface DraftEditorControllerDeps {
+  client: SessionProjectionClient;
   commands?: DraftCommandAdapter;
   mint?: () => string;
 }
@@ -231,7 +234,11 @@ export interface DraftEditorController {
   /** Prepares a stored line for the picker, naming choices the menu no longer offers. */
   openLine(item: CatalogSellableItemResponse, line: SalesDraftItemResponse): DraftLineEdit;
   /** Without config: one-tap add using menu defaults. With config: explicit selection. */
-  addItem(menuItemId: string, config?: DraftItemConfig): Promise<SalesServiceSessionResponse>;
+  addItem(
+    menuItemId: string,
+    session: DraftSessionOrchestration,
+    config?: DraftItemConfig,
+  ): Promise<SalesServiceSessionResponse>;
   /** Applies only changed attributes in the order quantity, modifiers, note, size last. */
   editItem(
     sessionId: string,
@@ -447,8 +454,8 @@ export function createDraftEditorController(
   return {
     openLine: openDraftLine,
 
-    async addItem(menuItemId, config) {
-      const firstSessionId = await deps.ensureSessionId();
+    async addItem(menuItemId, session, config) {
+      const firstSessionId = await session.ensureSessionId();
       const command: SalesAddDraftItemCommand = config
         ? {
             menu_item_id: menuItemId,
@@ -461,10 +468,10 @@ export function createDraftEditorController(
       const added = await runWithSurvivorRetry(
         firstSessionId,
         async (sessionId) => {
-          await deps.ensureDraft(sessionId);
+          await session.ensureDraft(sessionId);
           return await sendAdd(sessionId, command);
         },
-        deps.followIfMerged,
+        session.followIfMerged,
       );
 
       let projection = added.value;

@@ -60,18 +60,8 @@ export function useDraftEditor({
   setErrorMessage,
 }: DraftEditorOptions): DraftEditor {
   const queryClient = useQueryClient();
-  const orchestrationRef = React.useRef({ ensureSessionId, ensureDraft, followIfMerged });
-  React.useEffect(() => {
-    orchestrationRef.current = { ensureSessionId, ensureDraft, followIfMerged };
-  });
-
   const [controller] = React.useState(() =>
-    createDraftEditorController({
-      client: queryClient,
-      ensureSessionId: () => orchestrationRef.current.ensureSessionId(),
-      ensureDraft: (sessionId) => orchestrationRef.current.ensureDraft(sessionId),
-      followIfMerged: (sessionId) => orchestrationRef.current.followIfMerged(sessionId),
-    }),
+    createDraftEditorController({ client: queryClient }),
   );
 
   const [pickerItem, setPickerItem] = React.useState<CatalogSellableItemResponse | null>(null);
@@ -103,7 +93,9 @@ export function useDraftEditor({
     if (!hasSizes && !hasModifiers) {
       const itemId = item.id;
       try {
-        await track(() => controller.addItem(itemId));
+        await track(() =>
+          controller.addItem(itemId, { ensureSessionId, ensureDraft, followIfMerged }),
+        );
       } catch (err) {
         setErrorMessage(messageForError(err));
       }
@@ -149,7 +141,11 @@ export function useDraftEditor({
             config,
           );
         } else {
-          await controller.addItem(pickerItemId, config);
+          await controller.addItem(
+            pickerItemId,
+            { ensureSessionId, ensureDraft, followIfMerged },
+            config,
+          );
         }
         setIsPickerOpen(false);
       } catch (err) {

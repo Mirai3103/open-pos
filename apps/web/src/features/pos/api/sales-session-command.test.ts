@@ -20,6 +20,7 @@ import {
   createServiceSessionClosure,
   type DraftCommandAdapter,
   type DraftItemConfig,
+  type DraftSessionOrchestration,
 } from "./sales-session-command";
 
 function seed(client: QueryClient) {
@@ -244,6 +245,8 @@ function createHarness(
     client,
     commands,
     mint: () => `req-${(minted += 1)}`,
+  });
+  const session: DraftSessionOrchestration = {
     ensureSessionId: async () => options.sessionId ?? "s1",
     ensureDraft: async (sessionId) => {
       ensured.push(sessionId);
@@ -252,8 +255,8 @@ function createHarness(
       followed.push(sessionId);
       return options.survivor ?? null;
     },
-  });
-  return { controller, client, calls, ensured, followed };
+  };
+  return { controller, session, client, calls, ensured, followed };
 }
 
 const sessionEnvelope = (data: SalesServiceSessionResponse) => ({ success: true, data });
@@ -280,7 +283,7 @@ describe("DraftEditorController", () => {
   it("retries an add once on the merge survivor with a new request id and writes its projection", async () => {
     const conflict = new ApiError(409, "SERVICE_SESSION_MERGED", "merged");
     const survivorEnvelope = sessionEnvelope({ id: "s-new", state: "ACTIVE" });
-    const { controller, client, calls, ensured, followed } = createHarness(
+    const { controller, session, client, calls, ensured, followed } = createHarness(
       {
         add: async ({ sessionId }) => {
           if (sessionId === "s-old") throw conflict;
@@ -294,7 +297,7 @@ describe("DraftEditorController", () => {
     client.setQueryData(oldDetail, { success: true, data: { id: "s-old" } });
     client.setQueryData(list, { success: true, data: [] });
 
-    const projection = await controller.addItem("item-1", itemConfig);
+    const projection = await controller.addItem("item-1", session, itemConfig);
 
     expect(projection.id).toBe("s-new");
     expect(calls.map((call) => [call.op, call.sessionId])).toEqual([
@@ -326,7 +329,7 @@ describe("DraftEditorController", () => {
     merged.client.setQueryData(detail, { success: true, data: { id: "s-old" } });
     merged.client.setQueryData(list, { success: true, data: [] });
 
-    await expect(merged.controller.addItem("item-1")).rejects.toBe(conflict);
+    await expect(merged.controller.addItem("item-1", merged.session)).rejects.toBe(conflict);
     expect(merged.followed).toEqual(["s-old"]);
     expect(merged.client.getQueryState(detail)?.isInvalidated).toBe(true);
     expect(merged.client.getQueryState(list)?.isInvalidated).toBe(true);
@@ -340,7 +343,7 @@ describe("DraftEditorController", () => {
       },
       { sessionId: "s-old", survivor: "s-new" },
     );
-    await expect(unmerged.controller.addItem("item-1")).rejects.toBe(network);
+    await expect(unmerged.controller.addItem("item-1", unmerged.session)).rejects.toBe(network);
     expect(unmerged.followed).toEqual([]);
   });
 
@@ -355,7 +358,11 @@ describe("DraftEditorController", () => {
         }),
     });
 
-    const added = await first.controller.addItem("item-1", { ...itemConfig, quantity: 3 });
+    const added = await first.controller.addItem(
+      "item-1",
+      first.session,
+      { ...itemConfig, quantity: 3 },
+    );
     expect(added.draft?.items?.[0]?.quantity).toBe(3);
     expect(first.calls.map((call) => call.op)).toEqual(["add", "quantity"]);
     expect(first.calls[0]?.data).toMatchObject({
@@ -380,7 +387,11 @@ describe("DraftEditorController", () => {
         }),
     });
 
-    const mergedResult = await merged.controller.addItem("item-1", { ...itemConfig, quantity: 2 });
+    const mergedResult = await merged.controller.addItem(
+      "item-1",
+      merged.session,
+      { ...itemConfig, quantity: 2 },
+    );
     expect(mergedResult.draft?.items?.[0]?.quantity).toBe(4);
     expect(merged.calls[1]?.data.quantity).toBe(4);
   });
@@ -391,7 +402,7 @@ describe("DraftEditorController", () => {
         sessionEnvelope({ id: "s1", draft: { state: "EDITABLE", items: [draftLine(1)] } }),
     });
 
-    await harness.controller.addItem("item-1");
+    await harness.controller.addItem("item-1", harness.session);
 
     expect(harness.calls).toHaveLength(1);
     expect(Object.keys(harness.calls[0]!.data).sort()).toEqual(["menu_item_id", "request_id"]);
@@ -514,5 +525,28 @@ describe("DraftEditorController", () => {
     expect(ids).toHaveLength(3);
     expect(ids[1]).toBe(ids[0]);
     expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it("reuses a remove request id after failure and resets it after success", async () => {
+    let attempts = 0;
+    const harness = createHarness({
+      remove: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new ApiError(503, "UNAVAILABLE", "try again");
+        return sessionEnvelope({ id: "s1" });
+      },
+    });
+
+    await expect(harness.controller.removeItem("s1", "line-1")).rejects.toThrow("try again");
+    await harness.controller.removeItem("s1", "line-1");
+    await harness.controller.removeItem("s1", "line-1");
+
+    const ids = harness.calls.map((call) => call.data.request_id);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+    expect(harness.calls.every((call) => call.op === "remove" && call.itemId === "line-1")).toBe(
+      true,
+    );
   });
 });
