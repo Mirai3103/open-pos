@@ -175,6 +175,7 @@ export function App() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [requestingBill, setRequestingBill] = useState(false);
   const [billError, setBillError] = useState<string | null>(null);
+  const [qrRevealed, setQrRevealed] = useState(false);
 
   // Stable idempotency key per cart attempt; reset on cart mutation or successful submit.
   const clientRequestIdRef = useRef<string | null>(null);
@@ -487,12 +488,23 @@ export function App() {
     refreshMenuSilently,
   ]);
 
+  // Staff acknowledging the bill call must not take the QR away mid-transfer, so
+  // it stays revealed until nothing is left to pay by QR.
+  const hasVietQr = Boolean(status?.vietqr);
+  if (!hasVietQr && qrRevealed) {
+    setQrRevealed(false);
+  } else if (hasVietQr && status?.bill_request.open && !qrRevealed) {
+    setQrRevealed(true);
+  }
+
   const handleRequestBill = useCallback(async () => {
     if (!token || requestingBill) {
       return;
     }
     setRequestingBill(true);
     setBillError(null);
+    // Show the QR even if calling staff fails: the guest can still transfer.
+    setQrRevealed(hasVietQr);
 
     try {
       const res = await requestGuestBill(token);
@@ -528,7 +540,7 @@ export function App() {
     } finally {
       setRequestingBill(false);
     }
-  }, [token, requestingBill, refreshStatus]);
+  }, [token, requestingBill, hasVietQr, refreshStatus]);
 
   const handleTabChange = useCallback(
     (tab: GuestTab) => {
@@ -619,6 +631,7 @@ export function App() {
               status={status}
               requestingBill={requestingBill}
               billError={billError}
+              qrRevealed={qrRevealed}
               onRequestBill={() => void handleRequestBill()}
               onGoToMenu={() => setActiveTab("menu")}
             />

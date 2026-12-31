@@ -108,6 +108,7 @@ describe("TableOrdersView promotions copy", () => {
         status={status}
         requestingBill={false}
         billError={null}
+        qrRevealed={false}
         onRequestBill={() => {}}
         onGoToMenu={() => {}}
       />,
@@ -177,6 +178,7 @@ describe("TableOrdersView promotions copy", () => {
         status={status}
         requestingBill={false}
         billError={null}
+        qrRevealed={false}
         onRequestBill={() => {}}
         onGoToMenu={() => {}}
       />,

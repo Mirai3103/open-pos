@@ -1,6 +1,6 @@
 import { Button } from "@base-ui/react/button";
-import { Check, Copy } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
+import { Check, Copy, Download } from "lucide-react";
+import { QRCodeCanvas } from "qrcode.react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GuestVietQR } from "../lib/api";
 import { BRAND_NAME } from "../lib/brand";
@@ -13,16 +13,19 @@ export interface VietQrCardProps {
   storeName?: string;
 }
 
-type CopyField = "account" | "reference";
+type CopyField = "account" | "reference" | "amount";
 
 /**
  * Offline-rendered VietQR card matching `.stitch/designs/zen-specialty/don-cua-ban.html`.
- * Builds the EMVCo / NAPAS payload locally via `buildVietQrPayload` and renders a vector
- * SVG matrix with `qrcode.react` (zero external image or API calls).
+ * Builds the EMVCo / NAPAS payload locally via `buildVietQrPayload` (zero external image or
+ * API calls). The QR is shown as a PNG `<img>` so guests can press and hold to save it, then
+ * pick it in their bank app: they cannot scan their own screen.
  */
 export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
   const [copiedField, setCopiedField] = useState<CopyField | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [qrImage, setQrImage] = useState<string | null>(null);
+  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -45,6 +48,20 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
       return null;
     }
   }, [vietqr.bank_bin, vietqr.account_number, vietqr.amount_vnd, vietqr.transfer_reference]);
+
+  useEffect(() => {
+    setQrImage(payload ? (qrCanvasRef.current?.toDataURL("image/png") ?? null) : null);
+  }, [payload]);
+
+  function handleSaveQr() {
+    if (!qrImage) return;
+    const link = document.createElement("a");
+    link.href = qrImage;
+    link.download = `vietqr-${vietqr.transfer_reference}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
 
   async function handleCopy(field: CopyField, value: string) {
     const ok = await copyTextWithFallback(value);
@@ -76,17 +93,38 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
           </span>
         </div>
 
-        {/* Offline Vector VietQR Matrix */}
         {payload && (
-          <div className="p-3 bg-surface-container-lowest border border-outline-variant rounded-sm">
-            <QRCodeSVG
+          <div className="w-full flex flex-col items-center gap-3">
+            <QRCodeCanvas
+              ref={qrCanvasRef}
               value={payload}
-              size={176}
+              size={720}
               level="M"
-              fgColor="#261710"
+              marginSize={4}
+              fgColor="#000000"
               bgColor="#FFFFFF"
-              title={`Mã VietQR thanh toán ${storeName?.trim() || BRAND_NAME}`}
+              hidden
             />
+            <div className="size-52 bg-white border border-outline-variant rounded-sm overflow-hidden">
+              {qrImage && (
+                <img
+                  src={qrImage}
+                  alt={`Mã VietQR thanh toán ${storeName?.trim() || BRAND_NAME}`}
+                  className="size-full"
+                />
+              )}
+            </div>
+            <Button
+              type="button"
+              onClick={handleSaveQr}
+              className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change inline-flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              <span className="font-label text-label-lg">Lưu mã QR</span>
+            </Button>
+            <p className="font-body text-body-sm text-on-surface-variant text-center text-pretty">
+              Hoặc nhấn giữ mã để lưu ảnh, rồi chọn ảnh trong app ngân hàng hoặc MoMo.
+            </p>
           </div>
         )}
 
@@ -160,13 +198,33 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
             </div>
           </div>
 
-          <div className="pt-2.5 flex items-center justify-between gap-3">
+          <div className="pt-1.5 flex items-center justify-between gap-2">
             <span className="font-body text-body-sm text-on-surface-variant shrink-0">
               Số tiền đã xác nhận
             </span>
-            <span className="font-title text-title-md text-primary tabular-nums">
-              {formatVND(vietqr.amount_vnd)}
-            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-title text-title-md text-primary tabular-nums">
+                {formatVND(vietqr.amount_vnd)}
+              </span>
+              <Button
+                type="button"
+                onClick={() => void handleCopy("amount", String(vietqr.amount_vnd))}
+                aria-label="Sao chép số tiền"
+                className="min-h-11 px-2.5 -mr-1.5 rounded-xs text-primary hover:bg-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change inline-flex items-center gap-1 shrink-0"
+              >
+                {copiedField === "amount" ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-success" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="font-label text-label-sm text-success">Đã chép</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="font-label text-label-sm">Chép</span>
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -175,7 +233,9 @@ export function VietQrCard({ vietqr, storeName }: VietQrCardProps) {
             ? "Đã sao chép số tài khoản"
             : copiedField === "reference"
               ? "Đã sao chép nội dung chuyển khoản"
-              : ""}
+              : copiedField === "amount"
+                ? "Đã sao chép số tiền"
+                : ""}
         </span>
 
         {copyError && (

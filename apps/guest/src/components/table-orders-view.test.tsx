@@ -73,6 +73,7 @@ describe("TableOrdersView manual discounts and privacy (Spec §6)", () => {
         status={status}
         requestingBill={false}
         billError={null}
+        qrRevealed={false}
         onRequestBill={() => {}}
         onGoToMenu={() => {}}
       />,

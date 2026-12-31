@@ -25,6 +25,8 @@ export interface TableOrdersViewProps {
   status: GuestTableStatusResponse;
   requestingBill: boolean;
   billError: string | null;
+  /** The guest asked to pay on this phone; keeps the QR up after staff acknowledge. */
+  qrRevealed: boolean;
   onRequestBill: () => void;
   onGoToMenu: () => void;
 }
@@ -53,6 +55,7 @@ export function TableOrdersView({
   status,
   requestingBill,
   billError,
+  qrRevealed,
   onRequestBill,
   onGoToMenu,
 }: TableOrdersViewProps) {
@@ -80,6 +83,8 @@ export function TableOrdersView({
 
   const { confirmed_total_vnd, pending_total_vnd, discount_vnd, paid_vnd, unpaid_balance_vnd } = status.totals;
   const grandEstimatedVnd = confirmed_total_vnd + pending_total_vnd;
+  const hasQr = status.vietqr !== null;
+  const showQr = hasQr && (status.bill_request.open || qrRevealed);
   const billRequestedTime = status.bill_request.created_at
     ? formatTimeHHMM(status.bill_request.created_at)
     : "";
@@ -405,7 +410,9 @@ export function TableOrdersView({
               />
               <div className="min-w-0">
                 <p className="font-label text-label-md text-pretty">
-                  Đã báo nhân viên thanh toán — vui lòng chờ trong giây lát
+                  {hasQr
+                    ? "Đã báo nhân viên tới xác nhận — bạn có thể chuyển khoản theo mã bên dưới"
+                    : "Đã báo nhân viên thanh toán — vui lòng chờ trong giây lát"}
                 </p>
                 {billRequestedTime && (
                   <p className="font-body text-body-sm opacity-85 mt-0.5 tabular-nums">
@@ -415,25 +422,38 @@ export function TableOrdersView({
               </div>
             </div>
           ) : (
-            <Button
-              type="button"
-              disabled={requestingBill}
-              onClick={onRequestBill}
-              className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-[color,background-color,border-color,transform] duration-state-change ease-state-change inline-flex items-center justify-center gap-2"
-            >
-              {requestingBill && (
-                <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                disabled={requestingBill}
+                onClick={onRequestBill}
+                className="w-full min-h-12 px-6 rounded-card bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-[color,background-color,border-color,transform] duration-state-change ease-state-change inline-flex items-center justify-center gap-2"
+              >
+                {requestingBill && (
+                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                )}
+                <span className="font-label text-label-lg">
+                  {requestingBill
+                    ? "Đang báo nhân viên…"
+                    : showQr
+                      ? "Gọi lại nhân viên"
+                      : hasQr
+                        ? "Thanh toán"
+                        : "Gọi nhân viên thanh toán"}
+                </span>
+              </Button>
+              {hasQr && !showQr && (
+                <p className="font-body text-body-sm text-on-surface-variant text-center text-pretty">
+                  Hiện mã QR và báo nhân viên tới xác nhận
+                </p>
               )}
-              <span className="font-label text-label-lg">
-                {requestingBill ? "Đang báo nhân viên…" : "Gọi nhân viên thanh toán"}
-              </span>
-            </Button>
+            </div>
           )}
         </section>
       )}
 
       {/* Section 4: Offline VietQR Card */}
-      {status.vietqr && <VietQrCard vietqr={status.vietqr} storeName={storeName} />}
+      {showQr && status.vietqr && <VietQrCard vietqr={status.vietqr} storeName={storeName} />}
 
       {/* Helpful menu link when only rejected rounds were shown */}
       {!hasActiveOrders && hasRejected && (
