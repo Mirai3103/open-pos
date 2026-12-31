@@ -397,7 +397,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           Push-Location apps/desktop/build
-          wails3 generate icons -input appicon.png -windowsfilename windows/icon.ico
+          wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           wails3 generate syso -arch amd64 -icon windows/icon.ico -manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_amd64.syso
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
