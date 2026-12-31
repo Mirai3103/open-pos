@@ -31,17 +31,17 @@ import com.laffy.openpos.core.network.MenuItem
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.WireStates
-import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.dinein.ui.CancelUnitDialog
 import com.laffy.openpos.feature.dinein.ui.ChangeTablesDialog
 import com.laffy.openpos.feature.dinein.ui.MergeSessionDialog
 import com.laffy.openpos.feature.dinein.ui.WithdrawRoundDialog
 import com.laffy.openpos.feature.discount.ManualDiscountOutcome
 import com.laffy.openpos.feature.discount.ManualDiscountTarget
-import com.laffy.openpos.feature.discount.ManualDiscountUiState
 import com.laffy.openpos.feature.discount.ui.ManualDiscountDialog
 import com.laffy.openpos.feature.discount.ui.ZeroDiscountConfirmDialog
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.session.SessionUiState
+import com.laffy.openpos.feature.sales.session.ZeroConfirmKind
 import com.laffy.openpos.feature.sales.rules.BillDiscountTarget
 import com.laffy.openpos.feature.sales.rules.DraftLineEdit
 import com.laffy.openpos.feature.sales.rules.ManualDiscountKind
@@ -110,10 +110,8 @@ class SalesActions(
     ) -> ManualDiscountOutcome = { _, _, _, _ -> ManualDiscountOutcome.Failed(R.string.error_generic) },
     val onRemoveManualDiscount: suspend (ManualDiscountTarget) -> Result<ServiceSession> =
         { Result.failure(IllegalStateException("Not wired")) },
-    val onConfirmZeroManualDiscount: () -> Unit = {},
-    val onDismissZeroManualDiscount: () -> Unit = {},
-    val onConfirmZeroSend: () -> Unit = {},
-    val onDismissZeroSend: () -> Unit = {},
+    val onConfirmZero: () -> Unit = {},
+    val onDismissZero: () -> Unit = {},
     val onShowNotice: (Int) -> Unit = {},
 )
 
@@ -156,11 +154,10 @@ private data class DiscountDialogRequest(
 @Composable
 fun SalesScreen(
     state: SaleState,
-    dineInState: DineInUiState,
+    sessionUiState: SessionUiState,
     actions: SalesActions,
     modifier: Modifier = Modifier,
     dialogsEnabled: Boolean = true,
-    manualDiscountState: ManualDiscountUiState = ManualDiscountUiState(),
 ) {
     val scope = rememberCoroutineScope()
     val currentSessionId = state.session?.id
@@ -248,8 +245,7 @@ fun SalesScreen(
     val imageLoader = LocalMenuImageLoader.current
     val serverUrl = LocalMenuServerUrl.current
 
-    val canPickFromMenu = state.canSell && !dineInState.sending && !dineInState.mutating &&
-        !manualDiscountState.mutating &&
+    val canPickFromMenu = state.canSell &&
         if (sessionIsDineIn) {
             dineInStatus.canOrder
         } else {
@@ -285,10 +281,7 @@ fun SalesScreen(
         session != null && it.sessionId == currentSessionId
     }
     val activeOrderNoteSession = session?.takeIf { orderNoteDialogSessionId == currentSessionId }
-    val activeZeroManualDiscount = manualDiscountState.pendingZeroConfirm?.takeIf {
-        session != null && it.target.sessionId == currentSessionId
-    }
-    val activeZeroSendVnd = dineInState.pendingZeroConfirmVnd
+    val activeZero = sessionUiState.zeroConfirm?.takeIf { it.kind != ZeroConfirmKind.CHECKOUT }
 
     val workspaceDialogOpen = dialogsEnabled && (
         activePickerTarget != null ||
@@ -300,11 +293,10 @@ fun SalesScreen(
             showOpenTableIdle ||
             activeDiscountRequest != null ||
             activeOrderNoteSession != null ||
-            activeZeroManualDiscount != null ||
-            activeZeroSendVnd != null
+            activeZero != null
         )
-    val dialogBusy = state.busy || dineInState.sending || dineInState.mutating || manualDiscountState.mutating
-    val discountBusy = manualDiscountState.mutating || discountDialogBusy || inlineDiscountBusy || orderNoteBusy
+    val dialogBusy = state.busy
+    val discountBusy = dialogBusy || discountDialogBusy || inlineDiscountBusy || orderNoteBusy
 
     fun removeInlineDiscount(target: ManualDiscountTarget) {
         if (inlineDiscountBusy || discountBusy || dialogBusy) return
@@ -394,7 +386,7 @@ fun SalesScreen(
             onSubmit = actions.onSubmit,
             onClose = actions.onClose,
             onDismissNotice = actions.onDismissNotice,
-            dineInState = dineInState,
+            sessionUiState = sessionUiState,
             onSelectMode = actions.onSelectMode,
             onSelectPaymentMethod = actions.onSelectPaymentMethod,
             onSelectTableClick = {
@@ -899,7 +891,7 @@ fun SalesScreen(
                 ManualDiscountDialog(
                     scope = req.target.scope,
                     current = req.current,
-                    busy = discountDialogBusy || manualDiscountState.mutating,
+                    busy = discountDialogBusy || dialogBusy,
                     errorRes = discountDialogErrorRes,
                     onSubmit = { kind, value, reason ->
                         if (discountDialogBusy || dialogBusy) return@ManualDiscountDialog
@@ -953,7 +945,7 @@ fun SalesScreen(
                         }
                     },
                     onDismiss = {
-                        if (!discountDialogBusy && !manualDiscountState.mutating) {
+                        if (!discountDialogBusy && !dialogBusy) {
                             discountDialogRequest = null
                             discountDialogErrorRes = null
                         }
@@ -1003,21 +995,13 @@ fun SalesScreen(
             }
         }
 
-        if (dialogsEnabled && activeZeroManualDiscount != null) {
+        if (dialogsEnabled && activeZero != null) {
             ZeroDiscountConfirmDialog(
-                discountAmountVnd = activeZeroManualDiscount.discountAmountVnd,
-                busy = manualDiscountState.mutating,
-                errorRes = manualDiscountState.zeroConfirmErrorRes,
-                onConfirm = actions.onConfirmZeroManualDiscount,
-                onDismiss = actions.onDismissZeroManualDiscount,
-            )
-        } else if (dialogsEnabled && activeZeroSendVnd != null) {
-            ZeroDiscountConfirmDialog(
-                discountAmountVnd = activeZeroSendVnd,
-                busy = dineInState.sending,
-                errorRes = null,
-                onConfirm = actions.onConfirmZeroSend,
-                onDismiss = actions.onDismissZeroSend,
+                discountAmountVnd = activeZero.amountVnd,
+                busy = state.busy,
+                errorRes = sessionUiState.zeroConfirmErrorRes,
+                onConfirm = actions.onConfirmZero,
+                onDismiss = actions.onDismissZero,
             )
         }
     }

@@ -36,8 +36,8 @@ import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.WireStates
-import com.laffy.openpos.feature.dinein.DineInUiState
 import com.laffy.openpos.feature.sales.SaleState
+import com.laffy.openpos.feature.sales.session.SessionUiState
 import com.laffy.openpos.feature.sales.rules.BillDiscountTarget
 import com.laffy.openpos.feature.sales.rules.CancelAction
 import com.laffy.openpos.feature.sales.rules.CancelSurface
@@ -88,7 +88,7 @@ private enum class DineInPrimaryAction { SEND, COLLECT, CLOSE }
 fun DineInPanel(
     state: SaleState,
     session: ServiceSession,
-    dineInState: DineInUiState,
+    sessionUiState: SessionUiState,
     showInlineNotice: Boolean,
     onSelectMode: (ServiceMode) -> Unit,
     onNewOrder: () -> Unit,
@@ -120,7 +120,7 @@ fun DineInPanel(
 ) {
     val status = deriveDineInStatus(session)
     val sendPlan = planSendToBar(status)
-    val busy = state.busy || dineInState.sending || dineInState.mutating || discountBusy
+    val busy = state.busy || discountBusy
     val canMutateDraft = state.connected && !busy && state.shiftOpen == true
     val modeLocked = !canSwitchMode(session)
 
@@ -140,7 +140,7 @@ fun DineInPanel(
 
     val showClearDraft = cancelActionFor(session, CancelSurface.DRAFT) == CancelAction.CLEAR_DRAFT
     val showAbandonTable = cancelActionFor(session, CancelSurface.DINE_IN_PANEL) == CancelAction.ABANDON_TABLE
-    val showWithdrawRound = canWithdrawRound(session, hasSendError = dineInState.sendError != null)
+    val showWithdrawRound = canWithdrawRound(session, hasSendError = sessionUiState.sendError != null)
 
     val baseChargeVnd = liveChecks.sumOf { it.baseChargeVnd ?: it.chargeVnd }
     val totalChargeVnd = liveChecks.sumOf { it.chargeVnd }
@@ -215,9 +215,9 @@ fun DineInPanel(
             )
         }
 
-        if (dineInState.sendError != null) {
+        if (sessionUiState.sendError != null) {
             SendErrorBanner(
-                message = stringResource(dineInState.sendError),
+                message = stringResource(sessionUiState.sendError),
                 showWithdrawButton = showWithdrawRound,
                 withdrawEnabled = state.connected && !busy,
                 onWithdrawClick = onWithdrawRoundClick,
@@ -480,7 +480,7 @@ fun DineInPanel(
                 DineInActions(
                     showSend = sendPlan.submit,
                     canSend = canSend,
-                    sending = dineInState.sending,
+                    sending = state.busy,
                     showCollect = status.openCheck != null && !status.hasMultipleOpenChecks,
                     canCollect = canPay,
                     showCollectBlockedHint = showCollectBlockedHint,
@@ -495,7 +495,7 @@ fun DineInPanel(
                         },
                     ),
                     abandonEnabled = state.connected && !busy,
-                    backEnabled = !dineInState.sending,
+                    backEnabled = !state.busy,
                     onSendToBar = onSendToBar,
                     onCheckout = onCheckout,
                     onClose = onClose,

@@ -3,48 +3,39 @@ package com.laffy.openpos.feature.sales
 import androidx.annotation.StringRes
 import com.laffy.openpos.R
 import com.laffy.openpos.core.command.AppCommands
-import com.laffy.openpos.core.command.CommandSlot
-import com.laffy.openpos.core.command.CommandTicket
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.CurrentShift
 import com.laffy.openpos.core.network.DraftItem
 import com.laffy.openpos.core.network.MenuCategory
 import com.laffy.openpos.core.network.MenuItem
-import com.laffy.openpos.core.network.NewDraftItem
 import com.laffy.openpos.core.network.PosApi
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.StoreProfile
 import com.laffy.openpos.core.network.WireStates
-import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.core.state.CommandGate
 import com.laffy.openpos.core.state.RefreshTicket
 import com.laffy.openpos.core.state.readCatching
 import com.laffy.openpos.core.storage.AppPrefs
-import com.laffy.openpos.feature.sales.rules.DraftLineEdit
 import com.laffy.openpos.feature.sales.rules.FollowNoticeData
-import com.laffy.openpos.feature.sales.rules.LineChange
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PendingFollow
 import com.laffy.openpos.feature.sales.rules.PendingOrder
-import com.laffy.openpos.feature.sales.rules.PickerConfig
 import com.laffy.openpos.feature.sales.rules.PosPhase
 import com.laffy.openpos.feature.sales.rules.ServiceMode
 import com.laffy.openpos.feature.sales.rules.TableSnapshot
-import com.laffy.openpos.feature.sales.rules.canSwitchMode
 import com.laffy.openpos.feature.sales.rules.derivePosPhase
 import com.laffy.openpos.feature.sales.rules.extendFollow
 import com.laffy.openpos.feature.sales.rules.isDineIn
-import com.laffy.openpos.feature.sales.rules.lineChanges
-import com.laffy.openpos.feature.sales.rules.matchesDraftItem
 import com.laffy.openpos.feature.sales.rules.mergedSurvivorId
-import com.laffy.openpos.feature.sales.rules.needsNewRound
-import com.laffy.openpos.feature.sales.rules.normalizeNote
 import com.laffy.openpos.feature.sales.rules.resolveFollowNotice
 import com.laffy.openpos.feature.sales.rules.tableSnapshot
 import com.laffy.openpos.feature.sales.rules.toPendingOrders
+import com.laffy.openpos.feature.sales.session.SessionCommandRun
+import com.laffy.openpos.feature.sales.session.SessionCommandScope
+import com.laffy.openpos.feature.sales.session.SessionRuntime
 import com.laffy.openpos.feature.tables.rules.FloorTable
 import com.laffy.openpos.feature.tables.rules.UnassignedOrder
 import com.laffy.openpos.feature.tables.rules.toFloorTables
@@ -61,19 +52,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
-
-private data class StartSessionIntent(val mode: ServiceMode)
-
-private data class OrderNoteIntent(val sessionId: String, val note: String)
-
-private data class AbandonIntent(val sessionId: String, val reason: String)
-
-private object SaleSlots {
-    val start = CommandSlot<StartSessionIntent>("sale.start")
-    val orderNote = CommandSlot<OrderNoteIntent>("sale.order_note")
-    val abandon = CommandSlot<AbandonIntent>("sale.abandon")
-    val close = CommandSlot<String>("sale.close")
-}
 
 data class SaleState(
     val menu: List<MenuCategory>? = null,
@@ -106,7 +84,12 @@ data class SaleState(
 
 /**
  * Single source of truth for server-projected sales state, floor tables,
- * serialized commands, stale-refetch protection, and the active Service Session pointer.
+ * serialized command execution, stale-refetch protection, and the active
+ * Service Session pointer.
+ *
+ * Mutations live in [SessionRuntime] consumers under `feature/sales/session`;
+ * [runSessionCommand] is the one gate acquisition every Service Session command
+ * goes through, and [SaleState.busy] is the single busy state.
  */
 class SaleStore(
     private val api: () -> PosApi,
@@ -137,9 +120,6 @@ class SaleStore(
     private var lastActiveSnapshotSessionId: String? = null
     private var pendingFollow: PendingFollow? = null
 
-    @Volatile
-    private var selfClosedSessionId: String? = null
-
     init {
         commands.bindServiceSession(prefs.activeSessionId?.takeIf { it.isNotBlank() })
     }
@@ -150,14 +130,6 @@ class SaleStore(
                 shiftOpen = shift?.state == WireStates.OPEN,
                 shiftState = shift?.state,
             )
-        }
-    }
-
-    /** Clears the active session cleanly when closed from another workspace tab (e.g. Pending Orders). */
-    fun markSessionClosed(sessionId: String) {
-        selfClosedSessionId = sessionId
-        if (currentActiveSessionId() == sessionId) {
-            dropActivePointer(showGoneNotice = false, clearNotice = true)
         }
     }
 
@@ -241,7 +213,7 @@ class SaleStore(
 
             val epochAtStart = ticket.epoch
             val versionAtStart = gate.commandVersion()
-            val activeId = if (readActive) currentActiveSessionId() else null
+            val activeId = if (readActive) currentSessionId() else null
             val client = api()
 
             val results = coroutineScope {
@@ -307,22 +279,22 @@ class SaleStore(
             var followOutcome: FollowOutcome? = null
             var resolvedFollowNotice: FollowNoticeData? = null
             val activeResult = results.active
-            if (activeId != null && activeResult != null && currentActiveSessionId() == activeId) {
+            if (activeId != null && activeResult != null && currentSessionId() == activeId) {
                 if (activeResult.isSuccess) {
                     val fetched = activeResult.getOrThrow()
                     if (mergedSurvivorId(fetched) != null) {
-                        followOutcome = followMergedSession(fetched, epochAtStart, ticket)
+                        followOutcome = followMergedSession(fetched, epochAtStart, ticket, suppressGoneFor = null)
                         if (followOutcome == FollowOutcome.Superseded) return
                     } else if (isSessionGone(fetched)) {
                         dropActive = true
-                        showGoneNotice = selfClosedSessionId != activeId
+                        showGoneNotice = true
                     } else {
                         resolvedFollowNotice = resolvePendingFollowIfMatches(fetched)
                         recordActiveSnapshot(fetched)
                     }
                 } else if (isNotFoundError(activeResult.exceptionOrNull())) {
                     dropActive = true
-                    showGoneNotice = selfClosedSessionId != activeId
+                    showGoneNotice = true
                 }
             }
 
@@ -358,7 +330,7 @@ class SaleStore(
                     followOutcome is FollowOutcome.Followed -> followOutcome.session
                     followOutcome == FollowOutcome.Dropped -> null
                     followOutcome == FollowOutcome.Failed -> null
-                    activeId == null || (currentActiveSessionId() != activeId && !dropActive) -> current.session
+                    activeId == null || (currentSessionId() != activeId && !dropActive) -> current.session
                     dropActive -> null
                     activeResult?.isSuccess == true -> activeResult.getOrThrow()
                     else -> current.session
@@ -390,79 +362,125 @@ class SaleStore(
                     followNotice = nextFollowNotice,
                 )
             }
-            commands.bindServiceSession(currentActiveSessionId())
+            commands.bindServiceSession(currentSessionId())
             return
         }
     }
 
     /**
-     * Runs one command at a time. Returns `null` immediately when another command
-     * is already running so impatient double taps never send duplicate commands.
+     * Runs [block] through the shared command gate and returns its result with the
+     * acquired epoch. Returns `null` immediately when another command is already
+     * running so impatient double taps never send duplicate commands.
      */
+    internal suspend fun <T> runSessionCommand(
+        suppressGoneFor: String? = null,
+        block: suspend SessionCommandScope.() -> T,
+    ): SessionCommandRun<T>? {
+        val run = gate.runCommand(
+            onAcquired = {
+                _state.update { it.copy(busy = true) }
+            },
+            onReleased = {
+                _state.update { it.copy(busy = false) }
+            },
+            block = { epochAtStart ->
+                SessionCommandScope(
+                    store = this,
+                    api = api(),
+                    epochAtStart = epochAtStart,
+                    suppressGoneFor = suppressGoneFor,
+                ).block()
+            },
+            onDeferred = { deferred ->
+                if (deferred.topics.isNotEmpty()) {
+                    refresh(deferred.topics, includeShift = deferred.includeShift)
+                } else if (deferred.activeOnly) {
+                    refreshActiveSession()
+                }
+            },
+        ) ?: return null
+        return SessionCommandRun(run.value, run.epoch)
+    }
+
+    /** Convenience wrapper used by tests/blockers: runs one result-returning command. */
     suspend fun <T> command(block: suspend (PosApi) -> T): Result<T>? =
-        runCommandWithEpoch { client, _ -> block(client) }?.first
+        runSessionCommand { call { api -> block(api) } }?.value
 
-    private suspend fun <T> runCommandWithEpoch(
-        selfClosingSessionId: String? = null,
-        skipRereadIf: (Throwable) -> Boolean = { false },
-        block: suspend (PosApi, Long) -> T,
-    ): Pair<Result<T>, Long>? {
-        var acquired = false
-        try {
-            val run = gate.runCommand(
-                onAcquired = {
-                    acquired = true
-                    if (selfClosingSessionId != null) {
-                        selfClosedSessionId = selfClosingSessionId
-                    }
-                    _state.update { it.copy(busy = true) }
-                },
-                onReleased = {
-                    _state.update { it.copy(busy = false) }
-                },
-                block = { epochAtStart ->
-                    val result = try {
-                        Result.success(block(api(), epochAtStart))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        Result.failure(e)
-                    }
+    internal fun updateState(transform: (SaleState) -> SaleState) {
+        _state.update(transform)
+    }
 
-                    val error = result.exceptionOrNull()
-                    if (
-                        gate.isEpochCurrent(epochAtStart) &&
-                        error != null &&
-                        !skipRereadIf(error) &&
-                        shouldRereadAfterError(error)
-                    ) {
-                        val activeId = currentActiveSessionId()
-                        if (activeId != null) {
-                            rereadActiveSessionAfterError(activeId, epochAtStart)
-                        } else if (isOutcomeUnknown(error)) {
-                            _state.update { it.copy(connected = false) }
-                        }
-                    }
-                    result
-                },
-                onDeferred = { deferred ->
-                    if (deferred.topics.isNotEmpty()) {
-                        refresh(deferred.topics, includeShift = deferred.includeShift)
-                    } else if (deferred.activeOnly) {
-                        refreshActiveSession()
-                    }
-                },
-            ) ?: return null
-            return run.value to run.epoch
-        } finally {
-            if (acquired && selfClosingSessionId != null && selfClosedSessionId == selfClosingSessionId) {
-                selfClosedSessionId = null
+    internal fun currentSessionId(): String? = prefs.activeSessionId?.takeIf { it.isNotBlank() }
+
+    internal fun isEpochCurrent(epochAtStart: Long): Boolean = gate.isEpochCurrent(epochAtStart)
+
+    internal fun shouldRereadAfterError(error: Throwable): Boolean = when (error) {
+        is PosApiException -> error.statusCode == HTTP_CONFLICT || error.isOutcomeUnknown
+        is IOException -> true
+        else -> false
+    }
+
+    internal suspend fun rereadActiveSessionAfterError(
+        error: Throwable,
+        epochAtStart: Long,
+        suppressGoneFor: String?,
+    ) {
+        val activeId = currentSessionId()
+        if (activeId != null) {
+            rereadActiveSessionReturning(activeId, epochAtStart, suppressGoneFor)
+        } else if (isOutcomeUnknown(error)) {
+            _state.update { it.copy(connected = false) }
+        }
+    }
+
+    internal suspend fun applyActiveIfMatches(
+        sessionId: String,
+        session: ServiceSession,
+        epochAtStart: Long,
+        suppressGoneFor: String?,
+    ) {
+        if (!gate.isEpochCurrent(epochAtStart)) return
+        if (currentSessionId() != sessionId) return
+        if (mergedSurvivorId(session) != null) {
+            val outcome = followMergedSession(session, epochAtStart, suppressGoneFor = suppressGoneFor)
+            if (!gate.isEpochCurrent(epochAtStart)) return
+            if (outcome is FollowOutcome.Followed) {
+                _state.update { current ->
+                    current.copy(
+                        session = outcome.session,
+                        followNotice = outcome.notice ?: current.followNotice,
+                        connected = true,
+                    )
+                }
+            }
+        } else if (isSessionGone(session)) {
+            dropActivePointer(showGoneNotice = suppressGoneFor != sessionId)
+        } else {
+            val resolvedFollow = resolvePendingFollowIfMatches(session)
+            recordActiveSnapshot(session)
+            _state.update { current ->
+                current.copy(
+                    session = session,
+                    followNotice = resolvedFollow ?: current.followNotice,
+                    connected = true,
+                )
             }
         }
     }
 
+    /**
+     * Applies a server-returned projection for the active Service Session. When the
+     * returned session merged into a survivor, follows the survivor pointer.
+     */
     fun applySession(session: ServiceSession) {
-        val activeId = currentActiveSessionId() ?: return
+        applySessionProjection(session, suppressGoneFor = null)
+    }
+
+    internal fun applySessionProjection(
+        session: ServiceSession,
+        suppressGoneFor: String?,
+    ) {
+        val activeId = currentSessionId() ?: return
         if (session.id != activeId) return
         commands.bindServiceSession(activeId)
         val intoId = mergedSurvivorId(session)
@@ -471,7 +489,7 @@ class SaleStore(
             _state.update { it.copy(session = null) }
             scope.launch { refreshActiveSession() }
         } else if (isSessionGone(session)) {
-            dropActivePointer(showGoneNotice = selfClosedSessionId != activeId)
+            dropActivePointer(showGoneNotice = suppressGoneFor != activeId)
         } else {
             val resolvedFollow = resolvePendingFollowIfMatches(session)
             recordActiveSnapshot(session)
@@ -484,14 +502,9 @@ class SaleStore(
         }
     }
 
-    fun openMergedSurvivor(survivor: ServiceSession) {
-        val changed = currentActiveSessionId() != survivor.id
+    internal fun adoptMergedSurvivor(survivor: ServiceSession) {
         prefs.activeSessionId = survivor.id
         commands.bindServiceSession(survivor.id)
-        commands.clear(SaleSlots.start)
-        if (changed) {
-            selfClosedSessionId = null
-        }
         clearFollowState()
         if (survivor.state == WireStates.ACTIVE) {
             recordActiveSnapshot(survivor)
@@ -505,291 +518,19 @@ class SaleStore(
         }
     }
 
-    fun setPreferredPaymentMethod(method: PaymentMethod) {
-        _state.update { it.copy(preferredPaymentMethod = method) }
+    internal fun activateStartedSession(started: ServiceSession) {
+        prefs.activeSessionId = started.id
+        commands.bindServiceSession(started.id)
+        recordActiveSnapshot(started)
+        _state.update { it.copy(session = started, notice = null, followNotice = null) }
     }
 
-    suspend fun switchMode(mode: ServiceMode): Boolean {
-        val activeId = currentActiveSessionId()
-        if (activeId == null) {
-            if (_state.value.preferredMode != mode) {
-                commands.clear(SaleSlots.start)
-            }
-            _state.update { it.copy(preferredMode = mode) }
-            return true
-        }
-        val current = _state.value.session?.takeIf { it.id == activeId }
-        if (current != null) {
-            val currentMode = if (isDineIn(current)) ServiceMode.DINE_IN else ServiceMode.TAKEAWAY
-            if (currentMode == mode) {
-                _state.update { it.copy(preferredMode = mode) }
-                return true
-            }
-            if (!canSwitchMode(current)) {
-                _state.update { it.copy(notice = R.string.error_service_mode_locked) }
-                return false
-            }
-        }
-        val modeValue = if (mode == ServiceMode.DINE_IN) WireValues.SERVICE_MODE_DINE_IN else WireValues.SERVICE_MODE_TAKEAWAY
-        return runSessionMutation(activeId) { client, epochAtStart ->
-            val updated = client.setServiceMode(activeId, modeValue, commands.freshId())
-            applyActiveIfMatches(activeId, updated, epochAtStart)
-            if (gate.isEpochCurrent(epochAtStart) && currentActiveSessionId() == activeId && updated.state == WireStates.ACTIVE) {
-                _state.update { it.copy(preferredMode = mode) }
-            }
-        }
-    }
-
-    suspend fun addItem(item: MenuItem, config: PickerConfig): Boolean {
-        val normalized = config.copy(
-            sizeId = config.sizeId?.takeIf { it.isNotEmpty() },
-            note = normalizeNote(config.note),
-        )
-        var hadActiveSession = currentActiveSessionId() != null
-        var alreadyRereadError: Throwable? = null
-        val outcome = runCommandWithEpoch(
-            skipRereadIf = { it === alreadyRereadError },
-        ) { client, epochAtStart ->
-            val sessionId = currentActiveSessionId() ?: run {
-                val mode = _state.value.preferredMode
-                val ticket = commands.request(SaleSlots.start, StartSessionIntent(mode))
-                val started = try {
-                    if (mode == ServiceMode.DINE_IN) {
-                        client.startDineIn(emptyList(), ticket.requestId)
-                    } else {
-                        client.startTakeaway(ticket.requestId)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    commands.fail(ticket, e)
-                    throw e
-                }
-                if (!gate.isEpochCurrent(epochAtStart)) return@runCommandWithEpoch false
-                commands.succeed(ticket)
-                prefs.activeSessionId = started.id
-                commands.bindServiceSession(started.id)
-                hadActiveSession = true
-                recordActiveSnapshot(started)
-                _state.update { it.copy(session = started, notice = null, followNotice = null) }
-                started.id
-            }
-            addItemToSession(
-                client = client,
-                sessionId = sessionId,
-                item = item,
-                normalized = normalized,
-                epochAtStart = epochAtStart,
-                allowMergeRetry = true,
-                onRereadDone = { alreadyRereadError = it },
-            )
-        } ?: return false
-        val (result, epochAtStart) = outcome
-        if (!gate.isEpochCurrent(epochAtStart)) return false
-
-        return if (result.isSuccess) {
-            val added = result.getOrDefault(false)
-            if (added && currentActiveSessionId() != null) {
-                _state.update { it.copy(notice = null) }
-            }
-            added
-        } else {
-            reportCommandError(result.exceptionOrNull()!!, hadActiveSessionBefore = hadActiveSession)
-            false
-        }
-    }
-
-    private suspend fun addItemToSession(
-        client: PosApi,
-        sessionId: String,
-        item: MenuItem,
-        normalized: PickerConfig,
-        epochAtStart: Long,
-        allowMergeRetry: Boolean,
-        onRereadDone: (Throwable) -> Unit,
-    ): Boolean {
-        val addedSession = try {
-            if (!ensureEditableDraft(client, sessionId, epochAtStart, onRereadDone)) {
-                val survivorId = currentActiveSessionId()
-                return if (allowMergeRetry && survivorId != null && survivorId != sessionId) {
-                    addItemToSession(
-                        client = client,
-                        sessionId = survivorId,
-                        item = item,
-                        normalized = normalized,
-                        epochAtStart = epochAtStart,
-                        allowMergeRetry = false,
-                        onRereadDone = onRereadDone,
-                    )
-                } else {
-                    false
-                }
-            }
-            if (!gate.isEpochCurrent(epochAtStart) || currentActiveSessionId() != sessionId) return false
-
-            val prevItem = _state.value.session
-                ?.takeIf { it.id == sessionId }
-                ?.draft?.items
-                ?.firstOrNull { line -> matchesDraftItem(line, item.id, normalized) }
-
-            val updated = client.addItem(
-                sessionId = sessionId,
-                item = NewDraftItem(
-                    menuItemId = item.id,
-                    sizeId = normalized.sizeId,
-                    optionIds = normalized.optionIds,
-                    note = normalized.note,
-                ),
-                requestId = commands.freshId(),
-            )
-            applyActiveIfMatches(sessionId, updated, epochAtStart)
-            if (currentActiveSessionId() != sessionId) return false
-            prevItem to updated
-        } catch (e: PosApiException) {
-            if (e.statusCode == HTTP_CONFLICT && allowMergeRetry && e.code != ServerErrorCodes.NEW_ORDER_DRAFT_NOT_AVAILABLE) {
-                onRereadDone(e)
-                rereadActiveSessionAfterError(sessionId, epochAtStart)
-                val survivorId = currentActiveSessionId()
-                if (survivorId != null && survivorId != sessionId) {
-                    return addItemToSession(
-                        client = client,
-                        sessionId = survivorId,
-                        item = item,
-                        normalized = normalized,
-                        epochAtStart = epochAtStart,
-                        allowMergeRetry = false,
-                        onRereadDone = onRereadDone,
-                    )
-                }
-            }
-            throw e
-        }
-
-        val (prevItem, sessionAfterAdd) = addedSession
-        if (normalized.quantity > 1) {
-            val draftItems = sessionAfterAdd.draft?.items.orEmpty()
-            val targetItem = draftItems.lastOrNull { line ->
-                matchesDraftItem(line, item.id, normalized)
-            } ?: draftItems.lastOrNull()
-            if (targetItem != null) {
-                val prevQty = prevItem?.quantity ?: 0
-                val targetQty = prevQty + normalized.quantity
-                val updated = client.setQuantity(
-                    sessionId = sessionId,
-                    itemId = targetItem.id,
-                    quantity = targetQty,
-                    requestId = commands.freshId(),
-                )
-                applyActiveIfMatches(sessionId, updated, epochAtStart)
-            }
-        }
-        return currentActiveSessionId() == sessionId
-    }
-
-    private suspend fun ensureEditableDraft(
-        client: PosApi,
-        sessionId: String,
-        epochAtStart: Long,
-        onRereadDone: (Throwable) -> Unit,
-    ): Boolean {
-        val currentSession = _state.value.session?.takeIf { it.id == sessionId }
-        if (!needsNewRound(currentSession)) return true
-        return try {
-            val drafted = client.startNewDraft(sessionId, commands.freshId())
-            applyActiveIfMatches(sessionId, drafted, epochAtStart)
-            gate.isEpochCurrent(epochAtStart) && currentActiveSessionId() == sessionId
-        } catch (e: PosApiException) {
-            if (e.code != ServerErrorCodes.NEW_ORDER_DRAFT_NOT_AVAILABLE) throw e
-            onRereadDone(e)
-            val fresh = rereadActiveSessionReturning(sessionId, epochAtStart) ?: throw e
-            if (currentActiveSessionId() != sessionId) return false
-            if (fresh.draft?.state != WireStates.EDITABLE) throw e
-            true
-        }
-    }
-
-    suspend fun editLine(line: DraftItem, edit: DraftLineEdit, config: PickerConfig): Boolean {
-        val sessionId = currentActiveSessionId() ?: return false
-        val normalized = config.copy(
-            sizeId = config.sizeId?.takeIf { it.isNotEmpty() },
-            note = normalizeNote(config.note),
-        )
-        val changes = lineChanges(edit.stored, normalized)
-        if (changes.isEmpty()) return true
-
-        return runSessionMutation(sessionId) { client, epochAtStart ->
-            for (change in changes) {
-                val updated = when (change) {
-                    is LineChange.Quantity -> client.setQuantity(sessionId, line.id, change.value, commands.freshId())
-                    is LineChange.Modifiers -> client.setModifiers(sessionId, line.id, change.ids, commands.freshId())
-                    is LineChange.Note -> client.setNote(sessionId, line.id, change.text, commands.freshId())
-                    is LineChange.Size -> client.setSize(sessionId, line.id, change.id, commands.freshId())
-                }
-                applyActiveIfMatches(sessionId, updated, epochAtStart)
-            }
-        }
-    }
-
-    suspend fun setQuantity(line: DraftItem, quantity: Int): Boolean {
-        val sessionId = currentActiveSessionId() ?: return false
-        return runSessionMutation(sessionId) { client, epochAtStart ->
-            val updated = if (quantity <= 0) {
-                client.removeItem(sessionId, line.id, commands.freshId())
-            } else {
-                client.setQuantity(sessionId, line.id, quantity, commands.freshId())
-            }
-            applyActiveIfMatches(sessionId, updated, epochAtStart)
-        }
-    }
-
-    suspend fun removeLine(line: DraftItem): Boolean {
-        val sessionId = currentActiveSessionId() ?: return false
-        return runSessionMutation(sessionId) { client, epochAtStart ->
-            val updated = client.removeItem(sessionId, line.id, commands.freshId())
-            applyActiveIfMatches(sessionId, updated, epochAtStart)
-        }
-    }
-
-    suspend fun setOrderNote(note: String): Result<ServiceSession> {
-        val sessionId = currentActiveSessionId()
-            ?: return Result.failure(IllegalStateException("No active session"))
-        val trimmed = note.trim()
-        val intent = OrderNoteIntent(sessionId, trimmed)
-        var ticket: CommandTicket<OrderNoteIntent>? = null
-        val outcome = runCommandWithEpoch { client, epochAtStart ->
-            val currentTicket = commands.request(SaleSlots.orderNote, intent)
-            ticket = currentTicket
-            val updated = client.setOrderNote(sessionId, trimmed, currentTicket.requestId)
-            commands.succeed(currentTicket)
-            if (gate.isEpochCurrent(epochAtStart)) {
-                applyActiveIfMatches(sessionId, updated, epochAtStart)
-            }
-            updated
-        } ?: return Result.failure(IllegalStateException("Another command is already running"))
-        val (result, epochAtStart) = outcome
-        if (!gate.isEpochCurrent(epochAtStart)) {
-            return Result.failure(CancellationException("Session reset"))
-        }
-        result.onFailure { error -> ticket?.let { commands.fail(it, error) } }
-        return result
-    }
-
-    fun hold() {
-        prefs.activeSessionId = null
-        commands.bindServiceSession(null)
-        clearFollowState()
-        selfClosedSessionId = null
-        _state.update { it.copy(session = null, notice = null, followNotice = null) }
-    }
-
-    fun open(sessionId: String) {
-        val changed = currentActiveSessionId() != sessionId
+    internal fun openSession(sessionId: String) {
+        val changed = currentSessionId() != sessionId
         prefs.activeSessionId = sessionId
         commands.bindServiceSession(sessionId)
-        commands.clear(SaleSlots.start)
         if (changed) {
             clearFollowState()
-            selfClosedSessionId = null
         }
         _state.update { current ->
             current.copy(
@@ -801,61 +542,15 @@ class SaleStore(
         scope.launch { refreshActiveSession() }
     }
 
-    suspend fun abandon(reason: String = WireValues.ABANDON_REASON_CUSTOMER_REQUEST): Boolean {
-        val sessionId = currentActiveSessionId() ?: return false
-        val intent = AbandonIntent(sessionId, reason)
-        var ticket: CommandTicket<AbandonIntent>? = null
-        val outcome = runCommandWithEpoch(selfClosingSessionId = sessionId) { client, _ ->
-            val currentTicket = commands.request(SaleSlots.abandon, intent)
-            ticket = currentTicket
-            client.abandon(sessionId, currentTicket.requestId, reason)
-        } ?: return false
-        val (result, epochAtStart) = outcome
-        if (!gate.isEpochCurrent(epochAtStart)) return false
-
-        return if (result.isSuccess) {
-            ticket?.let { commands.succeed(it) }
-            if (currentActiveSessionId() == sessionId) {
-                dropActivePointer(showGoneNotice = false, clearNotice = true)
-            }
-            true
-        } else {
-            ticket?.let { commands.fail(it, result.exceptionOrNull()!!) }
-            reportCommandError(
-                result.exceptionOrNull()!!,
-                hadActiveSessionBefore = true,
-                isSelfClose = true,
-            )
-            false
-        }
+    internal fun holdSession() {
+        prefs.activeSessionId = null
+        commands.bindServiceSession(null)
+        clearFollowState()
+        _state.update { it.copy(session = null, notice = null, followNotice = null) }
     }
 
-    suspend fun close(): CompletedSale? {
-        val sessionId = currentActiveSessionId() ?: return null
-        var ticket: CommandTicket<String>? = null
-        val outcome = runCommandWithEpoch(selfClosingSessionId = sessionId) { client, _ ->
-            val currentTicket = commands.request(SaleSlots.close, sessionId)
-            ticket = currentTicket
-            client.close(sessionId, currentTicket.requestId)
-        } ?: return null
-        val (result, epochAtStart) = outcome
-        if (!gate.isEpochCurrent(epochAtStart)) return null
-
-        val sale = result.getOrNull()
-        if (sale != null) {
-            ticket?.let { commands.succeed(it) }
-            if (currentActiveSessionId() == sessionId) {
-                dropActivePointer(showGoneNotice = false, clearNotice = true)
-            }
-        } else {
-            ticket?.let { commands.fail(it, result.exceptionOrNull()!!) }
-            reportCommandError(
-                result.exceptionOrNull()!!,
-                hadActiveSessionBefore = true,
-                isSelfClose = true,
-            )
-        }
-        return sale
+    fun setPreferredPaymentMethod(method: PaymentMethod) {
+        _state.update { it.copy(preferredPaymentMethod = method) }
     }
 
     fun dismissNotice() {
@@ -880,74 +575,20 @@ class SaleStore(
         commands.bindServiceSession(null)
         commands.clearAll()
         clearFollowState()
-        selfClosedSessionId = null
         _state.value = SaleState()
     }
 
-    private suspend fun runSessionMutation(
-        sessionId: String,
-        block: suspend (PosApi, Long) -> Unit,
-    ): Boolean {
-        val (result, epochAtStart) = runCommandWithEpoch(block = block) ?: return false
-        if (!gate.isEpochCurrent(epochAtStart)) return false
-        return if (result.isSuccess) {
-            if (currentActiveSessionId() == sessionId) {
-                _state.update { it.copy(notice = null) }
-            }
-            true
-        } else {
-            reportCommandError(result.exceptionOrNull()!!, hadActiveSessionBefore = true)
-            false
-        }
-    }
-
-    private suspend fun applyActiveIfMatches(
-        sessionId: String,
-        session: ServiceSession,
-        epochAtStart: Long,
-    ) {
-        if (!gate.isEpochCurrent(epochAtStart)) return
-        if (currentActiveSessionId() != sessionId) return
-        if (mergedSurvivorId(session) != null) {
-            val outcome = followMergedSession(session, epochAtStart)
-            if (outcome is FollowOutcome.Followed) {
-                _state.update { current ->
-                    current.copy(
-                        session = outcome.session,
-                        followNotice = outcome.notice ?: current.followNotice,
-                        connected = true,
-                    )
-                }
-            }
-        } else if (isSessionGone(session)) {
-            dropActivePointer(showGoneNotice = selfClosedSessionId != sessionId)
-        } else {
-            val resolvedFollow = resolvePendingFollowIfMatches(session)
-            recordActiveSnapshot(session)
-            _state.update { current ->
-                current.copy(
-                    session = session,
-                    followNotice = resolvedFollow ?: current.followNotice,
-                    connected = true,
-                )
-            }
-        }
-    }
-
-    private suspend fun rereadActiveSessionAfterError(activeId: String, epochAtStart: Long) {
-        rereadActiveSessionReturning(activeId, epochAtStart)
-    }
-
-    private suspend fun rereadActiveSessionReturning(
+    internal suspend fun rereadActiveSessionReturning(
         activeId: String,
         epochAtStart: Long,
+        suppressGoneFor: String?,
     ): ServiceSession? {
         return try {
             val fresh = api().session(activeId)
             if (!gate.isEpochCurrent(epochAtStart)) return null
-            if (currentActiveSessionId() != activeId) return null
+            if (currentSessionId() != activeId) return null
             if (mergedSurvivorId(fresh) != null) {
-                when (val outcome = followMergedSession(fresh, epochAtStart)) {
+                when (val outcome = followMergedSession(fresh, epochAtStart, suppressGoneFor = suppressGoneFor)) {
                     is FollowOutcome.Followed -> {
                         _state.update { current ->
                             current.copy(
@@ -961,7 +602,7 @@ class SaleStore(
                     else -> null
                 }
             } else if (isSessionGone(fresh)) {
-                dropActivePointer(showGoneNotice = selfClosedSessionId != activeId)
+                dropActivePointer(showGoneNotice = suppressGoneFor != activeId)
                 null
             } else {
                 val resolvedFollow = resolvePendingFollowIfMatches(fresh)
@@ -979,9 +620,9 @@ class SaleStore(
             throw e
         } catch (e: PosApiException) {
             if (!gate.isEpochCurrent(epochAtStart)) return null
-            if (currentActiveSessionId() != activeId) return null
+            if (currentSessionId() != activeId) return null
             if (e.statusCode == HTTP_NOT_FOUND) {
-                dropActivePointer(showGoneNotice = selfClosedSessionId != activeId)
+                dropActivePointer(showGoneNotice = suppressGoneFor != activeId)
             } else {
                 _state.update { it.copy(connected = false) }
             }
@@ -993,10 +634,11 @@ class SaleStore(
         }
     }
 
-    private suspend fun followMergedSession(
+    internal suspend fun followMergedSession(
         mergedSession: ServiceSession,
         epochAtStart: Long,
         refreshTicket: RefreshTicket? = null,
+        suppressGoneFor: String?,
     ): FollowOutcome {
         val visited = linkedSetOf(mergedSession.id)
         var current = mergedSession
@@ -1004,18 +646,18 @@ class SaleStore(
         while (hops < MAX_MERGE_FOLLOW_HOPS) {
             val intoId = mergedSurvivorId(current) ?: break
             if (!visited.add(intoId)) {
-                dropActivePointer(showGoneNotice = selfClosedSessionId != current.id)
+                dropActivePointer(showGoneNotice = suppressGoneFor != current.id)
                 return FollowOutcome.Dropped
             }
             val follow = advanceFollowPointer(current, intoId)
             val nextResult = readCatching { api().session(intoId) }
             if (!gate.isEpochCurrent(epochAtStart)) return FollowOutcome.Superseded
             if (refreshTicket != null && !gate.isRefreshCurrent(refreshTicket)) return FollowOutcome.Superseded
-            if (currentActiveSessionId() != intoId) return FollowOutcome.Superseded
+            if (currentSessionId() != intoId) return FollowOutcome.Superseded
 
             if (nextResult.isFailure) {
                 return if (isNotFoundError(nextResult.exceptionOrNull())) {
-                    dropActivePointer(showGoneNotice = selfClosedSessionId != intoId)
+                    dropActivePointer(showGoneNotice = suppressGoneFor != intoId)
                     FollowOutcome.Dropped
                 } else {
                     _state.update { it.copy(session = null, connected = false) }
@@ -1030,7 +672,7 @@ class SaleStore(
                 continue
             }
             if (fetched.state != WireStates.ACTIVE) {
-                dropActivePointer(showGoneNotice = selfClosedSessionId != intoId)
+                dropActivePointer(showGoneNotice = suppressGoneFor != intoId)
                 return FollowOutcome.Dropped
             }
 
@@ -1092,25 +734,25 @@ class SaleStore(
         }
     }
 
-    private fun reportCommandError(
+    internal fun reportCommandError(
         error: Throwable,
         hadActiveSessionBefore: Boolean,
         isSelfClose: Boolean = false,
     ) {
         if (isSessionNotFoundError(error) && hadActiveSessionBefore) {
-            val activeId = currentActiveSessionId()
+            val activeId = currentSessionId()
             if (activeId != null) {
-                dropActivePointer(showGoneNotice = !isSelfClose && selfClosedSessionId != activeId)
+                dropActivePointer(showGoneNotice = !isSelfClose)
             }
             return
         }
-        if (hadActiveSessionBefore && currentActiveSessionId() == null) {
+        if (hadActiveSessionBefore && currentSessionId() == null) {
             return
         }
         _state.update { it.copy(notice = messageRes(error)) }
     }
 
-    private fun dropActivePointer(showGoneNotice: Boolean, clearNotice: Boolean = false) {
+    internal fun dropActivePointer(showGoneNotice: Boolean, clearNotice: Boolean = false) {
         prefs.activeSessionId = null
         commands.bindServiceSession(null)
         clearFollowState()
@@ -1127,27 +769,19 @@ class SaleStore(
         }
     }
 
-    private fun currentActiveSessionId(): String? = prefs.activeSessionId?.takeIf { it.isNotBlank() }
-
-    private fun isSessionGone(session: ServiceSession): Boolean =
+    internal fun isSessionGone(session: ServiceSession): Boolean =
         session.state != WireStates.ACTIVE
 
-    private fun shouldRereadAfterError(error: Throwable): Boolean = when (error) {
-        is PosApiException -> error.statusCode == HTTP_CONFLICT || error.isOutcomeUnknown
-        is IOException -> true
-        else -> false
-    }
-
-    private fun isOutcomeUnknown(error: Throwable): Boolean = when (error) {
+    internal fun isOutcomeUnknown(error: Throwable): Boolean = when (error) {
         is PosApiException -> error.isOutcomeUnknown
         is IOException -> true
         else -> false
     }
 
-    private fun isNotFoundError(error: Throwable?): Boolean =
+    internal fun isNotFoundError(error: Throwable?): Boolean =
         error is PosApiException && error.statusCode == HTTP_NOT_FOUND
 
-    private fun isSessionNotFoundError(error: Throwable?): Boolean =
+    internal fun isSessionNotFoundError(error: Throwable?): Boolean =
         error is PosApiException &&
             error.statusCode == HTTP_NOT_FOUND &&
             error.code == ServerErrorCodes.SERVICE_SESSION_NOT_FOUND
@@ -1162,7 +796,7 @@ class SaleStore(
         )
     }
 
-    private sealed interface FollowOutcome {
+    sealed interface FollowOutcome {
         data class Followed(val session: ServiceSession, val notice: FollowNoticeData?) : FollowOutcome
         data object Dropped : FollowOutcome
         data object Failed : FollowOutcome

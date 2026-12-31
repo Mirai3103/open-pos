@@ -50,7 +50,7 @@ import com.laffy.openpos.core.network.EstimateItem
 import com.laffy.openpos.core.network.ManualDiscount
 import com.laffy.openpos.core.network.PreparationUnit
 import com.laffy.openpos.core.network.WireStates
-import com.laffy.openpos.feature.dinein.DineInUiState
+import com.laffy.openpos.feature.sales.session.SessionUiState
 import com.laffy.openpos.feature.dinein.ui.DineInPanel
 import com.laffy.openpos.feature.dinein.ui.ServiceModeSwitch
 import com.laffy.openpos.feature.sales.SaleState
@@ -125,7 +125,7 @@ fun OrderPanelContent(
     onClose: () -> Unit,
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
-    dineInState: DineInUiState = DineInUiState(),
+    sessionUiState: SessionUiState = SessionUiState(),
     onSelectMode: (ServiceMode) -> Unit = {},
     onSelectPaymentMethod: (PaymentMethod) -> Unit = {},
     onSelectTableClick: () -> Unit = {},
@@ -155,7 +155,7 @@ fun OrderPanelContent(
             DineInPanel(
                 state = state,
                 session = session,
-                dineInState = dineInState,
+                sessionUiState = sessionUiState,
                 showInlineNotice = showInlineNotice,
                 onSelectMode = onSelectMode,
                 onNewOrder = onNewOrder,

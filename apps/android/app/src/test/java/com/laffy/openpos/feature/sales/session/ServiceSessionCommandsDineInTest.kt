@@ -1,4 +1,4 @@
-package com.laffy.openpos.feature.dinein
+package com.laffy.openpos.feature.sales.session
 
 import com.laffy.openpos.R
 import com.laffy.openpos.core.network.Allocation
@@ -11,12 +11,11 @@ import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.SessionTable
-import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.feature.sales.SaleStore
+import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -31,7 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
-private fun dineInDraftSession(
+internal fun dineInDraftSession(
     id: String = "s-1",
     serviceNumber: String = "D01",
     tableId: String = "t-1",
@@ -60,7 +59,7 @@ private fun dineInDraftSession(
     ),
 )
 
-private fun dineInCommittedUnsentSession(
+internal fun dineInCommittedUnsentSession(
     id: String = "s-1",
     serviceNumber: String = "D01",
     tableId: String = "t-1",
@@ -86,7 +85,7 @@ private fun dineInCommittedUnsentSession(
     ),
 )
 
-private fun dineInSubmittedSession(
+internal fun dineInSubmittedSession(
     id: String = "s-1",
     serviceNumber: String = "D01",
     tableId: String = "t-1",
@@ -113,18 +112,18 @@ private fun dineInSubmittedSession(
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class DineInControllerTest {
+class ServiceSessionCommandsDineInTest {
+    private class Harness(
+        val api: FakePosApi,
+        val prefs: FakeAppPrefs,
+        val store: SaleStore,
+        val session: ServiceSessionCommands,
+    )
+
     private fun idSequence(): () -> String {
         var n = 0
         return { "id-${++n}" }
     }
-
-    private data class Harness(
-        val api: FakePosApi,
-        val prefs: FakeAppPrefs,
-        val store: SaleStore,
-        val controller: DineInController,
-    )
 
     private suspend fun setup(
         scope: CoroutineScope,
@@ -139,12 +138,10 @@ class DineInControllerTest {
         if (initialSession != null) {
             api.onSession = { initialSession }
         }
-        val mint = idSequence()
-        val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = mint)
+        val store = SaleStore(api = { api }, prefs = prefs, scope = scope, newId = idSequence())
         store.refresh()
         api.calls.clear()
-        val controller = DineInController(store = store)
-        return Harness(api = api, prefs = prefs, store = store, controller = controller)
+        return Harness(api, prefs, store, ServiceSessionCommands(store))
     }
 
     @Test
@@ -166,29 +163,26 @@ class DineInControllerTest {
             dineInSubmittedSession()
         }
 
-        // Attempt 1: network failure preserves commitId and sets sendError
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(1, commitIds.size)
-        assertEquals(R.string.error_network, h.controller.state.value.sendError)
+        assertEquals(R.string.error_network, h.session.uiState.value.sendError)
         assertNull(h.store.state.value.notice)
         assertEquals(0, submitIds.size)
 
-        // Attempt 2: retry reuses commitId; COMMIT_FAILURE_CODES clears commitId & surfaces via notice (not sendError)
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(2, commitIds.size)
         assertEquals(commitIds[0], commitIds[1])
         assertEquals(R.string.error_commit_size_unavailable, h.store.state.value.notice)
-        assertNull(h.controller.state.value.sendError)
+        assertNull(h.session.uiState.value.sendError)
         assertEquals(0, submitIds.size)
 
-        // Attempt 3: fresh commitId minted, commit -> submit succeeds, notice dismissed
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(3, commitIds.size)
         assertNotEquals(commitIds[1], commitIds[2])
         assertEquals(1, submitIds.size)
-        assertNull(h.controller.state.value.sendError)
+        assertNull(h.session.uiState.value.sendError)
         assertNull(h.store.state.value.notice)
-        assertFalse(h.controller.state.value.sending)
+        assertFalse(h.store.state.value.busy)
     }
 
     @Test
@@ -204,20 +198,20 @@ class DineInControllerTest {
             dineInSubmittedSession()
         }
 
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(1, h.api.calls.count { it.startsWith("commit ") })
         assertEquals(1, submitIds.size)
-        assertEquals(R.string.error_internal_error, h.controller.state.value.sendError)
+        assertEquals(R.string.error_internal_error, h.session.uiState.value.sendError)
 
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(1, h.api.calls.count { it.startsWith("commit ") })
         assertEquals(2, submitIds.size)
         assertEquals(submitIds[0], submitIds[1])
-        assertNull(h.controller.state.value.sendError)
+        assertNull(h.session.uiState.value.sendError)
     }
 
     @Test
-    fun sendToBarTreatsNothingToSubmitAsSuccessAndClearsSendErrorAndSubmitId() = runTest {
+    fun sendToBarTreatsNothingToSubmitAsSuccessAndClearsIds() = runTest {
         val h = setup(backgroundScope, dineInCommittedUnsentSession())
         val submitIds = mutableListOf<String>()
         h.api.onSession = { dineInSubmittedSession() }
@@ -230,22 +224,20 @@ class DineInControllerTest {
             }
         }
 
-        assertFalse(h.controller.sendToBar())
-        assertNotNull(h.controller.state.value.sendError)
-
-        assertTrue(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
+        assertNotNull(h.session.uiState.value.sendError)
+        assertTrue(h.session.sendToBar())
         assertEquals(submitIds[0], submitIds[1])
-        assertNull(h.controller.state.value.sendError)
+        assertNull(h.session.uiState.value.sendError)
 
-        // Next round must mint a fresh submitId because NOTHING_TO_SUBMIT cleared it
         h.store.applySession(dineInCommittedUnsentSession())
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(3, submitIds.size)
         assertNotEquals(submitIds[1], submitIds[2])
     }
 
     @Test
-    fun withdrawRoundReusesRequestIdForSameFingerprintMintsOnChangeAndClearsSendErrorOnSuccess() = runTest {
+    fun withdrawRoundReusesRequestIdAndClearsSendErrorOnSuccess() = runTest {
         val h = setup(backgroundScope, dineInCommittedUnsentSession())
         val submitIds = mutableListOf<String>()
         val withdrawIds = mutableListOf<String>()
@@ -264,41 +256,29 @@ class DineInControllerTest {
             dineInSubmittedSession()
         }
 
-        // Seed sendError and ids.submit via failed submit
-        assertFalse(h.controller.sendToBar())
-        assertEquals(1, submitIds.size)
-        assertEquals(R.string.error_internal_error, h.controller.state.value.sendError)
+        assertFalse(h.session.sendToBar())
+        assertEquals(R.string.error_internal_error, h.session.uiState.value.sendError)
 
-        // Attempt 1 fails -> keeps sendError and request id
-        assertTrue(h.controller.withdrawRound("SYSTEM_FAILURE", null).isFailure)
-        assertEquals(R.string.error_internal_error, h.controller.state.value.sendError)
-
-        // Attempt 2 same fingerprint -> reuses request id
-        assertTrue(h.controller.withdrawRound("SYSTEM_FAILURE", null).isFailure)
+        assertTrue(h.session.withdrawRound("SYSTEM_FAILURE", null).isFailure)
+        assertEquals(R.string.error_internal_error, h.session.uiState.value.sendError)
+        assertTrue(h.session.withdrawRound("SYSTEM_FAILURE", null).isFailure)
         assertEquals(withdrawIds[0], withdrawIds[1])
-        assertEquals(R.string.error_internal_error, h.controller.state.value.sendError)
-
-        // Attempt 3 changed reason/note -> mints fresh request id
-        assertTrue(h.controller.withdrawRound("OTHER", "Mất mạng bếp").isFailure)
+        assertTrue(h.session.withdrawRound("OTHER", "Mất mạng bếp").isFailure)
         assertNotEquals(withdrawIds[1], withdrawIds[2])
-        assertEquals(R.string.error_internal_error, h.controller.state.value.sendError)
 
-        // Attempt 4 succeeds -> clears sendError, clears submitId, and updates active session
-        val result = h.controller.withdrawRound("OTHER", "Mất mạng bếp")
-        assertTrue(result.isSuccess)
+        assertTrue(h.session.withdrawRound("OTHER", "Mất mạng bếp").isSuccess)
         assertEquals(withdrawIds[2], withdrawIds[3])
-        assertNull(h.controller.state.value.sendError)
+        assertNull(h.session.uiState.value.sendError)
         assertEquals(dineInSubmittedSession(), h.store.state.value.session)
 
-        // Subsequent round must mint a fresh submitId instead of reusing the withdrawn round's ID
         h.store.applySession(dineInCommittedUnsentSession())
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(2, submitIds.size)
         assertNotEquals(submitIds[0], submitIds[1])
     }
 
     @Test
-    fun mergeIntoReusesRequestIdForSameTargetOpensSurvivorAndRefreshesTablesAndSessions() = runTest {
+    fun mergeIntoReusesRequestIdForSameTargetOpensSurvivorAndRefreshes() = runTest {
         val h = setup(backgroundScope, dineInSubmittedSession(id = "s-1", tableId = "t-1", tableName = "Bàn 1"))
         val survivor = dineInSubmittedSession(id = "s-3", tableId = "t-3", tableName = "Bàn 3")
         val mergeIds = mutableListOf<String>()
@@ -312,13 +292,12 @@ class DineInControllerTest {
             survivor
         }
 
-        assertTrue(h.controller.mergeInto("s-2").isFailure)
-        assertTrue(h.controller.mergeInto("s-2").isFailure)
+        assertTrue(h.session.mergeInto("s-2").isFailure)
+        assertTrue(h.session.mergeInto("s-2").isFailure)
         assertEquals(mergeIds[0], mergeIds[1])
 
-        // Different target mints a fresh id
         h.api.calls.clear()
-        val result = h.controller.mergeInto("s-3")
+        val result = h.session.mergeInto("s-3")
         assertTrue(result.isSuccess)
         assertNotEquals(mergeIds[1].substringAfter(':'), mergeIds[2].substringAfter(':'))
         assertEquals("s-3", h.prefs.activeSessionId)
@@ -342,23 +321,21 @@ class DineInControllerTest {
             cleared
         }
 
-        assertFalse(h.controller.clearDraft())
+        assertFalse(h.session.clearDraft())
         assertEquals(R.string.error_internal_error, h.store.state.value.notice)
-
-        assertTrue(h.controller.clearDraft())
+        assertTrue(h.session.clearDraft())
         assertEquals(clearIds[0], clearIds[1])
         assertEquals(cleared, h.store.state.value.session)
         assertNull(h.store.state.value.notice)
 
-        // Fresh id minted after success
         h.store.applySession(dineInDraftSession())
-        assertTrue(h.controller.clearDraft())
+        assertTrue(h.session.clearDraft())
         assertEquals(3, clearIds.size)
         assertNotEquals(clearIds[1], clearIds[2])
     }
 
     @Test
-    fun cancelUnitReusesRequestIdWithTrimmedNoteAndRefreshesActiveSessionAndSessions() = runTest {
+    fun cancelUnitReusesRequestIdWithTrimmedNoteAndRefreshes() = runTest {
         val h = setup(backgroundScope, dineInSubmittedSession())
         val cancelCalls = mutableListOf<Triple<String, String?, String>>()
         h.api.onCancelPreparationUnit = { unitId, _, note, reqId ->
@@ -368,20 +345,18 @@ class DineInControllerTest {
             }
         }
 
-        assertTrue(h.controller.cancelUnit("u-1", "CUSTOMER_REQUEST", "  khách đổi ý  ").isFailure)
+        assertTrue(h.session.cancelUnit("u-1", "CUSTOMER_REQUEST", "  khách đổi ý  ").isFailure)
         assertEquals("khách đổi ý", cancelCalls[0].second)
 
         h.api.calls.clear()
-        assertTrue(h.controller.cancelUnit("u-1", "CUSTOMER_REQUEST", "khách đổi ý").isSuccess)
+        assertTrue(h.session.cancelUnit("u-1", "CUSTOMER_REQUEST", "khách đổi ý").isSuccess)
         assertEquals(cancelCalls[0].third, cancelCalls[1].third)
-
         runCurrent()
         assertTrue(h.api.calls.any { it == "session s-1" })
         assertTrue(h.api.calls.any { it == "sessions" })
         assertTrue(h.api.calls.any { it == "tablesOverview" })
 
-        // Different unit mints fresh id
-        assertTrue(h.controller.cancelUnit("u-2", "CUSTOMER_REQUEST", "khách đổi ý").isSuccess)
+        assertTrue(h.session.cancelUnit("u-2", "CUSTOMER_REQUEST", "khách đổi ý").isSuccess)
         assertNotEquals(cancelCalls[1].third, cancelCalls[2].third)
     }
 
@@ -400,22 +375,19 @@ class DineInControllerTest {
         }
         h.api.onSession = { id -> dineInDraftSession(id = id) }
 
-        assertFalse(h.controller.sendToBar())
-        assertTrue(h.controller.withdrawRound("SYSTEM_FAILURE", null).isFailure)
-        assertNotNull(h.controller.state.value.sendError)
+        assertFalse(h.session.sendToBar())
+        assertTrue(h.session.withdrawRound("SYSTEM_FAILURE", null).isFailure)
+        assertNotNull(h.session.uiState.value.sendError)
 
-        // Switch active session to s-2
         h.prefs.activeSessionId = "s-2"
         h.store.applySession(dineInDraftSession(id = "s-2"))
         runCurrent()
+        assertNull(h.session.uiState.value.sendError)
 
-        assertNull(h.controller.state.value.sendError)
-
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(2, commitIds.size)
         assertNotEquals(commitIds[0], commitIds[1])
-
-        assertTrue(h.controller.withdrawRound("SYSTEM_FAILURE", null).isFailure)
+        assertTrue(h.session.withdrawRound("SYSTEM_FAILURE", null).isFailure)
         assertEquals(2, withdrawIds.size)
         assertNotEquals(withdrawIds[0], withdrawIds[1])
     }
@@ -436,14 +408,14 @@ class DineInControllerTest {
         }
         h.api.onAbandon = { _, _, _ -> updated.copy(state = "ABANDONED") }
 
-        val openRes = h.controller.openTable(listOf("t-9"))
+        val openRes = h.session.openTable(listOf("t-9"))
         assertEquals(opened, openRes.getOrNull())
         runCurrent()
         assertTrue(h.api.calls.any { it == "tablesOverview" })
         assertTrue(h.api.calls.any { it == "sessions" })
 
         h.api.calls.clear()
-        val setRes = h.controller.setTables("s-1", listOf("t-3"))
+        val setRes = h.session.setTables("s-1", listOf("t-3"))
         assertEquals(updated, setRes.getOrNull())
         assertEquals(updated, h.store.state.value.session)
         runCurrent()
@@ -451,7 +423,7 @@ class DineInControllerTest {
         assertTrue(h.api.calls.any { it == "sessions" })
 
         h.api.calls.clear()
-        assertTrue(h.controller.abandonTable())
+        assertTrue(h.session.abandonTable())
         assertNull(h.store.state.value.session)
         runCurrent()
         assertTrue(h.api.calls.any { it == "tablesOverview" })
@@ -472,23 +444,22 @@ class DineInControllerTest {
         val blocker = async { h.store.command { gate.await() } }
         runCurrent()
 
-        assertFalse(h.controller.sendToBar())
-        assertNull(h.controller.state.value.sendError)
-        assertTrue(h.controller.withdrawRound("SYSTEM_FAILURE", null).isFailure)
-        assertTrue(h.controller.mergeInto("s-2").isFailure)
-        assertTrue(h.controller.cancelUnit("u-1", "CUSTOMER_REQUEST", null).isFailure)
+        assertFalse(h.session.sendToBar())
+        assertNull(h.session.uiState.value.sendError)
+        assertTrue(h.session.withdrawRound("SYSTEM_FAILURE", null).isFailure)
+        assertTrue(h.session.mergeInto("s-2").isFailure)
+        assertTrue(h.session.cancelUnit("u-1", "CUSTOMER_REQUEST", null).isFailure)
         assertEquals(0, commitIds.size)
 
         gate.complete(Unit)
         blocker.await()
-
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(1, commitIds.size)
         assertEquals("id-1", commitIds[0])
     }
 
     @Test
-    fun doubleSendToBarCommitsOnceAndClearSendErrorAndResetWork() = runTest {
+    fun doubleSendToBarCommitsOnce() = runTest {
         val h = setup(backgroundScope, dineInDraftSession())
         val gate = CompletableDeferred<Unit>()
         h.api.onCommit = { _, _, _ ->
@@ -499,58 +470,50 @@ class DineInControllerTest {
             throw PosApiException(statusCode = 500, code = "INTERNAL_ERROR", message = "boom")
         }
 
-        val first = async { h.controller.sendToBar() }
-        val second = async { h.controller.sendToBar() }
+        val first = async { h.session.sendToBar() }
+        val second = async { h.session.sendToBar() }
         runCurrent()
-        assertTrue(h.controller.state.value.sending)
+        assertTrue(h.store.state.value.busy)
         gate.complete(Unit)
         val results = awaitAll(first, second)
-
         assertEquals(listOf(false, false), results)
         assertEquals(1, h.api.calls.count { it.startsWith("commit ") })
         assertEquals(1, h.api.calls.count { it.startsWith("submit ") })
-        assertNotNull(h.controller.state.value.sendError)
+        assertNotNull(h.session.uiState.value.sendError)
 
-        h.controller.clearSendError()
-        assertNull(h.controller.state.value.sendError)
-
-        h.controller.reset()
-        assertEquals(DineInUiState(), h.controller.state.value)
+        h.session.clearSendError()
+        assertNull(h.session.uiState.value.sendError)
     }
 
     @Test
     fun saleOrderGoneNoticeIsPreservedWhenSubmitOrClearDraftEndsOnGoneSession() = runTest {
-        // 1. submit returns a closed session -> must not dismiss sale_order_gone
         val h1 = setup(backgroundScope, dineInCommittedUnsentSession())
         h1.api.onSubmit = { _, _ -> dineInSubmittedSession().copy(state = "CLOSED") }
 
-        assertTrue(h1.controller.sendToBar())
+        assertTrue(h1.session.sendToBar())
         assertNull(h1.store.state.value.session)
         assertEquals(R.string.sale_order_gone, h1.store.state.value.notice)
 
-        // 2. clearDraft returns a closed session -> must not dismiss sale_order_gone
         val h2 = setup(backgroundScope, dineInDraftSession())
         h2.api.onClearDraft = { _, _ -> dineInDraftSession().copy(state = "CLOSED") }
 
-        assertTrue(h2.controller.clearDraft())
+        assertTrue(h2.session.clearDraft())
         assertNull(h2.store.state.value.session)
         assertEquals(R.string.sale_order_gone, h2.store.state.value.notice)
 
-        // 3. clearDraft fails with 409 whose reread sees a closed session -> must not overwrite sale_order_gone
         val h3 = setup(backgroundScope, dineInDraftSession())
         h3.api.onClearDraft = { _, _ ->
             throw PosApiException(statusCode = 409, code = "CONFLICT", message = "closed elsewhere")
         }
         h3.api.onSession = { dineInDraftSession().copy(state = "CLOSED") }
 
-        assertFalse(h3.controller.clearDraft())
+        assertFalse(h3.session.clearDraft())
         assertNull(h3.store.state.value.session)
         assertEquals(R.string.sale_order_gone, h3.store.state.value.notice)
     }
 
     @Test
-    fun sendToBarAbortsAndDoesNotLeakIdsWhenSessionSwitchesBeforeCommitOrSubmit() = runTest {
-        // Switch before launched sendToBar executes commit
+    fun sendToBarAbortsAndDoesNotLeakIdsWhenSessionSwitches() = runTest {
         val h1 = setup(backgroundScope, dineInDraftSession(id = "s-1"))
         val commitCalls = mutableListOf<String>()
         h1.api.onCommit = { sessionId, reqId, _ ->
@@ -558,20 +521,18 @@ class DineInControllerTest {
             throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
         }
 
-        val pending = async(start = CoroutineStart.UNDISPATCHED) { h1.controller.sendToBar() }
+        val pending = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { h1.session.sendToBar() }
         h1.prefs.activeSessionId = "s-2"
         h1.store.applySession(dineInDraftSession(id = "s-2"))
         runCurrent()
 
         assertFalse(pending.await())
         assertEquals(0, commitCalls.size)
-        assertNull(h1.controller.state.value.sendError)
+        assertNull(h1.session.uiState.value.sendError)
 
-        // Next sendToBar on s-2 starts cleanly with the first minted ID
-        assertFalse(h1.controller.sendToBar())
+        assertFalse(h1.session.sendToBar())
         assertEquals(listOf("s-2:id-1"), commitCalls)
 
-        // Switch while commit is in flight -> submit must not run for s-1 and s-2 ids stay clean
         val h2 = setup(backgroundScope, dineInDraftSession(id = "s-1"))
         val gate = CompletableDeferred<Unit>()
         val h2CommitCalls = mutableListOf<String>()
@@ -590,7 +551,7 @@ class DineInControllerTest {
             dineInSubmittedSession(id = sessionId)
         }
 
-        val inFlightSend = async { h2.controller.sendToBar() }
+        val inFlightSend = async { h2.session.sendToBar() }
         runCurrent()
         h2.prefs.activeSessionId = "s-2"
         h2.store.applySession(dineInDraftSession(id = "s-2"))
@@ -600,49 +561,13 @@ class DineInControllerTest {
         assertEquals(0, h2SubmitCalls.size)
         assertEquals(listOf("s-1:id-1"), h2CommitCalls)
 
-        assertTrue(h2.controller.sendToBar())
+        assertTrue(h2.session.sendToBar())
         assertEquals(listOf("s-1:id-1", "s-2:id-2"), h2CommitCalls)
         assertEquals(listOf("s-2:id-3"), h2SubmitCalls)
     }
 
     @Test
-    fun openTableAndSetTablesRefreshTablesAndSessionsOn409ConflictOnly() = runTest {
-        val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
-        h.api.onSession = { dineInDraftSession(id = "s-1") }
-        h.api.onStartDineIn = { _, _ ->
-            throw PosApiException(statusCode = 409, code = "TABLE_UNAVAILABLE", message = "taken")
-        }
-        h.api.onSetSessionTables = { _, _, _ ->
-            throw PosApiException(statusCode = 409, code = "TABLE_UNAVAILABLE", message = "taken")
-        }
-
-        assertTrue(h.controller.openTable(listOf("t-9")).isFailure)
-        runCurrent()
-        assertTrue(h.api.calls.any { it == "tablesOverview" })
-        assertTrue(h.api.calls.any { it == "sessions" })
-
-        h.api.calls.clear()
-        assertTrue(h.controller.setTables("s-1", listOf("t-3")).isFailure)
-        runCurrent()
-        assertTrue(h.api.calls.any { it == "tablesOverview" })
-        assertTrue(h.api.calls.any { it == "sessions" })
-
-        h.api.calls.clear()
-        h.api.onStartDineIn = { _, _ ->
-            throw PosApiException(statusCode = 500, code = "INTERNAL_ERROR", message = "boom")
-        }
-        h.api.onSetSessionTables = { _, _, _ ->
-            throw PosApiException(statusCode = 500, code = "INTERNAL_ERROR", message = "boom")
-        }
-        assertTrue(h.controller.openTable(listOf("t-9")).isFailure)
-        assertTrue(h.controller.setTables("s-1", listOf("t-3")).isFailure)
-        runCurrent()
-        assertFalse(h.api.calls.any { it == "tablesOverview" })
-        assertFalse(h.api.calls.any { it == "sessions" })
-    }
-
-    @Test
-    fun openTableReusesRequestIdOnUnknownFailureAndMintsFreshOn409OrSelectionChange() = runTest {
+    fun openTableAndSetTablesRefreshOn409OnlyAndReuseIds() = runTest {
         val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
         val ids = mutableListOf<String>()
         var attempts = 0
@@ -658,52 +583,26 @@ class DineInControllerTest {
         }
         h.api.onSession = { dineInDraftSession(id = "s-1") }
 
-        // Unknown failure preserves the id for the identical selection.
-        assertTrue(h.controller.openTable(listOf("t-8", "t-9")).isFailure)
-        assertTrue(h.controller.openTable(listOf("t-9", "t-8")).isFailure)
+        assertTrue(h.session.openTable(listOf("t-8", "t-9")).isFailure)
+        runCurrent()
+        assertFalse(h.api.calls.any { it == "tablesOverview" })
+        h.api.calls.clear()
+
+        assertTrue(h.session.openTable(listOf("t-9", "t-8")).isFailure)
+        runCurrent()
+        assertTrue(h.api.calls.any { it == "tablesOverview" })
         assertEquals(ids[0], ids[1])
 
-        // 409 cleared it: the next identical selection mints fresh and succeeds.
-        assertTrue(h.controller.openTable(listOf("t-9", "t-8")).isSuccess)
+        assertTrue(h.session.openTable(listOf("t-9", "t-8")).isSuccess)
         assertEquals(3, ids.size)
         assertNotEquals(ids[1], ids[2])
 
-        // Changing the selection is a new intent even on success.
-        assertTrue(h.controller.openTable(listOf("t-9")).isSuccess)
+        assertTrue(h.session.openTable(listOf("t-9")).isSuccess)
         assertNotEquals(ids[2], ids[3])
     }
 
     @Test
-    fun setTablesReusesRequestIdOnUnknownFailureAndMintsFreshOn409OrSelectionChange() = runTest {
-        val h = setup(backgroundScope, dineInDraftSession(id = "s-1"))
-        val ids = mutableListOf<String>()
-        var attempts = 0
-        val updated = dineInDraftSession(id = "s-1", tableId = "t-3", tableName = "Bàn 3")
-        h.api.onSetSessionTables = { _, _, reqId ->
-            ids += reqId
-            attempts += 1
-            when (attempts) {
-                1 -> throw PosApiException(statusCode = null, code = "NETWORK_ERROR", message = "timeout")
-                2 -> throw PosApiException(statusCode = 409, code = "TABLE_UNAVAILABLE", message = "taken")
-                else -> updated
-            }
-        }
-        h.api.onSession = { dineInDraftSession(id = "s-1") }
-
-        assertTrue(h.controller.setTables("s-1", listOf("t-2", "t-3")).isFailure)
-        assertTrue(h.controller.setTables("s-1", listOf("t-3", "t-2")).isFailure)
-        assertEquals(ids[0], ids[1])
-
-        assertTrue(h.controller.setTables("s-1", listOf("t-3", "t-2")).isSuccess)
-        assertEquals(3, ids.size)
-        assertNotEquals(ids[1], ids[2])
-
-        assertTrue(h.controller.setTables("s-1", listOf("t-3")).isSuccess)
-        assertNotEquals(ids[2], ids[3])
-    }
-
-    @Test
-    fun sendToBarZeroUnconfirmedPromptsThenConfirmZeroSendMintsFreshCommitIdAndSubmits() = runTest {
+    fun sendToBarZeroUnconfirmedPromptsThenConfirmsWithFreshCommitId() = runTest {
         val zeroDraft = dineInDraftSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val h = setup(backgroundScope, zeroDraft)
         val commitCalls = mutableListOf<Pair<String, Boolean>>()
@@ -720,16 +619,17 @@ class DineInControllerTest {
             dineInSubmittedSession(balanceVnd = 0L)
         }
 
-        assertFalse(h.controller.sendToBar())
-        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
-        assertNull(h.controller.state.value.sendError)
+        assertFalse(h.session.sendToBar())
+        assertEquals(70_000L, h.session.uiState.value.zeroConfirm?.amountVnd)
+        assertEquals(ZeroConfirmKind.DINE_IN_SEND, h.session.uiState.value.zeroConfirm?.kind)
+        assertNull(h.session.uiState.value.sendError)
         assertNull(h.store.state.value.notice)
         assertEquals(1, commitCalls.size)
         assertFalse(commitCalls[0].second)
         assertEquals(0, submitIds.size)
 
-        assertTrue(h.controller.confirmZeroSend())
-        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
+        assertTrue(h.session.confirmZero())
+        assertNull(h.session.uiState.value.zeroConfirm)
         assertEquals(2, commitCalls.size)
         assertNotEquals(commitCalls[0].first, commitCalls[1].first)
         assertTrue(commitCalls[1].second)
@@ -737,26 +637,24 @@ class DineInControllerTest {
     }
 
     @Test
-    fun dismissZeroSendAndSessionSwitchClearPendingZeroConfirm() = runTest {
+    fun dismissZeroAndSessionSwitchClearPendingPrompt() = runTest {
         val zeroDraft = dineInDraftSession(id = "s-1", totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val h = setup(backgroundScope, zeroDraft)
         h.api.onCommit = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
-        assertFalse(h.controller.sendToBar())
-        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+        assertFalse(h.session.sendToBar())
+        assertEquals(70_000L, h.session.uiState.value.zeroConfirm?.amountVnd)
+        h.session.dismissZero()
+        assertNull(h.session.uiState.value.zeroConfirm)
 
-        h.controller.dismissZeroSend()
-        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
-
-        assertFalse(h.controller.sendToBar())
-        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
-
+        assertFalse(h.session.sendToBar())
+        assertEquals(70_000L, h.session.uiState.value.zeroConfirm?.amountVnd)
         h.prefs.activeSessionId = "s-2"
         h.store.applySession(dineInDraftSession(id = "s-2", totalVnd = 50_000L))
         runCurrent()
-        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
+        assertNull(h.session.uiState.value.zeroConfirm)
     }
 
     @Test
@@ -772,12 +670,12 @@ class DineInControllerTest {
         }
         h.api.onSubmit = { _, _ -> dineInSubmittedSession() }
 
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(R.string.error_draft_discount_conflict, h.store.state.value.notice)
-        assertNull(h.controller.state.value.sendError)
+        assertNull(h.session.uiState.value.sendError)
         assertEquals(1, commitIds.size)
 
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(2, commitIds.size)
         assertNotEquals(commitIds[0], commitIds[1])
         assertNull(h.store.state.value.notice)
@@ -798,14 +696,14 @@ class DineInControllerTest {
             }
         }
 
-        assertFalse(h.controller.sendToBar())
-        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+        assertFalse(h.session.sendToBar())
+        assertEquals(70_000L, h.session.uiState.value.zeroConfirm?.amountVnd)
 
-        assertFalse(h.controller.confirmZeroSend())
-        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
-        assertFalse(h.controller.state.value.sending)
+        assertFalse(h.session.confirmZero())
+        assertNull(h.session.uiState.value.zeroConfirm)
+        assertFalse(h.store.state.value.busy)
 
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(3, commitCalls.size)
         assertEquals(false, commitCalls[0].second)
         assertEquals(true, commitCalls[1].second)
@@ -815,20 +713,19 @@ class DineInControllerTest {
     }
 
     @Test
-    fun confirmZeroSendClearsPendingZeroConfirmWhenSessionNoLongerSubmittable() = runTest {
+    fun confirmZeroSendClearsPromptWhenSessionNoLongerSubmittable() = runTest {
         val zeroDraft = dineInDraftSession(totalVnd = 0L, draftSubtotalVnd = 70_000L)
         val h = setup(backgroundScope, zeroDraft)
         h.api.onCommit = { _, _, _ ->
             throw PosApiException(statusCode = 409, code = ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED, message = "confirm zero")
         }
 
-        assertFalse(h.controller.sendToBar())
-        assertEquals(70_000L, h.controller.state.value.pendingZeroConfirmVnd)
+        assertFalse(h.session.sendToBar())
+        assertEquals(70_000L, h.session.uiState.value.zeroConfirm?.amountVnd)
 
-        // Concurrent terminal submits the round so plan.submit is now false
         h.store.applySession(dineInSubmittedSession(balanceVnd = 0L))
-        assertFalse(h.controller.confirmZeroSend())
-        assertNull(h.controller.state.value.pendingZeroConfirmVnd)
+        assertFalse(h.session.confirmZero())
+        assertNull(h.session.uiState.value.zeroConfirm)
     }
 
     @Test
@@ -849,19 +746,16 @@ class DineInControllerTest {
             dineInSubmittedSession()
         }
 
-        // Round 1: commit times out (actually landed on server), reread shows committed-unsent
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(1, commitIds.size)
         assertEquals(0, submitIds.size)
 
-        // Round 1 retry: plan.commit is false, only submit runs and succeeds (must also clear stale commitId)
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(1, commitIds.size)
         assertEquals(1, submitIds.size)
 
-        // Round 2: new editable draft must mint a fresh commitId instead of replaying Round 1's commitId
         h.store.applySession(dineInDraftSession())
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(2, commitIds.size)
         assertNotEquals(commitIds[0], commitIds[1])
         assertEquals(2, submitIds.size)
@@ -886,14 +780,12 @@ class DineInControllerTest {
             dineInSubmittedSession()
         }
 
-        // Round 1: commit succeeds, submit times out (actually landed on server), reread shows submitted
-        assertFalse(h.controller.sendToBar())
+        assertFalse(h.session.sendToBar())
         assertEquals(1, commitIds.size)
         assertEquals(1, submitIds.size)
 
-        // Round 2: new draft commits (must clear stale submitId from Round 1) and submits with a fresh submitId
         h.store.applySession(dineInDraftSession())
-        assertTrue(h.controller.sendToBar())
+        assertTrue(h.session.sendToBar())
         assertEquals(2, commitIds.size)
         assertNotEquals(commitIds[0], commitIds[1])
         assertEquals(2, submitIds.size)

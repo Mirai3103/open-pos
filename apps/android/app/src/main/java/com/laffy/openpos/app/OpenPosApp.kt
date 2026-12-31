@@ -60,8 +60,6 @@ import com.laffy.openpos.feature.checkout.CheckoutState
 import com.laffy.openpos.feature.checkout.PaymentDialog
 import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
-import com.laffy.openpos.feature.dinein.DineInUiState
-import com.laffy.openpos.feature.discount.ManualDiscountUiState
 import com.laffy.openpos.feature.discount.ui.ZeroDiscountConfirmDialog
 import com.laffy.openpos.feature.pending.CompletedSaleDialog
 import com.laffy.openpos.feature.pending.PendingOrdersUiState
@@ -69,6 +67,8 @@ import com.laffy.openpos.feature.pending.ui.PendingOrdersScreen
 import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
+import com.laffy.openpos.feature.sales.session.SessionUiState
+import com.laffy.openpos.feature.sales.session.ZeroConfirmKind
 import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
@@ -109,8 +109,7 @@ fun OpenPosApp(
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
     val shiftState by container.shiftStore.state.collectAsStateWithLifecycle()
     val shiftDetailState by container.shiftDetailStore.state.collectAsStateWithLifecycle()
-    val dineInState by container.dineInController.state.collectAsStateWithLifecycle()
-    val manualDiscountState by container.manualDiscountController.state.collectAsStateWithLifecycle()
+    val sessionUiState by container.sessionCommands.uiState.collectAsStateWithLifecycle()
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val storeFeaturesState by container.storeFeaturesStore.state.collectAsStateWithLifecycle()
     val pendingOrdersState by container.pendingOrdersController.state.collectAsStateWithLifecycle()
@@ -129,9 +128,9 @@ fun OpenPosApp(
     val openTableAndEnter: suspend (List<String>) -> Result<ServiceSession> =
         remember(container) {
             { tableIds ->
-                container.dineInController.openTable(tableIds).onSuccess { session ->
-                    container.saleStore.open(session.id)
-                    container.saleStore.applySession(session)
+                container.sessionCommands.openTable(tableIds).onSuccess { session ->
+                    container.sessionCommands.open(session.id)
+                    container.sessionCommands.applySession(session)
                     activeTab = PosTab.SALES
                 }
             }
@@ -139,29 +138,29 @@ fun OpenPosApp(
 
     val salesActions = remember(container, scope, serverUrl) {
         SalesActions(
-            onAddItem = container.saleStore::addItem,
-            onEditLine = container.saleStore::editLine,
+            onAddItem = container.sessionCommands::addItem,
+            onEditLine = container.sessionCommands::editLine,
             onSetQuantity = { line, qty ->
-                scope.launch { container.saleStore.setQuantity(line, qty) }
+                scope.launch { container.sessionCommands.setQuantity(line, qty) }
             },
             onRemoveLine = { line ->
-                scope.launch { container.saleStore.removeLine(line) }
+                scope.launch { container.sessionCommands.removeLine(line) }
             },
-            onHold = container.saleStore::hold,
+            onHold = container.sessionCommands::hold,
             onAbandon = { reason ->
-                scope.launch { container.saleStore.abandon(reason) }
+                scope.launch { container.sessionCommands.abandon(reason) }
             },
             onAbandonTable = {
                 scope.launch {
                     val hadTables = container.saleStore.state.value.session?.tables?.isNotEmpty() == true
-                    val abandoned = container.dineInController.abandonTable()
+                    val abandoned = container.sessionCommands.abandonTable()
                     if (abandoned && hadTables) {
                         activeTab = PosTab.TABLES
                     }
                 }
             },
             onClearDraft = {
-                scope.launch { container.dineInController.clearDraft() }
+                scope.launch { container.sessionCommands.clearDraft() }
             },
             onCheckout = container.checkoutController::open,
             onSubmit = {
@@ -169,7 +168,7 @@ fun OpenPosApp(
             },
             onClose = {
                 scope.launch {
-                    val sale = container.saleStore.close()
+                    val sale = container.sessionCommands.close()
                     if (sale != null) {
                         completedSale = sale
                     }
@@ -178,33 +177,29 @@ fun OpenPosApp(
             onDismissNotice = container.saleStore::dismissNotice,
             onDismissFollowNotice = container.saleStore::dismissFollowNotice,
             onSelectMode = { mode ->
-                scope.launch { container.saleStore.switchMode(mode) }
+                scope.launch { container.sessionCommands.switchMode(mode) }
             },
             onSelectPaymentMethod = container.saleStore::setPreferredPaymentMethod,
             onSendToBar = {
-                scope.launch { container.dineInController.sendToBar() }
+                scope.launch { container.sessionCommands.sendToBar() }
             },
-            onSetTables = container.dineInController::setTables,
+            onSetTables = container.sessionCommands::setTables,
             onOpenTable = openTableAndEnter,
-            onMergeInto = container.dineInController::mergeInto,
-            onWithdrawRound = container.dineInController::withdrawRound,
-            onCancelUnit = container.dineInController::cancelUnit,
+            onMergeInto = container.sessionCommands::mergeInto,
+            onWithdrawRound = container.sessionCommands::withdrawRound,
+            onCancelUnit = container.sessionCommands::cancelUnit,
             onLeaveToFloor = {
-                container.saleStore.hold()
+                container.sessionCommands.hold()
                 activeTab = PosTab.TABLES
             },
             onGoToShift = { activeTab = PosTab.SHIFT },
-            onSaveOrderNote = container.saleStore::setOrderNote,
-            onApplyManualDiscount = container.manualDiscountController::applyDiscount,
-            onRemoveManualDiscount = container.manualDiscountController::removeDiscount,
-            onConfirmZeroManualDiscount = {
-                container.scope.launch { container.manualDiscountController.confirmZeroDiscount() }
+            onSaveOrderNote = container.sessionCommands::setOrderNote,
+            onApplyManualDiscount = container.sessionCommands::applyDiscount,
+            onRemoveManualDiscount = container.sessionCommands::removeDiscount,
+            onConfirmZero = {
+                container.scope.launch { container.sessionCommands.confirmZero() }
             },
-            onDismissZeroManualDiscount = container.manualDiscountController::dismissZeroConfirm,
-            onConfirmZeroSend = {
-                container.scope.launch { container.dineInController.confirmZeroSend() }
-            },
-            onDismissZeroSend = container.dineInController::dismissZeroSend,
+            onDismissZero = container.sessionCommands::dismissZero,
             onShowNotice = container.saleStore::showNotice,
         )
     }
@@ -336,12 +331,11 @@ fun OpenPosApp(
             shiftDetailState = shiftDetailState,
             blindCountOn = blindCountOn,
             onLoadCompletedSale = { id -> container.api().completedSale(id) },
-            dineInState = dineInState,
-            manualDiscountState = manualDiscountState,
+            sessionUiState = sessionUiState,
             salesActions = salesActions,
             onOpenTable = openTableAndEnter,
             onEnterSession = { sessionId ->
-                container.saleStore.open(sessionId)
+                container.sessionCommands.open(sessionId)
                 activeTab = PosTab.SALES
             },
             onGoToShift = { activeTab = PosTab.SHIFT },
@@ -371,8 +365,8 @@ fun OpenPosApp(
             onCheckoutSetTender = container.checkoutController::setTender,
             onCheckoutPrepareQr = { container.scope.launch { container.checkoutController.prepareQr() } },
             onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
-            onCheckoutConfirmZero = { container.scope.launch { container.checkoutController.confirmZeroCommit() } },
-            onCheckoutDismissZero = container.checkoutController::dismissZeroCommit,
+            onCheckoutConfirmZero = { container.scope.launch { container.sessionCommands.confirmZero() } },
+            onCheckoutDismissZero = container.sessionCommands::dismissZero,
             onCheckoutResubmit = { container.scope.launch { container.checkoutController.resubmit() } },
             onCheckoutClose = container.checkoutController::close,
             onCheckoutNextCustomer = container.checkoutController::nextCustomer,
@@ -404,8 +398,7 @@ private fun OpenPosApp(
     shiftDetailState: ShiftDetailState,
     blindCountOn: Boolean,
     onLoadCompletedSale: suspend (String) -> CompletedSale,
-    dineInState: DineInUiState,
-    manualDiscountState: ManualDiscountUiState,
+    sessionUiState: SessionUiState,
     salesActions: SalesActions,
     onOpenTable: suspend (tableIds: List<String>) -> Result<ServiceSession>,
     onEnterSession: (sessionId: String) -> Unit,
@@ -541,10 +534,9 @@ private fun OpenPosApp(
                                                 ) {
                                                     SalesScreen(
                                                         state = saleState,
-                                                        dineInState = dineInState,
+                                                        sessionUiState = sessionUiState,
                                                         actions = salesActions,
                                                         dialogsEnabled = workspaceDialogsEnabled,
-                                                        manualDiscountState = manualDiscountState,
                                                     )
                                                 }
                                             }
@@ -556,10 +548,7 @@ private fun OpenPosApp(
                                                     unassigned = saleState.unassigned,
                                                     shiftOpen = saleState.shiftOpen,
                                                     connected = saleState.connected,
-                                                    busy = saleState.busy ||
-                                                        dineInState.sending ||
-                                                        dineInState.mutating ||
-                                                        manualDiscountState.mutating,
+                                                    busy = saleState.busy,
                                                     onOpenTable = onOpenTable,
                                                     onEnterSession = onEnterSession,
                                                     dialogsEnabled = workspaceDialogsEnabled,
@@ -626,6 +615,8 @@ private fun OpenPosApp(
                         if (isPaymentOpen) {
                             PaymentDialog(
                                 state = checkoutState,
+                                busy = saleState.busy,
+                                zeroPending = sessionUiState.zeroConfirm != null,
                                 onSetTender = onCheckoutSetTender,
                                 onConfirm = onCheckoutConfirm,
                                 onResubmit = onCheckoutResubmit,
@@ -634,13 +625,14 @@ private fun OpenPosApp(
                                 onSelectMethod = onCheckoutSelectMethod,
                                 onPrepareQr = onCheckoutPrepareQr,
                             )
-                            if (checkoutState is CheckoutState.Collecting &&
-                                checkoutState.pendingZeroConfirmVnd != null
-                            ) {
+                            val checkoutZero = sessionUiState.zeroConfirm?.takeIf {
+                                it.kind == ZeroConfirmKind.CHECKOUT
+                            }
+                            if (checkoutZero != null) {
                                 ZeroDiscountConfirmDialog(
-                                    discountAmountVnd = checkoutState.pendingZeroConfirmVnd,
-                                    busy = checkoutState.working,
-                                    errorRes = null,
+                                    discountAmountVnd = checkoutZero.amountVnd,
+                                    busy = saleState.busy,
+                                    errorRes = sessionUiState.zeroConfirmErrorRes,
                                     onConfirm = onCheckoutConfirmZero,
                                     onDismiss = onCheckoutDismissZero,
                                 )

@@ -2,18 +2,13 @@ package com.laffy.openpos.feature.checkout
 
 import androidx.annotation.StringRes
 import com.laffy.openpos.R
-import com.laffy.openpos.core.command.AppCommands
-import com.laffy.openpos.core.command.CommandSlot
-import com.laffy.openpos.core.command.CommandTicket
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.Check
 import com.laffy.openpos.core.network.PosApiException
-import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.VietQrBeneficiary
 import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.core.network.WireValues
-import com.laffy.openpos.feature.sales.SaleState
 import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.sales.rules.PaymentMethod
 import com.laffy.openpos.feature.sales.rules.PosPhase
@@ -29,6 +24,11 @@ import com.laffy.openpos.feature.sales.rules.latestPayment
 import com.laffy.openpos.feature.sales.rules.paymentTableLabel
 import com.laffy.openpos.feature.sales.rules.selectOpenCheck
 import com.laffy.openpos.feature.sales.rules.zeroConfirmDiscountAmountVnd
+import com.laffy.openpos.feature.sales.session.PayPayload
+import com.laffy.openpos.feature.sales.session.ServiceSessionCommands
+import com.laffy.openpos.feature.sales.session.SessionCommandScope
+import com.laffy.openpos.feature.sales.session.SessionErrors
+import com.laffy.openpos.feature.sales.session.SubmitOutcome
 import com.laffy.openpos.feature.vietqr.PaymentQr
 import com.laffy.openpos.feature.vietqr.buildPaymentQr
 import com.laffy.openpos.feature.vietqr.withSnapshotAmount
@@ -39,24 +39,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
-
-data class PayPayload(
-    val method: PaymentMethod = PaymentMethod.CASH,
-    val checkId: String,
-    val appliedVnd: Long,
-    val tenderedVnd: Long = 0L,
-)
-
-private data class CommitIntent(val sessionId: String, val confirmZero: Boolean)
-
-private data class SubmitIntent(val sessionId: String)
-
-private object CheckoutSlots {
-    val commit = CommandSlot<CommitIntent>("checkout.commit")
-    val submit = CommandSlot<SubmitIntent>("checkout.submit")
-    val pay = CommandSlot<PayPayload>("checkout.pay", sessionScoped = false)
-}
 
 enum class SubmitStatus { SENDING, SENT, FAILED }
 
@@ -79,10 +61,8 @@ sealed interface CheckoutState {
         val totalVnd: Long,
         val tenderedVnd: Long,
         val qr: PaymentQr,
-        val working: Boolean,
         val outcomeUnknown: Boolean,
         @StringRes val message: Int?,
-        val pendingZeroConfirmVnd: Long? = null,
     ) : CheckoutState
 
     data class Paid(
@@ -96,19 +76,18 @@ sealed interface CheckoutState {
 }
 
 /**
- * Orchestrates takeaway and dine-in checkout (cash and offline VietQR) on the
- * app-level [scope] so rotation or leaving the screen mid-payment cannot cancel
- * an in-flight command. All API calls go through [SaleStore.command].
+ * Payment dialog state over the shared Service Session module: cash tender,
+ * offline VietQR snapshot, recovery, `Collecting` -> `Paid`. Command serialization,
+ * busy state, commit/pay/submit request ids, and the zero-bill gate live in
+ * [ServiceSessionCommands].
  */
 class CheckoutController(
     private val store: SaleStore,
+    private val sessionCommands: ServiceSessionCommands,
 ) {
-    private val commands: AppCommands = store.commands
-    private val scope: CoroutineScope get() = commands.scope
+    private val scope: CoroutineScope get() = store.commands.scope
     private val _state = MutableStateFlow<CheckoutState>(CheckoutState.Closed)
     val state: StateFlow<CheckoutState> = _state.asStateFlow()
-
-    private val inFlight = AtomicBoolean(false)
 
     @Volatile
     private var dineInSnapshot: PaymentSnapshot? = null
@@ -170,7 +149,6 @@ class CheckoutController(
                 totalVnd = openCheck.balanceVnd,
                 tenderedVnd = 0L,
                 qr = qr,
-                working = false,
                 outcomeUnknown = false,
                 message = null,
             )
@@ -203,7 +181,6 @@ class CheckoutController(
                 totalVnd = totalVnd,
                 tenderedVnd = 0L,
                 qr = qr,
-                working = false,
                 outcomeUnknown = false,
                 message = null,
             )
@@ -216,7 +193,7 @@ class CheckoutController(
 
     fun selectMethod(method: PaymentMethod) {
         val current = _state.value as? CheckoutState.Collecting ?: return
-        if (current.working || current.outcomeUnknown || current.pendingZeroConfirmVnd != null) return
+        if (sessionCommands.isBusy() || current.outcomeUnknown || sessionCommands.checkoutZeroPending()) return
         if (current.method == method) return
         store.setPreferredPaymentMethod(method)
         _state.value = current.copy(
@@ -230,7 +207,7 @@ class CheckoutController(
 
     fun setTender(vnd: Long) {
         val current = _state.value as? CheckoutState.Collecting ?: return
-        if (current.working || current.outcomeUnknown || current.pendingZeroConfirmVnd != null) return
+        if (sessionCommands.isBusy() || current.outcomeUnknown || sessionCommands.checkoutZeroPending()) return
         _state.value = current.copy(
             tenderedVnd = vnd.coerceAtLeast(0L),
             message = null,
@@ -241,82 +218,21 @@ class CheckoutController(
     suspend fun prepareQr() {
         val initial = _state.value as? CheckoutState.Collecting ?: return
         if (
-            initial.working ||
             initial.outcomeUnknown ||
-            initial.pendingZeroConfirmVnd != null ||
+            sessionCommands.checkoutZeroPending() ||
             initial.isDineIn ||
             initial.isCommitted
         ) {
             return
         }
-        if (!inFlight.compareAndSet(false, true)) return
-
-        commands.run {
-            try {
-                executePrepareQr(initial)
-            } finally {
-                inFlight.set(false)
-            }
-        }
+        if (sessionCommands.isBusy()) return
+        sessionCommands.checkoutFlow { executePrepareQr(initial) }
     }
 
     suspend fun confirm() {
         val initial = _state.value as? CheckoutState.Collecting ?: return
-        if (initial.working || initial.pendingZeroConfirmVnd != null) return
-        if (!inFlight.compareAndSet(false, true)) return
-
-        commands.run {
-            try {
-                executeConfirm(initial)
-            } finally {
-                inFlight.set(false)
-            }
-        }
-    }
-
-    suspend fun confirmZeroCommit() {
-        val current = _state.value as? CheckoutState.Collecting ?: return
-        if (current.working || current.pendingZeroConfirmVnd == null || pendingZeroMode == null) return
-        if (!inFlight.compareAndSet(false, true)) return
-
-        commands.run work@{
-            try {
-                val active = _state.value as? CheckoutState.Collecting ?: return@work
-                val mode = pendingZeroMode ?: return@work
-                if (active.pendingZeroConfirmVnd == null) return@work
-                pendingZeroMode = null
-                val cleared = active.copy(pendingZeroConfirmVnd = null)
-                _state.value = cleared
-                when (mode) {
-                    is PendingZeroMode.Cash -> {
-                        val session = store.state.value.session
-                        if (session == null) {
-                            clearTransientState()
-                            _state.value = CheckoutState.Closed
-                            return@work
-                        }
-                        executeConfirmCash(
-                            initial = cleared.copy(tenderedVnd = mode.tenderedVnd),
-                            session = session,
-                            confirmZero = true,
-                        )
-                    }
-
-                    PendingZeroMode.PrepareQr -> {
-                        executePrepareQr(cleared, confirmZero = true)
-                    }
-                }
-            } finally {
-                inFlight.set(false)
-            }
-        }
-    }
-
-    fun dismissZeroCommit() {
-        if (inFlight.get()) return
-        val current = _state.value as? CheckoutState.Collecting ?: return
-        pendingZeroMode = null
-        _state.value = current.copy(pendingZeroConfirmVnd = null)
+        if (sessionCommands.isBusy() || sessionCommands.checkoutZeroPending()) return
+        sessionCommands.checkoutFlow { executeConfirm(initial) }
     }
 
     suspend fun resubmit() {
@@ -324,15 +240,11 @@ class CheckoutController(
         if (current.submit == null || current.submit == SubmitStatus.SENDING) return
         val targetSessionId = paidSessionId ?: return
         if (store.state.value.session?.id != targetSessionId) return
-        if (!inFlight.compareAndSet(false, true)) return
-
-        commands.run {
-            try {
-                _state.value = current.copy(submit = SubmitStatus.SENDING, submitError = null)
-                runSubmit(targetSessionId)
-            } finally {
-                inFlight.set(false)
-            }
+        if (sessionCommands.isBusy()) return
+        sessionCommands.checkoutFlow {
+            val active = _state.value as? CheckoutState.Paid ?: return@checkoutFlow
+            _state.value = active.copy(submit = SubmitStatus.SENDING, submitError = null)
+            runSubmit(targetSessionId)
         }
     }
 
@@ -340,34 +252,17 @@ class CheckoutController(
     suspend fun submitActiveOrder() {
         val session = store.state.value.session ?: return
         if (derivePosPhase(session) != PosPhase.AWAITING_SUBMIT) return
-        if (!inFlight.compareAndSet(false, true)) return
+        if (sessionCommands.isBusy()) return
+        sessionCommands.checkoutFlow {
+            when (val outcome = sessionCommands.checkout.submit(this, session.id)) {
+                is SubmitOutcome.Submitted -> {
+                    applySession(outcome.session)
+                    store.dismissNotice()
+                }
 
-        commands.run work@{
-            try {
-                val intent = SubmitIntent(session.id)
-                var ticket: CommandTicket<SubmitIntent>? = null
-                val result = store.command { api ->
-                    val currentTicket = commands.request(CheckoutSlots.submit, intent)
-                    ticket = currentTicket
-                    api.submit(session.id, currentTicket.requestId)
-                } ?: return@work
-                result.fold(
-                    onSuccess = { submitted ->
-                        ticket?.let { commands.succeed(it) }
-                        store.applySession(submitted)
-                        store.dismissNotice()
-                    },
-                    onFailure = { error ->
-                        ticket?.let { commands.fail(it, error) }
-                        if (error is PosApiException && error.code in SUBMIT_ALREADY_DONE_CODES) {
-                            store.dismissNotice()
-                        } else {
-                            store.showNotice(messageRes(error))
-                        }
-                    },
-                )
-            } finally {
-                inFlight.set(false)
+                SubmitOutcome.AlreadyDone -> store.dismissNotice()
+
+                is SubmitOutcome.Failed -> store.showNotice(messageRes(outcome.error))
             }
         }
     }
@@ -377,10 +272,13 @@ class CheckoutController(
         when (current) {
             CheckoutState.Closed -> return
             is CheckoutState.Collecting ->
-                if (current.working || current.outcomeUnknown || current.pendingZeroConfirmVnd != null) return
+                if (sessionCommands.isBusy() || current.outcomeUnknown || sessionCommands.checkoutZeroPending()) {
+                    return
+                }
+
             is CheckoutState.Paid -> if (current.submit == SubmitStatus.SENDING) return
         }
-        if (inFlight.get()) return
+        if (sessionCommands.isBusy()) return
         clearTransientState()
         _state.value = CheckoutState.Closed
     }
@@ -389,36 +287,30 @@ class CheckoutController(
         val current = _state.value
         if (
             current is CheckoutState.Collecting &&
-            (current.working || current.outcomeUnknown || current.pendingZeroConfirmVnd != null)
+            (sessionCommands.isBusy() || current.outcomeUnknown || sessionCommands.checkoutZeroPending())
         ) {
             return
         }
         if (current is CheckoutState.Paid && current.submit == SubmitStatus.SENDING) return
-        if (inFlight.get()) return
+        if (sessionCommands.isBusy()) return
         clearTransientState()
         lastSessionId = null
-        clearCheckoutSlots()
+        sessionCommands.clearCheckoutSlots()
         _state.value = CheckoutState.Closed
-        store.hold()
+        sessionCommands.hold()
     }
 
     /** Clears checkout state, retry payload, and request ids (e.g. on sign-out). */
     fun reset() {
         clearTransientState()
         lastSessionId = store.state.value.session?.id
-        clearCheckoutSlots()
+        sessionCommands.clearCheckoutSlots()
+        sessionCommands.clearCheckoutZero()
         _state.value = CheckoutState.Closed
     }
 
-    private fun clearCheckoutSlots() {
-        commands.clear(CheckoutSlots.commit)
-        commands.clear(CheckoutSlots.submit)
-        commands.clear(CheckoutSlots.pay)
-    }
-
     private fun clearPaymentSlots() {
-        commands.clear(CheckoutSlots.pay)
-        commands.clear(CheckoutSlots.commit)
+        sessionCommands.checkout.clearPaymentSlots(store.commands)
     }
 
     private fun clearTransientState() {
@@ -429,18 +321,59 @@ class CheckoutController(
         pendingZeroMode = null
     }
 
-    private fun onSaleStateChanged(sale: SaleState) {
+    private fun confirmZeroCommit(): suspend () -> Boolean = confirmZero@{
+        if (sessionCommands.isBusy()) return@confirmZero false
+        if (_state.value !is CheckoutState.Collecting) return@confirmZero false
+        if (!sessionCommands.checkoutZeroPending() || pendingZeroMode == null) return@confirmZero false
+        var confirmed = false
+        sessionCommands.checkoutFlow {
+            val active = _state.value as? CheckoutState.Collecting ?: return@checkoutFlow
+            val activeMode = pendingZeroMode ?: return@checkoutFlow
+            if (!sessionCommands.checkoutZeroPending()) return@checkoutFlow
+            pendingZeroMode = null
+            sessionCommands.clearCheckoutZero()
+            confirmed = true
+            when (activeMode) {
+                is PendingZeroMode.Cash -> {
+                    val saleSession = store.state.value.session
+                    if (saleSession == null) {
+                        clearTransientState()
+                        _state.value = CheckoutState.Closed
+                        return@checkoutFlow
+                    }
+                    executeConfirmCash(
+                        initial = active.copy(tenderedVnd = activeMode.tenderedVnd),
+                        session = saleSession,
+                        confirmZero = true,
+                    )
+                }
+
+                PendingZeroMode.PrepareQr -> {
+                    executePrepareQr(active, confirmZero = true)
+                }
+            }
+        }
+        confirmed
+    }
+
+    private fun dismissZeroCommit() {
+        if (sessionCommands.isBusy()) return
+        if (_state.value !is CheckoutState.Collecting) return
+        pendingZeroMode = null
+        sessionCommands.clearCheckoutZero()
+    }
+
+    private fun onSaleStateChanged(sale: com.laffy.openpos.feature.sales.SaleState) {
         val currentSessionId = sale.session?.id
         if (currentSessionId != lastSessionId) {
             val current = _state.value
-            val isWorkingCollecting = current is CheckoutState.Collecting && current.working
             val isUnknownCollecting = current is CheckoutState.Collecting && current.outcomeUnknown
             val isSendingPaid = current is CheckoutState.Paid && current.submit == SubmitStatus.SENDING
-            if (inFlight.get() || isWorkingCollecting || isUnknownCollecting || isSendingPaid) {
+            if (sessionCommands.isBusy() || isUnknownCollecting || isSendingPaid) {
                 return
             }
             lastSessionId = currentSessionId
-            clearCheckoutSlots()
+            sessionCommands.clearCheckoutSlots()
             if (current !is CheckoutState.Closed) {
                 clearTransientState()
                 _state.value = CheckoutState.Closed
@@ -449,17 +382,20 @@ class CheckoutController(
         }
 
         val current = _state.value as? CheckoutState.Collecting ?: return
-        if (current.working || inFlight.get()) return
+        if (sessionCommands.isBusy()) return
 
         if (current.outcomeUnknown) {
             val session = sale.session ?: return
             val targetCheckId = lastPayPayload?.checkId
-            if (isTargetCheckSettled(session, targetCheckId) && inFlight.compareAndSet(false, true)) {
+            val fallbackMethod = lastPayPayload?.method
+            if (isTargetCheckSettled(session, targetCheckId)) {
                 scope.launch {
-                    try {
-                        recoverSettledPayment(session, targetCheckId, lastPayPayload?.method)
-                    } finally {
-                        inFlight.set(false)
+                    sessionCommands.checkoutFlow {
+                        val active = _state.value as? CheckoutState.Collecting ?: return@checkoutFlow
+                        if (!active.outcomeUnknown) return@checkoutFlow
+                        val fresh = store.state.value.session ?: return@checkoutFlow
+                        if (!isTargetCheckSettled(fresh, targetCheckId)) return@checkoutFlow
+                        recoverSettledPayment(fresh, targetCheckId, fallbackMethod)
                     }
                 }
             }
@@ -520,13 +456,13 @@ class CheckoutController(
             val newQr = buildPaymentQr(beneficiary, openCheck, isCommitted = committed)
             _state.value = if (totalChanged) {
                 pendingZeroMode = null
+                sessionCommands.clearCheckoutZero()
                 current.copy(
                     isCommitted = committed,
                     totalVnd = newTotal,
                     tenderedVnd = 0L,
                     qr = newQr,
                     message = R.string.checkout_total_changed,
-                    pendingZeroConfirmVnd = null,
                 )
             } else {
                 current.copy(
@@ -537,7 +473,7 @@ class CheckoutController(
         }
     }
 
-    private suspend fun executePrepareQr(
+    private suspend fun SessionCommandScope.executePrepareQr(
         initial: CheckoutState.Collecting,
         confirmZero: Boolean = false,
     ) {
@@ -563,7 +499,6 @@ class CheckoutController(
                     totalVnd = totalVnd,
                     tenderedVnd = if (changed) 0L else initial.tenderedVnd,
                     qr = buildPaymentQr(beneficiary, openCheck, isCommitted = true),
-                    working = false,
                     outcomeUnknown = false,
                     message = if (changed) R.string.checkout_total_changed else null,
                 )
@@ -576,29 +511,17 @@ class CheckoutController(
             return
         }
 
-        _state.value = initial.copy(working = true, message = null)
-        val commitIntent = CommitIntent(session.id, confirmZero)
-        var commitTicket: CommandTicket<CommitIntent>? = null
-        val commitResult = store.command { api ->
-            val ticket = commands.request(CheckoutSlots.commit, commitIntent)
-            commitTicket = ticket
-            api.commit(session.id, ticket.requestId, confirmZero)
-        }
-        if (commitResult == null) {
-            _state.value = initial.copy(working = false, message = R.string.error_generic)
-            return
-        }
+        _state.value = initial.copy(message = null)
+        val commitResult = sessionCommands.checkout.commit(this, session.id, confirmZero)
         val committed = commitResult.getOrElse { error ->
-            commitTicket?.let { commands.fail(it, error) }
-            if (isZeroUnconfirmed(error, confirmZero)) {
+            if (SessionErrors.isZeroUnconfirmed(error, confirmZero)) {
                 handleZeroUnconfirmed(session.id, initial, PendingZeroMode.PrepareQr)
                 return
             }
             handleCommitError(error, initial)
             return
         }
-        commitTicket?.let { commands.succeed(it) }
-        store.applySession(committed)
+        applySession(committed)
 
         val openCheck = selectOpenCheck(committed)
         if (openCheck == null) {
@@ -610,7 +533,7 @@ class CheckoutController(
                 recoverSettledPayment(committed, fallbackMethod = initial.method)
                 return
             }
-            _state.value = initial.copy(working = false, message = R.string.error_check_not_found)
+            _state.value = initial.copy(message = R.string.error_check_not_found)
             return
         }
 
@@ -623,13 +546,12 @@ class CheckoutController(
             totalVnd = committedBalanceVnd,
             tenderedVnd = if (changed) 0L else initial.tenderedVnd,
             qr = buildPaymentQr(beneficiary, openCheck, isCommitted = true),
-            working = false,
             outcomeUnknown = false,
             message = if (changed) R.string.checkout_total_changed else null,
         )
     }
 
-    private suspend fun executeConfirm(initial: CheckoutState.Collecting) {
+    private suspend fun SessionCommandScope.executeConfirm(initial: CheckoutState.Collecting) {
         val session = store.state.value.session
         val retryPayload = lastPayPayload
         if (initial.outcomeUnknown && retryPayload != null) {
@@ -640,7 +562,6 @@ class CheckoutController(
                     payload = retryPayload,
                     shownTotalVnd = initial.totalVnd,
                     currentState = initial,
-                    wasOutcomeUnknown = true,
                 )
             }
             return
@@ -659,7 +580,10 @@ class CheckoutController(
         }
     }
 
-    private suspend fun executeConfirmManualQr(initial: CheckoutState.Collecting, session: ServiceSession) {
+    private suspend fun SessionCommandScope.executeConfirmManualQr(
+        initial: CheckoutState.Collecting,
+        session: ServiceSession,
+    ) {
         if (!initial.isCommitted && !initial.isDineIn) {
             executePrepareQr(initial)
             return
@@ -676,7 +600,7 @@ class CheckoutController(
                 if (isTargetCheckSettled(session, dineInSnapshot?.checkId)) {
                     recoverSettledPayment(session, dineInSnapshot?.checkId, PaymentMethod.MANUAL_QR)
                 } else {
-                    _state.value = initial.copy(working = false, message = R.string.error_check_not_found)
+                    _state.value = initial.copy(message = R.string.error_check_not_found)
                 }
                 return
             }
@@ -711,7 +635,7 @@ class CheckoutController(
             if (isSettledWithPayment(session)) {
                 recoverSettledPayment(session, fallbackMethod = PaymentMethod.MANUAL_QR)
             } else {
-                _state.value = initial.copy(working = false, message = R.string.error_check_not_found)
+                _state.value = initial.copy(message = R.string.error_check_not_found)
             }
             return
         }
@@ -727,7 +651,6 @@ class CheckoutController(
                 totalVnd = balanceVnd,
                 tenderedVnd = 0L,
                 qr = updatedQr,
-                working = false,
                 outcomeUnknown = false,
                 message = R.string.checkout_total_changed,
             )
@@ -747,7 +670,7 @@ class CheckoutController(
         )
     }
 
-    private suspend fun executeConfirmCash(
+    private suspend fun SessionCommandScope.executeConfirmCash(
         initial: CheckoutState.Collecting,
         session: ServiceSession,
         confirmZero: Boolean = false,
@@ -767,7 +690,7 @@ class CheckoutController(
                 if (isTargetCheckSettled(session, dineInSnapshot?.checkId)) {
                     recoverSettledPayment(session, dineInSnapshot?.checkId, PaymentMethod.CASH)
                 } else {
-                    _state.value = initial.copy(working = false, message = R.string.error_check_not_found)
+                    _state.value = initial.copy(message = R.string.error_check_not_found)
                 }
                 return
             }
@@ -793,33 +716,21 @@ class CheckoutController(
             return
         }
 
-        _state.value = initial.copy(working = true, message = null)
+        _state.value = initial.copy(message = null)
 
         var projection = session
         val didCommit = phase == PosPhase.DRAFTING
         if (didCommit) {
-            val commitIntent = CommitIntent(session.id, confirmZero)
-            var commitTicket: CommandTicket<CommitIntent>? = null
-            val commitResult = store.command { api ->
-                val ticket = commands.request(CheckoutSlots.commit, commitIntent)
-                commitTicket = ticket
-                api.commit(session.id, ticket.requestId, confirmZero)
-            }
-            if (commitResult == null) {
-                _state.value = initial.copy(working = false, message = R.string.error_generic)
-                return
-            }
+            val commitResult = sessionCommands.checkout.commit(this, session.id, confirmZero)
             val committed = commitResult.getOrElse { error ->
-                commitTicket?.let { commands.fail(it, error) }
-                if (isZeroUnconfirmed(error, confirmZero)) {
+                if (SessionErrors.isZeroUnconfirmed(error, confirmZero)) {
                     handleZeroUnconfirmed(session.id, initial, PendingZeroMode.Cash(initial.tenderedVnd))
                     return
                 }
                 handleCommitError(error, initial)
                 return
             }
-            commitTicket?.let { commands.succeed(it) }
-            store.applySession(committed)
+            applySession(committed)
             projection = committed
         }
 
@@ -833,7 +744,7 @@ class CheckoutController(
                 recoverSettledPayment(projection, fallbackMethod = PaymentMethod.CASH)
                 return
             }
-            _state.value = initial.copy(working = false, message = R.string.error_check_not_found)
+            _state.value = initial.copy(message = R.string.error_check_not_found)
             return
         }
 
@@ -848,7 +759,6 @@ class CheckoutController(
                 totalVnd = committedBalanceVnd,
                 tenderedVnd = 0L,
                 qr = updatedQr,
-                working = false,
                 outcomeUnknown = false,
                 message = R.string.checkout_total_changed,
             )
@@ -881,14 +791,16 @@ class CheckoutController(
             totalVnd = openCheck.balanceVnd,
             tenderedVnd = 0L,
             qr = buildPaymentQr(beneficiary, openCheck, isCommitted = true),
-            working = false,
             outcomeUnknown = false,
             message = R.string.checkout_dine_in_total_changed,
         )
         return true
     }
 
-    private suspend fun completeZeroBillTakeaway(sessionId: String, method: PaymentMethod) {
+    private suspend fun SessionCommandScope.completeZeroBillTakeaway(
+        sessionId: String,
+        method: PaymentMethod,
+    ) {
         clearTransientState()
         clearPaymentSlots()
         paidSessionId = sessionId
@@ -903,11 +815,6 @@ class CheckoutController(
         runSubmit(sessionId)
     }
 
-    private fun isZeroUnconfirmed(error: Throwable, confirmZero: Boolean): Boolean =
-        error is PosApiException &&
-            error.code == ServerErrorCodes.DISCOUNT_ZERO_UNCONFIRMED &&
-            !confirmZero
-
     private fun handleZeroUnconfirmed(
         sessionId: String,
         initial: CheckoutState.Collecting,
@@ -920,15 +827,18 @@ class CheckoutController(
             return
         }
         pendingZeroMode = mode
-        _state.value = initial.copy(
-            working = false,
-            pendingZeroConfirmVnd = zeroConfirmDiscountAmountVnd(currentSession),
-            message = null,
+        _state.value = initial.copy(message = null)
+        val amountVnd = zeroConfirmDiscountAmountVnd(currentSession)
+        sessionCommands.promptCheckoutZero(
+            sessionId = sessionId,
+            amountVnd = amountVnd,
+            confirm = confirmZeroCommit(),
+            dismiss = ::dismissZeroCommit,
         )
     }
 
     private fun handleCommitError(error: Throwable, initial: CheckoutState.Collecting) {
-        if (error is PosApiException && error.code in COMMIT_FAILURE_CODES) {
+        if (error is PosApiException && error.code in SessionErrors.COMMIT_FAILURE_CODES) {
             clearTransientState()
             _state.value = CheckoutState.Closed
             store.showNotice(messageRes(error))
@@ -947,7 +857,6 @@ class CheckoutController(
                     totalVnd = freshTotal,
                     tenderedVnd = 0L,
                     qr = buildPaymentQr(beneficiary, openCheck, isCommitted = true),
-                    working = false,
                     outcomeUnknown = false,
                     message = R.string.checkout_total_changed,
                 )
@@ -956,17 +865,15 @@ class CheckoutController(
         }
 
         _state.value = initial.copy(
-            working = false,
             outcomeUnknown = false,
             message = messageRes(error),
         )
     }
 
-    private suspend fun executePay(
+    private suspend fun SessionCommandScope.executePay(
         payload: PayPayload,
         shownTotalVnd: Long,
         currentState: CheckoutState.Collecting,
-        wasOutcomeUnknown: Boolean = false,
     ) {
         lastPayPayload = payload
         _state.value = currentState.copy(
@@ -974,58 +881,12 @@ class CheckoutController(
             isCommitted = true,
             totalVnd = shownTotalVnd,
             tenderedVnd = payload.tenderedVnd,
-            working = true,
             outcomeUnknown = false,
             message = null,
         )
 
-        var payTicket: CommandTicket<PayPayload>? = null
-        val payResult = store.command { api ->
-            val ticket = commands.request(CheckoutSlots.pay, payload)
-            payTicket = ticket
-            when (payload.method) {
-                PaymentMethod.CASH -> api.payCash(
-                    checkId = payload.checkId,
-                    appliedVnd = payload.appliedVnd,
-                    tenderedVnd = payload.tenderedVnd,
-                    requestId = ticket.requestId,
-                )
-
-                PaymentMethod.MANUAL_QR -> api.payManualQr(
-                    checkId = payload.checkId,
-                    appliedVnd = payload.appliedVnd,
-                    requestId = ticket.requestId,
-                )
-            }
-        }
-        if (payResult == null) {
-            if (wasOutcomeUnknown) {
-                _state.value = currentState.copy(
-                    method = payload.method,
-                    isCommitted = true,
-                    totalVnd = shownTotalVnd,
-                    tenderedVnd = payload.tenderedVnd,
-                    working = false,
-                    outcomeUnknown = true,
-                    message = R.string.checkout_unknown_outcome,
-                )
-            } else {
-                lastPayPayload = null
-                _state.value = currentState.copy(
-                    method = payload.method,
-                    isCommitted = true,
-                    totalVnd = shownTotalVnd,
-                    tenderedVnd = payload.tenderedVnd,
-                    working = false,
-                    outcomeUnknown = false,
-                    message = R.string.error_generic,
-                )
-            }
-            return
-        }
-
+        val payResult = sessionCommands.checkout.pay(this, payload)
         val paidSession = payResult.getOrElse { error ->
-            payTicket?.let { commands.fail(it, error) }
             if (isUnknownError(error)) {
                 val fresh = store.state.value.session
                 if (fresh != null && isTargetCheckSettled(fresh, payload.checkId)) {
@@ -1036,7 +897,6 @@ class CheckoutController(
                         isCommitted = true,
                         totalVnd = shownTotalVnd,
                         tenderedVnd = payload.tenderedVnd,
-                        working = false,
                         outcomeUnknown = true,
                         message = R.string.checkout_unknown_outcome,
                     )
@@ -1071,7 +931,6 @@ class CheckoutController(
                                 isCommitted = true,
                                 totalVnd = shownTotalVnd,
                                 tenderedVnd = payload.tenderedVnd,
-                                working = false,
                                 outcomeUnknown = false,
                                 message = messageRes(error),
                             )
@@ -1091,7 +950,6 @@ class CheckoutController(
                         totalVnd = freshTotal,
                         tenderedVnd = if (drifted) 0L else payload.tenderedVnd,
                         qr = updatedQr,
-                        working = false,
                         outcomeUnknown = false,
                         message = if (drifted) R.string.checkout_total_changed else messageRes(error),
                     )
@@ -1100,8 +958,7 @@ class CheckoutController(
             return
         }
 
-        payTicket?.let { commands.succeed(it) }
-        store.applySession(paidSession)
+        applySession(paidSession)
         val updatedCheck = findCheckById(paidSession, payload.checkId)
         if (updatedCheck != null && (updatedCheck.state != WireStates.SETTLED || updatedCheck.balanceVnd > 0L)) {
             lastPayPayload = null
@@ -1130,7 +987,6 @@ class CheckoutController(
                 totalVnd = updatedCheck.balanceVnd,
                 tenderedVnd = 0L,
                 qr = buildPaymentQr(beneficiary, qrCheck, isCommitted = true),
-                working = false,
                 outcomeUnknown = false,
                 message = if (currentState.isDineIn) {
                     R.string.checkout_dine_in_total_changed
@@ -1178,7 +1034,7 @@ class CheckoutController(
         }
     }
 
-    private suspend fun recoverSettledPayment(
+    private suspend fun SessionCommandScope.recoverSettledPayment(
         session: ServiceSession,
         checkId: String? = null,
         fallbackMethod: PaymentMethod? = null,
@@ -1218,34 +1074,17 @@ class CheckoutController(
         }
     }
 
-    private suspend fun runSubmit(sessionId: String) {
-        val intent = SubmitIntent(sessionId)
-        var ticket: CommandTicket<SubmitIntent>? = null
-        val result = store.command { api ->
-            val currentTicket = commands.request(CheckoutSlots.submit, intent)
-            ticket = currentTicket
-            api.submit(sessionId, currentTicket.requestId)
-        }
-        if (result == null) {
-            updatePaidSubmit(SubmitStatus.FAILED, R.string.error_generic)
-            return
-        }
-        result.fold(
-            onSuccess = { submitted ->
-                ticket?.let { commands.succeed(it) }
-                store.applySession(submitted)
+    private suspend fun SessionCommandScope.runSubmit(sessionId: String) {
+        when (val outcome = sessionCommands.checkout.submit(this, sessionId)) {
+            is SubmitOutcome.Submitted -> {
+                applySession(outcome.session)
                 updatePaidSubmit(SubmitStatus.SENT, null)
-            },
-            onFailure = { error ->
-                if (error is PosApiException && error.code in SUBMIT_ALREADY_DONE_CODES) {
-                    ticket?.let { commands.succeed(it) }
-                    updatePaidSubmit(SubmitStatus.SENT, null)
-                } else {
-                    ticket?.let { commands.fail(it, error) }
-                    updatePaidSubmit(SubmitStatus.FAILED, messageRes(error))
-                }
-            },
-        )
+            }
+
+            SubmitOutcome.AlreadyDone -> updatePaidSubmit(SubmitStatus.SENT, null)
+
+            is SubmitOutcome.Failed -> updatePaidSubmit(SubmitStatus.FAILED, messageRes(outcome.error))
+        }
     }
 
     private fun updatePaidSubmit(status: SubmitStatus, @StringRes errorRes: Int?) {
@@ -1280,25 +1119,5 @@ class CheckoutController(
         is PosApiException -> error.isOutcomeUnknown
         is IOException -> true
         else -> false
-    }
-
-    companion object {
-        val COMMIT_FAILURE_CODES: Set<String> = setOf(
-            ServerErrorCodes.EMPTY_DRAFT,
-            ServerErrorCodes.COMMIT_MENU_ITEM_UNAVAILABLE,
-            ServerErrorCodes.COMMIT_MENU_ITEM_RETIRED,
-            ServerErrorCodes.COMMIT_SIZE_REQUIRED,
-            ServerErrorCodes.COMMIT_SIZE_INVALID,
-            ServerErrorCodes.COMMIT_SIZE_UNAVAILABLE,
-            ServerErrorCodes.COMMIT_SIZE_RETIRED,
-            ServerErrorCodes.COMMIT_MODIFIER_OPTION_INVALID,
-            ServerErrorCodes.COMMIT_MODIFIER_OPTION_UNAVAILABLE,
-            ServerErrorCodes.COMMIT_MODIFIER_OPTION_RETIRED,
-            ServerErrorCodes.COMMIT_MODIFIER_GROUP_INVALID,
-            ServerErrorCodes.COMMIT_MODIFIER_GROUP_RETIRED,
-            ServerErrorCodes.DRAFT_DISCOUNT_CONFLICT,
-        )
-
-        val SUBMIT_ALREADY_DONE_CODES: Set<String> = setOf(ServerErrorCodes.NOTHING_TO_SUBMIT)
     }
 }

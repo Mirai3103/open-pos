@@ -3,14 +3,13 @@ package com.laffy.openpos.feature.pending
 import androidx.annotation.StringRes
 import com.laffy.openpos.R
 import com.laffy.openpos.core.command.AppCommands
-import com.laffy.openpos.core.command.CommandSlot
-import com.laffy.openpos.core.command.CommandTicket
 import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.network.FulfillUnitOutcome
 import com.laffy.openpos.core.network.PosApiException
 import com.laffy.openpos.core.network.SalesApi
 import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.WireStates
+import com.laffy.openpos.feature.sales.session.ServiceSessionCommands
 import com.laffy.openpos.ui.components.PosNoticeTone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -18,9 +17,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-
-private val CloseSessionSlot = CommandSlot<String>("pending.close", sessionScoped = false)
 
 data class PendingOrdersNotice(
     val tone: PosNoticeTone,
@@ -35,16 +31,14 @@ data class PendingOrdersUiState(
 )
 
 /**
- * Coordinates direct counter fulfillment (`POST /preparation/units/fulfill`) and
- * direct session closure (`POST /sales/service-sessions/{id}/close`) on the
- * app-level [scope] so tab switches or configuration changes cannot cancel an
- * in-flight command.
+ * Preparation Unit counter-fulfillment collaborator plus a thin adapter that
+ * delegates Service Session closure to the shared serialized command path.
  */
 class PendingOrdersController(
     private val api: () -> SalesApi,
+    private val sessionCommands: ServiceSessionCommands,
     private val onRefreshFeatures: suspend () -> Unit,
     private val onRefreshSessions: suspend () -> Unit,
-    private val onSessionClosed: (String) -> Unit,
     private val newId: () -> String,
     private val scope: CoroutineScope,
 ) {
@@ -142,11 +136,9 @@ class PendingOrdersController(
         if (sessionId.isBlank()) return
         val epochAtStart: Long
         val closeToken: Long
-        val ticket: CommandTicket<String>
         synchronized(lock) {
             if (activeCloseSessionId != null) return
             epochAtStart = epoch
-            ticket = commands.request(CloseSessionSlot, sessionId)
             closeToken = ++nextCloseToken
             activeCloseSessionId = sessionId
             activeCloseToken = closeToken
@@ -156,46 +148,57 @@ class PendingOrdersController(
         try {
             commands.run {
                 try {
-                    api().close(sessionId, ticket.requestId)
-                    commands.succeed(ticket)
-                    val stillCurrent = synchronized(lock) {
-                        epoch == epochAtStart
+                    val result = sessionCommands.closeSession(sessionId)
+                    if (result == null) {
+                        if (isCurrentEpoch(epochAtStart)) {
+                            setNotice(
+                                epochAtStart,
+                                PendingOrdersNotice(
+                                    tone = PosNoticeTone.Error,
+                                    messageRes = messageRes(busyException()),
+                                ),
+                            )
+                        }
+                        return@run
                     }
-                    if (!stillCurrent) return@run
-                    onSessionClosed(sessionId)
-                    val trimmedNumber = serviceNumber.trim()
-                    val notice = if (trimmedNumber.isNotEmpty()) {
-                        PendingOrdersNotice(
-                            tone = PosNoticeTone.Success,
-                            messageRes = R.string.pending_close_success,
-                            args = listOf(trimmedNumber),
-                        )
-                    } else {
-                        PendingOrdersNotice(
-                            tone = PosNoticeTone.Success,
-                            messageRes = R.string.pending_close_success_plain,
-                        )
-                    }
-                    setNotice(epochAtStart, notice)
-                    refreshSessionsSafely()
+                    if (!isCurrentEpoch(epochAtStart)) return@run
+                    result.fold(
+                        onSuccess = {
+                            val trimmedNumber = serviceNumber.trim()
+                            val notice = if (trimmedNumber.isNotEmpty()) {
+                                PendingOrdersNotice(
+                                    tone = PosNoticeTone.Success,
+                                    messageRes = R.string.pending_close_success,
+                                    args = listOf(trimmedNumber),
+                                )
+                            } else {
+                                PendingOrdersNotice(
+                                    tone = PosNoticeTone.Success,
+                                    messageRes = R.string.pending_close_success_plain,
+                                )
+                            }
+                            setNotice(epochAtStart, notice)
+                            refreshSessionsSafely()
+                        },
+                        onFailure = { error ->
+                            if (error is PosApiException && error.statusCode == HTTP_CONFLICT) {
+                                if (isCurrentEpoch(epochAtStart)) {
+                                    refreshSessionsSafely()
+                                }
+                            }
+                            setNotice(
+                                epochAtStart,
+                                PendingOrdersNotice(
+                                    tone = PosNoticeTone.Error,
+                                    messageRes = messageRes(error),
+                                ),
+                            )
+                        },
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    commands.fail(ticket, e)
                     if (isCurrentEpoch(epochAtStart)) {
-                        if (e is PosApiException && e.statusCode == HTTP_CONFLICT) {
-                            if (e.code == ServerErrorCodes.SERVICE_SESSION_ALREADY_CLOSED) {
-                                val stillCurrent = synchronized(lock) {
-                                    epoch == epochAtStart
-                                }
-                                if (stillCurrent) {
-                                    onSessionClosed(sessionId)
-                                }
-                            }
-                            if (isCurrentEpoch(epochAtStart)) {
-                                refreshSessionsSafely()
-                            }
-                        }
                         setNotice(
                             epochAtStart,
                             PendingOrdersNotice(
@@ -223,7 +226,6 @@ class PendingOrdersController(
         synchronized(lock) {
             epoch += 1L
             inFlightCounts.clear()
-            commands.clear(CloseSessionSlot)
             activeCloseSessionId = null
             activeCloseToken = null
             _state.value = PendingOrdersUiState()
@@ -303,6 +305,9 @@ class PendingOrdersController(
             }
         }
     }
+
+    private fun busyException(): IllegalStateException =
+        IllegalStateException("Another command is already running")
 
     companion object {
         const val FULFILL_BATCH_SIZE = 50
