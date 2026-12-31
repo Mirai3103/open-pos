@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,8 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
-import com.laffy.openpos.feature.shift.ShiftCommandResult
-import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.ShiftOutcome
 import com.laffy.openpos.feature.shift.rules.ExpectedCashDiffTone
 import com.laffy.openpos.feature.shift.rules.GuidedCashMode
 import com.laffy.openpos.feature.shift.rules.applyCashGuidedChange
@@ -54,7 +52,6 @@ import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoTitleMedium
 import com.laffy.openpos.ui.theme.monoTitleSmall
-import kotlinx.coroutines.launch
 
 enum class CashCountMode { START_RECONCILIATION, RECOUNT }
 
@@ -69,26 +66,24 @@ enum class CashCountMode { START_RECONCILIATION, RECOUNT }
 fun CashCountDialog(
     shiftId: String,
     mode: CashCountMode,
-    store: ShiftStore,
+    nextAttemptNumber: Int,
+    busy: Boolean,
+    failure: ShiftOutcome.Failure?,
+    onSubmit: (Long) -> Unit,
+    onClearFailure: () -> Unit,
     onDismiss: () -> Unit,
     guided: Boolean = false,
     expectedCashVnd: Long? = null,
 ) {
-    val scope = rememberCoroutineScope()
-    val nextAttemptNumber = remember(shiftId, mode) {
-        val counts = store.state.value.shift?.reconciliation?.cashCounts.orEmpty()
-        (counts.lastOrNull()?.sequence ?: counts.size.coerceAtLeast(1)) + 1
-    }
-
     val guidedExpectedCash = expectedCashVnd
     val showGuided = guided && guidedExpectedCash != null
 
     var cashState by remember(shiftId, mode) {
         mutableStateOf(initialGuidedCashCountState(showGuided))
     }
-    var submitting by remember(shiftId, mode) { mutableStateOf(false) }
-    var errorRes by remember(shiftId, mode) { mutableStateOf<Int?>(null) }
-    var outcomeUnknown by remember(shiftId, mode) { mutableStateOf(false) }
+
+    val submitting = busy
+    val retryAfterUnknown = failure is ShiftOutcome.OutcomeUnknown
 
     LaunchedEffect(showGuided) {
         cashState = applyCashGuidedChange(cashState, showGuided)
@@ -108,40 +103,19 @@ fun CashCountDialog(
         CashCountMode.RECOUNT -> stringResource(R.string.shift_closing_cash_recount_title, nextAttemptNumber)
     }
     val confirmLabel = when {
-        outcomeUnknown -> stringResource(R.string.shift_retry)
+        retryAfterUnknown -> stringResource(R.string.shift_retry)
         mode == CashCountMode.START_RECONCILIATION ->
             stringResource(R.string.shift_start_reconciliation_confirm)
         else -> stringResource(R.string.shift_closing_cash_recount_confirm)
     }
 
     fun clearError() {
-        errorRes = null
-        outcomeUnknown = false
+        onClearFailure()
     }
 
     fun submit() {
         if (!canConfirm) return
-        val amount = totalVnd
-        submitting = true
-        clearError()
-        scope.launch {
-            val result: ShiftCommandResult<*> = when (mode) {
-                CashCountMode.START_RECONCILIATION -> store.startReconciliation(shiftId, amount)
-                CashCountMode.RECOUNT -> store.recordCashCount(shiftId, amount)
-            }
-            when (result) {
-                is ShiftCommandResult.Success -> {
-                    submitting = false
-                    onDismiss()
-                }
-                is ShiftCommandResult.Failure -> {
-                    submitting = false
-                    val isUnknown = result.error?.isOutcomeUnknown == true
-                    outcomeUnknown = isUnknown
-                    errorRes = if (isUnknown) R.string.shift_unknown_outcome else result.messageRes
-                }
-            }
-        }
+        onSubmit(totalVnd)
     }
 
     PosInTreeDialog(
@@ -157,11 +131,10 @@ fun CashCountDialog(
             )
             HorizontalDivider()
 
-            val currentError = errorRes
-            if (currentError != null) {
+            if (failure != null) {
                 PosNoticeBanner(
-                    text = stringResource(currentError),
-                    tone = if (outcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
+                    text = stringResource(failure.messageRes),
+                    tone = if (retryAfterUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
                     showWarningIcon = true,
                     modifier = Modifier.padding(
                         start = PosSpacing.xl,

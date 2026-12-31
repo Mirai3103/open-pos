@@ -335,17 +335,6 @@ fun OpenPosApp(
             shiftStore = container.shiftStore,
             shiftDetailState = shiftDetailState,
             blindCountOn = blindCountOn,
-            onRefreshShiftDetail = { id ->
-                scope.launch {
-                    val activeShift = container.shiftStore.state.value.shift
-                    if (!container.storeFeaturesStore.state.value.blindShiftCountEnabled &&
-                        activeShift?.id == id &&
-                        activeShift.state == WireStates.OPEN
-                    ) {
-                        container.shiftDetailStore.refresh(id)
-                    }
-                }
-            },
             onLoadCompletedSale = { id -> container.api().completedSale(id) },
             dineInState = dineInState,
             manualDiscountState = manualDiscountState,
@@ -414,7 +403,6 @@ private fun OpenPosApp(
     shiftStore: ShiftStore,
     shiftDetailState: ShiftDetailState,
     blindCountOn: Boolean,
-    onRefreshShiftDetail: (String) -> Unit,
     onLoadCompletedSale: suspend (String) -> CompletedSale,
     dineInState: DineInUiState,
     manualDiscountState: ManualDiscountUiState,
@@ -609,7 +597,6 @@ private fun OpenPosApp(
                                                     dialogsEnabled = workspaceDialogsEnabled,
                                                     onApprovalVisibleChanged = onManagerApprovalVisibleChanged,
                                                     onShowClosedSummary = onShowClosedShiftSummary,
-                                                    onRefreshDetail = onRefreshShiftDetail,
                                                     onLoadCompletedSale = onLoadCompletedSale,
                                                     onEnterSession = onEnterSession,
                                                 )

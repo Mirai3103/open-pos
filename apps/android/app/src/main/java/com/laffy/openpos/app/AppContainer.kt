@@ -51,12 +51,6 @@ class AppContainer(context: Context) {
         newId = ::newRequestId,
     )
 
-    val shiftStore: ShiftStore = ShiftStore(
-        api = ::api,
-        commands = saleStore.commands,
-        onShiftChanged = saleStore::applyShift,
-    )
-
     val checkoutController: CheckoutController = CheckoutController(
         store = saleStore,
     )
@@ -78,6 +72,14 @@ class AppContainer(context: Context) {
         onForbidden = storeFeaturesStore::refresh,
     )
 
+    val shiftStore: ShiftStore = ShiftStore(
+        api = ::api,
+        commands = saleStore.commands,
+        detailStore = shiftDetailStore,
+        features = storeFeaturesStore,
+        onShiftChanged = saleStore::applyShift,
+    )
+
     val pendingOrdersController: PendingOrdersController = PendingOrdersController(
         api = ::api,
         onRefreshFeatures = storeFeaturesStore::refresh,
@@ -93,7 +95,6 @@ class AppContainer(context: Context) {
                 if (auth is AuthState.SignedOut) {
                     saleStore.clearInMemoryState()
                     shiftStore.reset()
-                    shiftDetailStore.clear()
                     checkoutController.reset()
                     dineInController.reset()
                     manualDiscountController.reset()

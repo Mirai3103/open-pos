@@ -37,9 +37,15 @@ import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CompletedSale
 import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.feature.shift.ShiftDetailState
+import com.laffy.openpos.feature.shift.ShiftOutcome
 import com.laffy.openpos.feature.shift.ShiftState
 import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.rules.CashCountIntent
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
+import com.laffy.openpos.feature.shift.rules.CloseShiftIntent
+import com.laffy.openpos.feature.shift.rules.OpenShiftIntent
+import com.laffy.openpos.feature.shift.rules.QrObservationIntent
+import com.laffy.openpos.feature.shift.rules.StartReconciliationIntent
 import com.laffy.openpos.ui.components.PosCenteredCard
 import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
@@ -75,13 +81,40 @@ fun ShiftScreen(
     dialogsEnabled: Boolean,
     onApprovalVisibleChanged: (Boolean) -> Unit,
     onShowClosedSummary: (ClosedShiftDetail) -> Unit,
-    onRefreshDetail: (String) -> Unit,
     onLoadCompletedSale: suspend (String) -> CompletedSale,
     onEnterSession: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var activeDialog by remember { mutableStateOf<ShiftDialog?>(null) }
+    var dialogBusy by remember { mutableStateOf(false) }
+    var dialogFailure by remember { mutableStateOf<ShiftOutcome.Failure?>(null) }
+
+    fun openDialog(dialog: ShiftDialog) {
+        dialogBusy = false
+        dialogFailure = null
+        activeDialog = dialog
+    }
+
+    fun <T> submitShift(
+        request: suspend () -> ShiftOutcome<T>,
+        onApproved: (T) -> Unit,
+    ) {
+        if (dialogBusy) return
+        dialogBusy = true
+        dialogFailure = null
+        scope.launch {
+            val outcome = request()
+            dialogBusy = false
+            when (outcome) {
+                is ShiftOutcome.Approved -> {
+                    dialogFailure = null
+                    onApproved(outcome.data)
+                }
+                is ShiftOutcome.Failure -> dialogFailure = outcome
+            }
+        }
+    }
 
     val shift = state.shift
     val shiftId = shift?.id
@@ -89,6 +122,8 @@ fun ShiftScreen(
 
     LaunchedEffect(shiftId, shiftState) {
         activeDialog = null
+        dialogBusy = false
+        dialogFailure = null
         onApprovalVisibleChanged(false)
     }
 
@@ -97,6 +132,8 @@ fun ShiftScreen(
             (activeDialog is ShiftDialog.ShiftDetail || activeDialog is ShiftDialog.CompletedSaleDetail)
         ) {
             activeDialog = null
+            dialogBusy = false
+            dialogFailure = null
         }
     }
 
@@ -120,6 +157,12 @@ fun ShiftScreen(
                 !blindCountOn && shiftId == dialog.shiftId && shiftState == WireStates.OPEN
             is ShiftDialog.CompletedSaleDetail ->
                 !blindCountOn && shiftId == dialog.shiftId && shiftState == WireStates.OPEN
+        }
+    }
+    LaunchedEffect(validDialog) {
+        if (validDialog == null) {
+            dialogBusy = false
+            dialogFailure = null
         }
     }
     val overlayOpen = dialogsEnabled && validDialog != null
@@ -180,7 +223,7 @@ fun ShiftScreen(
                                     blindCountOn = blindCountOn,
                                     onOpenShiftClick = {
                                         store.dismissNotice()
-                                        activeDialog = ShiftDialog.OpenShift
+                                        openDialog(ShiftDialog.OpenShift)
                                     },
                                 )
                             }
@@ -193,42 +236,48 @@ fun ShiftScreen(
                                     detailState = currentShiftDetailState,
                                     onPayInClick = {
                                         store.dismissNotice()
-                                        activeDialog = ShiftDialog.CashMovement(
-                                            shiftId = shift.id,
-                                            method = CashMovementMethod.PAY_IN,
+                                        openDialog(
+                                            ShiftDialog.CashMovement(
+                                                shiftId = shift.id,
+                                                method = CashMovementMethod.PAY_IN,
+                                            ),
                                         )
                                     },
                                     onPayOutClick = {
                                         store.dismissNotice()
-                                        activeDialog = ShiftDialog.CashMovement(
-                                            shiftId = shift.id,
-                                            method = CashMovementMethod.PAY_OUT,
+                                        openDialog(
+                                            ShiftDialog.CashMovement(
+                                                shiftId = shift.id,
+                                                method = CashMovementMethod.PAY_OUT,
+                                            ),
                                         )
                                     },
                                     onStartReconciliationClick = {
                                         store.dismissNotice()
-                                        activeDialog = ShiftDialog.CashCount(
-                                            shiftId = shift.id,
-                                            mode = CashCountMode.START_RECONCILIATION,
+                                        openDialog(
+                                            ShiftDialog.CashCount(
+                                                shiftId = shift.id,
+                                                mode = CashCountMode.START_RECONCILIATION,
+                                            ),
                                         )
                                     },
                                     onOpenDetailClick = {
                                         if (!blindCountOn) {
-                                            activeDialog = ShiftDialog.ShiftDetail(shift.id)
+                                            openDialog(ShiftDialog.ShiftDetail(shift.id))
                                         }
                                     },
                                     onOrderClick = { saleId ->
                                         if (!blindCountOn) {
-                                            activeDialog = ShiftDialog.CompletedSaleDetail(
-                                                shiftId = shift.id,
-                                                completedSaleId = saleId,
+                                            openDialog(
+                                                ShiftDialog.CompletedSaleDetail(
+                                                    shiftId = shift.id,
+                                                    completedSaleId = saleId,
+                                                ),
                                             )
                                         }
                                     },
                                     onRetryDetailClick = {
-                                        if (!blindCountOn) {
-                                            onRefreshDetail(shift.id)
-                                        }
+                                        scope.launch { store.refreshDetail(shift.id) }
                                     },
                                 )
                             }
@@ -241,16 +290,18 @@ fun ShiftScreen(
                                         connected = connected,
                                         busy = state.busy,
                                         onRecountCashClick = {
-                                            activeDialog = ShiftDialog.CashCount(
-                                                shiftId = shift.id,
-                                                mode = CashCountMode.RECOUNT,
+                                            openDialog(
+                                                ShiftDialog.CashCount(
+                                                    shiftId = shift.id,
+                                                    mode = CashCountMode.RECOUNT,
+                                                ),
                                             )
                                         },
                                         onUpdateQrClick = {
-                                            activeDialog = ShiftDialog.QrObservation(shiftId = shift.id)
+                                            openDialog(ShiftDialog.QrObservation(shiftId = shift.id))
                                         },
                                         onCloseShiftClick = {
-                                            activeDialog = ShiftDialog.CloseShift(shiftId = shift.id)
+                                            openDialog(ShiftDialog.CloseShift(shiftId = shift.id))
                                         },
                                     )
                                 } else {
@@ -280,7 +331,14 @@ fun ShiftScreen(
             when (validDialog) {
                 ShiftDialog.OpenShift -> {
                     OpenShiftDialog(
-                        store = store,
+                        busy = dialogBusy,
+                        failure = dialogFailure,
+                        onSubmit = { amount ->
+                            submitShift({ store.openShift(OpenShiftIntent(amount)) }) {
+                                activeDialog = null
+                            }
+                        },
+                        onClearFailure = { dialogFailure = null },
                         onDismiss = { activeDialog = null },
                     )
                 }
@@ -289,14 +347,11 @@ fun ShiftScreen(
                         shiftId = validDialog.shiftId,
                         initialMethod = validDialog.method,
                         managerPrefillCode = managerPrefillCode,
-                        store = store,
+                        failure = dialogFailure,
+                        onFailure = { dialogFailure = it },
+                        submitMovement = { intent, pin -> store.recordCashMovement(intent, pin) },
                         onApprovalVisibleChanged = onApprovalVisibleChanged,
                         onDismiss = { activeDialog = null },
-                        onRecorded = {
-                            if (!blindCountOn) {
-                                onRefreshDetail(validDialog.shiftId)
-                            }
-                        },
                     )
                 }
                 is ShiftDialog.CashCount -> {
@@ -314,22 +369,50 @@ fun ShiftScreen(
                                 null
                             }
                     }
+                    val counts = shift?.reconciliation?.cashCounts.orEmpty()
+                    val nextAttemptNumber =
+                        (counts.lastOrNull()?.sequence ?: counts.size.coerceAtLeast(1)) + 1
                     CashCountDialog(
                         shiftId = validDialog.shiftId,
                         mode = validDialog.mode,
-                        store = store,
+                        nextAttemptNumber = nextAttemptNumber,
+                        busy = dialogBusy,
+                        failure = dialogFailure,
                         guided = !blindCountOn,
                         expectedCashVnd = expectedCashVnd,
+                        onSubmit = { amount ->
+                            val dialog = validDialog
+                            submitShift(
+                                request = {
+                                    when (dialog.mode) {
+                                        CashCountMode.START_RECONCILIATION ->
+                                            store.startReconciliation(
+                                                StartReconciliationIntent(dialog.shiftId, amount),
+                                            )
+                                        CashCountMode.RECOUNT ->
+                                            store.recordCashCount(
+                                                CashCountIntent(dialog.shiftId, amount),
+                                            )
+                                    }
+                                },
+                            ) { activeDialog = null }
+                        },
+                        onClearFailure = { dialogFailure = null },
                         onDismiss = { activeDialog = null },
                     )
                 }
                 is ShiftDialog.QrObservation -> {
-                    val latestQr = shift?.reconciliation?.qrObservations?.lastOrNull()
+                    val observations = shift?.reconciliation?.qrObservations.orEmpty()
+                    val latestQr = observations.lastOrNull()
+                    val nextAttemptNumber =
+                        (latestQr?.sequence ?: observations.size) + 1
                     QrObservationDialog(
                         shiftId = validDialog.shiftId,
                         initialReceivedVnd = latestQr?.observedReceivedVnd ?: 0L,
                         initialRefundedVnd = latestQr?.observedRefundedVnd ?: 0L,
-                        store = store,
+                        nextAttemptNumber = nextAttemptNumber,
+                        busy = dialogBusy,
+                        failure = dialogFailure,
                         guided = !blindCountOn,
                         expectedReceivedVnd = if (!blindCountOn) {
                             shift?.reconciliation?.expectedManualQrReceivedVnd
@@ -341,6 +424,21 @@ fun ShiftScreen(
                         } else {
                             null
                         },
+                        onSubmit = { received, refunded ->
+                            val dialog = validDialog
+                            submitShift(
+                                {
+                                    store.recordQrObservation(
+                                        QrObservationIntent(
+                                            dialog.shiftId,
+                                            received,
+                                            refunded,
+                                        ),
+                                    )
+                                },
+                            ) { activeDialog = null }
+                        },
+                        onClearFailure = { dialogFailure = null },
                         onDismiss = { activeDialog = null },
                     )
                 }
@@ -351,7 +449,18 @@ fun ShiftScreen(
                             shiftId = validDialog.shiftId,
                             reconciliation = reconciliation,
                             managerPrefillCode = managerPrefillCode,
-                            store = store,
+                            busy = dialogBusy,
+                            failure = dialogFailure,
+                            onFailure = { dialogFailure = it },
+                            onExactClose = { intent ->
+                                submitShift({ store.closeShift(intent) }) { detail ->
+                                    activeDialog = null
+                                    onShowClosedSummary(detail)
+                                }
+                            },
+                            submitApproval = { intent, approverCode, pin ->
+                                store.closeShift(intent, approverCode, pin)
+                            },
                             onApprovalVisibleChanged = onApprovalVisibleChanged,
                             onClosed = { detail ->
                                 activeDialog = null
@@ -365,7 +474,9 @@ fun ShiftScreen(
                     ShiftDetailDialog(
                         shiftId = validDialog.shiftId,
                         state = currentShiftDetailState,
-                        onRefresh = { onRefreshDetail(validDialog.shiftId) },
+                        onRefresh = {
+                            scope.launch { store.refreshDetail(validDialog.shiftId) }
+                        },
                         onEnterSession = { sessionId ->
                             activeDialog = null
                             onEnterSession(sessionId)

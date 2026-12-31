@@ -5,28 +5,26 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.command.AppCommands
 import com.laffy.openpos.core.command.CommandSlot
 import com.laffy.openpos.core.error.messageRes
+import com.laffy.openpos.core.features.StoreFeaturesStore
 import com.laffy.openpos.core.network.CashCountAttempt
 import com.laffy.openpos.core.network.CashCountResult
 import com.laffy.openpos.core.network.CashMovementResult
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.CurrentShift
 import com.laffy.openpos.core.network.PosApiException
-import com.laffy.openpos.core.network.ShiftApi
 import com.laffy.openpos.core.network.QrObservationAttempt
 import com.laffy.openpos.core.network.QrObservationResult
 import com.laffy.openpos.core.network.ServerErrorCodes
-import com.laffy.openpos.core.network.ShiftDiscrepancyInput
+import com.laffy.openpos.core.network.ShiftApi
+import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.core.state.CommandGate
 import com.laffy.openpos.core.state.readCatching
 import com.laffy.openpos.feature.shift.rules.CashCountIntent
 import com.laffy.openpos.feature.shift.rules.CashMovementIntent
-import com.laffy.openpos.feature.shift.rules.CashMovementMethod
-import com.laffy.openpos.feature.shift.rules.CashMovementReason
 import com.laffy.openpos.feature.shift.rules.CloseShiftIntent
 import com.laffy.openpos.feature.shift.rules.OpenShiftIntent
 import com.laffy.openpos.feature.shift.rules.QrObservationIntent
-import com.laffy.openpos.feature.shift.rules.ShiftCommandSlots
 import com.laffy.openpos.feature.shift.rules.StartReconciliationIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -34,7 +32,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlin.coroutines.coroutineContext
+
+private object ShiftSlots {
+    val openShift = CommandSlot<OpenShiftIntent>("shift.open", sessionScoped = false)
+    val cashMovement = CommandSlot<CashMovementIntent>("shift.cash_movement", sessionScoped = false)
+    val startReconciliation =
+        CommandSlot<StartReconciliationIntent>("shift.start_reconciliation", sessionScoped = false)
+    val cashCount = CommandSlot<CashCountIntent>("shift.cash_count", sessionScoped = false)
+    val qrObservation = CommandSlot<QrObservationIntent>("shift.qr_observation", sessionScoped = false)
+    val closeShift = CommandSlot<CloseShiftIntent>("shift.close", sessionScoped = false)
+}
 
 data class ShiftState(
     val shift: CurrentShift? = null,
@@ -46,24 +55,23 @@ data class ShiftState(
     val closedBannerVisible: Boolean = false,
 )
 
-sealed interface ShiftCommandResult<out T> {
-    data class Success<out T>(val data: T) : ShiftCommandResult<T>
-    data class Failure(
-        val error: PosApiException?,
-        @StringRes val messageRes: Int,
-    ) : ShiftCommandResult<Nothing>
-}
-
 /**
- * Single owner of the current Sales Shift projection and serialized shift commands.
+ * Single owner of the current Sales Shift workflow: the authoritative shift
+ * projection, serialized app-scope shift commands with intent-keyed retry ids,
+ * Manager Approval retry classification, shift reconciliation snapshot
+ * staleness checks, and coordination of [ShiftDetailStore] with the
+ * fail-closed `blind_shift_count` switch from [StoreFeaturesStore].
  *
- * Enforces the blind-count boundary (never storing Opening Float, Expected Cash, or
- * Cash Movement totals while the shift is `OPEN`), never persists or logs Manager PINs,
- * and pushes every shift projection update to [onShiftChanged].
+ * Enforces the blind-count boundary (never storing Opening Float, Expected Cash,
+ * or Cash Movement totals while the shift is `OPEN`), never persists or logs
+ * Manager PINs (they are transient suspend arguments only), and pushes every
+ * shift projection update to [onShiftChanged].
  */
 class ShiftStore(
     private val api: () -> ShiftApi,
     private val commands: AppCommands,
+    private val detailStore: ShiftDetailStore,
+    private val features: StoreFeaturesStore,
     private val onShiftChanged: (CurrentShift?) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ShiftState())
@@ -106,6 +114,7 @@ class ShiftStore(
                     )
                 }
                 onShiftChanged(fetched)
+                syncDetailWithProjection(fetched)
             } else {
                 val error = result.exceptionOrNull()!!
                 _state.update { current ->
@@ -120,55 +129,42 @@ class ShiftStore(
         }
     }
 
-    suspend fun openShift(
-        openingFloatVnd: Long,
-    ): ShiftCommandResult<CurrentShift> = runSlottedCommand(
-        slot = ShiftCommandSlots.openShift,
-        intent = OpenShiftIntent(openingFloatVnd),
-    ) { client, epochAtStart, requestId ->
-        val opened = client.openShift(openingFloatVnd, requestId)
-        val redacted = CurrentShift(
-            id = opened.id,
-            state = opened.state,
-            openedAt = opened.openedAt,
-            opener = opened.opener,
-            reconciliation = null,
-        )
-        if (gate.isEpochCurrent(epochAtStart)) {
-            _state.update { current ->
-                current.copy(
-                    shift = redacted,
-                    loaded = true,
-                    loadError = null,
-                    notice = null,
-                    lastClosedShift = null,
-                    closedBannerVisible = false,
-                )
+    suspend fun openShift(intent: OpenShiftIntent): ShiftOutcome<CurrentShift> =
+        runSlottedCommand(
+            slot = ShiftSlots.openShift,
+            intent = intent,
+        ) { client, epochAtStart, requestId ->
+            val opened = client.openShift(intent.openingFloatVnd, requestId)
+            val redacted = CurrentShift(
+                id = opened.id,
+                state = opened.state,
+                openedAt = opened.openedAt,
+                opener = opened.opener,
+                reconciliation = null,
+            )
+            if (gate.isEpochCurrent(epochAtStart)) {
+                _state.update { current ->
+                    current.copy(
+                        shift = redacted,
+                        loaded = true,
+                        loadError = null,
+                        notice = null,
+                        lastClosedShift = null,
+                        closedBannerVisible = false,
+                    )
+                }
+                onShiftChanged(redacted)
+                detailStore.clear()
             }
-            onShiftChanged(redacted)
+            redacted
         }
-        redacted
-    }
 
     suspend fun recordCashMovement(
-        shiftId: String,
-        method: CashMovementMethod,
-        amountVnd: Long,
-        reason: CashMovementReason,
-        note: String?,
-        approverLoginCode: String,
+        intent: CashMovementIntent,
         managerPin: String,
-    ): ShiftCommandResult<CashMovementResult> {
-        val intent = CashMovementIntent(
-            shiftId = shiftId,
-            method = method,
-            amountVnd = amountVnd,
-            reason = reason,
-            note = note,
-            approverLoginCode = approverLoginCode,
-        )
-        return runSlottedCommand(
-            slot = ShiftCommandSlots.cashMovement,
+    ): ShiftOutcome<CashMovementResult> =
+        runSlottedCommand(
+            slot = ShiftSlots.cashMovement,
             intent = intent,
         ) { client, epochAtStart, requestId ->
             val result = client.recordCashMovement(
@@ -189,123 +185,121 @@ class ShiftStore(
                     R.string.shift_pay_in_recorded
                 }
                 _state.update { current -> current.copy(notice = noticeRes) }
+                refreshDetailAfterWrite(intent.shiftId)
             }
             result
         }
-    }
 
-    suspend fun startReconciliation(
-        shiftId: String,
-        countedCashVnd: Long,
-    ): ShiftCommandResult<CurrentShift> = runSlottedCommand(
-        slot = ShiftCommandSlots.startReconciliation,
-        intent = StartReconciliationIntent(shiftId, countedCashVnd),
-    ) { client, epochAtStart, requestId ->
-        val closingShift = client.startReconciliation(shiftId, countedCashVnd, requestId)
-        if (gate.isEpochCurrent(epochAtStart)) {
-            _state.update { current ->
-                current.copy(
-                    shift = closingShift,
-                    loaded = true,
-                    loadError = null,
-                    notice = null,
-                )
-            }
-            onShiftChanged(closingShift)
-        }
-        closingShift
-    }
-
-    suspend fun recordCashCount(
-        shiftId: String,
-        countedCashVnd: Long,
-    ): ShiftCommandResult<CashCountResult> = runSlottedCommand(
-        slot = ShiftCommandSlots.cashCount,
-        intent = CashCountIntent(shiftId, countedCashVnd),
-    ) { client, epochAtStart, requestId ->
-        val result = client.recordCashCount(shiftId, countedCashVnd, requestId)
-        if (gate.isEpochCurrent(epochAtStart)) {
-            val currentShift = _state.value.shift
-            val reconciliation = currentShift?.reconciliation
-            if (currentShift != null && currentShift.id == shiftId && reconciliation != null) {
-                val updatedShift = currentShift.copy(
-                    reconciliation = reconciliation.copy(
-                        cashCounts = mergeCashCount(reconciliation.cashCounts, result.cashCount),
-                        preview = result.preview,
-                    ),
-                )
+    suspend fun startReconciliation(intent: StartReconciliationIntent): ShiftOutcome<CurrentShift> =
+        runSlottedCommand(
+            slot = ShiftSlots.startReconciliation,
+            intent = intent,
+        ) { client, epochAtStart, requestId ->
+            val closingShift = client.startReconciliation(
+                intent.shiftId,
+                intent.countedCashVnd,
+                requestId,
+            )
+            if (gate.isEpochCurrent(epochAtStart)) {
                 _state.update { current ->
                     current.copy(
-                        shift = updatedShift,
+                        shift = closingShift,
+                        loaded = true,
+                        loadError = null,
                         notice = null,
                     )
                 }
-                onShiftChanged(updatedShift)
-            } else {
-                refreshCurrentShiftLocked(epochAtStart)
+                onShiftChanged(closingShift)
+                detailStore.clear()
             }
+            closingShift
         }
-        result
-    }
 
-    suspend fun recordQrObservation(
-        shiftId: String,
-        observedReceivedVnd: Long,
-        observedRefundedVnd: Long,
-    ): ShiftCommandResult<QrObservationResult> = runSlottedCommand(
-        slot = ShiftCommandSlots.qrObservation,
-        intent = QrObservationIntent(shiftId, observedReceivedVnd, observedRefundedVnd),
-    ) { client, epochAtStart, requestId ->
-        val result = client.recordQrObservation(
-            shiftId = shiftId,
-            observedReceivedVnd = observedReceivedVnd,
-            observedRefundedVnd = observedRefundedVnd,
-            requestId = requestId,
-        )
-        if (gate.isEpochCurrent(epochAtStart)) {
-            val currentShift = _state.value.shift
-            val reconciliation = currentShift?.reconciliation
-            if (currentShift != null && currentShift.id == shiftId && reconciliation != null) {
-                val updatedShift = currentShift.copy(
-                    reconciliation = reconciliation.copy(
-                        qrObservations = mergeQrObservation(
-                            reconciliation.qrObservations,
-                            result.qrObservation,
+    suspend fun recordCashCount(intent: CashCountIntent): ShiftOutcome<CashCountResult> =
+        runSlottedCommand(
+            slot = ShiftSlots.cashCount,
+            intent = intent,
+        ) { client, epochAtStart, requestId ->
+            val result = client.recordCashCount(intent.shiftId, intent.countedCashVnd, requestId)
+            if (gate.isEpochCurrent(epochAtStart)) {
+                val currentShift = _state.value.shift
+                val reconciliation = currentShift?.reconciliation
+                if (currentShift != null && currentShift.id == intent.shiftId && reconciliation != null) {
+                    val updatedShift = currentShift.copy(
+                        reconciliation = reconciliation.copy(
+                            cashCounts = mergeCashCount(reconciliation.cashCounts, result.cashCount),
+                            preview = result.preview,
                         ),
-                        preview = result.preview,
-                    ),
-                )
-                _state.update { current ->
-                    current.copy(
-                        shift = updatedShift,
-                        notice = null,
                     )
+                    _state.update { current ->
+                        current.copy(
+                            shift = updatedShift,
+                            notice = null,
+                        )
+                    }
+                    onShiftChanged(updatedShift)
+                    syncDetailWithProjection(updatedShift)
+                } else {
+                    refreshCurrentShiftLocked(epochAtStart)
                 }
-                onShiftChanged(updatedShift)
-            } else {
-                refreshCurrentShiftLocked(epochAtStart)
             }
+            result
         }
-        result
-    }
+
+    suspend fun recordQrObservation(intent: QrObservationIntent): ShiftOutcome<QrObservationResult> =
+        runSlottedCommand(
+            slot = ShiftSlots.qrObservation,
+            intent = intent,
+        ) { client, epochAtStart, requestId ->
+            val result = client.recordQrObservation(
+                shiftId = intent.shiftId,
+                observedReceivedVnd = intent.observedReceivedVnd,
+                observedRefundedVnd = intent.observedRefundedVnd,
+                requestId = requestId,
+            )
+            if (gate.isEpochCurrent(epochAtStart)) {
+                val currentShift = _state.value.shift
+                val reconciliation = currentShift?.reconciliation
+                if (currentShift != null && currentShift.id == intent.shiftId && reconciliation != null) {
+                    val updatedShift = currentShift.copy(
+                        reconciliation = reconciliation.copy(
+                            qrObservations = mergeQrObservation(
+                                reconciliation.qrObservations,
+                                result.qrObservation,
+                            ),
+                            preview = result.preview,
+                        ),
+                    )
+                    _state.update { current ->
+                        current.copy(
+                            shift = updatedShift,
+                            notice = null,
+                        )
+                    }
+                    onShiftChanged(updatedShift)
+                    syncDetailWithProjection(updatedShift)
+                } else {
+                    refreshCurrentShiftLocked(epochAtStart)
+                }
+            }
+            result
+        }
 
     suspend fun closeShift(
-        shiftId: String,
-        finalCashCountId: String,
-        finalQrObservationId: String,
-        discrepancies: List<ShiftDiscrepancyInput>,
-        approverLoginCode: String?,
-        managerPin: String?,
-    ): ShiftCommandResult<ClosedShiftDetail> {
-        val intent = CloseShiftIntent(
-            shiftId = shiftId,
-            finalCashCountId = finalCashCountId,
-            finalQrObservationId = finalQrObservationId,
-            discrepancies = discrepancies,
-        )
-        return runSlottedCommand(
-            slot = ShiftCommandSlots.closeShift,
+        intent: CloseShiftIntent,
+        approverLoginCode: String? = null,
+        managerPin: String? = null,
+    ): ShiftOutcome<ClosedShiftDetail> =
+        runSlottedCommand(
+            slot = ShiftSlots.closeShift,
             intent = intent,
+            precheck = {
+                if (isCloseSnapshotCurrent(intent)) {
+                    null
+                } else {
+                    ShiftOutcome.Rejected(R.string.error_shift_reconciliation_stale)
+                }
+            },
             onFailure = { error, epochAtStart ->
                 if (
                     error is PosApiException &&
@@ -337,9 +331,28 @@ class ShiftStore(
                     )
                 }
                 onShiftChanged(null)
+                detailStore.clear()
             }
             detail
         }
+
+    /**
+     * Refreshes the live shift detail projection only while the blind-count
+     * feature is off and [shiftId] is the current `OPEN` shift; otherwise
+     * clears any cached detail.
+     */
+    suspend fun refreshDetail(shiftId: String) {
+        val shift = _state.value.shift
+        if (
+            features.state.value.blindShiftCountEnabled ||
+            shift == null ||
+            shift.id != shiftId ||
+            shift.state != WireStates.OPEN
+        ) {
+            detailStore.clear()
+            return
+        }
+        commands.run { detailStore.refresh(shiftId) }
     }
 
     fun dismissNotice() {
@@ -352,68 +365,110 @@ class ShiftStore(
 
     fun reset() {
         gate.reset()
-        commands.clear(ShiftCommandSlots.openShift)
-        commands.clear(ShiftCommandSlots.cashMovement)
-        commands.clear(ShiftCommandSlots.startReconciliation)
-        commands.clear(ShiftCommandSlots.cashCount)
-        commands.clear(ShiftCommandSlots.qrObservation)
-        commands.clear(ShiftCommandSlots.closeShift)
+        commands.clear(ShiftSlots.openShift)
+        commands.clear(ShiftSlots.cashMovement)
+        commands.clear(ShiftSlots.startReconciliation)
+        commands.clear(ShiftSlots.cashCount)
+        commands.clear(ShiftSlots.qrObservation)
+        commands.clear(ShiftSlots.closeShift)
         _state.value = ShiftState()
+        detailStore.clear()
+    }
+
+    private fun isCloseSnapshotCurrent(intent: CloseShiftIntent): Boolean {
+        val currentShift = _state.value.shift ?: return false
+        if (currentShift.id != intent.shiftId) return false
+        val reconciliation = currentShift.reconciliation ?: return false
+        return reconciliation.cashCounts.lastOrNull()?.id == intent.finalCashCountId &&
+            reconciliation.qrObservations.lastOrNull()?.id == intent.finalQrObservationId
+    }
+
+    private fun syncDetailWithProjection(shift: CurrentShift?) {
+        val detailShiftId = detailStore.state.value.shiftId
+        if (
+            shift == null ||
+            shift.state != WireStates.OPEN ||
+            features.state.value.blindShiftCountEnabled ||
+            (detailShiftId != null && detailShiftId != shift.id)
+        ) {
+            detailStore.clear()
+        }
+    }
+
+    private fun refreshDetailAfterWrite(shiftId: String) {
+        val current = _state.value.shift
+        val allowed = !features.state.value.blindShiftCountEnabled &&
+            current != null &&
+            current.id == shiftId &&
+            current.state == WireStates.OPEN
+        if (allowed) {
+            commands.scope.launch { detailStore.refresh(shiftId) }
+        } else {
+            detailStore.clear()
+        }
     }
 
     private suspend fun <K : Any, T> runSlottedCommand(
         slot: CommandSlot<K>,
         intent: K,
+        precheck: () -> ShiftOutcome.Failure? = { null },
         onFailure: suspend (Throwable, Long) -> Unit = { _, _ -> },
         block: suspend (ShiftApi, Long, String) -> T,
-    ): ShiftCommandResult<T> = runSerializedCommand(onFailure) { client, epochAtStart ->
+    ): ShiftOutcome<T> = runSerializedCommand(precheck, onFailure) { client, epochAtStart ->
         val ticket = commands.request(slot, intent)
         try {
             block(client, epochAtStart, ticket.requestId).also { commands.succeed(ticket) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            commands.fail(ticket, e)
+            if (!isManagerApprovalRetryable(e)) {
+                commands.fail(ticket, e)
+            }
             throw e
         }
     }
 
     private suspend fun <T> runSerializedCommand(
-        onFailure: suspend (Throwable, Long) -> Unit = { _, _ -> },
-        block: suspend (ShiftApi, Long) -> T,
-    ): ShiftCommandResult<T> = commands.run {
-        runSerializedCommandInScope(onFailure, block)
-    }
-
-    private suspend fun <T> runSerializedCommandInScope(
+        precheck: () -> ShiftOutcome.Failure?,
         onFailure: suspend (Throwable, Long) -> Unit,
         block: suspend (ShiftApi, Long) -> T,
-    ): ShiftCommandResult<T> {
+    ): ShiftOutcome<T> = commands.run {
         val run = gate.runCommand(
             onAcquired = { _state.update { it.copy(busy = true) } },
             onReleased = { _state.update { it.copy(busy = false) } },
             block = { epochAtStart ->
-                try {
-                    ShiftCommandResult.Success(block(api(), epochAtStart))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    if (gate.isEpochCurrent(epochAtStart)) {
-                        onFailure(e, epochAtStart)
+                val precondition = precheck()
+                if (precondition != null) {
+                    precondition
+                } else {
+                    try {
+                        ShiftOutcome.Approved(block(api(), epochAtStart))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (gate.isEpochCurrent(epochAtStart)) {
+                            onFailure(e, epochAtStart)
+                        }
+                        classifyShiftFailure(e)
                     }
-                    ShiftCommandResult.Failure(
-                        error = e as? PosApiException,
-                        messageRes = messageRes(e),
-                    )
                 }
             },
             onDeferred = { refresh() },
-        ) ?: return ShiftCommandResult.Failure(
-            error = null,
-            messageRes = R.string.error_conflict,
-        )
-        return run.value
+        ) ?: return@run ShiftOutcome.Rejected(R.string.error_conflict)
+        run.value
     }
+
+    private fun classifyShiftFailure(error: Throwable): ShiftOutcome.Failure = when {
+        error is PosApiException && error.code == ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE ->
+            ShiftOutcome.RetryApproval(messageRes(error))
+        error is PosApiException && error.isOutcomeUnknown ->
+            ShiftOutcome.OutcomeUnknown(R.string.shift_unknown_outcome)
+        else ->
+            ShiftOutcome.Rejected(messageRes(error))
+    }
+
+    private fun isManagerApprovalRetryable(error: Throwable): Boolean =
+        error is PosApiException && error.code == ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE
 
     private suspend fun refreshCurrentShiftLocked(epochAtStart: Long) {
         val refreshed = readCatching { api().currentShift() }
@@ -429,6 +484,7 @@ class ShiftStore(
                 )
             }
             onShiftChanged(fetched)
+            syncDetailWithProjection(fetched)
         }
     }
 
