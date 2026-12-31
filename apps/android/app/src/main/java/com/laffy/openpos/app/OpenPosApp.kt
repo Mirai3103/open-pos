@@ -24,11 +24,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,16 +38,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import coil3.ImageLoader
 import com.laffy.openpos.R
-import com.laffy.openpos.core.error.messageRes
 import com.laffy.openpos.core.image.LocalMenuImageLoader
 import com.laffy.openpos.core.image.LocalMenuServerUrl
 import com.laffy.openpos.core.network.ClosedShiftDetail
-import com.laffy.openpos.core.network.CompletedSale
-import com.laffy.openpos.core.network.PosApiException
-import com.laffy.openpos.core.network.ServiceSession
 import com.laffy.openpos.core.network.WireStates
 import com.laffy.openpos.core.network.WireValues
 import com.laffy.openpos.feature.auth.AuthState
@@ -62,20 +53,10 @@ import com.laffy.openpos.feature.connect.ConnectController
 import com.laffy.openpos.feature.connect.ConnectScreen
 import com.laffy.openpos.feature.discount.ui.ZeroDiscountConfirmDialog
 import com.laffy.openpos.feature.pending.CompletedSaleDialog
-import com.laffy.openpos.feature.pending.PendingOrdersUiState
 import com.laffy.openpos.feature.pending.ui.PendingOrdersScreen
-import com.laffy.openpos.feature.sales.SaleState
-import com.laffy.openpos.feature.sales.SaleStore
-import com.laffy.openpos.feature.sales.rules.PaymentMethod
-import com.laffy.openpos.feature.sales.session.SessionUiState
 import com.laffy.openpos.feature.sales.session.ZeroConfirmKind
-import com.laffy.openpos.feature.sales.runChangeLoop
 import com.laffy.openpos.feature.sales.ui.SalesActions
 import com.laffy.openpos.feature.sales.ui.SalesScreen
-import com.laffy.openpos.feature.shift.ShiftDetailState
-import com.laffy.openpos.feature.shift.ShiftDetailStore
-import com.laffy.openpos.feature.shift.ShiftState
-import com.laffy.openpos.feature.shift.ShiftStore
 import com.laffy.openpos.feature.shift.ui.ClosedShiftSummaryDialog
 import com.laffy.openpos.feature.shift.ui.ShiftScreen
 import com.laffy.openpos.feature.tables.rules.TableCardState
@@ -92,20 +73,111 @@ import com.laffy.openpos.ui.components.ShiftTabStatus
 import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodySmall
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-
+/**
+ * Declarative app shell: screen routing, secure-window posture, lifecycle event
+ * forwarding and the workspace overlays. Cross-module runtime behavior
+ * (`/changes` loop, topic fan-out, tab refresh rules, sign-out teardown and
+ * app-scope command dispatch) lives in [AppCoordinator].
+ */
 @Composable
 fun OpenPosApp(
     container: AppContainer,
     modifier: Modifier = Modifier,
 ) {
-    var serverUrl by remember(container) { mutableStateOf(container.prefs.serverUrl) }
-    var connectionEpoch by remember(container) { mutableIntStateOf(0) }
+    val coordinator = container.coordinator
+    val serverUrl by coordinator.serverUrl.collectAsStateWithLifecycle()
     val authState by container.sessionManager.state.collectAsStateWithLifecycle()
     val refreshError by container.sessionManager.refreshError.collectAsStateWithLifecycle()
+    val connectController = remember(container) {
+        ConnectController(
+            prefs = container.prefs,
+            probe = container::probeHealth,
+        )
+    }
+    var managerApprovalVisible by remember(serverUrl, authState is AuthState.SignedOut) {
+        mutableStateOf(false)
+    }
+
+    HostLifecycleEffect(coordinator)
+
+    val isPinScreenVisible = serverUrl != null &&
+        (authState is AuthState.SignedOut || authState is AuthState.Locked || managerApprovalVisible)
+    SecureWindowEffect(enabled = isPinScreenVisible)
+
+    CompositionLocalProvider(LocalUserActivity provides container.sessionManager::onUserTouch) {
+        Box(modifier = modifier.fillMaxSize()) {
+            if (serverUrl == null) {
+                ConnectScreen(
+                    controller = connectController,
+                    onConnected = coordinator::onServerConnected,
+                )
+            } else {
+                val state = authState
+                when (state) {
+                    is AuthState.Checking -> CheckingScreen(
+                        serverUrl = serverUrl.orEmpty(),
+                        errorRes = refreshError,
+                        onRetry = coordinator::refreshAuth,
+                        onChangeServer = coordinator::onChangeServer,
+                    )
+
+                    is AuthState.SignedOut -> SignInScreen(
+                        serverUrl = serverUrl.orEmpty(),
+                        initialLoginCode = container.prefs.lastLoginCode.orEmpty(),
+                        notice = state.notice,
+                        onSignIn = coordinator::signIn,
+                        onChangeServer = coordinator::onChangeServer,
+                    )
+
+                    is AuthState.Active, is AuthState.Locked -> WorkspaceHost(
+                        container = container,
+                        authState = state,
+                        onManagerApprovalVisibleChanged = { managerApprovalVisible = it },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HostLifecycleEffect(coordinator: AppCoordinator) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, coordinator) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> coordinator.setForeground(true)
+                Lifecycle.Event.ON_RESUME -> coordinator.onHostResumed()
+                Lifecycle.Event.ON_STOP -> coordinator.setForeground(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        val current = lifecycle.currentState
+        if (current.isAtLeast(Lifecycle.State.STARTED)) {
+            coordinator.setForeground(true)
+        }
+        if (current.isAtLeast(Lifecycle.State.RESUMED)) {
+            coordinator.onHostResumed()
+        }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            coordinator.setForeground(false)
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceHost(
+    container: AppContainer,
+    authState: AuthState,
+    onManagerApprovalVisibleChanged: (Boolean) -> Unit,
+) {
+    val coordinator = container.coordinator
+    val uiState by coordinator.uiState.collectAsStateWithLifecycle()
+    val serverUrl by coordinator.serverUrl.collectAsStateWithLifecycle()
     val saleState by container.saleStore.state.collectAsStateWithLifecycle()
     val shiftState by container.shiftStore.state.collectAsStateWithLifecycle()
     val shiftDetailState by container.shiftDetailStore.state.collectAsStateWithLifecycle()
@@ -113,321 +185,8 @@ fun OpenPosApp(
     val checkoutState by container.checkoutController.state.collectAsStateWithLifecycle()
     val storeFeaturesState by container.storeFeaturesStore.state.collectAsStateWithLifecycle()
     val pendingOrdersState by container.pendingOrdersController.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    val authRefreshJob = remember { mutableStateOf<Job?>(null) }
-    fun launchAuthRefresh() {
-        authRefreshJob.value?.cancel()
-        authRefreshJob.value = scope.launch { container.sessionManager.refresh() }
-    }
-    var activeTab by remember(serverUrl) { mutableStateOf(PosTab.SALES) }
-    val latestActiveTab by rememberUpdatedState(activeTab)
-    var completedSale by remember(serverUrl) { mutableStateOf<CompletedSale?>(null) }
-    var closedShiftSummary by remember(serverUrl) { mutableStateOf<ClosedShiftDetail?>(null) }
-    var managerApprovalVisible by remember(serverUrl) { mutableStateOf(false) }
 
-    val openTableAndEnter: suspend (List<String>) -> Result<ServiceSession> =
-        remember(container) {
-            { tableIds ->
-                container.sessionCommands.openTable(tableIds).onSuccess { session ->
-                    container.sessionCommands.open(session.id)
-                    container.sessionCommands.applySession(session)
-                    activeTab = PosTab.SALES
-                }
-            }
-        }
-
-    val salesActions = remember(container, scope, serverUrl) {
-        SalesActions(
-            onAddItem = container.sessionCommands::addItem,
-            onEditLine = container.sessionCommands::editLine,
-            onSetQuantity = { line, qty ->
-                scope.launch { container.sessionCommands.setQuantity(line, qty) }
-            },
-            onRemoveLine = { line ->
-                scope.launch { container.sessionCommands.removeLine(line) }
-            },
-            onHold = container.sessionCommands::hold,
-            onAbandon = { reason ->
-                scope.launch { container.sessionCommands.abandon(reason) }
-            },
-            onAbandonTable = {
-                scope.launch {
-                    val hadTables = container.saleStore.state.value.session?.tables?.isNotEmpty() == true
-                    val abandoned = container.sessionCommands.abandonTable()
-                    if (abandoned && hadTables) {
-                        activeTab = PosTab.TABLES
-                    }
-                }
-            },
-            onClearDraft = {
-                scope.launch { container.sessionCommands.clearDraft() }
-            },
-            onCheckout = container.checkoutController::open,
-            onSubmit = {
-                container.scope.launch { container.checkoutController.submitActiveOrder() }
-            },
-            onClose = {
-                scope.launch {
-                    val sale = container.sessionCommands.close()
-                    if (sale != null) {
-                        completedSale = sale
-                    }
-                }
-            },
-            onDismissNotice = container.saleStore::dismissNotice,
-            onDismissFollowNotice = container.saleStore::dismissFollowNotice,
-            onSelectMode = { mode ->
-                scope.launch { container.sessionCommands.switchMode(mode) }
-            },
-            onSelectPaymentMethod = container.saleStore::setPreferredPaymentMethod,
-            onSendToBar = {
-                scope.launch { container.sessionCommands.sendToBar() }
-            },
-            onSetTables = container.sessionCommands::setTables,
-            onOpenTable = openTableAndEnter,
-            onMergeInto = container.sessionCommands::mergeInto,
-            onWithdrawRound = container.sessionCommands::withdrawRound,
-            onCancelUnit = container.sessionCommands::cancelUnit,
-            onLeaveToFloor = {
-                container.sessionCommands.hold()
-                activeTab = PosTab.TABLES
-            },
-            onGoToShift = { activeTab = PosTab.SHIFT },
-            onSaveOrderNote = container.sessionCommands::setOrderNote,
-            onApplyManualDiscount = container.sessionCommands::applyDiscount,
-            onRemoveManualDiscount = container.sessionCommands::removeDiscount,
-            onConfirmZero = {
-                container.scope.launch { container.sessionCommands.confirmZero() }
-            },
-            onDismissZero = container.sessionCommands::dismissZero,
-            onShowNotice = container.saleStore::showNotice,
-        )
-    }
-    val connectController = remember(container) {
-        ConnectController(
-            prefs = container.prefs,
-            probe = container::probeHealth,
-        )
-    }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, serverUrl, connectionEpoch) {
-        if (serverUrl == null) {
-            return@DisposableEffect onDispose {}
-        }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                launchAuthRefresh()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            authRefreshJob.value?.cancel()
-            authRefreshJob.value = null
-        }
-    }
-
-    val isActiveCashier = serverUrl != null && authState is AuthState.Active
-    val blindCountOn = storeFeaturesState.blindShiftCountEnabled
-    val currentShiftId = shiftState.shift?.id
-    val currentShiftState = shiftState.shift?.state
-
-    LaunchedEffect(isActiveCashier, currentShiftId, currentShiftState, blindCountOn) {
-        if (!isActiveCashier || currentShiftId == null || currentShiftState != WireStates.OPEN || blindCountOn) {
-            container.shiftDetailStore.clear()
-        }
-    }
-
-    LaunchedEffect(isActiveCashier, activeTab, currentShiftId, currentShiftState, blindCountOn) {
-        if (isActiveCashier &&
-            activeTab == PosTab.SHIFT &&
-            currentShiftId != null &&
-            currentShiftState == WireStates.OPEN &&
-            !blindCountOn
-        ) {
-            container.shiftDetailStore.refresh(currentShiftId)
-        }
-    }
-
-    LaunchedEffect(lifecycleOwner, isActiveCashier, serverUrl, connectionEpoch) {
-        if (!isActiveCashier) return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch { container.saleStore.refresh(includeShift = false) }
-            launch { container.shiftStore.refresh() }
-            launch { container.storeFeaturesStore.refresh() }
-            runChangeLoop(
-                fetch = { cursor -> container.api().changes(cursor) },
-                onTopics = { topics ->
-                    if (SaleStore.TOPIC_SHIFT in topics) {
-                        launch { container.shiftStore.refresh() }
-                    }
-                    if (SaleStore.TOPIC_FEATURES in topics) {
-                        launch { container.storeFeaturesStore.refresh() }
-                    }
-                    val activeShift = container.shiftStore.state.value.shift
-                    if (latestActiveTab == PosTab.SHIFT &&
-                        activeShift != null &&
-                        activeShift.state == WireStates.OPEN &&
-                        !container.storeFeaturesStore.state.value.blindShiftCountEnabled &&
-                        topics.any { it in ShiftDetailStore.REFRESH_TOPICS }
-                    ) {
-                        launch { container.shiftDetailStore.refresh(activeShift.id) }
-                    }
-                    container.saleStore.refresh(topics, includeShift = false)
-                },
-                setConnected = container.saleStore::setConnected,
-                pause = { ms -> delay(ms) },
-                onForbidden = {
-                    container.sessionManager.refresh()
-                    container.sessionManager.state.value !is AuthState.Active
-                },
-            )
-        }
-    }
-
-    val isPinScreenVisible = serverUrl != null &&
-        (authState is AuthState.SignedOut || authState is AuthState.Locked || managerApprovalVisible)
-    SecureWindowEffect(enabled = isPinScreenVisible)
-
-    LaunchedEffect(authState) {
-        if (authState is AuthState.SignedOut) {
-            activeTab = PosTab.SALES
-            completedSale = null
-            closedShiftSummary = null
-            managerApprovalVisible = false
-        }
-    }
-
-    CompositionLocalProvider(LocalUserActivity provides container.sessionManager::onUserTouch) {
-        OpenPosApp(
-            serverUrl = serverUrl,
-            connectController = connectController,
-            onConnected = {
-                serverUrl = container.prefs.serverUrl
-                connectionEpoch += 1
-            },
-            onChangeServer = { serverUrl = null },
-            authState = authState,
-            refreshError = refreshError,
-            lastLoginCode = container.prefs.lastLoginCode.orEmpty(),
-            onRetryRefresh = { launchAuthRefresh() },
-            onSignIn = container.sessionManager::signIn,
-            onUnlock = container.sessionManager::unlock,
-            onSignOut = container.sessionManager::signOut,
-            onLock = {
-                scope.launch {
-                    val error = container.sessionManager.lock()
-                    if (error != null) {
-                        container.saleStore.showNotice(messageRes(error))
-                    }
-                }
-            },
-            activeTab = activeTab,
-            onSelectTab = { activeTab = it },
-            saleState = saleState,
-            shiftState = shiftState,
-            shiftStore = container.shiftStore,
-            shiftDetailState = shiftDetailState,
-            blindCountOn = blindCountOn,
-            onLoadCompletedSale = { id -> container.api().completedSale(id) },
-            sessionUiState = sessionUiState,
-            salesActions = salesActions,
-            onOpenTable = openTableAndEnter,
-            onEnterSession = { sessionId ->
-                container.sessionCommands.open(sessionId)
-                activeTab = PosTab.SALES
-            },
-            onGoToShift = { activeTab = PosTab.SHIFT },
-            onManagerApprovalVisibleChanged = { managerApprovalVisible = it },
-            closedShiftSummary = closedShiftSummary,
-            onShowClosedShiftSummary = { closedShiftSummary = it },
-            onClosedShiftSummaryDismiss = { closedShiftSummary = null },
-            kdsEnabled = storeFeaturesState.kdsEnabled,
-            pendingOrdersState = pendingOrdersState,
-            onFulfillUnits = { ids ->
-                scope.launch { container.pendingOrdersController.fulfillUnits(ids) }
-            },
-            onClosePendingSession = { sessionId, num ->
-                scope.launch { container.pendingOrdersController.closeSession(sessionId, num) }
-            },
-            onDismissPendingNotice = container.pendingOrdersController::dismissNotice,
-            completedSale = completedSale,
-            onCompletedSaleDismiss = {
-                val sale = completedSale
-                completedSale = null
-                if (sale != null && sale.serviceMode == WireValues.SERVICE_MODE_DINE_IN && sale.tableNames.isNotEmpty()) {
-                    activeTab = PosTab.TABLES
-                }
-            },
-            checkoutState = checkoutState,
-            onCheckoutSelectMethod = container.checkoutController::selectMethod,
-            onCheckoutSetTender = container.checkoutController::setTender,
-            onCheckoutPrepareQr = { container.scope.launch { container.checkoutController.prepareQr() } },
-            onCheckoutConfirm = { container.scope.launch { container.checkoutController.confirm() } },
-            onCheckoutConfirmZero = { container.scope.launch { container.sessionCommands.confirmZero() } },
-            onCheckoutDismissZero = container.sessionCommands::dismissZero,
-            onCheckoutResubmit = { container.scope.launch { container.checkoutController.resubmit() } },
-            onCheckoutClose = container.checkoutController::close,
-            onCheckoutNextCustomer = container.checkoutController::nextCustomer,
-            imageLoader = container.imageLoader,
-            modifier = modifier,
-        )
-    }
-}
-
-@Composable
-private fun OpenPosApp(
-    serverUrl: String?,
-    connectController: ConnectController,
-    onConnected: () -> Unit,
-    onChangeServer: () -> Unit,
-    authState: AuthState,
-    @StringRes refreshError: Int?,
-    lastLoginCode: String,
-    onRetryRefresh: () -> Unit,
-    onSignIn: suspend (code: String, pin: String) -> PosApiException?,
-    onUnlock: suspend (pin: String) -> PosApiException?,
-    onSignOut: suspend () -> Unit,
-    onLock: () -> Unit,
-    activeTab: PosTab,
-    onSelectTab: (PosTab) -> Unit,
-    saleState: SaleState,
-    shiftState: ShiftState,
-    shiftStore: ShiftStore,
-    shiftDetailState: ShiftDetailState,
-    blindCountOn: Boolean,
-    onLoadCompletedSale: suspend (String) -> CompletedSale,
-    sessionUiState: SessionUiState,
-    salesActions: SalesActions,
-    onOpenTable: suspend (tableIds: List<String>) -> Result<ServiceSession>,
-    onEnterSession: (sessionId: String) -> Unit,
-    onGoToShift: () -> Unit,
-    onManagerApprovalVisibleChanged: (Boolean) -> Unit,
-    closedShiftSummary: ClosedShiftDetail?,
-    onShowClosedShiftSummary: (ClosedShiftDetail) -> Unit,
-    onClosedShiftSummaryDismiss: () -> Unit,
-    kdsEnabled: Boolean,
-    pendingOrdersState: PendingOrdersUiState,
-    onFulfillUnits: (List<String>) -> Unit,
-    onClosePendingSession: (sessionId: String, serviceNumber: String) -> Unit,
-    onDismissPendingNotice: () -> Unit,
-    completedSale: CompletedSale?,
-    onCompletedSaleDismiss: () -> Unit,
-    checkoutState: CheckoutState,
-    onCheckoutSelectMethod: (PaymentMethod) -> Unit,
-    onCheckoutSetTender: (Long) -> Unit,
-    onCheckoutPrepareQr: () -> Unit,
-    onCheckoutConfirm: () -> Unit,
-    onCheckoutConfirmZero: () -> Unit,
-    onCheckoutDismissZero: () -> Unit,
-    onCheckoutResubmit: () -> Unit,
-    onCheckoutClose: () -> Unit,
-    onCheckoutNextCustomer: () -> Unit,
-    imageLoader: ImageLoader?,
-    modifier: Modifier = Modifier,
-) {
-    var lastActive by remember(serverUrl) { mutableStateOf<AuthState.Active?>(null) }
+    var lastActive by remember { mutableStateOf<AuthState.Active?>(null) }
     LaunchedEffect(authState) {
         when (authState) {
             is AuthState.Active -> lastActive = authState
@@ -435,224 +194,235 @@ private fun OpenPosApp(
             else -> Unit
         }
     }
+    var closedShiftSummary by remember { mutableStateOf<ClosedShiftDetail?>(null) }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        if (serverUrl == null) {
-            ConnectScreen(
-                controller = connectController,
-                onConnected = onConnected,
-            )
-        } else {
-            when (authState) {
-                is AuthState.Checking -> CheckingScreen(
-                    serverUrl = serverUrl,
-                    errorRes = refreshError,
-                    onRetry = onRetryRefresh,
-                    onChangeServer = onChangeServer,
-                )
+    val salesActions = remember(container, coordinator) {
+        SalesActions(
+            onAddItem = coordinator::addItem,
+            onEditLine = coordinator::editLine,
+            onSetQuantity = coordinator::setQuantity,
+            onRemoveLine = coordinator::removeLine,
+            onHold = container.sessionCommands::hold,
+            onAbandon = coordinator::abandon,
+            onAbandonTable = coordinator::abandonTable,
+            onClearDraft = coordinator::clearDraft,
+            onCheckout = container.checkoutController::open,
+            onSubmit = coordinator::submitActiveOrder,
+            onClose = coordinator::closeOrder,
+            onDismissNotice = container.saleStore::dismissNotice,
+            onDismissFollowNotice = container.saleStore::dismissFollowNotice,
+            onSelectMode = coordinator::switchMode,
+            onSelectPaymentMethod = container.saleStore::setPreferredPaymentMethod,
+            onSendToBar = coordinator::sendToBar,
+            onSetTables = coordinator::setTables,
+            onOpenTable = coordinator::openTable,
+            onMergeInto = coordinator::mergeInto,
+            onWithdrawRound = coordinator::withdrawRound,
+            onCancelUnit = coordinator::cancelUnit,
+            onLeaveToFloor = coordinator::leaveToFloor,
+            onGoToShift = { coordinator.selectTab(PosTab.SHIFT) },
+            onSaveOrderNote = coordinator::setOrderNote,
+            onApplyManualDiscount = coordinator::applyManualDiscount,
+            onRemoveManualDiscount = coordinator::removeManualDiscount,
+            onConfirmZero = coordinator::confirmZero,
+            onDismissZero = container.sessionCommands::dismissZero,
+            onShowNotice = container.saleStore::showNotice,
+        )
+    }
 
-                is AuthState.SignedOut -> SignInScreen(
-                    serverUrl = serverUrl,
-                    initialLoginCode = lastLoginCode,
-                    notice = authState.notice,
-                    onSignIn = onSignIn,
-                    onChangeServer = onChangeServer,
-                )
+    val isLocked = authState is AuthState.Locked
+    val completedSale = uiState.completedSale
+    val closedShift = closedShiftSummary
+    val isPaymentOpen = !isLocked && checkoutState !is CheckoutState.Closed
+    val isCompletedSaleOpen = !isLocked && completedSale != null
+    val isClosedShiftSummaryOpen = !isLocked && closedShift != null
+    val hasTopLevelOverlay = isPaymentOpen ||
+        isCompletedSaleOpen ||
+        isClosedShiftSummaryOpen
+    val workspaceDialogsEnabled = !isLocked && !hasTopLevelOverlay
+    val activeIdentity = (authState as? AuthState.Active) ?: lastActive
+    val occupiedTableCount = remember(saleState.tables) {
+        saleState.tables.count { it.state == TableCardState.OCCUPIED }
+    }
+    val currentShift = shiftState.shift
+    val shiftTabStatus = when {
+        !shiftState.loaded -> ShiftTabStatus.UNKNOWN
+        currentShift == null -> ShiftTabStatus.CLOSED
+        currentShift.state == WireStates.CLOSING -> ShiftTabStatus.CLOSING
+        else -> ShiftTabStatus.OPEN
+    }
+    val compact = rememberCompactWidth()
 
-                is AuthState.Active, is AuthState.Locked -> {
-                    val isLocked = authState is AuthState.Locked
-                    val isPaymentOpen = !isLocked && checkoutState !is CheckoutState.Closed
-                    val isCompletedSaleOpen = !isLocked && completedSale != null
-                    val isClosedShiftSummaryOpen = !isLocked && closedShiftSummary != null
-                    val hasTopLevelOverlay = isPaymentOpen ||
-                        isCompletedSaleOpen ||
-                        isClosedShiftSummaryOpen
-                    val workspaceDialogsEnabled = !isLocked && !hasTopLevelOverlay
-                    val activeIdentity = (authState as? AuthState.Active) ?: lastActive
-                    val occupiedTableCount = remember(saleState.tables) {
-                        saleState.tables.count { it.state == TableCardState.OCCUPIED }
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (activeIdentity != null) {
+            Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isLocked || hasTopLevelOverlay) {
+                            Modifier.clearAndSetSemantics {}
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    if (compact) {
+                        PosCompactTopBar(
+                            staffName = activeIdentity.displayName,
+                            onLock = coordinator::lock,
+                        )
+                    } else {
+                        PosTopBar(
+                            activeTab = uiState.activeTab,
+                            occupiedTableCount = occupiedTableCount,
+                            pendingCount = saleState.pendingCount,
+                            staffName = activeIdentity.displayName,
+                            onSelectTab = coordinator::selectTab,
+                            onLock = coordinator::lock,
+                            shiftStatus = shiftTabStatus,
+                        )
                     }
-                    val shiftTabStatus = when {
-                        !shiftState.loaded -> ShiftTabStatus.UNKNOWN
-                        shiftState.shift == null -> ShiftTabStatus.CLOSED
-                        shiftState.shift.state == WireStates.CLOSING -> ShiftTabStatus.CLOSING
-                        else -> ShiftTabStatus.OPEN
+                    if (!saleState.connected) {
+                        PosNoticeBanner(
+                            text = stringResource(R.string.sales_disconnected_banner),
+                            tone = PosNoticeTone.Error,
+                            fullBleed = true,
+                            showWarningIcon = true,
+                        )
                     }
-                    val compact = rememberCompactWidth()
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (activeIdentity != null) {
-                            Scaffold(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (isLocked || hasTopLevelOverlay) {
-                                            Modifier.clearAndSetSemantics {}
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            ) { innerPadding ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(innerPadding),
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        when (uiState.activeTab) {
+                            PosTab.SALES -> {
+                                CompositionLocalProvider(
+                                    LocalMenuImageLoader provides container.imageLoader,
+                                    LocalMenuServerUrl provides serverUrl,
                                 ) {
-                                    if (compact) {
-                                        PosCompactTopBar(
-                                            staffName = activeIdentity.displayName,
-                                            onLock = onLock,
-                                        )
-                                    } else {
-                                        PosTopBar(
-                                            activeTab = activeTab,
-                                            occupiedTableCount = occupiedTableCount,
-                                            pendingCount = saleState.pendingCount,
-                                            staffName = activeIdentity.displayName,
-                                            onSelectTab = onSelectTab,
-                                            onLock = onLock,
-                                            shiftStatus = shiftTabStatus,
-                                        )
-                                    }
-                                    if (!saleState.connected) {
-                                        PosNoticeBanner(
-                                            text = stringResource(R.string.sales_disconnected_banner),
-                                            tone = PosNoticeTone.Error,
-                                            fullBleed = true,
-                                            showWarningIcon = true,
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth(),
-                                    ) {
-                                        when (activeTab) {
-                                            PosTab.SALES -> {
-                                                CompositionLocalProvider(
-                                                    LocalMenuImageLoader provides imageLoader,
-                                                    LocalMenuServerUrl provides serverUrl,
-                                                ) {
-                                                    SalesScreen(
-                                                        state = saleState,
-                                                        sessionUiState = sessionUiState,
-                                                        actions = salesActions,
-                                                        dialogsEnabled = workspaceDialogsEnabled,
-                                                    )
-                                                }
-                                            }
-
-                                            PosTab.TABLES -> {
-                                                TablesScreen(
-                                                    tables = saleState.tables,
-                                                    tablesLoaded = saleState.tablesLoaded,
-                                                    unassigned = saleState.unassigned,
-                                                    shiftOpen = saleState.shiftOpen,
-                                                    connected = saleState.connected,
-                                                    busy = saleState.busy,
-                                                    onOpenTable = onOpenTable,
-                                                    onEnterSession = onEnterSession,
-                                                    dialogsEnabled = workspaceDialogsEnabled,
-                                                    shiftClosing = saleState.shiftClosing,
-                                                    onGoToShift = onGoToShift,
-                                                )
-                                            }
-
-                                            PosTab.ORDERS -> {
-                                                PendingOrdersScreen(
-                                                    sessions = saleState.sessions,
-                                                    activeSessionId = saleState.session?.id,
-                                                    kdsEnabled = kdsEnabled,
-                                                    connected = saleState.connected,
-                                                    uiState = pendingOrdersState,
-                                                    onFulfillUnits = onFulfillUnits,
-                                                    onCloseSession = onClosePendingSession,
-                                                    onOpenOnPos = onEnterSession,
-                                                    onDismissNotice = onDismissPendingNotice,
-                                                )
-                                            }
-
-                                            PosTab.SHIFT -> {
-                                                ShiftScreen(
-                                                    state = shiftState,
-                                                    store = shiftStore,
-                                                    detailState = shiftDetailState,
-                                                    blindCountOn = blindCountOn,
-                                                    connected = saleState.connected,
-                                                    managerPrefillCode = if (WireValues.ROLE_MANAGER in activeIdentity.roles) {
-                                                        activeIdentity.loginCode
-                                                    } else {
-                                                        ""
-                                                    },
-                                                    dialogsEnabled = workspaceDialogsEnabled,
-                                                    onApprovalVisibleChanged = onManagerApprovalVisibleChanged,
-                                                    onShowClosedSummary = onShowClosedShiftSummary,
-                                                    onLoadCompletedSale = onLoadCompletedSale,
-                                                    onEnterSession = onEnterSession,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (compact) {
-                                        PosBottomBar(
-                                            activeTab = activeTab,
-                                            occupiedTableCount = occupiedTableCount,
-                                            pendingCount = saleState.pendingCount,
-                                            shiftStatus = shiftTabStatus,
-                                            onSelectTab = onSelectTab,
-                                        )
-                                    }
+                                    SalesScreen(
+                                        state = saleState,
+                                        sessionUiState = sessionUiState,
+                                        actions = salesActions,
+                                        dialogsEnabled = workspaceDialogsEnabled,
+                                    )
                                 }
                             }
-                        }
-                        if (authState is AuthState.Locked) {
-                            LockScreen(
-                                displayName = authState.displayName,
-                                loginCode = authState.loginCode,
-                                onUnlock = onUnlock,
-                                onSignOut = onSignOut,
-                            )
-                        }
-                        if (isPaymentOpen) {
-                            PaymentDialog(
-                                state = checkoutState,
-                                busy = saleState.busy,
-                                zeroPending = sessionUiState.zeroConfirm != null,
-                                onSetTender = onCheckoutSetTender,
-                                onConfirm = onCheckoutConfirm,
-                                onResubmit = onCheckoutResubmit,
-                                onClose = onCheckoutClose,
-                                onNextCustomer = onCheckoutNextCustomer,
-                                onSelectMethod = onCheckoutSelectMethod,
-                                onPrepareQr = onCheckoutPrepareQr,
-                            )
-                            val checkoutZero = sessionUiState.zeroConfirm?.takeIf {
-                                it.kind == ZeroConfirmKind.CHECKOUT
-                            }
-                            if (checkoutZero != null) {
-                                ZeroDiscountConfirmDialog(
-                                    discountAmountVnd = checkoutZero.amountVnd,
+
+                            PosTab.TABLES -> {
+                                TablesScreen(
+                                    tables = saleState.tables,
+                                    tablesLoaded = saleState.tablesLoaded,
+                                    unassigned = saleState.unassigned,
+                                    shiftOpen = saleState.shiftOpen,
+                                    connected = saleState.connected,
                                     busy = saleState.busy,
-                                    errorRes = sessionUiState.zeroConfirmErrorRes,
-                                    onConfirm = onCheckoutConfirmZero,
-                                    onDismiss = onCheckoutDismissZero,
+                                    onOpenTable = coordinator::openTable,
+                                    onEnterSession = coordinator::enterSession,
+                                    dialogsEnabled = workspaceDialogsEnabled,
+                                    shiftClosing = saleState.shiftClosing,
+                                    onGoToShift = { coordinator.selectTab(PosTab.SHIFT) },
+                                )
+                            }
+
+                            PosTab.ORDERS -> {
+                                PendingOrdersScreen(
+                                    sessions = saleState.sessions,
+                                    activeSessionId = saleState.session?.id,
+                                    kdsEnabled = storeFeaturesState.kdsEnabled,
+                                    connected = saleState.connected,
+                                    uiState = pendingOrdersState,
+                                    onFulfillUnits = coordinator::fulfillUnits,
+                                    onCloseSession = coordinator::closePendingSession,
+                                    onOpenOnPos = coordinator::enterSession,
+                                    onDismissNotice = container.pendingOrdersController::dismissNotice,
+                                )
+                            }
+
+                            PosTab.SHIFT -> {
+                                ShiftScreen(
+                                    state = shiftState,
+                                    store = container.shiftStore,
+                                    detailState = shiftDetailState,
+                                    blindCountOn = storeFeaturesState.blindShiftCountEnabled,
+                                    connected = saleState.connected,
+                                    managerPrefillCode = if (WireValues.ROLE_MANAGER in activeIdentity.roles) {
+                                        activeIdentity.loginCode
+                                    } else {
+                                        ""
+                                    },
+                                    dialogsEnabled = workspaceDialogsEnabled,
+                                    onApprovalVisibleChanged = onManagerApprovalVisibleChanged,
+                                    onShowClosedSummary = { closedShiftSummary = it },
+                                    onLoadCompletedSale = { id -> container.api().completedSale(id) },
+                                    onEnterSession = coordinator::enterSession,
                                 )
                             }
                         }
-                        if (isCompletedSaleOpen) {
-                            CompletedSaleDialog(
-                                sale = completedSale,
-                                onDismiss = onCompletedSaleDismiss,
-                            )
-                        }
-                        if (isClosedShiftSummaryOpen) {
-                            ClosedShiftSummaryDialog(
-                                detail = closedShiftSummary,
-                                onDismiss = onClosedShiftSummaryDismiss,
-                            )
-                        }
+                    }
+                    if (compact) {
+                        PosBottomBar(
+                            activeTab = uiState.activeTab,
+                            occupiedTableCount = occupiedTableCount,
+                            pendingCount = saleState.pendingCount,
+                            shiftStatus = shiftTabStatus,
+                            onSelectTab = coordinator::selectTab,
+                        )
                     }
                 }
             }
+        }
+        if (authState is AuthState.Locked) {
+            LockScreen(
+                displayName = authState.displayName,
+                loginCode = authState.loginCode,
+                onUnlock = coordinator::unlock,
+                onSignOut = coordinator::signOut,
+            )
+        }
+        if (isPaymentOpen) {
+            PaymentDialog(
+                state = checkoutState,
+                busy = saleState.busy,
+                zeroPending = sessionUiState.zeroConfirm != null,
+                onSetTender = container.checkoutController::setTender,
+                onConfirm = coordinator::confirmPayment,
+                onResubmit = coordinator::resubmitPayment,
+                onClose = container.checkoutController::close,
+                onNextCustomer = container.checkoutController::nextCustomer,
+                onSelectMethod = container.checkoutController::selectMethod,
+                onPrepareQr = coordinator::prepareQr,
+            )
+            val checkoutZero = sessionUiState.zeroConfirm?.takeIf {
+                it.kind == ZeroConfirmKind.CHECKOUT
+            }
+            if (checkoutZero != null) {
+                ZeroDiscountConfirmDialog(
+                    discountAmountVnd = checkoutZero.amountVnd,
+                    busy = saleState.busy,
+                    errorRes = sessionUiState.zeroConfirmErrorRes,
+                    onConfirm = coordinator::confirmZero,
+                    onDismiss = container.sessionCommands::dismissZero,
+                )
+            }
+        }
+        if (!isLocked && completedSale != null) {
+            CompletedSaleDialog(
+                sale = completedSale,
+                onDismiss = coordinator::dismissCompletedSale,
+            )
+        }
+        if (!isLocked && closedShift != null) {
+            ClosedShiftSummaryDialog(
+                detail = closedShift,
+                onDismiss = { closedShiftSummary = null },
+            )
         }
     }
 }
