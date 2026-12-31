@@ -22,8 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,11 +35,9 @@ import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
 import com.laffy.openpos.core.network.ClosedShiftDetail
 import com.laffy.openpos.core.network.ReconciliationDimension
-import com.laffy.openpos.core.network.ShiftDiscrepancyInput
-import com.laffy.openpos.core.network.ServerErrorCodes
 import com.laffy.openpos.core.network.ShiftReconciliation
-import com.laffy.openpos.feature.shift.ShiftCommandResult
-import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.ShiftOutcome
+import com.laffy.openpos.feature.shift.rules.CloseShiftIntent
 import com.laffy.openpos.feature.shift.rules.DiscrepancyBuildResult
 import com.laffy.openpos.feature.shift.rules.DiscrepancyDimension
 import com.laffy.openpos.feature.shift.rules.DiscrepancyReason
@@ -64,15 +60,6 @@ import com.laffy.openpos.ui.theme.PosTheme
 import com.laffy.openpos.ui.theme.monoBodySmall
 import com.laffy.openpos.ui.theme.monoLabelSmall
 import com.laffy.openpos.ui.theme.monoTitleMedium
-import kotlinx.coroutines.launch
-
-
-
-private data class PendingDiscrepancyClose(
-    val finalCashCountId: String,
-    val finalQrObservationId: String,
-    val discrepancies: List<ShiftDiscrepancyInput>,
-)
 
 /**
  * Dialog for finalizing a sales shift after cash counts and VietQR observations.
@@ -84,23 +71,22 @@ fun CloseShiftDialog(
     shiftId: String,
     reconciliation: ShiftReconciliation,
     managerPrefillCode: String,
-    store: ShiftStore,
+    busy: Boolean,
+    failure: ShiftOutcome.Failure?,
+    onFailure: (ShiftOutcome.Failure?) -> Unit,
+    onExactClose: (CloseShiftIntent) -> Unit,
+    submitApproval: suspend (CloseShiftIntent, String, String) -> ShiftOutcome<ClosedShiftDetail>,
     onApprovalVisibleChanged: (Boolean) -> Unit,
     onClosed: (ClosedShiftDetail) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val latestReconciliation by rememberUpdatedState(reconciliation)
     val readiness = remember(reconciliation) { evaluateCloseReadiness(reconciliation) }
 
     var reasons by remember(shiftId) { mutableStateOf<Map<String, DiscrepancyReason>>(emptyMap()) }
     var notes by remember(shiftId) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var submitting by remember(shiftId) { mutableStateOf(false) }
-    var errorRes by remember(shiftId) { mutableStateOf<Int?>(null) }
+    var validationErrorRes by remember(shiftId) { mutableStateOf<Int?>(null) }
     var errorDimension by remember(shiftId) { mutableStateOf<String?>(null) }
-    var outcomeUnknown by remember(shiftId) { mutableStateOf(false) }
-    var showApproval by remember(shiftId) { mutableStateOf(false) }
-    var pendingClose by remember(shiftId) { mutableStateOf<PendingDiscrepancyClose?>(null) }
+    var pendingClose by remember(shiftId) { mutableStateOf<CloseShiftIntent?>(null) }
 
     LaunchedEffect(readiness.nonZeroDimensions) {
         val activeKeys = readiness.nonZeroDimensions.map { it.dimension }.toSet()
@@ -120,6 +106,8 @@ fun CloseShiftDialog(
         }
     }
 
+    val submitting = busy
+    val showApproval = pendingClose != null
     val finalCashCountId = reconciliation.cashCounts.lastOrNull()?.id
     val finalQrObservationId = reconciliation.qrObservations.lastOrNull()?.id
     val canConfirm = readiness.canProceed &&
@@ -135,40 +123,24 @@ fun CloseShiftDialog(
     }
 
     fun clearError() {
-        errorRes = null
+        validationErrorRes = null
         errorDimension = null
-        outcomeUnknown = false
+        onFailure(null)
     }
 
     fun submitExactClose() {
         val cashId = finalCashCountId ?: return
         val qrId = finalQrObservationId ?: return
         if (!canConfirm) return
-        submitting = true
         clearError()
-        scope.launch {
-            when (
-                val result = store.closeShift(
-                    shiftId = shiftId,
-                    finalCashCountId = cashId,
-                    finalQrObservationId = qrId,
-                    discrepancies = emptyList(),
-                    approverLoginCode = null,
-                    managerPin = null,
-                )
-            ) {
-                is ShiftCommandResult.Success -> {
-                    submitting = false
-                    onClosed(result.data)
-                }
-                is ShiftCommandResult.Failure -> {
-                    submitting = false
-                    val isUnknown = result.error?.isOutcomeUnknown == true
-                    outcomeUnknown = isUnknown
-                    errorRes = if (isUnknown) R.string.shift_unknown_outcome else result.messageRes
-                }
-            }
-        }
+        onExactClose(
+            CloseShiftIntent(
+                shiftId = shiftId,
+                finalCashCountId = cashId,
+                finalQrObservationId = qrId,
+                discrepancies = emptyList(),
+            ),
+        )
     }
 
     fun requestDiscrepancyApproval() {
@@ -177,34 +149,33 @@ fun CloseShiftDialog(
         if (!canConfirm) return
         when (val built = buildDiscrepancyInputs(readiness.nonZeroDimensions, reasons, notes)) {
             is DiscrepancyBuildResult.NoteRequired -> {
-                outcomeUnknown = false
+                onFailure(null)
                 errorDimension = built.dimension
-                errorRes = R.string.shift_discrepancy_note_required
+                validationErrorRes = R.string.shift_discrepancy_note_required
             }
             is DiscrepancyBuildResult.NoteTooLong -> {
-                outcomeUnknown = false
+                onFailure(null)
                 errorDimension = built.dimension
-                errorRes = R.string.shift_note_too_long
+                validationErrorRes = R.string.shift_note_too_long
             }
             is DiscrepancyBuildResult.Valid -> {
                 clearError()
-                pendingClose = PendingDiscrepancyClose(
+                pendingClose = CloseShiftIntent(
+                    shiftId = shiftId,
                     finalCashCountId = cashId,
                     finalQrObservationId = qrId,
                     discrepancies = built.inputs,
                 )
-                showApproval = true
             }
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        val approvalOverlayOpen = showApproval || pendingClose != null
         PosInTreeDialog(
             onDismiss = onDismiss,
             dismissEnabled = !submitting && !showApproval,
             maxWidth = 760.dp,
-            modifier = if (approvalOverlayOpen) Modifier.clearAndSetSemantics {} else Modifier,
+            modifier = if (showApproval) Modifier.clearAndSetSemantics {} else Modifier,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 PosDialogHeader(
@@ -214,11 +185,17 @@ fun CloseShiftDialog(
                 )
                 HorizontalDivider()
 
-                val currentError = errorRes
+                val currentError = validationErrorRes ?: failure?.messageRes
                 if (currentError != null) {
                     PosNoticeBanner(
                         text = stringResource(currentError),
-                        tone = if (outcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
+                        tone = if (
+                            validationErrorRes == null && failure is ShiftOutcome.OutcomeUnknown
+                        ) {
+                            PosNoticeTone.Warning
+                        } else {
+                            PosNoticeTone.Error
+                        },
                         showWarningIcon = true,
                         modifier = Modifier.padding(
                             start = PosSpacing.xl,
@@ -326,7 +303,7 @@ fun CloseShiftDialog(
                         PosPrimaryButton(
                             text = stringResource(
                                 when {
-                                    outcomeUnknown -> R.string.shift_retry
+                                    failure is ShiftOutcome.OutcomeUnknown -> R.string.shift_retry
                                     readiness.hasDiscrepancy -> R.string.shift_discrepancy_confirm
                                     else -> R.string.shift_close_exact_confirm
                                 },
@@ -348,64 +325,34 @@ fun CloseShiftDialog(
             }
         }
 
-        if (showApproval) {
+        val snapshot = pendingClose
+        if (snapshot != null) {
             ManagerApprovalDialog(
                 title = stringResource(R.string.manager_approval_title),
                 description = stringResource(R.string.manager_approval_close_discrepancy_subtitle),
                 confirmLabel = stringResource(R.string.manager_approval_confirm),
                 initialLoginCode = managerPrefillCode,
                 onVisibleChanged = onApprovalVisibleChanged,
-                onDismiss = {
-                    showApproval = false
-                    pendingClose = null
-                },
+                onDismiss = { pendingClose = null },
                 onSubmit = { approverCode, pin ->
-                    val snapshot = pendingClose
-                    val currentRec = latestReconciliation
-                    val currentCashId = currentRec.cashCounts.lastOrNull()?.id
-                    val currentQrId = currentRec.qrObservations.lastOrNull()?.id
-                    if (
-                        snapshot == null ||
-                        currentCashId != snapshot.finalCashCountId ||
-                        currentQrId != snapshot.finalQrObservationId
-                    ) {
-                        pendingClose = null
-                        outcomeUnknown = false
-                        errorRes = R.string.error_shift_reconciliation_stale
-                        ManagerApprovalOutcome.DismissWithError(R.string.error_shift_reconciliation_stale)
-                    } else {
-                        when (
-                            val result = store.closeShift(
-                                shiftId = shiftId,
-                                finalCashCountId = snapshot.finalCashCountId,
-                                finalQrObservationId = snapshot.finalQrObservationId,
-                                discrepancies = snapshot.discrepancies,
-                                approverLoginCode = approverCode,
-                                managerPin = pin,
-                            )
-                        ) {
-                            is ShiftCommandResult.Success -> {
-                                pendingClose = null
-                                showApproval = false
-                                onClosed(result.data)
-                                ManagerApprovalOutcome.Approved
-                            }
-                            is ShiftCommandResult.Failure -> {
-                                if (result.error?.code == ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE) {
-                                    ManagerApprovalOutcome.RetryInDialog(result.messageRes)
-                                } else {
-                                    val isUnknown = result.error?.isOutcomeUnknown == true
-                                    val msgRes = if (isUnknown) {
-                                        R.string.shift_unknown_outcome
-                                    } else {
-                                        result.messageRes
-                                    }
-                                    pendingClose = null
-                                    outcomeUnknown = isUnknown
-                                    errorRes = msgRes
-                                    ManagerApprovalOutcome.DismissWithError(msgRes)
-                                }
-                            }
+                    when (val outcome = submitApproval(snapshot, approverCode, pin)) {
+                        is ShiftOutcome.Approved -> {
+                            pendingClose = null
+                            onFailure(null)
+                            onClosed(outcome.data)
+                            ManagerApprovalOutcome.Approved
+                        }
+                        is ShiftOutcome.RetryApproval ->
+                            ManagerApprovalOutcome.RetryInDialog(outcome.messageRes)
+                        is ShiftOutcome.OutcomeUnknown -> {
+                            pendingClose = null
+                            onFailure(outcome)
+                            ManagerApprovalOutcome.DismissWithError(outcome.messageRes)
+                        }
+                        is ShiftOutcome.Rejected -> {
+                            pendingClose = null
+                            onFailure(outcome)
+                            ManagerApprovalOutcome.DismissWithError(outcome.messageRes)
                         }
                     }
                 },

@@ -36,9 +36,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
-import com.laffy.openpos.core.network.ServerErrorCodes
-import com.laffy.openpos.feature.shift.ShiftCommandResult
-import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.core.network.CashMovementResult
+import com.laffy.openpos.feature.shift.ShiftOutcome
+import com.laffy.openpos.feature.shift.rules.CashMovementIntent
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
 import com.laffy.openpos.feature.shift.rules.CashMovementReason
 import com.laffy.openpos.feature.shift.rules.CashMovementValidationError
@@ -47,7 +47,6 @@ import com.laffy.openpos.feature.shift.rules.appendShiftAmountDigit
 import com.laffy.openpos.feature.shift.rules.appendTripleZero
 import com.laffy.openpos.feature.shift.rules.codePointLength
 import com.laffy.openpos.feature.shift.rules.defaultReasonForCashMovementMethod
-import com.laffy.openpos.feature.shift.rules.normalizeShiftNote
 import com.laffy.openpos.feature.shift.rules.reasonsForCashMovementMethod
 import com.laffy.openpos.feature.shift.rules.validateCashMovementInput
 import com.laffy.openpos.ui.components.PosChoiceTile
@@ -78,10 +77,11 @@ fun CashMovementDialog(
     shiftId: String,
     initialMethod: CashMovementMethod,
     managerPrefillCode: String,
-    store: ShiftStore,
+    failure: ShiftOutcome.Failure?,
+    onFailure: (ShiftOutcome.Failure?) -> Unit,
+    submitMovement: suspend (CashMovementIntent, String) -> ShiftOutcome<CashMovementResult>,
     onApprovalVisibleChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit,
-    onRecorded: () -> Unit = {},
 ) {
     var method by remember(shiftId, initialMethod) { mutableStateOf(initialMethod) }
     var amountVnd by remember(shiftId) { mutableLongStateOf(0L) }
@@ -90,13 +90,14 @@ fun CashMovementDialog(
     }
     val availableReasons = remember(method) { reasonsForCashMovementMethod(method) }
     var note by remember(shiftId) { mutableStateOf("") }
-    var errorRes by remember(shiftId) { mutableStateOf<Int?>(null) }
-    var outcomeUnknown by remember(shiftId) { mutableStateOf(false) }
+    var validationErrorRes by remember(shiftId) { mutableStateOf<Int?>(null) }
     var showApproval by remember(shiftId) { mutableStateOf(false) }
 
     val compact = rememberCompactWidth()
     val noteLength = codePointLength(note)
     val isOtherReason = reason == CashMovementReason.OTHER
+    val bannerRes = validationErrorRes ?: failure?.messageRes
+    val bannerUnknown = validationErrorRes == null && failure is ShiftOutcome.OutcomeUnknown
     val titleRes = if (method == CashMovementMethod.PAY_IN) {
         R.string.shift_cash_movement_pay_in_title
     } else {
@@ -104,8 +105,8 @@ fun CashMovementDialog(
     }
 
     fun clearError() {
-        errorRes = null
-        outcomeUnknown = false
+        validationErrorRes = null
+        onFailure(null)
     }
 
     fun selectMethod(next: CashMovementMethod) {
@@ -121,16 +122,16 @@ fun CashMovementDialog(
     fun requestApproval() {
         when (validateCashMovementInput(amountVnd, reason, note)) {
             CashMovementValidationError.AMOUNT_INVALID -> {
-                outcomeUnknown = false
-                errorRes = R.string.shift_cash_movement_amount_required
+                onFailure(null)
+                validationErrorRes = R.string.shift_cash_movement_amount_required
             }
             CashMovementValidationError.NOTE_REQUIRED -> {
-                outcomeUnknown = false
-                errorRes = R.string.shift_cash_movement_note_required
+                onFailure(null)
+                validationErrorRes = R.string.shift_cash_movement_note_required
             }
             CashMovementValidationError.NOTE_TOO_LONG -> {
-                outcomeUnknown = false
-                errorRes = R.string.shift_note_too_long
+                onFailure(null)
+                validationErrorRes = R.string.shift_note_too_long
             }
             null -> {
                 clearError()
@@ -154,11 +155,10 @@ fun CashMovementDialog(
                 )
                 HorizontalDivider()
 
-                val currentError = errorRes
-                if (currentError != null) {
+                if (bannerRes != null) {
                     PosNoticeBanner(
-                        text = stringResource(currentError),
-                        tone = if (outcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
+                        text = stringResource(bannerRes),
+                        tone = if (bannerUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
                         showWarningIcon = true,
                         modifier = Modifier.padding(
                             start = PosSpacing.xl,
@@ -185,7 +185,7 @@ fun CashMovementDialog(
                             note = note,
                             noteLength = noteLength,
                             isOtherReason = isOtherReason,
-                            noteRequiredError = errorRes == R.string.shift_cash_movement_note_required,
+                            noteRequiredError = validationErrorRes == R.string.shift_cash_movement_note_required,
                             enabled = !showApproval,
                             compact = true,
                             onMethodSelect = ::selectMethod,
@@ -231,7 +231,7 @@ fun CashMovementDialog(
                             note = note,
                             noteLength = noteLength,
                             isOtherReason = isOtherReason,
-                            noteRequiredError = errorRes == R.string.shift_cash_movement_note_required,
+                            noteRequiredError = validationErrorRes == R.string.shift_cash_movement_note_required,
                             enabled = !showApproval,
                             compact = false,
                             onMethodSelect = ::selectMethod,
@@ -286,7 +286,7 @@ fun CashMovementDialog(
 
                         PosPrimaryButton(
                             text = stringResource(
-                                if (outcomeUnknown) {
+                                if (failure is ShiftOutcome.OutcomeUnknown) {
                                     R.string.shift_retry
                                 } else {
                                     R.string.shift_cash_movement_confirm
@@ -310,38 +310,32 @@ fun CashMovementDialog(
                 onVisibleChanged = onApprovalVisibleChanged,
                 onDismiss = { showApproval = false },
                 onSubmit = { approverCode, pin ->
-                    val normalizedNote = normalizeShiftNote(note)
-                    when (
-                        val result = store.recordCashMovement(
-                            shiftId = shiftId,
-                            method = method,
-                            amountVnd = amountVnd,
-                            reason = reason,
-                            note = normalizedNote,
-                            approverLoginCode = approverCode,
-                            managerPin = pin,
-                        )
-                    ) {
-                        is ShiftCommandResult.Success -> {
+                    val intent = CashMovementIntent(
+                        shiftId = shiftId,
+                        method = method,
+                        amountVnd = amountVnd,
+                        reason = reason,
+                        note = note,
+                        approverLoginCode = approverCode,
+                    )
+                    when (val outcome = submitMovement(intent, pin)) {
+                        is ShiftOutcome.Approved -> {
                             showApproval = false
-                            onRecorded()
+                            onFailure(null)
                             onDismiss()
                             ManagerApprovalOutcome.Approved
                         }
-                        is ShiftCommandResult.Failure -> {
-                            if (result.error?.code == ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE) {
-                                ManagerApprovalOutcome.RetryInDialog(result.messageRes)
-                            } else {
-                                val isUnknown = result.error?.isOutcomeUnknown == true
-                                val msgRes = if (isUnknown) {
-                                    R.string.shift_unknown_outcome
-                                } else {
-                                    result.messageRes
-                                }
-                                outcomeUnknown = isUnknown
-                                errorRes = msgRes
-                                ManagerApprovalOutcome.DismissWithError(msgRes)
-                            }
+                        is ShiftOutcome.RetryApproval ->
+                            ManagerApprovalOutcome.RetryInDialog(outcome.messageRes)
+                        is ShiftOutcome.OutcomeUnknown -> {
+                            showApproval = false
+                            onFailure(outcome)
+                            ManagerApprovalOutcome.DismissWithError(outcome.messageRes)
+                        }
+                        is ShiftOutcome.Rejected -> {
+                            showApproval = false
+                            onFailure(outcome)
+                            ManagerApprovalOutcome.DismissWithError(outcome.messageRes)
                         }
                     }
                 },

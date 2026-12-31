@@ -2,6 +2,7 @@ package com.laffy.openpos.feature.shift
 
 import com.laffy.openpos.R
 import com.laffy.openpos.core.command.AppCommands
+import com.laffy.openpos.core.features.StoreFeaturesStore
 import com.laffy.openpos.core.network.CashCountAttempt
 import com.laffy.openpos.core.network.CashCountResult
 import com.laffy.openpos.core.network.CashMovement
@@ -14,11 +15,21 @@ import com.laffy.openpos.core.network.QrObservationResult
 import com.laffy.openpos.core.network.ReconciliationDimension
 import com.laffy.openpos.core.network.ReconciliationPreview
 import com.laffy.openpos.core.network.SalesShiftOpened
+import com.laffy.openpos.core.network.ServerErrorCodes
+import com.laffy.openpos.core.network.ShiftDetail
+import com.laffy.openpos.core.network.ShiftDetailDrawer
+import com.laffy.openpos.core.network.ShiftDetailHeader
 import com.laffy.openpos.core.network.ShiftDiscrepancyInput
 import com.laffy.openpos.core.network.ShiftReconciliation
 import com.laffy.openpos.core.network.ShiftStaffSummary
+import com.laffy.openpos.feature.shift.rules.CashCountIntent
+import com.laffy.openpos.feature.shift.rules.CashMovementIntent
 import com.laffy.openpos.feature.shift.rules.CashMovementMethod
 import com.laffy.openpos.feature.shift.rules.CashMovementReason
+import com.laffy.openpos.feature.shift.rules.CloseShiftIntent
+import com.laffy.openpos.feature.shift.rules.OpenShiftIntent
+import com.laffy.openpos.feature.shift.rules.QrObservationIntent
+import com.laffy.openpos.feature.shift.rules.StartReconciliationIntent
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -84,6 +95,23 @@ private fun closingShiftModel(
     ),
 )
 
+private val sampleQrAttempt = QrObservationAttempt(
+    id = "qr-1",
+    sequence = 1,
+    observedReceivedVnd = 0L,
+    observedRefundedVnd = 0L,
+)
+
+private fun closingShiftWithQr(id: String = "sh-1") = closingShiftModel(
+    id = id,
+    qrObservations = listOf(sampleQrAttempt),
+)
+
+private fun sampleDetail(shiftId: String = "sh-1") = ShiftDetail(
+    shift = ShiftDetailHeader(id = shiftId, state = "OPEN"),
+    drawer = ShiftDetailDrawer(expectedCashVnd = 1_500_000L),
+)
+
 private fun testCommands(
     scope: CoroutineScope,
     fixedId: String? = null,
@@ -97,87 +125,146 @@ private fun testCommands(
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
+private class ShiftHarness(
+    val api: FakePosApi = FakePosApi(),
+    val scope: CoroutineScope,
+    fixedId: String? = null,
+) {
+    val observed: MutableList<CurrentShift?> = mutableListOf()
+    val commands: AppCommands = testCommands(scope, fixedId)
+    val features: StoreFeaturesStore = StoreFeaturesStore(api = { api })
+    val detail: ShiftDetailStore = ShiftDetailStore(api = { api }, onForbidden = features::refresh)
+    val store: ShiftStore = ShiftStore(
+        api = { api },
+        commands = commands,
+        detailStore = detail,
+        features = features,
+        onShiftChanged = { observed += it },
+    )
+
+    suspend fun enableLiveDetail() {
+        api.onFeatures = { mapOf("blind_shift_count" to false) }
+        features.refresh()
+    }
+}
+
+private fun cashMovementIntent(
+    shiftId: String = "sh-1",
+    method: CashMovementMethod = CashMovementMethod.PAY_IN,
+    amountVnd: Long = 200_000L,
+    reason: CashMovementReason = CashMovementReason.ADD_CHANGE_FUND,
+    note: String? = null,
+    approverLoginCode: String = "QL01",
+) = CashMovementIntent(
+    shiftId = shiftId,
+    method = method,
+    amountVnd = amountVnd,
+    reason = reason,
+    note = note,
+    approverLoginCode = approverLoginCode,
+)
+
+private fun payInResult(
+    id: String = "cm-1",
+    shiftId: String = "sh-1",
+    amountVnd: Long = 200_000L,
+) = CashMovementResult(
+    movement = CashMovement(
+        id = id,
+        salesShiftId = shiftId,
+        method = "PAY_IN",
+        amountVnd = amountVnd,
+        reason = "ADD_CHANGE_FUND",
+    ),
+)
+
+private fun payOutResult(
+    id: String = "cm-2",
+    shiftId: String = "sh-1",
+    amountVnd: Long = 100_000L,
+) = CashMovementResult(
+    movement = CashMovement(
+        id = id,
+        salesShiftId = shiftId,
+        method = "PAY_OUT",
+        amountVnd = amountVnd,
+        reason = "SAFE_DROP",
+    ),
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class ShiftStoreTest {
     @Test
     fun initialRefreshSuccessUpdatesLoadedAndNotifiesListener() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
+        val h = ShiftHarness(scope = backgroundScope)
 
-        api.onCurrentShift = { null }
-        store.refresh()
-        assertTrue(store.state.value.loaded)
-        assertNull(store.state.value.loadError)
-        assertNull(store.state.value.shift)
-        assertEquals(listOf<CurrentShift?>(null), observed)
+        h.api.onCurrentShift = { null }
+        h.store.refresh()
+        assertTrue(h.store.state.value.loaded)
+        assertNull(h.store.state.value.loadError)
+        assertNull(h.store.state.value.shift)
+        assertEquals(listOf<CurrentShift?>(null), h.observed)
 
         val open = openShiftModel()
-        api.onCurrentShift = { open }
-        store.refresh()
-        assertTrue(store.state.value.loaded)
-        assertNull(store.state.value.loadError)
-        assertEquals(open, store.state.value.shift)
-        assertEquals(listOf(null, open), observed)
+        h.api.onCurrentShift = { open }
+        h.store.refresh()
+        assertTrue(h.store.state.value.loaded)
+        assertNull(h.store.state.value.loadError)
+        assertEquals(open, h.store.state.value.shift)
+        assertEquals(listOf(null, open), h.observed)
 
         val closing = closingShiftModel()
-        api.onCurrentShift = { closing }
-        store.refresh()
-        assertTrue(store.state.value.loaded)
-        assertNull(store.state.value.loadError)
-        assertEquals(closing, store.state.value.shift)
-        assertEquals(listOf(null, open, closing), observed)
+        h.api.onCurrentShift = { closing }
+        h.store.refresh()
+        assertTrue(h.store.state.value.loaded)
+        assertNull(h.store.state.value.loadError)
+        assertEquals(closing, h.store.state.value.shift)
+        assertEquals(listOf(null, open, closing), h.observed)
     }
 
     @Test
     fun initialRefreshFailureSetsLoadErrorAndSubsequentSuccessClearsIt() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
+        val h = ShiftHarness(scope = backgroundScope)
 
-        api.onCurrentShift = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
-        store.refresh()
+        h.api.onCurrentShift = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+        h.store.refresh()
 
-        assertFalse(store.state.value.loaded)
-        assertEquals(R.string.error_network, store.state.value.loadError)
-        assertTrue(observed.isEmpty())
+        assertFalse(h.store.state.value.loaded)
+        assertEquals(R.string.error_network, h.store.state.value.loadError)
+        assertTrue(h.observed.isEmpty())
 
         val open = openShiftModel()
-        api.onCurrentShift = { open }
-        store.refresh()
+        h.api.onCurrentShift = { open }
+        h.store.refresh()
 
-        assertTrue(store.state.value.loaded)
-        assertNull(store.state.value.loadError)
-        assertEquals(open, store.state.value.shift)
-        assertEquals(listOf<CurrentShift?>(open), observed)
+        assertTrue(h.store.state.value.loaded)
+        assertNull(h.store.state.value.loadError)
+        assertEquals(open, h.store.state.value.shift)
+        assertEquals(listOf<CurrentShift?>(open), h.observed)
     }
 
     @Test
     fun openShiftUpdatesShiftRedactedClearsClosedBannerAndNotifiesListener() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(
-            api = { api },
-            commands = testCommands(backgroundScope, fixedId = "req-open"),
-            onShiftChanged = { observed += it },
-        )
+        val h = ShiftHarness(scope = backgroundScope, fixedId = "req-open")
+        h.api.onCurrentShift = { closingShiftWithQr() }
+        h.store.refresh()
 
-        // First close a previous shift so lastClosedShift and closedBannerVisible are populated.
         val closedDetail = ClosedShiftDetail(id = "sh-old", openingFloatVnd = 500_000L)
-        api.onCloseShift = { _, _, _, _, _, _, _ -> closedDetail }
-        val closeResult = store.closeShift(
-            shiftId = "sh-old",
-            finalCashCountId = "cc-1",
-            finalQrObservationId = "qr-1",
-            discrepancies = emptyList(),
-            approverLoginCode = null,
-            managerPin = null,
+        h.api.onCloseShift = { _, _, _, _, _, _, _ -> closedDetail }
+        val closeResult = h.store.closeShift(
+            CloseShiftIntent(
+                shiftId = "sh-1",
+                finalCashCountId = "cc-1",
+                finalQrObservationId = "qr-1",
+                discrepancies = emptyList(),
+            ),
         )
-        assertTrue(closeResult is ShiftCommandResult.Success)
-        assertEquals(closedDetail, store.state.value.lastClosedShift)
-        assertTrue(store.state.value.closedBannerVisible)
-        observed.clear()
+        assertEquals(ShiftOutcome.Approved(closedDetail), closeResult)
+        assertEquals(closedDetail, h.store.state.value.lastClosedShift)
+        assertTrue(h.store.state.value.closedBannerVisible)
+        h.observed.clear()
 
-        api.onOpenShift = { openingFloatVnd, reqId ->
+        h.api.onOpenShift = { openingFloatVnd, reqId ->
             assertEquals(1_000_000L, openingFloatVnd)
             assertEquals("req-open", reqId)
             SalesShiftOpened(
@@ -189,7 +276,7 @@ class ShiftStoreTest {
             )
         }
 
-        val result = store.openShift(1_000_000L)
+        val result = h.store.openShift(OpenShiftIntent(1_000_000L))
 
         val expectedRedacted = CurrentShift(
             id = "sh-new",
@@ -198,102 +285,74 @@ class ShiftStoreTest {
             opener = sampleOpener,
             reconciliation = null,
         )
-        assertEquals(ShiftCommandResult.Success(expectedRedacted), result)
-        assertEquals(expectedRedacted, store.state.value.shift)
-        assertTrue(store.state.value.loaded)
-        assertNull(store.state.value.lastClosedShift)
-        assertFalse(store.state.value.closedBannerVisible)
-        assertEquals(listOf<CurrentShift?>(expectedRedacted), observed)
+        assertEquals(ShiftOutcome.Approved(expectedRedacted), result)
+        assertEquals(expectedRedacted, h.store.state.value.shift)
+        assertTrue(h.store.state.value.loaded)
+        assertNull(h.store.state.value.lastClosedShift)
+        assertFalse(h.store.state.value.closedBannerVisible)
+        assertEquals(listOf<CurrentShift?>(expectedRedacted), h.observed)
     }
 
     @Test
     fun recordCashMovementKeepsBlindCountMetadataAndSetsNotice() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
+        val h = ShiftHarness(scope = backgroundScope)
         val open = openShiftModel()
-        api.onCurrentShift = { open }
-        store.refresh()
+        h.api.onCurrentShift = { open }
+        h.store.refresh()
 
-        val payInResult = CashMovementResult(
-            movement = CashMovement(
-                id = "cm-1",
-                salesShiftId = "sh-1",
-                method = "PAY_IN",
-                amountVnd = 200_000L,
-                reason = "ADD_CHANGE_FUND",
-            ),
-        )
-        api.onRecordCashMovement = { _, _, _, _, _, _, _, _ -> payInResult }
+        val payIn = payInResult()
+        h.api.onRecordCashMovement = { _, _, _, _, _, _, _, _ -> payIn }
 
-        val first = store.recordCashMovement(
-            shiftId = "sh-1",
-            method = CashMovementMethod.PAY_IN,
-            amountVnd = 200_000L,
-            reason = CashMovementReason.ADD_CHANGE_FUND,
-            note = null,
-            approverLoginCode = "QL01",
-            managerPin = "1234",
-        )
-        assertEquals(ShiftCommandResult.Success(payInResult), first)
-        assertEquals(open, store.state.value.shift)
-        assertNull(store.state.value.shift?.reconciliation)
-        assertEquals(R.string.shift_pay_in_recorded, store.state.value.notice)
+        val first = h.store.recordCashMovement(cashMovementIntent(), "1234")
+        assertEquals(ShiftOutcome.Approved(payIn), first)
+        assertEquals(open, h.store.state.value.shift)
+        assertNull(h.store.state.value.shift?.reconciliation)
+        assertEquals(R.string.shift_pay_in_recorded, h.store.state.value.notice)
 
-        store.dismissNotice()
-        assertNull(store.state.value.notice)
+        h.store.dismissNotice()
+        assertNull(h.store.state.value.notice)
 
-        val payOutResult = CashMovementResult(
-            movement = CashMovement(
-                id = "cm-2",
-                salesShiftId = "sh-1",
-                method = "PAY_OUT",
+        val payOut = payOutResult()
+        h.api.onRecordCashMovement = { _, _, _, _, _, _, _, _ -> payOut }
+
+        val second = h.store.recordCashMovement(
+            cashMovementIntent(
+                method = CashMovementMethod.PAY_OUT,
                 amountVnd = 100_000L,
-                reason = "SAFE_DROP",
+                reason = CashMovementReason.SAFE_DROP,
+                note = "Nộp két",
             ),
+            "1234",
         )
-        api.onRecordCashMovement = { _, _, _, _, _, _, _, _ -> payOutResult }
-
-        val second = store.recordCashMovement(
-            shiftId = "sh-1",
-            method = CashMovementMethod.PAY_OUT,
-            amountVnd = 100_000L,
-            reason = CashMovementReason.SAFE_DROP,
-            note = "Nộp két",
-            approverLoginCode = "QL01",
-            managerPin = "1234",
-        )
-        assertEquals(ShiftCommandResult.Success(payOutResult), second)
-        assertEquals(open, store.state.value.shift)
-        assertEquals(R.string.shift_pay_out_recorded, store.state.value.notice)
+        assertEquals(ShiftOutcome.Approved(payOut), second)
+        assertEquals(open, h.store.state.value.shift)
+        assertEquals(R.string.shift_pay_out_recorded, h.store.state.value.notice)
     }
 
     @Test
     fun startReconciliationTransitionsToClosingAndNotifiesListener() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
+        val h = ShiftHarness(scope = backgroundScope)
         val closing = closingShiftModel()
-        api.onStartReconciliation = { shiftId, countedCashVnd, _ ->
+        h.api.onStartReconciliation = { shiftId, countedCashVnd, _ ->
             assertEquals("sh-1", shiftId)
             assertEquals(1_500_000L, countedCashVnd)
             closing
         }
 
-        val result = store.startReconciliation("sh-1", 1_500_000L)
+        val result = h.store.startReconciliation(StartReconciliationIntent("sh-1", 1_500_000L))
 
-        assertEquals(ShiftCommandResult.Success(closing), result)
-        assertEquals(closing, store.state.value.shift)
-        assertEquals("CLOSING", store.state.value.shift?.state)
-        assertNotNull(store.state.value.shift?.reconciliation)
-        assertEquals(listOf<CurrentShift?>(closing), observed)
+        assertEquals(ShiftOutcome.Approved(closing), result)
+        assertEquals(closing, h.store.state.value.shift)
+        assertEquals("CLOSING", h.store.state.value.shift?.state)
+        assertNotNull(h.store.state.value.shift?.reconciliation)
+        assertEquals(listOf<CurrentShift?>(closing), h.observed)
     }
 
     @Test
     fun recordCashCountAppendsDeduplicatesAndReplacesPreview() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
-        api.onCurrentShift = { closingShiftModel() }
-        store.refresh()
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftModel() }
+        h.store.refresh()
 
         val secondAttempt = CashCountAttempt(id = "cc-2", sequence = 2, countedCashVnd = 1_490_000L)
         val updatedPreview = ReconciliationPreview(
@@ -308,29 +367,28 @@ class ShiftStoreTest {
             ),
             canClose = false,
         )
-        api.onRecordCashCount = { _, _, _ -> CashCountResult(secondAttempt, updatedPreview) }
+        h.api.onRecordCashCount = { _, _, _ -> CashCountResult(secondAttempt, updatedPreview) }
 
-        val res1 = store.recordCashCount("sh-1", 1_490_000L)
-        assertEquals(ShiftCommandResult.Success(CashCountResult(secondAttempt, updatedPreview)), res1)
+        val res1 = h.store.recordCashCount(CashCountIntent("sh-1", 1_490_000L))
+        assertEquals(ShiftOutcome.Approved(CashCountResult(secondAttempt, updatedPreview)), res1)
         assertEquals(
             listOf("cc-1", "cc-2"),
-            store.state.value.shift?.reconciliation?.cashCounts?.map { it.id },
+            h.store.state.value.shift?.reconciliation?.cashCounts?.map { it.id },
         )
-        assertEquals(updatedPreview, store.state.value.shift?.reconciliation?.preview)
+        assertEquals(updatedPreview, h.store.state.value.shift?.reconciliation?.preview)
 
         // Idempotent replay with same attempt id must not duplicate in memory.
-        val res2 = store.recordCashCount("sh-1", 1_490_000L)
-        assertTrue(res2 is ShiftCommandResult.Success)
+        val res2 = h.store.recordCashCount(CashCountIntent("sh-1", 1_490_000L))
+        assertTrue(res2 is ShiftOutcome.Approved)
         assertEquals(
             listOf("cc-1", "cc-2"),
-            store.state.value.shift?.reconciliation?.cashCounts?.map { it.id },
+            h.store.state.value.shift?.reconciliation?.cashCounts?.map { it.id },
         )
     }
 
     @Test
     fun recordCashCountRefreshesWhenShiftStateIsMissing() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
+        val h = ShiftHarness(scope = backgroundScope)
         val attempt = CashCountAttempt(id = "cc-2", sequence = 2, countedCashVnd = 1_500_000L)
         val preview = ReconciliationPreview(canClose = true)
         val hydrated = closingShiftModel(
@@ -340,22 +398,21 @@ class ShiftStoreTest {
             ),
             preview = preview,
         )
-        api.onRecordCashCount = { _, _, _ -> CashCountResult(attempt, preview) }
-        api.onCurrentShift = { hydrated }
+        h.api.onRecordCashCount = { _, _, _ -> CashCountResult(attempt, preview) }
+        h.api.onCurrentShift = { hydrated }
 
-        val result = store.recordCashCount("sh-1", 1_500_000L)
+        val result = h.store.recordCashCount(CashCountIntent("sh-1", 1_500_000L))
 
-        assertTrue(result is ShiftCommandResult.Success)
-        assertEquals(hydrated, store.state.value.shift)
-        assertTrue(api.calls.contains("currentShift"))
+        assertTrue(result is ShiftOutcome.Approved)
+        assertEquals(hydrated, h.store.state.value.shift)
+        assertTrue(h.api.calls.contains("currentShift"))
     }
 
     @Test
     fun recordQrObservationAppendsDeduplicatesAndReplacesPreview() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
-        api.onCurrentShift = { closingShiftModel() }
-        store.refresh()
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftModel() }
+        h.store.refresh()
 
         val qrAttempt = QrObservationAttempt(
             id = "qr-1",
@@ -375,30 +432,28 @@ class ShiftStoreTest {
             ),
             canClose = true,
         )
-        api.onRecordQrObservation = { _, _, _, _ -> QrObservationResult(qrAttempt, updatedPreview) }
+        h.api.onRecordQrObservation = { _, _, _, _ -> QrObservationResult(qrAttempt, updatedPreview) }
 
-        val res1 = store.recordQrObservation("sh-1", 300_000L, 0L)
-        assertEquals(ShiftCommandResult.Success(QrObservationResult(qrAttempt, updatedPreview)), res1)
+        val res1 = h.store.recordQrObservation(QrObservationIntent("sh-1", 300_000L, 0L))
+        assertEquals(ShiftOutcome.Approved(QrObservationResult(qrAttempt, updatedPreview)), res1)
         assertEquals(
             listOf(qrAttempt),
-            store.state.value.shift?.reconciliation?.qrObservations,
+            h.store.state.value.shift?.reconciliation?.qrObservations,
         )
-        assertEquals(updatedPreview, store.state.value.shift?.reconciliation?.preview)
+        assertEquals(updatedPreview, h.store.state.value.shift?.reconciliation?.preview)
 
         // Idempotent replay with same id must not duplicate.
-        val res2 = store.recordQrObservation("sh-1", 300_000L, 0L)
-        assertTrue(res2 is ShiftCommandResult.Success)
-        assertEquals(1, store.state.value.shift?.reconciliation?.qrObservations?.size)
+        val res2 = h.store.recordQrObservation(QrObservationIntent("sh-1", 300_000L, 0L))
+        assertTrue(res2 is ShiftOutcome.Approved)
+        assertEquals(1, h.store.state.value.shift?.reconciliation?.qrObservations?.size)
     }
 
     @Test
     fun closeShiftClearsShiftSetsClosedBannerAndNotifiesListener() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
-        api.onCurrentShift = { closingShiftModel() }
-        store.refresh()
-        observed.clear()
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftWithQr() }
+        h.store.refresh()
+        h.observed.clear()
 
         val detail = ClosedShiftDetail(
             id = "sh-1",
@@ -407,155 +462,143 @@ class ShiftStoreTest {
             observedCashVnd = 1_500_000L,
             hasDiscrepancy = false,
         )
-        api.onCloseShift = { _, _, _, _, _, _, _ -> detail }
+        h.api.onCloseShift = { _, _, _, _, _, _, _ -> detail }
 
-        val result = store.closeShift(
-            shiftId = "sh-1",
-            finalCashCountId = "cc-1",
-            finalQrObservationId = "qr-1",
-            discrepancies = emptyList(),
-            approverLoginCode = null,
-            managerPin = null,
+        val result = h.store.closeShift(
+            CloseShiftIntent(
+                shiftId = "sh-1",
+                finalCashCountId = "cc-1",
+                finalQrObservationId = "qr-1",
+                discrepancies = emptyList(),
+            ),
         )
 
-        assertEquals(ShiftCommandResult.Success(detail), result)
-        assertNull(store.state.value.shift)
-        assertEquals(detail, store.state.value.lastClosedShift)
-        assertTrue(store.state.value.closedBannerVisible)
-        assertEquals(listOf<CurrentShift?>(null), observed)
+        assertEquals(ShiftOutcome.Approved(detail), result)
+        assertNull(h.store.state.value.shift)
+        assertEquals(detail, h.store.state.value.lastClosedShift)
+        assertTrue(h.store.state.value.closedBannerVisible)
+        assertEquals(listOf<CurrentShift?>(null), h.observed)
 
-        store.dismissClosedBanner()
-        assertFalse(store.state.value.closedBannerVisible)
-        assertEquals(detail, store.state.value.lastClosedShift)
+        h.store.dismissClosedBanner()
+        assertFalse(h.store.state.value.closedBannerVisible)
+        assertEquals(detail, h.store.state.value.lastClosedShift)
     }
 
     @Test
     fun closeShiftStaleReconciliationRefreshesShiftBeforeReturningFailure() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(
-            api = { api },
-            commands = testCommands(backgroundScope, fixedId = "req-close-stale"),
-            onShiftChanged = { observed += it },
-        )
-        val initial = closingShiftModel()
+        val h = ShiftHarness(scope = backgroundScope, fixedId = "req-close-stale")
+        val initial = closingShiftWithQr()
         val refreshed = closingShiftModel(
             cashCounts = listOf(
                 CashCountAttempt(id = "cc-1", sequence = 1, countedCashVnd = 1_500_000L),
                 CashCountAttempt(id = "cc-2", sequence = 2, countedCashVnd = 1_520_000L),
             ),
+            qrObservations = listOf(sampleQrAttempt),
         )
-        api.onCurrentShift = { initial }
-        store.refresh()
-        observed.clear()
+        h.api.onCurrentShift = { initial }
+        h.store.refresh()
+        h.observed.clear()
 
         val staleError = PosApiException(409, "SHIFT_RECONCILIATION_STALE", "stale")
-        api.onCloseShift = { _, _, _, _, _, _, _ -> throw staleError }
-        api.onCurrentShift = { refreshed }
+        h.api.onCloseShift = { _, _, _, _, _, _, _ -> throw staleError }
+        h.api.onCurrentShift = { refreshed }
 
-        val result = store.closeShift(
-            shiftId = "sh-1",
-            finalCashCountId = "cc-1",
-            finalQrObservationId = "qr-1",
-            discrepancies = listOf(ShiftDiscrepancyInput("CASH", "UNEXPLAINED")),
+        val result = h.store.closeShift(
+            CloseShiftIntent(
+                shiftId = "sh-1",
+                finalCashCountId = "cc-1",
+                finalQrObservationId = "qr-1",
+                discrepancies = listOf(ShiftDiscrepancyInput("CASH", "UNEXPLAINED")),
+            ),
             approverLoginCode = "QL01",
             managerPin = "1234",
         )
 
         assertEquals(
-            ShiftCommandResult.Failure(staleError, R.string.error_shift_reconciliation_stale),
+            ShiftOutcome.Rejected(R.string.error_shift_reconciliation_stale),
             result,
         )
-        assertEquals(refreshed, store.state.value.shift)
-        assertEquals(listOf<CurrentShift?>(refreshed), observed)
+        assertEquals(refreshed, h.store.state.value.shift)
+        assertEquals(listOf<CurrentShift?>(refreshed), h.observed)
         assertEquals(
             listOf("currentShift", "closeShift sh-1 cc-1 qr-1 req-close-stale", "currentShift"),
-            api.calls,
+            h.api.calls,
         )
     }
 
     @Test
     fun closeShiftAlreadyClosedRefreshesShiftBeforeReturningFailure() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
-        api.onCurrentShift = { closingShiftModel() }
-        store.refresh()
-        observed.clear()
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftWithQr() }
+        h.store.refresh()
+        h.observed.clear()
 
         val closedError = PosApiException(409, "SALES_SHIFT_ALREADY_CLOSED", "already closed")
-        api.onCloseShift = { _, _, _, _, _, _, _ -> throw closedError }
-        api.onCurrentShift = { null }
+        h.api.onCloseShift = { _, _, _, _, _, _, _ -> throw closedError }
+        h.api.onCurrentShift = { null }
 
-        val result = store.closeShift(
-            shiftId = "sh-1",
-            finalCashCountId = "cc-1",
-            finalQrObservationId = "qr-1",
-            discrepancies = emptyList(),
-            approverLoginCode = null,
-            managerPin = null,
+        val result = h.store.closeShift(
+            CloseShiftIntent(
+                shiftId = "sh-1",
+                finalCashCountId = "cc-1",
+                finalQrObservationId = "qr-1",
+                discrepancies = emptyList(),
+            ),
         )
 
         assertEquals(
-            ShiftCommandResult.Failure(closedError, R.string.error_sales_shift_already_closed),
+            ShiftOutcome.Rejected(R.string.error_sales_shift_already_closed),
             result,
         )
-        assertNull(store.state.value.shift)
-        assertEquals(listOf<CurrentShift?>(null), observed)
+        assertNull(h.store.state.value.shift)
+        assertEquals(listOf<CurrentShift?>(null), h.observed)
     }
 
     @Test
     fun resetClearsAllStateAndIgnoresStaleInFlightRefresh() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
-
-        // Populate state first
-        val closedDetail = ClosedShiftDetail(id = "sh-old")
-        api.onCloseShift = { _, _, _, _, _, _, _ -> closedDetail }
-        store.closeShift("sh-old", "cc-1", "qr-1", emptyList(), null, null)
-        api.onCurrentShift = { openShiftModel() }
-        store.refresh()
-        api.onRecordCashMovement = { _, _, _, _, _, _, _, _ ->
-            CashMovementResult(CashMovement("cm-1", "sh-1", "PAY_IN", 50_000L, "ADD_CHANGE_FUND"))
-        }
-        store.recordCashMovement("sh-1", CashMovementMethod.PAY_IN, 50_000L, CashMovementReason.ADD_CHANGE_FUND, null, "QL01", "1234")
-        observed.clear()
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
+        h.api.onRecordCashMovement = { _, _, _, _, _, _, _, _ -> payInResult(amountVnd = 50_000L) }
+        h.store.recordCashMovement(
+            cashMovementIntent(amountVnd = 50_000L),
+            "1234",
+        )
+        h.observed.clear()
 
         // Start a slow refresh, then call reset() before it finishes.
         val readStarted = CompletableDeferred<Unit>()
         val releaseRead = CompletableDeferred<Unit>()
-        api.onCurrentShift = {
+        h.api.onCurrentShift = {
             readStarted.complete(Unit)
             releaseRead.await()
             openShiftModel("sh-stale")
         }
 
-        val refreshJob = launch { store.refresh() }
+        val refreshJob = launch { h.store.refresh() }
         readStarted.await()
 
-        store.reset()
-        assertEquals(ShiftState(), store.state.value)
+        h.store.reset()
+        assertEquals(ShiftState(), h.store.state.value)
 
         releaseRead.complete(Unit)
         refreshJob.join()
 
         // Stale refresh must be discarded completely.
-        assertEquals(ShiftState(), store.state.value)
-        assertTrue(observed.isEmpty())
+        assertEquals(ShiftState(), h.store.state.value)
+        assertTrue(h.observed.isEmpty())
     }
 
     @Test
     fun staleRefreshDoesNotOverwriteCommandAndDeferredRefreshRunsAfterCommand() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
+        val h = ShiftHarness(scope = backgroundScope)
 
         val readStarted = CompletableDeferred<Unit>()
         val releaseRead = CompletableDeferred<Unit>()
         val openedShift = openShiftModel("sh-fresh")
         var currentShiftCalls = 0
 
-        api.onCurrentShift = {
+        h.api.onCurrentShift = {
             currentShiftCalls += 1
             if (currentShiftCalls == 1) {
                 readStarted.complete(Unit)
@@ -565,7 +608,7 @@ class ShiftStoreTest {
                 openedShift
             }
         }
-        api.onOpenShift = { _, _ ->
+        h.api.onOpenShift = { _, _ ->
             SalesShiftOpened(
                 id = "sh-fresh",
                 state = "OPEN",
@@ -575,130 +618,264 @@ class ShiftStoreTest {
             )
         }
 
-        val staleRefresh = launch { store.refresh() }
+        val staleRefresh = launch { h.store.refresh() }
         readStarted.await()
 
-        val openRes = store.openShift(500_000L)
-        assertTrue(openRes is ShiftCommandResult.Success)
-        assertEquals(openedShift, store.state.value.shift)
+        val openRes = h.store.openShift(OpenShiftIntent(500_000L))
+        assertTrue(openRes is ShiftOutcome.Approved)
+        assertEquals(openedShift, h.store.state.value.shift)
 
         releaseRead.complete(Unit)
         staleRefresh.join()
 
         assertEquals(2, currentShiftCalls)
-        assertEquals(openedShift, store.state.value.shift)
+        assertEquals(openedShift, h.store.state.value.shift)
 
         // Now verify a refresh arriving while a command is in flight is deferred until after command completes.
         val cmdStarted = CompletableDeferred<Unit>()
         val releaseCmd = CompletableDeferred<Unit>()
         val closingShift = closingShiftModel("sh-fresh")
-        api.onStartReconciliation = { _, _, _ ->
+        h.api.onStartReconciliation = { _, _, _ ->
             cmdStarted.complete(Unit)
             releaseCmd.await()
             closingShift
         }
-        api.onCurrentShift = {
+        h.api.onCurrentShift = {
             currentShiftCalls += 1
             closingShift
         }
 
-        val cmdJob = async { store.startReconciliation("sh-fresh", 1_500_000L) }
+        val cmdJob = async { h.store.startReconciliation(StartReconciliationIntent("sh-fresh", 1_500_000L)) }
         cmdStarted.await()
-        assertTrue(store.state.value.busy)
+        assertTrue(h.store.state.value.busy)
 
         // Arrives during command -> must defer instead of calling currentShift immediately.
-        store.refresh()
+        h.store.refresh()
         assertEquals(2, currentShiftCalls)
 
         releaseCmd.complete(Unit)
-        assertTrue(cmdJob.await() is ShiftCommandResult.Success)
-        assertFalse(store.state.value.busy)
+        assertTrue(cmdJob.await() is ShiftOutcome.Approved)
+        assertFalse(h.store.state.value.busy)
         assertEquals(3, currentShiftCalls)
-        assertEquals(closingShift, store.state.value.shift)
+        assertEquals(closingShift, h.store.state.value.shift)
     }
 
     @Test
     fun secondCommandWhileBusyIsRejectedWithoutCallingApi() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
+        val h = ShiftHarness(scope = backgroundScope)
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        api.onOpenShift = { _, _ ->
+        h.api.onOpenShift = { _, _ ->
             started.complete(Unit)
             release.await()
             SalesShiftOpened(id = "sh-1", state = "OPEN")
         }
 
-        val first = async { store.openShift(500_000L) }
+        val first = async { h.store.openShift(OpenShiftIntent(500_000L)) }
         started.await()
-        assertTrue(store.state.value.busy)
+        assertTrue(h.store.state.value.busy)
 
-        val second = store.openShift(500_000L)
-        assertTrue(second is ShiftCommandResult.Failure)
-        assertEquals(listOf("openShift 500000 req-1"), api.calls)
+        val second = h.store.openShift(OpenShiftIntent(500_000L))
+        assertEquals(ShiftOutcome.Rejected(R.string.error_conflict), second)
+        assertEquals(listOf("openShift 500000 req-1"), h.api.calls)
 
         release.complete(Unit)
-        assertTrue(first.await() is ShiftCommandResult.Success)
-        assertFalse(store.state.value.busy)
+        assertTrue(first.await() is ShiftOutcome.Approved)
+        assertFalse(h.store.state.value.busy)
     }
 
     @Test
     fun subsequentRefreshFailureAfterLoadedKeepsExistingShiftAndLoaded() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
+        val h = ShiftHarness(scope = backgroundScope)
         val open = openShiftModel()
-        api.onCurrentShift = { open }
-        store.refresh()
+        h.api.onCurrentShift = { open }
+        h.store.refresh()
 
-        api.onCurrentShift = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
-        store.refresh()
+        h.api.onCurrentShift = { throw PosApiException(null, "NETWORK_ERROR", "offline") }
+        h.store.refresh()
 
-        assertTrue(store.state.value.loaded)
-        assertNull(store.state.value.loadError)
-        assertEquals(open, store.state.value.shift)
+        assertTrue(h.store.state.value.loaded)
+        assertNull(h.store.state.value.loadError)
+        assertEquals(open, h.store.state.value.shift)
     }
 
     @Test
     fun callerCancellationDoesNotCancelShiftCommandAndReleasesBusyWhenItFinishes() = runTest {
-        val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
+        val h = ShiftHarness(scope = backgroundScope)
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        api.onOpenShift = { _, _ ->
+        h.api.onOpenShift = { _, _ ->
             started.complete(Unit)
             release.await()
             SalesShiftOpened(id = "sh-1", state = "OPEN")
         }
 
-        val job = launch { store.openShift(500_000L) }
+        val job = launch { h.store.openShift(OpenShiftIntent(500_000L)) }
         started.await()
-        assertTrue(store.state.value.busy)
+        assertTrue(h.store.state.value.busy)
 
         job.cancel()
         job.join()
 
         // Caller cancellation did not cancel the app-scope command.
-        assertTrue(store.state.value.busy)
-        assertTrue(store.openShift(500_000L) is ShiftCommandResult.Failure)
+        assertTrue(h.store.state.value.busy)
+        assertEquals(ShiftOutcome.Rejected(R.string.error_conflict), h.store.openShift(OpenShiftIntent(500_000L)))
 
         release.complete(Unit)
         runCurrent()
 
-        assertFalse(store.state.value.busy)
-        assertEquals("sh-1", store.state.value.shift?.id)
+        assertFalse(h.store.state.value.busy)
+        assertEquals("sh-1", h.store.state.value.shift?.id)
 
-        api.onOpenShift = { _, _ -> SalesShiftOpened(id = "sh-2", state = "OPEN") }
-        val next = store.openShift(500_000L)
-        assertTrue(next is ShiftCommandResult.Success)
-        assertEquals("sh-2", store.state.value.shift?.id)
+        h.api.onOpenShift = { _, _ -> SalesShiftOpened(id = "sh-2", state = "OPEN") }
+        val next = h.store.openShift(OpenShiftIntent(500_000L))
+        assertTrue(next is ShiftOutcome.Approved)
+        assertEquals("sh-2", h.store.state.value.shift?.id)
+    }
+
+    @Test
+    fun callerCancellationDoesNotCancelCashMovementWrite() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        h.api.onRecordCashMovement = { shiftId, _, amountVnd, reason, _, _, _, _ ->
+            started.complete(Unit)
+            release.await()
+            CashMovementResult(CashMovement("cm-1", shiftId, "PAY_IN", amountVnd, reason))
+        }
+
+        val job = launch {
+            h.store.recordCashMovement(cashMovementIntent(amountVnd = 50_000L), "1234")
+        }
+        started.await()
+        assertTrue(h.store.state.value.busy)
+        job.cancel()
+        job.join()
+
+        assertTrue(h.store.state.value.busy)
+        release.complete(Unit)
+        runCurrent()
+        assertFalse(h.store.state.value.busy)
+        assertEquals(R.string.shift_pay_in_recorded, h.store.state.value.notice)
+    }
+
+    @Test
+    fun callerCancellationDoesNotCancelStartReconciliationWrite() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val closing = closingShiftModel()
+        h.api.onStartReconciliation = { _, _, _ ->
+            started.complete(Unit)
+            release.await()
+            closing
+        }
+
+        val job = launch { h.store.startReconciliation(StartReconciliationIntent("sh-1", 1_500_000L)) }
+        started.await()
+        job.cancel()
+        job.join()
+
+        assertTrue(h.store.state.value.busy)
+        release.complete(Unit)
+        runCurrent()
+        assertFalse(h.store.state.value.busy)
+        assertEquals(closing, h.store.state.value.shift)
+    }
+
+    @Test
+    fun callerCancellationDoesNotCancelCashCountWrite() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftModel() }
+        h.store.refresh()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val attempt = CashCountAttempt("cc-2", 2, 1_490_000L)
+        h.api.onRecordCashCount = { _, _, _ ->
+            started.complete(Unit)
+            release.await()
+            CashCountResult(attempt, ReconciliationPreview())
+        }
+
+        val job = launch { h.store.recordCashCount(CashCountIntent("sh-1", 1_490_000L)) }
+        started.await()
+        job.cancel()
+        job.join()
+
+        assertTrue(h.store.state.value.busy)
+        release.complete(Unit)
+        runCurrent()
+        assertFalse(h.store.state.value.busy)
+        assertEquals(
+            listOf("cc-1", "cc-2"),
+            h.store.state.value.shift?.reconciliation?.cashCounts?.map { it.id },
+        )
+    }
+
+    @Test
+    fun callerCancellationDoesNotCancelQrObservationWrite() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftModel() }
+        h.store.refresh()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val attempt = QrObservationAttempt("qr-1", 1, 300_000L, 0L)
+        h.api.onRecordQrObservation = { _, _, _, _ ->
+            started.complete(Unit)
+            release.await()
+            QrObservationResult(attempt, ReconciliationPreview())
+        }
+
+        val job = launch { h.store.recordQrObservation(QrObservationIntent("sh-1", 300_000L, 0L)) }
+        started.await()
+        job.cancel()
+        job.join()
+
+        assertTrue(h.store.state.value.busy)
+        release.complete(Unit)
+        runCurrent()
+        assertFalse(h.store.state.value.busy)
+        assertEquals(listOf(attempt), h.store.state.value.shift?.reconciliation?.qrObservations)
+    }
+
+    @Test
+    fun callerCancellationDoesNotCancelCloseShiftWrite() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftWithQr() }
+        h.store.refresh()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val detail = ClosedShiftDetail(id = "sh-1")
+        h.api.onCloseShift = { _, _, _, _, _, _, _ ->
+            started.complete(Unit)
+            release.await()
+            detail
+        }
+
+        val job = launch {
+            h.store.closeShift(
+                CloseShiftIntent("sh-1", "cc-1", "qr-1", emptyList()),
+            )
+        }
+        started.await()
+        job.cancel()
+        job.join()
+
+        assertTrue(h.store.state.value.busy)
+        release.complete(Unit)
+        runCurrent()
+        assertFalse(h.store.state.value.busy)
+        assertEquals(detail, h.store.state.value.lastClosedShift)
     }
 
     @Test
     fun openShiftReusesRequestIdOnUnknownFailureAndMintsFreshAfter4xxOrSuccess() = runTest {
-        val api = FakePosApi()
+        val h = ShiftHarness(scope = backgroundScope)
         val ids = mutableListOf<String>()
         var attempts = 0
-        api.onOpenShift = { _, reqId ->
+        h.api.onOpenShift = { _, reqId ->
             ids += reqId
             attempts += 1
             when (attempts) {
@@ -707,25 +884,278 @@ class ShiftStoreTest {
                 else -> SalesShiftOpened(id = "sh-$attempts", state = "OPEN")
             }
         }
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
 
-        assertTrue(store.openShift(500_000L) is ShiftCommandResult.Failure)
-        assertTrue(store.openShift(500_000L) is ShiftCommandResult.Failure)
+        assertEquals(
+            ShiftOutcome.OutcomeUnknown(R.string.shift_unknown_outcome),
+            h.store.openShift(OpenShiftIntent(500_000L)),
+        )
+        assertEquals(
+            ShiftOutcome.Rejected(R.string.error_conflict),
+            h.store.openShift(OpenShiftIntent(500_000L)),
+        )
         assertEquals(ids[0], ids[1])
 
-        assertTrue(store.openShift(500_000L) is ShiftCommandResult.Success)
+        assertTrue(h.store.openShift(OpenShiftIntent(500_000L)) is ShiftOutcome.Approved)
         assertNotEquals(ids[1], ids[2])
 
-        assertTrue(store.openShift(500_000L) is ShiftCommandResult.Success)
+        assertTrue(h.store.openShift(OpenShiftIntent(500_000L)) is ShiftOutcome.Approved)
         assertNotEquals(ids[2], ids[3])
     }
 
     @Test
-    fun resetClearsPendingShiftRequestIds() = runTest {
-        val api = FakePosApi()
+    fun outcomeUnknownPreservesRequestIdOnGatewayTimeoutForCashMovement() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
         val ids = mutableListOf<String>()
         var attempts = 0
-        api.onOpenShift = { _, reqId ->
+        h.api.onRecordCashMovement = { shiftId, _, amountVnd, reason, _, _, _, reqId ->
+            ids += reqId
+            attempts += 1
+            when (attempts) {
+                1 -> throw PosApiException(504, "GATEWAY_TIMEOUT", "timeout")
+                2 -> throw PosApiException(403, ServerErrorCodes.FORBIDDEN, "forbidden")
+                else -> CashMovementResult(CashMovement("cm-1", shiftId, "PAY_IN", amountVnd, reason))
+            }
+        }
+
+        assertEquals(
+            ShiftOutcome.OutcomeUnknown(R.string.shift_unknown_outcome),
+            h.store.recordCashMovement(cashMovementIntent(amountVnd = 50_000L), "1234"),
+        )
+        assertEquals(
+            ShiftOutcome.Rejected(R.string.error_forbidden),
+            h.store.recordCashMovement(cashMovementIntent(amountVnd = 50_000L), "1234"),
+        )
+        assertEquals(ids[0], ids[1])
+
+        assertTrue(
+            h.store.recordCashMovement(cashMovementIntent(amountVnd = 50_000L), "1234") is ShiftOutcome.Approved,
+        )
+        assertNotEquals(ids[1], ids[2])
+    }
+
+    @Test
+    fun recordCashMovementWrongManagerPinRetryReusesRequestIdAndReturnsRetryApproval() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
+        val requestIds = mutableListOf<String>()
+        var attempts = 0
+        h.api.onRecordCashMovement = { shiftId, method, amountVnd, reason, _, _, _, reqId ->
+            requestIds += reqId
+            attempts += 1
+            if (attempts == 1) {
+                throw PosApiException(403, ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE, "wrong pin")
+            }
+            CashMovementResult(CashMovement("cm-1", shiftId, method, amountVnd, reason))
+        }
+        val intent = cashMovementIntent()
+
+        val first = h.store.recordCashMovement(intent, "0000")
+        assertEquals(
+            ShiftOutcome.RetryApproval(R.string.error_manager_approval_unavailable),
+            first,
+        )
+        val second = h.store.recordCashMovement(intent, "1234")
+        assertTrue(second is ShiftOutcome.Approved)
+        assertEquals(2, requestIds.size)
+        assertEquals(requestIds[0], requestIds[1])
+        assertEquals(R.string.shift_pay_in_recorded, h.store.state.value.notice)
+    }
+
+    @Test
+    fun closeShiftWrongManagerPinRetryReusesRequestIdAndReturnsRetryApproval() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftWithQr() }
+        h.store.refresh()
+        val requestIds = mutableListOf<String>()
+        var attempts = 0
+        val detail = ClosedShiftDetail(id = "sh-1", openingFloatVnd = 1_000_000L)
+        h.api.onCloseShift = { _, _, _, _, _, _, reqId ->
+            requestIds += reqId
+            attempts += 1
+            if (attempts == 1) {
+                throw PosApiException(403, ServerErrorCodes.MANAGER_APPROVAL_UNAVAILABLE, "wrong pin")
+            }
+            detail
+        }
+        val intent = CloseShiftIntent(
+            shiftId = "sh-1",
+            finalCashCountId = "cc-1",
+            finalQrObservationId = "qr-1",
+            discrepancies = listOf(ShiftDiscrepancyInput("CASH", "UNEXPLAINED")),
+        )
+
+        assertEquals(
+            ShiftOutcome.RetryApproval(R.string.error_manager_approval_unavailable),
+            h.store.closeShift(intent, "QL01", "0000"),
+        )
+        assertEquals(ShiftOutcome.Approved(detail), h.store.closeShift(intent, "QL01", "1234"))
+        assertEquals(2, requestIds.size)
+        assertEquals(requestIds[0], requestIds[1])
+        assertEquals(detail, h.store.state.value.lastClosedShift)
+    }
+
+    @Test
+    fun closeShiftRejectsStaleReconciliationSnapshotWithoutCallingApi() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { closingShiftWithQr() }
+        h.store.refresh()
+        val snapshot = CloseShiftIntent(
+            shiftId = "sh-1",
+            finalCashCountId = "cc-1",
+            finalQrObservationId = "qr-1",
+            discrepancies = listOf(ShiftDiscrepancyInput("CASH", "UNEXPLAINED")),
+        )
+
+        val refreshed = closingShiftModel(
+            cashCounts = listOf(
+                CashCountAttempt(id = "cc-1", sequence = 1, countedCashVnd = 1_500_000L),
+                CashCountAttempt(id = "cc-2", sequence = 2, countedCashVnd = 1_520_000L),
+            ),
+            qrObservations = listOf(
+                QrObservationAttempt(id = "qr-1", sequence = 1, observedReceivedVnd = 0L, observedRefundedVnd = 0L),
+                QrObservationAttempt(id = "qr-2", sequence = 2, observedReceivedVnd = 0L, observedRefundedVnd = 0L),
+            ),
+        )
+        h.api.onCurrentShift = { refreshed }
+        h.store.refresh()
+
+        val outcome = h.store.closeShift(snapshot, "QL01", "1234")
+
+        assertEquals(ShiftOutcome.Rejected(R.string.error_shift_reconciliation_stale), outcome)
+        assertFalse(h.api.calls.any { it.startsWith("closeShift") })
+        assertEquals(refreshed, h.store.state.value.shift)
+    }
+
+    @Test
+    fun cashMovementRefreshesDetailWhenBlindCountOffAndSkipsWhenOn() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
+        h.api.onShiftDetail = { id -> sampleDetail(id) }
+        h.api.onRecordCashMovement = { _, _, _, _, _, _, _, _ -> payInResult(amountVnd = 50_000L) }
+        h.enableLiveDetail()
+
+        val outcome = h.store.recordCashMovement(cashMovementIntent(amountVnd = 50_000L), "1234")
+        assertTrue(outcome is ShiftOutcome.Approved)
+        runCurrent()
+
+        assertEquals("sh-1", h.detail.state.value.shiftId)
+        assertEquals(1_500_000L, h.detail.state.value.detail?.drawer?.expectedCashVnd)
+        assertEquals(1, h.api.calls.count { it == "shiftDetail sh-1" })
+
+        // Blind count turns on: the next write clears cached detail and makes no detail read.
+        h.api.onFeatures = { mapOf("blind_shift_count" to true) }
+        h.features.refresh()
+        val second = h.store.recordCashMovement(cashMovementIntent(amountVnd = 50_000L), "1234")
+        assertTrue(second is ShiftOutcome.Approved)
+        runCurrent()
+
+        assertNull(h.detail.state.value.shiftId)
+        assertNull(h.detail.state.value.detail)
+        assertEquals(1, h.api.calls.count { it == "shiftDetail sh-1" })
+
+        // Fail-closed default (features unloaded) never reads detail either.
+        val blind = ShiftHarness(scope = backgroundScope)
+        blind.api.onCurrentShift = { openShiftModel() }
+        blind.store.refresh()
+        blind.api.onShiftDetail = { id -> sampleDetail(id) }
+        blind.api.onRecordCashMovement = { _, _, _, _, _, _, _, _ -> payInResult() }
+        assertTrue(
+            blind.store.recordCashMovement(cashMovementIntent(), "1234") is ShiftOutcome.Approved,
+        )
+        runCurrent()
+        assertNull(blind.detail.state.value.shiftId)
+        assertFalse(blind.api.calls.any { it.startsWith("shiftDetail") })
+    }
+
+    @Test
+    fun refreshDetailRespectsBlindAndOpenShiftGates() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
+        h.api.onShiftDetail = { id -> sampleDetail(id) }
+        h.enableLiveDetail()
+
+        h.store.refreshDetail("sh-1")
+        runCurrent()
+        assertEquals("sh-1", h.detail.state.value.shiftId)
+        assertEquals(1, h.api.calls.count { it == "shiftDetail sh-1" })
+
+        // A different shift id is never fetched and the trailing detail is cleared.
+        h.store.refreshDetail("sh-other")
+        runCurrent()
+        assertNull(h.detail.state.value.shiftId)
+        assertEquals(1, h.api.calls.count { it == "shiftDetail sh-1" })
+
+        // CLOSING shift: refresh() clears detail and refreshDetail does not fetch.
+        val closing = closingShiftWithQr()
+        h.api.onCurrentShift = { closing }
+        h.store.refresh()
+        assertNull(h.detail.state.value.shiftId)
+        h.store.refreshDetail("sh-1")
+        runCurrent()
+        assertNull(h.detail.state.value.shiftId)
+        assertEquals(1, h.api.calls.count { it == "shiftDetail sh-1" })
+
+        // Blind count on: never fetches (features state already observed by refreshDetail).
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
+        h.store.refreshDetail("sh-1")
+        runCurrent()
+        assertEquals("sh-1", h.detail.state.value.shiftId)
+        h.api.onFeatures = { mapOf("blind_shift_count" to true) }
+        h.features.refresh()
+        h.store.refreshDetail("sh-1")
+        runCurrent()
+        assertNull(h.detail.state.value.shiftId)
+        assertEquals(2, h.api.calls.count { it == "shiftDetail sh-1" })
+    }
+
+    @Test
+    fun startReconciliationAndCloseAndResetClearShiftDetailStore() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        h.api.onCurrentShift = { openShiftModel() }
+        h.store.refresh()
+        h.api.onShiftDetail = { id -> sampleDetail(id) }
+        h.enableLiveDetail()
+        h.store.refreshDetail("sh-1")
+        runCurrent()
+        assertEquals("sh-1", h.detail.state.value.shiftId)
+
+        val closing = closingShiftWithQr()
+        h.api.onStartReconciliation = { _, _, _ -> closing }
+        assertTrue(
+            h.store.startReconciliation(StartReconciliationIntent("sh-1", 1_500_000L)) is ShiftOutcome.Approved,
+        )
+        assertNull(h.detail.state.value.shiftId)
+
+        // Seed a cached detail while CLOSING, then close: close success clears it.
+        h.detail.refresh("sh-1")
+        assertEquals("sh-1", h.detail.state.value.shiftId)
+        val detail = ClosedShiftDetail(id = "sh-1")
+        h.api.onCloseShift = { _, _, _, _, _, _, _ -> detail }
+        assertTrue(
+            h.store.closeShift(CloseShiftIntent("sh-1", "cc-1", "qr-1", emptyList())) is ShiftOutcome.Approved,
+        )
+        assertNull(h.detail.state.value.shiftId)
+
+        // reset() clears the detail store too.
+        h.detail.refresh("sh-reset")
+        assertEquals("sh-reset", h.detail.state.value.shiftId)
+        h.store.reset()
+        assertNull(h.detail.state.value.shiftId)
+        assertNull(h.detail.state.value.detail)
+    }
+
+    @Test
+    fun resetClearsPendingShiftRequestIds() = runTest {
+        val h = ShiftHarness(scope = backgroundScope)
+        val ids = mutableListOf<String>()
+        var attempts = 0
+        h.api.onOpenShift = { _, reqId ->
             ids += reqId
             attempts += 1
             if (attempts == 1) {
@@ -733,24 +1163,21 @@ class ShiftStoreTest {
             }
             SalesShiftOpened(id = "sh-1", state = "OPEN")
         }
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope))
 
-        assertTrue(store.openShift(500_000L) is ShiftCommandResult.Failure)
-        store.reset()
-        assertTrue(store.openShift(500_000L) is ShiftCommandResult.Success)
+        assertTrue(h.store.openShift(OpenShiftIntent(500_000L)) is ShiftOutcome.Failure)
+        h.store.reset()
+        assertTrue(h.store.openShift(OpenShiftIntent(500_000L)) is ShiftOutcome.Approved)
         assertEquals(2, ids.size)
         assertNotEquals(ids[0], ids[1])
     }
 
     @Test
     fun deferredRefreshAfterResetIsDroppedWhenOldCommandFinishes() = runTest {
-        val api = FakePosApi()
-        val observed = mutableListOf<CurrentShift?>()
-        val store = ShiftStore(api = { api }, commands = testCommands(backgroundScope), onShiftChanged = { observed += it })
+        val h = ShiftHarness(scope = backgroundScope)
 
         val cmdStarted = CompletableDeferred<Unit>()
         val releaseCmd = CompletableDeferred<Unit>()
-        api.onOpenShift = { _, _ ->
+        h.api.onOpenShift = { _, _ ->
             cmdStarted.complete(Unit)
             releaseCmd.await()
             SalesShiftOpened(
@@ -762,31 +1189,31 @@ class ShiftStoreTest {
             )
         }
 
-        val oldCmdJob = async { store.openShift(500_000L) }
+        val oldCmdJob = async { h.store.openShift(OpenShiftIntent(500_000L)) }
         cmdStarted.await()
-        assertTrue(store.state.value.busy)
+        assertTrue(h.store.state.value.busy)
 
         // Reset advances epoch and clears pre-reset state while the old command is still unwinding.
-        store.reset()
-        assertEquals(ShiftState(), store.state.value)
+        h.store.reset()
+        assertEquals(ShiftState(), h.store.state.value)
 
         // Post-reset refresh arrives before the old command finishes -> gets deferred.
         val postResetShift = openShiftModel("sh-new-epoch")
         var refreshCalls = 0
-        api.onCurrentShift = {
+        h.api.onCurrentShift = {
             refreshCalls += 1
             postResetShift
         }
-        store.refresh()
+        h.store.refresh()
         assertEquals(0, refreshCalls)
 
         // Once the old command finishes, its stale result and deferred refresh are discarded:
         // the reset epoch guard prevents repopulating state after sign-out.
         releaseCmd.complete(Unit)
-        assertTrue(oldCmdJob.await() is ShiftCommandResult.Success)
-        assertFalse(store.state.value.busy)
+        assertTrue(oldCmdJob.await() is ShiftOutcome.Approved)
+        assertFalse(h.store.state.value.busy)
         assertEquals(0, refreshCalls)
-        assertEquals(ShiftState(), store.state.value)
-        assertTrue(observed.isEmpty())
+        assertEquals(ShiftState(), h.store.state.value)
+        assertTrue(h.observed.isEmpty())
     }
 }

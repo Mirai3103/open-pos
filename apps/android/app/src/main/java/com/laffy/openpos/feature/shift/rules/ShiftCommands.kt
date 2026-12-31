@@ -1,17 +1,7 @@
 package com.laffy.openpos.feature.shift.rules
 
-import com.laffy.openpos.core.command.CommandSlot
 import com.laffy.openpos.core.network.ShiftDiscrepancyInput
 import java.util.Locale
-
-object ShiftCommandSlots {
-    val openShift = CommandSlot<OpenShiftIntent>("shift.open", sessionScoped = false)
-    val cashMovement = CommandSlot<CashMovementIntent>("shift.cash_movement", sessionScoped = false)
-    val startReconciliation = CommandSlot<StartReconciliationIntent>("shift.start_reconciliation", sessionScoped = false)
-    val cashCount = CommandSlot<CashCountIntent>("shift.cash_count", sessionScoped = false)
-    val qrObservation = CommandSlot<QrObservationIntent>("shift.qr_observation", sessionScoped = false)
-    val closeShift = CommandSlot<CloseShiftIntent>("shift.close", sessionScoped = false)
-}
 
 data class OpenShiftIntent(
     val openingFloatVnd: Long,

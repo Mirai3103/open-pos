@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,8 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
 import com.laffy.openpos.core.format.formatVnd
-import com.laffy.openpos.feature.shift.ShiftCommandResult
-import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.ShiftOutcome
 import com.laffy.openpos.feature.shift.rules.appendShiftAmountDigit
 import com.laffy.openpos.feature.shift.rules.appendTripleZero
 import com.laffy.openpos.feature.shift.rules.clampGuidedAmount
@@ -51,7 +49,6 @@ import com.laffy.openpos.ui.layout.rememberCompactWidth
 import com.laffy.openpos.ui.theme.PosSpacing
 import com.laffy.openpos.ui.theme.monoBodySmall
 import com.laffy.openpos.ui.theme.monoHeadlineSmall
-import kotlinx.coroutines.launch
 
 private enum class QrObservationField { RECEIVED, REFUNDED }
 
@@ -69,19 +66,17 @@ fun QrObservationDialog(
     shiftId: String,
     initialReceivedVnd: Long,
     initialRefundedVnd: Long,
-    store: ShiftStore,
+    nextAttemptNumber: Int,
+    busy: Boolean,
+    failure: ShiftOutcome.Failure?,
+    onSubmit: (receivedVnd: Long, refundedVnd: Long) -> Unit,
+    onClearFailure: () -> Unit,
     onDismiss: () -> Unit,
     guided: Boolean = false,
     expectedReceivedVnd: Long? = null,
     expectedRefundedVnd: Long? = null,
 ) {
-    val scope = rememberCoroutineScope()
     val compact = rememberCompactWidth()
-    val nextAttemptNumber = remember(shiftId) {
-        val observations = store.state.value.shift?.reconciliation?.qrObservations.orEmpty()
-        (observations.lastOrNull()?.sequence ?: observations.size) + 1
-    }
-
     val guidedExpectedReceived = expectedReceivedVnd
     val guidedExpectedRefunded = expectedRefundedVnd
     val showGuided = guided && guidedExpectedReceived != null && guidedExpectedRefunded != null
@@ -93,9 +88,8 @@ fun QrObservationDialog(
         mutableLongStateOf(clampGuidedAmount(initialRefundedVnd))
     }
     var activeField by remember(shiftId) { mutableStateOf(QrObservationField.RECEIVED) }
-    var submitting by remember(shiftId) { mutableStateOf(false) }
-    var errorRes by remember(shiftId) { mutableStateOf<Int?>(null) }
-    var outcomeUnknown by remember(shiftId) { mutableStateOf(false) }
+    val submitting = busy
+    val retryAfterUnknown = failure is ShiftOutcome.OutcomeUnknown
 
     val activeAmountVnd = when (activeField) {
         QrObservationField.RECEIVED -> receivedVnd
@@ -106,8 +100,7 @@ fun QrObservationDialog(
         isValidShiftAmount(refundedVnd, allowZero = true)
 
     fun clearError() {
-        errorRes = null
-        outcomeUnknown = false
+        onClearFailure()
     }
 
     fun updateActiveAmount(nextValue: Long) {
@@ -120,30 +113,7 @@ fun QrObservationDialog(
 
     fun submit() {
         if (!canConfirm) return
-        val received = receivedVnd
-        val refunded = refundedVnd
-        submitting = true
-        clearError()
-        scope.launch {
-            when (
-                val result = store.recordQrObservation(
-                    shiftId = shiftId,
-                    observedReceivedVnd = received,
-                    observedRefundedVnd = refunded,
-                )
-            ) {
-                is ShiftCommandResult.Success -> {
-                    submitting = false
-                    onDismiss()
-                }
-                is ShiftCommandResult.Failure -> {
-                    submitting = false
-                    val isUnknown = result.error?.isOutcomeUnknown == true
-                    outcomeUnknown = isUnknown
-                    errorRes = if (isUnknown) R.string.shift_unknown_outcome else result.messageRes
-                }
-            }
-        }
+        onSubmit(receivedVnd, refundedVnd)
     }
 
     PosInTreeDialog(
@@ -177,8 +147,7 @@ fun QrObservationDialog(
                         activeField = activeField,
                         activeAmountVnd = activeAmountVnd,
                         submitting = submitting,
-                        errorRes = errorRes,
-                        outcomeUnknown = outcomeUnknown,
+                        failure = failure,
                         onFillGuided = {
                             receivedVnd = clampGuidedAmount(guidedExpectedReceived)
                             refundedVnd = clampGuidedAmount(guidedExpectedRefunded)
@@ -214,8 +183,7 @@ fun QrObservationDialog(
                         activeField = activeField,
                         activeAmountVnd = activeAmountVnd,
                         submitting = submitting,
-                        errorRes = errorRes,
-                        outcomeUnknown = outcomeUnknown,
+                        failure = failure,
                         onFillGuided = {
                             receivedVnd = clampGuidedAmount(guidedExpectedReceived)
                             refundedVnd = clampGuidedAmount(guidedExpectedRefunded)
@@ -259,7 +227,7 @@ fun QrObservationDialog(
 
                     PosPrimaryButton(
                         text = stringResource(
-                            if (outcomeUnknown) R.string.shift_retry else R.string.shift_closing_qr_confirm,
+                            if (retryAfterUnknown) R.string.shift_retry else R.string.shift_closing_qr_confirm,
                         ),
                         loadingText = stringResource(R.string.checkout_working),
                         onClick = ::submit,
@@ -283,8 +251,7 @@ private fun QrObservationFormColumn(
     activeField: QrObservationField,
     activeAmountVnd: Long,
     submitting: Boolean,
-    errorRes: Int?,
-    outcomeUnknown: Boolean,
+    failure: ShiftOutcome.Failure?,
     onFillGuided: () -> Unit,
     onSelectField: (QrObservationField) -> Unit,
     onClearActive: () -> Unit,
@@ -333,11 +300,10 @@ private fun QrObservationFormColumn(
             )
         }
 
-        val currentError = errorRes
-        if (currentError != null) {
+        if (failure != null) {
             PosNoticeBanner(
-                text = stringResource(currentError),
-                tone = if (outcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
+                text = stringResource(failure.messageRes),
+                tone = if (failure is ShiftOutcome.OutcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
                 showWarningIcon = true,
             )
         }

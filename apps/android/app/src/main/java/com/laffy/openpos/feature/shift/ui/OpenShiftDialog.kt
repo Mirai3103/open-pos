@@ -17,15 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.laffy.openpos.R
-import com.laffy.openpos.feature.shift.ShiftCommandResult
-import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.ShiftOutcome
 import com.laffy.openpos.feature.shift.rules.GuidedCashCountState
 import com.laffy.openpos.feature.shift.rules.GuidedCashMode
 import com.laffy.openpos.feature.shift.rules.effectiveCashCountTotal
@@ -40,7 +38,6 @@ import com.laffy.openpos.ui.components.PosNoticeBanner
 import com.laffy.openpos.ui.components.PosNoticeTone
 import com.laffy.openpos.ui.components.PosPrimaryButton
 import com.laffy.openpos.ui.theme.PosSpacing
-import kotlinx.coroutines.launch
 
 private val OPEN_SHIFT_QUICK_PRESETS = listOf(0L, 500_000L, 1_000_000L, 2_000_000L)
 
@@ -50,45 +47,24 @@ private val OPEN_SHIFT_QUICK_PRESETS = listOf(0L, 500_000L, 1_000_000L, 2_000_00
  */
 @Composable
 fun OpenShiftDialog(
-    store: ShiftStore,
+    busy: Boolean,
+    failure: ShiftOutcome.Failure?,
+    onSubmit: (Long) -> Unit,
+    onClearFailure: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-
     var cashState by remember {
         mutableStateOf(GuidedCashCountState(mode = GuidedCashMode.DIRECT))
     }
-    var submitting by remember { mutableStateOf(false) }
-    var errorRes by remember { mutableStateOf<Int?>(null) }
-    var outcomeUnknown by remember { mutableStateOf(false) }
 
+    val submitting = busy
     val totalVnd = effectiveCashCountTotal(cashState)
     val canConfirm = !submitting && isValidShiftAmount(totalVnd, allowZero = true)
-
-    fun clearError() {
-        errorRes = null
-        outcomeUnknown = false
-    }
+    val retryAfterUnknown = failure is ShiftOutcome.OutcomeUnknown
 
     fun submit() {
         if (!canConfirm) return
-        val amount = totalVnd
-        submitting = true
-        clearError()
-        scope.launch {
-            when (val result = store.openShift(amount)) {
-                is ShiftCommandResult.Success -> {
-                    submitting = false
-                    onDismiss()
-                }
-                is ShiftCommandResult.Failure -> {
-                    submitting = false
-                    val isUnknown = result.error?.isOutcomeUnknown == true
-                    outcomeUnknown = isUnknown
-                    errorRes = if (isUnknown) R.string.shift_unknown_outcome else result.messageRes
-                }
-            }
-        }
+        onSubmit(totalVnd)
     }
 
     PosInTreeDialog(
@@ -104,11 +80,10 @@ fun OpenShiftDialog(
             )
             HorizontalDivider()
 
-            val currentError = errorRes
-            if (currentError != null) {
+            if (failure != null) {
                 PosNoticeBanner(
-                    text = stringResource(currentError),
-                    tone = if (outcomeUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
+                    text = stringResource(failure.messageRes),
+                    tone = if (retryAfterUnknown) PosNoticeTone.Warning else PosNoticeTone.Error,
                     showWarningIcon = true,
                     modifier = Modifier.padding(
                         start = PosSpacing.xl,
@@ -139,17 +114,17 @@ fun OpenShiftDialog(
                             GuidedCashMode.DENOMINATION
                         }
                         cashState = switchGuidedCashMode(cashState, targetMode)
-                        clearError()
+                        onClearFailure()
                     },
                     directAmountVnd = cashState.directAmountVnd,
                     onDirectAmountChange = { nextAmount ->
                         cashState = updateGuidedDirectAmount(cashState, nextAmount)
-                        clearError()
+                        onClearFailure()
                     },
                     counts = cashState.counts,
                     onCountsChange = { nextCounts ->
                         cashState = updateGuidedDenominationCounts(cashState, nextCounts)
-                        clearError()
+                        onClearFailure()
                     },
                     totalLabel = stringResource(R.string.shift_open_float_label),
                     enabled = !submitting,
@@ -179,7 +154,7 @@ fun OpenShiftDialog(
 
                     PosPrimaryButton(
                         text = stringResource(
-                            if (outcomeUnknown) R.string.shift_retry else R.string.shift_open_confirm,
+                            if (retryAfterUnknown) R.string.shift_retry else R.string.shift_open_confirm,
                         ),
                         loadingText = stringResource(R.string.shift_opening),
                         onClick = ::submit,

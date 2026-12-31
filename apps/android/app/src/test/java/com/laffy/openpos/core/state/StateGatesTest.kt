@@ -11,6 +11,7 @@ import com.laffy.openpos.feature.sales.SaleStore
 import com.laffy.openpos.feature.shift.ShiftDetailStore
 import com.laffy.openpos.feature.shift.ShiftState
 import com.laffy.openpos.feature.shift.ShiftStore
+import com.laffy.openpos.feature.shift.rules.OpenShiftIntent
 import com.laffy.openpos.testing.FakeAppPrefs
 import com.laffy.openpos.testing.FakePosApi
 import kotlinx.coroutines.CancellationException
@@ -298,7 +299,14 @@ class StateGatesTest {
     @Test
     fun shiftStoreDefersRefreshDuringCommandUntilItFinishes() = runTest {
         val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = AppCommands(backgroundScope) { "req" })
+        val features = StoreFeaturesStore(api = { api })
+        val detail = ShiftDetailStore(api = { api }, onForbidden = features::refresh)
+        val store = ShiftStore(
+            api = { api },
+            commands = AppCommands(backgroundScope) { "req" },
+            detailStore = detail,
+            features = features,
+        )
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val refreshed = CurrentShift(id = "sh-refreshed", state = "OPEN")
@@ -313,7 +321,7 @@ class StateGatesTest {
             refreshed
         }
 
-        val command = async { store.openShift(500_000L) }
+        val command = async { store.openShift(OpenShiftIntent(500_000L)) }
         started.await()
         store.refresh()
         assertEquals(0, currentShiftCalls)
@@ -329,7 +337,14 @@ class StateGatesTest {
     @Test
     fun shiftStoreSignOutMidCommandDropsDeferredRefresh() = runTest {
         val api = FakePosApi()
-        val store = ShiftStore(api = { api }, commands = AppCommands(backgroundScope) { "req" })
+        val features = StoreFeaturesStore(api = { api })
+        val detail = ShiftDetailStore(api = { api }, onForbidden = features::refresh)
+        val store = ShiftStore(
+            api = { api },
+            commands = AppCommands(backgroundScope) { "req" },
+            detailStore = detail,
+            features = features,
+        )
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         var currentShiftCalls = 0
@@ -343,7 +358,7 @@ class StateGatesTest {
             CurrentShift(id = "sh-new-epoch", state = "OPEN")
         }
 
-        val command = async { store.openShift(500_000L) }
+        val command = async { store.openShift(OpenShiftIntent(500_000L)) }
         started.await()
         store.refresh()
         assertEquals(0, currentShiftCalls)
